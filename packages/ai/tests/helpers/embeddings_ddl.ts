@@ -2,7 +2,7 @@ import { AI_EMBEDDINGS_TABLE } from '../../src/config/constants.js'
 import {
   embeddingBindingStatements,
   embeddingTenantBinding,
-} from '../../src/services/embedding_binding.js'
+} from '../../src/retrieval/embedding_binding.js'
 
 /**
  * The `ai_embeddings` table as the shipped per-tenant migrations build it, for

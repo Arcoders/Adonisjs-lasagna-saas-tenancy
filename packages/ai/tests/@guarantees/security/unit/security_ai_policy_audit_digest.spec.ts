@@ -5,7 +5,7 @@ import {
   auditChecksum,
   canonicalAuditFields,
   type AiAuditRow,
-} from '../../../../src/services/ai_audit_writer.js'
+} from '../../../../src/audit/ai_audit_writer.js'
 import type { Obligation } from '../../../../src/compliance/types.js'
 
 /**

@@ -6,14 +6,14 @@ import { ResilienceService } from '@adonisjs-lasagna/sol/observability'
 import AiCompanionSessionStore, {
   companionLeaseKey,
   companionTokenKey,
-} from '../../../src/services/companion_session.js'
-import AiCompanionLimiter from '../../../src/services/companion_limiter.js'
+} from '../../../src/companion/companion_session.js'
+import AiCompanionLimiter from '../../../src/companion/companion_limiter.js'
 import AIException from '../../../src/runtime/ai_exception.js'
 import {
   companionUserMac,
   deriveAiCompanionMacKey,
   mintCompanionSession,
-} from '../../../src/gateway/companion_token.js'
+} from '../../../src/companion/companion_token.js'
 import type { AiRedisCompanion } from '../../../src/runtime/redis_seam.js'
 
 /**

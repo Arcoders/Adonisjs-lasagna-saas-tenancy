@@ -1,8 +1,8 @@
 import { test } from '@japa/runner'
-import AiAuditReplicator from '../../../../src/services/ai_audit_replicator.js'
-import type AiAuditReader from '../../../../src/services/ai_audit_reader.js'
-import type { AiAuditEntry } from '../../../../src/services/ai_audit_writer.js'
-import type { AiAuditReplicationBatch } from '../../../../src/gateway/audit_seam.js'
+import AiAuditReplicator from '../../../../src/audit/ai_audit_replicator.js'
+import type AiAuditReader from '../../../../src/audit/ai_audit_reader.js'
+import type { AiAuditEntry } from '../../../../src/audit/ai_audit_writer.js'
+import type { AiAuditReplicationBatch } from '../../../../src/audit/audit_seam.js'
 
 /**
  * FLAGSHIP for off-site audit replication.

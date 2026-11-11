@@ -7,7 +7,7 @@ import {
   matchImageSignature,
   resolveVisionSettings,
   BUILTIN_AI_IMAGE_SIGNATURES,
-} from '../../../../src/gateway/image_gate.js'
+} from '../../../../src/images/image_gate.js'
 import {
   DEFAULT_AI_MAX_IMAGE_BYTES,
   DEFAULT_AI_MIN_IMAGE_LONG_EDGE_PX,

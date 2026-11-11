@@ -6,7 +6,7 @@ import {
   parseIngestionJobPayload,
   resolveIngestionOffload,
   shouldOffload,
-} from '../../../../src/services/ingestion_offload.js'
+} from '../../../../src/async/ingestion_offload.js'
 import { AI_INGESTION_PAYLOAD_FIELDS } from '../../../../src/config/constants.js'
 
 /**

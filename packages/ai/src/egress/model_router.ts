@@ -85,7 +85,7 @@ import type {
   AiRouteCriterion,
   ModelCatalogEntry,
 } from '../config/model_catalog.js'
-import type { TaskRequirements } from '../services/task_requirements.js'
+import type { TaskRequirements } from '../async/task_requirements.js'
 import type { ProviderCircuitState } from './provider_circuit.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { MAX_AI_ROUTE_PRICE_PROBES } from '../config/constants.js'

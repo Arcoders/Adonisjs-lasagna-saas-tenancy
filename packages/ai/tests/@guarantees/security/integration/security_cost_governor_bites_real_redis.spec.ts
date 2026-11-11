@@ -7,10 +7,10 @@ import { getConfig, setConfig } from '@adonisjs-lasagna/sol'
 import { QuotaService } from '@adonisjs-lasagna/quotas'
 import { consumeRateLimit, executeExtension } from '@adonisjs-lasagna/sol/sdk'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import StreamExtensionService from '../../../../src/gateway/stream_extension.js'
-import AiRateLimiter, { aiRateLimitKey } from '../../../../src/services/ai_rate_limiter.js'
+import StreamExtensionService from '../../../../src/stream/stream_extension.js'
+import AiRateLimiter, { aiRateLimitKey } from '../../../../src/cost/ai_rate_limiter.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import { enforceCostGate } from '../../../../src/gateway/cost_gate.js'
+import { enforceCostGate } from '../../../../src/cost/cost_gate.js'
 import { AI_COST_QUOTA, AI_TOKENS_QUOTA } from '../../../../src/config/constants.js'
 import {
   FakeStreamTarget,

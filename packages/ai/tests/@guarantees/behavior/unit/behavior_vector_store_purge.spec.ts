@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import VectorStoreService from '../../../../src/services/vector_store_service.js'
-import { embeddingTenantBinding } from '../../../../src/services/embedding_binding.js'
+import VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
+import { embeddingTenantBinding } from '../../../../src/retrieval/embedding_binding.js'
 import { fakeVectorEnv } from '../../../helpers/fake_vector_db.js'
 
 /**

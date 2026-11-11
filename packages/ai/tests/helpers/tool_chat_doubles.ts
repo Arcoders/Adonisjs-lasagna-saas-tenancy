@@ -1,13 +1,13 @@
-import AiChatController from '../../src/gateway/ai_chat_controller.js'
+import AiChatController from '../../src/chat/ai_chat_controller.js'
 import AIProviderRegistry from '../../src/egress/ai_provider_registry.js'
-import TenantLivenessWatcher from '../../src/services/tenant_liveness_watcher.js'
-import ToolExecutorService from '../../src/services/tool_executor.js'
-import type AiActionLedger from '../../src/services/action_ledger.js'
-import { deriveAiToolConfirmationMacKey } from '../../src/gateway/tool_confirmation.js'
+import TenantLivenessWatcher from '../../src/access/tenant_liveness_watcher.js'
+import ToolExecutorService from '../../src/tools/tool_executor.js'
+import type AiActionLedger from '../../src/tools/action_ledger.js'
+import { deriveAiToolConfirmationMacKey } from '../../src/tools/tool_confirmation.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyStore,
-} from '../../src/gateway/idempotency.js'
+} from '../../src/async/idempotency.js'
 import MockAIProvider from '../../src/testing/mock_ai_provider.js'
 import { FakeQuota, makeService, fakeTenant, testCircuit } from './stream_doubles.js'
 import type {

@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { assertAiConfig } from '../../../../src/config/validate_config.js'
 import { resolveProviderCircuitSettings } from '../../../../src/egress/provider_circuit.js'
-import { aiProviderCircuitCheck } from '../../../../src/services/ai_provider_circuit_check.js'
+import { aiProviderCircuitCheck } from '../../../../src/diagnostics/ai_provider_circuit_check.js'
 import {
   DEFAULT_AI_PROVIDER_CIRCUIT_ERROR_RATE,
   DEFAULT_AI_PROVIDER_CIRCUIT_OPEN_MS,

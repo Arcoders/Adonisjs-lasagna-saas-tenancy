@@ -36,7 +36,7 @@ import type { LimitOutcome, QuotaReservation, SettleOutcome, UsageOutcome } from
  */
 
 // @consumers @adonisjs-lasagna/quotas packages/quotas/src/quota_service.ts
-// @consumers @adonisjs-lasagna/ai packages/ai/src/gateway/cost_gate.ts
+// @consumers @adonisjs-lasagna/ai packages/ai/src/cost/cost_gate.ts
 
 /**
  * The shape of the contract, moved only when the SHAPE moves.

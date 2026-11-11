@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { createDlpInspector, createDlpStats } from '../../../../src/gateway/output_dlp.js'
+import { createDlpInspector, createDlpStats } from '../../../../src/extraction/output_dlp.js'
 import {
   AI_DLP_DETECTORS,
   AI_DLP_MASK,

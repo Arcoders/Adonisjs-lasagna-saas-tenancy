@@ -45,7 +45,7 @@ export type { AIToolCall, AIToolDefinition } from './config/ai_provider_contract
 // The prototype-safe, dependency-free argument validator, re-exported for a host
 // that wants to validate a tool's arguments outside the loop (e.g. in a test).
 // Pure: it emits a guard + throws on refusal and never touches a container.
-export { validateToolInput } from './gateway/tool_input.js'
+export { validateToolInput } from './tools/tool_input.js'
 
 /**
  * Identity helper for authoring one tool with full type-checking + IDE

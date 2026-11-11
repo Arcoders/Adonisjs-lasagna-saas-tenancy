@@ -5,12 +5,12 @@ import {
   readCostBudget,
   resolveCostSettings,
   type CostBudgetQuota,
-} from '../../../../src/gateway/cost_gate.js'
+} from '../../../../src/cost/cost_gate.js'
 import {
   aiCostBudgetCheck,
   aiCostBudgetPosture,
   assertAiCostBudgetOrAbort,
-} from '../../../../src/services/ai_cost_budget_check.js'
+} from '../../../../src/diagnostics/ai_cost_budget_check.js'
 import { AI_COST_QUOTA } from '../../../../src/config/constants.js'
 import type { MultitenancyConfigWithAi } from '../../../../src/config/define_config.js'
 

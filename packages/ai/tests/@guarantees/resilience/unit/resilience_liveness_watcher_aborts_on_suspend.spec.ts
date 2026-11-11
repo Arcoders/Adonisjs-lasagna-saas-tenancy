@@ -4,7 +4,7 @@ import { TenantSuspended, TenantDeleted } from '@adonisjs-lasagna/sol/events'
 import TenantLivenessWatcher, {
   AI_LIVENESS_REVOKING_EVENTS,
   wireAiTenantLiveness,
-} from '../../../../src/services/tenant_liveness_watcher.js'
+} from '../../../../src/access/tenant_liveness_watcher.js'
 
 /**
  * A tenant suspended mid-stream is a TOCTOU hazard: the watcher turns a tenant

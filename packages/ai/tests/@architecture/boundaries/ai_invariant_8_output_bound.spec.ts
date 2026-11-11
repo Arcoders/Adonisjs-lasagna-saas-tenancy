@@ -8,7 +8,7 @@ import {
   auditOutputBounds,
 } from '../../../../../scripts/check-ai-invariant-8.mjs'
 
-const GATE = 'packages/ai/src/gateway/output_gate.ts'
+const GATE = 'packages/ai/src/extraction/output_gate.ts'
 
 /** A composer body with the three stages in the order the rule requires. */
 const wellFormed = `
@@ -29,7 +29,7 @@ test.group('architectural: I8 output-bound guard', () => {
   test('a spine call that wires validateFragment passes', ({ assert }) => {
     const problems = auditOutputBounds([
       {
-        path: 'src/gateway/ai_chat_controller.ts',
+        path: 'src/chat/ai_chat_controller.ts',
         source:
           'await this.deps.stream.stream(\n  target,\n  producer,\n  { label: "ai:chat", validateFragment: boundedFragmentGate }\n)',
       },

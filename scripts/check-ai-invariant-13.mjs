@@ -33,25 +33,93 @@ import { trackedFiles } from './lib/tracked-files.mjs'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
+/**
+ * The platform modules, which hold no request path. Everything else under `src/` is a rail.
+ *
+ * WHY THIS IS INVERTED, and the inversion is a strengthening rather than a translation. This scan
+ * used to ask `normalized.includes('/src/gateway/')`, and wave 1 of the rebuild empties that
+ * directory: its 48 files land in eleven different modules, so there is no new prefix to write. The
+ * gate did not go quietly green, because its allowlist is held in BOTH directions and the four
+ * self-written envelopes stopped being seen, which is the whole reason that half exists.
+ *
+ * Naming the platform instead of the rails is fail-closed: a rail somebody adds is scanned on the
+ * day it exists, where a list of rails would have to be remembered. And it is WIDER than the
+ * prefix it replaces, which is the point `02-module-map.md` section 2 makes about the old layout:
+ * `services/` was never scanned here at all, and `services/tool_executor.ts` was the tool rail cut
+ * in half by a folder name, reaching seven `gateway/` modules. `boot/` is listed before it exists,
+ * which is deliberate: the module arrives in the commit after this one and a rail it is not.
+ */
+const PLATFORM_MODULES = ['config', 'runtime', 'guards', 'diagnostics', 'boot', 'testing']
+
+/** The module directory a repo-rooted path sits in, or `undefined` for a file directly under `src/`. */
+export function railNameOf(path) {
+  const matched = path.replace(/\\/g, '/').match(/\/src\/([^/]+)\//)
+  return matched === null ? undefined : matched[1]
+}
+
+/** `true` when a repo-rooted path sits in a rail module of the AI package. */
+export function isRailModule(path) {
+  const rail = railNameOf(path)
+  return rail !== undefined && !PLATFORM_MODULES.includes(rail)
+}
+
 // Gateway modules that parse JSON this package itself wrote. Each one is an
 // envelope with a version and a MAC or a derivation of our own, so "validate it
 // against a schema" is the wrong question: what protects them is the envelope
 // rule (an unknown version is a clean miss, never a partial reading).
+/**
+ * Modules and files this scan does NOT judge, which is the subject boundary the `src/gateway/`
+ * prefix used to draw implicitly and which wave 1 had to make explicit.
+ *
+ * THIS IS NOT DEBT AND THE FIRST VERSION OF THIS BLOCK CALLED IT DEBT, which was wrong. The scan
+ * asked `includes('/src/gateway/')` until wave 1 emptied that directory, and re-keying it to "every
+ * rail" surfaced seven parse sites. Read as a widening that found gaps, those seven look like a
+ * finding. They are not: `ai_invariant_13_output_validated.spec.ts` carries a case named "a parse
+ * OUTSIDE the gateway is not this scan's business", whose comment says in so many words that "wire
+ * decoding, queue payloads and stored metadata are other invariants' problems; a scan that grew to
+ * cover them would need an allowlist so long that nobody would read it". The prefix was a DECLARED
+ * boundary, and the widening contradicted a decision rather than closing a hole.
+ *
+ * So the boundary is restated where a reader meets it. `egress/` is excluded as a module because
+ * wire decoding is the whole of what it does. The other three are excluded as FILES, because their
+ * modules also hold request-path code: `retrieval/` owns two controllers and `chat/` owns one, so
+ * excluding either module would take the request path out with the storage.
+ *
+ * HELD IN BOTH DIRECTIONS, like the allowlist beside it: a row that stops describing a parse is red,
+ * so this list cannot rot into an exemption nobody granted.
+ */
+const OUT_OF_SCOPE_MODULES = ['egress']
+
+const OUT_OF_SCOPE_FILES = [
+  {
+    path: 'packages/ai/src/chat/conversation_memory_service.ts',
+    why: 'stored metadata, which the spec names as another invariant’s problem. It was in `src/services/` before the move and this scan never opened it',
+  },
+  {
+    path: 'packages/ai/src/retrieval/vector_store_service.ts',
+    why: 'a stored vector payload, same class as the conversation record, and likewise never in `src/gateway/`',
+  },
+  {
+    path: 'packages/ai/src/commands/main.ts',
+    why: 'command input rather than a model answer, so I13 is not its invariant. It sat in `src/commands/` and was never in this scan’s subject',
+  },
+]
+
 const SELF_WRITTEN = [
   {
-    path: 'packages/ai/src/gateway/idempotency.ts',
+    path: 'packages/ai/src/async/idempotency.ts',
     why: 'the cached-response envelope is written by this package, versioned, and a version it does not recognise is a clean cache miss rather than a partial reading',
   },
   {
-    path: 'packages/ai/src/gateway/companion_envelope.ts',
+    path: 'packages/ai/src/companion/companion_envelope.ts',
     why: 'the companion session record is written by this package, versioned, and read through one total parser in which every violation is a plain null; nothing a model produced passes through it. The bytes a PHONE supplied are not parsed here at all: they are inspected as bytes by the image gate before they are ever serialized into this envelope',
   },
   {
-    path: 'packages/ai/src/gateway/output_dlp.ts',
+    path: 'packages/ai/src/extraction/output_dlp.ts',
     why: 'the detector decodes a base64url segment to decide whether it looks like a JWT; the parse is the DETECTION, and its result is counted, never handed to a host',
   },
   {
-    path: 'packages/ai/src/gateway/ai_extract_controller.ts',
+    path: 'packages/ai/src/extraction/ai_extract_controller.ts',
     why: 'the only parse here reads back an answer this package serialized itself, after validating it against the very schema this invariant is about: a replay re-sends bytes that already passed validateStructuredOutput, under a MAC that proves they answer the same ask. Re-validating them would check our own output against the schema it was accepted by, and would refuse a cached answer for a schema the host has since edited, which is a cache miss dressed as a model failure. The MODEL\'s output is parsed in structured_output.ts, where it is validated',
   },
 ]
@@ -59,7 +127,7 @@ const SELF_WRITTEN = [
 const PARSE = /\bJSON\.parse\s*\(/
 const VALIDATES = /\b(validateAgainstSchema|auditExactness)\s*\(/
 const CALLS_VALIDATOR = /\bvalidateAgainstSchema\s*\(/
-const VALIDATOR_MODULE = 'packages/ai/src/gateway/schema_check.ts'
+const VALIDATOR_MODULE = 'packages/ai/src/extraction/schema_check.ts'
 
 function isComment(line) {
   const t = line.trim()
@@ -76,27 +144,34 @@ function has(source, pattern) {
  * `{ path, source }`. Returns problem strings (empty = ok). Pure, so a unit test
  * can drive it without a filesystem.
  */
-export function auditOutputValidation(files) {
+export function auditOutputValidation(files, outOfScope = OUT_OF_SCOPE_FILES) {
   const problems = []
   const allowed = new Map(SELF_WRITTEN.map((entry) => [entry.path, entry.why]))
   const allowlistSeen = new Set()
+  const outside = new Map(outOfScope.map((entry) => [entry.path, entry.why]))
+  const outsideSeen = new Set()
   let sawValidatorModule = false
   const callerModules = new Set()
 
   for (const { path, source } of files) {
     const normalized = path.replace(/\\/g, '/')
-    if (normalized.endsWith('src/gateway/schema_check.ts')) sawValidatorModule = true
-    if (has(source, CALLS_VALIDATOR) && !normalized.endsWith('src/gateway/schema_check.ts')) {
+    if (normalized.endsWith('src/extraction/schema_check.ts')) sawValidatorModule = true
+    if (has(source, CALLS_VALIDATOR) && !normalized.endsWith('src/extraction/schema_check.ts')) {
       callerModules.add(normalized)
     }
 
-    if (!normalized.includes('/src/gateway/')) continue
+    if (!isRailModule(normalized)) continue
+    if (OUT_OF_SCOPE_MODULES.includes(railNameOf(normalized))) continue
     if (!has(source, PARSE)) continue
     if (allowed.has(normalized)) {
       allowlistSeen.add(normalized)
       continue
     }
     if (has(source, VALIDATES)) continue
+    if (outside.has(normalized)) {
+      outsideSeen.add(normalized)
+      continue
+    }
 
     problems.push(
       `${normalized}: parses JSON in the gateway without validating it against a schema (I13); ` +
@@ -110,6 +185,18 @@ export function auditOutputValidation(files) {
   for (const { path } of SELF_WRITTEN) {
     if (!allowlistSeen.has(path)) {
       problems.push(`${path}: allowlisted by this scan but no longer parses JSON in the gateway`)
+    }
+  }
+
+  // The out-of-scope list is held in both directions for the same reason the allowlist is: a row
+  // that stops describing a parse is an exemption nobody granted, waiting for the next module to
+  // take that path.
+  for (const { path } of outOfScope) {
+    if (!outsideSeen.has(path)) {
+      problems.push(
+        `${path}: declared out of this scan's subject and it no longer parses JSON unvalidated. ` +
+          'Delete the row.'
+      )
     }
   }
 
@@ -145,8 +232,9 @@ function run() {
     process.exit(1)
   }
   console.log(
-    `check-ai-invariant-13: OK (${files.length} AI source file(s), every gateway JSON.parse is ` +
-      `schema-validated or a self-written envelope).`
+    `check-ai-invariant-13: OK (${files.length} AI source file(s), every request-path JSON.parse ` +
+      `is schema-validated or a self-written envelope; ${OUT_OF_SCOPE_MODULES.length} module(s) and ` +
+      `${OUT_OF_SCOPE_FILES.length} file(s) are declared outside this scan's subject).`
   )
 }
 

@@ -1,14 +1,14 @@
 import { test } from '@japa/runner'
-import { buildSourcesFrame, provenanceOf } from '../../../../src/gateway/sources_frame.js'
+import { buildSourcesFrame, provenanceOf } from '../../../../src/retrieval/sources_frame.js'
 import { SOURCES_EVENT, DEFAULT_EVENT } from '../../../../src/runtime/sse_constants.js'
-import { reconstructAssistantText } from '../../../../src/gateway/context_builder.js'
+import { reconstructAssistantText } from '../../../../src/retrieval/context_builder.js'
 import {
   AI_SOURCES_FRAME_MAX_CHARS,
   AI_SOURCES_HASH_CHARS,
   AI_SOURCE_MAX_CHARS,
   MAX_RETRIEVAL_LIMIT,
 } from '../../../../src/config/constants.js'
-import type { VectorMatch } from '../../../../src/services/vector_store_service.js'
+import type { VectorMatch } from '../../../../src/retrieval/vector_store_service.js'
 
 /**
  * The retrieval provenance frame: what the library reports about what it

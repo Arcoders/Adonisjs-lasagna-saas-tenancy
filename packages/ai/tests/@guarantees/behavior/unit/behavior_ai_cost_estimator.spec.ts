@@ -1,12 +1,12 @@
 import { test } from '@japa/runner'
-import type { CostProgress } from '../../../../src/gateway/cost_gate.js'
+import type { CostProgress } from '../../../../src/cost/cost_gate.js'
 import {
   estimateImageTokens,
   estimateInputTokens,
   estimateWorstCaseMicros,
   resolveCostSettings,
   actualSpentMicros,
-} from '../../../../src/gateway/cost_gate.js'
+} from '../../../../src/cost/cost_gate.js'
 import {
   MAX_AI_CHARS_PER_TOKEN,
   MAX_AI_COST_CALLS_PER_REQUEST,

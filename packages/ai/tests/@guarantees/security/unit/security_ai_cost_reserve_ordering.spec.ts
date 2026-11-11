@@ -5,8 +5,8 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 import StreamExtensionService, {
   type StreamQuota,
-} from '../../../../src/gateway/stream_extension.js'
-import { enforceCostGate, holdCost } from '../../../../src/gateway/cost_gate.js'
+} from '../../../../src/stream/stream_extension.js'
+import { enforceCostGate, holdCost } from '../../../../src/cost/cost_gate.js'
 import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,
   AI_COST_MICROS_METRIC,

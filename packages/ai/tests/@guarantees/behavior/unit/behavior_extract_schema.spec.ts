@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
+import { compileExtractSchema } from '../../../../src/extraction/extract_schema.js'
 
 /**
  * Compiling a declaration, which is where a schema mistake should be found.

@@ -5,8 +5,8 @@ import {
   decideSemanticCacheSharing,
   shareableEntry,
   type SemanticCacheInput,
-} from '../../../src/gateway/semantic_cache.js'
-import type { CachedSseResponse } from '../../../src/gateway/idempotency.js'
+} from '../../../src/cost/semantic_cache.js'
+import type { CachedSseResponse } from '../../../src/async/idempotency.js'
 
 /**
  * The shared cache is the one thing here that can hand a paying customer an answer
@@ -29,7 +29,7 @@ import type { CachedSseResponse } from '../../../src/gateway/idempotency.js'
  */
 
 const PKG_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
-const CHAT = PKG_ROOT + 'src/gateway/ai_chat_controller.ts'
+const CHAT = PKG_ROOT + 'src/chat/ai_chat_controller.ts'
 
 /**
  * Fields whose value cannot make the answer depend on WHO asked. Each reason has to be
@@ -251,7 +251,7 @@ const ENTRY_STRIPPED: Record<string, string> = {
 
 test.group('AI semantic cache envelope totality', () => {
   test('every cached-response field is classified shareable or stripped', ({ assert }) => {
-    const source = read(PKG_ROOT + 'src/gateway/idempotency.ts')
+    const source = read(PKG_ROOT + 'src/async/idempotency.ts')
     const fields = [
       ...interfaceKeys(source, 'CachedAiResponseBase'),
       ...interfaceKeys(source, 'CachedSseResponse'),

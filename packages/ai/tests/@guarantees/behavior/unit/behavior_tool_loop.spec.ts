@@ -3,7 +3,7 @@ import {
   buildToolLoopProducer,
   type ToolCallPlan,
   type ToolLoopExecutor,
-} from '../../../../src/gateway/tool_loop.js'
+} from '../../../../src/tools/tool_loop.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { AI_TOKENS_QUOTA } from '../../../../src/config/constants.js'

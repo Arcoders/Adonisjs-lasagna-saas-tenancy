@@ -11,7 +11,7 @@ import {
 test.group('architectural: I4 system-prompt purity guard', () => {
   test('a user-role retrieved-context message passes', ({ assert }) => {
     const problems = auditSystemPromptPurity([
-      { path: 'src/gateway/context_builder.ts', source: "return { role: 'user', content }" },
+      { path: 'src/retrieval/context_builder.ts', source: "return { role: 'user', content }" },
     ])
     assert.deepEqual(problems, [])
   })

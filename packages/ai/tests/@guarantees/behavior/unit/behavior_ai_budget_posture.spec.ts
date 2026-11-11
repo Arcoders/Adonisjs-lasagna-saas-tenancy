@@ -3,7 +3,7 @@ import {
   aiTokensBudgetPosture,
   aiBudgetCheck,
   assertAiTokensBudgetOrAbort,
-} from '../../../../src/services/ai_budget_check.js'
+} from '../../../../src/diagnostics/ai_budget_check.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { MultitenancyConfigWithAi } from '../../../../src/config/define_config.js'
 

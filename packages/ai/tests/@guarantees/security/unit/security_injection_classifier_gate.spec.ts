@@ -1,16 +1,16 @@
 import { test } from '@japa/runner'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
-import AiChatController from '../../../../src/gateway/ai_chat_controller.js'
+import AiChatController from '../../../../src/chat/ai_chat_controller.js'
 import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
-import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
+import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import {
   enforceInjectionClassifier,
   type InjectionInput,
-} from '../../../../src/gateway/injection_gate.js'
+} from '../../../../src/access/injection_gate.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,

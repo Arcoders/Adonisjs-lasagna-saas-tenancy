@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
-import AiCompanionLimiter from '../../../../src/services/companion_limiter.js'
-import { companionLeaseKey } from '../../../../src/services/companion_session.js'
+import AiCompanionLimiter from '../../../../src/companion/companion_limiter.js'
+import { companionLeaseKey } from '../../../../src/companion/companion_session.js'
 import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 
 /**

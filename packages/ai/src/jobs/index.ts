@@ -2,17 +2,17 @@ import app from '@adonisjs/core/services/app'
 import { MetricsService } from '@adonisjs-lasagna/metrics'
 import { resolveTenantRepository } from '@adonisjs-lasagna/sol/sdk'
 import { tenancy } from '@adonisjs-lasagna/sol'
-import EmbeddingIngestionService from '../services/embedding_ingestion_service.js'
-import TenantLivenessWatcher from '../services/tenant_liveness_watcher.js'
+import EmbeddingIngestionService from '../retrieval/embedding_ingestion_service.js'
+import TenantLivenessWatcher from '../access/tenant_liveness_watcher.js'
 import AiPolicyEngine from '../compliance/policy_engine.js'
-import AiAuditWriter from '../services/ai_audit_writer.js'
-import { PgEmbeddingAuditSink } from '../gateway/audit_sinks.js'
-import { noopEmbeddingAuditSink } from '../gateway/audit_seam.js'
+import AiAuditWriter from '../audit/ai_audit_writer.js'
+import { PgEmbeddingAuditSink } from '../audit/audit_sinks.js'
+import { noopEmbeddingAuditSink } from '../audit/audit_seam.js'
 import { bridgeAiMetrics } from '../guards/ai_metric_counters.js'
-import { runAiIngestionJob, type AiIngestionJobResult } from './ai_ingestion_job.js'
-import { runAiBatchJob } from './ai_batch_job.js'
+import { runAiIngestionJob, type AiIngestionJobResult } from '../async/ai_ingestion_job.js'
+import { runAiBatchJob } from '../async/ai_batch_job.js'
 import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'
-import type { AiBatchJobResult, BatchProgress } from '../services/batch_offload.js'
+import type { AiBatchJobResult, BatchProgress } from '../async/batch_offload.js'
 import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 
 /**
@@ -145,16 +145,16 @@ function readTenantId(payload: unknown): string {
 }
 
 export { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'
-export { runAiIngestionJob } from './ai_ingestion_job.js'
-export { runAiBatchJob } from './ai_batch_job.js'
-export type { AiIngestionJobDeps, AiIngestionJobResult } from './ai_ingestion_job.js'
-export type { AiBatchJobDeps } from './ai_batch_job.js'
+export { runAiIngestionJob } from '../async/ai_ingestion_job.js'
+export { runAiBatchJob } from '../async/ai_batch_job.js'
+export type { AiIngestionJobDeps, AiIngestionJobResult } from '../async/ai_ingestion_job.js'
+export type { AiBatchJobDeps } from '../async/ai_batch_job.js'
 export type {
   AiBatchJobResult,
   BatchItemOutcome,
   BatchItemReport,
   BatchProgress,
-} from '../services/batch_offload.js'
+} from '../async/batch_offload.js'
 
 // THE TYPES THIS ENTRY'S OWN SIGNATURES REACH, published rather than left forgotten.
 //
@@ -251,8 +251,8 @@ export type {
   AiAuditReplicationSink,
   AiEmbeddingAuditEvent,
   AiEmbeddingAuditSink,
-} from '../gateway/audit_seam.js'
-export type { ExtractSchema } from '../gateway/extract_schema.js'
+} from '../audit/audit_seam.js'
+export type { ExtractSchema } from '../extraction/extract_schema.js'
 export type {
   EmbeddingIngestionDeps,
   IngestionQuota,
@@ -261,7 +261,7 @@ export type {
   OffloadHolds,
   OffloadReserveRequest,
   OffloadRunRequest,
-} from '../services/embedding_ingestion_service.js'
+} from '../retrieval/embedding_ingestion_service.js'
 export type {
   ProviderCircuitKey,
   ProviderCircuitSeam,
@@ -275,7 +275,7 @@ export type {
   VectorSearchQuery,
   VectorStoreDeps,
   VectorStoreDriver,
-} from '../services/vector_store_service.js'
+} from '../retrieval/vector_store_service.js'
 export type {
   AIEmbeddingCapabilities,
   AIEmbeddingProviderContract,
@@ -317,5 +317,5 @@ export type {
   AIExtractReviewSummary,
 } from '../config/review_rule.js'
 export type { default as AiPolicyEngine } from '../compliance/policy_engine.js'
-export type { default as EmbeddingIngestionService } from '../services/embedding_ingestion_service.js'
-export type { default as VectorStoreService } from '../services/vector_store_service.js'
+export type { default as EmbeddingIngestionService } from '../retrieval/embedding_ingestion_service.js'
+export type { default as VectorStoreService } from '../retrieval/vector_store_service.js'

@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyStore,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 
 /**
  * `bumpEpoch` is the fail-closed purge gate. A store that silently

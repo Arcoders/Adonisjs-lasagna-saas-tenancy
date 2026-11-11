@@ -4,7 +4,7 @@ import {
   COMPANION_READABLE_ENVELOPE_VERSIONS,
   parseCompanionSession,
   serializeCompanionSession,
-} from '../../../../src/gateway/companion_envelope.js'
+} from '../../../../src/companion/companion_envelope.js'
 
 /**
  * What a rolling deploy does to a session somebody is holding a phone for.

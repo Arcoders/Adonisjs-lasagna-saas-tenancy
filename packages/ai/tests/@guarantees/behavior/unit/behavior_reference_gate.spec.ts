@@ -1,10 +1,10 @@
 import { test } from '@japa/runner'
-import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
+import { compileExtractSchema } from '../../../../src/extraction/extract_schema.js'
 import {
   collectReferences,
   resolveReferenceSettings,
   resolveReferences,
-} from '../../../../src/gateway/reference_gate.js'
+} from '../../../../src/extraction/reference_gate.js'
 import type { AIReference, AIReferenceContext } from '../../../../src/config/reference_resolver.js'
 
 /**

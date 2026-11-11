@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
-import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
+import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
 
 /**
  * Conversation memory against the REAL Redis the app is wired to: the atomic

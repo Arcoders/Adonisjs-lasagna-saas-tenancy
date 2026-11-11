@@ -32,8 +32,8 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 // The service is where memory is written/read; the context builder is where it is
 // replayed into a prompt.
 const MEMORY_FILES = [
-  'packages/ai/src/services/conversation_memory_service.ts',
-  'packages/ai/src/gateway/context_builder.ts',
+  'packages/ai/src/chat/conversation_memory_service.ts',
+  'packages/ai/src/retrieval/context_builder.ts',
 ]
 const SERVICE_FILE = 'conversation_memory_service.ts'
 

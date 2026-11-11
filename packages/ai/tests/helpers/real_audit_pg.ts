@@ -6,7 +6,7 @@ import AiAuditWriter, {
   AI_AUDIT_FIELDS_VERSION,
   type AiAuditRow,
   type AuditDb,
-} from '../../src/services/ai_audit_writer.js'
+} from '../../src/audit/ai_audit_writer.js'
 import {
   rowsOfResult,
   centralConn,

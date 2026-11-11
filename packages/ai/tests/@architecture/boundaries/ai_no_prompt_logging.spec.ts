@@ -4,7 +4,7 @@ import { test } from '@japa/runner'
 // documents / memory out of application logs.
 import { auditNoPromptLogging } from '../../../../../scripts/check-ai-no-prompt-logging-for-training.mjs'
 
-const FILE = 'packages/ai/src/gateway/ai_chat_controller.ts'
+const FILE = 'packages/ai/src/chat/ai_chat_controller.ts'
 
 test.group('architectural: #15 no-prompt-logging (no-train) guard', () => {
   test('a metadata-only log passes', ({ assert }) => {

@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
  */
 
 const PKG_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
-const IDEMPOTENCY = PKG_ROOT + 'src/gateway/idempotency.ts'
+const IDEMPOTENCY = PKG_ROOT + 'src/async/idempotency.ts'
 
 /**
  * Every request body a cacheable operation parses, with the fields it is allowed
@@ -40,7 +40,7 @@ const BODIES: readonly {
   readonly notOperationBound: Record<string, string>
 }[] = [
   {
-    file: 'src/gateway/ai_chat_controller.ts',
+    file: 'src/chat/ai_chat_controller.ts',
     interfaceName: 'ChatBody',
     knownFields: ['messages', 'model', 'maxTokens', 'sessionId', 'retrieve'],
     notOperationBound: {
@@ -50,7 +50,7 @@ const BODIES: readonly {
     },
   },
   {
-    file: 'src/gateway/ai_extract_controller.ts',
+    file: 'src/extraction/ai_extract_controller.ts',
     interfaceName: 'ExtractBody',
     knownFields: ['schema', 'text', 'images', 'model', 'maxTokens'],
     notOperationBound: {

@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import { enforceCostGate } from '../../../../src/gateway/cost_gate.js'
+import { enforceCostGate } from '../../../../src/cost/cost_gate.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 

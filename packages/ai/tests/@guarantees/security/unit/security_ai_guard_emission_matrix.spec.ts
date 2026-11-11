@@ -22,68 +22,68 @@ import {
   authorizeAiAccess,
   authorizeIngestion,
   resolveRetrievalScope,
-} from '../../../../src/gateway/access_gate.js'
+} from '../../../../src/access/access_gate.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   validateIdempotencyKeyHeader,
   type AiOperationDescriptor,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 import {
   assertActionAllowed,
   assertActiveToolScope,
   authorizeToolScope,
   resolveActionConfirmation,
   resolveKnownTool,
-} from '../../../../src/gateway/tool_gate.js'
+} from '../../../../src/tools/tool_gate.js'
 import {
   deriveAiToolConfirmationMacKey,
   hashToolArgs,
   mintToolConfirmation,
-} from '../../../../src/gateway/tool_confirmation.js'
+} from '../../../../src/tools/tool_confirmation.js'
 import type { AIToolHostDefinition } from '../../../../src/config/define_config.js'
-import { validateToolInput } from '../../../../src/gateway/tool_input.js'
-import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
-import { resolveReviewSettings, runReviewRules } from '../../../../src/gateway/review_gate.js'
+import { validateToolInput } from '../../../../src/tools/tool_input.js'
+import { compileExtractSchema } from '../../../../src/extraction/extract_schema.js'
+import { resolveReviewSettings, runReviewRules } from '../../../../src/extraction/review_gate.js'
 import {
   resolveExtractSettings,
   validateStructuredOutput,
-} from '../../../../src/gateway/structured_output.js'
+} from '../../../../src/extraction/structured_output.js'
 import {
   resolveReferences,
   resolveReferenceSettings,
-} from '../../../../src/gateway/reference_gate.js'
+} from '../../../../src/extraction/reference_gate.js'
 import {
   resolvePredicateSettings,
   runFieldPredicates,
-} from '../../../../src/gateway/field_predicates.js'
-import { buildToolLoopProducer } from '../../../../src/gateway/tool_loop.js'
-import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import AiActionLedger from '../../../../src/services/action_ledger.js'
-import AiExtractionFeedback from '../../../../src/services/extraction_feedback.js'
-import AiIngestionQueue from '../../../../src/services/ingestion_queue.js'
-import AiAuditReplicator from '../../../../src/services/ai_audit_replicator.js'
-import type AiAuditReader from '../../../../src/services/ai_audit_reader.js'
-import { buildIngestionJobPayload } from '../../../../src/services/ingestion_offload.js'
+} from '../../../../src/extraction/field_predicates.js'
+import { buildToolLoopProducer } from '../../../../src/tools/tool_loop.js'
+import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
+import AiActionLedger from '../../../../src/tools/action_ledger.js'
+import AiExtractionFeedback from '../../../../src/extraction/extraction_feedback.js'
+import AiIngestionQueue from '../../../../src/async/ingestion_queue.js'
+import AiAuditReplicator from '../../../../src/audit/ai_audit_replicator.js'
+import type AiAuditReader from '../../../../src/audit/ai_audit_reader.js'
+import { buildIngestionJobPayload } from '../../../../src/async/ingestion_offload.js'
 import { assertAiMountAllowed } from '../../../../src/routes/mount_gate.js'
 import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import type ProviderCircuit from '../../../../src/egress/provider_circuit.js'
-import AiRateLimiter from '../../../../src/services/ai_rate_limiter.js'
+import AiRateLimiter from '../../../../src/cost/ai_rate_limiter.js'
 import ClaudeProvider from '../../../../src/egress/providers/claude_provider.js'
 import { assertAiConfig } from '../../../../src/config/validate_config.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import VectorStoreService from '../../../../src/services/vector_store_service.js'
-import AiAuditWriter from '../../../../src/services/ai_audit_writer.js'
-import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
+import VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
+import AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
+import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
 import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'
-import { buildRetrievalContext } from '../../../../src/gateway/context_builder.js'
-import { enforceInjectionClassifier } from '../../../../src/gateway/injection_gate.js'
-import { enforceCostGate } from '../../../../src/gateway/cost_gate.js'
-import { createDlpInspector, createDlpStats } from '../../../../src/gateway/output_dlp.js'
-import { createOutputWindow } from '../../../../src/gateway/output_window.js'
+import { buildRetrievalContext } from '../../../../src/retrieval/context_builder.js'
+import { enforceInjectionClassifier } from '../../../../src/access/injection_gate.js'
+import { enforceCostGate } from '../../../../src/cost/cost_gate.js'
+import { createDlpInspector, createDlpStats } from '../../../../src/extraction/output_dlp.js'
+import { createOutputWindow } from '../../../../src/stream/output_window.js'
 import AiAuditAnomalyWatcher, {
   reportScheduledVerify,
-} from '../../../../src/services/ai_audit_anomaly_watcher.js'
-import AiComplianceService from '../../../../src/services/ai_compliance_service.js'
+} from '../../../../src/audit/ai_audit_anomaly_watcher.js'
+import AiComplianceService from '../../../../src/compliance/ai_compliance_service.js'
 import {
   FakeStreamTarget,
   fragmentsProducer,

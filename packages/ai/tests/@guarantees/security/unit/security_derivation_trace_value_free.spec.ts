@@ -1,13 +1,13 @@
 import { test } from '@japa/runner'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { buildDerivationTrace } from '../../../../src/gateway/derivation_trace.js'
+import { buildDerivationTrace } from '../../../../src/extraction/derivation_trace.js'
 import { AI_DERIVATION_TRACE_MAX_CHARS } from '../../../../src/config/constants.js'
 import {
   AI_AUDIT_FIELDS_VERSION,
   auditChecksum,
   type AiAuditRow,
-} from '../../../../src/services/ai_audit_writer.js'
+} from '../../../../src/audit/ai_audit_writer.js'
 
 /**
  * The derivation trace can describe an extraction without being able to quote it.
@@ -26,7 +26,7 @@ import {
  */
 
 const TRACE_SOURCE = fileURLToPath(
-  new URL('../../../../src/gateway/derivation_trace.ts', import.meta.url)
+  new URL('../../../../src/extraction/derivation_trace.ts', import.meta.url)
 )
 
 /** Everything a document could leak, one string each, so a failure names its source. */

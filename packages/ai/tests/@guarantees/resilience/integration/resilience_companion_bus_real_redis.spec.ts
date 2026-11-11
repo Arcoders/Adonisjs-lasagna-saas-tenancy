@@ -1,9 +1,9 @@
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import { randomUUID } from 'node:crypto'
-import AiCompanionBus from '../../../../src/services/companion_bus.js'
-import AiCompanionLimiter from '../../../../src/services/companion_limiter.js'
-import { companionLeaseKey } from '../../../../src/services/companion_session.js'
+import AiCompanionBus from '../../../../src/companion/companion_bus.js'
+import AiCompanionLimiter from '../../../../src/companion/companion_limiter.js'
+import { companionLeaseKey } from '../../../../src/companion/companion_session.js'
 import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 
 /**

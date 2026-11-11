@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
-import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
-import { summarizeExtraction } from '../../../../src/gateway/extract_audit.js'
+import { compileExtractSchema } from '../../../../src/extraction/extract_schema.js'
+import { summarizeExtraction } from '../../../../src/extraction/extract_audit.js'
 
 /**
  * Which declared fields the answer actually carried, under array nesting.

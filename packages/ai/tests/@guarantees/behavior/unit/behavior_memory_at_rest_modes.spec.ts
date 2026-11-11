@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import ConversationMemoryService, {
   AI_MEMORY_UNDECRYPTABLE_METRIC,
   type ConversationMemoryDeps,
-} from '../../../../src/services/conversation_memory_service.js'
+} from '../../../../src/chat/conversation_memory_service.js'
 import { FakeRedisLists } from '../../../helpers/fake_redis_lists.js'
 
 /**

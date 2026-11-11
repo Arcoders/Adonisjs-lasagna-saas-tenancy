@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
-import AiExtractController from '../../../../src/gateway/ai_extract_controller.js'
-import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import AiIdempotencyService, { remainingLifetimeMs } from '../../../../src/gateway/idempotency.js'
+import AiExtractController from '../../../../src/extraction/ai_extract_controller.js'
+import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
+import AiIdempotencyService, { remainingLifetimeMs } from '../../../../src/async/idempotency.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   AI_REVIEW_HOLD_TTL_MS,
@@ -10,20 +10,20 @@ import {
 } from '../../../../src/config/constants.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
-import type StreamExtensionService from '../../../../src/gateway/stream_extension.js'
-import type { CostMeter } from '../../../../src/gateway/cost_gate.js'
+import type StreamExtensionService from '../../../../src/stream/stream_extension.js'
+import type { CostMeter } from '../../../../src/cost/cost_gate.js'
 import type AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
-import type { AiExtractionAuditEvent } from '../../../../src/gateway/audit_seam.js'
+import type { AiExtractionAuditEvent } from '../../../../src/audit/audit_seam.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { AIExtractReviewRule } from '../../../../src/config/review_rule.js'
-import type AiActionLedger from '../../../../src/services/action_ledger.js'
+import type AiActionLedger from '../../../../src/tools/action_ledger.js'
 import {
   deriveAiExtractConfirmationMacKey,
   deriveAiToolConfirmationMacKey,
   hashToolArgs,
   mintToolConfirmation,
-} from '../../../../src/gateway/tool_confirmation.js'
-import { hashAuditPrincipal } from '../../../../src/gateway/audit_seam.js'
+} from '../../../../src/tools/tool_confirmation.js'
+import { hashAuditPrincipal } from '../../../../src/audit/audit_seam.js'
 import type { AIReference, AIReferenceContext } from '../../../../src/config/reference_resolver.js'
 import type {
   AIProviderContract,

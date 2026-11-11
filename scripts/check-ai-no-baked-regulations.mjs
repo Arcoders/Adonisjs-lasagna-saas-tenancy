@@ -56,6 +56,43 @@ const COUNTRY_CODE_LITERAL = /^(?:[A-Z]{2}|[A-Z]{3})$/
 const ENGINE_PREFIX = 'packages/ai/src/compliance/'
 
 /**
+ * Files inside that directory which are NOT the policy engine, each with the reason.
+ *
+ * WAVE 1 PUT THEM THERE AND RULE 2 IS NARROWER THAN THE DIRECTORY NOW. `02-module-map.md` section 3
+ * gives `compliance/` the policy engine AND the compliance service AND the erasure command, which is
+ * a packaging decision rather than a claim that all three are the engine. Before the move the
+ * service sat in `src/services/` and the commands in `src/commands/`, so rule 2 never reached them
+ * and rule 3, the gentler one with a reviewed allowlist, did.
+ *
+ * MEASURED, AND ALL SIX WERE FALSE POSITIVES OF THE ENGINE RULE ON NON-ENGINE CODE. Rule 2's
+ * country-code test is `^[A-Z]{2,3}$` over string literals, which is honest over evaluation code and
+ * wrong over a Redis call: `redis.set(key, '1', 'NX', 'PX', ttl)` reports two jurisdictions and
+ * `res === 'OK'` reports a third. The fourth is the purge command's `description`, which names GDPR
+ * in operator-facing help text and is already a reviewed row in rule 3's allowlist.
+ *
+ * Rule 3 still judges every one of these, so nothing is unguarded: what changes is which of the two
+ * rules owns them, back to the one that owned them before the move.
+ */
+export const NOT_THE_ENGINE = [
+  {
+    path: 'packages/ai/src/compliance/ai_compliance_service.ts',
+    why: 'the service that runs purges and assembles reports, not the evaluator. It calls Redis with `NX` and `PX` and compares the reply to `OK`, which rule 2 reads as three jurisdictions',
+  },
+  {
+    path: 'packages/ai/src/compliance/ai_compliance_controls.ts',
+    why: 'the control renderer, which reads what the engine decided rather than deciding it',
+  },
+  {
+    path: 'packages/ai/src/compliance/commands/ai_compliance_capabilities.ts',
+    why: 'an ace entrypoint that prints what the engine answered; a command is not the engine',
+  },
+  {
+    path: 'packages/ai/src/compliance/commands/tenant_ai_purge.ts',
+    why: 'an ace entrypoint whose operator-facing description names the workflow, already a reviewed row in rule 3 s allowlist for exactly that reason',
+  },
+]
+
+/**
  * Reviewed exceptions to rule 3, each with the reason it is not a baked regulation.
  *
  * Both entries name a data-subject workflow in help text an operator reads at a
@@ -66,7 +103,7 @@ const ENGINE_PREFIX = 'packages/ai/src/compliance/'
  */
 const ALLOWLIST = [
   {
-    path: 'packages/ai/src/commands/tenant_ai_purge.ts',
+    path: 'packages/ai/src/compliance/commands/tenant_ai_purge.ts',
     reason:
       'operator-facing help text for the erasure command; names the workflow a user is looking for, ' +
       'is never compared, parsed, or reported against',
@@ -106,9 +143,11 @@ function stringLiterals(code) {
 /**
  * @param files array of { path, source } with repo-relative paths
  */
-export function auditBakedRegulations(files) {
+export function auditBakedRegulations(files, notEngineRows = NOT_THE_ENGINE) {
   const problems = []
   const allowed = new Map(ALLOWLIST.map((e) => [e.path, e.reason]))
+  const notTheEngine = new Map(notEngineRows.map((e) => [e.path, e.why]))
+  const notTheEngineSeen = new Set()
 
   for (const { path, source } of files) {
     const code = stripComments(source)
@@ -130,7 +169,8 @@ export function auditBakedRegulations(files) {
     const literals = stringLiterals(code)
 
     // Rule 2: the policy engine names no jurisdiction at all.
-    if (path.startsWith(ENGINE_PREFIX)) {
+    if (path.startsWith(ENGINE_PREFIX) && notTheEngine.has(path)) notTheEngineSeen.add(path)
+    if (path.startsWith(ENGINE_PREFIX) && !notTheEngine.has(path)) {
       for (const { value, index } of literals) {
         if (REGULATION_WORDS.test(value)) {
           problems.push(
@@ -156,6 +196,16 @@ export function auditBakedRegulations(files) {
         `${path}:${lineAt(code, index)}: names a regulation in a string literal ` +
           `("${value.slice(0, 60)}"). Say what the MECHANISM does instead, or add a reviewed entry to ` +
           'ALLOWLIST in scripts/check-ai-no-baked-regulations.mjs explaining why this string is not a citation'
+      )
+    }
+  }
+
+  // A NOT_THE_ENGINE row for a file that is no longer under the engine prefix is dead permission,
+  // held in the same direction as the allowlist below and for the same reason.
+  for (const { path } of notEngineRows) {
+    if (!notTheEngineSeen.has(path)) {
+      problems.push(
+        `${path}: declared as not the policy engine and it is no longer under ${ENGINE_PREFIX}. Delete the row.`
       )
     }
   }

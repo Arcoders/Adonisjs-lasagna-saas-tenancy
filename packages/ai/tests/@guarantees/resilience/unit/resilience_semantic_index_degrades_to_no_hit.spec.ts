@@ -2,8 +2,8 @@ import { test } from '@japa/runner'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyStore,
-} from '../../../../src/gateway/idempotency.js'
-import { encodeQueryVector } from '../../../../src/gateway/semantic_cache.js'
+} from '../../../../src/async/idempotency.js'
+import { encodeQueryVector } from '../../../../src/cost/semantic_cache.js'
 
 /**
  * The similarity index is an optimisation, so every way it can fail resolves to "no

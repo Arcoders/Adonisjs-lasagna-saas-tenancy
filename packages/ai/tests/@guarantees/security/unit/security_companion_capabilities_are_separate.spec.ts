@@ -6,7 +6,7 @@ import {
   mintCompanionSession,
   readCompanionToken,
   verifyCompanionHandle,
-} from '../../../../src/gateway/companion_token.js'
+} from '../../../../src/companion/companion_token.js'
 import {
   AI_COMPANION_HANDLE_MAX_LENGTH,
   AI_COMPANION_TOKEN_MAX_LENGTH,

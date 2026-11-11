@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { AI_ROUTE_OPERATIONS } from '../../../src/routes/mount_gate.js'
@@ -34,7 +34,34 @@ import { staticModuleGraph } from '../../helpers/module_graph.js'
 
 const PKG_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const ROUTES = `${PKG_ROOT}src/routes.ts`
-const OPERATIONS_DIR = `${PKG_ROOT}src/routes/operations`
+/**
+ * Which rail owns each operation module, now that every rail carries its own `routes/`.
+ *
+ * Declared here and not derived from `routes.ts`, because `routes.ts` is this spec's SUBJECT and a
+ * budget that read its answer out of the thing it is auditing would agree with it by construction.
+ * The manifest takes this over in the commit that lands `src/module_graph.ts`.
+ */
+const OPERATION_MODULE: Record<string, string> = {
+  audit: 'audit',
+  budget: 'cost',
+  chat: 'chat',
+  companion: 'companion',
+  embed: 'retrieval',
+  extract: 'extraction',
+  retrieve: 'retrieval',
+}
+
+const operationFile = (name: string) => `${PKG_ROOT}src/${OPERATION_MODULE[name]}/routes/${name}.ts`
+
+/** Every operation module on disk, read from the rails rather than from one directory. */
+function operationModulesOnDisk(): string[] {
+  return readdirSync(`${PKG_ROOT}src`, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      const at = `${PKG_ROOT}src/${entry.name}/routes`
+      return existsSync(at) ? readdirSync(at) : []
+    })
+}
 
 /**
  * The only questions `routes.ts` may answer before a request exists, and therefore
@@ -53,7 +80,7 @@ const MOUNT_TIME_ROOTS: readonly { readonly path: string; readonly question: str
       'synchronous: the answer decides whether router.group() is ever called',
   },
   {
-    path: 'src/gateway/extract_registry.ts',
+    path: 'src/extraction/extract_registry.ts',
     question:
       'did the host declare any extraction schema. Decides whether POST /extract exists, ' +
       'and a route cannot be registered from inside a promise',
@@ -68,12 +95,52 @@ const MOUNT_TIME_ROOTS: readonly { readonly path: string; readonly question: str
  * shapes that carry the weight (request handlers, and the container-resolved services
  * behind them) closes it without turning the budget back into a snapshot.
  */
+/*
+ * RE-KEYED BY WAVE 1, FROM A DIRECTORY PREFIX TO MODULE MEMBERSHIP, which is what
+ * `02-module-map.md` section 4 asks for in those words. The two prefixes below used to be
+ * `src/services/` and `src/routes/operations/`, and the move empties both: their files scatter
+ * across eleven rails, so there is no new prefix to write.
+ *
+ * The platform set is named instead of the rails, so a rail somebody adds is covered on the day it
+ * exists rather than when someone remembers this list. An operation module keeps a shape rule of
+ * its own because each rail now owns its own `routes/` directory.
+ */
+const PLATFORM_MODULES = ['config', 'runtime', 'guards', 'diagnostics', 'boot', 'testing']
+
+const railOf = (path: string): string | undefined => {
+  const matched = path.match(/^src\/([^/]+)\//)
+  return matched !== null && !PLATFORM_MODULES.includes(matched[1]!) ? matched[1] : undefined
+}
+
+/**
+ * The rails a declared mount-time root lives in, which its own declaration blesses.
+ *
+ * MEASURED, AND THE FIRST RE-KEY WAS WRONG. Replacing `src/services/` with "any rail" flagged three
+ * of the four modules in the budget, including `extract_registry.ts`, which IS a declared root: the
+ * rule was reporting the root it exists to bless. The derived budget is `mount_gate.ts` plus the
+ * schema registry, and the two roots live in `routes/` and `extraction/`.
+ *
+ * So the shape becomes "a rail OTHER than a root's own", which keeps the force the directory
+ * heuristic had and is structural rather than a snapshot: the hole the docblock above names, a root
+ * that starts dragging request-path code in, is still closed, because a controller is caught by its
+ * own shape in any rail and a module from any unblessed rail is caught by this one.
+ */
+const ROOT_RAILS = new Set(
+  MOUNT_TIME_ROOTS.map((root) => railOf(root.path)).filter((rail) => rail !== undefined)
+)
+
 const NEVER_AT_MOUNT_TIME = [
   { label: 'a request controller', matches: (path: string) => path.endsWith('_controller.ts') },
-  { label: 'a request-path service', matches: (path: string) => path.startsWith('src/services/') },
+  {
+    label: 'a rail module no mount-time root lives in',
+    matches: (path: string) => {
+      const rail = railOf(path)
+      return rail !== undefined && !ROOT_RAILS.has(rail)
+    },
+  },
   {
     label: 'an operation module',
-    matches: (path: string) => path.startsWith('src/routes/operations/'),
+    matches: (path: string) => /^src\/[^/]+\/routes\/[^/]+\.ts$/.test(path),
   },
 ]
 
@@ -117,19 +184,19 @@ test.group('boundaries: mounting the AI routes does not load them', () => {
     // would satisfy every budget assertion below while measuring nothing at all, and
     // the numbers are the whole point of this spec: chat is the heaviest operation in
     // the package and its graph is not small.
-    const chat = staticModuleGraph(`${OPERATIONS_DIR}/chat.ts`, PKG_ROOT)
+    const chat = staticModuleGraph(operationFile('chat'), PKG_ROOT)
     assert.isAbove(
       chat.modules.length,
       30,
       `the chat operation walked to ${chat.modules.length} modules, which is far fewer than ` +
         'it really has. The walker is losing edges and every budget below is vacuous'
     )
-    assert.include(chat.modules, 'src/gateway/ai_chat_controller.ts')
-    assert.include(chat.modules, 'src/gateway/tool_loop.ts')
+    assert.include(chat.modules, 'src/chat/ai_chat_controller.ts')
+    assert.include(chat.modules, 'src/tools/tool_loop.ts')
 
     // And the other direction: a type-only edge must NOT be counted, or the budget
     // fails on annotations and gets deleted within a week.
-    const budgetGraph = staticModuleGraph(`${OPERATIONS_DIR}/budget.ts`, PKG_ROOT)
+    const budgetGraph = staticModuleGraph(operationFile('budget'), PKG_ROOT)
     assert.notInclude(
       budgetGraph.modules,
       'src/config/define_config.ts',
@@ -189,20 +256,20 @@ test.group('boundaries: mounting the AI routes does not load them', () => {
     // the modules on disk, and the imports `routes.ts` actually writes. Drift in any
     // one of them is an operation nobody can turn off, a module nothing mounts, or a
     // route wired the static way.
-    const onDisk = readdirSync(OPERATIONS_DIR)
+    const onDisk = operationModulesOnDisk()
       .filter((entry) => entry.endsWith('.ts'))
       .map((entry) => entry.replace(/\.ts$/, ''))
       .sort()
 
     const imported = dynamicImportSpecifiers(ROUTES)
-      .filter((specifier) => specifier.startsWith('./routes/operations/'))
-      .map((specifier) => specifier.slice('./routes/operations/'.length).replace(/\.js$/, ''))
+      .filter((specifier) => /^\.\/[^/]+\/routes\/[^/]+\.js$/.test(specifier))
+      .map((specifier) => specifier.slice(specifier.lastIndexOf('/') + 1).replace(/\.js$/, ''))
       .sort()
 
     assert.deepEqual(
       onDisk,
       [...AI_ROUTE_OPERATIONS].sort(),
-      'the modules under routes/operations/ and the operation names a host may allow-list ' +
+      'the operation modules under each rail’s routes/ and the names a host may allow-list ' +
         'must be the same set'
     )
     assert.deepEqual(
@@ -221,8 +288,7 @@ test.group('boundaries: mounting the AI routes does not load them', () => {
     const mountPath = staticModuleGraph(ROUTES, PKG_ROOT).modules.length
     const heaviest = Math.max(
       ...AI_ROUTE_OPERATIONS.map(
-        (operation) =>
-          staticModuleGraph(`${OPERATIONS_DIR}/${operation}.ts`, PKG_ROOT).modules.length
+        (operation) => staticModuleGraph(operationFile(operation), PKG_ROOT).modules.length
       )
     )
     assert.isAbove(

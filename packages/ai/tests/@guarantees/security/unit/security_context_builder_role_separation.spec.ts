@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
-import { buildRetrievalContext } from '../../../../src/gateway/context_builder.js'
-import type { VectorMatch } from '../../../../src/services/vector_store_service.js'
+import { buildRetrievalContext } from '../../../../src/retrieval/context_builder.js'
+import type { VectorMatch } from '../../../../src/retrieval/vector_store_service.js'
 
 /**
  * The retrieved-context builder against indirect prompt injection and output bounds.

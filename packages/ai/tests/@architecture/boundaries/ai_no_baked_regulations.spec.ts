@@ -1,13 +1,20 @@
 import { test } from '@japa/runner'
 // The nada-cableado guard is a repo-root script (it runs in `npm run check`); import its
 // pure auditor to exercise the "this library never knows the name of a regulation" rule.
-import { auditBakedRegulations } from '../../../../../scripts/check-ai-no-baked-regulations.mjs'
+import {
+  auditBakedRegulations,
+  NOT_THE_ENGINE,
+} from '../../../../../scripts/check-ai-no-baked-regulations.mjs'
 
 const SOME_MODULE = 'packages/ai/src/services/whatever.ts'
 const ENGINE = 'packages/ai/src/compliance/evaluate.ts'
-const PURGE = 'packages/ai/src/commands/tenant_ai_purge.ts'
+const PURGE = 'packages/ai/src/compliance/commands/tenant_ai_purge.ts'
 
-const scan = (source: string, path = SOME_MODULE) => auditBakedRegulations([{ path, source }])
+// The second argument is the NOT_THE_ENGINE list, empty here: these cases drive one fixture at a
+// time, and that list is held in both directions, so the real rows would all report as stale. The
+// real-tree case below keeps the default, which is where that check is meant to bite.
+const scan = (source: string, path = SOME_MODULE, notEngine: typeof NOT_THE_ENGINE = []) =>
+  auditBakedRegulations([{ path, source }], notEngine)
 
 /**
  * THE CONSTITUTION OF THIS WAVE, made mechanical.
@@ -80,12 +87,27 @@ test.group('architectural: no regulation is hardwired into the AI package', () =
     assert.match(problems[0]!, /names a regulation in a string literal/)
     // And the allowlisted file is exempt, because its string is help text a user reads
     // rather than a citation the library acts on.
-    assert.isEmpty(scan("const description = 'Erase a tenant for GDPR'", PURGE))
+    // The real NOT_THE_ENGINE rows, because wave 1 moved the purge command INSIDE
+    // `src/compliance/`: without them rule 2 claims the file and never reaches rule 3's
+    // allowlist, which is the rule that actually exempts operator-facing help text.
+    assert.isEmpty(
+      scan(
+        "const description = 'Erase a tenant for GDPR'",
+        PURGE,
+        NOT_THE_ENGINE.filter((row) => row.path === PURGE)
+      )
+    )
   })
 
   test('an allowlist entry that is no longer needed is itself a violation', ({ assert }) => {
     // Dead permission is how an allowlist turns into a blanket exemption.
-    const problems = scan("const description = 'Erase a tenant AI corpus'", PURGE)
+    // The PURGE row again, so this case reaches rule 3's staleness check rather than being
+    // short-circuited by rule 2 now that the command sits inside `src/compliance/`.
+    const problems = scan(
+      "const description = 'Erase a tenant AI corpus'",
+      PURGE,
+      NOT_THE_ENGINE.filter((row) => row.path === PURGE)
+    )
     assert.isAtLeast(problems.length, 1)
     assert.match(problems[0]!, /no longer names a regulation/)
   })

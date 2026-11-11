@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import redis from '@adonisjs/redis/services/main'
 import { randomUUID } from 'node:crypto'
 import { consumeRateLimit } from '@adonisjs-lasagna/sol/sdk'
-import AiRateLimiter, { aiRateLimitKey } from '../../../../src/services/ai_rate_limiter.js'
+import AiRateLimiter, { aiRateLimitKey } from '../../../../src/cost/ai_rate_limiter.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 
 /**

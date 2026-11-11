@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { AI_SPAN } from '../../../../src/config/constants.js'
-import type { StreamExtensionOptions } from '../../../../src/gateway/stream_extension.js'
+import type { StreamExtensionOptions } from '../../../../src/stream/stream_extension.js'
 import {
   FakeStreamTarget,
   fakeTenant,

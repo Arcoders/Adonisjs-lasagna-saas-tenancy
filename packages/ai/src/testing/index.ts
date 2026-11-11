@@ -54,7 +54,7 @@ export type {
   CompiledExtractSchema,
   ExtractPathStep,
   ReferenceField,
-} from '../gateway/extract_schema.js'
+} from '../extraction/extract_schema.js'
 export type { AiStopDisposition } from '../egress/wire/stop_reason.js'
 export type {
   AIEmbeddingCapabilities,

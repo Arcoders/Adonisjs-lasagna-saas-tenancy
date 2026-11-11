@@ -4,7 +4,7 @@ import {
   embeddingBindingStatements,
   embeddingTenantBinding,
   recoverTenantIdFromPlacement,
-} from '../src/services/embedding_binding.js'
+} from '../src/retrieval/embedding_binding.js'
 
 /**
  * Bind every embedding row to the tenant that owns it, and let Postgres enforce

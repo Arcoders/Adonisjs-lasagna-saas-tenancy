@@ -12,7 +12,7 @@ const constructorModule = {
 
 /** A file that calls the constructor, so the anti-inert half is satisfied. */
 const caller = {
-  path: 'packages/ai/src/gateway/context_builder.ts',
+  path: 'packages/ai/src/retrieval/context_builder.ts',
   source: "return aiMessage({ role: 'user', content })",
 }
 
@@ -26,7 +26,7 @@ test.group('architectural: I14 content-projection guard', () => {
       constructorModule,
       caller,
       {
-        path: 'packages/ai/src/gateway/ai_extract_controller.ts',
+        path: 'packages/ai/src/extraction/ai_extract_controller.ts',
         source: "messages.push({ role: 'user', content: text, parts: built })",
       },
     ])
@@ -63,7 +63,7 @@ test.group('architectural: I14 content-projection guard', () => {
         constructorModule,
         caller,
         {
-          path: 'packages/ai/src/gateway/extract_schema.ts',
+          path: 'packages/ai/src/extraction/extract_schema.ts',
           source: 'function count(parts: readonly AIContentPart[]): number {}',
         },
       ]),

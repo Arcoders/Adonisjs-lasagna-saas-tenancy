@@ -3,7 +3,7 @@ import {
   paginateDocument,
   resolveDocumentSettings,
   type DocumentPaginateSettings,
-} from '../../../../src/gateway/document_paginate.js'
+} from '../../../../src/extraction/document_paginate.js'
 import type {
   DocumentPage,
   DocumentPaginator,

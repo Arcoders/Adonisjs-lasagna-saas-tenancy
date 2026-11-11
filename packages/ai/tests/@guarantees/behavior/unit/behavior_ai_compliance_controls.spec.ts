@@ -3,7 +3,7 @@ import {
   aiDataResidencyControl,
   aiRightToErasureControl,
   aiEmbeddingRetentionControl,
-} from '../../../../src/services/ai_compliance_controls.js'
+} from '../../../../src/compliance/ai_compliance_controls.js'
 
 /**
  * The AI posture controls: residency reports its configured/unset posture,

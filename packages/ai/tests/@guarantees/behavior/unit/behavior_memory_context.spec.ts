@@ -2,10 +2,10 @@ import { test } from '@japa/runner'
 import {
   injectMemoryTurns,
   reconstructAssistantText,
-} from '../../../../src/gateway/context_builder.js'
-import SseWriter from '../../../../src/gateway/sse_writer.js'
+} from '../../../../src/retrieval/context_builder.js'
+import SseWriter from '../../../../src/stream/sse_writer.js'
 import type { AIMessage, StreamFragment } from '../../../../src/config/ai_provider_contract.js'
-import type { ConversationTurn } from '../../../../src/services/conversation_memory_service.js'
+import type { ConversationTurn } from '../../../../src/chat/conversation_memory_service.js'
 import { FakeSseSink } from '../../../helpers/fake_sse_sink.js'
 
 /**

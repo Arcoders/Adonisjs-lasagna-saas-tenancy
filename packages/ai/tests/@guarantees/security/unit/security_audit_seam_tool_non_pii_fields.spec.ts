@@ -1,13 +1,13 @@
 import { test } from '@japa/runner'
-import { PgToolAuditSink } from '../../../../src/gateway/audit_sinks.js'
-import type { AiToolAuditEvent } from '../../../../src/gateway/audit_seam.js'
-import type AiAuditWriter from '../../../../src/services/ai_audit_writer.js'
+import { PgToolAuditSink } from '../../../../src/audit/audit_sinks.js'
+import type { AiToolAuditEvent } from '../../../../src/audit/audit_seam.js'
+import type AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
 import {
   auditChecksum,
   canonicalAuditFields,
   type AiAuditRow,
   type AiAuditEntry,
-} from '../../../../src/services/ai_audit_writer.js'
+} from '../../../../src/audit/ai_audit_writer.js'
 
 /**
  * The forward contract on the tool-audit seam. The event field set is pinned EXACTLY

@@ -77,6 +77,55 @@ export const WAVE1_HEAD = null
 /** The only tree the move touches. */
 const SUBJECT = 'packages/ai'
 
+/**
+ * The files whose change in wave 1 is NOT confined to a literal, each with the reason.
+ *
+ * WHY THIS EXISTS AT ALL, and it is a measurement rather than an escape hatch. Three sites in the
+ * package classify a module by a DIRECTORY PREFIX rather than by a path:
+ * `ai_route_module_budget.spec.ts` asks `path.startsWith('src/services/')` and
+ * `path.startsWith('src/routes/operations/')`, and `check-ai-invariant-13.mjs` asks
+ * `normalized.includes('/src/gateway/')`. The rails commit empties all three directories, so those
+ * tests stop matching anything. A prefix cannot be re-pointed the way a path can, because the files
+ * SCATTER: `gateway/`'s 48 files land in eleven different modules, so there is no new prefix to
+ * write.
+ *
+ * THE INVARIANT-13 CASE IS THE REASON THIS IS NOT DEFERRED. Its loop `continue`s on any file
+ * outside `/src/gateway/`, so with that directory gone the scan reads every file, skips every file,
+ * and reports no violation. Green over zero subjects, with no refusal, which is the failure this
+ * repository is named after. `02-module-map.md` section 4 already assigns this work, "widen the
+ * gate-chain rule from four controller literals to every file in a rail module that handles a
+ * request", and the prefix dying is what makes it due now rather than with the manifest.
+ *
+ * HOW THIS STAYS HONEST. A declared file that turns out to be literal-only after all is RED, so the
+ * list only holds rows that are doing work, which is the shape `invariant-debt.json` and
+ * `mutant-coverage.debt.json` already have. The reason carries the same 60-character floor the
+ * protocol puts on a mutant's `why`. And the count is printed on every run, so a list that grows is
+ * visible rather than discovered.
+ */
+export const LOGIC_EXCEPTIONS = {
+  'packages/ai/tests/@architecture/boundaries/ai_route_module_budget.spec.ts':
+    'it classifies a module by the prefixes `src/services/` and `src/routes/operations/`, and the rails commit empties both, so the classification is re-keyed to the rail set that `02-module-map.md` section 4 names',
+  'packages/ai/tests/@architecture/boundaries/ai_invariant_13_output_validated.spec.ts':
+    'its eight fixture cases now pass an explicit empty out-of-scope list, because that list is held in both directions inside the auditor and a three-fixture call would otherwise report every real row as stale',
+  'packages/ai/tests/@architecture/boundaries/ai_no_baked_regulations.spec.ts':
+    'its `scan` helper takes the not-the-engine rows, because wave 1 moved the purge command inside `src/compliance/` and rule 2 would otherwise claim it before rule 3 allowlist is reached',
+}
+
+/**
+ * Three guards under `scripts/` were re-keyed in the same wave and are NOT declared above, because
+ * rule 5's subject is `packages/ai` and a row for a path this gate never reads would be a
+ * declaration that licenses nothing. `check-ai-invariant-1.mjs` moved from a job DIRECTORY to the
+ * `_job.ts` filename shape, after refusing with "the directory probably moved";
+ * `check-ai-invariant-13.mjs` restated the subject boundary its own spec words as "a parse outside
+ * the gateway is not this scan's business"; and `check-ai-no-baked-regulations.mjs` narrowed its
+ * engine prefix, because the move slid the compliance service and two ace commands inside it and
+ * rule 2 then read `redis.set(key, '1', 'NX', 'PX', ttl)` as two jurisdictions. Each is an ordinary
+ * diff a reviewer reads, which is what the docblock above says this gate cannot do for them.
+ */
+
+/** The floor the protocol puts on a mutant's `why`, applied to an exception's reason. */
+const REASON_FLOOR = 60
+
 const git = (...args) => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', maxBuffer: 1 << 28 })
 
 /**
@@ -135,11 +184,23 @@ export function checkAgainstGit(rows, detected) {
  * similarity above its threshold and a renamed file may also have been edited. The two questions are
  * independent and both are asked.
  */
-export function checkLiteralOnly(changes) {
+export function checkLiteralOnly(changes, exceptions = {}) {
   const violations = []
   for (const { path, before, after } of changes) {
-    if (reflowed(before) !== reflowed(after)) {
+    const declared = exceptions[path]
+    const literalOnly = reflowed(before) === reflowed(after)
+    if (literalOnly) {
+      // A declaration that is not needed is a violation, so the list cannot accumulate rows that
+      // license nothing. Same footing as a declared invariant gap that has since been filled.
+      if (declared !== undefined) {
+        violations.push(`${path}: it is declared as changing outside a literal and it does not, so delete the row`)
+      }
+      continue
+    }
+    if (declared === undefined) {
       violations.push(`${path}: it changed outside a string literal, so this is not a rename`)
+    } else if (typeof declared !== 'string' || declared.trim().length < REASON_FLOOR) {
+      violations.push(`${path}: its exception reason is shorter than ${REASON_FLOOR} characters, which is not a reason`)
     }
   }
   return violations
@@ -221,12 +282,20 @@ function main(argv) {
   console.log(`  rename map rows: ${rowCount}`)
   console.log(`  renames git detected in the range: ${detected.size}`)
   console.log(`  modified source files read: ${changes.length}`)
+  console.log(`  files declared as changing outside a literal: ${Object.keys(LOGIC_EXCEPTIONS).length}`)
 
   const r1 = checkEndpoints(rows, (p) => existsSync(join(ROOT, p)))
   const r2 = checkNoChain(rows)
   const r3 = checkInjective(rows)
   const r4 = checkAgainstGit(rows, detected)
-  const r5 = checkLiteralOnly(changes)
+  const r5 = checkLiteralOnly(changes, LOGIC_EXCEPTIONS)
+  // A declaration for a path this gate never reads licenses nothing, and a list that can hold one
+  // is a list that drifts into an exemption nobody granted.
+  for (const path of Object.keys(LOGIC_EXCEPTIONS)) {
+    if (!path.startsWith(`${SUBJECT}/`)) {
+      r5.push(`${path}: it is declared as changing outside a literal and is not under ${SUBJECT}/, so this gate never reads it`)
+    }
+  }
 
   // Rule 6, the anti-inert counter. A range with no renames and a map with rows means this gate is
   // reading a different history from the one the map was written against, and the green it would
@@ -375,6 +444,27 @@ function selfTest() {
       { path: 'a.ts', before: `import {\n  A,\n  B,\n} from '../x/x.js'\n`, after: `import { A, C } from '../y/x.js'\n` },
     ]),
     'outside a string literal'
+  )
+  // The declared exceptions, which exist because three sites classify by a directory PREFIX and the
+  // rails commit empties all three directories.
+  const reason = 'a'.repeat(REASON_FLOOR + 1)
+  ok(
+    'rule 5 admits a declared logic change',
+    checkLiteralOnly([{ path: 'a.ts', before: 'const a = 1', after: 'const b = 1' }], { 'a.ts': reason }).length === 0
+  )
+  red(
+    'a declared file that is literal-only after all is RED, so the list cannot hold rows that license nothing',
+    checkLiteralOnly([{ path: 'a.ts', before: `import x from './a.js'`, after: `import x from './b.js'` }], { 'a.ts': reason }),
+    'delete the row'
+  )
+  red(
+    'a declared reason under the floor is not a reason',
+    checkLiteralOnly([{ path: 'a.ts', before: 'const a = 1', after: 'const b = 1' }], { 'a.ts': 'because' }),
+    'not a reason'
+  )
+  ok(
+    'every committed exception carries a reason over the floor',
+    Object.values(LOGIC_EXCEPTIONS).every((r) => typeof r === 'string' && r.trim().length >= REASON_FLOOR)
   )
 
   console.log(`check-rename-only --self-test: ${ran} case(s), ${failed} failure(s)`)

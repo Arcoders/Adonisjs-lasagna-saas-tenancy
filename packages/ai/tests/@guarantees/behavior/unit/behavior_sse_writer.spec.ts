@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import SseWriter from '../../../../src/gateway/sse_writer.js'
+import SseWriter from '../../../../src/stream/sse_writer.js'
 import { FakeSseSink, tick } from '../../../helpers/fake_sse_sink.js'
 
 test.group('SseWriter: framing + ids', () => {

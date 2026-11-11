@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
-import { readImageDimensions, resolveVisionSettings } from '../../../../src/gateway/image_gate.js'
-import { prepareImage } from '../../../../src/gateway/image_prepare.js'
+import { readImageDimensions, resolveVisionSettings } from '../../../../src/images/image_gate.js'
+import { prepareImage } from '../../../../src/images/image_prepare.js'
 import type { ImagePreparer, PreparedImage } from '../../../../src/config/image_preparer.js'
 
 /**

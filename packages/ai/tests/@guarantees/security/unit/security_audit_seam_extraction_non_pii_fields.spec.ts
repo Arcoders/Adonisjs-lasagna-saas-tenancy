@@ -1,19 +1,19 @@
 import { test } from '@japa/runner'
-import AiExtractController from '../../../../src/gateway/ai_extract_controller.js'
-import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import AiIdempotencyService from '../../../../src/gateway/idempotency.js'
+import AiExtractController from '../../../../src/extraction/ai_extract_controller.js'
+import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
+import AiIdempotencyService from '../../../../src/async/idempotency.js'
 import {
   hashAuditPrincipal,
   type AiExtractionAuditEvent,
   type AiExtractionAuditSink,
-} from '../../../../src/gateway/audit_seam.js'
-import { PgExtractionAuditSink } from '../../../../src/gateway/audit_sinks.js'
+} from '../../../../src/audit/audit_seam.js'
+import { PgExtractionAuditSink } from '../../../../src/audit/audit_sinks.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
-import type StreamExtensionService from '../../../../src/gateway/stream_extension.js'
+import type StreamExtensionService from '../../../../src/stream/stream_extension.js'
 import type AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
-import type AiAuditWriter from '../../../../src/services/ai_audit_writer.js'
-import type { AiAuditRow } from '../../../../src/services/ai_audit_writer.js'
+import type AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
+import type { AiAuditRow } from '../../../../src/audit/ai_audit_writer.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 import type {
   AIProviderContract,

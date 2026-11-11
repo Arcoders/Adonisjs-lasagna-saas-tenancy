@@ -7,9 +7,9 @@ import { QuotaService } from '@adonisjs-lasagna/quotas'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import RetrievalService, {
   type RetrievalQuota,
-} from '../../../../src/services/retrieval_service.js'
-import type VectorStoreService from '../../../../src/services/vector_store_service.js'
-import type { VectorMatch } from '../../../../src/services/vector_store_service.js'
+} from '../../../../src/retrieval/retrieval_service.js'
+import type VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
+import type { VectorMatch } from '../../../../src/retrieval/vector_store_service.js'
 import MockEmbeddingProvider from '../../../../src/testing/mock_embedding_provider.js'
 import { AI_TOKENS_QUOTA } from '../../../../src/config/constants.js'
 import { testCircuit } from '../../../helpers/stream_doubles.js'

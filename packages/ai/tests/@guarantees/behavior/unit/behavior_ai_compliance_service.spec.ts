@@ -2,8 +2,8 @@ import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import AiComplianceService, {
   type AiComplianceDeps,
-} from '../../../../src/services/ai_compliance_service.js'
-import { hashAuditPrincipal } from '../../../../src/gateway/audit_seam.js'
+} from '../../../../src/compliance/ai_compliance_service.js'
+import { hashAuditPrincipal } from '../../../../src/audit/audit_seam.js'
 import {
   snapshotAiGuardCounters,
   __resetAiGuardCounters,

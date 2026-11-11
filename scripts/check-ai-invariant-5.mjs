@@ -45,7 +45,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 const STUBS_DIR = 'packages/ai/stubs/migrations'
-const SINKS_PATH = 'packages/ai/src/gateway/audit_sinks.ts'
+const SINKS_PATH = 'packages/ai/src/audit/audit_sinks.ts'
 const AUDIT_TABLE = 'ai_audit_logs'
 
 /**

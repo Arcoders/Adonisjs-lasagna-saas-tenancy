@@ -16,7 +16,7 @@ import {
 } from '../../../../../scripts/check-ai-invariant-5.mjs'
 
 const STUB = 'packages/ai/stubs/migrations/0001_create_ai_audit_logs_table.stub'
-const SINKS = 'src/gateway/audit_sinks.ts'
+const SINKS = 'src/audit/audit_sinks.ts'
 const ALTER = 'packages/ai/stubs/migrations/0099_alter_ai_audit_logs.stub'
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
 
@@ -155,7 +155,7 @@ test.group('architectural: the I5 guard can still find what it audits', () => {
     // were ever rewritten to a different idiom, the rule below would be guarding
     // an idiom nothing uses, so this asserts the idiom is still there.
     const source = readFileSync(
-      fileURLToPath(new URL('../../../src/gateway/audit_sinks.ts', import.meta.url)),
+      fileURLToPath(new URL('../../../src/audit/audit_sinks.ts', import.meta.url)),
       'utf8'
     )
     const annotated = [...source.matchAll(/const\s+\w+\s*:\s*AiAuditRow\s*=\s*\{/g)].length

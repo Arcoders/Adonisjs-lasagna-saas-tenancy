@@ -7,7 +7,7 @@ import {
   authorizeToolScope,
   isToolScope,
   resolveToolRegistry,
-} from '../../../../src/gateway/tool_gate.js'
+} from '../../../../src/tools/tool_gate.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'
 

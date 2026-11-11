@@ -1,0 +1,622 @@
+import { createHash } from 'node:crypto'
+import { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'
+import { isPinRefusal, SafeFetchError, type SafeFetchOptions } from '@adonisjs-lasagna/sol/egress'
+import AIException from '../runtime/ai_exception.js'
+import type { AIErrorCode } from '../runtime/ai_exception.js'
+import {
+  AI_TOKENS_QUOTA,
+  DEFAULT_INGESTION_MAX_BYTES,
+  DEFAULT_INGESTION_TIMEOUT_MS,
+  DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK,
+  EMBEDDING_COUNT_QUOTA,
+} from '../config/constants.js'
+import type VectorStoreService from './vector_store_service.js'
+import { providerHealthCode } from '../egress/provider_circuit.js'
+import { settleTokens } from '../cost/money.js'
+import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
+import { enforceCostGate, holdCost, resumeCostHold, type CostHold } from '../cost/cost_gate.js'
+import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'
+import type { AiConfig, AIEmbeddingConfig } from '../config/define_config.js'
+import type { MeteringRail, QuotaReservation } from '@adonisjs-lasagna/sol/metering'
+import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
+
+/** The narrow QuotaService surface the non-streaming embed path needs. */
+export type IngestionQuota = Pick<MeteringRail, 'reserve' | 'settle' | 'release' | 'getLimit'>
+
+/** A validated ingest request. Content bounds + authorization are the controller's job. */
+export interface IngestionRequest {
+  /** The document / batch key: provenance root and the rollback-by-source unit. */
+  readonly source: string
+  /** Pre-chunked inline texts to embed (chunking a large doc is the host's job in 1.0). */
+  readonly input: readonly string[]
+  /** Optional remote document, fetched through the SSRF-pinned fetch and appended as one chunk. */
+  readonly sourceUrl?: string | undefined
+  /** Non-PII metadata stored per row. */
+  readonly metadata: Record<string, unknown>
+  /** Per-request model override (validated against the provider allow-list). */
+  readonly model?: string | undefined
+  /** The SHA-256 of the authenticated principal (provenance `actor`), never the raw id. */
+  readonly actorHash: string | null
+}
+
+/** What the submit half needs to price and admit an offloaded ingest. */
+export interface OffloadReserveRequest {
+  readonly model?: string | undefined
+}
+
+/**
+ * The holds a submitted ingest carries into its job. Plain data on purpose: a
+ * `QuotaReservation` is serializable and a `CostHold` (which closes over a price)
+ * is not, so this is the shape that can survive the queue.
+ */
+export interface OffloadHolds {
+  readonly tokenReservation: QuotaReservation
+  readonly costReservation: QuotaReservation | null
+}
+
+/** What the job half needs once its payload has been parsed. */
+export interface OffloadRunRequest {
+  readonly source: string
+  readonly sourceUrl: string
+  readonly metadata: Record<string, unknown>
+  readonly model?: string | undefined
+  readonly actorHash: string | null
+}
+
+export interface IngestionResult {
+  readonly ids: string[]
+  /** Chunks embedded this request. */
+  readonly count: number
+  /** Rows newly stored (excludes idempotent dedup hits). */
+  readonly inserted: number
+  readonly model: string
+  readonly dimension: number
+  /** Provider-reported tokens settled (for the audit trail). */
+  readonly tokens: number
+}
+
+export interface EmbeddingIngestionDeps {
+  store: VectorStoreService
+  provider: AIEmbeddingProviderContract
+  quota: IngestionQuota
+  /**
+   * The provider-health circuit. Required, not optional: an embedding backend is an
+   * egress like any other, and a batch ingest that keeps failing should stop being
+   * dialed for the same reason a chat completion should.
+   */
+  circuit: ProviderCircuitSeam
+  /** The kernel IP-pinned fetch (safeFetch), for the optional document fetch. */
+  fetch: (url: string, opts: SafeFetchOptions) => Promise<Response>
+  /** Integer metric sink (MetricsService.emitMetric). */
+  emitMetric: (tenantId: string, name: string, value: number) => void
+  config: AIEmbeddingConfig | undefined
+  /**
+   * The full `ai` block, for the currency cost gate. Required (though its value may be
+   * `undefined`), like the circuit beside it: an optional field would make "nobody wired
+   * the config" read the same as "the operator configured no cost governor", and the first
+   * of those is a bug that would silently un-meter this egress.
+   */
+  aiConfig: AiConfig | undefined
+}
+
+/**
+ * The embedding-ingestion orchestrator. It runs the fail-closed cost
+ * order: resolve the texts (inline + an optional SSRF-pinned document fetch),
+ * reserve the worst-case `aiTokens` (a non-streaming call still costs money, so
+ * it is metered like a completion), embed, store idempotently under the
+ * embeddingCount cap, then settle the actual tokens and always release the hold.
+ * Authorization, request-shape validation and idempotency are the controller's
+ * responsibility; this service trusts a validated request and owns the
+ * reserve/embed/store/settle machine.
+ */
+export default class EmbeddingIngestionService {
+  constructor(private readonly deps: EmbeddingIngestionDeps) {}
+
+  /** The provider key fingerprint (or its name) for the per-key rate-limit bucket. */
+  get providerFingerprint(): string {
+    return this.deps.provider.keyFingerprint ?? this.deps.provider.name
+  }
+
+  /** Which health circuit this service's egress is admitted by and reports to. */
+  get circuitKey(): ProviderCircuitKey {
+    return { provider: this.deps.provider.name, keyFingerprint: this.providerFingerprint }
+  }
+
+  async ingest(
+    tenant: TenantModelContract,
+    request: IngestionRequest,
+    signal: AbortSignal
+  ): Promise<IngestionResult> {
+    // The health gate first, before the document fetch and before the reservation, so a
+    // refused ingest neither downloads anything nor holds budget. It throws
+    // `provider_circuit_open` (503, retryable, with a Retry-After).
+    this.deps.circuit.admit(this.circuitKey, tenant.id)
+
+    const texts = [...request.input]
+    if (request.sourceUrl) texts.push(await this.#fetchDocument(request.sourceUrl, signal))
+    if (texts.length === 0) {
+      throw new AIException('invalid_request', 'an ingest needs a non-empty input or a sourceUrl')
+    }
+
+    const perChunk = this.deps.config?.maxEmbeddingTokens ?? DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK
+    const worstCase = texts.length * perChunk
+
+    // Priced egress, so the currency gate runs before both reservations. The estimate is
+    // over the RESOLVED texts, which is why it sits after the document fetch: a `sourceUrl`
+    // ingest's real input size is not knowable before the document is in hand.
+    const plan = await enforceCostGate(
+      {
+        tenant,
+        provider: this.deps.provider.name,
+        model: request.model ?? this.deps.config?.defaultModel ?? '',
+        promptChars: texts.reduce((total, text) => total + text.length, 0),
+        // An embedding produces a vector, not tokens: the whole estimate is the input side.
+        maxOutputTokens: 0,
+      },
+      this.deps.aiConfig
+    )
+
+    // Money first, tokens second, and the money comes back if the tokens refuse. Same
+    // ordering and same reasoning as the streaming spine's `#preflight`.
+    let cost: CostHold | null
+    try {
+      cost = await holdCost(this.deps.quota, tenant, plan, this.deps.emitMetric)
+    } catch (error) {
+      throw new AIException(
+        classifyReserveError(error),
+        'the ai cost governor rejected the currency reservation',
+        { cause: error }
+      )
+    }
+
+    let reservation: QuotaReservation
+    try {
+      reservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, worstCase)
+    } catch (error) {
+      // Fail-closed by construction: a quota-backend outage is a 503, not a free pass.
+      await cost?.release()
+      throw new AIException(
+        classifyReserveError(error),
+        'the ai cost governor rejected the reservation',
+        {
+          cause: error,
+        }
+      )
+    }
+
+    let embeddedTokens = 0
+    try {
+      return await this.#embedStoreSettle(
+        tenant,
+        texts,
+        {
+          metadata: request.metadata,
+          model: request.model,
+          actorHash: request.actorHash,
+          source: request.source,
+        },
+        reservation,
+        signal,
+        (tokens) => {
+          embeddedTokens = tokens
+        }
+      )
+    } catch (error) {
+      this.deps.emitMetric(tenant.id, 'ai_embedding_errors', 1)
+      throw error
+    } finally {
+      // Always return the unused holds, whatever happened after the reserve. The currency
+      // hold settles from the provider's REPORTED tokens rather than from the estimate: a
+      // real number beats a conservative guess the moment one exists, and on a path that
+      // never reached the provider it is zero, which is exactly right.
+      await this.deps.quota.release(reservation).catch(() => {})
+      await cost?.settleAndRelease(embeddedTokens)
+    }
+  }
+
+  /**
+   * The SUBMIT half of the async offload: admit, price, and place both holds,
+   * without fetching or embedding anything.
+   *
+   * Reserving here rather than in the job is the whole point. A job that checked
+   * its budget only when it ran could be queued a thousand times inside a budget
+   * that allows ten, and every one of them would pass its own check on the way
+   * out of the queue. Reserving at submit means the 402 arrives before the 202
+   * does, which is the only order in which the promise the 202 makes is true.
+   *
+   * The currency estimate is over `ingestionMaxBytes`, not over the document,
+   * because the document is not in hand yet and will not be until the job runs.
+   * That is the conservative direction and the only safe one: the hold is a
+   * ceiling the worker settles DOWN from, and an under-estimate would silently
+   * stop recording spend past the hold. A tenant is therefore gated on what the
+   * fetch is ALLOWED to cost, which is the honest reading of admitting work whose
+   * size nobody knows yet.
+   */
+  async reserveForOffload(
+    tenant: TenantModelContract,
+    request: OffloadReserveRequest
+  ): Promise<OffloadHolds> {
+    // Same order as `ingest`: the health gate first, so a refused submit holds
+    // nothing and queues nothing.
+    this.deps.circuit.admit(this.circuitKey, tenant.id)
+
+    const plan = await enforceCostGate(
+      {
+        tenant,
+        provider: this.deps.provider.name,
+        model: request.model ?? this.deps.config?.defaultModel ?? '',
+        promptChars: this.deps.config?.ingestionMaxBytes ?? DEFAULT_INGESTION_MAX_BYTES,
+        maxOutputTokens: 0,
+      },
+      this.deps.aiConfig
+    )
+
+    let costReservation: QuotaReservation | null = null
+    if (plan !== null) {
+      try {
+        costReservation = await this.deps.quota.reserve(tenant, plan.quota, plan.worstCaseMicros)
+      } catch (error) {
+        throw new AIException(
+          classifyReserveError(error),
+          'the ai cost governor rejected the currency reservation',
+          { cause: error }
+        )
+      }
+    }
+
+    // A `sourceUrl` ingest resolves to exactly one chunk (the drained document),
+    // so unlike the currency side this worst case is exact rather than a bound.
+    const perChunk = this.deps.config?.maxEmbeddingTokens ?? DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK
+    let tokenReservation: QuotaReservation
+    try {
+      tokenReservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, perChunk)
+    } catch (error) {
+      // Money first, tokens second, and the money comes back if the tokens refuse.
+      if (costReservation) await this.deps.quota.release(costReservation).catch(() => {})
+      throw new AIException(
+        classifyReserveError(error),
+        'the ai cost governor rejected the reservation',
+        { cause: error }
+      )
+    }
+
+    return { tokenReservation, costReservation }
+  }
+
+  /**
+   * Give back holds placed by {@link reserveForOffload} for a submit that never
+   * became a queued job. Best-effort by construction: the `QuotaReservation` TTL
+   * is the real backstop, so a failure here costs a hold for the TTL and never
+   * the error the caller is already handling.
+   */
+  async releaseOffloadHolds(holds: OffloadHolds): Promise<void> {
+    await this.deps.quota.release(holds.tokenReservation).catch(() => {})
+    if (holds.costReservation) {
+      await this.deps.quota.release(holds.costReservation).catch(() => {})
+    }
+  }
+
+  /**
+   * The JOB half: fetch the document, embed it, store it, and settle the holds
+   * the request placed.
+   *
+   * The document is re-fetched here through the same IP-pinned fetch the inline
+   * path uses, with the pin evaluated NOW. That is not an implementation detail
+   * to tidy away later: carrying a submit-time address forward would defeat the
+   * SSRF guard exactly the way DNS rebinding is supposed to, since a name that
+   * resolved public when the request arrived can resolve to link-local by the
+   * time the worker picks the job up.
+   *
+   * The currency gate runs a second time, over the document that actually
+   * arrived. The re-estimate is always at or under the submit-time bound (the
+   * document cannot be larger than the byte cap the fetch enforces), so the
+   * second gate never refuses on SIZE; what it catches is a price that moved
+   * while the job was queued, since the price book is host code and a job can sit
+   * for a while. A refusal fails the job with the holds released rather than
+   * embedding something nobody agreed to pay for.
+   */
+  async runOffloaded(
+    tenant: TenantModelContract,
+    request: OffloadRunRequest,
+    holds: OffloadHolds,
+    signal: AbortSignal
+  ): Promise<IngestionResult> {
+    // Every exit from here on releases, which is why the health gate, the fetch and
+    // the second cost gate are all INSIDE the try. They are the paths most likely to
+    // throw, and a throw before the `finally` was armed would sit on both holds for
+    // the whole reservation TTL. The TTL is the backstop for a worker that died, not
+    // for one that took a normal error branch.
+    let embeddedTokens = 0
+    let cost: CostHold | null = null
+    try {
+      this.deps.circuit.admit(this.circuitKey, tenant.id)
+
+      const text = await this.#fetchDocument(request.sourceUrl, signal)
+      const plan = await enforceCostGate(
+        {
+          tenant,
+          provider: this.deps.provider.name,
+          model: request.model ?? this.deps.config?.defaultModel ?? '',
+          promptChars: text.length,
+          maxOutputTokens: 0,
+        },
+        this.deps.aiConfig
+      )
+      cost =
+        plan === null || holds.costReservation === null
+          ? null
+          : resumeCostHold(
+              this.deps.quota,
+              tenant,
+              plan,
+              holds.costReservation,
+              this.deps.emitMetric
+            )
+
+      return await this.#embedStoreSettle(
+        tenant,
+        [text],
+        {
+          metadata: request.metadata,
+          model: request.model,
+          actorHash: request.actorHash,
+          source: request.source,
+        },
+        holds.tokenReservation,
+        signal,
+        (tokens) => {
+          embeddedTokens = tokens
+        }
+      )
+    } catch (error) {
+      this.deps.emitMetric(tenant.id, 'ai_embedding_errors', 1)
+      throw error
+    } finally {
+      await this.deps.quota.release(holds.tokenReservation).catch(() => {})
+      // Same idiom as the inline path: settle whatever hold this run re-attached.
+      await cost?.settleAndRelease(embeddedTokens)
+      // A submit-time currency hold this run never re-attached to a plan is still
+      // open. It happens when the governor was configured at submit and is not now,
+      // or when the run refused before the second gate resolved a price. Give it back
+      // rather than leaving it to the reservation TTL.
+      if (cost === null && holds.costReservation !== null) {
+        await this.deps.quota.release(holds.costReservation).catch(() => {})
+      }
+    }
+  }
+
+  /**
+   * Embed the resolved texts, store them, and settle the token reservation. The
+   * tail both the inline and the offloaded path share, so the dedup identity, the
+   * `embeddingCount` cap and the settle order cannot drift between them.
+   */
+  async #embedStoreSettle(
+    tenant: TenantModelContract,
+    texts: string[],
+    request: {
+      metadata: Record<string, unknown>
+      model?: string | undefined
+      actorHash: string | null
+      source: string
+    },
+    reservation: QuotaReservation,
+    signal: AbortSignal,
+    reportTokens: (tokens: number) => void
+  ): Promise<IngestionResult> {
+    const result = await this.#embedObserved({ input: texts, model: request.model }, signal)
+    const chunks = texts.map((content, i) => ({
+      content,
+      // The dedup identity folds the model in (not just the content), so a
+      // re-ingest of the same content under a DIFFERENT same-dimension model is
+      // a fresh row, not a swallowed `ON CONFLICT DO NOTHING` no-op that would
+      // leave retrieval under the new model empty. A re-ingest under the SAME
+      // model stays idempotent.
+      contentHash: dedupHash(result.model, content),
+      metadata: request.metadata,
+      model: result.model,
+      actor: request.actorHash,
+      embedding: result.embeddings[i] ?? [],
+    }))
+
+    // MTR-06 AT THE ONE SITE IN THIS PACKAGE THAT READS A CEILING, and the refusal below is a
+    // behaviour change with a cost worth stating. A host that declared a `plans` block and never
+    // named `embeddingCount` used to get `Infinity` here, which is an uncapped store bought by a
+    // name nobody wrote, and a host that misspelled the name got the same thing with no way to
+    // find out. It now refuses, and a host that genuinely wants no ceiling says so by declaring
+    // the name with a non-finite value, which answers `unlimited` rather than `unknown-quota`.
+    const limit = await this.deps.quota.getLimit(tenant, EMBEDDING_COUNT_QUOTA)
+    if (limit.kind === 'unknown-quota') {
+      throw new AIException(
+        'config_missing',
+        `no plan declares the "${EMBEDDING_COUNT_QUOTA}" quota, so this host has no ceiling for ` +
+          `stored embeddings. Declare it in config.plans, with a non-finite value for no limit.`
+      )
+    }
+    const stored = await this.deps.store.insert(tenant, request.source, chunks, {
+      maxCount: limit.kind === 'limited' ? limit.value : Number.POSITIVE_INFINITY,
+    })
+
+    reportTokens(result.tokens)
+    // Through the token settle choke (Q9), which reads the engine's own `clampedBy` and counts
+    // a clamp. It propagates what the rail throws, so this site's posture does not move.
+    await settleTokens(this.deps.quota, tenant.id, reservation, result.tokens, this.deps.emitMetric)
+    this.deps.emitMetric(tenant.id, 'ai_embeddings_ingested', stored.inserted)
+    this.deps.emitMetric(tenant.id, 'ai_embedding_tokens_total', result.tokens)
+
+    return {
+      ids: stored.ids,
+      count: texts.length,
+      inserted: stored.inserted,
+      model: result.model,
+      dimension: result.dimension,
+      tokens: result.tokens,
+    }
+  }
+
+  /**
+   * The one embedding dial, wrapped so the circuit hears exactly one outcome for it.
+   *
+   * It is deliberately narrower than the caller's try/catch: the vector-store write, the
+   * quota settle and the `embeddingCount` cap all happen AFTER the provider answered, and
+   * blaming the embedding backend for a full disk would open a circuit on a provider that
+   * is perfectly healthy. Only what this call itself throws counts.
+   */
+  async #embedObserved(
+    request: { input: string[]; model?: string | undefined },
+    signal: AbortSignal
+  ): Promise<Awaited<ReturnType<AIEmbeddingProviderContract['embed']>>> {
+    const dialedAt = Date.now()
+    try {
+      const embedded = await this.deps.provider.embed(request, signal)
+      this.deps.circuit.record(this.circuitKey, { kind: 'success', ttfbMs: Date.now() - dialedAt })
+      return embedded
+    } catch (error) {
+      // An untyped throw is the transport dying, so it maps to an outage the same way
+      // the streaming spine maps one. A config-shaped refusal records nothing.
+      const code = providerHealthCode(
+        error instanceof AIException ? error.aiCode : 'provider_unavailable'
+      )
+      if (code !== undefined) {
+        this.deps.circuit.record(this.circuitKey, {
+          kind: 'failure',
+          ttfbMs: Date.now() - dialedAt,
+          code,
+        })
+      }
+      throw error
+    }
+  }
+
+  /**
+   * Fetch a document through the kernel SSRF-pinned fetch. A private /
+   * metadata / loopback URL is refused by the pin (SafeFetchError) and surfaced
+   * as `doc_fetch_blocked`; the kernel guard is the enforcer, so this site is on
+   * the no-silent allowlist rather than emitting a duplicate satellite guard.
+   *
+   * The body is STREAMED (`streaming: true`) and drained under a running byte cap
+   * so the transfer is aborted the instant it crosses `ingestionMaxBytes`; it is
+   * never buffered whole first, so a hostile public host (one that passes the
+   * IP-pin) cannot OOM the worker with a multi-GB
+   * body. A separate `ingestionTimeoutMs` bounds a slow / hung upstream.
+   */
+  async #fetchDocument(url: string, signal: AbortSignal): Promise<string> {
+    const timeoutMs = this.deps.config?.ingestionTimeoutMs ?? DEFAULT_INGESTION_TIMEOUT_MS
+    // ONE NUMBER FOR BOTH LAYERS, resolved before the call. `#drainBounded` below already enforces
+    // this bound as the body is consumed, and on a STREAMING response that was genuinely a memory
+    // ceiling rather than a post-mortem, because nothing accumulates before it. What passing it to
+    // the transport buys is that the two layers cannot disagree: a ceiling the caller enforces and
+    // a transport that would have accepted more is a bound somebody can move in one place.
+    const maxBytes = this.deps.config?.ingestionMaxBytes ?? DEFAULT_INGESTION_MAX_BYTES
+    let response: Response
+    try {
+      response = await this.deps.fetch(url, { maxBytes, streaming: true, timeoutMs, signal })
+    } catch (error) {
+      if (error instanceof SafeFetchError) {
+        // The kernel SSRF pin already counted this rejection; the satellite maps
+        // it to a fatal 400 without a duplicate guard event (as base_provider does
+        // for byok_endpoint_blocked), so this throw is not a satellite guard site.
+        //
+        // ONE code, two sentences. Unlike the provider endpoints, the remedy here
+        // does not change: the caller supplied this URL and has to supply a
+        // fetchable one either way, which is also why the non-ok branch below lands
+        // on the same code. But safeFetch throws this class for a connection it
+        // could not complete as well as for one it would not make, so saying "the
+        // SSRF guard blocked it" about a document host that was merely down is a
+        // sentence that sends somebody to read a security config for nothing.
+        throw new AIException(
+          'doc_fetch_blocked',
+          isPinRefusal(error)
+            ? 'the document URL was blocked by the SSRF guard'
+            : 'the document URL could not be fetched',
+          {
+            cause: error,
+          }
+        )
+      }
+      throw error
+    }
+    if (!response.ok) {
+      throw new AIException(
+        'doc_fetch_blocked',
+        `the document fetch returned HTTP ${response.status}`
+      )
+    }
+    return this.#drainBounded(response, maxBytes)
+  }
+
+  /**
+   * Drain a streamed response body, aborting the transfer (cancelling the reader
+   * destroys the pinned socket) the moment the accumulated bytes exceed
+   * `maxBytes`. Bounding DURING transfer, not after a full buffer, is what makes
+   * `ingestionMaxBytes` a real memory bound rather than a post-mortem rejection.
+   */
+  async #drainBounded(response: Response, maxBytes: number): Promise<string> {
+    const body = response.body
+    if (!body) return ''
+    const reader = body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!value?.byteLength) continue
+        total += value.byteLength
+        if (total > maxBytes) {
+          throw new AIException(
+            'invalid_request',
+            `the fetched document exceeds ingestionMaxBytes (${maxBytes})`
+          )
+        }
+        chunks.push(value)
+      }
+    } catch (error) {
+      if (error instanceof AIException) throw error
+      // A mid-transfer read failure is a failed document fetch (fatal 400), same
+      // class as a non-2xx or a blocked URL; never a silent partial embed.
+      throw new AIException(
+        'doc_fetch_blocked',
+        'the document fetch failed while reading the body',
+        {
+          cause: error,
+        }
+      )
+    } finally {
+      // Cancel always: on the over-cap throw it stops the transfer and frees the
+      // socket; after a clean end it is a no-op on the drained stream.
+      await reader.cancel().catch(() => {})
+    }
+    return Buffer.concat(
+      chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))
+    ).toString('utf8')
+  }
+}
+
+/**
+ * The row dedup key: SHA-256 hex over `(model, content)`. The model is first
+ * hashed to a fixed 64-hex prefix, so the model/content boundary is unambiguous
+ * (no separator a model name or the content could forge a collision across).
+ * Folding the model in means the `UNIQUE(source, content_hash)` constraint keys
+ * on the embedding that actually produced the vector, so the same content
+ * re-embedded under a DIFFERENT model is a new row rather than a swallowed
+ * `ON CONFLICT DO NOTHING` no-op that would leave retrieval under the new model
+ * empty. `dim` is deterministic per deploy (the migrated `vector(N)`), so it
+ * needs no separate term.
+ */
+function dedupHash(model: string, content: string): string {
+  const modelKey = createHash('sha256').update(model).digest('hex')
+  return createHash('sha256').update(modelKey).update(content).digest('hex')
+}
+
+/** Map a reserve failure to a code, mirroring the streaming spine: quota exceeded -> 402, else fail-closed 503. */
+function classifyReserveError(error: unknown): AIErrorCode {
+  const code = (error as { code?: string } | null)?.code
+  // `SOL_ERROR` AND NOT THE LITERALS THIS LINE USED TO SPELL. `check-error-codes.mjs` rule 3
+  // refuses a code spelt where it is not declared, and `12-contracts.md`'s CTR-07 names THESE
+  // LINES as the measurement it was written from. The kernel's `error_codes.ts` published only the
+  // array and the type, so until the AI carry there was no name to import: for
+  // `E_DEPENDENCY_UNAVAILABLE` there still was not one, because the class that declares it is
+  // unpublished. That module now publishes the vocabulary by name, derived from the same array.
+  if (code === SOL_ERROR.TENANT_QUOTA_EXCEEDED) return 'over_budget'
+  return 'rate_limit_unavailable'
+}

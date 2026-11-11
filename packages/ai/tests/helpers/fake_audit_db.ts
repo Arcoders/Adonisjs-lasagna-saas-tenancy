@@ -5,7 +5,7 @@ import {
   type AuditQueryClient,
   type AiAuditRow,
   type AiAuditWriterDeps,
-} from '../../src/services/ai_audit_writer.js'
+} from '../../src/audit/ai_audit_writer.js'
 
 export interface FakeAuditOptions {
   /** The active tenancy scope id (the ContextSeal). Default undefined (seal passes). */

@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { getConfig } from '@adonisjs-lasagna/sol'
 import { executeExtension, ExtensionTimeoutError } from '@adonisjs-lasagna/sol/sdk'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import StreamExtensionService from '../../../src/gateway/stream_extension.js'
-import type { StreamExtensionOptions, StreamResult } from '../../../src/gateway/stream_extension.js'
+import StreamExtensionService from '../../../src/stream/stream_extension.js'
+import type { StreamExtensionOptions, StreamResult } from '../../../src/stream/stream_extension.js'
 import ProviderCircuit, {
   resolveProviderCircuitSettings,
   type ProviderCircuitKey,

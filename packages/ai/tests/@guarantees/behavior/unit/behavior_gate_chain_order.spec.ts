@@ -4,8 +4,8 @@ import {
   AI_GATE_ORDER,
   runAiGateChain,
   type AiGateStage,
-} from '../../../../src/gateway/gate_chain.js'
-import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
+} from '../../../../src/access/gate_chain.js'
+import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'

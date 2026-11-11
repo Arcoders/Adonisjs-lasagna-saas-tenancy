@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
-import { settleTokens, type TokenSettleRail } from '../../../../src/gateway/money.js'
+import { settleTokens, type TokenSettleRail } from '../../../../src/cost/money.js'
 import { AI_TOKENS_CLAMPED_METRIC } from '../../../../src/config/constants.js'
 import { isBridgedAiMetric } from '../../../../src/guards/ai_metric_counters.js'
 

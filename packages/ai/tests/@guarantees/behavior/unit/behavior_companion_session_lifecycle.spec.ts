@@ -5,7 +5,7 @@ import {
   companionUserMac,
   deriveAiCompanionMacKey,
   mintCompanionSession,
-} from '../../../../src/gateway/companion_token.js'
+} from '../../../../src/companion/companion_token.js'
 import {
   COMPANION_APP_KEY,
   COMPANION_TENANT,

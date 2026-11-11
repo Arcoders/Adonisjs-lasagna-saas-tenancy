@@ -5,7 +5,7 @@ import {
   verifyExtractionHandle,
   MAX_AI_EXTRACTION_HANDLE_FIELD_CHARS,
   type ExtractionIdentity,
-} from '../../../../src/gateway/extraction_handle.js'
+} from '../../../../src/extraction/extraction_handle.js'
 
 /**
  * The handle exists so a correction can name an extraction. Everything below is

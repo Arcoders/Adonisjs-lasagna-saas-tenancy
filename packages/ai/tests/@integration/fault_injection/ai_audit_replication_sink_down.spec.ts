@@ -1,9 +1,9 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
-import AiAuditReader from '../../../src/services/ai_audit_reader.js'
-import AiAuditReplicator from '../../../src/services/ai_audit_replicator.js'
-import { replicationLag } from '../../../src/services/audit_replication.js'
+import AiAuditReader from '../../../src/audit/ai_audit_reader.js'
+import AiAuditReplicator from '../../../src/audit/ai_audit_replicator.js'
+import { replicationLag } from '../../../src/audit/audit_replication.js'
 import { getConfig } from '@adonisjs-lasagna/sol'
 import {
   auditRow,
@@ -12,7 +12,7 @@ import {
   rowsOfResult,
   setupRealAudit,
 } from '../../helpers/real_audit_pg.js'
-import type { AuditDb } from '../../../src/services/ai_audit_writer.js'
+import type { AuditDb } from '../../../src/audit/ai_audit_writer.js'
 import { failLoudIfFaultInfraRequired } from '../../../../sol/tests/helpers/fault_infra.js'
 
 /**

@@ -77,8 +77,8 @@ const F = {
   capability: 'packages/sol/src/metering/metering_capability.ts',
   door: 'packages/sol/src/plugin/capability_requirement.ts',
   engine: 'packages/quotas/src/quota_service.ts',
-  costGate: 'packages/ai/src/gateway/cost_gate.ts',
-  offload: 'packages/ai/src/services/ingestion_offload.ts',
+  costGate: 'packages/ai/src/cost/cost_gate.ts',
+  offload: 'packages/ai/src/async/ingestion_offload.ts',
 }
 
 const MUTANTS = [

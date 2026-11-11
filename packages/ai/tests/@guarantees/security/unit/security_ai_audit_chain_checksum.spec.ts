@@ -3,7 +3,7 @@ import {
   auditChecksum,
   canonicalAuditFields,
   type AiAuditRow,
-} from '../../../../src/services/ai_audit_writer.js'
+} from '../../../../src/audit/ai_audit_writer.js'
 import { sampleAuditRow } from '../../../helpers/fake_audit_db.js'
 
 test.group('security: AI audit chain checksum', () => {

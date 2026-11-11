@@ -6,7 +6,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import VectorStoreService, {
   type VectorDb,
   type VectorStoreDeps,
-} from '../../../../src/services/vector_store_service.js'
+} from '../../../../src/retrieval/vector_store_service.js'
 import {
   createEmbeddingsTable,
   ensureVectorExtension,

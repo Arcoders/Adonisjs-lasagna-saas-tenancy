@@ -24,6 +24,16 @@
  * unambiguous anywhere, a package-rooted `src/...` literal counts only INSIDE `packages/ai/`, and
  * nothing under `design/` is rewritten unless it is named in {@link LITERAL_ALLOW}.
  *
+ * TWO SHAPES NO LITERAL REWRITER CAN REACH, measured on the rails batch and listed here because
+ * the next wave to move a file will meet them again. A path ASSEMBLED FROM SEGMENTS is not a
+ * literal: `join(ROOT, 'packages', 'ai', 'src', 'services', 'x.ts')` spells the directory in a
+ * string of its own, so nothing here and no residue check that looks for the whole path will see
+ * it. And a path in a COMMENT is prose this mover refuses to touch, which includes sol's
+ * `@consumers` tags, since they name an AI module from outside the package entirely. Both were
+ * caught by a guard REFUSING rather than passing, `check-ai-purge-covers-stores.mjs` with an ENOENT
+ * and `check-sol-contract-consumers.mjs` with "the consumer went and the tag stayed", which is the
+ * argument for building guards that refuse over guards that scan.
+ *
  * WHAT IS DELIBERATELY NOT REWRITTEN, which is most of `design/`. A literal in
  * `round1-locations.json`, `ai-carry-census.json`, `ai-carry-ledger.json`, `COVERAGE.md` or any
  * `analysis/*.md` is a statement about the FROZEN tree at `e861abd`: it records where a defect was
@@ -662,7 +672,36 @@ export function changedRanges(a, b) {
     j = m
   }
   closeRun()
-  return ranges
+  return coalesce(ranges)
+}
+
+/**
+ * Merge changed ranges separated by only a line or two of context.
+ *
+ * WHY, AND IT WAS A RED RUN RATHER THAN A PREDICTION. Prettier re-wraps a whole import block when
+ * one specifier in it changes length, and a line-level diff then reports that as two ranges with an
+ * unchanged line between them: the first range ends by DELETING an import, the second begins by
+ * ADDING it back four lines wide. Each pair is a true description of its own hunk and the
+ * composition reverses exactly, so rule 1 of `check-ai-carried-diff.mjs` was green, but rule 5 reads
+ * each pair on its own and saw text moving between them, which is not a specifier change. Coalescing
+ * makes the block one pair, whose two sides carry the same bindings in the same order and differ
+ * only in their specifiers and their wrapping.
+ */
+const COALESCE_GAP = 3
+
+function coalesce(ranges) {
+  if (ranges.length < 2) return ranges
+  const merged = [ranges[0]]
+  for (const [aStart, aEnd, bStart, bEnd] of ranges.slice(1)) {
+    const last = merged[merged.length - 1]
+    if (aStart - last[1] <= COALESCE_GAP && bStart - last[3] <= COALESCE_GAP) {
+      last[1] = aEnd
+      last[3] = bEnd
+      continue
+    }
+    merged.push([aStart, aEnd, bStart, bEnd])
+  }
+  return merged
 }
 
 /**
@@ -937,7 +976,14 @@ function selfTest() {
   )
   check(
     'TWO distant changes yield two pairs rather than one covering everything between',
-    changedRanges(['a', 'x', 'c', 'd', 'e', 'y', 'g'], ['a', 'X', 'c', 'd', 'e', 'Y', 'g']).length === 2
+    changedRanges(
+      ['a', 'x', 'c', 'd', 'e', 'f', 'g', 'h', 'y', 'j'],
+      ['a', 'X', 'c', 'd', 'e', 'f', 'g', 'h', 'Y', 'j']
+    ).length === 2
+  )
+  check(
+    'two changes a line apart COALESCE, which is the re-wrapped import block',
+    changedRanges(['a', 'x', 'c', 'y', 'e'], ['a', 'X', 'c', 'Y', 'e']).length === 1
   )
   check(
     'a reflow from one line to three reverses exactly',
@@ -1089,6 +1135,125 @@ export const BATCHES = {
     'packages/ai/src/services/ai_provider_registry.ts': 'packages/ai/src/egress/ai_provider_registry.ts',
     'packages/ai/src/services/embedding_provider_registry.ts': 'packages/ai/src/egress/embedding_provider_registry.ts',
     'packages/ai/src/services/reroute_consent.ts': 'packages/ai/src/egress/reroute_consent.ts',
+  },
+  // THE THIRTEEN RAILS AND `diagnostics/`, which is section 5's fourth commit plus a module its
+  // four commits never place. Section 5 lists `runtime`+`guards`, `config`, `egress` and "the
+  // rails", and that covers fifteen of the eighteen modules: `diagnostics/` and `boot/` appear in
+  // section 3's tables and in no commit. `diagnostics/` rides here because its fourteen doctor
+  // checks are just mis-filed services. `boot/` does NOT, and the reason is risk rather than taste:
+  // six of the seven published entry FILES land in it, so each one changes an `exports` target and
+  // an api-extractor entry path, and that belongs in a commit a reviewer can read on its own
+  // instead of underneath 102 file moves.
+  //
+  // TWO LANDINGS ARE GROUPED RATHER THAN FLAT, both because a flat one collided. An ace command and
+  // a library module can share a basename: `utils/ai_audit_export.ts` is the helper and
+  // `commands/ai_audit_export.ts` is the command that drives it, and both wanted
+  // `audit/ai_audit_export.ts`. A route module is grouped for the same reason, since `retrieval/`
+  // owns two of them. So a command lands at `<module>/commands/` and a route module at
+  // `<module>/routes/`.
+  rails: {
+    'packages/ai/src/commands/ai_audit_archive.ts': 'packages/ai/src/audit/commands/ai_audit_archive.ts',
+    'packages/ai/src/commands/ai_audit_export.ts': 'packages/ai/src/audit/commands/ai_audit_export.ts',
+    'packages/ai/src/commands/ai_audit_replicate.ts': 'packages/ai/src/audit/commands/ai_audit_replicate.ts',
+    'packages/ai/src/commands/ai_audit_verify.ts': 'packages/ai/src/audit/commands/ai_audit_verify.ts',
+    'packages/ai/src/commands/ai_compliance_capabilities.ts': 'packages/ai/src/compliance/commands/ai_compliance_capabilities.ts',
+    'packages/ai/src/commands/tenant_ai_purge.ts': 'packages/ai/src/compliance/commands/tenant_ai_purge.ts',
+    'packages/ai/src/gateway/access_gate.ts': 'packages/ai/src/access/access_gate.ts',
+    'packages/ai/src/gateway/ai_audit_controller.ts': 'packages/ai/src/audit/ai_audit_controller.ts',
+    'packages/ai/src/gateway/ai_budget_controller.ts': 'packages/ai/src/cost/ai_budget_controller.ts',
+    'packages/ai/src/gateway/ai_chat_controller.ts': 'packages/ai/src/chat/ai_chat_controller.ts',
+    'packages/ai/src/gateway/ai_companion_controller.ts': 'packages/ai/src/companion/ai_companion_controller.ts',
+    'packages/ai/src/gateway/ai_embed_controller.ts': 'packages/ai/src/retrieval/ai_embed_controller.ts',
+    'packages/ai/src/gateway/ai_extract_controller.ts': 'packages/ai/src/extraction/ai_extract_controller.ts',
+    'packages/ai/src/gateway/ai_feedback_controller.ts': 'packages/ai/src/extraction/ai_feedback_controller.ts',
+    'packages/ai/src/gateway/ai_retrieve_controller.ts': 'packages/ai/src/retrieval/ai_retrieve_controller.ts',
+    'packages/ai/src/gateway/audit_seam.ts': 'packages/ai/src/audit/audit_seam.ts',
+    'packages/ai/src/gateway/audit_sinks.ts': 'packages/ai/src/audit/audit_sinks.ts',
+    'packages/ai/src/gateway/companion_envelope.ts': 'packages/ai/src/companion/companion_envelope.ts',
+    'packages/ai/src/gateway/companion_stream.ts': 'packages/ai/src/companion/companion_stream.ts',
+    'packages/ai/src/gateway/companion_token.ts': 'packages/ai/src/companion/companion_token.ts',
+    'packages/ai/src/gateway/context_builder.ts': 'packages/ai/src/retrieval/context_builder.ts',
+    'packages/ai/src/gateway/cost_gate.ts': 'packages/ai/src/cost/cost_gate.ts',
+    'packages/ai/src/gateway/derivation_trace.ts': 'packages/ai/src/extraction/derivation_trace.ts',
+    'packages/ai/src/gateway/document_paginate.ts': 'packages/ai/src/extraction/document_paginate.ts',
+    'packages/ai/src/gateway/extract_audit.ts': 'packages/ai/src/extraction/extract_audit.ts',
+    'packages/ai/src/gateway/extract_registry.ts': 'packages/ai/src/extraction/extract_registry.ts',
+    'packages/ai/src/gateway/extract_schema.ts': 'packages/ai/src/extraction/extract_schema.ts',
+    'packages/ai/src/gateway/extract_turns.ts': 'packages/ai/src/extraction/extract_turns.ts',
+    'packages/ai/src/gateway/extraction_handle.ts': 'packages/ai/src/extraction/extraction_handle.ts',
+    'packages/ai/src/gateway/field_predicates.ts': 'packages/ai/src/extraction/field_predicates.ts',
+    'packages/ai/src/gateway/fragment_pipeline.ts': 'packages/ai/src/stream/fragment_pipeline.ts',
+    'packages/ai/src/gateway/gate_chain.ts': 'packages/ai/src/access/gate_chain.ts',
+    'packages/ai/src/gateway/idempotency.ts': 'packages/ai/src/async/idempotency.ts',
+    'packages/ai/src/gateway/image_gate.ts': 'packages/ai/src/images/image_gate.ts',
+    'packages/ai/src/gateway/image_prepare.ts': 'packages/ai/src/images/image_prepare.ts',
+    'packages/ai/src/gateway/injection_gate.ts': 'packages/ai/src/access/injection_gate.ts',
+    'packages/ai/src/gateway/money.ts': 'packages/ai/src/cost/money.ts',
+    'packages/ai/src/gateway/one_shot.ts': 'packages/ai/src/stream/one_shot.ts',
+    'packages/ai/src/gateway/output_dlp.ts': 'packages/ai/src/extraction/output_dlp.ts',
+    'packages/ai/src/gateway/output_gate.ts': 'packages/ai/src/extraction/output_gate.ts',
+    'packages/ai/src/gateway/output_window.ts': 'packages/ai/src/stream/output_window.ts',
+    'packages/ai/src/gateway/recording_target.ts': 'packages/ai/src/stream/recording_target.ts',
+    'packages/ai/src/gateway/reference_gate.ts': 'packages/ai/src/extraction/reference_gate.ts',
+    'packages/ai/src/gateway/review_gate.ts': 'packages/ai/src/extraction/review_gate.ts',
+    'packages/ai/src/gateway/schema_check.ts': 'packages/ai/src/extraction/schema_check.ts',
+    'packages/ai/src/gateway/semantic_cache.ts': 'packages/ai/src/cost/semantic_cache.ts',
+    'packages/ai/src/gateway/sources_frame.ts': 'packages/ai/src/retrieval/sources_frame.ts',
+    'packages/ai/src/gateway/sse_writer.ts': 'packages/ai/src/stream/sse_writer.ts',
+    'packages/ai/src/gateway/stream_extension.ts': 'packages/ai/src/stream/stream_extension.ts',
+    'packages/ai/src/gateway/structured_output.ts': 'packages/ai/src/extraction/structured_output.ts',
+    'packages/ai/src/gateway/tool_confirmation.ts': 'packages/ai/src/tools/tool_confirmation.ts',
+    'packages/ai/src/gateway/tool_gate.ts': 'packages/ai/src/tools/tool_gate.ts',
+    'packages/ai/src/gateway/tool_input.ts': 'packages/ai/src/tools/tool_input.ts',
+    'packages/ai/src/gateway/tool_loop.ts': 'packages/ai/src/tools/tool_loop.ts',
+    'packages/ai/src/jobs/ai_batch_job.ts': 'packages/ai/src/async/ai_batch_job.ts',
+    'packages/ai/src/jobs/ai_ingestion_job.ts': 'packages/ai/src/async/ai_ingestion_job.ts',
+    'packages/ai/src/routes/operations/audit.ts': 'packages/ai/src/audit/routes/audit.ts',
+    'packages/ai/src/routes/operations/budget.ts': 'packages/ai/src/cost/routes/budget.ts',
+    'packages/ai/src/routes/operations/chat.ts': 'packages/ai/src/chat/routes/chat.ts',
+    'packages/ai/src/routes/operations/companion.ts': 'packages/ai/src/companion/routes/companion.ts',
+    'packages/ai/src/routes/operations/embed.ts': 'packages/ai/src/retrieval/routes/embed.ts',
+    'packages/ai/src/routes/operations/extract.ts': 'packages/ai/src/extraction/routes/extract.ts',
+    'packages/ai/src/routes/operations/retrieve.ts': 'packages/ai/src/retrieval/routes/retrieve.ts',
+    'packages/ai/src/services/action_ledger.ts': 'packages/ai/src/tools/action_ledger.ts',
+    'packages/ai/src/services/ai_audit_anomaly_watcher.ts': 'packages/ai/src/audit/ai_audit_anomaly_watcher.ts',
+    'packages/ai/src/services/ai_audit_check.ts': 'packages/ai/src/diagnostics/ai_audit_check.ts',
+    'packages/ai/src/services/ai_audit_reader.ts': 'packages/ai/src/audit/ai_audit_reader.ts',
+    'packages/ai/src/services/ai_audit_replicator.ts': 'packages/ai/src/audit/ai_audit_replicator.ts',
+    'packages/ai/src/services/ai_audit_writer.ts': 'packages/ai/src/audit/ai_audit_writer.ts',
+    'packages/ai/src/services/ai_budget_check.ts': 'packages/ai/src/diagnostics/ai_budget_check.ts',
+    'packages/ai/src/services/ai_companion_check.ts': 'packages/ai/src/diagnostics/ai_companion_check.ts',
+    'packages/ai/src/services/ai_compliance_check.ts': 'packages/ai/src/diagnostics/ai_compliance_check.ts',
+    'packages/ai/src/services/ai_compliance_controls.ts': 'packages/ai/src/compliance/ai_compliance_controls.ts',
+    'packages/ai/src/services/ai_compliance_policy_check.ts': 'packages/ai/src/diagnostics/ai_compliance_policy_check.ts',
+    'packages/ai/src/services/ai_compliance_service.ts': 'packages/ai/src/compliance/ai_compliance_service.ts',
+    'packages/ai/src/services/ai_cost_budget_check.ts': 'packages/ai/src/diagnostics/ai_cost_budget_check.ts',
+    'packages/ai/src/services/ai_embedding_binding_check.ts': 'packages/ai/src/diagnostics/ai_embedding_binding_check.ts',
+    'packages/ai/src/services/ai_endpoint_check.ts': 'packages/ai/src/diagnostics/ai_endpoint_check.ts',
+    'packages/ai/src/services/ai_injection_check.ts': 'packages/ai/src/diagnostics/ai_injection_check.ts',
+    'packages/ai/src/services/ai_membership_gate_check.ts': 'packages/ai/src/diagnostics/ai_membership_gate_check.ts',
+    'packages/ai/src/services/ai_memory_check.ts': 'packages/ai/src/diagnostics/ai_memory_check.ts',
+    'packages/ai/src/services/ai_provider_circuit_check.ts': 'packages/ai/src/diagnostics/ai_provider_circuit_check.ts',
+    'packages/ai/src/services/ai_rate_limiter.ts': 'packages/ai/src/cost/ai_rate_limiter.ts',
+    'packages/ai/src/services/ai_retrieval_gate_check.ts': 'packages/ai/src/diagnostics/ai_retrieval_gate_check.ts',
+    'packages/ai/src/services/ai_tools_check.ts': 'packages/ai/src/diagnostics/ai_tools_check.ts',
+    'packages/ai/src/services/audit_replication.ts': 'packages/ai/src/audit/audit_replication.ts',
+    'packages/ai/src/services/batch_offload.ts': 'packages/ai/src/async/batch_offload.ts',
+    'packages/ai/src/services/companion_bus.ts': 'packages/ai/src/companion/companion_bus.ts',
+    'packages/ai/src/services/companion_limiter.ts': 'packages/ai/src/companion/companion_limiter.ts',
+    'packages/ai/src/services/companion_session.ts': 'packages/ai/src/companion/companion_session.ts',
+    'packages/ai/src/services/conversation_memory_service.ts': 'packages/ai/src/chat/conversation_memory_service.ts',
+    'packages/ai/src/services/embedding_binding.ts': 'packages/ai/src/retrieval/embedding_binding.ts',
+    'packages/ai/src/services/embedding_ingestion_service.ts': 'packages/ai/src/retrieval/embedding_ingestion_service.ts',
+    'packages/ai/src/services/extraction_feedback.ts': 'packages/ai/src/extraction/extraction_feedback.ts',
+    'packages/ai/src/services/ingestion_offload.ts': 'packages/ai/src/async/ingestion_offload.ts',
+    'packages/ai/src/services/ingestion_queue.ts': 'packages/ai/src/async/ingestion_queue.ts',
+    'packages/ai/src/services/retrieval_service.ts': 'packages/ai/src/retrieval/retrieval_service.ts',
+    'packages/ai/src/services/task_requirements.ts': 'packages/ai/src/async/task_requirements.ts',
+    'packages/ai/src/services/tenant_liveness_watcher.ts': 'packages/ai/src/access/tenant_liveness_watcher.ts',
+    'packages/ai/src/services/tool_executor.ts': 'packages/ai/src/tools/tool_executor.ts',
+    'packages/ai/src/services/vector_store_service.ts': 'packages/ai/src/retrieval/vector_store_service.ts',
+    'packages/ai/src/utils/ai_audit_export.ts': 'packages/ai/src/audit/ai_audit_export.ts',
   },
 }
 

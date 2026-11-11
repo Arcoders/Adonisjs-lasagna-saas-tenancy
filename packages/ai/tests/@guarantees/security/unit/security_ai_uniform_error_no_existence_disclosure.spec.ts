@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { TenantAccessForbiddenException } from '@adonisjs-lasagna/sol/exceptions'
-import { authorizeAiAccess, resolveRequestTenant } from '../../../../src/gateway/access_gate.js'
+import { authorizeAiAccess, resolveRequestTenant } from '../../../../src/access/access_gate.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,

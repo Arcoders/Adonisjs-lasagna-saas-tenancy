@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import AiAuditWriter from '../../../../src/services/ai_audit_writer.js'
+import AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   __resetAiGuardCounters,

@@ -5,13 +5,13 @@ import { randomUUID } from 'node:crypto'
 import { getConfig } from '@adonisjs-lasagna/sol'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import ToolExecutorService from '../../../src/services/tool_executor.js'
+import ToolExecutorService from '../../../src/tools/tool_executor.js'
 import AIException from '../../../src/runtime/ai_exception.js'
-import { buildToolLoopProducer } from '../../../src/gateway/tool_loop.js'
+import { buildToolLoopProducer } from '../../../src/tools/tool_loop.js'
 import { parseAnthropicStream } from '../../../src/egress/wire/anthropic_sse.js'
 import { parseOpenAiStream } from '../../../src/egress/wire/openai_sse.js'
 import { byteSource, collect } from '../../helpers/sse_source.js'
-import type { StreamProducer } from '../../../src/gateway/stream_extension.js'
+import type { StreamProducer } from '../../../src/stream/stream_extension.js'
 import type {
   AIProviderName,
   AIToolHostDefinition,

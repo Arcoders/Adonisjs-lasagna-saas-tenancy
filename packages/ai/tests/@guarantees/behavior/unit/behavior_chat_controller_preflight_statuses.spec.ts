@@ -1,12 +1,12 @@
 import { test } from '@japa/runner'
 import { TenantAccessForbiddenException } from '@adonisjs-lasagna/sol/exceptions'
-import AiChatController from '../../../../src/gateway/ai_chat_controller.js'
+import AiChatController from '../../../../src/chat/ai_chat_controller.js'
 import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
-import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import AiRateLimiter from '../../../../src/services/ai_rate_limiter.js'
+import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
+import AiRateLimiter from '../../../../src/cost/ai_rate_limiter.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import type { AIProviderContract } from '../../../../src/config/ai_provider_contract.js'

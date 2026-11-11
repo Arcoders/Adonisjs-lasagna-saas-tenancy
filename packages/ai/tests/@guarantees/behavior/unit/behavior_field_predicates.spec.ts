@@ -3,7 +3,7 @@ import {
   resolvePredicateSettings,
   runFieldPredicates,
   selectPredicates,
-} from '../../../../src/gateway/field_predicates.js'
+} from '../../../../src/extraction/field_predicates.js'
 import type { AIFieldPredicate } from '../../../../src/config/field_predicate.js'
 
 /**

@@ -1,8 +1,8 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import VectorStoreService from '../../../../src/services/vector_store_service.js'
+import VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import { embeddingTenantBinding } from '../../../../src/services/embedding_binding.js'
+import { embeddingTenantBinding } from '../../../../src/retrieval/embedding_binding.js'
 import {
   snapshotAiGuardCounters,
   __resetAiGuardCounters,

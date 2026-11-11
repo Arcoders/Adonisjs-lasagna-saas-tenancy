@@ -7,8 +7,8 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import VectorStoreService, {
   type VectorDb,
   type VectorStoreDeps,
-} from '../../../../src/services/vector_store_service.js'
-import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
+} from '../../../../src/retrieval/vector_store_service.js'
+import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
 import { mapWithConcurrency } from '@adonisjs-lasagna/sol/sdk'
 import {
   createEmbeddingsTable,

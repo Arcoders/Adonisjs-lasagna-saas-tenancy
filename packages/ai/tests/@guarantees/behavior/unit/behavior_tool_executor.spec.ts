@@ -4,22 +4,22 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import ToolExecutorService, {
   buildToolResultTurn,
   type ToolExecutorDeps,
-} from '../../../../src/services/tool_executor.js'
+} from '../../../../src/tools/tool_executor.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   deriveAiToolConfirmationMacKey,
   hashToolArgs,
   mintToolConfirmation,
   type ToolConfirmationBinding,
-} from '../../../../src/gateway/tool_confirmation.js'
-import type AiActionLedger from '../../../../src/services/action_ledger.js'
+} from '../../../../src/tools/tool_confirmation.js'
+import type AiActionLedger from '../../../../src/tools/action_ledger.js'
 import type {
   AIToolHostDefinition,
   AIToolsConfig,
   ToolContext,
 } from '../../../../src/config/define_config.js'
 import type { AIToolCall } from '../../../../src/config/ai_provider_contract.js'
-import type { AiToolAuditEvent } from '../../../../src/gateway/audit_seam.js'
+import type { AiToolAuditEvent } from '../../../../src/audit/audit_seam.js'
 
 const tenant = { id: 't1' } as unknown as TenantModelContract
 const ctx = {} as unknown as HttpContext

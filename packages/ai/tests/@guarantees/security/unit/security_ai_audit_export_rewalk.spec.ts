@@ -5,7 +5,7 @@ import {
   type AiAuditEntry,
   type AiAuditFieldsVersion,
   type AiAuditRow,
-} from '../../../../src/services/ai_audit_writer.js'
+} from '../../../../src/audit/ai_audit_writer.js'
 import {
   auditEntryToRecord,
   toNdjsonLine,
@@ -13,7 +13,7 @@ import {
   csvHeader,
   AI_AUDIT_EXPORT_COLUMNS,
   type AiAuditExportRecord,
-} from '../../../../src/utils/ai_audit_export.js'
+} from '../../../../src/audit/ai_audit_export.js'
 
 /**
  * The export is a self-verifiable forensic artifact. Every exported record carries

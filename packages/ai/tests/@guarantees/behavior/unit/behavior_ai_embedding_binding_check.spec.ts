@@ -4,8 +4,8 @@ import type { AiConfig } from '../../../../src/config/define_config.js'
 import {
   aiEmbeddingBindingCheck,
   type BindingProbeClient,
-} from '../../../../src/services/ai_embedding_binding_check.js'
-import { embeddingTenantBinding } from '../../../../src/services/embedding_binding.js'
+} from '../../../../src/diagnostics/ai_embedding_binding_check.js'
+import { embeddingTenantBinding } from '../../../../src/retrieval/embedding_binding.js'
 
 /**
  * The `ai_embedding_binding` doctor check. A tenant that missed the binding

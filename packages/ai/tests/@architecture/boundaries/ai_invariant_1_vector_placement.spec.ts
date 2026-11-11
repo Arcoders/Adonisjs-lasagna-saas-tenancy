@@ -8,7 +8,7 @@ test.group('architectural: I1 vector placement guard', () => {
   test('clean, driver-placed SQL passes', ({ assert }) => {
     const problems = auditVectorPlacement([
       {
-        path: 'src/services/vector_store_service.ts',
+        path: 'src/retrieval/vector_store_service.ts',
         source:
           'const table = AI_EMBEDDINGS_TABLE\n' +
           'await client.rawQuery(`SELECT count(*) FROM ${table} WHERE tenant_binding = ?`, [b])',
@@ -58,7 +58,7 @@ test.group('architectural: I1 embeddings binding predicate', () => {
     // is that dropping it cannot be silent.
     const problems = auditVectorPlacement([
       {
-        path: 'src/services/vector_store_service.ts',
+        path: 'src/retrieval/vector_store_service.ts',
         source: 'await this.#exec(client, `SELECT count(*) FROM ${table} WHERE actor = ?`, [a])',
       },
     ])
@@ -69,7 +69,7 @@ test.group('architectural: I1 embeddings binding predicate', () => {
   test('the predicate satisfies it, wrapped across lines like the real queries', ({ assert }) => {
     const problems = auditVectorPlacement([
       {
-        path: 'src/services/vector_store_service.ts',
+        path: 'src/retrieval/vector_store_service.ts',
         source: [
           'const res = await this.#exec(',
           '  client,',
@@ -86,7 +86,7 @@ test.group('architectural: I1 embeddings binding predicate', () => {
   test('the misroute probe is exempt: it must read the table own binding', ({ assert }) => {
     const problems = auditVectorPlacement([
       {
-        path: 'src/services/vector_store_service.ts',
+        path: 'src/retrieval/vector_store_service.ts',
         source:
           'const res = await client.rawQuery(`SELECT ${AI_EMBEDDING_BINDING_COLUMN} FROM ${table} LIMIT 1`)',
       },
@@ -101,7 +101,7 @@ test.group('architectural: I1 embeddings binding predicate', () => {
     // arriving from the one direction the SQL rules above cannot see.
     const problems = auditVectorPlacement([
       {
-        path: 'packages/ai/src/jobs/ai_ingestion_job.ts',
+        path: 'packages/ai/src/async/ai_ingestion_job.ts',
         source: 'export async function run(deps, raw) {\n  return deps.ingestion.runOffloaded()\n}',
       },
     ])
@@ -114,7 +114,7 @@ test.group('architectural: I1 embeddings binding predicate', () => {
   }) => {
     const problems = auditVectorPlacement([
       {
-        path: 'packages/ai/src/jobs/ai_ingestion_job.ts',
+        path: 'packages/ai/src/async/ai_ingestion_job.ts',
         source: 'return deps.runScoped(tenant, async () => store.insert())',
       },
       {
@@ -131,7 +131,7 @@ test.group('architectural: I1 embeddings binding predicate', () => {
     // behind after someone deleted the call.
     const problems = auditVectorPlacement([
       {
-        path: 'packages/ai/src/jobs/ai_ingestion_job.ts',
+        path: 'packages/ai/src/async/ai_ingestion_job.ts',
         source: '// re-established via runScoped( before any storage call\nawait store.insert()',
       },
     ])

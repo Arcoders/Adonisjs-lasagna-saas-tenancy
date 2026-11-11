@@ -9,7 +9,7 @@ import StreamExtensionService, {
   type StreamProducer,
   type StreamQuota,
   type StreamTarget,
-} from '../../src/gateway/stream_extension.js'
+} from '../../src/stream/stream_extension.js'
 import ProviderCircuit, {
   resolveProviderCircuitSettings,
   type ProviderCircuitKey,

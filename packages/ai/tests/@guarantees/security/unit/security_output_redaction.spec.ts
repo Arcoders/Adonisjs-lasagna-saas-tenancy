@@ -3,8 +3,8 @@ import {
   boundedFragmentGate,
   composeOutputGate,
   type RedactionStats,
-} from '../../../../src/gateway/output_gate.js'
-import { createDlpStats } from '../../../../src/gateway/output_dlp.js'
+} from '../../../../src/extraction/output_gate.js'
+import { createDlpStats } from '../../../../src/extraction/output_dlp.js'
 import { assertAiConfig } from '../../../../src/config/validate_config.js'
 import { AI_FRAGMENT_MAX_CHARS } from '../../../../src/config/constants.js'
 import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'

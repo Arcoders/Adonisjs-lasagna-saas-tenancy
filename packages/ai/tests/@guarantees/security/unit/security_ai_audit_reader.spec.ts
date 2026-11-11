@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
-import AiAuditReader, { type AiAuditReaderDeps } from '../../../../src/services/ai_audit_reader.js'
+import AiAuditReader, { type AiAuditReaderDeps } from '../../../../src/audit/ai_audit_reader.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   __resetAiGuardCounters,

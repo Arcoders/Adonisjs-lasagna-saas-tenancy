@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { aiEndpointCheck } from '../../../../src/services/ai_endpoint_check.js'
+import { aiEndpointCheck } from '../../../../src/diagnostics/ai_endpoint_check.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 import type {
   AIProviderContract,

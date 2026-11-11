@@ -3,13 +3,13 @@ import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyStore,
   type AiSemanticIndexEntry,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 import {
   encodeQueryVector,
   nearestNeighbour,
   semanticProbeText,
   semanticSimilarityCeiling,
-} from '../../../../src/gateway/semantic_cache.js'
+} from '../../../../src/cost/semantic_cache.js'
 import { AI_SEMANTIC_PROBE_MAX_CHARS } from '../../../../src/config/constants.js'
 
 /**

@@ -111,12 +111,22 @@ function bindingViolations(path, source, counter) {
  * come back here. `index.ts` is the live wiring module (it supplies the seam
  * rather than using it) and is exempt by name.
  */
-const JOB_DIR = 'packages/ai/src/jobs/'
+/*
+ * RE-KEYED BY WAVE 1, FROM THE DIRECTORY TO THE FILENAME SHAPE, and the gate asked for it in those
+ * words. `02-module-map.md`'s move puts the two job entrypoints in `src/async/` and leaves only the
+ * wiring barrel in `src/jobs/`, so the directory scan found zero subjects and REFUSED with "the
+ * directory probably moved; fix JOB_DIR rather than trusting this green". That refusal is the only
+ * reason this was a run and not a silent hole, and it is worth keeping in mind that the paragraph
+ * above chose a directory over a file list precisely so a second job would be covered. A filename
+ * shape keeps that property and survives the scatter: `async/` also holds idempotency, the offloads
+ * and the queue, none of which is an entrypoint, so the module is the wrong unit now.
+ */
+const JOB_FILE = /(?:^|\/)[A-Za-z0-9_]*_job\.ts$/
 const JOB_SCOPE_REASSERT = /\brunScoped\(|\btenancy\.run\(/
 const JOB_SCOPE_EXEMPT = ['packages/ai/src/jobs/index.ts']
 
 function jobScopeViolations(path, source, counter) {
-  if (!path.startsWith(JOB_DIR) || JOB_SCOPE_EXEMPT.includes(path)) return []
+  if (!JOB_FILE.test(path) || JOB_SCOPE_EXEMPT.includes(path)) return []
   if (counter) counter.jobsChecked++
   const body = source
     .split('\n')
@@ -189,8 +199,8 @@ function run() {
   // offload shipped. Zero means the directory moved and the scan went inert.
   if (counter.jobsChecked === 0) {
     console.error(
-      `check-ai-invariant-1: found ZERO job modules under ${JOB_DIR}. The scope-re-assert ` +
-        'scan has gone inert (the directory probably moved); fix JOB_DIR rather than ' +
+      `check-ai-invariant-1: found ZERO job modules matching ${JOB_FILE}. The scope-re-assert ` +
+        'scan has gone inert (the entrypoints were probably renamed); fix JOB_FILE rather than ' +
         'trusting this green.'
     )
     process.exit(1)

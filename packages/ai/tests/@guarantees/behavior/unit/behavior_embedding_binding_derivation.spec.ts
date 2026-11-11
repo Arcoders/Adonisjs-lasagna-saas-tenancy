@@ -6,7 +6,7 @@ import {
   embeddingTenantBinding,
   isEmbeddingBinding,
   recoverTenantIdFromPlacement,
-} from '../../../../src/services/embedding_binding.js'
+} from '../../../../src/retrieval/embedding_binding.js'
 
 /**
  * The two pure halves of the embedding binding: what the value is, and how a

@@ -85,7 +85,7 @@ export { IMAGE_PREPARER_CONTRACT_VERSION } from './config/image_preparer.js'
 // The refusal vocabulary is published OPEN (§5D): a host renders these, and a
 // reason added in a later version must reach an existing default branch rather
 // than a compile error.
-export type { AIImageRejectReason, AIVisionRefusal, ImageDimensions } from './gateway/image_gate.js'
+export type { AIImageRejectReason, AIVisionRefusal, ImageDimensions } from './images/image_gate.js'
 // Structured output. Same reasoning as the image seam: a host cannot write
 // `parseOutput` without `OutputParser`, and cannot declare a schema whose exact
 // fields mean anything without the compiler that checks them.
@@ -145,8 +145,8 @@ export type { ModelCatalogRejectReason } from './egress/model_catalog.js'
 // `AiOperationName` rides along because `AiTaskName` is a union WITH it: published
 // without it, a host switching on a task name has a type it cannot spell half of,
 // which the api-extractor golden reports as a forgotten export and is right to.
-export type { AiOperationName } from './gateway/idempotency.js'
-export type { AiTaskName, TaskRejectReason } from './services/task_requirements.js'
+export type { AiOperationName } from './async/idempotency.js'
+export type { AiTaskName, TaskRejectReason } from './async/task_requirements.js'
 // `AiRouteRejectReason` rides along for the same reason `AiOperationName` does:
 // `RouteRejectReason` is a union WITH it, so publishing only the open half gives a
 // host a type it cannot spell the closed half of, which the api-extractor golden
@@ -160,9 +160,9 @@ export type {
 // the golden renders `AiRouteRejectReason` as an indexed access into a symbol a host
 // cannot import, which is a contract nobody can read. Same shape as `AI_ROUTE_CRITERIA`.
 export { AI_ROUTE_REJECT_REASONS } from './egress/model_router.js'
-export { compileExtractSchema } from './gateway/extract_schema.js'
-export type { CompiledExtractSchema, ExtractSchema } from './gateway/extract_schema.js'
-export type { StructuredOutputRejection } from './gateway/structured_output.js'
+export { compileExtractSchema } from './extraction/extract_schema.js'
+export type { CompiledExtractSchema, ExtractSchema } from './extraction/extract_schema.js'
+export type { StructuredOutputRejection } from './extraction/structured_output.js'
 export type {
   AIComplianceConfig,
   ApplicableProfilesResolver,
@@ -170,14 +170,14 @@ export type {
   ObligationRequirement,
   RegulatoryProfile,
 } from './config/define_config.js'
-export type { AiAuditRow, AiAuditEntry } from './services/ai_audit_writer.js'
+export type { AiAuditRow, AiAuditEntry } from './audit/ai_audit_writer.js'
 // The two vocabularies `AiAuditRow` is written in terms of. Published because the
 // type is: without them a host reads `AiAuditRow['op']` and finds it pointing at
 // symbols it cannot name, which the api-extractor golden reports as a forgotten
 // export and is right to. They also happen to be exactly what a host building an
 // audit filter needs, and reading them beats hand-keeping a third copy, which is
 // the mistake this pair exists to have stopped making.
-export { AI_AUDIT_OPS, AI_AUDIT_OUTCOMES } from './services/ai_audit_writer.js'
+export { AI_AUDIT_OPS, AI_AUDIT_OUTCOMES } from './audit/ai_audit_writer.js'
 export { assertAiConfig } from './config/validate_config.js'
 // The capability manifest is public surface: a host authoring a regulatory profile
 // needs the id union to type it, and a tool that generates profiles needs the
@@ -255,7 +255,7 @@ export {
   defaultAiProviderDeps,
 } from './egress/providers/base_provider.js'
 export type { AIProviderDeps } from './egress/providers/base_provider.js'
-export { buildRetrievalContext } from './gateway/context_builder.js'
+export { buildRetrievalContext } from './retrieval/context_builder.js'
 export { default as OpenAICompatibleEmbeddingProvider } from './egress/providers/openai_compatible_embedding_provider.js'
 export type { OpenAiEmbeddingParams } from './egress/providers/openai_compatible_embedding_provider.js'
 
@@ -306,9 +306,9 @@ export type {
   ResidencyPosture,
   ResidencyResolver,
 } from './config/define_config.js'
-export type { AiAuditReplicationBatch, AiAuditReplicationSink } from './gateway/audit_seam.js'
-export type { FenceNeutralizationStats } from './gateway/context_builder.js'
-export type { ExtractPathStep, ReferenceField } from './gateway/extract_schema.js'
+export type { AiAuditReplicationBatch, AiAuditReplicationSink } from './audit/audit_seam.js'
+export type { FenceNeutralizationStats } from './retrieval/context_builder.js'
+export type { ExtractPathStep, ReferenceField } from './extraction/extract_schema.js'
 export type { AiCompanionRouteOptions } from './routes/mount_gate.js'
-export type { AI_AUDIT_FIELDS_VERSIONS, AiAuditFieldsVersion } from './services/ai_audit_writer.js'
-export type { VectorMatch } from './services/vector_store_service.js'
+export type { AI_AUDIT_FIELDS_VERSIONS, AiAuditFieldsVersion } from './audit/ai_audit_writer.js'
+export type { VectorMatch } from './retrieval/vector_store_service.js'

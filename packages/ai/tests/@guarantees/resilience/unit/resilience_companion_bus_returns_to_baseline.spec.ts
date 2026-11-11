@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import AiCompanionBus from '../../../../src/services/companion_bus.js'
+import AiCompanionBus from '../../../../src/companion/companion_bus.js'
 import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 
 /**

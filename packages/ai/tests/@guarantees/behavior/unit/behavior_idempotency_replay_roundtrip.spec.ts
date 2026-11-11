@@ -8,7 +8,7 @@ import AiIdempotencyService, {
   type AiOperationDescriptor,
   type CachedJsonResponse,
   type CachedSseResponse,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 
 /**
  * The replay round trip against a Map-backed store double: save-then-lookup

@@ -74,7 +74,7 @@ export function auditOutputBounds(files) {
 }
 
 /** Where the three-stage composition lives. A move has to be loud, never silent. */
-const GATE = 'packages/ai/src/gateway/output_gate.ts'
+const GATE = 'packages/ai/src/extraction/output_gate.ts'
 /** The composer whose shape is the property. */
 const COMPOSER = 'composeOutputGate'
 /** The per-fragment closure the composer returns. */

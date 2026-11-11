@@ -1,9 +1,9 @@
 import { test } from '@japa/runner'
-import AiExtractController from '../../../../src/gateway/ai_extract_controller.js'
+import AiExtractController from '../../../../src/extraction/ai_extract_controller.js'
 import type AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
-import type StreamExtensionService from '../../../../src/gateway/stream_extension.js'
-import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import AiIdempotencyService from '../../../../src/gateway/idempotency.js'
+import type StreamExtensionService from '../../../../src/stream/stream_extension.js'
+import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
+import AiIdempotencyService from '../../../../src/async/idempotency.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,

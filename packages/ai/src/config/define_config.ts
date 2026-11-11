@@ -16,8 +16,8 @@ import type { AIFieldPredicate } from './field_predicate.js'
 import type { AIExtractReviewRule } from './review_rule.js'
 import type { AiModelCapability, AiRouteCriterion, ModelCatalogResolver } from './model_catalog.js'
 import type { ModelCatalog } from './model_catalog.js'
-import type { AiAuditReplicationSink } from '../gateway/audit_seam.js'
-import type { ExtractSchema } from '../gateway/extract_schema.js'
+import type { AiAuditReplicationSink } from '../audit/audit_seam.js'
+import type { ExtractSchema } from '../extraction/extract_schema.js'
 import type { AIComplianceConfig, Obligation, RegulatoryProfile } from '../compliance/types.js'
 
 export type {

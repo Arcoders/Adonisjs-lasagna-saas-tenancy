@@ -3,7 +3,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import VectorStoreService, {
   type VectorStoreDeps,
   type VectorQueryClient,
-} from '../../../../src/services/vector_store_service.js'
+} from '../../../../src/retrieval/vector_store_service.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 
 /**

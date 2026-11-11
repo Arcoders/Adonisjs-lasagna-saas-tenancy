@@ -12,19 +12,19 @@
  */
 export const AI_NO_SILENT_GUARD_ALLOWLIST: ReadonlyArray<{ path: string; why: string }> = [
   {
-    path: 'src/services/ai_audit_reader.ts',
+    path: 'src/audit/ai_audit_reader.ts',
     why: 'The audit reader re-asserts the active tenancy scope before a raw read and emits the ALREADY-registered guard.ai_scope_mismatch (its canonical guardFile is the vector store, the first site to raw-query past the ContextSeal). The reader is a second emit site for the same guard, not a new silent guard: the emit is present on the line before the refusal throw.',
   },
   {
-    path: 'src/services/audit_replication.ts',
+    path: 'src/audit/audit_replication.ts',
     why: 'The batch builder refuses input that would make a replication checkpoint lie (rows from a second tenant, or rows out of chain order): either would produce a batch whose fromSeq/toSeq describe a range the bytes do not contain. It is a PURE module with no guard rail of its own by design, and it is not silent: its only caller, ai_audit_replicator.ts, catches both throws and emits the ALREADY-registered guard.ai_audit_replication_failed before reporting the stop, the same one-guard-two-sites shape as the audit reader above. Putting the emit here instead would drag the Isthmus bus into a module a unit spec loads bare.',
   },
   {
-    path: 'src/gateway/ai_extract_controller.ts',
+    path: 'src/extraction/ai_extract_controller.ts',
     why: 'The extraction relays a refusal the streaming spine already made: `runOneShot` reports the spine three-way outcome, and a `failed_preflight` is the circuit, the quota or the cost gate having refused and ALREADY emitted its own registered guard. Re-emitting here would double-count one refusal on two rails, which is worse than not emitting, because the count an operator alerts on would drift by however many operations relay the same verdict. The controller own decisions (an unknown schema, an unusable picture, an answer that never validated) each emit through the guard that owns them: guard.ai_output_schema_invalid fires inside structured_output.ts, and the image gate verdicts arrive as invalid_request from a rail with no guard of its own by design.',
   },
   {
-    path: 'src/services/embedding_ingestion_service.ts',
+    path: 'src/retrieval/embedding_ingestion_service.ts',
     why: 'The document fetch relays a refusal the KERNEL already made and already counted: safeFetch emits guard.outbound_fetch (bugClass ssrf, severity high) before it throws, so a satellite event here would put one rejection on two rails and drift whatever an operator alerts on, the same shape as the extraction controller above. base_provider maps byok_endpoint_blocked the same way for the same reason. The site was invisible to this scan until the code learned to say "refusal" out loud, which is the argument for writing the decision down rather than leaving it resting on the wording of a message.',
   },
   {
@@ -32,11 +32,11 @@ export const AI_NO_SILENT_GUARD_ALLOWLIST: ReadonlyArray<{ path: string; why: st
     why: 'The shared keyspace sweep refuses to run against a Redis whose configured keyPrefix is present but not a string, because a SCAN MATCH it cannot prefix correctly would match nothing and report a successful erasure of zero keys. It is a PURE module with no container, no Isthmus bus, and a unit spec that loads it bare, so an emit here would drag the bus into it for a condition that is a misconfiguration at boot rather than a request anyone made, the same reasoning as audit_replication.ts above. It is not silent: the throw travels out through the compliance step runner, which records the step as failed with its code, and the operator reads it in the per-step summary and in the non-zero exit of tenant:ai:purge. This refusal lived in conversation_memory_service.ts before it was lifted, where it was covered incidentally by that file registered guard rather than by a decision anybody wrote down.',
   },
   {
-    path: 'src/jobs/ai_batch_job.ts',
+    path: 'src/async/ai_batch_job.ts',
     why: 'The batched ingest refuses a job payload it cannot parse, which is the same refusal and the same reasoning as ai_ingestion_job.ts below, one payload shape over. It is a second entry rather than a widened one because the allowlist is keyed on files and a shared entry would stop naming which file it excused. Note what is NOT here: a batch does not throw on a document that failed, or on a shared failure that stopped the run, because a thrown batch is a retried batch and a retried batch re-pays for every document that already succeeded. Those are reported per item, so the only refusal in the file is the one this entry covers.',
   },
   {
-    path: 'src/jobs/ai_ingestion_job.ts',
+    path: 'src/async/ai_ingestion_job.ts',
     why: 'The offloaded ingest refuses a job payload it cannot parse. Not a guard, for two reasons. The payload is not untrusted request input: it is written by this package own submit path, so the only ways to reach the refusal are a rolling deploy whose worker predates the payload version (routine, and it would put noise on a high-severity guard every release) or someone with write access to Redis (already past every boundary a guard could report on). And it is not silent either way: the throw fails the BullMQ job, which records the reason and shows up in the failed count an operator already watches, alongside guard.ai_ingestion_queue_unavailable on the submit side.',
   },
 ]

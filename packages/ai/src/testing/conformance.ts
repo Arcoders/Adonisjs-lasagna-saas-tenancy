@@ -18,7 +18,7 @@ import {
   BUILTIN_AI_IMAGE_SIGNATURES,
   matchImageSignature,
   readImageDimensions,
-} from '../gateway/image_gate.js'
+} from '../images/image_gate.js'
 
 /**
  * A pure conformance check every AI provider must pass, shipped so satellite

@@ -2,19 +2,19 @@ import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import { TenantSuspended } from '@adonisjs-lasagna/sol/events'
 import AiProvider from '../../../../providers/ai_provider.js'
-import StreamExtensionService from '../../../../src/gateway/stream_extension.js'
-import VectorStoreService from '../../../../src/services/vector_store_service.js'
-import AiAuditWriter from '../../../../src/services/ai_audit_writer.js'
+import StreamExtensionService from '../../../../src/stream/stream_extension.js'
+import VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
+import AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
 import {
   PgChatAuditSink,
   PgEmbeddingAuditSink,
   PgRetrievalAuditSink,
-} from '../../../../src/gateway/audit_sinks.js'
+} from '../../../../src/audit/audit_sinks.js'
 import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
-import AiComplianceService from '../../../../src/services/ai_compliance_service.js'
+import AiComplianceService from '../../../../src/compliance/ai_compliance_service.js'
 import TenantLivenessWatcher, {
   wireAiTenantLiveness,
-} from '../../../../src/services/tenant_liveness_watcher.js'
+} from '../../../../src/access/tenant_liveness_watcher.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import EmbeddingProviderRegistry from '../../../../src/egress/embedding_provider_registry.js'
 import MockEmbeddingProvider from '../../../../src/testing/mock_embedding_provider.js'

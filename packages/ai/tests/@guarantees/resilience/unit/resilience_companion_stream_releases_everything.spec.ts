@@ -3,9 +3,9 @@ import CompanionStreamRunner, {
   type CompanionStreamBus,
   type CompanionStreamLease,
   type CompanionStreamSessions,
-} from '../../../../src/gateway/companion_stream.js'
-import type { CompanionSessionRecord } from '../../../../src/gateway/companion_envelope.js'
-import type { StreamTarget } from '../../../../src/gateway/stream_extension.js'
+} from '../../../../src/companion/companion_stream.js'
+import type { CompanionSessionRecord } from '../../../../src/companion/companion_envelope.js'
+import type { StreamTarget } from '../../../../src/stream/stream_extension.js'
 import {
   AI_COMPANION_MAX_READ_FAILURES,
   AI_COMPANION_TEARDOWN_GRACE_MS,

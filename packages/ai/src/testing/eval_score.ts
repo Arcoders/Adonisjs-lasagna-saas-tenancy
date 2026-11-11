@@ -1,5 +1,5 @@
-import type { CompiledExtractSchema } from '../gateway/extract_schema.js'
-import { extractSchemaLeaves } from '../gateway/extract_audit.js'
+import type { CompiledExtractSchema } from '../extraction/extract_schema.js'
+import { extractSchemaLeaves } from '../extraction/extract_audit.js'
 
 /**
  * Scoring for the evaluation tier: how well did a model answer, measured against

@@ -2,18 +2,16 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
 import { getConfig } from '@adonisjs-lasagna/sol'
-import AiChatController from '../../../src/gateway/ai_chat_controller.js'
+import AiChatController from '../../../src/chat/ai_chat_controller.js'
 import AIProviderRegistry from '../../../src/egress/ai_provider_registry.js'
-import TenantLivenessWatcher from '../../../src/services/tenant_liveness_watcher.js'
-import AiIdempotencyService, {
-  deriveAiIdempotencyMacKey,
-} from '../../../src/gateway/idempotency.js'
+import TenantLivenessWatcher from '../../../src/access/tenant_liveness_watcher.js'
+import AiIdempotencyService, { deriveAiIdempotencyMacKey } from '../../../src/async/idempotency.js'
 import AiAuditWriter, {
   AI_AUDIT_FIELDS_VERSION,
   AI_AUDIT_FIELDS_VERSIONS,
   type AuditDb,
-} from '../../../src/services/ai_audit_writer.js'
-import { PgChatAuditSink } from '../../../src/gateway/audit_sinks.js'
+} from '../../../src/audit/ai_audit_writer.js'
+import { PgChatAuditSink } from '../../../src/audit/audit_sinks.js'
 import MockAIProvider from '../../../src/testing/mock_ai_provider.js'
 import { makeService, fakeTenant, testCircuit } from '../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../helpers/fake_http_context.js'

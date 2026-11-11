@@ -31,13 +31,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 const CIRCUIT = 'packages/ai/src/egress/provider_circuit.ts'
-const SPINE = 'packages/ai/src/gateway/stream_extension.ts'
-const CHAT = 'packages/ai/src/gateway/ai_chat_controller.ts'
-const EXTRACT = 'packages/ai/src/gateway/ai_extract_controller.ts'
-const TOOL_LOOP = 'packages/ai/src/gateway/tool_loop.ts'
-const RETRIEVAL = 'packages/ai/src/services/retrieval_service.ts'
-const INGESTION = 'packages/ai/src/services/embedding_ingestion_service.ts'
-const ENDPOINT_CHECK = 'packages/ai/src/services/ai_endpoint_check.ts'
+const SPINE = 'packages/ai/src/stream/stream_extension.ts'
+const CHAT = 'packages/ai/src/chat/ai_chat_controller.ts'
+const EXTRACT = 'packages/ai/src/extraction/ai_extract_controller.ts'
+const TOOL_LOOP = 'packages/ai/src/tools/tool_loop.ts'
+const RETRIEVAL = 'packages/ai/src/retrieval/retrieval_service.ts'
+const INGESTION = 'packages/ai/src/retrieval/embedding_ingestion_service.ts'
+const ENDPOINT_CHECK = 'packages/ai/src/diagnostics/ai_endpoint_check.ts'
 
 /**
  * The closed egress set: every module allowed to hold a provider dial, and what each one

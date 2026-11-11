@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { resolveTaskRequirements } from '../../../../src/services/task_requirements.js'
+import { resolveTaskRequirements } from '../../../../src/async/task_requirements.js'
 import { MAX_AI_TASK_NAME_CHARS } from '../../../../src/config/constants.js'
 import type { AIModelsConfig } from '../../../../src/config/define_config.js'
 

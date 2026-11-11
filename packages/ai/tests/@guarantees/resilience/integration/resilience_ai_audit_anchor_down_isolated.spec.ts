@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { completedValue, fakeExtensionRun } from '../../../helpers/extension_run.js'
 import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
-import AiAuditWriter, { type AuditDb } from '../../../../src/services/ai_audit_writer.js'
+import AiAuditWriter, { type AuditDb } from '../../../../src/audit/ai_audit_writer.js'
 import {
   setupRealAudit,
   auditRow,

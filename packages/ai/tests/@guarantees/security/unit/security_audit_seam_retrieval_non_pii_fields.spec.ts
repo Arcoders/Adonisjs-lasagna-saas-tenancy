@@ -1,12 +1,12 @@
 import { test } from '@japa/runner'
-import AiRetrieveController from '../../../../src/gateway/ai_retrieve_controller.js'
-import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import type RetrievalService from '../../../../src/services/retrieval_service.js'
+import AiRetrieveController from '../../../../src/retrieval/ai_retrieve_controller.js'
+import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
+import type RetrievalService from '../../../../src/retrieval/retrieval_service.js'
 import {
   hashAuditPrincipal,
   type AiRetrievalAuditEvent,
   type AiRetrievalAuditSink,
-} from '../../../../src/gateway/audit_seam.js'
+} from '../../../../src/audit/audit_seam.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'

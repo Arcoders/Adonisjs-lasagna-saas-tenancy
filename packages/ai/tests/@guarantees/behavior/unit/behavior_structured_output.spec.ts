@@ -1,11 +1,11 @@
 import { test } from '@japa/runner'
-import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
+import { compileExtractSchema } from '../../../../src/extraction/extract_schema.js'
 import {
   extractWithRepair,
   resolveExtractSettings,
   validateStructuredOutput,
   type StructuredOutputAttempt,
-} from '../../../../src/gateway/structured_output.js'
+} from '../../../../src/extraction/structured_output.js'
 import type { OutputParser } from '../../../../src/config/output_parser.js'
 
 /**

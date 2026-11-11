@@ -1,9 +1,9 @@
 import { test } from '@japa/runner'
-import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
+import { compileExtractSchema } from '../../../../src/extraction/extract_schema.js'
 import {
   resolveExtractSettings,
   validateStructuredOutput,
-} from '../../../../src/gateway/structured_output.js'
+} from '../../../../src/extraction/structured_output.js'
 
 /**
  * What a model writes is untrusted input, and until this landed the output side

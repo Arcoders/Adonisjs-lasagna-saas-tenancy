@@ -26,28 +26,28 @@
     "backoffice": "The shared backoffice schema, which is where this satellite's own relations live."
   },
   "sites": {
-    "src/services/action_ledger.ts": {
+    "src/tools/action_ledger.ts": {
       "connection": {
         "count": 1,
         "planes": ["backoffice"],
         "why": "The tool action ledger's one reader and writer of its own table. It opens the injected backoffice connection and never a tenant's, because an action row is addressed by a tenant column rather than by a connection, which is the shared-plane shape ISO-09 protects with a predicate. D4 is the rail that owns it."
       }
     },
-    "src/services/ai_audit_check.ts": {
+    "src/diagnostics/ai_audit_check.ts": {
       "connection": {
         "count": 1,
         "planes": ["backoffice"],
         "why": "A doctor check, so its one call is a PROBE: it resolves the injected backoffice connection to ask whether the AI audit table is there, and reports a DiagnosisIssue naming the connection when the resolution itself throws. It reads no tenant's rows and opens no transaction, and a probe that could not reach its connection is the finding rather than a crash."
       }
     },
-    "src/services/ai_audit_reader.ts": {
+    "src/audit/ai_audit_reader.ts": {
       "connection": {
         "count": 8,
         "planes": ["backoffice"],
         "why": "The audit chain's reader, with one call per query method rather than one shared client, which is the frozen shape and not a choice this carry made. Each opens the injected backoffice connection for a read of the chain the AI appends to. Eight is the count that binds, so a ninth read is red until somebody says why."
       }
     },
-    "src/services/ai_audit_writer.ts": {
+    "src/audit/ai_audit_writer.ts": {
       "connection": {
         "count": 2,
         "planes": ["backoffice"],
@@ -59,14 +59,14 @@
         "why": "The append is a transaction because an append-only chain numbers its rows by reading its own tail, so the read and the insert have to be one statement's worth of isolation or two appends take the same sequence number. That is WRM-10's subject, and 13-audit-worm.md's decision 11 puts both chain tables on the shared plane. This is the one site in this package where a transaction is load-bearing rather than incidental, and D6 is the rail that decides whether it becomes sol's own append."
       }
     },
-    "src/services/extraction_feedback.ts": {
+    "src/extraction/extraction_feedback.ts": {
       "connection": {
         "count": 1,
         "planes": ["backoffice"],
         "why": "The extraction feedback store's one connection, injected like the audit services' and resolved from the same backoffice wiring. D3 is the rail that owns extraction."
       }
     },
-    "src/services/vector_store_service.ts": {
+    "src/retrieval/vector_store_service.ts": {
       "connection": {
         "count": 1,
         "planes": ["tenant"],

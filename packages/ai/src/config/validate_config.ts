@@ -88,7 +88,7 @@ import {
   MAX_AI_COMPANION_STREAMS_PER_USER,
   MAX_AI_COMPANION_TOKEN_TTL_MS,
 } from './constants.js'
-import { compileExtractSchema } from '../gateway/extract_schema.js'
+import { compileExtractSchema } from '../extraction/extract_schema.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './image_preparer.js'
 import { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './document_paginator.js'
 import {

@@ -4,9 +4,9 @@ import type { LimitOutcome, QuotaReservation, SettleOutcome } from '@adonisjs-la
 import { SafeFetchError } from '@adonisjs-lasagna/sol/egress'
 import EmbeddingIngestionService, {
   type EmbeddingIngestionDeps,
-} from '../../../../src/services/embedding_ingestion_service.js'
+} from '../../../../src/retrieval/embedding_ingestion_service.js'
 import AIException, { httpStatusForAiCode } from '../../../../src/runtime/ai_exception.js'
-import type VectorStoreService from '../../../../src/services/vector_store_service.js'
+import type VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
 import type { AIEmbeddingProviderContract } from '../../../../src/config/ai_embedding_contract.js'
 import { testCircuit } from '../../../helpers/stream_doubles.js'
 

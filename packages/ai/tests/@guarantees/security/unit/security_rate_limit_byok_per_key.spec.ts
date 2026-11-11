@@ -3,7 +3,7 @@ import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
 import AiRateLimiter, {
   aiRateLimitKey,
   DISABLED_AI_RATE_LIMITER,
-} from '../../../../src/services/ai_rate_limiter.js'
+} from '../../../../src/cost/ai_rate_limiter.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   snapshotAiGuardCounters,

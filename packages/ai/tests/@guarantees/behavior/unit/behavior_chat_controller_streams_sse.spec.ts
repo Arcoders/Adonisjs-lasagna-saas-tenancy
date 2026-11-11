@@ -1,12 +1,12 @@
 import { test } from '@japa/runner'
-import AiChatController from '../../../../src/gateway/ai_chat_controller.js'
+import AiChatController from '../../../../src/chat/ai_chat_controller.js'
 import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
-import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import AiRateLimiter from '../../../../src/services/ai_rate_limiter.js'
+import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
+import AiRateLimiter from '../../../../src/cost/ai_rate_limiter.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyStore,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'

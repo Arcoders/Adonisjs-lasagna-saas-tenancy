@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { aiToolsCheck, aiToolsPosture } from '../../../../src/services/ai_tools_check.js'
+import { aiToolsCheck, aiToolsPosture } from '../../../../src/diagnostics/ai_tools_check.js'
 import type { DoctorContext } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig, AIToolHostDefinition } from '../../../../src/config/define_config.js'
 

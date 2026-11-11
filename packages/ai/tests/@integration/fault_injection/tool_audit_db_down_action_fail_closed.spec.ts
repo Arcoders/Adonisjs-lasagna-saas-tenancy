@@ -5,17 +5,17 @@ import { randomUUID } from 'node:crypto'
 import { getConfig } from '@adonisjs-lasagna/sol'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import ToolExecutorService from '../../../src/services/tool_executor.js'
+import ToolExecutorService from '../../../src/tools/tool_executor.js'
 import AIException from '../../../src/runtime/ai_exception.js'
 import MockAIProvider from '../../../src/testing/mock_ai_provider.js'
-import { buildToolLoopProducer } from '../../../src/gateway/tool_loop.js'
+import { buildToolLoopProducer } from '../../../src/tools/tool_loop.js'
 import {
   deriveAiToolConfirmationMacKey,
   hashToolArgs,
   mintToolConfirmation,
-} from '../../../src/gateway/tool_confirmation.js'
-import type AiActionLedger from '../../../src/services/action_ledger.js'
-import type { AiToolAuditSink } from '../../../src/gateway/audit_seam.js'
+} from '../../../src/tools/tool_confirmation.js'
+import type AiActionLedger from '../../../src/tools/action_ledger.js'
+import type { AiToolAuditSink } from '../../../src/audit/audit_seam.js'
 import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/config/define_config.js'
 import type {
   AIStreamRequest,

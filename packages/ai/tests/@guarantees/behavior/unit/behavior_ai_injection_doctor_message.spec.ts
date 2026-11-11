@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import {
   aiInjectionCheck,
   aiInjectionPosture,
-} from '../../../../src/services/ai_injection_check.js'
+} from '../../../../src/diagnostics/ai_injection_check.js'
 import type { DoctorContext } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 

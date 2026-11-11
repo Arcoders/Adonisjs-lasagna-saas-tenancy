@@ -124,7 +124,7 @@ test.group('architectural: nothing outlives the published retention bound', () =
     // RESPONSE BYTES lives longer", and this pins the one exemption by name so a second
     // long-lived key cannot quietly join it.
     const source = readFileSync(
-      new URL('../../../src/gateway/idempotency.ts', import.meta.url),
+      new URL('../../../src/async/idempotency.ts', import.meta.url),
       'utf8'
     )
     // The lifetime is the last argument of each `#store.set(...)`. Read per line rather
@@ -166,7 +166,7 @@ test.group('architectural: nothing outlives the published retention bound', () =
     // with its own `assertResidualBound` beside it, which reads as careful and is the
     // precise shape of the regression above. It writes through the one writer now.
     const source = readFileSync(
-      new URL('../../../src/gateway/idempotency.ts', import.meta.url),
+      new URL('../../../src/async/idempotency.ts', import.meta.url),
       'utf8'
     )
     const calls = codeLines(source).filter(

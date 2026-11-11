@@ -7,7 +7,7 @@ import AiIdempotencyService, {
   type AiIdempotencyStore,
   type AiOperationDescriptor,
   type CachedSseResponse,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 
 /**

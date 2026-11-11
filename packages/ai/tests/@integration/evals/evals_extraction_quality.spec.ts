@@ -4,13 +4,13 @@ import {
   evalSetRequired,
 } from '../../../../sol/tests/helpers/eval_set.js'
 import ClaudeProvider from '../../../src/egress/providers/claude_provider.js'
-import { compileExtractSchema } from '../../../src/gateway/extract_schema.js'
-import { buildExtractTurns } from '../../../src/gateway/extract_turns.js'
+import { compileExtractSchema } from '../../../src/extraction/extract_schema.js'
+import { buildExtractTurns } from '../../../src/extraction/extract_turns.js'
 import {
   extractWithRepair,
   resolveExtractSettings,
   type StructuredOutputAttempt,
-} from '../../../src/gateway/structured_output.js'
+} from '../../../src/extraction/structured_output.js'
 import {
   scoreExtraction,
   aggregateEvalScores,

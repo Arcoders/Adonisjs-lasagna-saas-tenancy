@@ -3,7 +3,7 @@ import type {
   VectorDb,
   VectorQueryClient,
   VectorStoreDeps,
-} from '../../src/services/vector_store_service.js'
+} from '../../src/retrieval/vector_store_service.js'
 
 export interface FakeVectorEnvOptions {
   /** The placement the fake driver reports. Default `'schema'`. */

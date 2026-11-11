@@ -2,11 +2,11 @@ import { test } from '@japa/runner'
 import { TenantAccessForbiddenException } from '@adonisjs-lasagna/sol/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import AiAuditController from '../../../../src/gateway/ai_audit_controller.js'
-import type AiAuditReader from '../../../../src/services/ai_audit_reader.js'
-import type { AiAuditQueryFilter } from '../../../../src/services/ai_audit_reader.js'
+import AiAuditController from '../../../../src/audit/ai_audit_controller.js'
+import type AiAuditReader from '../../../../src/audit/ai_audit_reader.js'
+import type { AiAuditQueryFilter } from '../../../../src/audit/ai_audit_reader.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
-import { AI_AUDIT_OUTCOMES } from '../../../../src/services/ai_audit_writer.js'
+import { AI_AUDIT_OUTCOMES } from '../../../../src/audit/ai_audit_writer.js'
 
 /**
  * The audit read route is default-deny and tenant-scoped. With no `authorizeAudit`

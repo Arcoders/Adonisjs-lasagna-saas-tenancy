@@ -10,7 +10,7 @@ import {
 import {
   embeddingBindingStatements,
   embeddingTenantBinding,
-} from '../../../../src/services/embedding_binding.js'
+} from '../../../../src/retrieval/embedding_binding.js'
 import { ensureVectorExtension, tenantSearchPath } from '../../../helpers/pgvector.js'
 
 /**

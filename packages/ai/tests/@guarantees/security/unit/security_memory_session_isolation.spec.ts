@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
-import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
+import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   __resetAiGuardCounters,

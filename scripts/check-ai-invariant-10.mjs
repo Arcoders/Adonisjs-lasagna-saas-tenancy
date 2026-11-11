@@ -37,11 +37,11 @@ import { trackedFiles } from './lib/tracked-files.mjs'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-const GATE = 'packages/ai/src/gateway/cost_gate.ts'
-const SPINE = 'packages/ai/src/gateway/stream_extension.ts'
-const CHAT = 'packages/ai/src/gateway/ai_chat_controller.ts'
-const RETRIEVAL = 'packages/ai/src/services/retrieval_service.ts'
-const INGESTION = 'packages/ai/src/services/embedding_ingestion_service.ts'
+const GATE = 'packages/ai/src/cost/cost_gate.ts'
+const SPINE = 'packages/ai/src/stream/stream_extension.ts'
+const CHAT = 'packages/ai/src/chat/ai_chat_controller.ts'
+const RETRIEVAL = 'packages/ai/src/retrieval/retrieval_service.ts'
+const INGESTION = 'packages/ai/src/retrieval/embedding_ingestion_service.ts'
 
 /**
  * The closed priced-egress set. Deliberately the same three modules I9 lists as holding a

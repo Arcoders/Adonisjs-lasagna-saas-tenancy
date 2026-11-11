@@ -1,14 +1,14 @@
 import { test } from '@japa/runner'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
-import { buildRetrievalContext } from '../../../../src/gateway/context_builder.js'
-import { buildToolResultTurn } from '../../../../src/services/tool_executor.js'
+import { buildRetrievalContext } from '../../../../src/retrieval/context_builder.js'
+import { buildToolResultTurn } from '../../../../src/tools/tool_executor.js'
 import {
   snapshotAiGuardCounters,
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
 } from '../../../../src/guards/ai_guard_audit.js'
-import type { VectorMatch } from '../../../../src/services/vector_store_service.js'
+import type { VectorMatch } from '../../../../src/retrieval/vector_store_service.js'
 
 /**
  * Makes the structural prompt-injection boundary observable without changing it. A

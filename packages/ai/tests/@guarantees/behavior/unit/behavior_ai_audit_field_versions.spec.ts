@@ -6,7 +6,7 @@ import AiAuditWriter, {
   AI_AUDIT_FIELDS_VERSION,
   AI_AUDIT_FIELDS_VERSIONS,
   type AiAuditRow,
-} from '../../../../src/services/ai_audit_writer.js'
+} from '../../../../src/audit/ai_audit_writer.js'
 import { fakeAuditEnv, sampleAuditRow } from '../../../helpers/fake_audit_db.js'
 
 /**

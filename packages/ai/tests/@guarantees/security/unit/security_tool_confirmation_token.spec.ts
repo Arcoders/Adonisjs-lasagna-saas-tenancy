@@ -8,14 +8,14 @@ import {
   parseToolConfirmationHeader,
   verifyToolConfirmation,
   type ToolConfirmationBinding,
-} from '../../../../src/gateway/tool_confirmation.js'
+} from '../../../../src/tools/tool_confirmation.js'
 import {
   AI_TOOL_ARGS_CANONICAL_MAX_DEPTH,
   AI_TOOL_CONFIRMATION_TOKEN_MAX_LENGTH,
   MAX_TOOL_CONFIRMATIONS_PER_REQUEST,
   TOOL_CONFIRMATION_TTL_MS,
 } from '../../../../src/config/constants.js'
-import { resolveActionConfirmation } from '../../../../src/gateway/tool_gate.js'
+import { resolveActionConfirmation } from '../../../../src/tools/tool_gate.js'
 import type AIException from '../../../../src/runtime/ai_exception.js'
 import type { AIToolHostDefinition } from '../../../../src/config/define_config.js'
 

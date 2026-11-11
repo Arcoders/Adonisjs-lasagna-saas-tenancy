@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import AiAuditWriter, {
   type AuditAnchorDestination,
   type AuditAnchorRegistry,
-} from '../../../../src/services/ai_audit_writer.js'
+} from '../../../../src/audit/ai_audit_writer.js'
 import type { AuditLogEntry } from '@adonisjs-lasagna/sol/audit'
 import { fakeAuditEnv, sampleAuditRow } from '../../../helpers/fake_audit_db.js'
 

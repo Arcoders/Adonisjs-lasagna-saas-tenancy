@@ -5,21 +5,21 @@ import { randomUUID } from 'node:crypto'
 import { getConfig } from '@adonisjs-lasagna/sol'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import AiProvider from '../../../../providers/ai_provider.js'
-import AiComplianceService from '../../../../src/services/ai_compliance_service.js'
-import AiExtractionFeedback from '../../../../src/services/extraction_feedback.js'
-import AiActionLedger from '../../../../src/services/action_ledger.js'
-import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
-import AiCompanionSessionStore from '../../../../src/services/companion_session.js'
+import AiComplianceService from '../../../../src/compliance/ai_compliance_service.js'
+import AiExtractionFeedback from '../../../../src/extraction/extraction_feedback.js'
+import AiActionLedger from '../../../../src/tools/action_ledger.js'
+import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
+import AiCompanionSessionStore from '../../../../src/companion/companion_session.js'
 import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 import VectorStoreService, {
   type VectorDb,
   type VectorStoreDeps,
-} from '../../../../src/services/vector_store_service.js'
+} from '../../../../src/retrieval/vector_store_service.js'
 import AiIdempotencyService, {
   type AiIdempotencyScope,
   type AiOperationDescriptor,
   type CachedSseResponse,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 import {
   setupRealAudit,
   realWriter,

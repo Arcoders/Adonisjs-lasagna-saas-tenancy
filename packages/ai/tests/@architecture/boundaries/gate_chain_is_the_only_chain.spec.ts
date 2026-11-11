@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { walkTsFiles } from '../../helpers/walk_ts_files.js'
-import { AI_GATE_ORDER } from '../../../src/gateway/gate_chain.js'
+import { AI_GATE_ORDER } from '../../../src/access/gate_chain.js'
 
 /**
  * The gate chain is the only chain: a fifth operation cannot be written by hand.
@@ -54,19 +54,19 @@ const RUNS_THE_CHAIN = /\brunAiGateChain\s*[<(]/
  */
 const ALLOWLIST: ReadonlyArray<{ path: string; why: string }> = [
   {
-    path: 'src/gateway/gate_chain.ts',
+    path: 'src/access/gate_chain.ts',
     why: 'IS the composer: it owns the two opening calls, and every other operation reaches them through it.',
   },
   {
-    path: 'src/gateway/ai_chat_controller.ts',
+    path: 'src/chat/ai_chat_controller.ts',
     why: "Chat's gates are interleaved with the streaming spine rather than sequenced ahead of it: the reservation, the fragment gate, memory replay and the tool loop all live BETWEEN its gates. Migrating it would mean rewriting the spine and the chain at once, and a refactor you cannot test one half of at a time is a bet rather than a refactor. Chat's sequence is where the composer's order was read from, and the two are kept aligned by review. This is the one operation whose copy is deliberate, and it is the last one: a NEW operation has no such excuse.",
   },
   {
-    path: 'src/gateway/ai_budget_controller.ts',
+    path: 'src/cost/ai_budget_controller.ts',
     why: 'Reads the tenant own budget position. A free, side-effect-free read: nothing to price, hold, replay or attribute, so the chain would be twelve stages of null around one query.',
   },
   {
-    path: 'src/gateway/ai_feedback_controller.ts',
+    path: 'src/extraction/ai_feedback_controller.ts',
     why: 'Records that a person corrected a field. No model call, so nothing to route, price, hold, reserve, replay or attribute to an egress; the chain would be twelve stages of null around one insert. It is a WRITE rather than a read, which is the one thing that would normally argue for the rate-limit stage, but the write is bounded STRUCTURALLY instead: the handle must carry a valid MAC (so the caller made a real extraction), every path must be a declared leaf of that schema, and (tenant, nonce, path) is unique. The ceiling is therefore the tenant own extractions times their own declared fields, which no rate limit would tighten.',
   },
 ]

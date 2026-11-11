@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyScope,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 
 /**
  * Key scoping: the cache key is an HMAC binding tenant + principal + session + header

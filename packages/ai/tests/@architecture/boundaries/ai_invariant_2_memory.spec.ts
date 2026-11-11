@@ -4,8 +4,8 @@ import { test } from '@japa/runner'
 // rest, session-bound by HMAC, and replayed as user/assistant DATA (never system).
 import { auditMemoryInvariant } from '../../../../../scripts/check-ai-invariant-2.mjs'
 
-const SERVICE = 'packages/ai/src/services/conversation_memory_service.ts'
-const CONTEXT = 'packages/ai/src/gateway/context_builder.ts'
+const SERVICE = 'packages/ai/src/chat/conversation_memory_service.ts'
+const CONTEXT = 'packages/ai/src/retrieval/context_builder.ts'
 
 /** A minimal service source that satisfies the crypto rules (encrypt + timingSafeEqual). */
 const cleanService = [

@@ -10,7 +10,7 @@ import {
 } from '../../../../../scripts/check-ai-no-provider-prompt-cache.mjs'
 
 const SERIALIZER = 'packages/ai/src/egress/providers/claude_provider.ts'
-const GATEWAY = 'packages/ai/src/gateway/ai_extract_controller.ts'
+const GATEWAY = 'packages/ai/src/extraction/ai_extract_controller.ts'
 
 /** A seam written the way the guard demands: the brand, and a boundary marked over it. */
 const WELL_FORMED_SEAM = [

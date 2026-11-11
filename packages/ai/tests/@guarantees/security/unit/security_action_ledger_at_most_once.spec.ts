@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import AiActionLedger, {
   type ActionLedgerDb,
   type ActionLedgerQueryClient,
-} from '../../../../src/services/action_ledger.js'
+} from '../../../../src/tools/action_ledger.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 
 /**

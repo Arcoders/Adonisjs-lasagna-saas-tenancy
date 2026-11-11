@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
-import StreamExtensionService from '../../../../src/gateway/stream_extension.js'
-import type { StreamExtensionOptions } from '../../../../src/gateway/stream_extension.js'
+import StreamExtensionService from '../../../../src/stream/stream_extension.js'
+import type { StreamExtensionOptions } from '../../../../src/stream/stream_extension.js'
 import type {
   ProviderCircuitKey,
   ProviderCircuitSeam,

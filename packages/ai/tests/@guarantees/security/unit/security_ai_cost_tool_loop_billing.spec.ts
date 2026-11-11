@@ -1,13 +1,13 @@
 import { test } from '@japa/runner'
 import { heldReservation } from '../../../helpers/quota_holds.js'
-import { enforceCostGate } from '../../../../src/gateway/cost_gate.js'
-import StreamExtensionService from '../../../../src/gateway/stream_extension.js'
-import { buildToolLoopProducer } from '../../../../src/gateway/tool_loop.js'
+import { enforceCostGate } from '../../../../src/cost/cost_gate.js'
+import StreamExtensionService from '../../../../src/stream/stream_extension.js'
+import { buildToolLoopProducer } from '../../../../src/tools/tool_loop.js'
 import type {
   ToolCallPlan,
   ToolLoopExecutor,
   ToolLoopUsage,
-} from '../../../../src/gateway/tool_loop.js'
+} from '../../../../src/tools/tool_loop.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,

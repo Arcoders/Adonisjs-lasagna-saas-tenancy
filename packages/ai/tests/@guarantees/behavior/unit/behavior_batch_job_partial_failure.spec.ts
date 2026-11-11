@@ -1,13 +1,10 @@
 import { test } from '@japa/runner'
-import { runAiBatchJob, type AiBatchJobDeps } from '../../../../src/jobs/ai_batch_job.js'
-import {
-  buildBatchJobPayload,
-  type AiBatchJobItem,
-} from '../../../../src/services/batch_offload.js'
+import { runAiBatchJob, type AiBatchJobDeps } from '../../../../src/async/ai_batch_job.js'
+import { buildBatchJobPayload, type AiBatchJobItem } from '../../../../src/async/batch_offload.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import type { AiEmbeddingAuditEvent } from '../../../../src/gateway/audit_seam.js'
-import type { OffloadHolds } from '../../../../src/services/embedding_ingestion_service.js'
-import type EmbeddingIngestionService from '../../../../src/services/embedding_ingestion_service.js'
+import type { AiEmbeddingAuditEvent } from '../../../../src/audit/audit_seam.js'
+import type { OffloadHolds } from '../../../../src/retrieval/embedding_ingestion_service.js'
+import type EmbeddingIngestionService from '../../../../src/retrieval/embedding_ingestion_service.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 import { heldReservation, heldId } from '../../../helpers/quota_holds.js'

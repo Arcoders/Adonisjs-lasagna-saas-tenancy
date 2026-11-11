@@ -32,7 +32,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const NAME = 'check-ai-purge-covers-stores'
 
 const STUBS_DIR = join(ROOT, 'packages', 'ai', 'stubs', 'migrations')
-const COMPLIANCE = join(ROOT, 'packages', 'ai', 'src', 'services', 'ai_compliance_service.ts')
+const COMPLIANCE = join(ROOT, 'packages', 'ai', 'src', 'compliance', 'ai_compliance_service.ts')
 
 /**
  * The reviewed decision for each backoffice table, and the only place it is made.

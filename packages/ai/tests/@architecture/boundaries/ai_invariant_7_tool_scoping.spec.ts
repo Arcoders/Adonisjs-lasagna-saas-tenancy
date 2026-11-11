@@ -5,8 +5,8 @@ import { test } from '@japa/runner'
 // and a per-call authorization.
 import { auditToolScoping } from '../../../../../scripts/check-ai-invariant-7.mjs'
 
-const EXECUTOR = 'packages/ai/src/services/tool_executor.ts'
-const GATE = 'packages/ai/src/gateway/tool_gate.ts'
+const EXECUTOR = 'packages/ai/src/tools/tool_executor.ts'
+const GATE = 'packages/ai/src/tools/tool_gate.ts'
 
 /** A minimal executor source holding I7 correctly: assert, THEN bind. */
 const goodExecutor = `

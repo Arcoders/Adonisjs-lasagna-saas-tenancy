@@ -3,8 +3,8 @@ import AiCompanionSessionStore, {
   companionSessionKey,
   companionTokenKey,
   companionTombstoneKey,
-} from '../../../../src/services/companion_session.js'
-import { parseCompanionSession } from '../../../../src/gateway/companion_envelope.js'
+} from '../../../../src/companion/companion_session.js'
+import { parseCompanionSession } from '../../../../src/companion/companion_envelope.js'
 import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 
 /**

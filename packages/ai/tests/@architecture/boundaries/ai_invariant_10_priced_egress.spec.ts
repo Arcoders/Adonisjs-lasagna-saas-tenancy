@@ -8,11 +8,11 @@ import {
   PRICE_NAME_EXEMPT,
 } from '../../../../../scripts/check-ai-invariant-10.mjs'
 
-const GATE = 'packages/ai/src/gateway/cost_gate.ts'
-const SPINE = 'packages/ai/src/gateway/stream_extension.ts'
-const CHAT = 'packages/ai/src/gateway/ai_chat_controller.ts'
-const RETRIEVAL = 'packages/ai/src/services/retrieval_service.ts'
-const INGESTION = 'packages/ai/src/services/embedding_ingestion_service.ts'
+const GATE = 'packages/ai/src/cost/cost_gate.ts'
+const SPINE = 'packages/ai/src/stream/stream_extension.ts'
+const CHAT = 'packages/ai/src/chat/ai_chat_controller.ts'
+const RETRIEVAL = 'packages/ai/src/retrieval/retrieval_service.ts'
+const INGESTION = 'packages/ai/src/retrieval/embedding_ingestion_service.ts'
 // One of the three modules allowed to NAME a price type without resolving one.
 const VALIDATE = 'packages/ai/src/config/validate_config.ts'
 

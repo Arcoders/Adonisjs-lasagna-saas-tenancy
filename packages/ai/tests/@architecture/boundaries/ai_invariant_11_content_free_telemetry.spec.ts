@@ -6,8 +6,8 @@ import { auditContentFreeTelemetry } from '../../../../../scripts/check-ai-invar
 
 const CONSTANTS = 'packages/ai/src/config/constants.ts'
 const COUNTERS = 'packages/ai/src/guards/ai_metric_counters.ts'
-const SPINE = 'packages/ai/src/gateway/stream_extension.ts'
-const CHAT = 'packages/ai/src/gateway/ai_chat_controller.ts'
+const SPINE = 'packages/ai/src/stream/stream_extension.ts'
+const CHAT = 'packages/ai/src/chat/ai_chat_controller.ts'
 
 /** Every pinned file, so a fixture only exercises the rule it is about. */
 function corpus(overrides: Record<string, string> = {}) {

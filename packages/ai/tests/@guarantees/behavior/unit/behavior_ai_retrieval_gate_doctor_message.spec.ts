@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import {
   aiRetrievalGateCheck,
   aiRetrievalGatePosture,
-} from '../../../../src/services/ai_retrieval_gate_check.js'
+} from '../../../../src/diagnostics/ai_retrieval_gate_check.js'
 import type { DoctorContext } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 

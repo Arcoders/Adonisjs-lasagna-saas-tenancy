@@ -1,13 +1,13 @@
 import { test } from '@japa/runner'
 import { Buffer } from 'node:buffer'
-import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
-import AiIdempotencyService from '../../../../src/gateway/idempotency.js'
-import AiRateLimiter from '../../../../src/services/ai_rate_limiter.js'
-import AiCompanionSessionStore from '../../../../src/services/companion_session.js'
-import AiCompanionLimiter from '../../../../src/services/companion_limiter.js'
+import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
+import AiIdempotencyService from '../../../../src/async/idempotency.js'
+import AiRateLimiter from '../../../../src/cost/ai_rate_limiter.js'
+import AiCompanionSessionStore from '../../../../src/companion/companion_session.js'
+import AiCompanionLimiter from '../../../../src/companion/companion_limiter.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { RunResilient } from '../../../../src/runtime/resilience_seam.js'
-import type { CompanionResilienceRun } from '../../../../src/services/companion_session.js'
+import type { CompanionResilienceRun } from '../../../../src/companion/companion_session.js'
 import {
   AI_RESILIENCE_OP_COMPANION_READ,
   AI_RESILIENCE_OP_COMPANION_WRITE,

@@ -28,8 +28,8 @@ import { trackedFiles } from './lib/tracked-files.mjs'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-const EXECUTOR = 'packages/ai/src/services/tool_executor.ts'
-const GATE = 'packages/ai/src/gateway/tool_gate.ts'
+const EXECUTOR = 'packages/ai/src/tools/tool_executor.ts'
+const GATE = 'packages/ai/src/tools/tool_gate.ts'
 
 function stripComments(source) {
   return source

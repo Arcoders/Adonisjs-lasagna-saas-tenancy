@@ -5,7 +5,7 @@ import {
   isExactNumeral,
   SchemaCheckError,
   validateAgainstSchema,
-} from '../../../../src/gateway/schema_check.js'
+} from '../../../../src/extraction/schema_check.js'
 
 /**
  * The JSON Schema subset checker, now shared by the tool seam and the output

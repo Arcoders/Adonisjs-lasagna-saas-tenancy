@@ -3,9 +3,9 @@ import {
   boundedFragmentGate,
   composeOutputGate,
   type RedactionStats,
-} from '../../../../src/gateway/output_gate.js'
-import { createDlpStats, type DlpStats } from '../../../../src/gateway/output_dlp.js'
-import type { OutputWindowStats } from '../../../../src/gateway/output_window.js'
+} from '../../../../src/extraction/output_gate.js'
+import { createDlpStats, type DlpStats } from '../../../../src/extraction/output_dlp.js'
+import type { OutputWindowStats } from '../../../../src/stream/output_window.js'
 import type { AIOutputDlpConfig, RedactOutput } from '../../../../src/config/define_config.js'
 import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 import { AI_DLP_MASK } from '../../../../src/config/constants.js'

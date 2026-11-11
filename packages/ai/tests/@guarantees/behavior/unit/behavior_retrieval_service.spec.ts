@@ -5,8 +5,8 @@ import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/mete
 import RetrievalService, {
   type RetrievalRequest,
   type RetrievalServiceDeps,
-} from '../../../../src/services/retrieval_service.js'
-import VectorStoreService from '../../../../src/services/vector_store_service.js'
+} from '../../../../src/retrieval/retrieval_service.js'
+import VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AIEmbeddingProviderContract } from '../../../../src/config/ai_embedding_contract.js'
 import { fakeVectorEnv, type FakeVectorEnv } from '../../../helpers/fake_vector_db.js'

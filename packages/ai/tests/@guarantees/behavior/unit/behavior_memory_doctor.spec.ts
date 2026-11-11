@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { aiMemoryPosture, aiMemoryCheck } from '../../../../src/services/ai_memory_check.js'
+import { aiMemoryPosture, aiMemoryCheck } from '../../../../src/diagnostics/ai_memory_check.js'
 import type { DoctorContext } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 

@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { AI_GATE_ORDER } from '../../../src/gateway/gate_chain.js'
+import { AI_GATE_ORDER } from '../../../src/access/gate_chain.js'
 
 /**
  * The order the guide publishes is the order the code runs.

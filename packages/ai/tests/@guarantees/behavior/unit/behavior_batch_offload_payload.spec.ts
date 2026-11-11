@@ -9,7 +9,7 @@ import {
   summarizeBatch,
   type AiBatchJobItem,
   type BatchItemReport,
-} from '../../../../src/services/batch_offload.js'
+} from '../../../../src/async/batch_offload.js'
 import {
   AI_BATCH_PAYLOAD_MAX_BYTES,
   AI_MAX_BATCH_DOCUMENTS_CEILING,

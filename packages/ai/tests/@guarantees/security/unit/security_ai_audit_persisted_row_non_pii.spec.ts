@@ -3,10 +3,10 @@ import {
   PgChatAuditSink,
   PgEmbeddingAuditSink,
   PgRetrievalAuditSink,
-} from '../../../../src/gateway/audit_sinks.js'
-import { hashAuditPrincipal } from '../../../../src/gateway/audit_seam.js'
-import type AiAuditWriter from '../../../../src/services/ai_audit_writer.js'
-import type { AiAuditEntry, AiAuditRow } from '../../../../src/services/ai_audit_writer.js'
+} from '../../../../src/audit/audit_sinks.js'
+import { hashAuditPrincipal } from '../../../../src/audit/audit_seam.js'
+import type AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
+import type { AiAuditEntry, AiAuditRow } from '../../../../src/audit/ai_audit_writer.js'
 
 /** A writer spy that captures the mapped row instead of persisting it. */
 function spyWriter() {

@@ -4,8 +4,8 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { LimitOutcome, QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import EmbeddingIngestionService, {
   type EmbeddingIngestionDeps,
-} from '../../../../src/services/embedding_ingestion_service.js'
-import type VectorStoreService from '../../../../src/services/vector_store_service.js'
+} from '../../../../src/retrieval/embedding_ingestion_service.js'
+import type VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
 import type { AIEmbeddingProviderContract } from '../../../../src/config/ai_embedding_contract.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 import { testCircuit } from '../../../helpers/stream_doubles.js'

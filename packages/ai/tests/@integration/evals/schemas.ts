@@ -1,4 +1,4 @@
-import type { ExtractSchema } from '../../../src/gateway/extract_schema.js'
+import type { ExtractSchema } from '../../../src/extraction/extract_schema.js'
 
 /**
  * The schemas the corpus is scored against, by the name each expectation file

@@ -1,12 +1,12 @@
 import { test } from '@japa/runner'
-import ToolExecutorService from '../../../../src/services/tool_executor.js'
-import { buildToolLoopProducer } from '../../../../src/gateway/tool_loop.js'
+import ToolExecutorService from '../../../../src/tools/tool_executor.js'
+import { buildToolLoopProducer } from '../../../../src/tools/tool_loop.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import { toolCallFragment } from '../../../helpers/tool_chat_doubles.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'
-import type { AiToolAuditEvent } from '../../../../src/gateway/audit_seam.js'
+import type { AiToolAuditEvent } from '../../../../src/audit/audit_seam.js'
 import type {
   AIStreamRequest,
   StreamFragment,

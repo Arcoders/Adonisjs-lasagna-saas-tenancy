@@ -5,7 +5,7 @@ import AiIdempotencyService, {
   type AiIdempotencyScope,
   type AiOperationDescriptor,
   type CachedSseResponse,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 
 /**
  * The idempotency cache against the REAL kernel cache stack (memory L1 +

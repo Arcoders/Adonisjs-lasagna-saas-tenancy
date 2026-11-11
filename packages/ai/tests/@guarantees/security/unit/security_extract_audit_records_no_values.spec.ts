@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
-import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
-import { summarizeExtraction } from '../../../../src/gateway/extract_audit.js'
+import { compileExtractSchema } from '../../../../src/extraction/extract_schema.js'
+import { summarizeExtraction } from '../../../../src/extraction/extract_audit.js'
 
 /**
  * The half of the extraction DLP posture that has to be provable.

@@ -8,7 +8,7 @@ import AiIdempotencyService, {
   type AiIdempotencyStore,
   type AiOperationDescriptor,
   type CachedJsonResponse,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   AI_MAX_RESIDUAL_TTL_MS,

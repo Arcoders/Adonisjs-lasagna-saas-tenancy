@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { admitVisionRequest, resolveVisionSettings } from '../../../../src/gateway/image_gate.js'
+import { admitVisionRequest, resolveVisionSettings } from '../../../../src/images/image_gate.js'
 
 /**
  * Vision belongs to the MODEL, and a request that carries pictures to a model

@@ -3,11 +3,11 @@ import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyScope,
   type AiIdempotencyStore,
-} from '../../../../src/gateway/idempotency.js'
+} from '../../../../src/async/idempotency.js'
 import {
   resolveSemanticCacheTtlMs,
   semanticCacheScope,
-} from '../../../../src/gateway/semantic_cache.js'
+} from '../../../../src/cost/semantic_cache.js'
 import {
   AI_MAX_RESIDUAL_TTL_MS,
   AI_SEMANTIC_CACHE_SHARED_PRINCIPAL,

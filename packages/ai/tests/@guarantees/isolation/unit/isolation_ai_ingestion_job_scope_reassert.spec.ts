@@ -1,12 +1,12 @@
 import { test } from '@japa/runner'
 import { heldReservation } from '../../../helpers/quota_holds.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import { runAiIngestionJob } from '../../../../src/jobs/ai_ingestion_job.js'
-import type { AiIngestionJobDeps } from '../../../../src/jobs/ai_ingestion_job.js'
-import { buildIngestionJobPayload } from '../../../../src/services/ingestion_offload.js'
-import type EmbeddingIngestionService from '../../../../src/services/embedding_ingestion_service.js'
-import type { IngestionResult } from '../../../../src/services/embedding_ingestion_service.js'
-import type { AiEmbeddingAuditEvent } from '../../../../src/gateway/audit_seam.js'
+import { runAiIngestionJob } from '../../../../src/async/ai_ingestion_job.js'
+import type { AiIngestionJobDeps } from '../../../../src/async/ai_ingestion_job.js'
+import { buildIngestionJobPayload } from '../../../../src/async/ingestion_offload.js'
+import type EmbeddingIngestionService from '../../../../src/retrieval/embedding_ingestion_service.js'
+import type { IngestionResult } from '../../../../src/retrieval/embedding_ingestion_service.js'
+import type { AiEmbeddingAuditEvent } from '../../../../src/audit/audit_seam.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**

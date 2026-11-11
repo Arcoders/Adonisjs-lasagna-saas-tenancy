@@ -3,8 +3,8 @@ import { Buffer } from 'node:buffer'
 import redis from '@adonisjs/redis/services/main'
 import { randomUUID } from 'node:crypto'
 import { ResilienceService } from '@adonisjs-lasagna/sol/observability'
-import ConversationMemoryService from '../../../src/services/conversation_memory_service.js'
-import AiIdempotencyService, { type AiIdempotencyStore } from '../../../src/gateway/idempotency.js'
+import ConversationMemoryService from '../../../src/chat/conversation_memory_service.js'
+import AiIdempotencyService, { type AiIdempotencyStore } from '../../../src/async/idempotency.js'
 
 /**
  * Fault-injection tier: with Redis DOWN, the two fail-open request-path reads

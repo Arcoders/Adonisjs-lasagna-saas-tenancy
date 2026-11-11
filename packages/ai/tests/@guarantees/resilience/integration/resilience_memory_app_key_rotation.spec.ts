@@ -5,7 +5,7 @@ import ConversationMemoryService, {
   AI_MEMORY_DECRYPT_PREVIOUS_METRIC,
   AI_MEMORY_UNDECRYPTABLE_METRIC,
   type ConversationMemoryDeps,
-} from '../../../../src/services/conversation_memory_service.js'
+} from '../../../../src/chat/conversation_memory_service.js'
 
 /**
  * APP_KEY rotation for enc_v2 conversation memory, on REAL Redis.

@@ -6,7 +6,7 @@ import {
   AI_EMBEDDING_BINDING_COLUMN,
   AI_EMBEDDING_BINDING_CONSTRAINT,
 } from '../../../src/config/constants.js'
-import { embeddingBindingStatements } from '../../../src/services/embedding_binding.js'
+import { embeddingBindingStatements } from '../../../src/retrieval/embedding_binding.js'
 import { embeddingsTableDdl } from '../../helpers/embeddings_ddl.js'
 
 /**

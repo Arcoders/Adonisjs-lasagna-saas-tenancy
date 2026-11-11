@@ -4,8 +4,8 @@ import AiCompanionSessionStore, {
   companionSessionKey,
   companionTokenKey,
   companionTombstoneKey,
-} from '../../../../src/services/companion_session.js'
-import { serializeCompanionSession } from '../../../../src/gateway/companion_envelope.js'
+} from '../../../../src/companion/companion_session.js'
+import { serializeCompanionSession } from '../../../../src/companion/companion_envelope.js'
 import { FakeCompanionRedis } from '../../../helpers/companion_doubles.js'
 import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 import AIException from '../../../../src/runtime/ai_exception.js'

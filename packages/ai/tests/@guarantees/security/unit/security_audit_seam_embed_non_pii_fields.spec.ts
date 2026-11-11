@@ -1,12 +1,12 @@
 import { test } from '@japa/runner'
-import AiEmbedController from '../../../../src/gateway/ai_embed_controller.js'
-import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import type EmbeddingIngestionService from '../../../../src/services/embedding_ingestion_service.js'
+import AiEmbedController from '../../../../src/retrieval/ai_embed_controller.js'
+import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
+import type EmbeddingIngestionService from '../../../../src/retrieval/embedding_ingestion_service.js'
 import {
   hashAuditPrincipal,
   type AiEmbeddingAuditEvent,
   type AiEmbeddingAuditSink,
-} from '../../../../src/gateway/audit_seam.js'
+} from '../../../../src/audit/audit_seam.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
