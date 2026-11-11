@@ -1092,6 +1092,35 @@ export const REGISTER = [
     wave: "the AI bundle's 18-verification.md",
     why: 'every backoffice table a stub creates is purged by both erasure paths. 5 table(s) created, 2 purged in both paths, 3 declared exempt',
   },
+  {
+    file: 'check-ai-location-anchors.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 18-verification.md, section 7 item 1",
+    // THE ROW EXISTS BECAUSE ITEM 1 WAS MARKED DONE AND WAS NOT, and the measurement is the reason
+    // to read this before planning anything in the AI bundle. Three committed documents say
+    // vendoring the 183 confirmed locations is done, and it is, in the only sense a vendored file
+    // can be: the rows are here and `build-coverage.mjs` holds every one of them against an
+    // invariant that claims it. What nothing held is whether a row still names the code it was
+    // measured on. Measured 2026-11-11 against the frozen tree: 60 of the 183 did not, four of the
+    // five criticals among them, because the carry rewrote 38 files, `ai-wave-edits.json` declares
+    // 31 later edits, and the metering re-point of `c90ced5` touched 16 AI sites.
+    //
+    // WHY IT HAD TO LAND BEFORE THE MUTANT CORPUS AND NOT WITH IT. Rule 1 of that document's
+    // section 4 is exactly-once anchoring, and it is what turns "the code moved" into a red run.
+    // But rule 1 fires against an anchor somebody wrote, and an anchor taken from TODAY's line at a
+    // drifted location is a unique match on the wrong construct: correct by construction and wrong
+    // in fact, which rule 1 cannot see and never will. So the anchors were derived once from the
+    // tree the 183 were measured on and this gate holds them afterwards, with no `--corpus`, so it
+    // can be paid for on every cadence rather than when somebody has the old monorepo on disk.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, both arms, each restored by the inverse edit rather
+    // than by `git checkout --`: renaming `maxOutputTokens` turned two open rows red at once, which
+    // is how the shared anchor of findings 128 and 150 was found; and planting EGR-01's unbounded
+    // `await res.json()` back into the embedding provider turned the closed row red, which is the
+    // ratchet refusing to call a reintroduced defect closed.
+    why: "the AI rebuild's work list, 183 locations anchored by CODE TEXT rather than by line number and held against the tree on every run. Six rules. Rule 1 is the subject: an open row's anchor matches its file exactly once, a closed row's matches nothing, and both are judged with comments STRIPPED, because the retired `isCarriedReservation` still occurs twice in `ingestion_offload.ts` inside the two comments explaining what it was, so a raw text match would report three closed locations as open. Rule 2 holds the census against the vendored 183 in both directions. Rule 3 makes the total equality rather than a minimum, since a deleted row is the failure it exists for, and makes the closed count a RATCHET in this gate's own source, so re-opening a location is a diff a reviewer reads. Rule 4 resolves a closed row's `closedBy` with `git cat-file`, so a repair claim is checked rather than asserted. Rule 5 holds a hand row's reason at the 60-character floor the protocol puts on a mutant's `why`. Rule 6 recomputes the header from the rows, which is the half of reproduction available without the frozen tree. The work list reads 179 open and 4 closed at birth, and all four closed by Fase B rather than by a rail. 24 self-test cases",
+  },
   ...carried(11, 'travels with @adonisjs-lasagna/crypto, carried in wave 11', [
     'check-crypto-invariant-1.mjs', 'check-crypto-invariant-2.mjs', 'check-crypto-invariant-3.mjs',
     'check-crypto-invariant-4.mjs', 'check-crypto-invariant-5.mjs', 'check-crypto-invariant-6.mjs',

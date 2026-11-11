@@ -1,0 +1,1497 @@
+{
+  "_": [
+    "The 183 confirmed locations, anchored by CODE TEXT rather than by line number.",
+    "Derived once from e861abd by build-location-anchors.mjs, whose docblock carries the",
+    "measurement that made it necessary. NEVER edited by hand: a row whose claim about the tree",
+    "has changed is a red run of check-ai-location-anchors.mjs, and the way to move one is to",
+    "repair the code or to declare it in round1-anchor-hand.json."
+  ],
+  "derivedBy": "design/ai-rebuild/build-location-anchors.mjs",
+  "frozenRef": "e861abd",
+  "counts": {
+    "total": 183,
+    "open": 179,
+    "closed": 4,
+    "byHand": 10
+  },
+  "rows": [
+    {
+      "location": "packages/ai/src/commands/tenant_ai_purge.ts:101",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const scope: 'tenant' | 'user' | 'source' = this.principal",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/commands/tenant_ai_purge.ts:186",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "} catch {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/commands/tenant_ai_purge.ts:94",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "tenant = await repo.findByIdOrFail(this.tenant)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/compliance/attest.ts:195",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "default:",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/compliance/attest.ts:217",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "export const ATTESTED_CAPABILITIES: readonly CapabilityId[] = AI_CAPABILITY_MANIFEST.filter(",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/compliance/evaluate.ts:125",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (obligation.severity === 'advisory') continue",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/compliance/evaluate.ts:127",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const descriptor = capabilityById(requirement.capability)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/compliance/posture.ts:20",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "outputDlpDetectors: ai?.outputDlp?.detectors ?? [],",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/compliance/posture.ts:28",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "extractionBodyInspected: ai?.extract?.inspectBody === true,",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/define_config.ts:1367",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "onError?: 'open' | 'closed'",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_audit_controller.ts:59",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (typeof raw !== 'string' || raw.length === 0) return undefined",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_audit_controller.ts:80",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const from = ctx.request.input('from')",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_audit_controller.ts:89",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "...(typeof from === 'string' && from.length > 0 ? { from } : {}),",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_chat_controller.ts:1142",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (memory && memorySession && !recorder.overflowed) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_chat_controller.ts:2118",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (body.model !== undefined && (typeof body.model !== 'string' || body.model.length === 0)) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_chat_controller.ts:490",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "await this.#auditSafe({\n          tenantId: tenant.id,",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_chat_controller.ts:517",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const willTrySimilarity = askText !== null && this.deps.retrieval !== undefined",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_chat_controller.ts:518",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (sharedScope !== null && !willTrySimilarity) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_chat_controller.ts:536",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "hand",
+      "anchor": "const auditBase = {",
+      "lines": 1,
+      "reason": "The line is the third of a comment explaining the attribution base the refusal paths share. Finding 39 is that provider-selection and residency refusals are unaudited and answer a different body shape, so the construct the prose documents, the auditBase object those paths would have to use, is the handle: an edit to it is an edit to the thing the finding is about."
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_chat_controller.ts:740",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (sharedScope !== null && opMac !== null && askText !== null && probeBucket !== null) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_companion_controller.ts:130",
+      "severity": "critical",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "handoffPerMinute: clamp(",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_companion_controller.ts:240",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const opened = await this.#openOrResume(tenant, auth, body, settings)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_companion_controller.ts:241",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "sessionId = opened.sessionId",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_companion_controller.ts:328",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const tenant = await resolveHandoffTenant(ctx)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_companion_controller.ts:336",
+      "severity": "critical",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "await (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_companion_controller.ts:339",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "fingerprint: sessionId,",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_companion_controller.ts:472",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "throw new AIException(\n        'companion_denied',",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_companion_controller.ts:482",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "principalHash: hashAuditPrincipal(principal)!,",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_companion_controller.ts:614",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (Math.ceil(((data as string).length * 3) / 4) > settings.payloadMaxBytes) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_embed_controller.ts:258",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const sources = batchSources.length > 0 ? batchSources : [null]",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_extract_controller.ts:1144",
+      "severity": "critical",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "...(ai?.extract?.inspectBody === true ? { dlp: ai.outputDlp } : {}),",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_extract_controller.ts:1991",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (body.model !== undefined && (typeof body.model !== 'string' || body.model.length === 0)) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_extract_controller.ts:631",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "hand",
+      "anchor": "ctx.response.status(200).send(answer)",
+      "lines": 1,
+      "reason": "The line is a comment about not re-auditing after an audit outage, which sits in auditFailure and is NOT finding 22's subject. Finding 22 is the 200 answer's idempotency entry, written fail-open and silently while its read was hardened fail-closed, so the anchor moves up to the 200 send itself. This is the one row of the ten where the location's line names a different concern from its finding, and saying so is cheaper than carrying a handle nobody can tie back."
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_extract_controller.ts:688",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (models === undefined) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_extract_controller.ts:892",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const calls: { name: string; arguments: string }[] = []",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_extract_controller.ts:896",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "target: oneShotStreamTarget(),",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_extract_controller.ts:920",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "worstCaseMicros: plan.cost.worstCaseMicros,",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_extract_controller.ts:952",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "CODE_BY_ABORT[outcome.reason],",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/ai_retrieve_controller.ts:208",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "let limit = retrieval?.defaultLimit ?? DEFAULT_RETRIEVAL_LIMIT",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/audit_seam.ts:374",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return createHash('sha256').update(principal, 'utf8').digest('hex')",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/companion_stream.ts:172",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "outcome: 'expired',",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/companion_stream.ts:260",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "pending = true",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/companion_stream.ts:269",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "await flush(options.record)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/companion_stream.ts:275",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (inFlight !== undefined || closed) return",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/companion_stream.ts:328",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (disconnect.signal.aborted && state.outcome !== 'delivered') {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/cost_gate.ts:323",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const divisor = Math.min(Math.floor(pixelsPerToken), MAX_AI_IMAGE_PIXELS_PER_TOKEN)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/cost_gate.ts:353",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "priceFloor(input.price.requestMicros) +",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/cost_gate.ts:359",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return (\n    perCall * calls +",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/gateway/cost_gate.ts:531",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "} catch {\n\n\n\n\n\n    return false",
+      "lines": 7
+    },
+    {
+      "location": "packages/ai/src/gateway/cost_gate.ts:575",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "resolved = await cost.priceBook(input.tenant, {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/cost_gate.ts:746",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const held = reservation.worstCase",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/derivation_trace.ts:118",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return serialized.length > AI_DERIVATION_TRACE_MAX_CHARS ? null : serialized",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/document_paginate.ts:105",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "export async function paginateDocument(options: {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/field_predicates.ts:125",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "(await predicate.check(value, { tenantId, schemaName, signal: deadline })) === true",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/gate_chain.ts:334",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "await chain.auditFailure(base, error)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/idempotency.ts:1096",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const confirmed = await this.#store.get(tenantId, EPOCH_KEY)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/idempotency.ts:1099",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "'provider_unavailable',",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/idempotency.ts:187",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "export function validateIdempotencyKeyHeader(header: string, tenantId?: string): string {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/idempotency.ts:514",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "set(tenantId: string, key: string, value: string, ttlMs: number): Promise<void>",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/idempotency.ts:598",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "`${scope.domain}\\n${scope.tenantId}\\n${scope.principal}\\n${scope.sessionId ?? ''}\\n${scope.headerKey}`",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/idempotency.ts:878",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "await this.#writeEntry(\n      tenantId,",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/gateway/image_gate.ts:375",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (longEdge < settings.minImageLongEdgePx) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/image_prepare.ts:131",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (bytes.length > settings.maxImageBytes) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/image_prepare.ts:155",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (!isPositiveInteger(width) || !isPositiveInteger(height)) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/image_prepare.ts:157",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "'dimensions_missing',",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/image_prepare.ts:96",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (signal.aborted) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/image_prepare.ts:97",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return refuse('preparer_failed', 'the request was aborted while the image was being prepared')",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/one_shot.ts:89",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if ((admitted.event ?? DEFAULT_EVENT) !== DEFAULT_EVENT) return admitted",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/reference_gate.ts:130",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (typeof node === 'string' && node.length > 0) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/reference_gate.ts:209",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "} catch (error) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/schema_check.ts:226",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "case undefined:",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/schema_check.ts:233",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return walkObject(node, value, path)\n      }",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/gateway/stream_extension.ts:437",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (result.outcome === 'aborted') {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/stream_extension.ts:477",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/stream_extension.ts:553",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "} catch {\n        return { failed: 'provider_unavailable' }",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/gateway/stream_extension.ts:772",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "break\n      }\n      this.#commit(run)",
+      "lines": 3
+    },
+    {
+      "location": "packages/ai/src/gateway/stream_extension.ts:841",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const reason = ABORT_REASON_BY_STOP[disposition]",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/stream_extension.ts:850",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "metadata: { disposition, stopReason: fragment.data },",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/structured_output.ts:215",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const safe = deepSanitize(parsed) as Record<string, unknown>",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/structured_output.ts:239",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return invalid(schema, tenantId, [\n      error instanceof SchemaCheckError ? error.message : 'the answer does not match the schema',",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/gateway/structured_output.ts:329",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (attempt > 1 && signal.aborted) break",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_confirmation.ts:186",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (out.length >= MAX_TOOL_CONFIRMATIONS_PER_REQUEST) break",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_gate.ts:159",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (tool.requiresConfirmation === false) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_gate.ts:302",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (confirmations.length > 0) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_gate.ts:343",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return text.length > AI_TOOL_ARGS_SUMMARY_MAX_CHARS",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_gate.ts:480",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "function isValidToolDefinition(tool: unknown): tool is AIToolHostDefinition {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_input.ts:71",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "validated = tool.parseInput(safeParsed)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_input.ts:86",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return deepSanitize(validated) as Record<string, unknown>",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_loop.ts:190",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (deps.usage) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_loop.ts:191",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "deps.usage.calls += 1",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_loop.ts:192",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "deps.usage.extraPromptChars += appendedChars",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_loop.ts:217",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "calls.push(fragment.toolCall)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_loop.ts:286",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "appendedChars += assistantTurn.content.length",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/gateway/tool_loop.ts:291",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (totalToolCalls > maxToolCallsPerRequest) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/isthmus/ai_guard_registry.ts:220",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "id: 'guard.ai_rate_limited',",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/isthmus/ai_metric_counters.ts:514",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (!sample) return undefined",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/jobs/ai_batch_job.ts:226",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "stopped === null ? AI_BATCH_COMPLETED_METRIC : AI_BATCH_FAILED_METRIC,",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/jobs/index.ts:77",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "emitMetric: bridgeAiMetrics((id, name, value) => metrics.emitMetric(id, name, value)),\n      },",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/providers/base_provider.ts:134",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "protected readonly builtinDefaultModel: string = ''",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/providers/base_provider.ts:148",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "res.status === 429 ? 'rate_limited' : 'provider_unavailable',",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/providers/base_provider.ts:269",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return { reachable: false, reason: 'unreachable', latencyMs: since() }",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/providers/base_provider.ts:78",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "reader.releaseLock()",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/providers/openai_compatible_embedding_provider.ts:79",
+      "severity": "medium",
+      "status": "closed",
+      "anchorSource": "hand",
+      "anchor": "return parseOpenAiEmbeddings(await res.json(), model)",
+      "lines": 1,
+      "closedBy": "daf3c5e",
+      "reason": "The unbounded `await res.json()` EGR-01's scan named, and the one violation check-bounded-reads.mjs found on its first run. It is now JSON.parse of a body drained under a measured ceiling, so the expression the location named does not exist and the defect it named cannot be written here again without turning that gate red."
+    },
+    {
+      "location": "packages/ai/src/providers/wire/anthropic_sse.ts:153",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (block) block.args += delta.partial_json",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/providers/wire/openai_sse.ts:139",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (typeof entry.function?.arguments === 'string') existing.args += entry.function.arguments",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/providers/wire/openai_sse.ts:49",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (payload.error !== undefined) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/providers/wire/openai_sse.ts:61",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (finishReason === 'tool_calls') {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/providers/wire/sse_frames.ts:19",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "buffer = (buffer + decoder.decode(chunk, { stream: true })).replace(/\\r\\n/g, '\\n')",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/providers/wire/stop_reason.ts:140",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return raw.length > 0 && raw.length <= MAX_MODEL_VERSION_CHARS ? raw : undefined",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/routes.ts:126",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (!hasExtractSchemas(ai?.extract)) return",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/routes/mount_gate.ts:135",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "export function isAbsentAiMiddleware(middleware: unknown): boolean {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/routes/mount_gate.ts:299",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "export function assertCompanionMountAllowed(",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/action_ledger.ts:187",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "this.#failClosed(tenantId, 'settle', error)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_audit_reader.ts:306",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "`ON CONFLICT (tenant_id) DO UPDATE SET last_seq = EXCLUDED.last_seq, ` +",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_audit_writer.ts:475",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "await this.#anchorSafe(entry)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_audit_writer.ts:506",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const res = await client.rawQuery(",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_audit_writer.ts:549",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return { ok: true, checked }",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_audit_writer.ts:598",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "} catch {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_audit_writer.ts:702",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "estimated_cost_micros: entry.estimatedCostMicros,",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_companion_check.ts:52",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (companion.tokenTtlMs !== undefined || companion.payloadMaxBytes !== undefined) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_compliance_check.ts:45",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const keyPrefix = redis?.options?.keyPrefix",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_compliance_controls.ts:141",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "reportPosture(ai(config), { offsiteReplication: false, replicationLag: lag })",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_compliance_controls.ts:149",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "attestation.status === 'action-needed' && lag === null ? 'info' : attestation.status,",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_compliance_service.ts:284",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "async autoPurge(",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_compliance_service.ts:291",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (this.#gateOpen(steps)) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_compliance_service.ts:466",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "this.#metric(tenant.id, AI_PURGE_FAILURES_METRIC, 1)\n      this.#deps.warn?.('[ai] the ai.purge audit row could not be written (best-effort)')",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/services/ai_compliance_service.ts:507",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "await redis.del(`${PURGE_LOCK_KEY_PREFIX}:${tenantId}`)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_endpoint_check.ts:157",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "for (const provider of providers) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ai_endpoint_check.ts:263",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (result.reason === 'tls_untrusted') {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/companion_bus.ts:147",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "redis.subscribe(channel, opened.fanOut, {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/companion_limiter.ts:145",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": ".zadd(key, now + leaseTtlMs, sessionId)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/conversation_memory_service.ts:437",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return stamp > turnStartedAt",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/embedding_ingestion_service.ts:265",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "costReservation = await this.deps.quota.reserve(tenant, plan.quota, plan.worstCaseMicros)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/embedding_ingestion_service.ts:280",
+      "severity": "critical",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "tokenReservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, perChunk)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/embedding_ingestion_service.ts:543",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (!body) return ''",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ingestion_offload.ts:169",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (!isNonEmptyString(body.sourceUrl)) return { ok: false, reason: 'payload_source_url_invalid' }",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/ingestion_offload.ts:212",
+      "severity": "high",
+      "status": "closed",
+      "anchorSource": "hand",
+      "anchor": "export function isCarriedReservation(value: unknown, tenantId: unknown): boolean {",
+      "lines": 1,
+      "closedBy": "ec2cc0f",
+      "reason": "isCarriedReservation was the hand-rolled shape check answering a boolean, and MTR-02 replaced it with the parser beside the type in sol's /metering. The declaration is gone; the name survives in this file only in the two docblocks that explain what it was, which is why the anchor has to be judged with comments stripped."
+    },
+    {
+      "location": "packages/ai/src/services/ingestion_offload.ts:216",
+      "severity": "critical",
+      "status": "closed",
+      "anchorSource": "hand",
+      "anchor": "isNonEmptyString(v.id) &&",
+      "lines": 1,
+      "closedBy": "ec2cc0f",
+      "reason": "A line of isCarriedReservation's body, closed with the function by MTR-02. The finding was that four casts stood in for one check; the parser answers a union instead, so the body this line belonged to has no successor to anchor to."
+    },
+    {
+      "location": "packages/ai/src/services/ingestion_offload.ts:219",
+      "severity": "high",
+      "status": "closed",
+      "anchorSource": "hand",
+      "anchor": "typeof v.worstCase === 'number' &&",
+      "lines": 1,
+      "closedBy": "ec2cc0f",
+      "reason": "The worstCase arm of the same body, closed with it by MTR-02. Both of this function's remaining locations close together or neither does, which is the property that makes one commit the right closer for all three."
+    },
+    {
+      "location": "packages/ai/src/services/ingestion_queue.ts:290",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "total: v.total,",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/model_catalog.ts:204",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (seen.has(entry.id)) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/model_catalog.ts:236",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (!Array.isArray(row.capabilities) || !row.capabilities.every(isNonEmptyString)) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/model_router.ts:567",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const deprecated = effectiveStatus(entry, today) === 'deprecated'",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/model_router.ts:621",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "function effectiveStatus(entry: ModelCatalogEntry, today: string): ModelCatalogEntry['status'] {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/model_router.ts:706",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return contextKey(b) - contextKey(a)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/provider_circuit.ts:357",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (state === 'half_open') {\n        if (outcome.kind === 'success') {",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/services/provider_circuit.ts:415",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const retryAfterMs = this.#retryAfterMs(entry, now) ?? this.#settings.openMs",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/provider_circuit.ts:485",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const remaining = entry.openedAt + this.#settings.openMs - now",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/residency_gate.ts:113",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return host === 'localhost' || host === '::1' || host === '127.0.0.1' || host.startsWith('127.')",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/residency_gate.ts:134",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const posture = await resolveResidencyPosture(tenant, ai)\n  const reason = judgeChatEgress(posture, ai, policy, providerName, model ?? null)",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/services/residency_gate.ts:85",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "export async function resolveResidencyPosture(",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/residency_gate.ts:93",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "result = await resolver(tenant)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/retrieval_service.ts:128",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return { matches: [], model: request.model ?? '', tokens: 0 }",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/retrieval_service.ts:233",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "embeddedTokens = embedded.tokens",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/tool_executor.ts:232",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "await this.#auditToolSafe(tenant.id, principalHash, call.name, tool?.mode ?? 'read', round, {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/tool_executor.ts:328",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "failed = true",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/tool_executor.ts:332",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "this.#metric(tenant.id, AI_TOOL_LATENCY_METRIC, Date.now() - startedAt)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/tool_executor.ts:346",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "hand",
+      "anchor": "else await this.deps.actionLedger?.settle(tenant.id, claimedKey, resultTurn.content)",
+      "lines": 1,
+      "reason": "The line is the second of a comment claiming a replay hands back exactly what the first attempt produced. Finding 219 is that no code performs that hand-back and every replay is a bare 403, so the recorded result is written for a reader that does not exist. The settle call that writes it is the construct, and it is the one an edit has to move for this row to stop being true."
+    },
+    {
+      "location": "packages/ai/src/services/tool_executor.ts:350",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (failed) await this.deps.actionLedger?.fail(tenant.id, claimedKey, 'tool_execution_failed')",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/services/tool_executor.ts:351",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "else await this.deps.actionLedger?.settle(tenant.id, claimedKey, resultTurn.content)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/testing/conformance.ts:281",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "return left.every((page, index) => page.kind === right[index]?.kind)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/testing/conformance.ts:367",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "problems.push(...checkPreparedShape(turned, 'rotated'))",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/testing/conformance.ts:44",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (\n    provider.capabilities?.tools !== undefined &&",
+      "lines": 2
+    },
+    {
+      "location": "packages/ai/src/testing/conformance.ts:451",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (matchImageSignature(bytes, BUILTIN_AI_IMAGE_SIGNATURES) !== 'image/jpeg') return []",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/testing/conformance.ts:582",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (returned !== undefined && returned !== null && typeof returned !== 'object') {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/testing/conformance.ts:706",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (first === null) return problems",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/testing/conformance.ts:726",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (secondAdmitted.ok) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/testing/eval_score.ts:182",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "for (const [path, comparison] of Object.entries(comparisons)) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/testing/eval_score.ts:195",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "const comparison: EvalComparison = exact ? 'exact' : (comparisons[leaf.path] ?? 'exact')",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/types/model_catalog.ts:107",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "hand",
+      "anchor": "export type AiRouteCriterion = 'preference' | 'status' | 'context' | 'capabilities' | (string & {})",
+      "lines": 1,
+      "reason": "The line is a bullet in the AiRouteCriterion docblock promising that an entry declaring no window is neutral and never last. Finding 131 is that the implementation sorts it last, and that sort lives in another module, so the anchor is the vocabulary the broken criterion is a member of. A mutant for this row is free to anchor at the sort; what this handle has to survive is an edit to the criterion set, which is exactly the edit that would make the row stale."
+    },
+    {
+      "location": "packages/ai/src/types/model_catalog.ts:139",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "hand",
+      "anchor": "readonly maxOutputTokens?: number",
+      "lines": 1,
+      "reason": "The line is the one-line docblock claiming a request asking for more output is bounded to this field. Finding 150 is that the field is validated and carried and read by nothing, so the documented bound never applies. The field declaration is the subject: the repair makes it read, and the defect is plantable by making it unread again."
+    },
+    {
+      "location": "packages/ai/src/types/model_catalog.ts:140",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "readonly maxOutputTokens?: number",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/types/model_catalog.ts:183",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "hand",
+      "anchor": "readonly signal: AbortSignal",
+      "lines": 1,
+      "reason": "The line is inside the docblock promising this signal fires on client disconnect. Finding 130 is that no call site can ever make it do so, which is the same R4 shape one field down from the one above. The declaration is the handle, and the prose that is wrong about it is what the repair has to either honour or delete."
+    },
+    {
+      "location": "packages/ai/src/validate_config.ts:1802",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (cache.maxDistance !== undefined) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/validate_config.ts:1882",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "function assertCostConfig(cost: AICostConfig | undefined): void {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/validate_config.ts:1969",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "tools.registry.forEach(assertToolDefinition)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/validate_config.ts:2176",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "assertPositiveInteger('providerCircuit.volumeThreshold', circuit.volumeThreshold)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/validate_config.ts:2237",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "assertPositiveInteger('retrieval.defaultLimit', retrieval.defaultLimit)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/validate_config.ts:2278",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "function assertEmbeddingConfig(",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/validate_config.ts:2309",
+      "severity": "high",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "assertPositiveInteger('embedding.maxEmbeddingTokens', embedding.maxEmbeddingTokens)",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/validate_config.ts:493",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (!Array.isArray(obligation.requires) || obligation.requires.length === 0) {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/validate_config.ts:499",
+      "severity": "medium",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "obligation.requires.forEach((requirement, index) => {",
+      "lines": 1
+    },
+    {
+      "location": "packages/ai/src/validate_config.ts:851",
+      "severity": "low",
+      "status": "open",
+      "anchorSource": "derived",
+      "anchor": "if (clause.hex.replace(/\\s+/g, '').length % 2 !== 0) {",
+      "lines": 1
+    }
+  ]
+}

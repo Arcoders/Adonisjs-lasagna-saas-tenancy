@@ -1,0 +1,416 @@
+#!/usr/bin/env node
+/**
+ * The AI rebuild's work list, held against the tree on every run.
+ *
+ * `design/ai-rebuild/round1-anchors.json` is the 183 confirmed locations anchored by CODE TEXT
+ * rather than by line number, born once from the frozen tree at `e861abd` by
+ * `build-location-anchors.mjs`, whose docblock carries the measurement that made it necessary: 60 of
+ * the 183 no longer named the code they were measured on, four of the five criticals among them, and
+ * nothing in this repository could see it because `build-coverage.mjs` asks whether a location is
+ * CLAIMED by an invariant and never whether it is still TRUE.
+ *
+ * This gate is the half that runs without the frozen tree, so it can sit in the register and be paid
+ * for on every cadence. The generator needs `--corpus` and therefore cannot: a guard that refuses
+ * unless somebody has the old monorepo checked out is a guard that is skipped.
+ *
+ * SIX RULES.
+ *
+ *   1. EVERY ROW'S CLAIM ABOUT THE TREE HOLDS. An `open` row's anchor matches its file exactly once;
+ *      a `closed` row's matches zero times. Both are judged with comments stripped, through the
+ *      generator's own `normalise`, because a docblock that mentions a symbol reads identically to
+ *      code that uses it. That is not hypothetical here: the retired `isCarriedReservation` still
+ *      occurs twice in `ingestion_offload.ts`, in the two comments explaining what it was, so a raw
+ *      text match would report three closed locations as open.
+ *   2. BOTH DIRECTIONS AGAINST THE VENDORED 183. Every location has exactly one row and every row
+ *      names a location. A census that can silently shrink is the failure `18-verification.md`
+ *      section 4 prices for the mutant corpus, applied one level down to the corpus's own subject.
+ *   3. THE TOTAL IS EXACT AND THE CLOSED COUNT ONLY RISES. `TOTAL` is equality and not a minimum,
+ *      because a deleted row is the failure this rule exists for and a minimum cannot see it.
+ *      `CLOSED_FLOOR` is the ratchet: the work list is allowed to shrink and never to grow back, so
+ *      re-opening a closed location means editing this gate, in a diff a reviewer reads. That is the
+ *      footing `check-mutant-campaigns.mjs` gives `CAMPAIGN_FLOOR` and `check-backoffice-sweeps.mjs`
+ *      gives `DECLARING_MODULE`.
+ *   4. A CLOSED ROW NAMES A COMMIT THAT EXISTS. `closedBy` is resolved with `git cat-file`, so "this
+ *      was fixed in abc1234" is a checked claim rather than a sentence. What it cannot check is
+ *      whether that commit is the one that closed it, which is why the row also carries a reason a
+ *      reviewer reads.
+ *   5. A HAND ROW'S REASON IS SUBSTANTIVE, at the 60-character floor `18-verification.md` puts on a
+ *      mutant's `why` and the no-silent-guard allowlist already puts on its own reasons. Ten rows are
+ *      judgements rather than derivations, and a judgement recorded as "n/a" is not one.
+ *   6. THE CENSUS'S OWN HEADER AGREES WITH ITS ROWS. The counts are recomputed and compared. Without
+ *      the frozen tree this gate cannot know the anchors reproduce, so what it can do instead is
+ *      refuse a file whose summary has been edited away from its contents, which is the cheap half of
+ *      the same property.
+ *
+ * WHAT THIS CANNOT DO. It cannot tell whether an anchor names the construct its finding MEANT; that
+ * is what the hand rows' reasons are for and they are read, not checked. It cannot tell a repair from
+ * a deletion: a location whose code was removed rather than fixed also matches zero times, and rule 4
+ * buys only that somebody named a commit. And it says nothing about whether a guard catches the
+ * defect, which is the mutant corpus's job and is not in the tree yet.
+ *
+ * Run:  node scripts/check-ai-location-anchors.mjs
+ *       node scripts/check-ai-location-anchors.mjs --self-test
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
+import { normalise, countOf } from '../design/ai-rebuild/build-location-anchors.mjs'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ROOT = join(HERE, '..')
+
+const ANCHORS = join(ROOT, 'design', 'ai-rebuild', 'round1-anchors.json')
+const LOCATIONS = join(ROOT, 'design', 'ai-rebuild', 'round1-locations.json')
+
+/** The vendored round's own count. Equality, so a deleted row is a red run. */
+const TOTAL = 183
+
+/**
+ * How many of the 183 are closed. A RATCHET: raise it when a location closes, never lower it.
+ *
+ * Four at birth, and all four closed by Fase B rather than by a rail: three are
+ * `isCarriedReservation`, retired by MTR-02 in `ec2cc0f`, and one is the embedding provider's
+ * unbounded `await res.json()`, bounded by EGR-01 in `daf3c5e`.
+ */
+const CLOSED_FLOOR = 4
+
+/** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
+const REASON_FLOOR = 60
+
+/** `true` when the object graph is a row shaped the way the generator writes them. */
+function isRow(value) {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof value.location === 'string' &&
+    typeof value.anchor === 'string' &&
+    (value.status === 'open' || value.status === 'closed') &&
+    (value.anchorSource === 'derived' || value.anchorSource === 'hand')
+  )
+}
+
+/**
+ * The six rules over a census and the locations it claims to cover.
+ *
+ * `readFile` and `commitExists` are injected so the self-test drives every rule with fixtures and no
+ * repository, which is rule 11 of `check-evidence-corpus.mjs` applied to this gate's own suite.
+ */
+export function auditAnchors(census, locations, readFile, commitExists) {
+  const problems = []
+
+  if (!Array.isArray(census?.rows)) {
+    problems.push('the census has no `rows` array; it is not a census this gate can read')
+    return problems
+  }
+
+  for (const row of census.rows) {
+    if (!isRow(row)) {
+      problems.push(`a row is not shaped like one: ${JSON.stringify(row).slice(0, 120)}`)
+      continue
+    }
+
+    const file = row.location.slice(0, row.location.lastIndexOf(':'))
+    let source
+    try {
+      source = readFile(file)
+    } catch {
+      problems.push(`${row.location}: rule 1, the file is not readable, so the row claims nothing`)
+      continue
+    }
+
+    // Rule 1.
+    const hits = countOf(normalise(source), row.anchor)
+    if (row.status === 'open' && hits !== 1) {
+      problems.push(
+        `${row.location}: rule 1, an open row's anchor must match exactly once and matches ${hits}. ` +
+          (hits === 0
+            ? 'Either the code was repaired, in which case the row closes with the commit that did it, or it moved, in which case the row needs re-deriving.'
+            : 'An anchor matching twice tests whichever site the runner reaches first, which is a site nobody chose.')
+      )
+    }
+    if (row.status === 'closed' && hits !== 0) {
+      problems.push(
+        `${row.location}: rule 1, a closed row's anchor must match nothing and matches ${hits}. ` +
+          'The code it named is back, so the location is open again and this gate will not say otherwise.'
+      )
+    }
+
+    // Rule 4.
+    if (row.status === 'closed') {
+      if (typeof row.closedBy !== 'string' || row.closedBy.length === 0) {
+        problems.push(`${row.location}: rule 4, a closed row must name the commit that closed it`)
+      } else if (!commitExists(row.closedBy)) {
+        problems.push(
+          `${row.location}: rule 4, \`closedBy\` names ${row.closedBy}, which this repository does not have`
+        )
+      }
+    }
+
+    // Rule 5.
+    if (row.anchorSource === 'hand') {
+      const reason = typeof row.reason === 'string' ? row.reason.trim() : ''
+      if (reason.length < REASON_FLOOR) {
+        problems.push(
+          `${row.location}: rule 5, a hand row's reason is ${reason.length} characters and the floor is ` +
+            `${REASON_FLOOR}. Ten of these rows are judgements, and one recorded in four words is not one.`
+        )
+      }
+    }
+  }
+
+  // Rule 2, in both directions.
+  const rowKeys = new Set(census.rows.filter(isRow).map((row) => row.location))
+  const locKeys = new Set(locations.map((loc) => `${loc.file}:${loc.line}`))
+  for (const key of locKeys) {
+    if (!rowKeys.has(key)) problems.push(`${key}: rule 2, the vendored 183 name it and no row covers it`)
+  }
+  for (const key of rowKeys) {
+    if (!locKeys.has(key)) problems.push(`${key}: rule 2, a row covers it and the vendored 183 do not name it`)
+  }
+  const duplicates = census.rows.filter(isRow).length - rowKeys.size
+  if (duplicates > 0) problems.push(`rule 2, ${duplicates} location(s) carry more than one row`)
+
+  // Rule 3.
+  const rows = census.rows.filter(isRow)
+  if (rows.length !== TOTAL) {
+    problems.push(
+      `rule 3, the census carries ${rows.length} rows and the vendored round has ${TOTAL}. ` +
+        'This is equality and not a minimum, because a deleted row is what the rule is for.'
+    )
+  }
+  const closed = rows.filter((row) => row.status === 'closed').length
+  if (closed < CLOSED_FLOOR) {
+    problems.push(
+      `rule 3, ${closed} location(s) are closed and the ratchet stands at ${CLOSED_FLOOR}. ` +
+        'A location does not re-open by being edited out of the census; raise or lower the floor in this gate.'
+    )
+  }
+
+  // Rule 6.
+  const recomputed = {
+    total: rows.length,
+    open: rows.filter((row) => row.status === 'open').length,
+    closed,
+    byHand: rows.filter((row) => row.anchorSource === 'hand').length,
+  }
+  for (const key of Object.keys(recomputed)) {
+    if (census.counts?.[key] !== recomputed[key]) {
+      problems.push(
+        `rule 6, the header says ${key}=${census.counts?.[key]} and the rows say ${recomputed[key]}. ` +
+          'The census was edited by hand, which is the one thing this file may never be.'
+      )
+    }
+  }
+
+  return problems
+}
+
+function gitHas(sha) {
+  try {
+    execFileSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: ROOT, stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function main() {
+  if (!existsSync(ANCHORS)) {
+    console.error('check-ai-location-anchors: REFUSING, round1-anchors.json is absent.')
+    console.error('')
+    console.error('  The work list is the subject every later mutant anchors to. With no census there')
+    console.error('  is nothing to hold against the tree, and a guard that passes over no subject is')
+    console.error('  the shape this bundle is named after. Birth it:')
+    console.error('')
+    console.error("    node design/ai-rebuild/build-location-anchors.mjs --corpus 'C:\\multitenancy-package'")
+    return 2
+  }
+
+  const census = JSON.parse(readFileSync(ANCHORS, 'utf8'))
+  const locations = JSON.parse(readFileSync(LOCATIONS, 'utf8'))
+  const cache = new Map()
+  const readFile = (file) => {
+    if (!cache.has(file)) cache.set(file, readFileSync(join(ROOT, file), 'utf8'))
+    return cache.get(file)
+  }
+
+  const problems = auditAnchors(census, locations, readFile, gitHas)
+
+  if (problems.length > 0) {
+    console.error(`check-ai-location-anchors: ${problems.length} problem(s).`)
+    for (const problem of problems) console.error(`  ${problem}`)
+    return 1
+  }
+
+  const counts = census.counts
+  console.log(
+    `check-ai-location-anchors: OK, ${counts.total} locations held against the tree ` +
+      `(${counts.open} open, ${counts.closed} closed, ${counts.byHand} anchored by hand)`
+  )
+  return 0
+}
+
+/* ------------------------------------------------------------------ self-test */
+
+function selfTest() {
+  let ran = 0
+  let failed = 0
+  const check = (name, condition) => {
+    ran += 1
+    if (!condition) {
+      failed += 1
+      console.error(`  FAIL ${name}`)
+    }
+  }
+
+  const row = (over = {}) => ({
+    location: 'a.ts:1',
+    severity: 'high',
+    status: 'open',
+    anchorSource: 'derived',
+    anchor: 'const target = 1',
+    lines: 1,
+    ...over,
+  })
+  const census = (rows) => ({
+    counts: {
+      total: rows.length,
+      open: rows.filter((r) => r.status === 'open').length,
+      closed: rows.filter((r) => r.status === 'closed').length,
+      byHand: rows.filter((r) => r.anchorSource === 'hand').length,
+    },
+    rows,
+  })
+  const locs = (keys) =>
+    keys.map((key) => ({
+      file: key.slice(0, key.lastIndexOf(':')),
+      line: Number(key.slice(key.lastIndexOf(':') + 1)),
+      severity: 'high',
+    }))
+  const files = (map) => (file) => {
+    if (!(file in map)) throw new Error('no fixture')
+    return map[file]
+  }
+  const yes = () => true
+  const no = () => false
+
+  // This suite drives the rules with TOTAL and CLOSED_FLOOR as they stand, so every case names the
+  // rule it plants rather than the count. Rules 3's two arms are therefore checked by their message.
+  const only = (problems, needle) => problems.filter((p) => p.includes(needle))
+
+  // Rule 1: an open anchor must match exactly once.
+  {
+    const src = { 'a.ts': 'const target = 1\n' }
+    const clean = auditAnchors(census([row()]), locs(['a.ts:1']), files(src), yes)
+    check('r1 a unique open anchor is silent', only(clean, 'rule 1').length === 0)
+
+    const twice = { 'a.ts': 'const target = 1\nconst target = 1\n' }
+    check('r1 twice is a problem', only(auditAnchors(census([row()]), locs(['a.ts:1']), files(twice), yes), 'rule 1').length === 1)
+
+    const gone = { 'a.ts': 'const other = 2\n' }
+    const absent = only(auditAnchors(census([row()]), locs(['a.ts:1']), files(gone), yes), 'rule 1')
+    check('r1 zero is a problem', absent.length === 1)
+    check('r1 zero says how to close it', absent[0].includes('commit that did it'))
+  }
+
+  // Rule 1: the anchor is judged with comments stripped, which is the isCarriedReservation case.
+  {
+    const src = { 'a.ts': '// isCarriedReservation was here\nconst other = 2\n' }
+    const closed = row({ status: 'closed', closedBy: 'abc', anchorSource: 'hand', reason: 'x'.repeat(70), anchor: 'isCarriedReservation was here' })
+    check(
+      'r1 a closed anchor surviving only in a comment stays closed',
+      only(auditAnchors(census([closed]), locs(['a.ts:1']), files(src), yes), 'rule 1').length === 0
+    )
+    const live = { 'a.ts': 'const isCarriedReservation was here = 1\n' }
+    check(
+      'r1 a closed anchor back in code is a problem',
+      only(auditAnchors(census([closed]), locs(['a.ts:1']), files(live), yes), 'rule 1').length === 1
+    )
+  }
+
+  // Rule 2: both directions.
+  {
+    const src = { 'a.ts': 'const target = 1\n' }
+    const uncovered = auditAnchors(census([row()]), locs(['a.ts:1', 'b.ts:9']), files(src), yes)
+    check('r2 an uncovered location is a problem', only(uncovered, 'and no row covers it').length === 1)
+
+    const unknown = auditAnchors(census([row({ location: 'z.ts:4', anchor: 'x' })]), locs(['a.ts:1']), files({ 'z.ts': 'x\n' }), yes)
+    check('r2 a row off the list is a problem', only(unknown, 'do not name it').length === 1)
+
+    const dup = auditAnchors(census([row(), row()]), locs(['a.ts:1']), files(src), yes)
+    check('r2 two rows for one location is a problem', only(dup, 'more than one row').length === 1)
+  }
+
+  // Rule 3: equality on the total, ratchet on the closed count.
+  {
+    const src = { 'a.ts': 'const target = 1\n' }
+    const short = auditAnchors(census([row()]), locs(['a.ts:1']), files(src), yes)
+    check('r3 a census under the total is a problem', only(short, `has ${TOTAL}`).length === 1)
+    check('r3 and says equality is the point', short.some((p) => p.includes('not a minimum')))
+    check('r3 the closed ratchet fires', only(short, 'the ratchet stands at').length === 1)
+  }
+
+  // Rule 4: a closed row names a commit that exists.
+  {
+    const gone = { 'a.ts': 'const other = 2\n' }
+    const noCommit = row({ status: 'closed', anchorSource: 'hand', reason: 'x'.repeat(70) })
+    check('r4 no commit is a problem', only(auditAnchors(census([noCommit]), locs(['a.ts:1']), files(gone), yes), 'rule 4').length === 1)
+
+    const bad = row({ status: 'closed', closedBy: 'deadbee', anchorSource: 'hand', reason: 'x'.repeat(70) })
+    const unknown = only(auditAnchors(census([bad]), locs(['a.ts:1']), files(gone), no), 'rule 4')
+    check('r4 an unknown commit is a problem', unknown.length === 1)
+    check('r4 and names it', unknown[0].includes('deadbee'))
+
+    const good = row({ status: 'closed', closedBy: 'abc1234', anchorSource: 'hand', reason: 'x'.repeat(70) })
+    check('r4 a resolvable commit is silent', only(auditAnchors(census([good]), locs(['a.ts:1']), files(gone), yes), 'rule 4').length === 0)
+  }
+
+  // Rule 5: a hand row's reason carries weight.
+  {
+    const src = { 'a.ts': 'const target = 1\n' }
+    const thin = row({ anchorSource: 'hand', reason: 'n/a' })
+    const out = only(auditAnchors(census([thin]), locs(['a.ts:1']), files(src), yes), 'rule 5')
+    check('r5 a thin reason is a problem', out.length === 1)
+    check('r5 reports both numbers', out[0].includes('3 characters') && out[0].includes(String(REASON_FLOOR)))
+
+    const missing = row({ anchorSource: 'hand' })
+    check('r5 a missing reason is a problem', only(auditAnchors(census([missing]), locs(['a.ts:1']), files(src), yes), 'rule 5').length === 1)
+
+    const derived = row({ anchorSource: 'derived' })
+    check('r5 a derived row needs no reason', only(auditAnchors(census([derived]), locs(['a.ts:1']), files(src), yes), 'rule 5').length === 0)
+  }
+
+  // Rule 6: the header may not drift from the rows.
+  {
+    const src = { 'a.ts': 'const target = 1\n' }
+    const edited = census([row()])
+    edited.counts.open = 99
+    const out = only(auditAnchors(edited, locs(['a.ts:1']), files(src), yes), 'rule 6')
+    check('r6 an edited header is a problem', out.length === 1)
+    check('r6 and says what it means', out[0].includes('edited by hand'))
+  }
+
+  // A malformed census is refused rather than skipped.
+  {
+    check('a census with no rows array is refused', auditAnchors({}, [], files({}), yes).length === 1)
+    const junk = auditAnchors(census([{ nope: true }]), [], files({}), yes)
+    check('a malformed row is named', junk.some((p) => p.includes('not shaped like one')))
+
+    // ONE FIELD AT A TIME, and the campaign is why. `{ nope: true }` is rejected by all four of
+    // isRow's conjuncts at once, so a mutation that deletes any single one of them still fails it and
+    // M13 survived. A row missing ONLY its location isolates that conjunct, which is the one the rest
+    // of the loop depends on: it is read before anything else and nothing downstream re-checks it.
+    const noLocation = { severity: 'high', status: 'open', anchorSource: 'derived', anchor: 'x', lines: 1 }
+    const out = auditAnchors(census([noLocation]), [], files({}), yes)
+    check('a row missing only its location is named', out.some((p) => p.includes('not shaped like one')))
+  }
+
+  console.log(`check-ai-location-anchors self-test: ${ran - failed}/${ran} cases passed`)
+  return failed === 0 ? 0 : 1
+}
+
+if (import.meta.main) {
+  process.exit(process.argv.includes('--self-test') ? selfTest() : main())
+}

@@ -1,0 +1,90 @@
+{
+  "_": [
+    "The ten of the 183 confirmed locations whose anchor a derivation cannot choose, and what a hand",
+    "decided about each. Read by build-location-anchors.mjs, which refuses to write a census while any",
+    "of them is undeclared and refuses a row that is no longer needed, so this file only shrinks.",
+    "",
+    "TWO CLASSES, AND THEY ARE NOT THE SAME KIND OF JUDGEMENT.",
+    "",
+    "Four are `absent`: the code the location named is gone from the tree. The instrument cannot tell a",
+    "repair that closed the defect from a derivation that failed, so each names the commit that closed",
+    "it, verified with `git log -S` on the symbol rather than read off a diff. These are the first four",
+    "of the 183 to close, and both commits are Fase B's: they were closed as a side effect of landing",
+    "sol's two roots, which is why no rail claims them.",
+    "",
+    "Six are `prose`: the location's own line carries no code. In every one of the six that is not line",
+    "drift, it is the finding's subject. Three are R4 findings where the defect IS the docblock claim, a",
+    "bound that is validated and read by nobody, a signal documented to fire that nothing can fire, a",
+    "sort order the public doc contradicts; the other three sit in a comment explaining the construct",
+    "below it. So the anchor moves to the code the prose makes its claim about, because a mutant plants",
+    "a defect in code and an edited docblock is not a defect any guard here should catch. Each anchor is",
+    "held against the tree at exactly one match, which is the one place a wrong hand would otherwise",
+    "survive the derivation.",
+    "",
+    "A hand anchor stays in the location's own file by construction. Where the contradiction a row names",
+    "lives in another file, the row says so and the eventual mutant is free to anchor where the code is:",
+    "this census fixes the work list's handle, not the mutant's target."
+  ],
+  "rows": {
+    "packages/ai/src/services/ingestion_offload.ts:212": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "ec2cc0f",
+      "reason": "isCarriedReservation was the hand-rolled shape check answering a boolean, and MTR-02 replaced it with the parser beside the type in sol's /metering. The declaration is gone; the name survives in this file only in the two docblocks that explain what it was, which is why the anchor has to be judged with comments stripped."
+    },
+    "packages/ai/src/services/ingestion_offload.ts:216": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "ec2cc0f",
+      "reason": "A line of isCarriedReservation's body, closed with the function by MTR-02. The finding was that four casts stood in for one check; the parser answers a union instead, so the body this line belonged to has no successor to anchor to."
+    },
+    "packages/ai/src/services/ingestion_offload.ts:219": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "ec2cc0f",
+      "reason": "The worstCase arm of the same body, closed with it by MTR-02. Both of this function's remaining locations close together or neither does, which is the property that makes one commit the right closer for all three."
+    },
+    "packages/ai/src/providers/openai_compatible_embedding_provider.ts:79": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "daf3c5e",
+      "reason": "The unbounded `await res.json()` EGR-01's scan named, and the one violation check-bounded-reads.mjs found on its first run. It is now JSON.parse of a body drained under a measured ceiling, so the expression the location named does not exist and the defect it named cannot be written here again without turning that gate red."
+    },
+    "packages/ai/src/gateway/ai_chat_controller.ts:536": {
+      "derivation": "prose",
+      "status": "open",
+      "anchor": "const auditBase = {",
+      "reason": "The line is the third of a comment explaining the attribution base the refusal paths share. Finding 39 is that provider-selection and residency refusals are unaudited and answer a different body shape, so the construct the prose documents, the auditBase object those paths would have to use, is the handle: an edit to it is an edit to the thing the finding is about."
+    },
+    "packages/ai/src/gateway/ai_extract_controller.ts:631": {
+      "derivation": "prose",
+      "status": "open",
+      "anchor": "ctx.response.status(200).send(answer)",
+      "reason": "The line is a comment about not re-auditing after an audit outage, which sits in auditFailure and is NOT finding 22's subject. Finding 22 is the 200 answer's idempotency entry, written fail-open and silently while its read was hardened fail-closed, so the anchor moves up to the 200 send itself. This is the one row of the ten where the location's line names a different concern from its finding, and saying so is cheaper than carrying a handle nobody can tie back."
+    },
+    "packages/ai/src/types/model_catalog.ts:107": {
+      "derivation": "prose",
+      "status": "open",
+      "anchor": "export type AiRouteCriterion = 'preference' | 'status' | 'context' | 'capabilities' | (string & {})",
+      "reason": "The line is a bullet in the AiRouteCriterion docblock promising that an entry declaring no window is neutral and never last. Finding 131 is that the implementation sorts it last, and that sort lives in another module, so the anchor is the vocabulary the broken criterion is a member of. A mutant for this row is free to anchor at the sort; what this handle has to survive is an edit to the criterion set, which is exactly the edit that would make the row stale."
+    },
+    "packages/ai/src/types/model_catalog.ts:139": {
+      "derivation": "prose",
+      "status": "open",
+      "anchor": "readonly maxOutputTokens?: number",
+      "reason": "The line is the one-line docblock claiming a request asking for more output is bounded to this field. Finding 150 is that the field is validated and carried and read by nothing, so the documented bound never applies. The field declaration is the subject: the repair makes it read, and the defect is plantable by making it unread again."
+    },
+    "packages/ai/src/types/model_catalog.ts:183": {
+      "derivation": "prose",
+      "status": "open",
+      "anchor": "readonly signal: AbortSignal",
+      "reason": "The line is inside the docblock promising this signal fires on client disconnect. Finding 130 is that no call site can ever make it do so, which is the same R4 shape one field down from the one above. The declaration is the handle, and the prose that is wrong about it is what the repair has to either honour or delete."
+    },
+    "packages/ai/src/services/tool_executor.ts:346": {
+      "derivation": "prose",
+      "status": "open",
+      "anchor": "else await this.deps.actionLedger?.settle(tenant.id, claimedKey, resultTurn.content)",
+      "reason": "The line is the second of a comment claiming a replay hands back exactly what the first attempt produced. Finding 219 is that no code performs that hand-back and every replay is a bare 403, so the recorded result is written for a reader that does not exist. The settle call that writes it is the construct, and it is the one an edit has to move for this row to stop being true."
+    }
+  }
+}

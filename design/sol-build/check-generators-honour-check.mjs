@@ -98,15 +98,54 @@ function run(script, args, cwd) {
 }
 
 /**
+ * The generators whose subject is a tree OUTSIDE this repository, declared with the reason.
+ *
+ * A scratch copy of `design/` is all this gate hands a generator, so one that derives its census
+ * from the frozen monorepo cannot write there however honest it is, and "writes nothing" would
+ * accuse it of the defect this gate exists to catch. The declaration is held in BOTH directions
+ * below: a declared generator that writes anyway, or that exits anything but 2, is a violation, so
+ * the row cannot rot into an exemption. Watching the refusal is the stronger half rather than the
+ * weaker one, and it is rules 6, 7, 9 and 10 of `check-evidence-corpus.mjs` applied here: a
+ * declaration whose refusal is disarmed passes every source rule and changes nothing.
+ */
+export const REFUSES_WITHOUT_CORPUS = {
+  'design/ai-rebuild/build-location-anchors.mjs':
+    'derives the 183 confirmed locations’ anchors from the frozen tree at e861abd, so a bare run has ' +
+    'no baseline at all. A drift measurement with no baseline reports every row as clean, which is the ' +
+    'shape this bundle is named after, so it refuses with exit 2 rather than writing a census that ' +
+    'measures nothing.',
+}
+
+/**
  * The whole judgement for one generator inside a scratch tree, as a list of violations. Exported so
  * `--self-test` runs the real thing against planted fixtures rather than a paraphrase of it.
+ *
+ * `declared` is injected so the suite drives both arms of the corpus declaration without touching
+ * the real map.
  */
-export function probe(script, cwd) {
+export function probe(script, cwd, declared = REFUSES_WITHOUT_CORPUS) {
   const v = []
   const before = snapshot(cwd)
-  run(script, [], cwd)
+  const bare = run(script, [], cwd)
   const after = snapshot(cwd)
   const targets = [...after.keys()].filter((k) => !before.has(k) || before.get(k) !== after.get(k))
+
+  if (script in declared) {
+    if (targets.length > 0) {
+      v.push(
+        `${script}: declared as refusing without a corpus, and it WROTE ${targets.join(', ')}. ` +
+          'Either the declaration is stale or the refusal is disarmed; both are worse than no row.'
+      )
+    } else if (bare !== 2) {
+      v.push(
+        `${script}: declared as refusing without a corpus and exited ${bare}, not 2. ` +
+          'Exit 0 is a generator reporting success over no subject, and exit 1 cannot be told from a ' +
+          'real failure, which is why the posture is a specific code.'
+      )
+    }
+    return v
+  }
+
   if (targets.length === 0) {
     v.push(`${script}: writes nothing, so nothing here judges its --check`)
     return v
@@ -230,6 +269,37 @@ function selfTest() {
     if (!ok) failed++
     console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${mode.padEnd(22)} ${expected[mode] ? 'violacion' : 'limpio'}: ${v[0] ? v[0].split(': ')[1] : 'limpio'}`)
   }
+  // The corpus declaration's own cases, both arms. A declared generator is judged by its refusal,
+  // so the suite plants a correct refusal, a refusal that passes instead, and one that writes
+  // anyway. The third is the one that matters: a declaration cannot become an exemption.
+  const corpusBodies = {
+    'refuses-with-two': `process.exit(2)`,
+    'refuses-with-zero': `process.exit(0)`,
+    'declared-but-writes': `writeFileSync(OUT, rendered)`,
+  }
+  const expectCorpus = { 'refuses-with-two': 0, 'refuses-with-zero': 1, 'declared-but-writes': 1 }
+  for (const [mode, tail] of Object.entries(corpusBodies)) {
+    const script = `design/fixture/build-${mode}.mjs`
+    writeFileSync(
+      join(dir, script),
+      `import { readFileSync, writeFileSync, existsSync } from 'node:fs'\nconst OUT = ['design','fixture','OUT-${mode}.md'].join('/')\nconst rendered = 'generated\\n'\n${tail}\n`
+    )
+    const v = probe(script, dir, { [script]: 'a planted declaration, for this suite only' })
+    const got = v.length ? 1 : 0
+    const ok = got === expectCorpus[mode]
+    if (!ok) failed++
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'}  corpus:${mode.padEnd(14)} ${expectCorpus[mode] ? 'violacion' : 'limpio'}: ${v[0] ? v[0].split(': ')[1] : 'limpio'}`)
+  }
+  // And the undeclared half must stay a violation, which is the case above under its own map: a
+  // generator that writes nothing and declares nothing is still the defect this gate was built for.
+  {
+    const script = 'design/fixture/build-writes-nothing.mjs'
+    const v = probe(script, dir, {})
+    const ok = v.some((x) => x.includes('writes nothing'))
+    if (!ok) failed++
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'}  corpus:undeclared     violacion: ${v[0] ? v[0].split(': ')[1] : 'limpio'}`)
+  }
+
   // Rule 2's own cases. A module that prints on import, one that writes on import, and two that do
   // neither: a guarded gate and a pure data module with no guard and no need of one.
   const imports = {
@@ -251,7 +321,10 @@ function selfTest() {
   }
 
   rmSync(dir, { recursive: true, force: true })
-  console.log(`\ncasos: ${Object.keys(bodies).length + Object.keys(imports).length}   fallos: ${failed}`)
+  console.log(
+    `\ncasos: ${Object.keys(bodies).length + Object.keys(corpusBodies).length + 1 + Object.keys(imports).length}` +
+      `   fallos: ${failed}`
+  )
   process.exit(failed ? 1 : 0)
 }
 
@@ -273,10 +346,17 @@ if (import.meta.main) {
   const scripts = generators()
   const violations = []
   let outputs = 0
+  let refusing = 0
   for (const s of scripts) {
     const v = probe(s, dir)
     violations.push(...v)
-    if (!v.some((x) => x.includes('writes nothing'))) outputs++
+    if (s in REFUSES_WITHOUT_CORPUS) refusing++
+    else if (!v.some((x) => x.includes('writes nothing'))) outputs++
+  }
+
+  // A declared row naming no generator on disk is the other direction of the same rot.
+  for (const s of Object.keys(REFUSES_WITHOUT_CORPUS)) {
+    if (!scripts.includes(s)) violations.push(`${s}: declared as refusing without a corpus and is not a generator here`)
   }
 
   // Rule 2, over every module rather than over the generators, in the scratch copy so a module that
@@ -286,7 +366,10 @@ if (import.meta.main) {
 
   rmSync(dir, { recursive: true, force: true })
 
-  console.log(`generadores: ${scripts.length}   con salida: ${outputs}   modulos importados: ${mods.length}`)
+  console.log(
+    `generadores: ${scripts.length}   con salida: ${outputs}   ` +
+      `rechazan sin corpus: ${refusing}   modulos importados: ${mods.length}`
+  )
   for (const v of violations) console.log(`VIOLACION  ${v}`)
   if (violations.length) process.exit(1)
 }
