@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import { enforceChatResidency } from '../../../../src/services/residency_gate.js'
+import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   __resetAiGuardCounters,

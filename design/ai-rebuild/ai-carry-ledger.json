@@ -619,6 +619,26 @@
       [
         "} from '../constants.js'",
         "} from '../config/constants.js'"
+      ],
+      [
+        "import type AIProviderRegistry from '../services/ai_provider_registry.js'\nimport type ProviderCircuit from '../services/provider_circuit.js'\nimport type { ProviderCircuitKey } from '../services/provider_circuit.js'",
+        "import type AIProviderRegistry from '../egress/ai_provider_registry.js'\nimport type ProviderCircuit from '../egress/provider_circuit.js'\nimport type { ProviderCircuitKey } from '../egress/provider_circuit.js'"
+      ],
+      [
+        "} from '../services/residency_gate.js'",
+        "} from '../egress/residency_gate.js'"
+      ],
+      [
+        "import { resolveModelCatalog, resolveModelCatalogSettings } from '../services/model_catalog.js'\nimport { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../services/model_router.js'\nimport { resolveRerouteConsent } from '../services/reroute_consent.js'",
+        "import { resolveModelCatalog, resolveModelCatalogSettings } from '../egress/model_catalog.js'\nimport { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../egress/model_router.js'\nimport { resolveRerouteConsent } from '../egress/reroute_consent.js'"
+      ],
+      [
+        "} from '../services/tenant_provider_selection.js'",
+        "} from '../egress/tenant_provider_selection.js'"
+      ],
+      [
+        "import type { ProviderCircuitState } from '../services/provider_circuit.js'",
+        "import type { ProviderCircuitState } from '../egress/provider_circuit.js'"
       ]
     ]
   },
@@ -680,6 +700,10 @@
       [
         "} from '../constants.js'",
         "} from '../config/constants.js'"
+      ],
+      [
+        "import { enforceEmbeddingResidency } from '../services/residency_gate.js'",
+        "import { enforceEmbeddingResidency } from '../egress/residency_gate.js'"
       ]
     ]
   },
@@ -715,6 +739,18 @@
       [
         "  MAX_AI_TASK_NAME_CHARS,\n} from '../constants.js'\n",
         "  MAX_AI_TASK_NAME_CHARS,\n} from '../config/constants.js'\n"
+      ],
+      [
+        "import type AIProviderRegistry from '../services/ai_provider_registry.js'",
+        "import type AIProviderRegistry from '../egress/ai_provider_registry.js'"
+      ],
+      [
+        "} from '../services/residency_gate.js'",
+        "} from '../egress/residency_gate.js'"
+      ],
+      [
+        "} from '../services/tenant_provider_selection.js'\nimport { resolveRerouteConsent } from '../services/reroute_consent.js'\nimport { resolveModelCatalog, resolveModelCatalogSettings } from '../services/model_catalog.js'\nimport { routeModel } from '../services/model_router.js'\nimport { DEFAULT_AI_ROUTE_ORDER } from '../services/model_router.js'\nimport type { ProviderCircuitState, ProviderHealthReader } from '../services/provider_circuit.js'\nimport { resolveProviderCircuitSettings } from '../services/provider_circuit.js'",
+        "} from '../egress/tenant_provider_selection.js'\nimport { resolveRerouteConsent } from '../egress/reroute_consent.js'\nimport { resolveModelCatalog, resolveModelCatalogSettings } from '../egress/model_catalog.js'\nimport { routeModel } from '../egress/model_router.js'\nimport { DEFAULT_AI_ROUTE_ORDER } from '../egress/model_router.js'\nimport type { ProviderCircuitState, ProviderHealthReader } from '../egress/provider_circuit.js'\nimport { resolveProviderCircuitSettings } from '../egress/provider_circuit.js'"
       ]
     ]
   },
@@ -749,6 +785,10 @@
       [
         "} from '../constants.js'",
         "} from '../config/constants.js'"
+      ],
+      [
+        "import { enforceEmbeddingResidency } from '../services/residency_gate.js'",
+        "import { enforceEmbeddingResidency } from '../egress/residency_gate.js'"
       ]
     ]
   },
@@ -1558,6 +1598,42 @@
       [
         "  ResidencyResolver,\n} from './define_config.js'\nexport type { AiAuditReplicationBatch, AiAuditReplicationSink } from './gateway/audit_seam.js'",
         "  ResidencyResolver,\n} from './config/define_config.js'\nexport type { AiAuditReplicationBatch, AiAuditReplicationSink } from './gateway/audit_seam.js'"
+      ],
+      [
+        "export type { ModelCatalogRejectReason } from './services/model_catalog.js'",
+        "export type { ModelCatalogRejectReason } from './egress/model_catalog.js'"
+      ],
+      [
+        "  RouteRejection,\n} from './services/model_router.js'\n// And the array itself, because the type is derived FROM it: published without it,",
+        "  RouteRejection,\n} from './egress/model_router.js'\n// And the array itself, because the type is derived FROM it: published without it,"
+      ],
+      [
+        "export { AI_ROUTE_REJECT_REASONS } from './services/model_router.js'",
+        "export { AI_ROUTE_REJECT_REASONS } from './egress/model_router.js'"
+      ],
+      [
+        "export { default as AIProviderRegistry } from './services/ai_provider_registry.js'\nexport { default as EmbeddingProviderRegistry } from './services/embedding_provider_registry.js'\nexport { resolveTenantProviderSelection } from './services/tenant_provider_selection.js'\nexport type { TenantProviderSelection } from './services/tenant_provider_selection.js'",
+        "export { default as AIProviderRegistry } from './egress/ai_provider_registry.js'\nexport { default as EmbeddingProviderRegistry } from './egress/embedding_provider_registry.js'\nexport { resolveTenantProviderSelection } from './egress/tenant_provider_selection.js'\nexport type { TenantProviderSelection } from './egress/tenant_provider_selection.js'"
+      ],
+      [
+        "export { STOP_EVENT } from './providers/wire/stop_reason.js'\nexport type { AiStopDisposition } from './providers/wire/stop_reason.js'",
+        "export { STOP_EVENT } from './egress/wire/stop_reason.js'\nexport type { AiStopDisposition } from './egress/wire/stop_reason.js'"
+      ],
+      [
+        "export { default as ClaudeProvider } from './providers/claude_provider.js'",
+        "export { default as ClaudeProvider } from './egress/providers/claude_provider.js'"
+      ],
+      [
+        "} from './providers/openai_compatible_provider.js'\nexport type { OpenAICompatibleParams } from './providers/openai_compatible_provider.js'",
+        "} from './egress/providers/openai_compatible_provider.js'\nexport type { OpenAICompatibleParams } from './egress/providers/openai_compatible_provider.js'"
+      ],
+      [
+        "export { HttpAiProvider, aiProviderDeps, defaultAiProviderDeps } from './providers/base_provider.js'\nexport type { AIProviderDeps } from './providers/base_provider.js'",
+        "export {\n  HttpAiProvider,\n  aiProviderDeps,\n  defaultAiProviderDeps,\n} from './egress/providers/base_provider.js'\nexport type { AIProviderDeps } from './egress/providers/base_provider.js'"
+      ],
+      [
+        "export { default as OpenAICompatibleEmbeddingProvider } from './providers/openai_compatible_embedding_provider.js'\nexport type { OpenAiEmbeddingParams } from './providers/openai_compatible_embedding_provider.js'",
+        "export { default as OpenAICompatibleEmbeddingProvider } from './egress/providers/openai_compatible_embedding_provider.js'\nexport type { OpenAiEmbeddingParams } from './egress/providers/openai_compatible_embedding_provider.js'"
       ]
     ]
   },
@@ -1595,6 +1671,30 @@
       [
         "    guardFile: 'src/validate_config.ts',",
         "    guardFile: 'src/config/validate_config.ts',"
+      ],
+      [
+        "    guardFile: 'src/services/tenant_provider_selection.ts',",
+        "    guardFile: 'src/egress/tenant_provider_selection.ts',"
+      ],
+      [
+        "    guardFile: 'src/providers/model_allowlist.ts',",
+        "    guardFile: 'src/egress/providers/model_allowlist.ts',"
+      ],
+      [
+        "    guardFile: 'src/services/provider_circuit.ts',",
+        "    guardFile: 'src/egress/provider_circuit.ts',"
+      ],
+      [
+        "    guardFile: 'src/services/ai_provider_registry.ts',",
+        "    guardFile: 'src/egress/ai_provider_registry.ts',"
+      ],
+      [
+        "    guardFile: 'src/services/residency_gate.ts',",
+        "    guardFile: 'src/egress/residency_gate.ts',"
+      ],
+      [
+        "    guardFile: 'src/services/model_router.ts',",
+        "    guardFile: 'src/egress/model_router.ts',"
       ]
     ]
   },
@@ -1640,6 +1740,10 @@
       [
         "import type { AiConfig } from '../define_config.js'",
         "import type { AiConfig } from '../config/define_config.js'"
+      ],
+      [
+        "import { enforceEmbeddingResidency } from '../services/residency_gate.js'",
+        "import { enforceEmbeddingResidency } from '../egress/residency_gate.js'"
       ]
     ]
   },
@@ -1663,6 +1767,10 @@
       [
         "import type { AiConfig } from '../define_config.js'",
         "import type { AiConfig } from '../config/define_config.js'"
+      ],
+      [
+        "import { enforceEmbeddingResidency } from '../services/residency_gate.js'",
+        "import { enforceEmbeddingResidency } from '../egress/residency_gate.js'"
       ]
     ]
   },
@@ -1750,6 +1858,10 @@
       [
         "} from '../types/review_rule.js'",
         "} from '../config/review_rule.js'"
+      ],
+      [
+        "} from '../services/provider_circuit.js'",
+        "} from '../egress/provider_circuit.js'"
       ]
     ]
   },
@@ -1776,6 +1888,18 @@
       [
         "} from '../types/ai_provider_contract.js'",
         "} from '../config/ai_provider_contract.js'"
+      ],
+      [
+        "import { parseAnthropicStream } from './wire/anthropic_sse.js'",
+        "import { parseAnthropicStream } from '../wire/anthropic_sse.js'"
+      ],
+      [
+        "import type { AIProviderConfig, AIProviderName } from '../config/define_config.js'",
+        "import type { AIProviderConfig, AIProviderName } from '../../config/define_config.js'"
+      ],
+      [
+        "} from '../config/ai_provider_contract.js'",
+        "} from '../../config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -1795,6 +1919,10 @@
       [
         "import type { AIProviderName } from '../define_config.js'",
         "import type { AIProviderName } from '../config/define_config.js'"
+      ],
+      [
+        "import AIException from '../runtime/ai_exception.js'\nimport { emitAiGuardEvent } from '../guards/ai_guard_audit.js'\nimport type { AIProviderName } from '../config/define_config.js'",
+        "import AIException from '../../runtime/ai_exception.js'\nimport { emitAiGuardEvent } from '../../guards/ai_guard_audit.js'\nimport type { AIProviderName } from '../../config/define_config.js'"
       ]
     ]
   },
@@ -1821,6 +1949,18 @@
       [
         "} from '../types/ai_provider_contract.js'",
         "} from '../config/ai_provider_contract.js'"
+      ],
+      [
+        "import { parseOpenAiStream } from './wire/openai_sse.js'",
+        "import { parseOpenAiStream } from '../wire/openai_sse.js'"
+      ],
+      [
+        "import type { AIProviderConfig, AIProviderName } from '../config/define_config.js'",
+        "import type { AIProviderConfig, AIProviderName } from '../../config/define_config.js'"
+      ],
+      [
+        "} from '../config/ai_provider_contract.js'",
+        "} from '../../config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -2006,6 +2146,10 @@
       [
         "import type { MultitenancyConfigWithAi } from '../../define_config.js'",
         "import type { MultitenancyConfigWithAi } from '../../config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../services/ai_provider_registry.js'\nimport ProviderCircuit from '../../services/provider_circuit.js'",
+        "import AIProviderRegistry from '../../egress/ai_provider_registry.js'\nimport ProviderCircuit from '../../egress/provider_circuit.js'"
       ]
     ]
   },
@@ -2398,6 +2542,10 @@
       [
         "import type { AiConfig } from '../define_config.js'",
         "import type { AiConfig } from '../config/define_config.js'"
+      ],
+      [
+        "import type { ProviderCircuitSample } from './provider_circuit.js'",
+        "import type { ProviderCircuitSample } from '../egress/provider_circuit.js'"
       ]
     ]
   },
@@ -2660,6 +2808,10 @@
       [
         "import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'\nimport type { AIEmbeddingConfig } from '../define_config.js'",
         "import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'\nimport type { AIEmbeddingConfig } from '../config/define_config.js'"
+      ],
+      [
+        "import OpenAICompatibleEmbeddingProvider from '../providers/openai_compatible_embedding_provider.js'\nimport { aiProviderDeps } from '../providers/base_provider.js'",
+        "import OpenAICompatibleEmbeddingProvider from './providers/openai_compatible_embedding_provider.js'\nimport { aiProviderDeps } from './providers/base_provider.js'"
       ]
     ]
   },
@@ -2755,6 +2907,10 @@
       [
         "import { MAX_AI_ROUTE_PRICE_PROBES } from '../constants.js'",
         "import { MAX_AI_ROUTE_PRICE_PROBES } from '../config/constants.js'"
+      ],
+      [
+        "import type { TaskRequirements } from './task_requirements.js'",
+        "import type { TaskRequirements } from '../services/task_requirements.js'"
       ]
     ]
   },
@@ -3024,6 +3180,10 @@
       [
         "} from '../types/document_paginator.js'\nimport { IMAGE_PREPARER_CONTRACT_VERSION } from '../types/image_preparer.js'\nimport type { OutputParser } from '../types/output_parser.js'\nimport { OUTPUT_PARSER_CONTRACT_VERSION } from '../types/output_parser.js'\nimport type { ModelCatalogResolver } from '../types/model_catalog.js'\nimport { MODEL_CATALOG_CONTRACT_VERSION } from '../types/model_catalog.js'",
         "} from '../config/document_paginator.js'\nimport { IMAGE_PREPARER_CONTRACT_VERSION } from '../config/image_preparer.js'\nimport type { OutputParser } from '../config/output_parser.js'\nimport { OUTPUT_PARSER_CONTRACT_VERSION } from '../config/output_parser.js'\nimport type { ModelCatalogResolver } from '../config/model_catalog.js'\nimport { MODEL_CATALOG_CONTRACT_VERSION } from '../config/model_catalog.js'"
+      ],
+      [
+        "import { admitModelCatalog } from '../services/model_catalog.js'",
+        "import { admitModelCatalog } from '../egress/model_catalog.js'"
       ]
     ]
   },
@@ -3064,6 +3224,10 @@
       [
         "} from '../types/model_catalog.js'\nexport type { OutputParseRequest, OutputParser } from '../types/output_parser.js'",
         "} from '../config/model_catalog.js'\nexport type { OutputParseRequest, OutputParser } from '../config/output_parser.js'"
+      ],
+      [
+        "export type { AiStopDisposition } from '../providers/wire/stop_reason.js'",
+        "export type { AiStopDisposition } from '../egress/wire/stop_reason.js'"
       ]
     ]
   },
@@ -3101,7 +3265,12 @@
     "to": "packages/ai/src/testing/reset_provider_circuit.ts",
     "frozenBlob": "37d53cb13772ca96ac8182197fb9729aecf9477e",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import ProviderCircuit from '../services/provider_circuit.js'",
+        "import ProviderCircuit from '../egress/provider_circuit.js'"
+      ]
+    ]
   },
   "src/tools.ts": {
     "to": "packages/ai/src/tools.ts",
@@ -3137,6 +3306,10 @@
       [
         "import type { AIProviderName } from '../define_config.js'",
         "import type { AIProviderName } from './define_config.js'"
+      ],
+      [
+        "import type { AiStopDisposition } from '../providers/wire/stop_reason.js'",
+        "import type { AiStopDisposition } from '../egress/wire/stop_reason.js'"
       ]
     ]
   },
@@ -3363,13 +3536,23 @@
     "to": "packages/ai/tests/@architecture/boundaries/ai_invariant_12_capability_binding.spec.ts",
     "frozenBlob": "96c70c0c9ff470bd4c5732d1a67b66d8424baafe",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "const GATE_PATH = 'packages/ai/src/services/residency_gate.ts'",
+        "const GATE_PATH = 'packages/ai/src/egress/residency_gate.ts'"
+      ]
+    ]
   },
   "tests/@architecture/boundaries/ai_invariant_13_output_validated.spec.ts": {
     "to": "packages/ai/tests/@architecture/boundaries/ai_invariant_13_output_validated.spec.ts",
     "frozenBlob": "1cfdcd263c8d0edc4899fc151b52f1584e4f30e4",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "          path: 'packages/ai/src/providers/wire/anthropic_sse.ts',",
+        "          path: 'packages/ai/src/egress/wire/anthropic_sse.ts',"
+      ]
+    ]
   },
   "tests/@architecture/boundaries/ai_invariant_14_content_projection.spec.ts": {
     "to": "packages/ai/tests/@architecture/boundaries/ai_invariant_14_content_projection.spec.ts",
@@ -3463,6 +3646,10 @@
       [
         "      'packages/ai/src/validate_config.ts', // where a boot-time probe would go",
         "      'packages/ai/src/config/validate_config.ts', // where a boot-time probe would go"
+      ],
+      [
+        "const CIRCUIT = 'packages/ai/src/services/provider_circuit.ts'",
+        "const CIRCUIT = 'packages/ai/src/egress/provider_circuit.ts'"
       ]
     ]
   },
@@ -3470,7 +3657,12 @@
     "to": "packages/ai/tests/@architecture/boundaries/ai_no_baked_models.spec.ts",
     "frozenBlob": "a7079cd7d10b025dbbbd4f5d8a761187d5c0ae69",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "const PROVIDER_DEFAULTS = 'packages/ai/src/providers/provider_constants.ts'",
+        "const PROVIDER_DEFAULTS = 'packages/ai/src/egress/providers/provider_constants.ts'"
+      ]
+    ]
   },
   "tests/@architecture/boundaries/ai_no_baked_pricing.spec.ts": {
     "to": "packages/ai/tests/@architecture/boundaries/ai_no_baked_pricing.spec.ts",
@@ -3507,6 +3699,10 @@
       [
         "'@adonisjs-lasagna/saas-tenancy/safe-fetch'",
         "'@adonisjs-lasagna/sol/safe-fetch'"
+      ],
+      [
+        "      'packages/ai/src/providers/base_provider.ts',\n      'packages/ai/src/providers/openai_compatible_embedding_provider.ts',",
+        "      'packages/ai/src/egress/providers/base_provider.ts',\n      'packages/ai/src/egress/providers/openai_compatible_embedding_provider.ts',"
       ]
     ]
   },
@@ -3525,7 +3721,12 @@
     "to": "packages/ai/tests/@architecture/boundaries/ai_route_reason_depth.spec.ts",
     "frozenBlob": "165829af465781629d9d46e3169f29390ffe17f6",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import {\n  AI_ROUTE_REASON_DEPTH,\n  AI_ROUTE_REJECT_REASONS,\n} from '../../../src/services/model_router.js'",
+        "import { AI_ROUTE_REASON_DEPTH, AI_ROUTE_REJECT_REASONS } from '../../../src/egress/model_router.js'"
+      ]
+    ]
   },
   "tests/@architecture/boundaries/ai_self_hosted_origins_wired_at_boot.spec.ts": {
     "to": "packages/ai/tests/@architecture/boundaries/ai_self_hosted_origins_wired_at_boot.spec.ts",
@@ -3566,7 +3767,12 @@
     "to": "packages/ai/tests/@architecture/boundaries/no_provider_prompt_cache.spec.ts",
     "frozenBlob": "18130d86d4a01b16e9d2413730d631a3aca4f74f",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "const SERIALIZER = 'packages/ai/src/providers/claude_provider.ts'",
+        "const SERIALIZER = 'packages/ai/src/egress/providers/claude_provider.ts'"
+      ]
+    ]
   },
   "tests/@architecture/boundaries/no_silent_ai_guard.spec.ts": {
     "to": "packages/ai/tests/@architecture/boundaries/no_silent_ai_guard.spec.ts",
@@ -3837,6 +4043,18 @@
       [
         "import { TenantSuspended } from '@adonisjs-lasagna/saas-tenancy/events'",
         "import { TenantSuspended } from '@adonisjs-lasagna/sol/events'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
+      ],
+      [
+        "import EmbeddingProviderRegistry from '../../../../src/services/embedding_provider_registry.js'",
+        "import EmbeddingProviderRegistry from '../../../../src/egress/embedding_provider_registry.js'"
+      ],
+      [
+        "import OpenAICompatibleEmbeddingProvider from '../../../../src/providers/openai_compatible_embedding_provider.js'",
+        "import OpenAICompatibleEmbeddingProvider from '../../../../src/egress/providers/openai_compatible_embedding_provider.js'"
       ]
     ]
   },
@@ -3866,7 +4084,12 @@
     "to": "packages/ai/tests/@guarantees/behavior/integration/behavior_embedding_provider_real.spec.ts",
     "frozenBlob": "787b4479a494cc4f4770b522851547311969f951",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import OpenAICompatibleEmbeddingProvider from '../../../../src/providers/openai_compatible_embedding_provider.js'",
+        "import OpenAICompatibleEmbeddingProvider from '../../../../src/egress/providers/openai_compatible_embedding_provider.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/integration/behavior_providers_real.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/integration/behavior_providers_real.spec.ts",
@@ -3876,6 +4099,14 @@
       [
         "import type { AIProviderContract } from '../../../../src/types/ai_provider_contract.js'",
         "import type { AIProviderContract } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import ClaudeProvider from '../../../../src/providers/claude_provider.js'",
+        "import ClaudeProvider from '../../../../src/egress/providers/claude_provider.js'"
+      ],
+      [
+        "} from '../../../../src/providers/openai_compatible_provider.js'",
+        "} from '../../../../src/egress/providers/openai_compatible_provider.js'"
       ]
     ]
   },
@@ -4091,6 +4322,10 @@
       [
         "import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'",
         "import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import { DeepSeekProvider } from '../../../../src/providers/openai_compatible_provider.js'\nimport { aiProviderDeps } from '../../../../src/providers/base_provider.js'",
+        "import { DeepSeekProvider } from '../../../../src/egress/providers/openai_compatible_provider.js'\nimport { aiProviderDeps } from '../../../../src/egress/providers/base_provider.js'"
       ]
     ]
   },
@@ -4147,6 +4382,10 @@
       [
         "} from '../../../../src/constants.js'",
         "} from '../../../../src/config/constants.js'"
+      ],
+      [
+        "import type { ProviderCircuitSample } from '../../../../src/services/provider_circuit.js'",
+        "import type { ProviderCircuitSample } from '../../../../src/egress/provider_circuit.js'"
       ]
     ]
   },
@@ -4211,6 +4450,10 @@
       [
         "import { AI_SPAN } from '../../../../src/constants.js'\nimport type { AiConfig } from '../../../../src/define_config.js'",
         "import { AI_SPAN } from '../../../../src/config/constants.js'\nimport type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -4237,6 +4480,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import { parseAnthropicStream } from '../../../../src/providers/wire/anthropic_sse.js'",
+        "import { parseAnthropicStream } from '../../../../src/egress/wire/anthropic_sse.js'"
       ]
     ]
   },
@@ -4308,6 +4555,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -4319,6 +4570,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -4341,6 +4596,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -4352,6 +4611,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/types/ai_provider_contract.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -4367,6 +4630,10 @@
       [
         "} from '../../../../src/constants.js'\nimport type { AIProviderContract } from '../../../../src/types/ai_provider_contract.js'",
         "} from '../../../../src/config/constants.js'\nimport type { AIProviderContract } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -4393,6 +4660,10 @@
       [
         "import type { AIImagePart } from '../../../../src/types/ai_provider_contract.js'",
         "import type { AIImagePart } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import { toAnthropicMessage } from '../../../../src/providers/claude_provider.js'\nimport { toOpenAiMessage } from '../../../../src/providers/openai_compatible_provider.js'",
+        "import { toAnthropicMessage } from '../../../../src/egress/providers/claude_provider.js'\nimport { toOpenAiMessage } from '../../../../src/egress/providers/openai_compatible_provider.js'"
       ]
     ]
   },
@@ -4474,6 +4745,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import OpenAICompatibleEmbeddingProvider from '../../../../src/providers/openai_compatible_embedding_provider.js'",
+        "import OpenAICompatibleEmbeddingProvider from '../../../../src/egress/providers/openai_compatible_embedding_provider.js'"
       ]
     ]
   },
@@ -4485,6 +4760,10 @@
       [
         "import type { AIEmbeddingConfig } from '../../../../src/define_config.js'",
         "import type { AIEmbeddingConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import EmbeddingProviderRegistry from '../../../../src/services/embedding_provider_registry.js'\nimport OpenAICompatibleEmbeddingProvider from '../../../../src/providers/openai_compatible_embedding_provider.js'",
+        "import EmbeddingProviderRegistry from '../../../../src/egress/embedding_provider_registry.js'\nimport OpenAICompatibleEmbeddingProvider from '../../../../src/egress/providers/openai_compatible_embedding_provider.js'"
       ]
     ]
   },
@@ -4524,6 +4803,10 @@
       [
         "} from '../../../../src/types/ai_provider_contract.js'",
         "} from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import type AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import type AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -4718,6 +5001,10 @@
       [
         "import { MAX_AI_MODEL_CATALOG_ENTRIES } from '../../../../src/constants.js'",
         "import { MAX_AI_MODEL_CATALOG_ENTRIES } from '../../../../src/config/constants.js'"
+      ],
+      [
+        "import { admitModelCatalog } from '../../../../src/services/model_catalog.js'",
+        "import { admitModelCatalog } from '../../../../src/egress/model_catalog.js'"
       ]
     ]
   },
@@ -4744,6 +5031,10 @@
       [
         "import type { AiRouteCriterion, ModelCatalogEntry } from '../../../../src/types/model_catalog.js'\nimport { MAX_AI_ROUTE_PRICE_PROBES } from '../../../../src/constants.js'",
         "import type { AiRouteCriterion, ModelCatalogEntry } from '../../../../src/config/model_catalog.js'\nimport { MAX_AI_ROUTE_PRICE_PROBES } from '../../../../src/config/constants.js'"
+      ],
+      [
+        "} from '../../../../src/services/model_router.js'",
+        "} from '../../../../src/egress/model_router.js'"
       ]
     ]
   },
@@ -4751,7 +5042,12 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_model_stop_reason.spec.ts",
     "frozenBlob": "314ba0b6b80d683b61e8ee21f3452950e061c921",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../../src/providers/wire/stop_reason.js'\nimport { parseAnthropicStream } from '../../../../src/providers/wire/anthropic_sse.js'\nimport { parseOpenAiStream } from '../../../../src/providers/wire/openai_sse.js'",
+        "} from '../../../../src/egress/wire/stop_reason.js'\nimport { parseAnthropicStream } from '../../../../src/egress/wire/anthropic_sse.js'\nimport { parseOpenAiStream } from '../../../../src/egress/wire/openai_sse.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_observability.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_observability.spec.ts",
@@ -4787,6 +5083,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import { parseOpenAiStream } from '../../../../src/providers/wire/openai_sse.js'",
+        "import { parseOpenAiStream } from '../../../../src/egress/wire/openai_sse.js'"
       ]
     ]
   },
@@ -4809,6 +5109,10 @@
       [
         "import type { AiConfig, AIOutputDlpConfig, RedactOutput } from '../../../../src/define_config.js'\nimport type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'\nimport { AI_DLP_MASK, AI_OUTPUT_DLP_METRICS } from '../../../../src/constants.js'",
         "import type {\n  AiConfig,\n  AIOutputDlpConfig,\n  RedactOutput,\n} from '../../../../src/config/define_config.js'\nimport type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'\nimport { AI_DLP_MASK, AI_OUTPUT_DLP_METRICS } from '../../../../src/config/constants.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -4824,6 +5128,14 @@
       [
         "} from '../../../../src/constants.js'\nimport type { AiConfig } from '../../../../src/define_config.js'",
         "} from '../../../../src/config/constants.js'\nimport type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import { resolveProviderCircuitSettings } from '../../../../src/services/provider_circuit.js'",
+        "import { resolveProviderCircuitSettings } from '../../../../src/egress/provider_circuit.js'"
+      ],
+      [
+        "import type { ProviderCircuitSample } from '../../../../src/services/provider_circuit.js'",
+        "import type { ProviderCircuitSample } from '../../../../src/egress/provider_circuit.js'"
       ]
     ]
   },
@@ -4843,6 +5155,14 @@
       [
         "import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'",
         "import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import { DeepSeekProvider } from '../../../../src/providers/openai_compatible_provider.js'\nimport { aiProviderDeps } from '../../../../src/providers/base_provider.js'",
+        "import { DeepSeekProvider } from '../../../../src/egress/providers/openai_compatible_provider.js'\nimport { aiProviderDeps } from '../../../../src/egress/providers/base_provider.js'"
+      ],
+      [
+        "import { providerHealthCode } from '../../../../src/services/provider_circuit.js'",
+        "import { providerHealthCode } from '../../../../src/egress/provider_circuit.js'"
       ]
     ]
   },
@@ -4850,7 +5170,12 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_provider_registry.spec.ts",
     "frozenBlob": "d6bde995ed6b772665bfd843de05fe73ac273135",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_providers.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_providers.spec.ts",
@@ -4860,6 +5185,14 @@
       [
         "import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'",
         "import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import ClaudeProvider from '../../../../src/providers/claude_provider.js'",
+        "import ClaudeProvider from '../../../../src/egress/providers/claude_provider.js'"
+      ],
+      [
+        "} from '../../../../src/providers/openai_compatible_provider.js'",
+        "} from '../../../../src/egress/providers/openai_compatible_provider.js'"
       ]
     ]
   },
@@ -4886,6 +5219,10 @@
       [
         "import { MAX_AI_REROUTE_CONSENT_MS } from '../../../../src/constants.js'",
         "import { MAX_AI_REROUTE_CONSENT_MS } from '../../../../src/config/constants.js'"
+      ],
+      [
+        "import { resolveRerouteConsent } from '../../../../src/services/reroute_consent.js'\nimport { resolveProviderCircuitSettings } from '../../../../src/services/provider_circuit.js'\nimport type { ProviderCircuitSettings } from '../../../../src/services/provider_circuit.js'",
+        "import { resolveRerouteConsent } from '../../../../src/egress/reroute_consent.js'\nimport { resolveProviderCircuitSettings } from '../../../../src/egress/provider_circuit.js'\nimport type { ProviderCircuitSettings } from '../../../../src/egress/provider_circuit.js'"
       ]
     ]
   },
@@ -4991,6 +5328,10 @@
       [
         "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
         "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "} from '../../../../src/services/provider_circuit.js'\nimport { STOP_EVENT } from '../../../../src/providers/wire/stop_reason.js'\nimport type { AiStopDisposition } from '../../../../src/providers/wire/stop_reason.js'",
+        "} from '../../../../src/egress/provider_circuit.js'\nimport { STOP_EVENT } from '../../../../src/egress/wire/stop_reason.js'\nimport type { AiStopDisposition } from '../../../../src/egress/wire/stop_reason.js'"
       ]
     ]
   },
@@ -5229,6 +5570,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -5400,6 +5745,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -5411,6 +5760,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -5430,6 +5783,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -5495,6 +5852,10 @@
       [
         "import type { AIModelsConfig } from '../../../../src/define_config.js'",
         "import type { AIModelsConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "} from '../../../../src/services/model_catalog.js'",
+        "} from '../../../../src/egress/model_catalog.js'"
       ]
     ]
   },
@@ -5510,6 +5871,10 @@
       [
         "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
         "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "} from '../../../../src/services/provider_circuit.js'",
+        "} from '../../../../src/egress/provider_circuit.js'"
       ]
     ]
   },
@@ -5525,6 +5890,10 @@
       [
         "import { MAX_AI_PROVIDER_CIRCUIT_KEYS } from '../../../../src/constants.js'",
         "import { MAX_AI_PROVIDER_CIRCUIT_KEYS } from '../../../../src/config/constants.js'"
+      ],
+      [
+        "} from '../../../../src/services/provider_circuit.js'",
+        "} from '../../../../src/egress/provider_circuit.js'"
       ]
     ]
   },
@@ -5540,6 +5909,10 @@
       [
         "import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'",
         "import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import { DeepSeekProvider } from '../../../../src/providers/openai_compatible_provider.js'\nimport ClaudeProvider from '../../../../src/providers/claude_provider.js'",
+        "import { DeepSeekProvider } from '../../../../src/egress/providers/openai_compatible_provider.js'\nimport ClaudeProvider from '../../../../src/egress/providers/claude_provider.js'"
       ]
     ]
   },
@@ -5781,6 +6154,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -5907,6 +6284,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import { enforceChatResidency } from '../../../../src/services/residency_gate.js'",
+        "import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'"
       ]
     ]
   },
@@ -5941,6 +6322,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import { enforceChatResidency } from '../../../../src/services/residency_gate.js'",
+        "import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'"
       ]
     ]
   },
@@ -6041,6 +6426,10 @@
       [
         "} from '../../../../src/types/ai_provider_contract.js'",
         "} from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import type AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import type AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -6052,6 +6441,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -6080,6 +6473,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -6095,6 +6492,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/types/ai_provider_contract.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -6341,6 +6742,10 @@
       [
         "import type { AiConfig, AIInjectionConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig, AIInjectionConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -6386,6 +6791,10 @@
       [
         "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
         "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import { sanitizeModelVersion } from '../../../../src/providers/wire/stop_reason.js'",
+        "import { sanitizeModelVersion } from '../../../../src/egress/wire/stop_reason.js'"
       ]
     ]
   },
@@ -6478,6 +6887,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "} from '../../../../src/services/provider_circuit.js'",
+        "} from '../../../../src/egress/provider_circuit.js'"
       ]
     ]
   },
@@ -6489,6 +6902,10 @@
       [
         "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
         "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import type { ProviderCircuitKey } from '../../../../src/services/provider_circuit.js'",
+        "import type { ProviderCircuitKey } from '../../../../src/egress/provider_circuit.js'"
       ]
     ]
   },
@@ -6504,6 +6921,14 @@
       [
         "import type { AiConfig, RerouteResolver } from '../../../../src/define_config.js'",
         "import type { AiConfig, RerouteResolver } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
+      ],
+      [
+        "} from '../../../../src/services/provider_circuit.js'",
+        "} from '../../../../src/egress/provider_circuit.js'"
       ]
     ]
   },
@@ -6523,6 +6948,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'\nimport { resolveTenantProviderSelection } from '../../../../src/services/tenant_provider_selection.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'\nimport { resolveTenantProviderSelection } from '../../../../src/egress/tenant_provider_selection.js'"
       ]
     ]
   },
@@ -6542,6 +6971,10 @@
       [
         "import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'",
         "import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import ClaudeProvider from '../../../../src/providers/claude_provider.js'\nimport { DeepSeekProvider } from '../../../../src/providers/openai_compatible_provider.js'\nimport OpenAICompatibleEmbeddingProvider from '../../../../src/providers/openai_compatible_embedding_provider.js'\nimport { aiProviderDeps } from '../../../../src/providers/base_provider.js'",
+        "import ClaudeProvider from '../../../../src/egress/providers/claude_provider.js'\nimport { DeepSeekProvider } from '../../../../src/egress/providers/openai_compatible_provider.js'\nimport OpenAICompatibleEmbeddingProvider from '../../../../src/egress/providers/openai_compatible_embedding_provider.js'\nimport { aiProviderDeps } from '../../../../src/egress/providers/base_provider.js'"
       ]
     ]
   },
@@ -6603,6 +7036,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "} from '../../../../src/services/residency_gate.js'",
+        "} from '../../../../src/egress/residency_gate.js'"
       ]
     ]
   },
@@ -6626,6 +7063,10 @@
       [
         "import type { AiConfig } from '../../../../src/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/types/ai_provider_contract.js'",
         "import type { AiConfig } from '../../../../src/config/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -6683,6 +7124,10 @@
       [
         "} from '../../../../src/types/ai_provider_contract.js'",
         "} from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import type AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'",
+        "import type AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -6709,6 +7154,10 @@
       [
         "import type { AIEmbeddingConfig } from '../../../../src/define_config.js'",
         "import type { AIEmbeddingConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import EmbeddingProviderRegistry from '../../../../src/services/embedding_provider_registry.js'",
+        "import EmbeddingProviderRegistry from '../../../../src/egress/embedding_provider_registry.js'"
       ]
     ]
   },
@@ -6925,6 +7374,10 @@
       [
         "import { failLoudIfEvalSetRequired, evalSetRequired } from '@adonisjs-lasagna/satellite-test-kit'",
         "import {\n  failLoudIfEvalSetRequired,\n  evalSetRequired,\n} from '../../../../sol/tests/helpers/eval_set.js'"
+      ],
+      [
+        "import ClaudeProvider from '../../../src/providers/claude_provider.js'",
+        "import ClaudeProvider from '../../../src/egress/providers/claude_provider.js'"
       ]
     ]
   },
@@ -7001,6 +7454,10 @@
       [
         "import type { AiConfig } from '../../../src/define_config.js'",
         "import type { AiConfig } from '../../../src/config/define_config.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },
@@ -7085,6 +7542,10 @@
       [
         "} from '../../../src/define_config.js'\nimport type { AIProviderContract, StreamFragment } from '../../../src/types/ai_provider_contract.js'",
         "} from '../../../src/config/define_config.js'\nimport type {\n  AIProviderContract,\n  StreamFragment,\n} from '../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import { parseAnthropicStream } from '../../../src/providers/wire/anthropic_sse.js'\nimport { parseOpenAiStream } from '../../../src/providers/wire/openai_sse.js'",
+        "import { parseAnthropicStream } from '../../../src/egress/wire/anthropic_sse.js'\nimport { parseOpenAiStream } from '../../../src/egress/wire/openai_sse.js'"
       ]
     ]
   },
@@ -7112,6 +7573,10 @@
       [
         "import type { StreamFragment } from '../../../src/types/ai_provider_contract.js'",
         "import type { StreamFragment } from '../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "} from '../../../src/services/provider_circuit.js'",
+        "} from '../../../src/egress/provider_circuit.js'"
       ]
     ]
   },
@@ -7296,6 +7761,10 @@
       [
         "import type { SafeFetchOptions } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'",
         "import type { SafeFetchOptions } from '@adonisjs-lasagna/sol/egress'"
+      ],
+      [
+        "import type { AIProviderDeps } from '../../src/providers/base_provider.js'",
+        "import type { AIProviderDeps } from '../../src/egress/providers/base_provider.js'"
       ]
     ]
   },
@@ -7425,6 +7894,10 @@
       [
         "import type { AiConfig, AIToolHostDefinition, AIToolsConfig } from '../../src/define_config.js'\nimport type { StreamFragment } from '../../src/types/ai_provider_contract.js'",
         "import type {\n  AiConfig,\n  AIToolHostDefinition,\n  AIToolsConfig,\n} from '../../src/config/define_config.js'\nimport type { StreamFragment } from '../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import AIProviderRegistry from '../../src/services/ai_provider_registry.js'",
+        "import AIProviderRegistry from '../../src/egress/ai_provider_registry.js'"
       ]
     ]
   },

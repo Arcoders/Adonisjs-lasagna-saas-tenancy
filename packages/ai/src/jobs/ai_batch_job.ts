@@ -1,5 +1,5 @@
 import AIException from '../runtime/ai_exception.js'
-import { enforceEmbeddingResidency } from '../services/residency_gate.js'
+import { enforceEmbeddingResidency } from '../egress/residency_gate.js'
 import {
   batchStopsOn,
   parseBatchJobPayload,

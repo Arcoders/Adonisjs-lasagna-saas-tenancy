@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { parseAnthropicStream } from '../../../../src/providers/wire/anthropic_sse.js'
+import { parseAnthropicStream } from '../../../../src/egress/wire/anthropic_sse.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { byteSource, collect } from '../../../helpers/sse_source.js'
 

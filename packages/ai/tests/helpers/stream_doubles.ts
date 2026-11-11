@@ -14,7 +14,7 @@ import ProviderCircuit, {
   resolveProviderCircuitSettings,
   type ProviderCircuitKey,
   type ProviderCircuitSettings,
-} from '../../src/services/provider_circuit.js'
+} from '../../src/egress/provider_circuit.js'
 import type { StreamFragment } from '../../src/config/ai_provider_contract.js'
 import { FakeSseSink } from './fake_sse_sink.js'
 

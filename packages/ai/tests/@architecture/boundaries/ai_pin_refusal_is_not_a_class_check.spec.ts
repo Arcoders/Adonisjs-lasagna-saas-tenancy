@@ -202,8 +202,8 @@ test.group('Architectural: what a SafeFetchError means is never decided by its c
     const scanned = new Set(shippedSources().map((file) => file.path))
 
     for (const expected of [
-      'packages/ai/src/providers/base_provider.ts',
-      'packages/ai/src/providers/openai_compatible_embedding_provider.ts',
+      'packages/ai/src/egress/providers/base_provider.ts',
+      'packages/ai/src/egress/providers/openai_compatible_embedding_provider.ts',
       'packages/ai/src/services/embedding_ingestion_service.ts',
     ]) {
       assert.isTrue(scanned.has(expected), `${expected} must be inside the scanned corpus`)

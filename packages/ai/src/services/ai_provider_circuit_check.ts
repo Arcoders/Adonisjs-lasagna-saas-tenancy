@@ -1,6 +1,6 @@
 import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
-import type { ProviderCircuitSample } from './provider_circuit.js'
+import type { ProviderCircuitSample } from '../egress/provider_circuit.js'
 
 export interface AiProviderCircuitCheckDeps {
   /** The live `ai` config, read at run time so the check reports the current posture. */

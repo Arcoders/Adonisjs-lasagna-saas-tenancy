@@ -10,7 +10,7 @@ import {
   selectAuditedPaths,
 } from '../../../../../scripts/check-ai-invariant-9.mjs'
 
-const CIRCUIT = 'packages/ai/src/services/provider_circuit.ts'
+const CIRCUIT = 'packages/ai/src/egress/provider_circuit.ts'
 const SPINE = 'packages/ai/src/gateway/stream_extension.ts'
 const CHAT = 'packages/ai/src/gateway/ai_chat_controller.ts'
 const EXTRACT = 'packages/ai/src/gateway/ai_extract_controller.ts'

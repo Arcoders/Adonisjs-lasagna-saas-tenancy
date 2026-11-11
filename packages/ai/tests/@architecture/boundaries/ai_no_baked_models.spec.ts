@@ -4,7 +4,7 @@ import { test } from '@japa/runner'
 import { auditBakedModels } from '../../../../../scripts/check-ai-no-baked-models.mjs'
 
 const SOME_MODULE = 'packages/ai/src/services/whatever.ts'
-const PROVIDER_DEFAULTS = 'packages/ai/src/providers/provider_constants.ts'
+const PROVIDER_DEFAULTS = 'packages/ai/src/egress/providers/provider_constants.ts'
 
 const scan = (source: string, path = SOME_MODULE) => auditBakedModels([{ path, source }])
 

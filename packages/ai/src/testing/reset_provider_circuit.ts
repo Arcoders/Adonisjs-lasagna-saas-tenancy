@@ -1,5 +1,5 @@
 import type { ApplicationService } from '@adonisjs/core/types'
-import ProviderCircuit from '../services/provider_circuit.js'
+import ProviderCircuit from '../egress/provider_circuit.js'
 
 /**
  * Forget every provider circuit, so a spec starts from a clean process.

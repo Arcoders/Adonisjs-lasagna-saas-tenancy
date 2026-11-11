@@ -4,7 +4,7 @@ import ProviderCircuit, {
   PROVIDER_CIRCUIT_TOKEN_PREFIX,
   resolveProviderCircuitSettings,
   type ProviderCircuitKey,
-} from '../../../../src/services/provider_circuit.js'
+} from '../../../../src/egress/provider_circuit.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,

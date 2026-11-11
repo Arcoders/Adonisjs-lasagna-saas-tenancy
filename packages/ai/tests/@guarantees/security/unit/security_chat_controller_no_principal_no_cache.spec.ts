@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import AiChatController from '../../../../src/gateway/ai_chat_controller.js'
-import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
+import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import type AiIdempotencyService from '../../../../src/gateway/idempotency.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'

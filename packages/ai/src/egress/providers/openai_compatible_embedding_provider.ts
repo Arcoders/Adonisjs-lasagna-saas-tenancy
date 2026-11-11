@@ -1,16 +1,16 @@
 import { createHash } from 'node:crypto'
 import { readBounded, SafeFetchError } from '@adonisjs-lasagna/sol/egress'
-import { AI_CONTRACT_VERSION } from '../runtime/contract_version.js'
-import AIException from '../runtime/ai_exception.js'
+import { AI_CONTRACT_VERSION } from '../../runtime/contract_version.js'
+import AIException from '../../runtime/ai_exception.js'
 import { assertModelAllowed } from './model_allowlist.js'
 import { defaultAiProviderDeps, type AIProviderDeps } from './base_provider.js'
-import { parseOpenAiEmbeddings } from './wire/openai_embeddings.js'
+import { parseOpenAiEmbeddings } from '../wire/openai_embeddings.js'
 import { OPENAI_EMBEDDINGS_PATH } from './provider_constants.js'
 import {
   AI_EMBEDDING_JSON_BYTES_PER_FLOAT,
   AI_EMBEDDING_RESPONSE_ENVELOPE_BYTES,
   MAX_EMBEDDING_DIM,
-} from '../config/constants.js'
+} from '../../config/constants.js'
 
 /**
  * The most bytes an embeddings answer for `vectors` inputs can honestly be.
@@ -35,13 +35,13 @@ function embeddingsResponseCeiling(vectors: number): number {
     vectors * MAX_EMBEDDING_DIM * AI_EMBEDDING_JSON_BYTES_PER_FLOAT
   )
 }
-import type { AIProviderConfig, AIProviderName } from '../config/define_config.js'
+import type { AIProviderConfig, AIProviderName } from '../../config/define_config.js'
 import type {
   AIEmbeddingCapabilities,
   AIEmbeddingProviderContract,
   AIEmbeddingRequest,
   AIEmbeddingResult,
-} from '../config/ai_embedding_contract.js'
+} from '../../config/ai_embedding_contract.js'
 
 /** The built-in identity of an OpenAI-compatible embedding provider. */
 export interface OpenAiEmbeddingParams {

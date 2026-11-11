@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import OpenAICompatibleEmbeddingProvider from '../../../../src/providers/openai_compatible_embedding_provider.js'
+import OpenAICompatibleEmbeddingProvider from '../../../../src/egress/providers/openai_compatible_embedding_provider.js'
 
 /**
  * A real-API smoke for the OpenAI-compatible embedding provider. It exercises

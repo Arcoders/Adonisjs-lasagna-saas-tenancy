@@ -9,7 +9,7 @@ import type { StreamExtensionOptions, StreamResult } from '../../../src/gateway/
 import ProviderCircuit, {
   resolveProviderCircuitSettings,
   type ProviderCircuitKey,
-} from '../../../src/services/provider_circuit.js'
+} from '../../../src/egress/provider_circuit.js'
 import AIException from '../../../src/runtime/ai_exception.js'
 import { FakeQuota, FakeStreamTarget } from '../../helpers/stream_doubles.js'
 import type { StreamFragment } from '../../../src/config/ai_provider_contract.js'

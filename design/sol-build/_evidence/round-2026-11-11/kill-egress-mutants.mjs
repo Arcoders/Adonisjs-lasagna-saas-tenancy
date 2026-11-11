@@ -70,7 +70,7 @@ const F = {
   fetch: 'packages/sol/src/egress/safe_fetch.ts',
   scan: 'scripts/check-bounded-reads.mjs',
   spec: 'packages/sol/tests/@guarantees/security/unit/safe_fetch_ceiling.spec.ts',
-  embed: 'packages/ai/src/providers/openai_compatible_embedding_provider.ts',
+  embed: 'packages/ai/src/egress/providers/openai_compatible_embedding_provider.ts',
 }
 
 const MUTANTS = [

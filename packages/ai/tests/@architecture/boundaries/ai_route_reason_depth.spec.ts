@@ -1,8 +1,5 @@
 import { test } from '@japa/runner'
-import {
-  AI_ROUTE_REASON_DEPTH,
-  AI_ROUTE_REJECT_REASONS,
-} from '../../../src/services/model_router.js'
+import { AI_ROUTE_REASON_DEPTH, AI_ROUTE_REJECT_REASONS } from '../../../src/egress/model_router.js'
 
 /**
  * The depth table is the router's whole answer to "which failure was the blocker",

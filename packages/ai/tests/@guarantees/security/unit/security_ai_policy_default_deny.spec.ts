@@ -6,7 +6,7 @@ import AiPolicyEngine, {
   DEFAULT_POLICY_RESOLVER_TIMEOUT_MS,
   policyDigestOf,
 } from '../../../../src/compliance/policy_engine.js'
-import { enforceChatResidency } from '../../../../src/services/residency_gate.js'
+import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   snapshotAiGuardCounters,

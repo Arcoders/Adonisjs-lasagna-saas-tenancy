@@ -76,6 +76,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { trackedFiles } from './lib/tracked-files.mjs'
 import { stripComments } from '../design/sol-build/carry-readers.mjs'
+import { readRenames, todayPath } from '../design/ai-rebuild/ai-renames.mjs'
 import { judge as judgeBoundedReads } from './check-bounded-reads.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -190,7 +191,13 @@ async function loadCorpus(files) {
  *
  * Returns problem strings. Pure given its readers, so the suite drives the real rules.
  */
-export function auditMutant(mutant, readFile, tracked, anchorRows, adapters) {
+export function auditMutant(mutant, readFile, tracked, anchorRows, adapters, onDisk = (p) => p) {
+  // A MUTANT'S `location` IS THE CENSUS'S SPELLING, which is where the 183 were MEASURED, and
+  // `onDisk` is where that file lives after wave 1's move. Rule 6 ties the location to a row of
+  // `round1-anchors.json`, so it has to stay the frozen path; everything that touches the disk, the
+  // tracked check, the read and the planted path, goes through the rename map. Re-pointing the
+  // corpus instead broke the tie and the gate said so on the third batch.
+  const target = onDisk(mutant.location)
   const problems = []
   const at = `${mutant.id} (${mutant.pattern})`
 
@@ -205,15 +212,15 @@ export function auditMutant(mutant, readFile, tracked, anchorRows, adapters) {
   }
 
   // Rule 2.
-  if (!tracked.has(mutant.location)) {
+  if (!tracked.has(target)) {
     problems.push(
-      `${at}: rule 2, \`${mutant.location}\` is not a tracked file. An untracked or deleted target is ` +
+      `${at}: rule 2, \`${target}\` is not a tracked file. An untracked or deleted target is ` +
         'a named failure here rather than a skipped case.'
     )
     return problems
   }
 
-  const raw = readFile(mutant.location)
+  const raw = readFile(target)
   const stripped = stripComments(raw)
 
   // Rule 1, both spellings.
@@ -259,10 +266,10 @@ export function auditMutant(mutant, readFile, tracked, anchorRows, adapters) {
   }
 
   // Rule 5, over the planted source.
-  const planted = [{ path: mutant.location, source: raw.replace(mutant.anchor, mutant.replacement) }]
+  const planted = [{ path: target, source: raw.replace(mutant.anchor, mutant.replacement) }]
   const flagged = []
   for (const [name, adapter] of Object.entries(adapters)) {
-    const found = adapter(planted).filter((problem) => problem.includes(mutant.location))
+    const found = adapter(planted).filter((problem) => problem.includes(target))
     if (found.length > 0) flagged.push(name)
   }
 
@@ -292,13 +299,14 @@ export function auditMutant(mutant, readFile, tracked, anchorRows, adapters) {
 }
 
 /** Rule 5's null arm: every declared auditor must stay silent. */
-export function auditNull(arm, readFile, tracked, adapters) {
+export function auditNull(arm, readFile, tracked, adapters, onDisk = (p) => p) {
+  const target = onDisk(arm.location)
   const problems = []
-  if (!tracked.has(arm.location)) {
-    problems.push(`${arm.id}: rule 2, \`${arm.location}\` is not a tracked file`)
+  if (!tracked.has(target)) {
+    problems.push(`${arm.id}: rule 2, \`${target}\` is not a tracked file`)
     return problems
   }
-  const raw = readFile(arm.location)
+  const raw = readFile(target)
   if (countOf(raw, arm.anchor) !== 1) {
     problems.push(
       `${arm.id}: rule 1, the null arm's anchor matches ${countOf(raw, arm.anchor)} time(s) and must ` +
@@ -310,9 +318,9 @@ export function auditNull(arm, readFile, tracked, adapters) {
     problems.push(`${arm.id}: rule 3, the null arm changes nothing`)
     return problems
   }
-  const planted = [{ path: arm.location, source: raw.replace(arm.anchor, arm.replacement) }]
+  const planted = [{ path: target, source: raw.replace(arm.anchor, arm.replacement) }]
   for (const [name, adapter] of Object.entries(adapters)) {
-    if (adapter(planted).filter((problem) => problem.includes(arm.location)).length > 0) {
+    if (adapter(planted).filter((problem) => problem.includes(target)).length > 0) {
       problems.push(
         `${arm.id}: rule 5, ${name} flagged a semantically irrelevant edit. Either the arm is wider ` +
           'than it claims, which is the usual cause, or that auditor is matching a text where it ' +
@@ -498,13 +506,15 @@ async function main() {
     if (!cache.has(path)) cache.set(path, readFileSync(join(ROOT, path), 'utf8'))
     return cache.get(path)
   }
+  const renames = readRenames(ROOT)
+  const onDisk = (path) => todayPath(path, renames)
 
   for (const pattern of Object.keys(MUTANTS)) {
     for (const mutant of MUTANTS[pattern]) {
-      problems.push(...auditMutant(mutant, readFile, tracked, anchorRows, AUDITOR_ADAPTERS))
+      problems.push(...auditMutant(mutant, readFile, tracked, anchorRows, AUDITOR_ADAPTERS, onDisk))
     }
   }
-  for (const arm of NULL_MUTANTS) problems.push(...auditNull(arm, readFile, tracked, AUDITOR_ADAPTERS))
+  for (const arm of NULL_MUTANTS) problems.push(...auditNull(arm, readFile, tracked, AUDITOR_ADAPTERS, onDisk))
 
   // Rule 5's other direction over the adapter table.
   const named = new Set(

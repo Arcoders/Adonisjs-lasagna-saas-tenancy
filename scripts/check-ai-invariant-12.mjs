@@ -42,7 +42,7 @@ const PKG = 'packages/ai'
 const MANIFEST = 'src/compliance/capabilities.ts'
 const EVALUATOR = 'src/compliance/evaluate.ts'
 /** The single `guard.ai_residency_denied` emission site: where a refusal actually happens. */
-const GATE = 'src/services/residency_gate.ts'
+const GATE = 'src/egress/residency_gate.ts'
 
 /** Files that must exist for this guard to mean anything. A move must be loud, not silent. */
 const PINNED = [MANIFEST, EVALUATOR, GATE]

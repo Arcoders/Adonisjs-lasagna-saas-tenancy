@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { createServer, type Server } from 'node:http'
 import { type AddressInfo } from 'node:net'
-import EmbeddingProviderRegistry from '../../../../src/services/embedding_provider_registry.js'
+import EmbeddingProviderRegistry from '../../../../src/egress/embedding_provider_registry.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AIEmbeddingConfig } from '../../../../src/config/define_config.js'
 

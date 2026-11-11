@@ -1,5 +1,5 @@
 import AiChatController from '../../src/gateway/ai_chat_controller.js'
-import AIProviderRegistry from '../../src/services/ai_provider_registry.js'
+import AIProviderRegistry from '../../src/egress/ai_provider_registry.js'
 import TenantLivenessWatcher from '../../src/services/tenant_liveness_watcher.js'
 import ToolExecutorService from '../../src/services/tool_executor.js'
 import type AiActionLedger from '../../src/services/action_ledger.js'

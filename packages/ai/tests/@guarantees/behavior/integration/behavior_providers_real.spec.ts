@@ -1,9 +1,9 @@
 import { test } from '@japa/runner'
-import ClaudeProvider from '../../../../src/providers/claude_provider.js'
+import ClaudeProvider from '../../../../src/egress/providers/claude_provider.js'
 import {
   DeepSeekProvider,
   KimiProvider,
-} from '../../../../src/providers/openai_compatible_provider.js'
+} from '../../../../src/egress/providers/openai_compatible_provider.js'
 import { collect } from '../../../helpers/sse_source.js'
 import type { AIProviderContract } from '../../../../src/config/ai_provider_contract.js'
 

@@ -5,9 +5,9 @@ import {
   isFatalStop,
   sanitizeStopReason,
   type AiStopDisposition,
-} from '../../../../src/providers/wire/stop_reason.js'
-import { parseAnthropicStream } from '../../../../src/providers/wire/anthropic_sse.js'
-import { parseOpenAiStream } from '../../../../src/providers/wire/openai_sse.js'
+} from '../../../../src/egress/wire/stop_reason.js'
+import { parseAnthropicStream } from '../../../../src/egress/wire/anthropic_sse.js'
+import { parseOpenAiStream } from '../../../../src/egress/wire/openai_sse.js'
 import { byteSource, collect } from '../../../helpers/sse_source.js'
 
 /** One Anthropic `message_delta` carrying a stop reason (and nothing else). */

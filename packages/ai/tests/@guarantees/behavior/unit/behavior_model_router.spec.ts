@@ -4,7 +4,7 @@ import {
   routeModel,
   type RouteOutcome,
   type RouteSeams,
-} from '../../../../src/services/model_router.js'
+} from '../../../../src/egress/model_router.js'
 import type { AiRouteCriterion, ModelCatalogEntry } from '../../../../src/config/model_catalog.js'
 import { MAX_AI_ROUTE_PRICE_PROBES } from '../../../../src/config/constants.js'
 

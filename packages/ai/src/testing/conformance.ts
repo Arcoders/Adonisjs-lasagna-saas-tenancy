@@ -12,7 +12,7 @@ import type { OutputParser } from '../config/output_parser.js'
 import { OUTPUT_PARSER_CONTRACT_VERSION } from '../config/output_parser.js'
 import type { ModelCatalogResolver } from '../config/model_catalog.js'
 import { MODEL_CATALOG_CONTRACT_VERSION } from '../config/model_catalog.js'
-import { admitModelCatalog } from '../services/model_catalog.js'
+import { admitModelCatalog } from '../egress/model_catalog.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import {
   BUILTIN_AI_IMAGE_SIGNATURES,

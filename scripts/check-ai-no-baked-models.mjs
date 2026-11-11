@@ -41,7 +41,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
  * provider, while a catalog answers "which models exist and what can each one do", which
  * is a table that is wrong the week after it ships.
  */
-const PROVIDER_DEFAULTS = 'packages/ai/src/providers/provider_constants.ts'
+const PROVIDER_DEFAULTS = 'packages/ai/src/egress/providers/provider_constants.ts'
 
 /**
  * A vendor model identifier: a vendor stem followed by a hyphen and something.

@@ -1,12 +1,12 @@
 import { HttpAiProvider, type AIProviderDeps, defaultAiProviderDeps } from './base_provider.js'
-import { parseAnthropicStream } from './wire/anthropic_sse.js'
+import { parseAnthropicStream } from '../wire/anthropic_sse.js'
 import {
   ANTHROPIC_MESSAGES_PATH,
   DEFAULT_ANTHROPIC_BASE_URL,
   DEFAULT_ANTHROPIC_VERSION,
   DEFAULT_CLAUDE_MODEL,
 } from './provider_constants.js'
-import type { AIProviderConfig, AIProviderName } from '../config/define_config.js'
+import type { AIProviderConfig, AIProviderName } from '../../config/define_config.js'
 import type {
   AICapabilities,
   AIContentPart,
@@ -14,7 +14,7 @@ import type {
   AIStreamRequest,
   AIToolDefinition,
   StreamFragment,
-} from '../config/ai_provider_contract.js'
+} from '../../config/ai_provider_contract.js'
 
 /**
  * The Claude provider (Anthropic Messages SSE), the default. Streams through the

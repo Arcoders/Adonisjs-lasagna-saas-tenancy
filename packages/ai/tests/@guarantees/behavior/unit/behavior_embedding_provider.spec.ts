@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import OpenAICompatibleEmbeddingProvider from '../../../../src/providers/openai_compatible_embedding_provider.js'
+import OpenAICompatibleEmbeddingProvider from '../../../../src/egress/providers/openai_compatible_embedding_provider.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeFetch, jsonResponse } from '../../../helpers/fake_fetch.js'
 

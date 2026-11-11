@@ -3,7 +3,7 @@ import {
   failLoudIfEvalSetRequired,
   evalSetRequired,
 } from '../../../../sol/tests/helpers/eval_set.js'
-import ClaudeProvider from '../../../src/providers/claude_provider.js'
+import ClaudeProvider from '../../../src/egress/providers/claude_provider.js'
 import { compileExtractSchema } from '../../../src/gateway/extract_schema.js'
 import { buildExtractTurns } from '../../../src/gateway/extract_turns.js'
 import {

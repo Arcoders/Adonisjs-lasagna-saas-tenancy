@@ -1,5 +1,5 @@
 import type { AIProviderName } from './define_config.js'
-import type { AiStopDisposition } from '../providers/wire/stop_reason.js'
+import type { AiStopDisposition } from '../egress/wire/stop_reason.js'
 
 /**
  * The kind of one {@link AIContentPart}. Published OPEN on purpose: a host that

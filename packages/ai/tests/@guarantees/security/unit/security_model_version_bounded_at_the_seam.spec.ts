@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { StreamExtensionOptions } from '../../../../src/gateway/stream_extension.js'
-import { sanitizeModelVersion } from '../../../../src/providers/wire/stop_reason.js'
+import { sanitizeModelVersion } from '../../../../src/egress/wire/stop_reason.js'
 import {
   FakeStreamTarget,
   fakeTenant,

@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import AiExtractController from '../../../../src/gateway/ai_extract_controller.js'
-import type AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
+import type AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import type StreamExtensionService from '../../../../src/gateway/stream_extension.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiIdempotencyService from '../../../../src/gateway/idempotency.js'

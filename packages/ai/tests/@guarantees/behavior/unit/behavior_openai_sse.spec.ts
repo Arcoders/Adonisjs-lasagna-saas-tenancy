@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { parseOpenAiStream } from '../../../../src/providers/wire/openai_sse.js'
+import { parseOpenAiStream } from '../../../../src/egress/wire/openai_sse.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { byteSource, collect } from '../../../helpers/sse_source.js'
 

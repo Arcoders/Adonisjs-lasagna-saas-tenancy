@@ -46,11 +46,11 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
  * not be forged in. The seam sits under `wire/` with the other dialect modules,
  * because where a request is cut is a property of the dialect.
  */
-export const PROMPT_CACHE_SEAM = 'packages/ai/src/providers/wire/prompt_cache.ts'
+export const PROMPT_CACHE_SEAM = 'packages/ai/src/egress/wire/prompt_cache.ts'
 
 // Rule 1 scans the request builders; rule 3 scans everything, because a forged brand
 // is just as dangerous minted in a gateway module and handed down.
-const PROVIDER_DIRS = ['packages/ai/src/providers']
+const PROVIDER_DIRS = ['packages/ai/src/egress/providers']
 const ALL_DIRS = ['packages/ai/src']
 
 /** Provider prompt-cache directives, by SDK. Each decides what a provider retains. */

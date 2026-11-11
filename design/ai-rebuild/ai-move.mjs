@@ -59,6 +59,12 @@ export const LITERAL_ALLOW = [
   // `packages/ai/src` and pins two modules by path. Named one by one rather than by prefix, because
   // every one of its neighbours is a frozen-side measurement.
   'design/ai-rebuild/build-wave0-census.mjs',
+  // A MUTANT CAMPAIGN PLANTS INTO TODAY'S TREE, so its targets are today's paths even though it
+  // lives in the evidence directory beside frozen-side censuses. This is a pattern and not a prefix
+  // for exactly that reason: `_evidence/` holds `carry-surface.json` and `abi-demand.json`, which
+  // measure `e861abd` and must never move, and `demand-readers.mjs` names a frozen path too. The
+  // egress campaign is what found this, by refusing with ENOENT on a file that had just moved.
+  /^design\/sol-build\/_evidence\/round-[0-9-]+\/kill-[a-z-]+\.mjs$/,
 ]
 
 /** Paths inside the allow list that are nevertheless frozen-side and must never be rewritten. */
@@ -73,6 +79,16 @@ export const LITERAL_DENY = [
   'design/ai-rebuild/round1-anchors.json',
   'design/ai-rebuild/round1-anchor-hand.json',
   'design/ai-rebuild/ai-renames.json',
+  // THE MUTANT CORPUS SPELLS A LOCATION THE WAY THE CENSUS DOES, which is the frozen path, and the
+  // third batch is what settled it. The corpus's `location` is tied by rule 6 of
+  // `check-ai-mutants.mjs` to a row of `round1-anchors.json`, and those rows carry the address the
+  // 183 were MEASURED at. Re-pointing the corpus to today's path broke that tie and the gate said
+  // so: "the anchor census names no location in packages/ai/src/egress/providers/...". The corpus
+  // keeps the measurement's spelling and the gate maps it when it plants, which is the same
+  // arrangement the anchor gate already has and for the same reason.
+  'packages/ai/tests/@architecture/mutants/corpus/d1.mutants.ts',
+  'packages/ai/tests/@architecture/mutants/corpus/d5.mutants.ts',
+  'packages/ai/tests/@architecture/mutants/corpus/nulls.ts',
 ]
 
 /**
@@ -87,6 +103,48 @@ export const LITERAL_DENY = [
  */
 export const PKG_ROOTED_ALLOW = ['packages/ai/', 'scripts/check-ai-']
 
+/**
+ * The directory renames a batch's file moves imply, derived rather than declared.
+ *
+ * A DIRECTORY IS A SUBJECT TOO, and the third batch is what proved it.
+ * `check-ai-no-provider-prompt-cache.mjs` roots its scan at `['packages/ai/src/providers']`, which
+ * is not a file path and so matched no row of the map; the directory emptied, `trackedFiles` found
+ * nothing, and the guard refused. It refused rather than passing, which is the one reason this cost
+ * a run instead of a silent hole, and it is exactly the posture that rule exists for.
+ *
+ * A directory is only renamed when EVERY file the batch moves out of it lands in one new directory
+ * and the batch moves all of them. A directory that half emptied is not a rename and gets no row,
+ * because re-pointing a scan root at a directory that still holds files would move the scan off
+ * them.
+ */
+export function directoryMoves(moves, tracked = null) {
+  const byOldDir = new Map()
+  for (const [from, to] of Object.entries(moves)) {
+    const oldDir = from.slice(0, from.lastIndexOf('/'))
+    const newDir = to.slice(0, to.lastIndexOf('/'))
+    if (!byOldDir.has(oldDir)) byOldDir.set(oldDir, new Set())
+    byOldDir.get(oldDir).add(newDir)
+  }
+  const out = []
+  for (const [oldDir, targets] of byOldDir) {
+    if (targets.size !== 1) continue
+    const newDir = [...targets][0]
+    if (newDir === oldDir) continue
+    // THE DIRECTORY HAS TO EMPTY, and the first version of this function did not ask. `src/services/`
+    // holds 49 files and the egress batch moves 8 of them, all to one place, so without this check it
+    // would have emitted `src/services` to `src/egress` and re-pointed every literal naming any of
+    // the other 41 files at a directory they are not in.
+    if (tracked !== null) {
+      const stillThere = [...tracked].some(
+        (path) => path.slice(0, path.lastIndexOf('/')) === oldDir && moves[path] === undefined
+      )
+      if (stillThere) continue
+    }
+    out.push([oldDir, newDir])
+  }
+  return out
+}
+
 /** `true` when a package-rooted tail in this file means the AI package. */
 export function pkgRootedMeansAi(rel) {
   return PKG_ROOTED_ALLOW.some((allow) => rel.startsWith(allow))
@@ -95,7 +153,10 @@ export function pkgRootedMeansAi(rel) {
 /** `true` when this file's path literals may be rewritten. */
 export function mayRewriteLiterals(rel) {
   if (LITERAL_DENY.some((deny) => rel === deny)) return false
-  return LITERAL_ALLOW.some((allow) => (allow.endsWith('/') ? rel.startsWith(allow) : rel === allow))
+  return LITERAL_ALLOW.some((allow) => {
+    if (allow instanceof RegExp) return allow.test(rel)
+    return allow.endsWith('/') ? rel.startsWith(allow) : rel === allow
+  })
 }
 
 /* ------------------------------------------------------------------ specifiers */
@@ -204,16 +265,21 @@ export function rewriteSpecifiers(text, oldRel, moves, exists) {
  * JSON is rewritten whole, because every value in it is a string. Markdown is not rewritten at all
  * and is reported as residue, because none of it is.
  */
-export function rewriteLiterals(text, rel, moves) {
+export function rewriteLiterals(text, rel, moves, dirMoves = []) {
   const isSource = /\.(?:ts|mts|mjs|js|cjs)$/.test(rel)
   const isJson = rel.endsWith('.json')
   if (!isSource && !isJson) return { text, changed: 0 }
 
   const inAi = pkgRootedMeansAi(rel)
   const substitutions = []
-  for (const [oldRel, newRel] of Object.entries(moves)) {
+  // Longest first, so a file path is never half-rewritten by its own directory's substitution.
+  for (const [oldRel, newRel] of [...Object.entries(moves), ...dirMoves].sort(
+    (a, b) => b[0].length - a[0].length
+  )) {
     substitutions.push([oldRel, newRel, false])
-    if (inAi) substitutions.push([oldRel.slice(`${PKG}/`.length), newRel.slice(`${PKG}/`.length), true])
+    if (inAi && oldRel.startsWith(`${PKG}/`)) {
+      substitutions.push([oldRel.slice(`${PKG}/`.length), newRel.slice(`${PKG}/`.length), true])
+    }
   }
 
   const apply = (chunk) => {
@@ -291,6 +357,12 @@ function applyBatch(moves, dryRun) {
     if (exists(newRel)) throw new Error(`${newRel}: already tracked, so the move would overwrite it`)
   }
 
+  const dirMoves = directoryMoves(moves, trackedSet)
+  if (dirMoves.length > 0) {
+    console.log(`ai-move: ${dirMoves.length} directory(ies) emptied by this batch and re-pointed with it`)
+    for (const [from, to] of dirMoves) console.log(`      ${from}  ->  ${to}`)
+  }
+
   // Every tracked text file is a candidate, because a specifier or a literal can be anywhere. The
   // two rewrites are reported separately so a surprise in either is visible in the summary.
   const edits = []
@@ -320,7 +392,7 @@ function applyBatch(moves, dryRun) {
     }
 
     if (mayRewriteLiterals(rel)) {
-      const result = rewriteLiterals(next, rel, moves)
+      const result = rewriteLiterals(next, rel, moves, dirMoves)
       next = result.text
       litChanges = result.changed
     } else if (Object.keys(moves).some((old) => text.includes(old))) {
@@ -890,7 +962,47 @@ function selfTest() {
   check('a deletion still reverses', roundTrips('a\nb\nc\nd\n', 'a\nc\nd\n'))
   check('an insertion still reverses', roundTrips('a\nc\nd\n', 'a\nb\nc\nd\n'))
 
+  // Directory literals. A scan root is a subject too, and the egress batch is what proved it.
+  const tracked3 = new Set([
+    'packages/ai/src/providers/a.ts',
+    'packages/ai/src/providers/b.ts',
+    'packages/ai/src/services/x.ts',
+    'packages/ai/src/services/y.ts',
+  ])
+  const emptied = { 'packages/ai/src/providers/a.ts': 'packages/ai/src/egress/providers/a.ts', 'packages/ai/src/providers/b.ts': 'packages/ai/src/egress/providers/b.ts' }
+  const partial = { 'packages/ai/src/services/x.ts': 'packages/ai/src/egress/x.ts' }
+
+  check(
+    'a directory every file leaves is re-pointed',
+    JSON.stringify(directoryMoves(emptied, tracked3)) === JSON.stringify([['packages/ai/src/providers', 'packages/ai/src/egress/providers']])
+  )
+  check(
+    'a directory that only HALF empties is NOT re-pointed, which would have moved 41 literals off their files',
+    directoryMoves(partial, tracked3).length === 0
+  )
+  check(
+    'a directory whose files scatter is not a rename',
+    directoryMoves(
+      { 'packages/ai/src/d/a.ts': 'packages/ai/src/one/a.ts', 'packages/ai/src/d/b.ts': 'packages/ai/src/two/b.ts' },
+      new Set(['packages/ai/src/d/a.ts', 'packages/ai/src/d/b.ts'])
+    ).length === 0
+  )
+  check(
+    'a directory literal is rewritten in a scan root',
+    rewriteLiterals(`const DIRS = ['packages/ai/src/providers']`, 'scripts/x.mjs', emptied, directoryMoves(emptied, tracked3)).text ===
+      `const DIRS = ['packages/ai/src/egress/providers']`
+  )
+  check(
+    'a FILE path is not half-rewritten by its own directory substitution',
+    rewriteLiterals(`'packages/ai/src/providers/a.ts'`, 'scripts/x.mjs', emptied, directoryMoves(emptied, tracked3)).text ===
+      `'packages/ai/src/egress/providers/a.ts'`
+  )
+
   check('the ledger is denied even though it sits under design/', mayRewriteLiterals('design/ai-rebuild/ai-carry-ledger.json') === false)
+  check('the mutant corpus is denied, because its location is the census spelling', mayRewriteLiterals('packages/ai/tests/@architecture/mutants/corpus/d1.mutants.ts') === false)
+  check('a mutant campaign is allowed, because it plants into today’s tree', mayRewriteLiterals('design/sol-build/_evidence/round-2026-11-11/kill-egress-mutants.mjs') === true)
+  check('its neighbour census is still denied', mayRewriteLiterals('design/sol-build/_evidence/carry-surface.json') === false)
+  check('the frozen demand reader beside it is denied', mayRewriteLiterals('design/sol-build/demand-readers.mjs') === false)
   check('the frozen location census is denied', mayRewriteLiterals('design/ai-rebuild/round1-locations.json') === false)
   check('an analysis document is not in the allow list', mayRewriteLiterals('design/ai-rebuild/analysis/D8-companion-final.md') === false)
   check('sol’s carry census is not in the allow list', mayRewriteLiterals('design/sol-build/_evidence/carry-surface.json') === false)
@@ -945,6 +1057,38 @@ export const BATCHES = {
     'packages/ai/src/types/output_parser.ts': 'packages/ai/src/config/output_parser.ts',
     'packages/ai/src/types/reference_resolver.ts': 'packages/ai/src/config/reference_resolver.ts',
     'packages/ai/src/types/review_rule.ts': 'packages/ai/src/config/review_rule.ts',
+  },
+  // The egress rail: vendor adapters, wire codecs, model routing and selection, residency and
+  // circuit breaking. `02-module-map.md` section 3 gives this module a boundary rule it calls a
+  // FREE GUARD, that nothing under `egress/` may import a rail, a controller or `stream/`, on the
+  // grounds that the property already holds and nothing pins it. Measured against the assignment:
+  // it holds except for `services/residency_gate.ts`, which imports `compliance/posture.ts`. One
+  // edge, and a rename cannot remove it, so the manifest records it rather than the move.
+  //
+  // The vendor adapters keep a directory called `providers`, now under `egress/`, which is what
+  // section 4's collision guard asks for: the LLM-vendor sense of the word cannot be re-overloaded
+  // by the AdonisJS sense once the only `providers/` in `src/` sits inside this rail. The root
+  // `packages/ai/providers/ai_provider.ts` is the other half and moves with `boot/`.
+  egress: {
+    'packages/ai/src/providers/base_provider.ts': 'packages/ai/src/egress/providers/base_provider.ts',
+    'packages/ai/src/providers/claude_provider.ts': 'packages/ai/src/egress/providers/claude_provider.ts',
+    'packages/ai/src/providers/model_allowlist.ts': 'packages/ai/src/egress/providers/model_allowlist.ts',
+    'packages/ai/src/providers/openai_compatible_embedding_provider.ts': 'packages/ai/src/egress/providers/openai_compatible_embedding_provider.ts',
+    'packages/ai/src/providers/openai_compatible_provider.ts': 'packages/ai/src/egress/providers/openai_compatible_provider.ts',
+    'packages/ai/src/providers/provider_constants.ts': 'packages/ai/src/egress/providers/provider_constants.ts',
+    'packages/ai/src/providers/wire/anthropic_sse.ts': 'packages/ai/src/egress/wire/anthropic_sse.ts',
+    'packages/ai/src/providers/wire/openai_embeddings.ts': 'packages/ai/src/egress/wire/openai_embeddings.ts',
+    'packages/ai/src/providers/wire/openai_sse.ts': 'packages/ai/src/egress/wire/openai_sse.ts',
+    'packages/ai/src/providers/wire/sse_frames.ts': 'packages/ai/src/egress/wire/sse_frames.ts',
+    'packages/ai/src/providers/wire/stop_reason.ts': 'packages/ai/src/egress/wire/stop_reason.ts',
+    'packages/ai/src/services/model_catalog.ts': 'packages/ai/src/egress/model_catalog.ts',
+    'packages/ai/src/services/model_router.ts': 'packages/ai/src/egress/model_router.ts',
+    'packages/ai/src/services/provider_circuit.ts': 'packages/ai/src/egress/provider_circuit.ts',
+    'packages/ai/src/services/residency_gate.ts': 'packages/ai/src/egress/residency_gate.ts',
+    'packages/ai/src/services/tenant_provider_selection.ts': 'packages/ai/src/egress/tenant_provider_selection.ts',
+    'packages/ai/src/services/ai_provider_registry.ts': 'packages/ai/src/egress/ai_provider_registry.ts',
+    'packages/ai/src/services/embedding_provider_registry.ts': 'packages/ai/src/egress/embedding_provider_registry.ts',
+    'packages/ai/src/services/reroute_consent.ts': 'packages/ai/src/egress/reroute_consent.ts',
   },
 }
 

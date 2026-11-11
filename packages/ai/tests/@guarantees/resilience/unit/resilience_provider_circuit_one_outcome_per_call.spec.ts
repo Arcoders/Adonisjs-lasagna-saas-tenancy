@@ -4,7 +4,7 @@ import type {
   ProviderCircuitKey,
   ProviderCircuitSeam,
   ProviderOutcome,
-} from '../../../../src/services/provider_circuit.js'
+} from '../../../../src/egress/provider_circuit.js'
 import StreamExtensionService from '../../../../src/gateway/stream_extension.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {

@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import type { Emitter } from '@adonisjs/core/events'
 import { TenantSuspended } from '@adonisjs-lasagna/sol/events'
 import AiChatController from '../../../../src/gateway/ai_chat_controller.js'
-import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
+import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import TenantLivenessWatcher, {
   wireAiTenantLiveness,
 } from '../../../../src/services/tenant_liveness_watcher.js'

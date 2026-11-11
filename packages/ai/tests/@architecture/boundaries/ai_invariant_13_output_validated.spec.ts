@@ -94,7 +94,7 @@ test.group('architectural: I13 output-validation guard', () => {
       auditOutputValidation([
         ...baseline,
         {
-          path: 'packages/ai/src/providers/wire/anthropic_sse.ts',
+          path: 'packages/ai/src/egress/wire/anthropic_sse.ts',
           source: 'const value = JSON.parse(data)',
         },
       ]),

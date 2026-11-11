@@ -266,7 +266,7 @@ export type {
   ProviderCircuitKey,
   ProviderCircuitSeam,
   ProviderOutcome,
-} from '../services/provider_circuit.js'
+} from '../egress/provider_circuit.js'
 export type {
   EmbeddingInput,
   VectorDb,

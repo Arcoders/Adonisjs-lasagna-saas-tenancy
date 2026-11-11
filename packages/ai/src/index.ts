@@ -135,7 +135,7 @@ export { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './config/mode
 // Published OPEN (§5D), like the image gate's reject reasons: a host renders
 // these in an operator view, and a reason added later must land on an existing
 // default branch rather than break a build.
-export type { ModelCatalogRejectReason } from './services/model_catalog.js'
+export type { ModelCatalogRejectReason } from './egress/model_catalog.js'
 // The router's own vocabulary. A host reads these off an operator view that
 // explains a routing decision, so they are published for the same reason the
 // catalog's reject reasons are, and are open for the same reason. `routeModel`
@@ -155,11 +155,11 @@ export type {
   AiRouteRejectReason,
   RouteRejectReason,
   RouteRejection,
-} from './services/model_router.js'
+} from './egress/model_router.js'
 // And the array itself, because the type is derived FROM it: published without it,
 // the golden renders `AiRouteRejectReason` as an indexed access into a symbol a host
 // cannot import, which is a contract nobody can read. Same shape as `AI_ROUTE_CRITERIA`.
-export { AI_ROUTE_REJECT_REASONS } from './services/model_router.js'
+export { AI_ROUTE_REJECT_REASONS } from './egress/model_router.js'
 export { compileExtractSchema } from './gateway/extract_schema.js'
 export type { CompiledExtractSchema, ExtractSchema } from './gateway/extract_schema.js'
 export type { StructuredOutputRejection } from './gateway/structured_output.js'
@@ -191,10 +191,10 @@ export type { CapabilityDescriptor, CapabilityId } from './compliance/capabiliti
 export { DEFAULT_AI_PROVIDER, DEFAULT_HEARTBEAT_MS } from './config/constants.js'
 
 export { AI_CONTRACT_VERSION } from './runtime/contract_version.js'
-export { default as AIProviderRegistry } from './services/ai_provider_registry.js'
-export { default as EmbeddingProviderRegistry } from './services/embedding_provider_registry.js'
-export { resolveTenantProviderSelection } from './services/tenant_provider_selection.js'
-export type { TenantProviderSelection } from './services/tenant_provider_selection.js'
+export { default as AIProviderRegistry } from './egress/ai_provider_registry.js'
+export { default as EmbeddingProviderRegistry } from './egress/embedding_provider_registry.js'
+export { resolveTenantProviderSelection } from './egress/tenant_provider_selection.js'
+export type { TenantProviderSelection } from './egress/tenant_provider_selection.js'
 export { default as AIException, AI_ERROR_CODES } from './runtime/ai_exception.js'
 export type { AIErrorCode } from './runtime/ai_exception.js'
 export type {
@@ -216,8 +216,8 @@ export type {
 // fragment carrying a disposition. Only the two names it takes to emit one are
 // published; which vendor word maps to which disposition is the shipped dialects'
 // business, and a host provider knows its own vocabulary better than we do.
-export { STOP_EVENT } from './providers/wire/stop_reason.js'
-export type { AiStopDisposition } from './providers/wire/stop_reason.js'
+export { STOP_EVENT } from './egress/wire/stop_reason.js'
+export type { AiStopDisposition } from './egress/wire/stop_reason.js'
 // The single constructor that can mint a message whose `content` and `parts`
 // agree (I14), plus the narrowing helpers a host reads parts with. Published so
 // a host building a turn is never tempted to assemble the object literal itself.
@@ -237,23 +237,27 @@ export type {
   AIEmbeddingResult,
 } from './config/ai_embedding_contract.js'
 
-export { default as ClaudeProvider } from './providers/claude_provider.js'
+export { default as ClaudeProvider } from './egress/providers/claude_provider.js'
 export {
   default as OpenAICompatibleProvider,
   DeepSeekProvider,
   KimiProvider,
-} from './providers/openai_compatible_provider.js'
-export type { OpenAICompatibleParams } from './providers/openai_compatible_provider.js'
+} from './egress/providers/openai_compatible_provider.js'
+export type { OpenAICompatibleParams } from './egress/providers/openai_compatible_provider.js'
 // `aiProviderDeps` joins the pair because a host that writes its own provider
 // builds the deps itself, and the satellite never touches that object: without it
 // a host provider quietly dials through the default deps and is refused by the
 // pin at a self-hosted endpoint the operator had correctly declared. The
 // adversarial panel found exactly that, against a running listener.
-export { HttpAiProvider, aiProviderDeps, defaultAiProviderDeps } from './providers/base_provider.js'
-export type { AIProviderDeps } from './providers/base_provider.js'
+export {
+  HttpAiProvider,
+  aiProviderDeps,
+  defaultAiProviderDeps,
+} from './egress/providers/base_provider.js'
+export type { AIProviderDeps } from './egress/providers/base_provider.js'
 export { buildRetrievalContext } from './gateway/context_builder.js'
-export { default as OpenAICompatibleEmbeddingProvider } from './providers/openai_compatible_embedding_provider.js'
-export type { OpenAiEmbeddingParams } from './providers/openai_compatible_embedding_provider.js'
+export { default as OpenAICompatibleEmbeddingProvider } from './egress/providers/openai_compatible_embedding_provider.js'
+export type { OpenAiEmbeddingParams } from './egress/providers/openai_compatible_embedding_provider.js'
 
 // The mount function itself lives on the './routes' subpath (it imports the
 // Adonis router/app/logger service singletons, and THIS barrel must stay safe

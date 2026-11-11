@@ -51,11 +51,9 @@ import {
   DEFAULT_EMBEDDING_DIM,
   aiCompanionBusMetric,
 } from '../src/config/constants.js'
-import AIProviderRegistry from '../src/services/ai_provider_registry.js'
-import ProviderCircuit, {
-  resolveProviderCircuitSettings,
-} from '../src/services/provider_circuit.js'
-import EmbeddingProviderRegistry from '../src/services/embedding_provider_registry.js'
+import AIProviderRegistry from '../src/egress/ai_provider_registry.js'
+import ProviderCircuit, { resolveProviderCircuitSettings } from '../src/egress/provider_circuit.js'
+import EmbeddingProviderRegistry from '../src/egress/embedding_provider_registry.js'
 import AiRateLimiter from '../src/services/ai_rate_limiter.js'
 import VectorStoreService, {
   type VectorDb,
@@ -144,9 +142,12 @@ import {
   bridgeAiMetrics,
   type AiReplicationLagSample,
 } from '../src/guards/ai_metric_counters.js'
-import ClaudeProvider from '../src/providers/claude_provider.js'
-import { aiProviderDeps, type AIProviderDeps } from '../src/providers/base_provider.js'
-import { DeepSeekProvider, KimiProvider } from '../src/providers/openai_compatible_provider.js'
+import ClaudeProvider from '../src/egress/providers/claude_provider.js'
+import { aiProviderDeps, type AIProviderDeps } from '../src/egress/providers/base_provider.js'
+import {
+  DeepSeekProvider,
+  KimiProvider,
+} from '../src/egress/providers/openai_compatible_provider.js'
 import type { AIProviderContract } from '../src/config/ai_provider_contract.js'
 
 /**

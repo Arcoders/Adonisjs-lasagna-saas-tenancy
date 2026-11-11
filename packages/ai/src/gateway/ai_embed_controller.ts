@@ -7,7 +7,7 @@ import type AiRateLimiter from '../services/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../services/ai_rate_limiter.js'
 import { authorizeAiAccess, authorizeIngestion, resolveRequestTenant } from './access_gate.js'
 import { runAiGateChain } from './gate_chain.js'
-import { enforceEmbeddingResidency } from '../services/residency_gate.js'
+import { enforceEmbeddingResidency } from '../egress/residency_gate.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import {
   hashAuditPrincipal,

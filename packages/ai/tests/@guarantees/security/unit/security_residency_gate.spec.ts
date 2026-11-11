@@ -3,7 +3,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import {
   enforceChatResidency,
   enforceEmbeddingResidency,
-} from '../../../../src/services/residency_gate.js'
+} from '../../../../src/egress/residency_gate.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   snapshotAiGuardCounters,

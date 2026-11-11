@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { StreamExtensionOptions } from '../../../../src/gateway/stream_extension.js'
-import type { ProviderCircuitKey } from '../../../../src/services/provider_circuit.js'
+import type { ProviderCircuitKey } from '../../../../src/egress/provider_circuit.js'
 import {
   FakeQuota,
   FakeStreamTarget,

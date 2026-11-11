@@ -1,5 +1,5 @@
-import OpenAICompatibleEmbeddingProvider from '../providers/openai_compatible_embedding_provider.js'
-import { aiProviderDeps } from '../providers/base_provider.js'
+import OpenAICompatibleEmbeddingProvider from './providers/openai_compatible_embedding_provider.js'
+import { aiProviderDeps } from './providers/base_provider.js'
 import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'
 import type { AIEmbeddingConfig } from '../config/define_config.js'
 

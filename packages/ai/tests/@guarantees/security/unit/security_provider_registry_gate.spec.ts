@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
-import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
-import { resolveTenantProviderSelection } from '../../../../src/services/tenant_provider_selection.js'
+import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
+import { resolveTenantProviderSelection } from '../../../../src/egress/tenant_provider_selection.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'

@@ -28,7 +28,7 @@ import { DECIDED_CAPABILITIES } from '../../../src/compliance/evaluate.js'
 
 const MANIFEST_PATH = 'packages/ai/src/compliance/capabilities.ts'
 const EVALUATOR_PATH = 'packages/ai/src/compliance/evaluate.ts'
-const GATE_PATH = 'packages/ai/src/services/residency_gate.ts'
+const GATE_PATH = 'packages/ai/src/egress/residency_gate.ts'
 
 /** A minimal manifest source the parser accepts, so a rule can be exercised in isolation. */
 function manifestSource(entries: { id: string; kind: string; boundAt: string }[]): string {

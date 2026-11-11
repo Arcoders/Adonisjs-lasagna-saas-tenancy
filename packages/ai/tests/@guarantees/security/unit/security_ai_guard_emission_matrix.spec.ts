@@ -17,7 +17,7 @@ import {
   aiGuardDispatchPolicy,
   type AiGuardId,
 } from '../../../../src/guards/ai_guard_registry.js'
-import { resolveTenantProviderSelection } from '../../../../src/services/tenant_provider_selection.js'
+import { resolveTenantProviderSelection } from '../../../../src/egress/tenant_provider_selection.js'
 import {
   authorizeAiAccess,
   authorizeIngestion,
@@ -65,16 +65,16 @@ import AiAuditReplicator from '../../../../src/services/ai_audit_replicator.js'
 import type AiAuditReader from '../../../../src/services/ai_audit_reader.js'
 import { buildIngestionJobPayload } from '../../../../src/services/ingestion_offload.js'
 import { assertAiMountAllowed } from '../../../../src/routes/mount_gate.js'
-import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
-import type ProviderCircuit from '../../../../src/services/provider_circuit.js'
+import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
+import type ProviderCircuit from '../../../../src/egress/provider_circuit.js'
 import AiRateLimiter from '../../../../src/services/ai_rate_limiter.js'
-import ClaudeProvider from '../../../../src/providers/claude_provider.js'
+import ClaudeProvider from '../../../../src/egress/providers/claude_provider.js'
 import { assertAiConfig } from '../../../../src/config/validate_config.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import VectorStoreService from '../../../../src/services/vector_store_service.js'
 import AiAuditWriter from '../../../../src/services/ai_audit_writer.js'
 import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
-import { enforceChatResidency } from '../../../../src/services/residency_gate.js'
+import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'
 import { buildRetrievalContext } from '../../../../src/gateway/context_builder.js'
 import { enforceInjectionClassifier } from '../../../../src/gateway/injection_gate.js'
 import { enforceCostGate } from '../../../../src/gateway/cost_gate.js'
@@ -101,12 +101,12 @@ import {
   handoffContext,
   openCompanionSession,
 } from '../../../helpers/companion_doubles.js'
-import { STOP_EVENT } from '../../../../src/providers/wire/stop_reason.js'
+import { STOP_EVENT } from '../../../../src/egress/wire/stop_reason.js'
 import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 import { fakeVectorEnv } from '../../../helpers/fake_vector_db.js'
 import { fakeAuditEnv, sampleAuditRow } from '../../../helpers/fake_audit_db.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
-import { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../../../../src/services/model_router.js'
+import { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../../../../src/egress/model_router.js'
 import type { ModelCatalogEntry } from '../../../../src/config/model_catalog.js'
 
 /** A minimal embedding chunk for the vector-store guard recipes. */

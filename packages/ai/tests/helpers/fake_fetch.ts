@@ -1,5 +1,5 @@
 import type { SafeFetchOptions } from '@adonisjs-lasagna/sol/egress'
-import type { AIProviderDeps } from '../../src/providers/base_provider.js'
+import type { AIProviderDeps } from '../../src/egress/providers/base_provider.js'
 
 export interface FetchCall {
   url: string

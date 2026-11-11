@@ -9,7 +9,7 @@ import {
   PROMPT_CACHE_SEAM,
 } from '../../../../../scripts/check-ai-no-provider-prompt-cache.mjs'
 
-const SERIALIZER = 'packages/ai/src/providers/claude_provider.ts'
+const SERIALIZER = 'packages/ai/src/egress/providers/claude_provider.ts'
 const GATEWAY = 'packages/ai/src/gateway/ai_extract_controller.ts'
 
 /** A seam written the way the guard demands: the brand, and a boundary marked over it. */

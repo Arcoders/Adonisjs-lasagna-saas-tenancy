@@ -2,7 +2,7 @@ import type { SatelliteMetricFamily } from '@adonisjs-lasagna/sol/health'
 import { snapshotAiGuardCounters } from './ai_guard_audit.js'
 import { AI_GUARD_REGISTRY } from './ai_guard_registry.js'
 import type { AiGuardId } from './ai_guard_registry.js'
-import type { ProviderCircuitSample } from '../services/provider_circuit.js'
+import type { ProviderCircuitSample } from '../egress/provider_circuit.js'
 import {
   AI_ANOMALY_METRIC,
   AI_AUDIT_REPLICATION_LAG_METRIC,

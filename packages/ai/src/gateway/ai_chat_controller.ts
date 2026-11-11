@@ -18,9 +18,9 @@ import {
 import { advertisedTools, resolveToolRegistry } from './tool_gate.js'
 import { parseToolConfirmationHeader } from './tool_confirmation.js'
 import type ToolExecutorService from '../services/tool_executor.js'
-import type AIProviderRegistry from '../services/ai_provider_registry.js'
-import type ProviderCircuit from '../services/provider_circuit.js'
-import type { ProviderCircuitKey } from '../services/provider_circuit.js'
+import type AIProviderRegistry from '../egress/ai_provider_registry.js'
+import type ProviderCircuit from '../egress/provider_circuit.js'
+import type { ProviderCircuitKey } from '../egress/provider_circuit.js'
 import type TenantLivenessWatcher from '../services/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../services/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../services/ai_rate_limiter.js'
@@ -56,19 +56,19 @@ import {
   enforceEmbeddingResidency,
   judgeChatEgress,
   resolveResidencyPosture,
-} from '../services/residency_gate.js'
+} from '../egress/residency_gate.js'
 import { isModelPriced } from './cost_gate.js'
 import { resolveTaskRequirements } from '../services/task_requirements.js'
-import { resolveModelCatalog, resolveModelCatalogSettings } from '../services/model_catalog.js'
-import { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../services/model_router.js'
-import { resolveRerouteConsent } from '../services/reroute_consent.js'
+import { resolveModelCatalog, resolveModelCatalogSettings } from '../egress/model_catalog.js'
+import { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../egress/model_router.js'
+import { resolveRerouteConsent } from '../egress/reroute_consent.js'
 import {
   isProviderAllowListed,
   providerAllowedModels,
-} from '../services/tenant_provider_selection.js'
+} from '../egress/tenant_provider_selection.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import type { PolicyResolution } from '../compliance/policy_engine.js'
-import type { ProviderCircuitState } from '../services/provider_circuit.js'
+import type { ProviderCircuitState } from '../egress/provider_circuit.js'
 import recordingStreamTarget from './recording_target.js'
 import {
   buildRetrievalContext,

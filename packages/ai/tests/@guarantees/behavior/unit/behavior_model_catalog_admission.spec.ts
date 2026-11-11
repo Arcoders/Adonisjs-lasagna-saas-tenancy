@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { admitModelCatalog } from '../../../../src/services/model_catalog.js'
+import { admitModelCatalog } from '../../../../src/egress/model_catalog.js'
 import { MAX_AI_MODEL_CATALOG_ENTRIES } from '../../../../src/config/constants.js'
 
 /**

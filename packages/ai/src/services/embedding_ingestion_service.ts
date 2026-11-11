@@ -11,9 +11,9 @@ import {
   EMBEDDING_COUNT_QUOTA,
 } from '../config/constants.js'
 import type VectorStoreService from './vector_store_service.js'
-import { providerHealthCode } from './provider_circuit.js'
+import { providerHealthCode } from '../egress/provider_circuit.js'
 import { settleTokens } from '../gateway/money.js'
-import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit.js'
+import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
 import { enforceCostGate, holdCost, resumeCostHold, type CostHold } from '../gateway/cost_gate.js'
 import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'
 import type { AiConfig, AIEmbeddingConfig } from '../config/define_config.js'

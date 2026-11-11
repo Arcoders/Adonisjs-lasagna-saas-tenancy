@@ -3,7 +3,7 @@ import ProviderCircuit, {
   resolveProviderCircuitSettings,
   type ProviderCircuitKey,
   type ProviderCircuitSettings,
-} from '../../../../src/services/provider_circuit.js'
+} from '../../../../src/egress/provider_circuit.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { MAX_AI_PROVIDER_CIRCUIT_KEYS } from '../../../../src/config/constants.js'
 

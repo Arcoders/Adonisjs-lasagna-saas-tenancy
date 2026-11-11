@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
+import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { checkAIProviderConformance } from '../../../../src/testing/conformance.js'
 

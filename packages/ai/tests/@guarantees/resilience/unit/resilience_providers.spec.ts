@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
-import { DeepSeekProvider } from '../../../../src/providers/openai_compatible_provider.js'
-import ClaudeProvider from '../../../../src/providers/claude_provider.js'
+import { DeepSeekProvider } from '../../../../src/egress/providers/openai_compatible_provider.js'
+import ClaudeProvider from '../../../../src/egress/providers/claude_provider.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeFetch, sseResponse } from '../../../helpers/fake_fetch.js'
 import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'

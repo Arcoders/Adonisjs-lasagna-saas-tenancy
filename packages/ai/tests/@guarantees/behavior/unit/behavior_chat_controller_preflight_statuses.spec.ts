@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { TenantAccessForbiddenException } from '@adonisjs-lasagna/sol/exceptions'
 import AiChatController from '../../../../src/gateway/ai_chat_controller.js'
-import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
+import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiRateLimiter from '../../../../src/services/ai_rate_limiter.js'
 import AiIdempotencyService, {

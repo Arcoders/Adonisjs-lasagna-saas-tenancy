@@ -10,15 +10,15 @@ import {
   PgEmbeddingAuditSink,
   PgRetrievalAuditSink,
 } from '../../../../src/gateway/audit_sinks.js'
-import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
+import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import AiComplianceService from '../../../../src/services/ai_compliance_service.js'
 import TenantLivenessWatcher, {
   wireAiTenantLiveness,
 } from '../../../../src/services/tenant_liveness_watcher.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import EmbeddingProviderRegistry from '../../../../src/services/embedding_provider_registry.js'
+import EmbeddingProviderRegistry from '../../../../src/egress/embedding_provider_registry.js'
 import MockEmbeddingProvider from '../../../../src/testing/mock_embedding_provider.js'
-import OpenAICompatibleEmbeddingProvider from '../../../../src/providers/openai_compatible_embedding_provider.js'
+import OpenAICompatibleEmbeddingProvider from '../../../../src/egress/providers/openai_compatible_embedding_provider.js'
 
 /**
  * Integration: the AI provider's container wiring resolves against the real,
