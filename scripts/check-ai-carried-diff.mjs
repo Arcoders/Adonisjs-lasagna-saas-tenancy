@@ -33,7 +33,7 @@
  * bundle's move forced and which is a correction to this rule rather than to that move. Reading each
  * pair against the landed body assumes the pairs are independent, and `reverse`'s own comment says in
  * so many words that they are not: it runs them LAST FIRST precisely because one pair's `to` can sit
- * inside another's. The move made that ordinary instead of rare. `src/jobs/index.ts` is the measured
+ * inside another's. The move made that ordinary instead of rare. `src/async/index.ts` is the measured
  * case: the carry added a block of re-exports, and the move then re-pointed a specifier INSIDE that
  * added block, so the carry's pair no longer occurs in the landed body as one contiguous string while
  * the reversal still produces the frozen blob exactly. Rule 1 was green and rule 6 reported two
@@ -333,7 +333,7 @@ export function checkPairs(ledger, bodyOf) {
       }
       // EITHER THE PAIR APPLIES, OR ITS EFFECT IS ALREADY THERE. The second arm is not slack: four
       // rows carry a narrow pair that a broader one earlier in the reversal already performs, for
-      // instance `src/jobs/index.ts` recording both the whole `import { tenancy } from '...'` line
+      // instance `src/async/index.ts` recording both the whole `import { tenancy } from '...'` line
       // and the bare specifier inside it. Those pairs are redundant rather than false, the carry
       // wrote them that way, and rule 1 is green over every one. Demanding that each pair still find
       // its own text would turn a true record red for being said twice.
@@ -732,7 +732,7 @@ function selfTest() {
           verdict: 'rewritten',
           reason: 'entry-split',
           // The move's pair is LAST, so the reversal applies it FIRST and hands the carry's pair
-          // back the exact text it was written against. This is `src/jobs/index.ts`.
+          // back the exact text it was written against. This is `src/async/index.ts`.
           rewrites: [
             ['} from "./a.js"', '} from "./a.js"\nexport type { E } from "../old/e.js"'],
             ['"../old/e.js"', '"../runtime/e.js"'],

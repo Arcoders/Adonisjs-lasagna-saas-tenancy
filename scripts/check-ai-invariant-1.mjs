@@ -123,7 +123,7 @@ function bindingViolations(path, source, counter) {
  */
 const JOB_FILE = /(?:^|\/)[A-Za-z0-9_]*_job\.ts$/
 const JOB_SCOPE_REASSERT = /\brunScoped\(|\btenancy\.run\(/
-const JOB_SCOPE_EXEMPT = ['packages/ai/src/jobs/index.ts']
+const JOB_SCOPE_EXEMPT = ['packages/ai/src/async/index.ts']
 
 function jobScopeViolations(path, source, counter) {
   if (!JOB_FILE.test(path) || JOB_SCOPE_EXEMPT.includes(path)) return []

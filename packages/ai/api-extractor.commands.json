@@ -6,7 +6,7 @@
   // this list disappears from an operator's terminal, which is exactly the class
   // of change that should never land unnoticed.
   "extends": "./api-extractor.json",
-  "mainEntryPointFilePath": "<projectFolder>/build/src/commands/main.d.ts",
+  "mainEntryPointFilePath": "<projectFolder>/build/src/boot/main.d.ts",
   "apiReport": {
     "reportFileName": "ai.commands.api.md"
   }

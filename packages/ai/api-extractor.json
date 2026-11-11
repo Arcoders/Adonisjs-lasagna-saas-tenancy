@@ -11,7 +11,7 @@
   // the main entry, and a surface nobody snapshots can break a host silently.
   // Message reporting is silenced so the run produces the report rather than
   // failing on release-tag hygiene, which the golden-diff does not police.
-  "mainEntryPointFilePath": "<projectFolder>/build/src/index.d.ts",
+  "mainEntryPointFilePath": "<projectFolder>/build/src/boot/index.d.ts",
 
   "apiReport": {
     "enabled": true,

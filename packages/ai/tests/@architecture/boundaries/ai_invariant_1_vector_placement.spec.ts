@@ -118,7 +118,7 @@ test.group('architectural: I1 embeddings binding predicate', () => {
         source: 'return deps.runScoped(tenant, async () => store.insert())',
       },
       {
-        path: 'packages/ai/src/jobs/other_job.ts',
+        path: 'packages/ai/src/async/other_job.ts',
         source: 'return tenancy.run(tenant, async () => store.insert())',
       },
     ])

@@ -9,10 +9,10 @@ import AiAuditWriter from '../audit/ai_audit_writer.js'
 import { PgEmbeddingAuditSink } from '../audit/audit_sinks.js'
 import { noopEmbeddingAuditSink } from '../audit/audit_seam.js'
 import { bridgeAiMetrics } from '../guards/ai_metric_counters.js'
-import { runAiIngestionJob, type AiIngestionJobResult } from '../async/ai_ingestion_job.js'
-import { runAiBatchJob } from '../async/ai_batch_job.js'
+import { runAiIngestionJob, type AiIngestionJobResult } from './ai_ingestion_job.js'
+import { runAiBatchJob } from './ai_batch_job.js'
 import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'
-import type { AiBatchJobResult, BatchProgress } from '../async/batch_offload.js'
+import type { AiBatchJobResult, BatchProgress } from './batch_offload.js'
 import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 
 /**
@@ -145,16 +145,16 @@ function readTenantId(payload: unknown): string {
 }
 
 export { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'
-export { runAiIngestionJob } from '../async/ai_ingestion_job.js'
-export { runAiBatchJob } from '../async/ai_batch_job.js'
-export type { AiIngestionJobDeps, AiIngestionJobResult } from '../async/ai_ingestion_job.js'
-export type { AiBatchJobDeps } from '../async/ai_batch_job.js'
+export { runAiIngestionJob } from './ai_ingestion_job.js'
+export { runAiBatchJob } from './ai_batch_job.js'
+export type { AiIngestionJobDeps, AiIngestionJobResult } from './ai_ingestion_job.js'
+export type { AiBatchJobDeps } from './ai_batch_job.js'
 export type {
   AiBatchJobResult,
   BatchItemOutcome,
   BatchItemReport,
   BatchProgress,
-} from '../async/batch_offload.js'
+} from './batch_offload.js'
 
 // THE TYPES THIS ENTRY'S OWN SIGNATURES REACH, published rather than left forgotten.
 //

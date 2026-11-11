@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import { DoctorService } from '@adonisjs-lasagna/sol/health'
-import AiProvider from '../../../../providers/ai_provider.js'
+import AiProvider from '../../../../src/boot/ai_provider.js'
 
 /**
  * Integration: `AiProvider.boot()` registers the `ai_membership_gate` check

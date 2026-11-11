@@ -85,6 +85,12 @@ export function isRailModule(path) {
  * modules also hold request-path code: `retrieval/` owns two controllers and `chat/` owns one, so
  * excluding either module would take the request path out with the storage.
  *
+ * A THIRD ROW WAS HERE AND THE RATCHET DELETED IT, which is the half of this list that earns its
+ * keep. `commands/main.ts` parsed command input rather than a model answer, so it was declared out
+ * of subject; the boot commit then moved it to `src/boot/`, a PLATFORM module, so it stopped being a
+ * subject at all and the row became permission for nothing. The both-directions check named it
+ * rather than letting it sit.
+ *
  * HELD IN BOTH DIRECTIONS, like the allowlist beside it: a row that stops describing a parse is red,
  * so this list cannot rot into an exemption nobody granted.
  */
@@ -98,10 +104,6 @@ const OUT_OF_SCOPE_FILES = [
   {
     path: 'packages/ai/src/retrieval/vector_store_service.ts',
     why: 'a stored vector payload, same class as the conversation record, and likewise never in `src/gateway/`',
-  },
-  {
-    path: 'packages/ai/src/commands/main.ts',
-    why: 'command input rather than a model answer, so I13 is not its invariant. It sat in `src/commands/` and was never in this scan’s subject',
   },
 ]
 

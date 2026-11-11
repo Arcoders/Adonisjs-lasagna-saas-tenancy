@@ -24,6 +24,14 @@
  * unambiguous anywhere, a package-rooted `src/...` literal counts only INSIDE `packages/ai/`, and
  * nothing under `design/` is rewritten unless it is named in {@link LITERAL_ALLOW}.
  *
+ * AND ONE IT REACHES THAT IT ARGUABLY SHOULD NOT. A path inside a string literal is rewritten
+ * whether it is a REFERENCE or a MENTION, and the two are indistinguishable from the outside. The
+ * boot batch rewrote a reason string in `check-ai-invariant-13.mjs` that read "it sat in
+ * `src/commands/`" into "it sat in `src/boot/`", which is a true path and a false sentence: the file
+ * sat in `src/commands/` and that is the whole point of the remark. Comments are protected because
+ * they are always prose; a string literal cannot be, because almost all of them are references.
+ * Reading the literal rewrites in a diff is the only control, and the count is printed for that.
+ *
  * TWO SHAPES NO LITERAL REWRITER CAN REACH, measured on the rails batch and listed here because
  * the next wave to move a file will meet them again. A path ASSEMBLED FROM SEGMENTS is not a
  * literal: `join(ROOT, 'packages', 'ai', 'src', 'services', 'x.ts')` spells the directory in a
@@ -46,6 +54,8 @@
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+
+import { stripComments } from '../sol-build/carry-readers.mjs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, posix, relative, resolve as resolvePath } from 'node:path'
 
@@ -140,6 +150,16 @@ export function directoryMoves(moves, tracked = null) {
     if (targets.size !== 1) continue
     const newDir = [...targets][0]
     if (newDir === oldDir) continue
+    // A ONE-SEGMENT TAIL IS TOO SHORT TO SUBSTITUTE, and the boot batch produced two of them. That
+    // batch moves `src/index.ts` and `src/routes.ts` out of `src/` itself, so the emptiness test saw
+    // `packages/ai/src` as a directory every file left; its package-rooted tail is the bare string
+    // `src`, and rewriting `src` to `src/boot` turned `build/src/boot/routes.js` into
+    // `build/src/boot/boot/routes.js`. The same batch empties `packages/ai/providers`, whose tail is
+    // the bare `providers`, and rewriting that would have hit `egress/providers` as well. Both are
+    // refused by one rule: a directory rename needs a tail of at least two segments to name anything
+    // precisely. The file moves still carry those paths, and the derived build paths carry their
+    // compiled spellings, so nothing is lost by declining the directory.
+    if (!oldDir.slice(`${PKG}/`.length).includes('/')) continue
     // THE DIRECTORY HAS TO EMPTY, and the first version of this function did not ask. `src/services/`
     // holds 49 files and the egress batch moves 8 of them, all to one place, so without this check it
     // would have emitted `src/services` to `src/egress` and re-pointed every literal naming any of
@@ -282,15 +302,33 @@ export function rewriteLiterals(text, rel, moves, dirMoves = []) {
 
   const inAi = pkgRootedMeansAi(rel)
   const substitutions = []
-  // Longest first, so a file path is never half-rewritten by its own directory's substitution.
-  for (const [oldRel, newRel] of [...Object.entries(moves), ...dirMoves].sort(
-    (a, b) => b[0].length - a[0].length
-  )) {
+  for (const [oldRel, newRel] of [...Object.entries(moves), ...dirMoves]) {
     substitutions.push([oldRel, newRel, false])
     if (inAi && oldRel.startsWith(`${PKG}/`)) {
       substitutions.push([oldRel.slice(`${PKG}/`.length), newRel.slice(`${PKG}/`.length), true])
     }
   }
+  // BUILD PATHS ARE A THIRD SPELLING AND THE BOOT COMMIT IS WHERE THEY MATTER. `package.json`'s
+  // `exports` names `./build/src/index.js` and each api-extractor config names
+  // `<projectFolder>/build/src/index.d.ts`, and neither contains a `.ts` source path, so no
+  // substitution above touches them. They are derived rather than listed, because a derivation
+  // cannot disagree with the move that produced it.
+  if (inAi) {
+    for (const [oldRel, newRel] of Object.entries(moves)) {
+      if (!oldRel.startsWith(`${PKG}/`) || !oldRel.endsWith('.ts')) continue
+      const from = oldRel.slice(`${PKG}/`.length, -'.ts'.length)
+      const to = newRel.slice(`${PKG}/`.length, -'.ts'.length)
+      substitutions.push([`build/${from}.js`, `build/${to}.js`, true])
+      substitutions.push([`build/${from}.d.ts`, `build/${to}.d.ts`, true])
+    }
+  }
+
+  // LONGEST FIRST OVER THE WHOLE LIST, which the boot commit forced. Sorting only the moves and the
+  // directory renames left the derived build paths at the end, and the directory rename
+  // `src/routes` to `src/boot` is a SUBSTRING of `build/src/routes.js`, so it fired first and turned
+  // that into `build/src/boot.js`. A longer pattern always wins now, so a file path is never
+  // half-rewritten by the directory it sits in and a build path is never half-rewritten by either.
+  substitutions.sort((a, b) => b[0].length - a[0].length)
 
   const apply = (chunk) => {
     let out = chunk
@@ -319,7 +357,28 @@ export function rewriteLiterals(text, rel, moves, dirMoves = []) {
   }
 
   // Source: splice only the string literals, leaving every byte outside them untouched.
-  const literals = stringLiteralsOf(text)
+  //
+  // COMMENTS ARE BLANKED FIRST, and the boot batch is what forced it. A backtick span inside a
+  // comment is markdown emphasis, and `stringLiteralsOf` reads it as a template literal, so three
+  // comments naming `providers/ai_provider.ts` and `src/jobs/` were rewritten. Two of the three read
+  // correctly afterwards and the third did not: "check-ai-invariant-1.mjs scans `src/jobs/`" became
+  // "scans `src/async/`", which is a true path in a false sentence, because that gate was re-keyed to
+  // a filename shape and scans no directory at all. No mechanism can tell a path a comment USES from
+  // one it ARGUES ABOUT, so comments are left alone and a stale one is fixed by a hand that read it.
+  // `stripComments` turns them into spaces of equal length, so every offset below is still the
+  // offset in the real text.
+  // THE LITERALS ARE FOUND IN THE REAL TEXT AND FILTERED BY THE STRIPPED ONE, and the version that
+  // scanned the stripped text directly CORRUPTED A FILE. `stripComments` blanks a comment to spaces
+  // of equal length, which keeps every offset, but a literal whose own content looks like a comment
+  // is blanked too: `t.startsWith('//')` becomes `t.startsWith('` plus spaces, and the scanner then
+  // read a literal running to the next quote several lines down. Splicing that back into the real
+  // text deleted three lines of `check-ai-invariant-11.mjs` and left an unterminated string, which
+  // the typecheck caught. So the spans come from the real text, and a span the stripper altered is
+  // one that sits inside a comment and is skipped.
+  const stripped = stripComments(text)
+  const literals = stringLiteralsOf(text).filter(
+    (literal) => stripped.slice(literal.at, literal.at + literal.text.length) === literal.text
+  )
   let out = ''
   let cursor = 0
   let changed = 0
@@ -559,13 +618,14 @@ export function updateLedgerForMove(batch = {}, root = ROOT) {
     // something the carry did.
     const record = (from, to) => {
       if (from === to) return
-      // A pair is stored in JSON and matched against a latin1 body, so a non-ASCII byte in it would
-      // round-trip through two different decodings. Reported rather than written, because a silent
-      // mojibake pair in a ledger of 570 is exactly the evidence-shaped nothing this bundle is about.
-      if (/[^\x00-\x7f]/.test(from) || /[^\x00-\x7f]/.test(to)) {
-        unquoted.push(`${row.to}: a pair would carry a byte above 0x7f, so it is not recorded`)
-        return
-      }
+      // A BYTE ABOVE 0x7f IN A PAIR IS FINE, AND THE GUARD THAT REFUSED ONE WAS WRONG. The worry was
+      // that a pair is stored in JSON, read back as UTF-8, and then matched against a body the gate
+      // decodes as latin1, so the same byte would be two different characters on the two sides. It
+      // is not, because the whole pipeline is latin1: `check-ai-carried-diff.mjs` reads the body with
+      // `.toString('latin1')` and hashes the reversal with `Buffer.from(..., 'latin1')`, and this
+      // function derives its pairs from that same latin1 decoding. The round trip is byte-exact. The
+      // guard cost two real pairs on `src/index.ts`, which carries four such bytes, and it was
+      // removed on that measurement rather than on the argument.
       if (rewrites.some((pair) => pair[0] === from && pair[1] === to)) return
       rewrites.push([from, to])
       changedHere += 1
@@ -951,6 +1011,44 @@ function selfTest() {
     rewriteLiterals(`// see packages/ai/src/isthmus/ai_guard_audit.ts for why\n`, 'scripts/x.mjs', moves).text ===
       `// see packages/ai/src/isthmus/ai_guard_audit.ts for why\n`
   )
+  // A backtick span in a comment is markdown, not a template literal, and reading it as one rewrote
+  // three comments in the boot batch.
+  check(
+    'a BACKTICKED path in a line comment is left alone',
+    rewriteLiterals('// see `packages/ai/src/isthmus/ai_guard_audit.ts` for why\n', 'scripts/x.mjs', moves).changed === 0
+  )
+  check(
+    'a BACKTICKED path in a block comment is left alone',
+    rewriteLiterals(
+      '/**\n * scans `packages/ai/src/isthmus/ai_guard_audit.ts` statically\n */\n',
+      'scripts/x.mjs',
+      moves
+    ).changed === 0
+  )
+  check(
+    'a real template literal is still rewritten',
+    rewriteLiterals('const p = `packages/ai/src/isthmus/ai_guard_audit.ts`\n', 'scripts/x.mjs', moves).text ===
+      'const p = `packages/ai/src/guards/ai_guard_audit.ts`\n'
+  )
+  // THE CASE THAT WAS MISSING WHEN THIS CORRUPTED A FILE. A literal whose CONTENT looks like a
+  // comment is blanked by the stripper, and a scanner reading the stripped text then runs past the
+  // closing quote. Nothing may change here and nothing may be lost.
+  check(
+    'a literal containing a comment marker survives untouched, byte for byte',
+    rewriteLiterals(
+      "function isComment(line) {\n  const t = line.trim()\n  return t.startsWith('//') || t.startsWith('/*')\n}\n",
+      'scripts/x.mjs',
+      moves
+    ).text === "function isComment(line) {\n  const t = line.trim()\n  return t.startsWith('//') || t.startsWith('/*')\n}\n"
+  )
+  check(
+    'and a real path beside such a literal is still rewritten',
+    rewriteLiterals(
+      "const a = '//'\nconst p = 'packages/ai/src/isthmus/ai_guard_audit.ts'\n",
+      'scripts/x.mjs',
+      moves
+    ).text === "const a = '//'\nconst p = 'packages/ai/src/guards/ai_guard_audit.ts'\n"
+  )
   check(
     'a path in a literal on the SAME line as a comment is still rewritten',
     rewriteLiterals(`const P = 'packages/ai/src/isthmus/ai_guard_audit.ts' // see packages/ai/src/isthmus/ai_guard_audit.ts\n`, 'scripts/x.mjs', moves).text ===
@@ -1042,6 +1140,24 @@ function selfTest() {
     'a FILE path is not half-rewritten by its own directory substitution',
     rewriteLiterals(`'packages/ai/src/providers/a.ts'`, 'scripts/x.mjs', emptied, directoryMoves(emptied, tracked3)).text ===
       `'packages/ai/src/egress/providers/a.ts'`
+  )
+
+  // The boot commit's case: a BUILD path must beat the directory rename that is a substring of it.
+  const bootMove = {
+    'packages/ai/src/routes.ts': 'packages/ai/src/boot/routes.ts',
+    'packages/ai/src/routes/mount_gate.ts': 'packages/ai/src/boot/mount_gate.ts',
+  }
+  const bootTracked = new Set(['packages/ai/src/routes.ts', 'packages/ai/src/routes/mount_gate.ts'])
+  const bootDirs = directoryMoves(bootMove, bootTracked)
+  check(
+    'a build path is re-pointed whole, not cut short by the `src/routes` directory rename',
+    rewriteLiterals(`"./build/src/routes.js"`, 'packages/ai/package.json', bootMove, bootDirs).text ===
+      `"./build/src/boot/routes.js"`
+  )
+  check(
+    'a build declaration path is re-pointed too',
+    rewriteLiterals(`"<projectFolder>/build/src/routes.d.ts"`, 'packages/ai/api-extractor.routes.json', bootMove, bootDirs).text ===
+      `"<projectFolder>/build/src/boot/routes.d.ts"`
   )
 
   check('the ledger is denied even though it sits under design/', mayRewriteLiterals('design/ai-rebuild/ai-carry-ledger.json') === false)
@@ -1254,6 +1370,31 @@ export const BATCHES = {
     'packages/ai/src/services/tool_executor.ts': 'packages/ai/src/tools/tool_executor.ts',
     'packages/ai/src/services/vector_store_service.ts': 'packages/ai/src/retrieval/vector_store_service.ts',
     'packages/ai/src/utils/ai_audit_export.ts': 'packages/ai/src/audit/ai_audit_export.ts',
+  },
+  // `boot/`, and the published entry FILES. Section 3 gives this module "everything that runs once:
+  // the Adonis service provider, the mount gate, `routes.ts`, the public barrel, the command
+  // registry", and section 9 decision 1 recommends it absorb `packages/ai/providers/ai_provider.ts`,
+  // which also finishes section 4's collision guard: after this there is no directory named
+  // `providers` anywhere outside `egress/`.
+  //
+  // IT IS ITS OWN COMMIT BECAUSE SIX OF THE SEVEN PUBLISHED ENTRY FILES ARE IN IT. Every one changes
+  // an `exports` target and an api-extractor entry path, so the published surface's PLUMBING moves
+  // even though no subpath does: a host still writes `@adonisjs-lasagna/ai/routes` and still gets
+  // the same declarations. `commands.json` travels with `main.ts` because `main.ts` reads it through
+  // `new URL('./commands.json', import.meta.url)`, so the two cannot be separated.
+  //
+  // `tools.ts` and `jobs/index.ts` land as their rails' barrels rather than in `boot/`: section 3
+  // gives the public tool helpers to `tools/` and the job entry points to `async/`, and a barrel
+  // belongs to the module it publishes.
+  boot: {
+    'packages/ai/src/index.ts': 'packages/ai/src/boot/index.ts',
+    'packages/ai/src/routes.ts': 'packages/ai/src/boot/routes.ts',
+    'packages/ai/src/routes/mount_gate.ts': 'packages/ai/src/boot/mount_gate.ts',
+    'packages/ai/src/commands/main.ts': 'packages/ai/src/boot/main.ts',
+    'packages/ai/src/commands/commands.json': 'packages/ai/src/boot/commands.json',
+    'packages/ai/src/tools.ts': 'packages/ai/src/tools/index.ts',
+    'packages/ai/src/jobs/index.ts': 'packages/ai/src/async/index.ts',
+    'packages/ai/providers/ai_provider.ts': 'packages/ai/src/boot/ai_provider.ts',
   },
 }
 

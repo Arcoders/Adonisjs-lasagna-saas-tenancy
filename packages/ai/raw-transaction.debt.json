@@ -9,7 +9,7 @@
     "modules here open a connection or a transaction, seventeen calls in all.",
     "",
     "THE PLANE OF FIVE OF THE SIX IS MEASURED AND NOT ASSUMED. Each takes `connectionName` as an",
-    "injected string, and `backofficeWiring` in `providers/ai_provider.ts` resolves every one of them",
+    "injected string, and `backofficeWiring` in `src/boot/ai_provider.ts` resolves every one of them",
     "from `multitenancy.backofficeConnectionName`, refusing the boot when the host has not configured",
     "it. So the plane is `backoffice` by derivation from one place, which is also why a reader cannot",
     "tell it from the call site alone and why these rows say so.",

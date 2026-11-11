@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
-import { multitenancyAiRoutes } from '../../../../src/routes.js'
+import { multitenancyAiRoutes } from '../../../../src/boot/routes.js'
 
 /**
  * The mount gate against the REAL booted app and router service. The kit

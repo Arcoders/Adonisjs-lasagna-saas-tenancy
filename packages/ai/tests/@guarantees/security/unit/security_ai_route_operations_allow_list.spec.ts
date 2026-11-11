@@ -4,7 +4,7 @@ import {
   AI_ROUTE_OPERATIONS,
   resolveAiRouteOperations,
   type AiRouteOperation,
-} from '../../../../src/routes/mount_gate.js'
+} from '../../../../src/boot/mount_gate.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,

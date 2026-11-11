@@ -6,7 +6,7 @@
   // per-operation allow-list will grow, so pinning it now makes that growth a
   // reviewable diff rather than a claim.
   "extends": "./api-extractor.json",
-  "mainEntryPointFilePath": "<projectFolder>/build/src/routes.d.ts",
+  "mainEntryPointFilePath": "<projectFolder>/build/src/boot/routes.d.ts",
   "apiReport": {
     "reportFileName": "ai.routes.api.md"
   }

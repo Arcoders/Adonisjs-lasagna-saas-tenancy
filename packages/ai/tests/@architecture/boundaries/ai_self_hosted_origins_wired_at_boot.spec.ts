@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
  * provider deps, not merely that the symbol appears somewhere in the file.
  */
 
-const PROVIDER_FILE = fileURLToPath(new URL('../../../providers/ai_provider.ts', import.meta.url))
+const PROVIDER_FILE = fileURLToPath(new URL('../../../src/boot/ai_provider.ts', import.meta.url))
 
 const source = readFileSync(PROVIDER_FILE, 'utf8')
 
@@ -39,7 +39,7 @@ test.group('Architectural: the self-hosted declaration is wired at boot', () => 
     assert.match(
       source.replace(/\s+/g, ' '),
       wired,
-      'providers/ai_provider.ts must build the built-in provider deps from ' +
+      'src/boot/ai_provider.ts must build the built-in provider deps from ' +
         'ai.selfHosted?.origins, and `deps` must BE that value. Passing anything ' +
         'else (or nothing) leaves every declared self-hosted endpoint refused by ' +
         'the pin, and no test in this package can observe that.'

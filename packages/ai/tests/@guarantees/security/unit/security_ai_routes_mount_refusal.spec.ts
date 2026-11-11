@@ -7,7 +7,7 @@ import {
   assertAiExtractReviewEvidenced,
   assertAiMountAllowed,
   isAbsentAiMiddleware,
-} from '../../../../src/routes/mount_gate.js'
+} from '../../../../src/boot/mount_gate.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,

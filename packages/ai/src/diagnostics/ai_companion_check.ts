@@ -1,6 +1,6 @@
 import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
-import { aiCompanionGateRisk } from '../routes/mount_gate.js'
+import { aiCompanionGateRisk } from '../boot/mount_gate.js'
 
 /**
  * The `ai_companion_gate` doctor check: what authorizes the one AI route that runs

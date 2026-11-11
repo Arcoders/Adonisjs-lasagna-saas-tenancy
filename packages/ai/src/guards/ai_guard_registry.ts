@@ -116,7 +116,7 @@ export const AI_GUARD_REGISTRY = [
       kind: 'invariant',
       ref: 'G4: an AI mount without a middleware chain or membership gate exposes tenant-scoped, cost-bearing routes; the kernel gate only warns, which is too weak for AI, so the mount is default-deny',
     },
-    guardFile: 'src/routes/mount_gate.ts',
+    guardFile: 'src/boot/mount_gate.ts',
     reviewed: '2026-07-02',
     nextReview: '2027-01-02',
   },

@@ -9,9 +9,9 @@ import {
   resolveAiRouteOperations,
   type AiRouteOperation,
   type MultitenancyAiRoutesOptions,
-} from './routes/mount_gate.js'
-import { hasExtractSchemas } from './extraction/extract_registry.js'
-import type { MultitenancyConfigWithAi } from './config/define_config.js'
+} from './mount_gate.js'
+import { hasExtractSchemas } from '../extraction/extract_registry.js'
+import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 
 /**
  * Mount the AI gateway routes. Call from `start/routes.ts`, AFTER the kernel
@@ -89,7 +89,7 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
   if (companionMounted) {
     const { warning: companionWarning } = assertCompanionMountAllowed(options, ai)
     if (companionWarning) logger.warn(companionWarning)
-    const load = preload(() => import('./companion/routes/companion.js'))
+    const load = preload(() => import('../companion/routes/companion.js'))
     const handoff = router.post(`${prefix}/companion/handoff`, async (ctx) =>
       (await load()).handoff(ctx)
     )
@@ -106,16 +106,16 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
   // allow-list and every host would silently get.
   const mount: Record<AiRouteOperation, () => void> = {
     chat: () => {
-      const load = preload(() => import('./chat/routes/chat.js'))
+      const load = preload(() => import('../chat/routes/chat.js'))
       router.post('/chat', async (ctx) => (await load()).chat(ctx))
     },
     embed: () => {
-      const load = preload(() => import('./retrieval/routes/embed.js'))
+      const load = preload(() => import('../retrieval/routes/embed.js'))
       router.post('/embed', async (ctx) => (await load()).embed(ctx))
       router.get('/embed/jobs/:id', async (ctx) => (await load()).jobStatus(ctx))
     },
     retrieve: () => {
-      const load = preload(() => import('./retrieval/routes/retrieve.js'))
+      const load = preload(() => import('../retrieval/routes/retrieve.js'))
       router.post('/retrieve', async (ctx) => (await load()).retrieve(ctx))
     },
     extract: () => {
@@ -129,7 +129,7 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
       // rule only applies to a deployment that actually serves this route, and because
       // one of its two halves is an environment variable rather than config.
       assertAiExtractReviewEvidenced({ ai, appKey: process.env.APP_KEY })
-      const load = preload(() => import('./extraction/routes/extract.js'))
+      const load = preload(() => import('../extraction/routes/extract.js'))
       router.post('/extract', async (ctx) => (await load()).extract(ctx))
       // The correction loop's write side. Same module, same condition, same block,
       // and deliberately NOT its own operation name: a correction is meaningless
@@ -139,11 +139,11 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
       router.post('/extract/feedback', async (ctx) => (await load()).extractFeedback(ctx))
     },
     budget: () => {
-      const load = preload(() => import('./cost/routes/budget.js'))
+      const load = preload(() => import('../cost/routes/budget.js'))
       router.get('/budget', async (ctx) => (await load()).budget(ctx))
     },
     audit: () => {
-      const load = preload(() => import('./audit/routes/audit.js'))
+      const load = preload(() => import('../audit/routes/audit.js'))
       router.get('/audit', async (ctx) => (await load()).audit(ctx))
     },
     companion: () => {
@@ -204,4 +204,4 @@ export type {
   AiRouteMiddleware,
   AiRouteOperation,
   MultitenancyAiRoutesOptions,
-} from './routes/mount_gate.js'
+} from './mount_gate.js'

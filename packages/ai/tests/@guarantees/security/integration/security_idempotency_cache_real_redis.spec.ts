@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
-import AiProvider from '../../../../providers/ai_provider.js'
+import AiProvider from '../../../../src/boot/ai_provider.js'
 import AiIdempotencyService, {
   type AiIdempotencyScope,
   type AiOperationDescriptor,

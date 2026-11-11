@@ -42,31 +42,56 @@
     "to": "packages/ai/api-extractor.commands.json",
     "frozenBlob": "ffd4acf9aa2f50789a13fc04072eb501762c53fc",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/src/commands/main.d.ts\",",
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/src/boot/main.d.ts\","
+      ]
+    ]
   },
   "api-extractor.jobs.json": {
     "to": "packages/ai/api-extractor.jobs.json",
     "frozenBlob": "a55b780c8ac1e88492a717c6ce7b744351781733",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/src/jobs/index.d.ts\",",
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/src/async/index.d.ts\","
+      ]
+    ]
   },
   "api-extractor.json": {
     "to": "packages/ai/api-extractor.json",
     "frozenBlob": "bf840c98bd48a5720856e886ab9595613f9cd7a4",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/src/index.d.ts\",",
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/src/boot/index.d.ts\","
+      ]
+    ]
   },
   "api-extractor.provider.json": {
     "to": "packages/ai/api-extractor.provider.json",
     "frozenBlob": "9393712f56f0512c1d3038fb426c670867285b36",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/providers/ai_provider.d.ts\",",
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/src/boot/ai_provider.d.ts\","
+      ]
+    ]
   },
   "api-extractor.routes.json": {
     "to": "packages/ai/api-extractor.routes.json",
     "frozenBlob": "04c6b63cf1da15d19b1e843c0c329e196cf77861",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/src/routes.d.ts\",",
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/src/boot/routes.d.ts\","
+      ]
+    ]
   },
   "api-extractor.testing.json": {
     "to": "packages/ai/api-extractor.testing.json",
@@ -78,7 +103,12 @@
     "to": "packages/ai/api-extractor.tools.json",
     "frozenBlob": "7efb66652fbad49d5eb08bfa9a79a58cb36964d2",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/src/tools.d.ts\",",
+        "  \"mainEntryPointFilePath\": \"<projectFolder>/build/src/tools/index.d.ts\","
+      ]
+    ]
   },
   "bin/test.evals.ts": {
     "to": "packages/ai/bin/test.evals.ts",
@@ -218,6 +248,22 @@
       [
         "    \"@adonisjs/core\": \"^7.0.0\"\n  },\n  \"peerDependenciesMeta\": {",
         "    \"@adonisjs/core\": \"^7.0.0\",\n    \"@adonisjs/lucid\": \"^22.0.0\",\n    \"@adonisjs/redis\": \"^10.0.0\",\n    \"@adonisjs-lasagna/metrics\": \">=0.0.0 <1.0.0\",\n    \"@adonisjs-lasagna/compliance\": \">=0.0.0 <1.0.0\",\n    \"@adonisjs-lasagna/quotas\": \">=0.0.0 <1.0.0\"\n  },\n  \"devDependencies\": {\n    \"@adonisjs-lasagna/sol\": \"*\",\n    \"@adonisjs-lasagna/metrics\": \"*\",\n    \"@adonisjs-lasagna/compliance\": \"*\",\n    \"@adonisjs-lasagna/quotas\": \"*\",\n    \"@adonisjs/core\": \"^7.0.0\",\n    \"@adonisjs/lucid\": \"^22.0.0\",\n    \"@adonisjs/redis\": \"^10.0.0\"\n  },\n  \"peerDependenciesMeta\": {"
+      ],
+      [
+        "    \".\": \"./build/src/index.js\",\n    \"./provider\": \"./build/providers/ai_provider.js\",\n    \"./routes\": \"./build/src/routes.js\",\n    \"./tools\": \"./build/src/tools.js\",\n    \"./jobs\": \"./build/src/jobs/index.js\",\n    \"./commands\": \"./build/src/commands/main.js\",",
+        "    \".\": \"./build/src/boot/index.js\",\n    \"./provider\": \"./build/src/boot/ai_provider.js\",\n    \"./routes\": \"./build/src/boot/routes.js\",\n    \"./tools\": \"./build/src/tools/index.js\",\n    \"./jobs\": \"./build/src/async/index.js\",\n    \"./commands\": \"./build/src/boot/main.js\","
+      ],
+      [
+        "        \"./build/providers/ai_provider.d.ts\"\n      ],\n      \"routes\": [\n        \"./build/src/routes.d.ts\"\n      ],\n      \"tools\": [\n        \"./build/src/tools.d.ts\"\n      ],\n      \"jobs\": [\n        \"./build/src/jobs/index.d.ts\"\n      ],\n      \"commands\": [\n        \"./build/src/commands/main.d.ts\"",
+        "        \"./build/src/boot/ai_provider.d.ts\"\n      ],\n      \"routes\": [\n        \"./build/src/boot/routes.d.ts\"\n      ],\n      \"tools\": [\n        \"./build/src/tools/index.d.ts\"\n      ],\n      \"jobs\": [\n        \"./build/src/async/index.d.ts\"\n      ],\n      \"commands\": [\n        \"./build/src/boot/main.d.ts\""
+      ],
+      [
+        "  \"main\": \"./build/src/index.js\",\n  \"types\": \"./build/src/index.d.ts\",\n  \"adonisjs\": {\n    \"configure\": \"./build/configure.js\",\n    \"commands\": [\n      \"./build/src/commands/main.js\"",
+        "  \"main\": \"./build/src/boot/index.js\",\n  \"types\": \"./build/src/boot/index.d.ts\",\n  \"adonisjs\": {\n    \"configure\": \"./build/configure.js\",\n    \"commands\": [\n      \"./build/src/boot/main.js\""
+      ],
+      [
+        "    \"build\": \"node -e \\\"require('fs').rmSync('build',{recursive:true,force:true})\\\" && tsc -p tsconfig.build.json && node -e \\\"require('fs').cpSync('src/commands/commands.json','build/src/commands/commands.json')\\\"\",",
+        "    \"build\": \"node -e \\\"require('fs').rmSync('build',{recursive:true,force:true})\\\" && tsc -p tsconfig.build.json && node -e \\\"require('fs').cpSync('src/boot/commands.json','build/src/boot/commands.json')\\\"\","
       ]
     ]
   },
@@ -1864,6 +1910,118 @@
       [
         "export type { AiAuditReplicationBatch, AiAuditReplicationSink } from './gateway/audit_seam.js'\nexport type { FenceNeutralizationStats } from './gateway/context_builder.js'\nexport type { ExtractPathStep, ReferenceField } from './gateway/extract_schema.js'\nexport type { AiCompanionRouteOptions } from './routes/mount_gate.js'\nexport type { AI_AUDIT_FIELDS_VERSIONS, AiAuditFieldsVersion } from './services/ai_audit_writer.js'\nexport type { VectorMatch } from './services/vector_store_service.js'",
         "export type { AiAuditReplicationBatch, AiAuditReplicationSink } from './audit/audit_seam.js'\nexport type { FenceNeutralizationStats } from './retrieval/context_builder.js'\nexport type { ExtractPathStep, ReferenceField } from './extraction/extract_schema.js'\nexport type { AiCompanionRouteOptions } from './routes/mount_gate.js'\nexport type { AI_AUDIT_FIELDS_VERSIONS, AiAuditFieldsVersion } from './audit/ai_audit_writer.js'\nexport type { VectorMatch } from './retrieval/vector_store_service.js'"
+      ],
+      [
+        "  defineRegulatoryProfile,\n} from './config/define_config.js'\n// The preset table and its names. Exported so a host can read what a preset name",
+        "  defineRegulatoryProfile,\n} from '../config/define_config.js'\n// The preset table and its names. Exported so a host can read what a preset name"
+      ],
+      [
+        "export { AI_PRESETS } from './config/constants.js'\nexport type { AiPreset } from './config/constants.js'",
+        "export { AI_PRESETS } from '../config/constants.js'\nexport type { AiPreset } from '../config/constants.js'"
+      ],
+      [
+        "} from './config/define_config.js'\n// The closed vocabularies behind `outputDlp`, so a host can name a detector or an\n// action instead of writing a bare string and finding out at boot.\nexport { AI_DLP_ACTIONS, AI_DLP_DETECTORS } from './config/constants.js'\nexport type { AiDlpAction, AiDlpDetector } from './config/constants.js'",
+        "} from '../config/define_config.js'\n// The closed vocabularies behind `outputDlp`, so a host can name a detector or an\n// action instead of writing a bare string and finding out at boot.\nexport { AI_DLP_ACTIONS, AI_DLP_DETECTORS } from '../config/constants.js'\nexport type { AiDlpAction, AiDlpDetector } from '../config/constants.js'"
+      ],
+      [
+        "  RerouteResolver,\n} from './config/define_config.js'\nexport type {",
+        "  RerouteResolver,\n} from '../config/define_config.js'\nexport type {"
+      ],
+      [
+        "  ToolScope,\n} from './config/define_config.js'\n// The cost surface, which `AiConfig.cost` already exposes structurally but which a",
+        "  ToolScope,\n} from '../config/define_config.js'\n// The cost surface, which `AiConfig.cost` already exposes structurally but which a"
+      ],
+      [
+        "export type { AICostConfig, ModelPrice, ModelPriceResolver } from './config/define_config.js'",
+        "export type { AICostConfig, ModelPrice, ModelPriceResolver } from '../config/define_config.js'"
+      ],
+      [
+        "export type { AiSemanticCacheConfig } from './config/define_config.js'",
+        "export type { AiSemanticCacheConfig } from '../config/define_config.js'"
+      ],
+      [
+        "} from './config/define_config.js'\nexport type { ImagePreparer, ImagePrepareRequest, PreparedImage } from './config/image_preparer.js'",
+        "} from '../config/define_config.js'\nexport type { ImagePreparer, ImagePrepareRequest, PreparedImage } from '../config/image_preparer.js'"
+      ],
+      [
+        "} from './config/document_paginator.js'\nexport { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './config/document_paginator.js'\nexport { IMAGE_PREPARER_CONTRACT_VERSION } from './config/image_preparer.js'\n// The refusal vocabulary is published OPEN (Â§5D): a host renders these, and a\n// reason added in a later version must reach an existing default branch rather\n// than a compile error.\nexport type { AIImageRejectReason, AIVisionRefusal, ImageDimensions } from './images/image_gate.js'\n// Structured output. Same reasoning as the image seam: a host cannot write\n// `parseOutput` without `OutputParser`, and cannot declare a schema whose exact\n// fields mean anything without the compiler that checks them.\nexport type { AIExtractConfig, AIExtractPromptTurn } from './config/define_config.js'\nexport type { OutputParser, OutputParseRequest } from './config/output_parser.js'\nexport { OUTPUT_PARSER_CONTRACT_VERSION } from './config/output_parser.js'",
+        "} from '../config/document_paginator.js'\nexport { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from '../config/document_paginator.js'\nexport { IMAGE_PREPARER_CONTRACT_VERSION } from '../config/image_preparer.js'\n// The refusal vocabulary is published OPEN (Â§5D): a host renders these, and a\n// reason added in a later version must reach an existing default branch rather\n// than a compile error.\nexport type { AIImageRejectReason, AIVisionRefusal, ImageDimensions } from '../images/image_gate.js'\n// Structured output. Same reasoning as the image seam: a host cannot write\n// `parseOutput` without `OutputParser`, and cannot declare a schema whose exact\n// fields mean anything without the compiler that checks them.\nexport type { AIExtractConfig, AIExtractPromptTurn } from '../config/define_config.js'\nexport type { OutputParser, OutputParseRequest } from '../config/output_parser.js'\nexport { OUTPUT_PARSER_CONTRACT_VERSION } from '../config/output_parser.js'"
+      ],
+      [
+        "} from './config/reference_resolver.js'\nexport { REFERENCE_RESOLVER_CONTRACT_VERSION } from './config/reference_resolver.js'",
+        "} from '../config/reference_resolver.js'\nexport { REFERENCE_RESOLVER_CONTRACT_VERSION } from '../config/reference_resolver.js'"
+      ],
+      [
+        "} from './config/field_predicate.js'\nexport { FIELD_PREDICATE_CONTRACT_VERSION } from './config/field_predicate.js'",
+        "} from '../config/field_predicate.js'\nexport { FIELD_PREDICATE_CONTRACT_VERSION } from '../config/field_predicate.js'"
+      ],
+      [
+        "} from './config/review_rule.js'\nexport { EXTRACT_REVIEW_CONTRACT_VERSION } from './config/review_rule.js'",
+        "} from '../config/review_rule.js'\nexport { EXTRACT_REVIEW_CONTRACT_VERSION } from '../config/review_rule.js'"
+      ],
+      [
+        "  AITaskDeclaration,\n} from './config/define_config.js'\nexport type {",
+        "  AITaskDeclaration,\n} from '../config/define_config.js'\nexport type {"
+      ],
+      [
+        "} from './config/model_catalog.js'\nexport { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './config/model_catalog.js'\n// Published OPEN (Â§5D), like the image gate's reject reasons: a host renders\n// these in an operator view, and a reason added later must land on an existing\n// default branch rather than break a build.\nexport type { ModelCatalogRejectReason } from './egress/model_catalog.js'",
+        "} from '../config/model_catalog.js'\nexport { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from '../config/model_catalog.js'\n// Published OPEN (Â§5D), like the image gate's reject reasons: a host renders\n// these in an operator view, and a reason added later must land on an existing\n// default branch rather than break a build.\nexport type { ModelCatalogRejectReason } from '../egress/model_catalog.js'"
+      ],
+      [
+        "export type { AiOperationName } from './async/idempotency.js'\nexport type { AiTaskName, TaskRejectReason } from './async/task_requirements.js'",
+        "export type { AiOperationName } from '../async/idempotency.js'\nexport type { AiTaskName, TaskRejectReason } from '../async/task_requirements.js'"
+      ],
+      [
+        "} from './egress/model_router.js'\n// And the array itself, because the type is derived FROM it: published without it,\n// the golden renders `AiRouteRejectReason` as an indexed access into a symbol a host\n// cannot import, which is a contract nobody can read. Same shape as `AI_ROUTE_CRITERIA`.\nexport { AI_ROUTE_REJECT_REASONS } from './egress/model_router.js'\nexport { compileExtractSchema } from './extraction/extract_schema.js'\nexport type { CompiledExtractSchema, ExtractSchema } from './extraction/extract_schema.js'\nexport type { StructuredOutputRejection } from './extraction/structured_output.js'",
+        "} from '../egress/model_router.js'\n// And the array itself, because the type is derived FROM it: published without it,\n// the golden renders `AiRouteRejectReason` as an indexed access into a symbol a host\n// cannot import, which is a contract nobody can read. Same shape as `AI_ROUTE_CRITERIA`.\nexport { AI_ROUTE_REJECT_REASONS } from '../egress/model_router.js'\nexport { compileExtractSchema } from '../extraction/extract_schema.js'\nexport type { CompiledExtractSchema, ExtractSchema } from '../extraction/extract_schema.js'\nexport type { StructuredOutputRejection } from '../extraction/structured_output.js'"
+      ],
+      [
+        "} from './config/define_config.js'\nexport type { AiAuditRow, AiAuditEntry } from './audit/ai_audit_writer.js'",
+        "} from '../config/define_config.js'\nexport type { AiAuditRow, AiAuditEntry } from '../audit/ai_audit_writer.js'"
+      ],
+      [
+        "export { AI_AUDIT_OPS, AI_AUDIT_OUTCOMES } from './audit/ai_audit_writer.js'\nexport { assertAiConfig } from './config/validate_config.js'",
+        "export { AI_AUDIT_OPS, AI_AUDIT_OUTCOMES } from '../audit/ai_audit_writer.js'\nexport { assertAiConfig } from '../config/validate_config.js'"
+      ],
+      [
+        "} from './compliance/capabilities.js'\nexport type { CapabilityDescriptor, CapabilityId } from './compliance/capabilities.js'\nexport { DEFAULT_AI_PROVIDER, DEFAULT_HEARTBEAT_MS } from './config/constants.js'\n\nexport { AI_CONTRACT_VERSION } from './runtime/contract_version.js'\nexport { default as AIProviderRegistry } from './egress/ai_provider_registry.js'\nexport { default as EmbeddingProviderRegistry } from './egress/embedding_provider_registry.js'\nexport { resolveTenantProviderSelection } from './egress/tenant_provider_selection.js'\nexport type { TenantProviderSelection } from './egress/tenant_provider_selection.js'\nexport { default as AIException, AI_ERROR_CODES } from './runtime/ai_exception.js'\nexport type { AIErrorCode } from './runtime/ai_exception.js'",
+        "} from '../compliance/capabilities.js'\nexport type { CapabilityDescriptor, CapabilityId } from '../compliance/capabilities.js'\nexport { DEFAULT_AI_PROVIDER, DEFAULT_HEARTBEAT_MS } from '../config/constants.js'\n\nexport { AI_CONTRACT_VERSION } from '../runtime/contract_version.js'\nexport { default as AIProviderRegistry } from '../egress/ai_provider_registry.js'\nexport { default as EmbeddingProviderRegistry } from '../egress/embedding_provider_registry.js'\nexport { resolveTenantProviderSelection } from '../egress/tenant_provider_selection.js'\nexport type { TenantProviderSelection } from '../egress/tenant_provider_selection.js'\nexport { default as AIException, AI_ERROR_CODES } from '../runtime/ai_exception.js'\nexport type { AIErrorCode } from '../runtime/ai_exception.js'"
+      ],
+      [
+        "} from './config/ai_provider_contract.js'",
+        "} from '../config/ai_provider_contract.js'"
+      ],
+      [
+        "export { STOP_EVENT } from './egress/wire/stop_reason.js'\nexport type { AiStopDisposition } from './egress/wire/stop_reason.js'",
+        "export { STOP_EVENT } from '../egress/wire/stop_reason.js'\nexport type { AiStopDisposition } from '../egress/wire/stop_reason.js'"
+      ],
+      [
+        "} from './runtime/content_parts.js'\nexport type { AiMessageOptions } from './runtime/content_parts.js'",
+        "} from '../runtime/content_parts.js'\nexport type { AiMessageOptions } from '../runtime/content_parts.js'"
+      ],
+      [
+        "} from './config/ai_embedding_contract.js'\n\nexport { default as ClaudeProvider } from './egress/providers/claude_provider.js'",
+        "} from '../config/ai_embedding_contract.js'\n\nexport { default as ClaudeProvider } from '../egress/providers/claude_provider.js'"
+      ],
+      [
+        "} from './egress/providers/openai_compatible_provider.js'\nexport type { OpenAICompatibleParams } from './egress/providers/openai_compatible_provider.js'",
+        "} from '../egress/providers/openai_compatible_provider.js'\nexport type { OpenAICompatibleParams } from '../egress/providers/openai_compatible_provider.js'"
+      ],
+      [
+        "} from './egress/providers/base_provider.js'\nexport type { AIProviderDeps } from './egress/providers/base_provider.js'\nexport { buildRetrievalContext } from './retrieval/context_builder.js'\nexport { default as OpenAICompatibleEmbeddingProvider } from './egress/providers/openai_compatible_embedding_provider.js'\nexport type { OpenAiEmbeddingParams } from './egress/providers/openai_compatible_embedding_provider.js'",
+        "} from '../egress/providers/base_provider.js'\nexport type { AIProviderDeps } from '../egress/providers/base_provider.js'\nexport { buildRetrievalContext } from '../retrieval/context_builder.js'\nexport { default as OpenAICompatibleEmbeddingProvider } from '../egress/providers/openai_compatible_embedding_provider.js'\nexport type { OpenAiEmbeddingParams } from '../egress/providers/openai_compatible_embedding_provider.js'"
+      ],
+      [
+        "} from './routes/mount_gate.js'\nexport { aiMembershipGateRisk, isAbsentAiMiddleware } from './routes/mount_gate.js'",
+        "} from './mount_gate.js'\nexport { aiMembershipGateRisk, isAbsentAiMiddleware } from './mount_gate.js'"
+      ],
+      [
+        "  CapabilityParamType,\n} from './compliance/capabilities.js'\nexport type {",
+        "  CapabilityParamType,\n} from '../compliance/capabilities.js'\nexport type {"
+      ],
+      [
+        "} from './config/define_config.js'\nexport type { AiAuditReplicationBatch, AiAuditReplicationSink } from './audit/audit_seam.js'\nexport type { FenceNeutralizationStats } from './retrieval/context_builder.js'\nexport type { ExtractPathStep, ReferenceField } from './extraction/extract_schema.js'\nexport type { AiCompanionRouteOptions } from './routes/mount_gate.js'\nexport type { AI_AUDIT_FIELDS_VERSIONS, AiAuditFieldsVersion } from './audit/ai_audit_writer.js'\nexport type { VectorMatch } from './retrieval/vector_store_service.js'",
+        "} from '../config/define_config.js'\nexport type { AiAuditReplicationBatch, AiAuditReplicationSink } from '../audit/audit_seam.js'\nexport type { FenceNeutralizationStats } from '../retrieval/context_builder.js'\nexport type { ExtractPathStep, ReferenceField } from '../extraction/extract_schema.js'\nexport type { AiCompanionRouteOptions } from './mount_gate.js'\nexport type { AI_AUDIT_FIELDS_VERSIONS, AiAuditFieldsVersion } from '../audit/ai_audit_writer.js'\nexport type { VectorMatch } from '../retrieval/vector_store_service.js'"
       ]
     ]
   },
@@ -2097,6 +2255,10 @@
       [
         "      ref: \"E: a payload was refused on its size, on what its leading bytes turned out to be, or by the host's own classifyPayload hook. The bytes decide the media type and the declared content type is never believed, so this is the guard that fires when a request claims image/jpeg and carries something else. Severity warn because a phone sending an unexpected format is ordinary, and because the refusal is already visible to the person holding the phone: the value here is the RATE, which is what tells an operator that a legitimate format is being turned away rather than that somebody is probing\",\n    },\n    guardFile: 'src/gateway/ai_companion_controller.ts',\n    reviewed: '2026-08-28',\n    nextReview: '2027-02-28',",
         "      ref: \"E: a payload was refused on its size, on what its leading bytes turned out to be, or by the host's own classifyPayload hook. The bytes decide the media type and the declared content type is never believed, so this is the guard that fires when a request claims image/jpeg and carries something else. Severity warn because a phone sending an unexpected format is ordinary, and because the refusal is already visible to the person holding the phone: the value here is the RATE, which is what tells an operator that a legitimate format is being turned away rather than that somebody is probing\",\n    },\n    guardFile: 'src/companion/ai_companion_controller.ts',\n    reviewed: '2026-08-28',\n    nextReview: '2027-02-28',"
+      ],
+      [
+        "    guardFile: 'src/routes/mount_gate.ts',",
+        "    guardFile: 'src/boot/mount_gate.ts',"
       ]
     ]
   },
@@ -2312,6 +2474,18 @@
       [
         "export type { default as EmbeddingIngestionService } from '../services/embedding_ingestion_service.js'\nexport type { default as VectorStoreService } from '../services/vector_store_service.js'",
         "export type { default as EmbeddingIngestionService } from '../retrieval/embedding_ingestion_service.js'\nexport type { default as VectorStoreService } from '../retrieval/vector_store_service.js'"
+      ],
+      [
+        "import { runAiIngestionJob, type AiIngestionJobResult } from '../async/ai_ingestion_job.js'\nimport { runAiBatchJob } from '../async/ai_batch_job.js'\nimport { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'\nimport type { AiBatchJobResult, BatchProgress } from '../async/batch_offload.js'",
+        "import { runAiIngestionJob, type AiIngestionJobResult } from './ai_ingestion_job.js'\nimport { runAiBatchJob } from './ai_batch_job.js'\nimport { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'\nimport type { AiBatchJobResult, BatchProgress } from './batch_offload.js'"
+      ],
+      [
+        "export { runAiIngestionJob } from '../async/ai_ingestion_job.js'\nexport { runAiBatchJob } from '../async/ai_batch_job.js'\nexport type { AiIngestionJobDeps, AiIngestionJobResult } from '../async/ai_ingestion_job.js'\nexport type { AiBatchJobDeps } from '../async/ai_batch_job.js'",
+        "export { runAiIngestionJob } from './ai_ingestion_job.js'\nexport { runAiBatchJob } from './ai_batch_job.js'\nexport type { AiIngestionJobDeps, AiIngestionJobResult } from './ai_ingestion_job.js'\nexport type { AiBatchJobDeps } from './ai_batch_job.js'"
+      ],
+      [
+        "  BatchProgress,\n} from '../async/batch_offload.js'\n",
+        "  BatchProgress,\n} from './batch_offload.js'\n"
       ]
     ]
   },
@@ -2514,6 +2688,34 @@
       [
         "      const load = preload(() => import('./routes/operations/budget.js'))\n      router.get('/budget', async (ctx) => (await load()).budget(ctx))\n    },\n    audit: () => {\n      const load = preload(() => import('./routes/operations/audit.js'))",
         "      const load = preload(() => import('./cost/routes/budget.js'))\n      router.get('/budget', async (ctx) => (await load()).budget(ctx))\n    },\n    audit: () => {\n      const load = preload(() => import('./audit/routes/audit.js'))"
+      ],
+      [
+        "} from './routes/mount_gate.js'\nimport { hasExtractSchemas } from './extraction/extract_registry.js'\nimport type { MultitenancyConfigWithAi } from './config/define_config.js'",
+        "} from './mount_gate.js'\nimport { hasExtractSchemas } from '../extraction/extract_registry.js'\nimport type { MultitenancyConfigWithAi } from '../config/define_config.js'"
+      ],
+      [
+        "    const load = preload(() => import('./companion/routes/companion.js'))",
+        "    const load = preload(() => import('../companion/routes/companion.js'))"
+      ],
+      [
+        "      const load = preload(() => import('./chat/routes/chat.js'))\n      router.post('/chat', async (ctx) => (await load()).chat(ctx))\n    },\n    embed: () => {\n      const load = preload(() => import('./retrieval/routes/embed.js'))",
+        "      const load = preload(() => import('../chat/routes/chat.js'))\n      router.post('/chat', async (ctx) => (await load()).chat(ctx))\n    },\n    embed: () => {\n      const load = preload(() => import('../retrieval/routes/embed.js'))"
+      ],
+      [
+        "      const load = preload(() => import('./retrieval/routes/retrieve.js'))",
+        "      const load = preload(() => import('../retrieval/routes/retrieve.js'))"
+      ],
+      [
+        "      const load = preload(() => import('./extraction/routes/extract.js'))",
+        "      const load = preload(() => import('../extraction/routes/extract.js'))"
+      ],
+      [
+        "      const load = preload(() => import('./cost/routes/budget.js'))\n      router.get('/budget', async (ctx) => (await load()).budget(ctx))\n    },\n    audit: () => {\n      const load = preload(() => import('./audit/routes/audit.js'))",
+        "      const load = preload(() => import('../cost/routes/budget.js'))\n      router.get('/budget', async (ctx) => (await load()).budget(ctx))\n    },\n    audit: () => {\n      const load = preload(() => import('../audit/routes/audit.js'))"
+      ],
+      [
+        "  MultitenancyAiRoutesOptions,\n} from './routes/mount_gate.js'\n",
+        "  MultitenancyAiRoutesOptions,\n} from './mount_gate.js'\n"
       ]
     ]
   },
@@ -2851,6 +3053,10 @@
       [
         "import type { AiConfig } from '../define_config.js'",
         "import type { AiConfig } from '../config/define_config.js'"
+      ],
+      [
+        "import { aiCompanionGateRisk } from '../routes/mount_gate.js'",
+        "import { aiCompanionGateRisk } from '../boot/mount_gate.js'"
       ]
     ]
   },
@@ -3030,6 +3236,10 @@
       [
         "import type { AiConfig } from '../define_config.js'",
         "import type { AiConfig } from '../config/define_config.js'"
+      ],
+      [
+        "import { aiMembershipGateRisk } from '../routes/mount_gate.js'",
+        "import { aiMembershipGateRisk } from '../boot/mount_gate.js'"
       ]
     ]
   },
@@ -3843,6 +4053,18 @@
       [
         "export { validateToolInput } from './gateway/tool_input.js'",
         "export { validateToolInput } from './tools/tool_input.js'"
+      ],
+      [
+        "  ToolContext,\n  ToolScope,\n} from './config/define_config.js'\n\n/**",
+        "  ToolContext,\n  ToolScope,\n} from '../config/define_config.js'\n\n/**"
+      ],
+      [
+        "} from './config/define_config.js'\nexport type { AIToolCall, AIToolDefinition } from './config/ai_provider_contract.js'",
+        "} from '../config/define_config.js'\nexport type { AIToolCall, AIToolDefinition } from '../config/ai_provider_contract.js'"
+      ],
+      [
+        "export { validateToolInput } from './tools/tool_input.js'",
+        "export { validateToolInput } from './tool_input.js'"
       ]
     ]
   },
@@ -4193,6 +4415,10 @@
       [
         "      {\n        path: 'packages/ai/src/jobs/ai_ingestion_job.ts',\n        source: '// re-established via runScoped( before any storage call\\nawait store.insert()',",
         "      {\n        path: 'packages/ai/src/async/ai_ingestion_job.ts',\n        source: '// re-established via runScoped( before any storage call\\nawait store.insert()',"
+      ],
+      [
+        "        path: 'packages/ai/src/jobs/other_job.ts',",
+        "        path: 'packages/ai/src/async/other_job.ts',"
       ]
     ]
   },
@@ -4315,6 +4541,26 @@
       [
         "        'packages/ai/src/routes.ts',\n        'packages/ai/src/config/validate_config.ts',\n        'packages/ai/src/gateway/tool_loop.ts',\n      ]\n    )",
         "        'packages/ai/src/routes.ts',\n        'packages/ai/src/config/validate_config.ts',\n        'packages/ai/src/tools/tool_loop.ts',\n      ]\n    )"
+      ],
+      [
+        "const PLUGIN = 'packages/ai/providers/ai_provider.ts'",
+        "const PLUGIN = 'packages/ai/src/boot/ai_provider.ts'"
+      ],
+      [
+        "    assert.include(selectAuditedPaths(['packages/ai/providers/ai_provider.ts']), PLUGIN)",
+        "    assert.include(selectAuditedPaths(['packages/ai/src/boot/ai_provider.ts']), PLUGIN)"
+      ],
+      [
+        "      selectAuditedPaths([\n        'packages/ai/src/routes.ts',\n        'packages/ai/src/config/validate_config.ts',",
+        "      selectAuditedPaths([\n        'packages/ai/src/boot/routes.ts',\n        'packages/ai/src/config/validate_config.ts',"
+      ],
+      [
+        "      [\n        'packages/ai/src/routes.ts',\n        'packages/ai/src/config/validate_config.ts',",
+        "      [\n        'packages/ai/src/boot/routes.ts',\n        'packages/ai/src/config/validate_config.ts',"
+      ],
+      [
+        "      'packages/ai/src/routes.ts', // depth 1 under src: the first bug dropped it\n      'packages/ai/src/config/validate_config.ts', // where a boot-time probe would go\n      'packages/ai/providers/ai_provider.ts', // outside src: the second bug dropped it",
+        "      'packages/ai/src/boot/routes.ts', // depth 1 under src: the first bug dropped it\n      'packages/ai/src/config/validate_config.ts', // where a boot-time probe would go\n      'packages/ai/src/boot/ai_provider.ts', // outside src: the second bug dropped it"
       ]
     ]
   },
@@ -4406,7 +4652,16 @@
     "to": "packages/ai/tests/@architecture/boundaries/ai_self_hosted_origins_wired_at_boot.spec.ts",
     "frozenBlob": "d33bc111515d1c4cb7269a5b0554f2bf54223c07",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "const PROVIDER_FILE = fileURLToPath(new URL('../../../providers/ai_provider.ts', import.meta.url))",
+        "const PROVIDER_FILE = fileURLToPath(new URL('../../../src/boot/ai_provider.ts', import.meta.url))"
+      ],
+      [
+        "      'providers/ai_provider.ts must build the built-in provider deps from ' +",
+        "      'src/boot/ai_provider.ts must build the built-in provider deps from ' +"
+      ]
+    ]
   },
   "tests/@architecture/boundaries/ai_side_effect_free_modules.spec.ts": {
     "to": "packages/ai/tests/@architecture/boundaries/ai_side_effect_free_modules.spec.ts",
@@ -4751,6 +5006,10 @@
       [
         "const MODEL_CATALOG_TYPES = PKG_ROOT + 'src/types/model_catalog.ts'\nconst FIELD_PREDICATE_TYPES = PKG_ROOT + 'src/types/field_predicate.ts'\nconst REVIEW_RULE_TYPES = PKG_ROOT + 'src/types/review_rule.ts'",
         "const MODEL_CATALOG_TYPES = PKG_ROOT + 'src/config/model_catalog.ts'\nconst FIELD_PREDICATE_TYPES = PKG_ROOT + 'src/config/field_predicate.ts'\nconst REVIEW_RULE_TYPES = PKG_ROOT + 'src/config/review_rule.ts'"
+      ],
+      [
+        "const TOOLS_SURFACE = PKG_ROOT + 'src/tools.ts'",
+        "const TOOLS_SURFACE = PKG_ROOT + 'src/tools/index.ts'"
       ]
     ]
   },
@@ -4793,6 +5052,10 @@
       [
         "} from '../../../../src/gateway/audit_sinks.js'\nimport AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'\nimport AiComplianceService from '../../../../src/services/ai_compliance_service.js'\nimport TenantLivenessWatcher, {\n  wireAiTenantLiveness,\n} from '../../../../src/services/tenant_liveness_watcher.js'",
         "} from '../../../../src/audit/audit_sinks.js'\nimport AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'\nimport AiComplianceService from '../../../../src/compliance/ai_compliance_service.js'\nimport TenantLivenessWatcher, {\n  wireAiTenantLiveness,\n} from '../../../../src/access/tenant_liveness_watcher.js'"
+      ],
+      [
+        "import AiProvider from '../../../../providers/ai_provider.js'",
+        "import AiProvider from '../../../../src/boot/ai_provider.js'"
       ]
     ]
   },
@@ -4804,6 +5067,10 @@
       [
         "import { DoctorService } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import { DoctorService } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import AiProvider from '../../../../providers/ai_provider.js'",
+        "import AiProvider from '../../../../src/boot/ai_provider.js'"
       ]
     ]
   },
@@ -5168,6 +5435,10 @@
       [
         "import { aiMembershipGateCheck } from '../../../../src/services/ai_membership_gate_check.js'",
         "import { aiMembershipGateCheck } from '../../../../src/diagnostics/ai_membership_gate_check.js'"
+      ],
+      [
+        "import { aiMembershipGateRisk } from '../../../../src/routes/mount_gate.js'",
+        "import { aiMembershipGateRisk } from '../../../../src/boot/mount_gate.js'"
       ]
     ]
   },
@@ -7187,6 +7458,10 @@
       [
         "} from '../../../../src/gateway/idempotency.js'",
         "} from '../../../../src/async/idempotency.js'"
+      ],
+      [
+        "import AiProvider from '../../../../providers/ai_provider.js'",
+        "import AiProvider from '../../../../src/boot/ai_provider.js'"
       ]
     ]
   },
@@ -7194,7 +7469,12 @@
     "to": "packages/ai/tests/@guarantees/security/integration/security_ai_routes_mount_gate.spec.ts",
     "frozenBlob": "2b942b7dcabf59aab84201b52631c818dbd1c35c",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { multitenancyAiRoutes } from '../../../../src/routes.js'",
+        "import { multitenancyAiRoutes } from '../../../../src/boot/routes.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/integration/security_cost_governor_bites_real_redis.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/integration/security_cost_governor_bites_real_redis.spec.ts",
@@ -7243,6 +7523,10 @@
       [
         "} from '../../../../src/gateway/idempotency.js'",
         "} from '../../../../src/async/idempotency.js'"
+      ],
+      [
+        "import AiProvider from '../../../../providers/ai_provider.js'",
+        "import AiProvider from '../../../../src/boot/ai_provider.js'"
       ]
     ]
   },
@@ -7600,6 +7884,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "} from '../../../../src/routes/mount_gate.js'",
+        "} from '../../../../src/boot/mount_gate.js'"
       ]
     ]
   },
@@ -7619,6 +7907,10 @@
       [
         "import type { AICompanionConfig, AIExtractConfig, AiConfig } from '../../../../src/define_config.js'\nimport type { AIExtractReviewRule } from '../../../../src/types/review_rule.js'",
         "import type {\n  AICompanionConfig,\n  AIExtractConfig,\n  AiConfig,\n} from '../../../../src/config/define_config.js'\nimport type { AIExtractReviewRule } from '../../../../src/config/review_rule.js'"
+      ],
+      [
+        "} from '../../../../src/routes/mount_gate.js'",
+        "} from '../../../../src/boot/mount_gate.js'"
       ]
     ]
   },

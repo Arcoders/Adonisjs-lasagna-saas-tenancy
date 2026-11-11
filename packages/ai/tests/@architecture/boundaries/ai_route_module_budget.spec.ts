@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { AI_ROUTE_OPERATIONS } from '../../../src/routes/mount_gate.js'
+import { AI_ROUTE_OPERATIONS } from '../../../src/boot/mount_gate.js'
 import { staticModuleGraph } from '../../helpers/module_graph.js'
 
 /**
@@ -33,7 +33,7 @@ import { staticModuleGraph } from '../../helpers/module_graph.js'
  */
 
 const PKG_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
-const ROUTES = `${PKG_ROOT}src/routes.ts`
+const ROUTES = `${PKG_ROOT}src/boot/routes.ts`
 /**
  * Which rail owns each operation module, now that every rail carries its own `routes/`.
  *
@@ -74,7 +74,7 @@ function operationModulesOnDisk(): string[] {
  */
 const MOUNT_TIME_ROOTS: readonly { readonly path: string; readonly question: string }[] = [
   {
-    path: 'src/routes/mount_gate.ts',
+    path: 'src/boot/mount_gate.ts',
     question:
       'may this host mount at all, and which operations did it ask for. Fail-closed and ' +
       'synchronous: the answer decides whether router.group() is ever called',
@@ -98,7 +98,7 @@ const MOUNT_TIME_ROOTS: readonly { readonly path: string; readonly question: str
 /*
  * RE-KEYED BY WAVE 1, FROM A DIRECTORY PREFIX TO MODULE MEMBERSHIP, which is what
  * `02-module-map.md` section 4 asks for in those words. The two prefixes below used to be
- * `src/services/` and `src/routes/operations/`, and the move empties both: their files scatter
+ * `src/services/` and `src/boot/operations/`, and the move empties both: their files scatter
  * across eleven rails, so there is no new prefix to write.
  *
  * The platform set is named instead of the rails, so a rail somebody adds is covered on the day it
@@ -262,7 +262,10 @@ test.group('boundaries: mounting the AI routes does not load them', () => {
       .sort()
 
     const imported = dynamicImportSpecifiers(ROUTES)
-      .filter((specifier) => /^\.\/[^/]+\/routes\/[^/]+\.js$/.test(specifier))
+      // Relative and ending in a rail's `routes/`, at whatever depth: `routes.ts` itself moved
+      // into `src/boot/` in the same wave, so its specifiers went from `./x/routes/y.js` to
+      // `../x/routes/y.js` and a leading `./` test came back with nothing at all.
+      .filter((specifier) => specifier.startsWith('.') && /\/routes\/[^/]+\.js$/.test(specifier))
       .map((specifier) => specifier.slice(specifier.lastIndexOf('/') + 1).replace(/\.js$/, ''))
       .sort()
 

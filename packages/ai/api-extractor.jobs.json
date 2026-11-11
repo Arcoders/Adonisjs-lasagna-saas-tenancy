@@ -6,7 +6,7 @@
   // is the code that calls this; the job name and the payload parser are a wire
   // contract between two processes that a rolling deploy runs at two versions.
   "extends": "./api-extractor.json",
-  "mainEntryPointFilePath": "<projectFolder>/build/src/jobs/index.d.ts",
+  "mainEntryPointFilePath": "<projectFolder>/build/src/async/index.d.ts",
   "apiReport": {
     "reportFileName": "ai.jobs.api.md"
   }

@@ -1,6 +1,6 @@
 import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
-import { aiMembershipGateRisk } from '../routes/mount_gate.js'
+import { aiMembershipGateRisk } from '../boot/mount_gate.js'
 
 /**
  * The `ai_membership_gate` doctor check: keeps the AI authorization posture

@@ -3,7 +3,7 @@ import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 // Imported for its side effect on the TYPE GRAPH and for nothing else: the quotas
 // satellite augments sol's `SatelliteConfigRegistry` with the `plans` block, and that
 // augmentation is what types the `config.plans` read below. It used to arrive by accident,
-// because `providers/ai_provider.ts` imported `QuotaService` as a value; MTR-05 resolves the
+// because `src/boot/ai_provider.ts` imported `QuotaService` as a value; MTR-05 resolves the
 // metering capability instead, so the augmentation now has to be asked for where it is used.
 // A `plans` read with no augmentation does not compile, which is the property that makes
 // this a control rather than a convention.

@@ -55,7 +55,7 @@ const EGRESS_ROLES = new Map([
 
 /** The plugin's boot file. Not an egress module: pinned so the corpus is provably reaching
  *  outside `src/`, which for most of this guard's life it was not. */
-const PLUGIN = 'packages/ai/providers/ai_provider.ts'
+const PLUGIN = 'packages/ai/src/boot/ai_provider.ts'
 
 /** Files that must exist for this guard to mean anything. A move must be loud, not silent. */
 const PINNED = [
@@ -286,7 +286,7 @@ const NOT_SHIPPED = ['packages/ai/tests/', 'packages/ai/bin/']
  * BOTH this guard's probe rules and the older provider-dial rule.
  *
  * Naming `src` instead was still an allow-list, and it missed the file most likely to grow
- * a boot-time probe: `providers/ai_provider.ts`, the plugin's own boot hook, which lives
+ * a boot-time probe: `src/boot/ai_provider.ts`, the plugin's own boot hook, which lives
  * outside src/ entirely. So the rule is now "everything this package ships", with the two
  * harness directories named as the exceptions. A directory added next year is covered by
  * having been added, rather than by somebody remembering this file.

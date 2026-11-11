@@ -1013,7 +1013,7 @@ export const REGISTER = [
     state: ACTIVE,
     selfTest: false,
     wave: "the AI bundle's 18-verification.md",
-    why: 'I10: `cost_gate.ts` is the only module that resolves a price. 165 AI source file(s). Its `PRICE_NAME_EXEMPT` table gained `src/jobs/index.ts` in the carry, because ABI-02 made `/jobs` publish the price TYPES and a barrel line is a mention rather than a lookup',
+    why: 'I10: `cost_gate.ts` is the only module that resolves a price. 165 AI source file(s). Its `PRICE_NAME_EXEMPT` table gained the `/jobs` barrel, `src/async/index.ts` since wave 1, in the carry, because ABI-02 made `/jobs` publish the price TYPES and a barrel line is a mention rather than a lookup',
   },
   {
     file: 'check-ai-invariant-11.mjs',

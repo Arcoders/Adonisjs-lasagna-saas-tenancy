@@ -17,42 +17,42 @@
     "stubs"
   ],
   "exports": {
-    ".": "./build/src/index.js",
-    "./provider": "./build/providers/ai_provider.js",
-    "./routes": "./build/src/routes.js",
-    "./tools": "./build/src/tools.js",
-    "./jobs": "./build/src/jobs/index.js",
-    "./commands": "./build/src/commands/main.js",
+    ".": "./build/src/boot/index.js",
+    "./provider": "./build/src/boot/ai_provider.js",
+    "./routes": "./build/src/boot/routes.js",
+    "./tools": "./build/src/tools/index.js",
+    "./jobs": "./build/src/async/index.js",
+    "./commands": "./build/src/boot/main.js",
     "./testing": "./build/src/testing/index.js"
   },
   "typesVersions": {
     "*": {
       "provider": [
-        "./build/providers/ai_provider.d.ts"
+        "./build/src/boot/ai_provider.d.ts"
       ],
       "routes": [
-        "./build/src/routes.d.ts"
+        "./build/src/boot/routes.d.ts"
       ],
       "tools": [
-        "./build/src/tools.d.ts"
+        "./build/src/tools/index.d.ts"
       ],
       "jobs": [
-        "./build/src/jobs/index.d.ts"
+        "./build/src/async/index.d.ts"
       ],
       "commands": [
-        "./build/src/commands/main.d.ts"
+        "./build/src/boot/main.d.ts"
       ],
       "testing": [
         "./build/src/testing/index.d.ts"
       ]
     }
   },
-  "main": "./build/src/index.js",
-  "types": "./build/src/index.d.ts",
+  "main": "./build/src/boot/index.js",
+  "types": "./build/src/boot/index.d.ts",
   "adonisjs": {
     "configure": "./build/configure.js",
     "commands": [
-      "./build/src/commands/main.js"
+      "./build/src/boot/main.js"
     ]
   },
   "lasagnaSatellite": {
@@ -77,7 +77,7 @@
     "docs": "https://arcoders.github.io/Adonisjs-lasagna-saas-tenancy/guides/satellites/ai"
   },
   "scripts": {
-    "build": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"require('fs').cpSync('src/commands/commands.json','build/src/commands/commands.json')\"",
+    "build": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"require('fs').cpSync('src/boot/commands.json','build/src/boot/commands.json')\"",
     "typecheck": "tsc --noEmit",
     "test": "tsx bin/test.ts",
     "test:coverage": "c8 --temp-directory=../../coverage/.v8/ai-unit tsx bin/test.ts",

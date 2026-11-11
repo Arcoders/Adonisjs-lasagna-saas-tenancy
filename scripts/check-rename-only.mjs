@@ -109,6 +109,10 @@ export const LOGIC_EXCEPTIONS = {
     'its eight fixture cases now pass an explicit empty out-of-scope list, because that list is held in both directions inside the auditor and a three-fixture call would otherwise report every real row as stale',
   'packages/ai/tests/@architecture/boundaries/ai_no_baked_regulations.spec.ts':
     'its `scan` helper takes the not-the-engine rows, because wave 1 moved the purge command inside `src/compliance/` and rule 2 would otherwise claim it before rule 3 allowlist is reached',
+  'packages/ai/src/diagnostics/ai_budget_check.ts':
+    'a comment naming the service provider at its old home, `providers/ai_provider.ts`, which the boot commit moves into `src/boot/`. The mover leaves comments alone on purpose, so a stale one is fixed by a hand that read it',
+  'packages/ai/src/diagnostics/ai_cost_budget_check.ts':
+    'the same comment as its sibling check, naming the service provider at the package root it leaves in the boot commit, and the same reason for the hand rather than the mover',
 }
 
 /**

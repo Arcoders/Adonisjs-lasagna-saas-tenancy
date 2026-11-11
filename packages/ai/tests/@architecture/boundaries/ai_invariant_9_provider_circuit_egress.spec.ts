@@ -18,7 +18,7 @@ const TOOL_LOOP = 'packages/ai/src/tools/tool_loop.ts'
 const RETRIEVAL = 'packages/ai/src/retrieval/retrieval_service.ts'
 const INGESTION = 'packages/ai/src/retrieval/embedding_ingestion_service.ts'
 const ENDPOINT_CHECK = 'packages/ai/src/diagnostics/ai_endpoint_check.ts'
-const PLUGIN = 'packages/ai/providers/ai_provider.ts'
+const PLUGIN = 'packages/ai/src/boot/ai_provider.ts'
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
 
 /** An `admits` module in the shape the real ones have: gate, then dial, then both arms. */
@@ -331,7 +331,7 @@ test.group('architectural: I9 provider-circuit egress guard', () => {
  */
 test.group('architectural: I9 reads what the package ships', () => {
   test('the plugin boot hook is in the corpus, though it lives outside src/', ({ assert }) => {
-    assert.include(selectAuditedPaths(['packages/ai/providers/ai_provider.ts']), PLUGIN)
+    assert.include(selectAuditedPaths(['packages/ai/src/boot/ai_provider.ts']), PLUGIN)
   })
 
   test('so is every file directly under src/, which the original glob dropped', ({ assert }) => {
@@ -339,12 +339,12 @@ test.group('architectural: I9 reads what the package ships', () => {
     // would go and validate_config.ts is where a boot-time probe would go.
     assert.deepEqual(
       selectAuditedPaths([
-        'packages/ai/src/routes.ts',
+        'packages/ai/src/boot/routes.ts',
         'packages/ai/src/config/validate_config.ts',
         'packages/ai/src/tools/tool_loop.ts',
       ]),
       [
-        'packages/ai/src/routes.ts',
+        'packages/ai/src/boot/routes.ts',
         'packages/ai/src/config/validate_config.ts',
         'packages/ai/src/tools/tool_loop.ts',
       ]
@@ -367,9 +367,9 @@ test.group('architectural: I9 reads what the package ships', () => {
     const scanned = new Set(auditedCorpus())
 
     for (const expected of [
-      'packages/ai/src/routes.ts', // depth 1 under src: the first bug dropped it
+      'packages/ai/src/boot/routes.ts', // depth 1 under src: the first bug dropped it
       'packages/ai/src/config/validate_config.ts', // where a boot-time probe would go
-      'packages/ai/providers/ai_provider.ts', // outside src: the second bug dropped it
+      'packages/ai/src/boot/ai_provider.ts', // outside src: the second bug dropped it
       'packages/ai/configure.ts', // outside src and outside providers
     ]) {
       assert.isTrue(scanned.has(expected), `${expected} is missing from the scanned corpus`)

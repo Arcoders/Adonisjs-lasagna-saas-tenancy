@@ -38,8 +38,8 @@ import { tenancy } from '@adonisjs-lasagna/sol'
 import { writeSecret, readSecret, SECRET_CLASS } from '@adonisjs-lasagna/sol/secrets'
 import { decryptWithAppKey } from '@adonisjs-lasagna/sol/secrets'
 import { clearSatelliteMetrics, registerSatelliteMetrics } from '@adonisjs-lasagna/sol/health'
-import { assertAiConfig, failAiConfig } from '../src/config/validate_config.js'
-import type { AiConfig, MultitenancyConfigWithAi } from '../src/config/define_config.js'
+import { assertAiConfig, failAiConfig } from '../config/validate_config.js'
+import type { AiConfig, MultitenancyConfigWithAi } from '../config/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import {
   AI_EMBEDDINGS_DEK_CATEGORY,
@@ -50,32 +50,32 @@ import {
   DEFAULT_AI_RESILIENCE_COMPANION_POLICY,
   DEFAULT_EMBEDDING_DIM,
   aiCompanionBusMetric,
-} from '../src/config/constants.js'
-import AIProviderRegistry from '../src/egress/ai_provider_registry.js'
-import ProviderCircuit, { resolveProviderCircuitSettings } from '../src/egress/provider_circuit.js'
-import EmbeddingProviderRegistry from '../src/egress/embedding_provider_registry.js'
-import AiRateLimiter from '../src/cost/ai_rate_limiter.js'
+} from '../config/constants.js'
+import AIProviderRegistry from '../egress/ai_provider_registry.js'
+import ProviderCircuit, { resolveProviderCircuitSettings } from '../egress/provider_circuit.js'
+import EmbeddingProviderRegistry from '../egress/embedding_provider_registry.js'
+import AiRateLimiter from '../cost/ai_rate_limiter.js'
 import VectorStoreService, {
   type VectorDb,
   type VectorStoreDeps,
-} from '../src/retrieval/vector_store_service.js'
-import EmbeddingIngestionService from '../src/retrieval/embedding_ingestion_service.js'
-import AiIngestionQueue, { type TenantQueueRail } from '../src/async/ingestion_queue.js'
-import RetrievalService from '../src/retrieval/retrieval_service.js'
-import AiAuditWriter, { type AuditDb } from '../src/audit/ai_audit_writer.js'
-import AiAuditReader from '../src/audit/ai_audit_reader.js'
-import AiAuditReplicator from '../src/audit/ai_audit_replicator.js'
-import { laggingTenantCount, worstReplicationLag } from '../src/audit/audit_replication.js'
+} from '../retrieval/vector_store_service.js'
+import EmbeddingIngestionService from '../retrieval/embedding_ingestion_service.js'
+import AiIngestionQueue, { type TenantQueueRail } from '../async/ingestion_queue.js'
+import RetrievalService from '../retrieval/retrieval_service.js'
+import AiAuditWriter, { type AuditDb } from '../audit/ai_audit_writer.js'
+import AiAuditReader from '../audit/ai_audit_reader.js'
+import AiAuditReplicator from '../audit/ai_audit_replicator.js'
+import { laggingTenantCount, worstReplicationLag } from '../audit/audit_replication.js'
 import AiAuditAnomalyWatcher, {
   wireAiAuditAnomalyWatcher,
-} from '../src/audit/ai_audit_anomaly_watcher.js'
-import { AI_AUDIT_ANCHOR_TIMEOUT_MS } from '../src/config/constants.js'
-import type { AIAnomalySummary } from '../src/config/define_config.js'
-import AiActionLedger, { type ActionLedgerDb } from '../src/tools/action_ledger.js'
+} from '../audit/ai_audit_anomaly_watcher.js'
+import { AI_AUDIT_ANCHOR_TIMEOUT_MS } from '../config/constants.js'
+import type { AIAnomalySummary } from '../config/define_config.js'
+import AiActionLedger, { type ActionLedgerDb } from '../tools/action_ledger.js'
 import AiExtractionFeedback, {
   type ExtractionFeedbackDb,
-} from '../src/extraction/extraction_feedback.js'
-import { deriveAiToolConfirmationMacKey } from '../src/tools/tool_confirmation.js'
+} from '../extraction/extraction_feedback.js'
+import { deriveAiToolConfirmationMacKey } from '../tools/tool_confirmation.js'
 import {
   PgChatAuditSink,
   PgCompanionAuditSink,
@@ -83,72 +83,67 @@ import {
   PgExtractionAuditSink,
   PgRetrievalAuditSink,
   PgToolAuditSink,
-} from '../src/audit/audit_sinks.js'
-import AIException from '../src/runtime/ai_exception.js'
-import StreamExtensionService from '../src/stream/stream_extension.js'
-import TenantLivenessWatcher, {
-  wireAiTenantLiveness,
-} from '../src/access/tenant_liveness_watcher.js'
+} from '../audit/audit_sinks.js'
+import AIException from '../runtime/ai_exception.js'
+import StreamExtensionService from '../stream/stream_extension.js'
+import TenantLivenessWatcher, { wireAiTenantLiveness } from '../access/tenant_liveness_watcher.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyStore,
-} from '../src/async/idempotency.js'
+} from '../async/idempotency.js'
 import ConversationMemoryService, {
   deriveMemoryMacKey,
   type ConversationMemoryDeps,
-} from '../src/chat/conversation_memory_service.js'
-import AiComplianceService from '../src/compliance/ai_compliance_service.js'
-import AiCompanionBus from '../src/companion/companion_bus.js'
-import AiCompanionLimiter from '../src/companion/companion_limiter.js'
-import AiCompanionSessionStore from '../src/companion/companion_session.js'
-import { companionUserMac, deriveAiCompanionMacKey } from '../src/companion/companion_token.js'
-import { hashAuditPrincipal } from '../src/audit/audit_seam.js'
-import ToolExecutorService from '../src/tools/tool_executor.js'
+} from '../chat/conversation_memory_service.js'
+import AiComplianceService from '../compliance/ai_compliance_service.js'
+import AiCompanionBus from '../companion/companion_bus.js'
+import AiCompanionLimiter from '../companion/companion_limiter.js'
+import AiCompanionSessionStore from '../companion/companion_session.js'
+import { companionUserMac, deriveAiCompanionMacKey } from '../companion/companion_token.js'
+import { hashAuditPrincipal } from '../audit/audit_seam.js'
+import ToolExecutorService from '../tools/tool_executor.js'
 import {
   aiAuditReplicationControl,
   aiDataResidencyControl,
   aiEmbeddingRetentionControl,
   aiRightToErasureControl,
-} from '../src/compliance/ai_compliance_controls.js'
-import { aiComplianceCheck } from '../src/diagnostics/ai_compliance_check.js'
-import { aiCompliancePolicyCheck } from '../src/diagnostics/ai_compliance_policy_check.js'
-import AiPolicyEngine, { policyDigestOf } from '../src/compliance/policy_engine.js'
-import { generateComplianceControls } from '../src/compliance/generated_controls.js'
-import { aiMembershipGateCheck } from '../src/diagnostics/ai_membership_gate_check.js'
-import { aiCompanionCheck } from '../src/diagnostics/ai_companion_check.js'
-import { aiBudgetCheck, assertAiTokensBudgetOrAbort } from '../src/diagnostics/ai_budget_check.js'
+} from '../compliance/ai_compliance_controls.js'
+import { aiComplianceCheck } from '../diagnostics/ai_compliance_check.js'
+import { aiCompliancePolicyCheck } from '../diagnostics/ai_compliance_policy_check.js'
+import AiPolicyEngine, { policyDigestOf } from '../compliance/policy_engine.js'
+import { generateComplianceControls } from '../compliance/generated_controls.js'
+import { aiMembershipGateCheck } from '../diagnostics/ai_membership_gate_check.js'
+import { aiCompanionCheck } from '../diagnostics/ai_companion_check.js'
+import { aiBudgetCheck, assertAiTokensBudgetOrAbort } from '../diagnostics/ai_budget_check.js'
 import {
   aiCostBudgetCheck,
   assertAiCostBudgetOrAbort,
-} from '../src/diagnostics/ai_cost_budget_check.js'
+} from '../diagnostics/ai_cost_budget_check.js'
 import {
   aiRetrievalGateCheck,
   aiRetrievalGatePosture,
-} from '../src/diagnostics/ai_retrieval_gate_check.js'
-import { aiAuditCheck } from '../src/diagnostics/ai_audit_check.js'
-import { aiEndpointCheck } from '../src/diagnostics/ai_endpoint_check.js'
+} from '../diagnostics/ai_retrieval_gate_check.js'
+import { aiAuditCheck } from '../diagnostics/ai_audit_check.js'
+import { aiEndpointCheck } from '../diagnostics/ai_endpoint_check.js'
 import {
   aiEmbeddingBindingCheck,
   type BindingProbeClient,
-} from '../src/diagnostics/ai_embedding_binding_check.js'
-import { aiInjectionCheck } from '../src/diagnostics/ai_injection_check.js'
-import { aiMemoryCheck } from '../src/diagnostics/ai_memory_check.js'
-import { aiProviderCircuitCheck } from '../src/diagnostics/ai_provider_circuit_check.js'
-import { aiToolsCheck, aiToolsPosture } from '../src/diagnostics/ai_tools_check.js'
-import { setAiGuardMetricSink } from '../src/guards/ai_guard_audit.js'
+} from '../diagnostics/ai_embedding_binding_check.js'
+import { aiInjectionCheck } from '../diagnostics/ai_injection_check.js'
+import { aiMemoryCheck } from '../diagnostics/ai_memory_check.js'
+import { aiProviderCircuitCheck } from '../diagnostics/ai_provider_circuit_check.js'
+import { aiToolsCheck, aiToolsPosture } from '../diagnostics/ai_tools_check.js'
+import { setAiGuardMetricSink } from '../guards/ai_guard_audit.js'
 import {
   AI_METRICS_SATELLITE,
   aiMetricFamilies,
   bridgeAiMetrics,
   type AiReplicationLagSample,
-} from '../src/guards/ai_metric_counters.js'
-import ClaudeProvider from '../src/egress/providers/claude_provider.js'
-import { aiProviderDeps, type AIProviderDeps } from '../src/egress/providers/base_provider.js'
-import {
-  DeepSeekProvider,
-  KimiProvider,
-} from '../src/egress/providers/openai_compatible_provider.js'
-import type { AIProviderContract } from '../src/config/ai_provider_contract.js'
+} from '../guards/ai_metric_counters.js'
+import ClaudeProvider from '../egress/providers/claude_provider.js'
+import { aiProviderDeps, type AIProviderDeps } from '../egress/providers/base_provider.js'
+import { DeepSeekProvider, KimiProvider } from '../egress/providers/openai_compatible_provider.js'
+import type { AIProviderContract } from '../config/ai_provider_contract.js'
 
 /**
  * Provider for `@adonisjs-lasagna/ai`, built with the {@link definePlugin} facade.

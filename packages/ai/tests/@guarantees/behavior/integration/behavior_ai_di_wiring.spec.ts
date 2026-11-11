@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import { TenantSuspended } from '@adonisjs-lasagna/sol/events'
-import AiProvider from '../../../../providers/ai_provider.js'
+import AiProvider from '../../../../src/boot/ai_provider.js'
 import StreamExtensionService from '../../../../src/stream/stream_extension.js'
 import VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
 import AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
