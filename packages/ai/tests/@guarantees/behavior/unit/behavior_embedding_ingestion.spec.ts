@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
+import { heldReservation } from '../../../helpers/quota_holds.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { LimitOutcome, QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import EmbeddingIngestionService, {
   type EmbeddingIngestionDeps,
   type IngestionRequest,
@@ -12,7 +13,7 @@ import { testCircuit } from '../../../helpers/stream_doubles.js'
 
 const tenant = { id: 'tenant-a' } as unknown as TenantModelContract
 const signal = () => new AbortController().signal
-const reservation = { id: 'r', tenantId: 'tenant-a' } as unknown as QuotaReservation
+const reservation = heldReservation({ id: 'r', tenantId: 'tenant-a' })
 
 interface Harness {
   events: string[]
@@ -49,15 +50,16 @@ function harness(
       events.push('reserve')
       return reservation
     },
-    async settle(_r, used) {
+    async settle(_r, used): Promise<SettleOutcome> {
       events.push(`settle:${used}`)
+      return { kind: 'settled', committedDelta: used, clampedBy: 0 }
     },
     async release() {
       events.push('release')
       return 0
     },
-    async getLimit() {
-      return limit
+    async getLimit(): Promise<LimitOutcome> {
+      return Number.isFinite(limit) ? { kind: 'limited', value: limit } : { kind: 'unlimited' }
     },
   }
 
@@ -106,12 +108,14 @@ test.group('EmbeddingIngestionService', () => {
           reservedWorstCase = worstCase
           return reservation
         },
-        async settle() {},
+        async settle(): Promise<SettleOutcome> {
+          return { kind: 'inert' }
+        },
         async release() {
           return 0
         },
-        async getLimit() {
-          return Number.POSITIVE_INFINITY
+        async getLimit(): Promise<LimitOutcome> {
+          return { kind: 'unlimited' }
         },
       },
       config: { maxEmbeddingTokens: 100 } as never,

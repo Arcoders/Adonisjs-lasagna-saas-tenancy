@@ -1,0 +1,133 @@
+{
+  "landedCommit": "70cd53a2d645f54e9a6f24b0d9d9310541866037",
+  "landedNode": "A",
+  "why": [
+    "Phase A of `PLAN-2026-11-11-dag-parallel-execution.md` carried 522 files and",
+    "`ai-carry-ledger.json` holds the 477 `carried` ones against their frozen bodies. Rule 1 of",
+    "`check-ai-carried-diff.mjs` reverses each one and demands `frozenBlob` back, and it reads the",
+    "body in the WORKING TREE, because until a later node edits a carried body the tree and the",
+    "landed state are the same thing. That equality ends here.",
+    "",
+    "THIS FILE IS THE ANSWER THE KERNEL'S CARRY ALREADY TOOK, reused rather than re-argued.",
+    "`design/sol-build/wave-edits.json` carries the reasoning in full and it transfers whole: the",
+    "two cheaper answers were re-verdicting each edited row, which deletes its ledger entry and",
+    "loses the frozen anchor permanently, and retiring the gate, which loses every anchor at once.",
+    "So the landed state is pinned here and the carry's verdicts never move: 477 `carried`, 38",
+    "`rewritten` and 7 `regenerated` describe what the CARRY did, and no later node changes that",
+    "fact by editing a file.",
+    "",
+    "THE LANDED COMMIT IS `70cd53a` AND NOT THE CARRY COMMIT, which is worth saying because there",
+    "were four. `a8c19bd` landed the instrument, `4904248` the 565 files, `04358be` the five",
+    "awaited guard rows and `70cd53a` two repairs. What rule 1 has to reverse is the body the",
+    "carry LEFT BEHIND when it finished, so the pin is the last commit of the phase.",
+    "",
+    "THE TWENTY-THREE ROWS BELOW ARE ONE CHANGE, node B1 of that plan, and the change is in sol.",
+    "`14-metering.md`'s MTR-01, MTR-03, MTR-06 and MTR-07 replace four sentinels in the quota rail",
+    "with four discriminated unions: the inert reservation spelled `id: ''`, the reaped hold",
+    "spelled `-1`, the unrecognised quota name spelled `Infinity` and the unreadable counter",
+    "spelled `0`. The type is sol's now, and the sixteen type-only import sites in this package",
+    "that named `@adonisjs-lasagna/quotas` name `@adonisjs-lasagna/sol/metering`, which retires the",
+    "`contract-debt.json` row the user took on 2026-11-11. Every row names what changed in ITS",
+    "file, because a shared reason repeated twenty-three times is a reason nobody reads.",
+    "",
+    "WHAT THIS PACKAGE DOES NOT YET DO WITH THE NEW INFORMATION is the AI bundle's D5 and is named",
+    "in the seams themselves: the settle verdict reaches four structural interfaces and no caller",
+    "reads it, because routing the nine settle sites through one `settleTokens` choke is that",
+    "rail's own first step. What lands here is the information existing at the seam instead of",
+    "being discarded inside the engine."
+  ],
+  "edits": {
+    "src/gateway/cost_gate.ts": {
+      "node": "B1",
+      "why": "The two seams this module declares both move. `CostQuotaRail.settle` answers MTR-03's `SettleOutcome` rather than nothing, and `CostBudgetQuota`'s two reads answer MTR-06's `LimitOutcome` and MTR-07's `UsageOutcome` rather than bare numbers. The behaviour change is in `readCostBudget`, which is the reader `14-metering.md` names as evidence that these are kernel-shaped defects a satellite cannot work around: it wrapped both reads in a `try` that returned `null`, care that could not fire on the usage half because `getUsage` never threw, and a store it could not reach answered `0`, so the snapshot reported a tenant as having spent nothing when the truth was that nobody knew. It now produces NO snapshot for a counter it could not read and for a quota name this host does not define. What `null` still cannot say is WHICH of four reasons produced it, since the signature already used it for a disabled gate, and widening that is D5's."
+    },
+    "src/gateway/stream_extension.ts": {
+      "node": "B1",
+      "why": "`StreamQuota.settle` answers `SettleOutcome`, which is the seam the streaming spine settles incrementally through. The import comment above it is also corrected, and the correction is the point rather than tidying: it said the reservation type had to be a type-only import because importing a VALUE from the old core's `/services` barrel top-level-awaited `app.booted` and threw in a bare unit runner, which is the measured reason this package hand-rolled its own validator. That is true history and false of the new home. `/metering` imports NOTHING, which is MTR-02's stated reason for the entry, so a value import from it is safe the day one is needed, and MTR-02's parser is a value."
+    },
+    "src/services/batch_offload.ts": {
+      "node": "B1",
+      "why": "One line, and it is the specifier alone: the type-only import of `QuotaReservation` names sol's `/metering` instead of the quotas satellite. The batch payload carries a reservation per item and reads no field of it, so the union arrives here as a name and changes nothing else in the module."
+    },
+    "src/services/embedding_ingestion_service.ts": {
+      "node": "B1",
+      "why": "`IngestionQuota` gains MTR-03's verdict on `settle` and MTR-06's outcome on `getLimit`, and this module holds the ONE ceiling read in the package, so it is where MTR-06's breaking half lands. `getLimit(embeddingCount)` used to answer `Infinity` both for a plan that declared no ceiling and for a name no plan mentions at all, and the second is a misspelling in the host's plan definitions that bought an uncapped store with nothing to see. It now refuses with `config_missing`, naming the quota, and a host that genuinely wants no ceiling declares the name with a non-finite value, which answers `unlimited` rather than `unknown-quota`. The cost is real and stated at the call site: a host that configured a plans block and never named this quota gets a refusal where it used to get an unbounded insert."
+    },
+    "src/services/ingestion_offload.ts": {
+      "node": "B1",
+      "why": "One line, the specifier alone. The offload payload names the reservation type to type its two hold fields and reads no field of it, so the union arrives as a name."
+    },
+    "src/services/retrieval_service.ts": {
+      "node": "B1",
+      "why": "`RetrievalQuota.settle` answers `SettleOutcome`, plus the specifier. This seam deliberately has no `getLimit`, because a read writes no rows and never touches the embedding-count cap, so MTR-06 does not reach this file and MTR-03 does."
+    },
+    "tests/@guarantees/behavior/unit/behavior_ai_cost_budget_posture.spec.ts": {
+      "node": "B1",
+      "why": "The budget-read doubles answer verdicts. `quotaWith` maps a finite ceiling to `limited` and the infinity its own cases pass to `unlimited`, which is the distinction MTR-06 draws and a double now has to take a position on, and the usage double answers `read`. The posture these cases pin is unchanged: a Redis blip on an informational read still degrades to no snapshot rather than to a refusal."
+    },
+    "tests/@guarantees/behavior/unit/behavior_batch_job_partial_failure.spec.ts": {
+      "node": "B1",
+      "why": "Its reservation factory was a flat object literal finished with `as QuotaReservation`, and it now calls the shared `heldReservation` helper, which RETURNS the type and is therefore checked on every field. The assertion about which hold was released reads the id through `heldId`, which refuses the inert member rather than answering the empty string, because an empty string would compare equal to another inert one and pass."
+    },
+    "tests/@guarantees/behavior/unit/behavior_batch_offload_payload.spec.ts": {
+      "node": "B1",
+      "why": "Same factory replacement, with the overrides narrowed from `Partial<QuotaReservation>` to the held member's fields: over a union `Partial` is a union of partials, and the two cross-tenant cases this file exists for override `tenantId` on a hold that was really placed."
+    },
+    "tests/@guarantees/behavior/unit/behavior_embed_batch_submit.spec.ts": {
+      "node": "B1",
+      "why": "Its factory declared FOUR of the seven fields behind `as QuotaReservation` and typechecked, which is the drift an assertion licenses and a factory does not. It calls `heldReservation` now, and the two assertions naming a hold id read it through `heldId`."
+    },
+    "tests/@guarantees/behavior/unit/behavior_embedding_ingestion.spec.ts": {
+      "node": "B1",
+      "why": "The harness reservation comes from the shared factory, its settle double answers `settled` with the delta it was given, and its `getLimit` double maps the harness's `limit` option through the same finite test the engine uses, so a case passing infinity still means `unlimited` and not `unknown-quota`. The ordering this file pins, reserve then embed then insert then settle then release, is untouched."
+    },
+    "tests/@guarantees/behavior/unit/behavior_ingestion_offload_lifecycle.spec.ts": {
+      "node": "B1",
+      "why": "The `OffloadHolds` literal names the held member through the factory, which is where the field renames land: `day` is `period`, `ttl` is `ttlMs` and `op` is `operatorCeiling`."
+    },
+    "tests/@guarantees/behavior/unit/behavior_retrieval_service.spec.ts": {
+      "node": "B1",
+      "why": "The retrieval quota double answers `settled`, and its reservation comes from the shared factory instead of a four-field literal cast to the type."
+    },
+    "tests/@guarantees/isolation/unit/isolation_ai_ingestion_job_scope_reassert.spec.ts": {
+      "node": "B1",
+      "why": "Its reservation arrow built an untyped object literal that was checked only where it was assigned, and it now returns the held member from the factory. The scope re-assertion this file pins reads nothing off the reservation, so what changed is the shape of the fixture and not the subject."
+    },
+    "tests/@guarantees/security/integration/security_cost_governor_bites_real_redis.spec.ts": {
+      "node": "B1",
+      "why": "The assertion that a stream was charged now establishes that the counter was READ before it asserts what it said. This is the one place in the suite that reads a live Redis through the real engine, so it is the one where MTR-07's defect was reachable in production terms: a store this spec had failed to reach answered `0`, and the two assertions bracketing the charge would have run against that zero rather than reporting it."
+    },
+    "tests/@guarantees/security/unit/security_ai_cost_reserve_ordering.spec.ts": {
+      "node": "B1",
+      "why": "`OrderingQuota`, the double that records the ORDER of every rail call, mints its ids through `reservationId` and answers `settled`. The property this file exists for is untouched: money held before tokens, and the money returned the moment the token reserve refuses, which is silent for a whole reservation TTL if it regresses."
+    },
+    "tests/@guarantees/security/unit/security_ai_cost_tool_loop_billing.spec.ts": {
+      "node": "B1",
+      "why": "The billing double's reserve returns the held member through the factory and its settle answers `settled` carrying the micros it recorded, which is the same number the file already asserted on."
+    },
+    "tests/@guarantees/security/unit/security_ai_guard_emission_matrix.spec.ts": {
+      "node": "B1",
+      "why": "Its offload reservation arrow returns the held member. The matrix this file holds is over guard events and reads no reservation field, so only the fixture moved."
+    },
+    "tests/@guarantees/security/unit/security_embedding_reserve_failclosed.spec.ts": {
+      "node": "B1",
+      "why": "This file's reserve double returned `{} as QuotaReservation`, declaring NONE of the seven fields while typechecking, which is the clearest instance in the suite of what the cast was hiding. Its four settle doubles answer `inert`, which is the honest verdict for a double that held nothing, and its four `getLimit` doubles answer `unlimited`. The fail-closed postures it pins, 503 on an unavailable rail and 402 over budget, are unchanged."
+    },
+    "tests/@guarantees/security/unit/security_ingestion_offload_reserve_and_regate.spec.ts": {
+      "node": "B1",
+      "why": "Its reserve double built a literal cast to the type and now returns the held member, its settle answers `settled` with the delta it records, and its `getLimit` answers `unlimited`. The re-gating this file pins happens on the job side and reads no reservation field."
+    },
+    "tests/@guarantees/security/unit/security_ingestion_payload_no_document_text.spec.ts": {
+      "node": "B1",
+      "why": "The module-level `RESERVATION` constant becomes the held member. This file asserts that the job payload's closed field set names no text-bearing and no address field, and the reservation is one of the fields it walks, so the shape mattering here is the shape the payload really carries."
+    },
+    "tests/@integration/fault_injection/ai_ingestion_queue_down.spec.ts": {
+      "node": "B1",
+      "why": "One assertion. `assert.isString(holds.tokenReservation.id)` reads a field the inert member does not have, so it goes through `heldId`, which makes the assertion say what it always meant: a hold was really placed before the queue was asked to take the work."
+    },
+    "tests/helpers/stream_doubles.ts": {
+      "node": "B1",
+      "why": "`FakeQuota`, which satisfies `StreamQuota` and is shared by the streaming specs, carries a held reservation minted through `reservationId` and answers `settled` with the cumulative total it was handed. Its injectable failures are untouched, because a settle that THROWS and a settle that answers `unavailable` are different events and this double is the one that tests the first."
+    }
+  }
+}

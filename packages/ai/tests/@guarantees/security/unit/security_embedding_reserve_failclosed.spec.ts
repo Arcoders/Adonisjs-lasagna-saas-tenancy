@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { LimitOutcome, QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import { SafeFetchError } from '@adonisjs-lasagna/sol/egress'
 import EmbeddingIngestionService, {
   type EmbeddingIngestionDeps,
@@ -37,12 +37,14 @@ function deps(over: Partial<EmbeddingIngestionDeps>): EmbeddingIngestionDeps {
       async reserve() {
         return {} as QuotaReservation
       },
-      async settle() {},
+      async settle(): Promise<SettleOutcome> {
+        return { kind: 'inert' }
+      },
       async release() {
         return 0
       },
-      async getLimit() {
-        return Number.POSITIVE_INFINITY
+      async getLimit(): Promise<LimitOutcome> {
+        return { kind: 'unlimited' }
       },
     },
     circuit: testCircuit(),
@@ -78,12 +80,14 @@ test.group('EmbeddingIngestionService: fail-closed pre-flight', () => {
           async reserve() {
             throw Object.assign(new Error('redis down'), { code: 'E_DEPENDENCY_UNAVAILABLE' })
           },
-          async settle() {},
+          async settle(): Promise<SettleOutcome> {
+            return { kind: 'inert' }
+          },
           async release() {
             return 0
           },
-          async getLimit() {
-            return Number.POSITIVE_INFINITY
+          async getLimit(): Promise<LimitOutcome> {
+            return { kind: 'unlimited' }
           },
         },
       })
@@ -99,12 +103,14 @@ test.group('EmbeddingIngestionService: fail-closed pre-flight', () => {
           async reserve() {
             throw Object.assign(new Error('over budget'), { code: 'E_TENANT_QUOTA_EXCEEDED' })
           },
-          async settle() {},
+          async settle(): Promise<SettleOutcome> {
+            return { kind: 'inert' }
+          },
           async release() {
             return 0
           },
-          async getLimit() {
-            return Number.POSITIVE_INFINITY
+          async getLimit(): Promise<LimitOutcome> {
+            return { kind: 'unlimited' }
           },
         },
       })
@@ -129,12 +135,14 @@ test.group('EmbeddingIngestionService: fail-closed pre-flight', () => {
                 reserved = true
                 return {} as QuotaReservation
               },
-              async settle() {},
+              async settle(): Promise<SettleOutcome> {
+                return { kind: 'inert' }
+              },
               async release() {
                 return 0
               },
-              async getLimit() {
-                return Number.POSITIVE_INFINITY
+              async getLimit(): Promise<LimitOutcome> {
+                return { kind: 'unlimited' }
               },
             },
           })

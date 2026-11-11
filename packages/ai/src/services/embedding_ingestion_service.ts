@@ -16,16 +16,24 @@ import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit
 import { enforceCostGate, holdCost, resumeCostHold, type CostHold } from '../gateway/cost_gate.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
 import type { AiConfig, AIEmbeddingConfig } from '../define_config.js'
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { LimitOutcome, QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /** The narrow QuotaService surface the non-streaming embed path needs. */
 export interface IngestionQuota {
   reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>
-  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<void>
+  /** MTR-03's verdict. The AI bundle's D5 is the rail that reads it; this seam carries it. */
+  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>
   release(reservation: QuotaReservation): Promise<number>
-  /** The per-plan ceiling for a quota (Infinity when unset). */
-  getLimit(tenant: TenantModelContract, quota: string): Promise<number>
+  /**
+   * The per-plan ceiling for a quota, as MTR-06's outcome rather than as a number.
+   *
+   * It used to be `Promise<number>` with `Infinity` for "unset", which folded two answers into
+   * one: a plan that declares no ceiling for a name it knows about, and a name that appears in no
+   * plan at all. The second is a misspelling in the host's plan definitions, and under the old
+   * shape it bought an uncapped store.
+   */
+  getLimit(tenant: TenantModelContract, quota: string): Promise<LimitOutcome>
 }
 
 /** A validated ingest request. Content bounds + authorization are the controller's job. */
@@ -423,9 +431,22 @@ export default class EmbeddingIngestionService {
       embedding: result.embeddings[i] ?? [],
     }))
 
+    // MTR-06 AT THE ONE SITE IN THIS PACKAGE THAT READS A CEILING, and the refusal below is a
+    // behaviour change with a cost worth stating. A host that declared a `plans` block and never
+    // named `embeddingCount` used to get `Infinity` here, which is an uncapped store bought by a
+    // name nobody wrote, and a host that misspelled the name got the same thing with no way to
+    // find out. It now refuses, and a host that genuinely wants no ceiling says so by declaring
+    // the name with a non-finite value, which answers `unlimited` rather than `unknown-quota`.
     const limit = await this.deps.quota.getLimit(tenant, EMBEDDING_COUNT_QUOTA)
+    if (limit.kind === 'unknown-quota') {
+      throw new AIException(
+        'config_missing',
+        `no plan declares the "${EMBEDDING_COUNT_QUOTA}" quota, so this host has no ceiling for ` +
+          `stored embeddings. Declare it in config.plans, with a non-finite value for no limit.`
+      )
+    }
     const stored = await this.deps.store.insert(tenant, request.source, chunks, {
-      maxCount: limit,
+      maxCount: limit.kind === 'limited' ? limit.value : Number.POSITIVE_INFINITY,
     })
 
     reportTokens(result.tokens)

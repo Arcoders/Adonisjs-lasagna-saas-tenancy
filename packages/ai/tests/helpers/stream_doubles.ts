@@ -1,4 +1,5 @@
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import { reservationId } from '@adonisjs-lasagna/sol/metering'
+import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import { composeSignals } from '@adonisjs-lasagna/sol/egress'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { RunExtension } from '@adonisjs-lasagna/sol/sdk'
@@ -64,13 +65,14 @@ export class FakeQuota implements StreamQuota {
   reserveCalls = 0
 
   readonly reservation: QuotaReservation = {
-    id: 'r1',
+    kind: 'held',
+    id: reservationId('r1'),
     tenantId: 't1',
     quota: 'ai',
-    day: '2026-07-01',
+    period: '2026-07-01',
     worstCase: 100,
-    ttl: 60,
-    op: false,
+    ttlMs: 60,
+    operatorCeiling: false,
   }
 
   async reserve(): Promise<QuotaReservation> {
@@ -79,9 +81,10 @@ export class FakeQuota implements StreamQuota {
     return this.reservation
   }
 
-  async settle(_reservation: QuotaReservation, cumulativeUsed: number): Promise<void> {
+  async settle(_reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome> {
     if (this.settleError) throw this.settleError
     this.settles.push(cumulativeUsed)
+    return { kind: 'settled', committedDelta: cumulativeUsed, clampedBy: 0 }
   }
 
   async release(): Promise<number> {

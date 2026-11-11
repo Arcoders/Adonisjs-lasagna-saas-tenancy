@@ -12,7 +12,7 @@ import type { AIErrorCode } from '../exceptions/ai_exception.js'
 // Type-only for the same reason `ingestion_offload.ts` says: a VALUE import of
 // core's `/services` barrel eagerly loads `@adonisjs/redis`, which throws in a
 // bare unit runner.
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 
 /**
  * Batched ingestion, as pure payload + decision logic.

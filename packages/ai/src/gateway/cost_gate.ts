@@ -15,7 +15,12 @@ import {
 import type { AICostConfig, AiConfig, ModelPrice } from '../define_config.js'
 // Type-only, like the streaming spine's: importing a VALUE from the core `/services`
 // barrel eagerly loads `@adonisjs/redis`, which throws in a bare unit runner.
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type {
+  LimitOutcome,
+  QuotaReservation,
+  SettleOutcome,
+  UsageOutcome,
+} from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /**
@@ -224,7 +229,8 @@ export function actualSpentMicros(
 /** The quota rail a non-streaming hold runs on (structurally satisfied by QuotaService). */
 export interface CostQuotaRail {
   reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>
-  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<void>
+  /** MTR-03's verdict. The AI bundle's D5 is the rail that reads it; this seam carries it. */
+  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>
   release(reservation: QuotaReservation): Promise<number>
 }
 
@@ -261,8 +267,8 @@ export interface CostBudgetSnapshot {
 
 /** The narrow quota-read seam the budget snapshot needs (structurally satisfied by QuotaService). */
 export interface CostBudgetQuota {
-  getLimit(tenant: TenantModelContract, quota: string): Promise<number>
-  getUsage(tenant: TenantModelContract, quota: string): Promise<number>
+  getLimit(tenant: TenantModelContract, quota: string): Promise<LimitOutcome>
+  getUsage(tenant: TenantModelContract, quota: string): Promise<UsageOutcome>
 }
 
 /**
@@ -781,8 +787,22 @@ function safely(fn: () => void): void {
  * decision, so a Redis blip degrades to "no snapshot" rather than to a refusal. The hard
  * stop is the fail-closed reserve on the quota rail, which is a different call.
  *
- * A `limit` of `Infinity` (the quota is unbudgeted) reads back as `null` rather than as a
- * huge number, so a caller cannot mistake "no budget configured" for "an enormous budget".
+ * An `unlimited` quota reads back as a `limit` of `null` rather than as a huge number, so a
+ * caller cannot mistake "no budget configured" for "an enormous budget".
+ *
+ * ## MTR-07, and the one thing this function must not do
+ *
+ * `getUsage` used to answer a bare number and a store it could not reach answered `0`, so this
+ * snapshot reported a tenant as having spent nothing when the truth was that nobody knew. The
+ * `try` around the two reads was care that could not fire on the usage half, because that call
+ * never threw. Both reads are verdicts now, and anything other than a real read produces NO
+ * snapshot: fail-open on the read path means the request is not failed, and it has never meant
+ * recording a zero somebody will later reconcile against.
+ *
+ * What `null` still cannot say is WHICH of the four reasons produced it, since the signature
+ * already used it for a disabled gate. Widening it is the AI bundle's D5, which owns this
+ * surface; what lands with the kernel contract is that an unreadable store stops being spelled
+ * as a spend of zero.
  */
 export async function readCostBudget(
   quota: CostBudgetQuota,
@@ -790,18 +810,25 @@ export async function readCostBudget(
   settings: CostSettings
 ): Promise<CostBudgetSnapshot | null> {
   if (!settings.enabled) return null
-  let limitRaw: number
-  let spent: number
+  let ceiling: LimitOutcome
+  let usage: UsageOutcome
   try {
-    limitRaw = await quota.getLimit(tenant, AI_COST_QUOTA)
-    spent = await quota.getUsage(tenant, AI_COST_QUOTA)
+    ceiling = await quota.getLimit(tenant, AI_COST_QUOTA)
+    usage = await quota.getUsage(tenant, AI_COST_QUOTA)
   } catch {
     return null
   }
 
-  const bounded = Number.isFinite(limitRaw)
-  const limit = bounded ? Math.max(0, Math.floor(limitRaw)) : null
-  const used = Number.isFinite(spent) ? Math.max(0, Math.floor(spent)) : 0
+  // A counter nobody could read, and a quota name this host does not define, are both "there is
+  // no position to report". Neither is a position of zero.
+  if (usage.kind !== 'read') return null
+  if (ceiling.kind === 'unknown-quota') return null
+
+  const limit =
+    ceiling.kind === 'limited' && Number.isFinite(ceiling.value)
+      ? Math.max(0, Math.floor(ceiling.value))
+      : null
+  const used = Number.isFinite(usage.value) ? Math.max(0, Math.floor(usage.value)) : 0
   const softThreshold = limit === null ? null : Math.floor(limit * settings.softThresholdRatio)
   return {
     limit,

@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { heldId } from '../../helpers/quota_holds.js'
 import redis from '@adonisjs/redis/services/main'
 import { randomUUID } from 'node:crypto'
 import { safeFetch } from '@adonisjs-lasagna/sol/egress'
@@ -180,7 +181,7 @@ test.group('the ingestion offload pins the document fetch at RUN time', (group) 
     // submit would refuse on this line, and one that carried the resolution forward
     // would let the job connect to it.
     const holds = await service.reserveForOffload(tenant, {})
-    assert.isString(holds.tokenReservation.id)
+    assert.isString(heldId(holds.tokenReservation))
 
     const before = await tokensReserved()
     await assert.rejects(

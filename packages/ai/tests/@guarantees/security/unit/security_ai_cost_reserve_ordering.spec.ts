@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import { reservationId } from '@adonisjs-lasagna/sol/metering'
+import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
 import StreamExtensionService, {
@@ -60,18 +61,20 @@ class OrderingQuota implements StreamQuota {
     const error = this.reserveErrors.get(quota)
     if (error) throw error
     return {
-      id: `res-${quota}`,
+      kind: 'held',
+      id: reservationId(`res-${quota}`),
       tenantId: 't1',
       quota,
-      day: '2026-07-26',
+      period: '2026-07-26',
       worstCase,
-      ttl: 60_000,
-      op: false,
+      ttlMs: 60_000,
+      operatorCeiling: false,
     }
   }
 
-  async settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<void> {
+  async settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome> {
     this.calls.push(`settle:${reservation.quota}:${cumulativeUsed}`)
+    return { kind: 'settled', committedDelta: cumulativeUsed, clampedBy: 0 }
   }
 
   async release(reservation: QuotaReservation): Promise<number> {

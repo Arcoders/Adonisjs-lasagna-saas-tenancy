@@ -9,7 +9,8 @@ import type { AiEmbeddingAuditEvent } from '../../../../src/gateway/audit_seam.j
 import type { OffloadHolds } from '../../../../src/services/embedding_ingestion_service.js'
 import type EmbeddingIngestionService from '../../../../src/services/embedding_ingestion_service.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
+import { heldReservation, heldId } from '../../../helpers/quota_holds.js'
 
 /**
  * A batch's whole reason to exist is that one bad document does not cost you the
@@ -21,15 +22,7 @@ const TENANT_ID = 'aa1e2f3c-0000-4000-8000-000000000001'
 const TENANT = { id: TENANT_ID } as unknown as TenantModelContract
 
 function reservation(id: string): QuotaReservation {
-  return {
-    id,
-    quota: 'aiTokens',
-    tenantId: TENANT_ID,
-    worstCase: 100,
-    day: '2026-08-30',
-    ttl: 120,
-    op: false,
-  } as QuotaReservation
+  return heldReservation({ id, tenantId: TENANT_ID })
 }
 
 function items(count: number): AiBatchJobItem[] {
@@ -82,7 +75,7 @@ function harness(
       return { ids: ['r'], count: 1, inserted: 1, model: 'text-embed', dimension: 8, tokens: 42 }
     },
     async releaseOffloadHolds(holds: OffloadHolds) {
-      released.push(holds.tokenReservation.id)
+      released.push(heldId(holds.tokenReservation))
     },
   } as unknown as EmbeddingIngestionService
 

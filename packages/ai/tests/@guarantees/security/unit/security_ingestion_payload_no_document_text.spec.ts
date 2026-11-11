@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { heldReservation } from '../../../helpers/quota_holds.js'
 import {
   buildIngestionJobPayload,
   offloadConflictsWithInlineInput,
@@ -25,15 +26,14 @@ import { AI_INGESTION_PAYLOAD_FIELDS } from '../../../../src/constants.js'
  * whoever wrote it, and this spec is what makes it a red gate instead.
  */
 
-const RESERVATION = {
+const RESERVATION = heldReservation({
   id: 'res-1',
   tenantId: 'tenant-1',
-  quota: 'aiTokens',
-  day: '2026-07-28',
+  period: '2026-07-28',
   worstCase: 512,
-  ttl: 60,
-  op: true,
-}
+  ttlMs: 60,
+  operatorCeiling: true,
+})
 
 const payload = () =>
   buildIngestionJobPayload({

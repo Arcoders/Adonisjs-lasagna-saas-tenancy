@@ -3,34 +3,25 @@
     "Contracts this package DECLARES that another package's design says it owns, read by",
     "scripts/check-satellite-contract-debt.mjs.",
     "",
-    "WHY THIS FILE EXISTS. `02-boundary.md` refuses, in writing, the arrangement where the quotas",
-    "satellite owns the reservation type: it would make `ai`, `billing` and `conto` peer-depend on",
-    "this package in order to name `QuotaReservation`, which it calls 'a second kernel, and it",
-    "would be one nobody designed'. `03-abi.md` section 3 gives sol's `/metering` entry the quota",
-    "contract with no engine, and `CROSSWALK.md` routes the name there for six type-only sites in",
-    "the AI satellite.",
+    "THE LIST IS EMPTY, AND IT GOT THERE THE WAY THE LIST WAS SUPPOSED TO. On 2026-11-11 this",
+    "file carried one row. `QuotaReservation` was declared in `src/types.ts` against the design:",
+    "`03-abi.md` section 3 gives sol's `/metering` entry the quota contract, and `02-boundary.md`",
+    "refuses in writing the arrangement where the engine's package owns the type, because a",
+    "package three satellites must install in order to name one type is 'a second kernel, and it",
+    "would be one nobody designed'. The user took the decision to land the satellites anyway,",
+    "with that measurement in front of them, and the row is what stopped the decision being",
+    "invisible.",
     "",
-    "The user took the decision on 2026-11-11 to land all three satellites now, with that",
-    "measurement in front of them, which means this declaration exists against the design. The",
-    "point of the row is that it CANNOT OUTLIVE ITS REASON IN SILENCE. The gate admits a row only",
-    "while the owning entry's golden does NOT declare the name; the day sol's wave 7 publishes",
-    "`QuotaReservation` from `/metering`, this run goes red and somebody has to delete the local",
-    "declaration and re-point its readers. A list that can only shrink is a list somebody has to",
-    "look at, which is the same shape anchor-debt.json and invariant-debt.json have.",
+    "The row was admitted only while sol's `/metering` golden did NOT declare the name. Wave 7",
+    "landed `14-metering.md`'s MTR-01 to MTR-07, the golden now declares `QuotaReservation` as a",
+    "discriminated union with the inert case as a member, this gate went red, and the local",
+    "declaration and this row went together with the sixteen import sites re-pointed at sol. The",
+    "whole value of the shape is that nobody had to remember: the day the real contract arrived,",
+    "a run that had been green went red and named the file to delete.",
     "",
-    "WHAT THE GATE CANNOT TELL, in the words 00-foundation.md asks for: it compares a name against",
-    "a golden, so it holds the ARRIVAL of the real contract and not the FIDELITY of this stand-in.",
-    "This declaration is a flat record where MTR-01 specifies a discriminated union, and no rule",
-    "here can see that difference. The divergence is written in the type's own docblock instead."
+    "The file stays with an empty list rather than being deleted, for the direction this gate",
+    "calls rule 4: a satellite that declares a name the kernel already publishes, with no row",
+    "here, is red. That rule reads this file, and a package with no ledger has nothing to read."
   ],
-  "borrowed": {
-    "QuotaReservation": {
-      "owner": "@adonisjs-lasagna/sol",
-      "entry": "./metering",
-      "golden": "packages/sol/etc/sol.metering.api.md",
-      "declaredIn": "src/types.ts",
-      "wave": 7,
-      "why": "14-metering.md's MTR-01 to MTR-07 put the reservation type, its parser, the rail interface and the three outcome vocabularies in sol's /metering, which publishes only QuotaExceededException today. The AI's six type-only sites and this engine's five methods both need the name now, and the user decided on 2026-11-11 to land the satellite rather than wait for wave 7. Retires when /metering declares the name."
-    }
-  }
+  "borrowed": {}
 }

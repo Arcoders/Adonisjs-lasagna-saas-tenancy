@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { heldReservation, heldId } from '../../../helpers/quota_holds.js'
 import AiEmbedController from '../../../../src/gateway/ai_embed_controller.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
@@ -13,7 +14,7 @@ import type { AiConfig } from '../../../../src/define_config.js'
 import type EmbeddingIngestionService from '../../../../src/services/embedding_ingestion_service.js'
 import type { OffloadHolds } from '../../../../src/services/embedding_ingestion_service.js'
 import type { AiBatchJobPayload } from '../../../../src/services/batch_offload.js'
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 
 /**
  * The submit half. Everything here is about the order money is committed in: the
@@ -33,7 +34,7 @@ function configWith(ingestion: object | undefined, maxMetadataBytes?: number): A
 const CONFIG = configWith({ enabled: true, maxDocuments: 3 })
 
 function reservation(id: string): QuotaReservation {
-  return { id, quota: 'aiTokens', tenantId: fakeTenant.id, worstCase: 10 } as QuotaReservation
+  return heldReservation({ id, tenantId: fakeTenant.id, worstCase: 10 })
 }
 
 function fakeIngestion(options: { failReserveOn?: number } = {}): {
@@ -54,7 +55,7 @@ function fakeIngestion(options: { failReserveOn?: number } = {}): {
       return { tokenReservation: reservation(`tok-${n}`), costReservation: null }
     },
     async releaseOffloadHolds(holds: OffloadHolds) {
-      released.push(holds.tokenReservation.id)
+      released.push(heldId(holds.tokenReservation))
     },
   } as unknown as EmbeddingIngestionService
   return { service, reserved, released }
@@ -142,7 +143,7 @@ test.group('batch submit: the happy path', () => {
     // document as it finishes, so a worker that dies halfway is charged for half.
     assert.deepEqual(reserved, ['tok-0', 'tok-1'])
     assert.deepEqual(
-      dispatched[0]!.payload.items.map((item) => item.tokenReservation.id),
+      dispatched[0]!.payload.items.map((item) => heldId(item.tokenReservation)),
       ['tok-0', 'tok-1']
     )
   })

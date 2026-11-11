@@ -6,7 +6,7 @@ import {
 import type { AIIngestionConfig } from '../define_config.js'
 // Type-only, like the cost gate's: a VALUE import of the core `/services` barrel
 // eagerly loads `@adonisjs/redis`, which throws in a bare unit runner.
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 
 /**
  * The async-ingestion offload, as pure decision + payload logic.

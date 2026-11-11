@@ -4,7 +4,11 @@
 
 ```ts
 
+import type { LimitOutcome } from '@adonisjs-lasagna/sol/metering';
+import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering';
+import type { SettleOutcome } from '@adonisjs-lasagna/sol/metering';
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
+import type { UsageOutcome } from '@adonisjs-lasagna/sol/metering';
 
 // @public
 export const DEFAULT_PLANS: PlansConfig;
@@ -48,24 +52,6 @@ export interface QuotaRefusal {
 }
 
 // @public
-export interface QuotaReservation {
-    // (undocumented)
-    readonly day: string;
-    // (undocumented)
-    readonly id: string;
-    // (undocumented)
-    readonly op: boolean;
-    // (undocumented)
-    readonly quota: string;
-    // (undocumented)
-    readonly tenantId: string;
-    // (undocumented)
-    readonly ttl: number;
-    // (undocumented)
-    readonly worstCase: number;
-}
-
-// @public
 export interface QuotaResilience {
     // (undocumented)
     run<T>(opts: {
@@ -81,11 +67,11 @@ export interface QuotaResilience {
 // @public
 export class QuotaService {
     constructor(seams: QuotaServiceSeams);
-    getLimit(tenant: TenantModelContract, quota: string): Promise<number>;
-    getUsage(tenant: TenantModelContract, quota: string): Promise<number>;
+    getLimit(tenant: TenantModelContract, quota: string): Promise<LimitOutcome>;
+    getUsage(tenant: TenantModelContract, quota: string): Promise<UsageOutcome>;
     release(reservation: QuotaReservation): Promise<number>;
     reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>;
-    settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<void>;
+    settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>;
 }
 
 // @public

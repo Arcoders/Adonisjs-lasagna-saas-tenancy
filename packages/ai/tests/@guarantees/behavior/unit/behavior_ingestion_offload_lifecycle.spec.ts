@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { heldReservation } from '../../../helpers/quota_holds.js'
 import AiEmbedController from '../../../../src/gateway/ai_embed_controller.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiIngestionQueue from '../../../../src/services/ingestion_queue.js'
@@ -43,15 +44,14 @@ const inlineConfig = {
 } as unknown as AiConfig
 
 const holds: OffloadHolds = {
-  tokenReservation: {
+  tokenReservation: heldReservation({
     id: 'res-tokens',
     tenantId: fakeTenant.id,
-    quota: 'aiTokens',
-    day: '2026-07-28',
+    period: '2026-07-28',
     worstCase: 512,
-    ttl: 60,
-    op: true,
-  },
+    ttlMs: 60,
+    operatorCeiling: true,
+  }),
   costReservation: null,
 }
 

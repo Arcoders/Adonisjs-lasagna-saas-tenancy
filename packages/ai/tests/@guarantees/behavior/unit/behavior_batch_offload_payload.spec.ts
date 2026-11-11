@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { heldReservation, type HeldReservation } from '../../../helpers/quota_holds.js'
 import {
   batchPayloadTooLarge,
   batchStopsOn,
@@ -14,7 +15,7 @@ import {
   AI_MAX_BATCH_DOCUMENTS_CEILING,
   DEFAULT_MAX_BATCH_DOCUMENTS,
 } from '../../../../src/constants.js'
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 
 /**
  * The batch payload is read by a worker out of Redis, which means it is read from
@@ -24,17 +25,8 @@ import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
 
 const TENANT = 'aa1e2f3c-0000-4000-8000-000000000001'
 
-function reservation(overrides: Partial<QuotaReservation> = {}): QuotaReservation {
-  return {
-    id: 'res-1',
-    quota: 'aiTokens',
-    tenantId: TENANT,
-    worstCase: 100,
-    day: '2026-08-30',
-    ttl: 120,
-    op: false,
-    ...overrides,
-  } as QuotaReservation
+function reservation(overrides: Partial<Omit<HeldReservation, 'kind' | 'id'>> = {}) {
+  return heldReservation({ tenantId: TENANT, ...overrides })
 }
 
 function item(overrides: Partial<AiBatchJobItem> = {}): AiBatchJobItem {

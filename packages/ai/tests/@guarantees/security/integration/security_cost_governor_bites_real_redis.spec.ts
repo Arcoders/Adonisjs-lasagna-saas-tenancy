@@ -322,9 +322,15 @@ test.group('AI currency governor bites on real Redis (integration)', (group) => 
 
     assert.equal(result.outcome, 'completed')
     const quota = await app.container.make(QuotaService)
+    // MTR-07: the read answers a verdict, so the assertion establishes that the counter was
+    // READ before it asserts what it said. Against a live Redis the old shape could not tell a
+    // charge of zero from a store it had failed to reach, and this is the spec that would have
+    // gone green on the second.
     const spent = await quota.getUsage(tenant, AI_COST_QUOTA)
-    assert.isAbove(spent, 0, 'the tenant was charged for what the stream actually produced')
-    assert.isBelow(spent, plan!.worstCaseMicros, 'and less than the worst case it held')
+    assert.equal(spent.kind, 'read')
+    if (spent.kind !== 'read') return
+    assert.isAbove(spent.value, 0, 'the tenant was charged for what the stream actually produced')
+    assert.isBelow(spent.value, plan!.worstCaseMicros, 'and less than the worst case it held')
     assert.equal(
       await redis.zcard(`quota:${tenantId}:${day()}:${AI_COST_QUOTA}:holds`),
       0,

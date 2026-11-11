@@ -9,7 +9,7 @@ import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit
 import { enforceCostGate, holdCost, type CostHold } from '../gateway/cost_gate.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
 import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../define_config.js'
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /**
@@ -19,7 +19,8 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
  */
 export interface RetrievalQuota {
   reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>
-  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<void>
+  /** MTR-03's verdict. The AI bundle's D5 is the rail that reads it; this seam carries it. */
+  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>
   release(reservation: QuotaReservation): Promise<number>
 }
 

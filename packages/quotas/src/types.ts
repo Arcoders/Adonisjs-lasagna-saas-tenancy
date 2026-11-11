@@ -1,49 +1,22 @@
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /**
- * A placed hold against a tenant's budget, and the operator ceiling when one applies.
+ * `QuotaReservation` WAS DECLARED HERE AND IT IS GONE, which is the debt retiring rather than a
+ * deletion.
  *
- * ## THIS TYPE IS DECLARED IN THE WRONG PACKAGE, ON PURPOSE AND BY A RECORDED DECISION
+ * From 2026-11-11 this package carried the reservation type against the design, by a decision the
+ * user took with the measurement in front of them: `03-abi.md` section 3 gives sol's `/metering`
+ * entry the quota contract and `02-boundary.md` refuses in writing the arrangement where the
+ * engine's package owns it, because a package three satellites must install in order to name one
+ * type is a second kernel. The declaration was admitted only while sol's golden did not publish
+ * the name, held by `check-satellite-contract-debt.mjs` against a row in `contract-debt.json`, so
+ * that it could not outlive its reason in silence.
  *
- * `03-abi.md` section 3 gives sol's `/metering` entry "the quota contract: the reservation
- * type, its parser, the rail interface, the failure vocabulary and the exception. No engine",
- * and `14-metering.md`'s MTR-01 makes the reservation a discriminated union with the inert case
- * as a member. `CROSSWALK.md` routes `QuotaReservation` to `/metering` accordingly, for six
- * type-only import sites in the AI satellite. None of that has landed: sol's `/metering`
- * publishes one thing today, `QuotaExceededException`, and the contract is wave 7's.
- *
- * `02-boundary.md` refuses this arrangement in writing, and the refusal is worth repeating
- * where the consequence lives: moving the contract out with the engine "makes `ai`, `billing`
- * and `conto` peer-depend on `@lasagna/quotas` in order to name `QuotaReservation`. A package
- * three satellites must install to interoperate is a second kernel, and it would be one nobody
- * designed."
- *
- * The user took the decision to land all three satellites now anyway, on 2026-11-11, with that
- * measurement in front of them. So THE DEBT IS DECLARED RATHER THAN DISGUISED, in
- * `contract-debt.json` beside this package, and `check-satellite-contract-debt.mjs` holds it:
- * the row is admitted only while sol's `/metering` golden does NOT declare this name, so the
- * day wave 7 publishes it, the run goes red and somebody has to delete this declaration and
- * re-point the readers. The debt cannot outlive its reason in silence, which is the one
- * property worth buying here.
- *
- * ## The shape itself
- *
- * It is a flat record and not yet MTR-01's union, because the AI's seams are written against
- * this shape and a union here would mean re-pointing them twice. An `id` of the empty string is
- * the INERT handle, returned when neither a per-tenant limit nor an operator ceiling applies,
- * and `settle` and `release` on it do nothing. That empty string is exactly the absence
- * conflated with a value that MTR-01 exists to remove, which is the second half of why this
- * declaration is debt rather than a design.
+ * It did not. `14-metering.md`'s MTR-01 landed the union with the inert case as a member, the gate
+ * went red on the golden that now declares it, and the row and this declaration went together.
+ * What the engine returns is imported from `@adonisjs-lasagna/sol/metering` and the flat record
+ * with its `id: ''` inert handle no longer exists anywhere.
  */
-export interface QuotaReservation {
-  readonly id: string
-  readonly tenantId: string
-  readonly quota: string
-  readonly day: string
-  readonly worstCase: number
-  readonly ttl: number
-  readonly op: boolean
-}
 
 /**
  * One plan's numeric allowances, keyed by quota name.

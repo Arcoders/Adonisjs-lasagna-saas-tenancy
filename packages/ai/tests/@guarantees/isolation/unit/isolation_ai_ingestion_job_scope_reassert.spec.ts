@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { heldReservation } from '../../../helpers/quota_holds.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { runAiIngestionJob } from '../../../../src/jobs/ai_ingestion_job.js'
 import type { AiIngestionJobDeps } from '../../../../src/jobs/ai_ingestion_job.js'
@@ -53,15 +54,16 @@ const payload = () =>
     submittedAt: '2026-07-28T00:00:00.000Z',
   })
 
-const reservation = (quota: string) => ({
-  id: `res-${quota}`,
-  tenantId: tenantInPayload.id,
-  quota,
-  day: '2026-07-28',
-  worstCase: 512,
-  ttl: 60,
-  op: true,
-})
+const reservation = (quota: string) =>
+  heldReservation({
+    id: `res-${quota}`,
+    tenantId: tenantInPayload.id,
+    quota,
+    period: '2026-07-28',
+    worstCase: 512,
+    ttlMs: 60,
+    operatorCeiling: true,
+  })
 
 /**
  * A job harness that records a single timeline of scope-entry and ingest events,

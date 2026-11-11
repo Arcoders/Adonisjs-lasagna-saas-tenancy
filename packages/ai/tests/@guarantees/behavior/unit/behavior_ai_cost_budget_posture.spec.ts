@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import type { UsageOutcome } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import {
   readCostBudget,
@@ -32,10 +33,14 @@ const COST = { priceBook: () => null, currency: 'TEST' }
 function quotaWith(limit: number, usage: number): CostBudgetQuota {
   return {
     async getLimit(_t, quota) {
-      return quota === AI_COST_QUOTA ? limit : Number.POSITIVE_INFINITY
+      if (quota !== AI_COST_QUOTA) return { kind: 'unlimited' }
+      // MTR-06 keeps the two answers apart, and a double has to pick: a finite number is a
+      // declared ceiling, and the infinity these cases pass is the host declaring no ceiling for
+      // a name it knows about. Neither is `unknown-quota`, which is a name no plan mentions.
+      return Number.isFinite(limit) ? { kind: 'limited', value: limit } : { kind: 'unlimited' }
     },
     async getUsage(_t, quota) {
-      return quota === AI_COST_QUOTA ? usage : 0
+      return { kind: 'read', value: quota === AI_COST_QUOTA ? usage : 0 }
     },
   }
 }
@@ -104,8 +109,49 @@ test.group('behavior: the currency budget read surface', () => {
         async getLimit() {
           throw new Error('redis is down')
         },
-        async getUsage() {
-          return 0
+        async getUsage(): Promise<UsageOutcome> {
+          return { kind: 'read', value: 0 }
+        },
+      },
+      tenant,
+      resolveCostSettings(COST)
+    )
+    assert.isNull(snapshot)
+  })
+
+  test('a usage read that could not reach the store is no snapshot, never a spend of zero', async ({
+    assert,
+  }) => {
+    // MTR-07, AND THIS IS THE ONE BEHAVIOUR CHANGE THE KERNEL CONTRACT MAKES TO THIS FUNCTION.
+    // `getUsage` used to answer a bare number and an unreachable store answered `0`, so this
+    // snapshot reported the tenant as having spent nothing and a header told them so. The `try`
+    // around the read was care that could not fire, because that call never threw. The posture
+    // is unchanged and that is the point: the request is not failed, and no zero is recorded.
+    const snapshot = await readCostBudget(
+      {
+        async getLimit() {
+          return { kind: 'limited' as const, value: 1_000 }
+        },
+        async getUsage(): Promise<UsageOutcome> {
+          return { kind: 'unavailable', dependency: 'redis' }
+        },
+      },
+      tenant,
+      resolveCostSettings(COST)
+    )
+    assert.isNull(snapshot)
+  })
+
+  test('a quota name no plan declares is no snapshot either', async ({ assert }) => {
+    // MTR-06 on the read path. A budget for a name this host does not define is not a budget of
+    // zero and not an unlimited one; there is simply no position to report.
+    const snapshot = await readCostBudget(
+      {
+        async getLimit() {
+          return { kind: 'unknown-quota' as const }
+        },
+        async getUsage(): Promise<UsageOutcome> {
+          return { kind: 'read', value: 0 }
         },
       },
       tenant,

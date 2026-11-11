@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
+import { heldReservation } from '../../../helpers/quota_holds.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { LimitOutcome, QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import EmbeddingIngestionService, {
   type EmbeddingIngestionDeps,
 } from '../../../../src/services/embedding_ingestion_service.js'
@@ -88,26 +89,27 @@ function harness(
     async reserve(_t, q, worstCase) {
       events.push(`reserve:${q}`)
       reserved.push({ quota: q, worstCase })
-      return {
+      return heldReservation({
         id: `res-${q}`,
         tenantId: tenant.id,
         quota: q,
-        day: '2026-07-28',
+        period: '2026-07-28',
         worstCase,
-        ttl: 60,
-        op: true,
-      } as QuotaReservation
+        ttlMs: 60,
+        operatorCeiling: true,
+      })
     },
-    async settle(r, used) {
+    async settle(r, used): Promise<SettleOutcome> {
       events.push(`settle:${r.quota}`)
       settled.push({ quota: r.quota, used })
+      return { kind: 'settled', committedDelta: used, clampedBy: 0 }
     },
     async release(r) {
       events.push(`release:${r.quota}`)
       return 0
     },
-    async getLimit() {
-      return Number.POSITIVE_INFINITY
+    async getLimit(): Promise<LimitOutcome> {
+      return { kind: 'unlimited' }
     },
   }
 

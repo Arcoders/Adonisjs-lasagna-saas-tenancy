@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { heldReservation } from '../../../helpers/quota_holds.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
 import { ISTHMUS_BUDGETS } from '@adonisjs-lasagna/sol/sdk'
@@ -458,15 +459,16 @@ const budgetLoop = (alwaysCalls: boolean) =>
 const OFFLOAD_JOB_ID = '11111111-2222-4333-8444-555555555555'
 
 /** The reservation shape the offload payload carries across the queue boundary. */
-const offloadReservation = (quota: string) => ({
-  id: `res-${quota}`,
-  tenantId: tenant.id,
-  quota,
-  day: '2026-07-28',
-  worstCase: 10,
-  ttl: 60,
-  op: true,
-})
+const offloadReservation = (quota: string) =>
+  heldReservation({
+    id: `res-${quota}`,
+    tenantId: tenant.id,
+    quota,
+    period: '2026-07-28',
+    worstCase: 10,
+    ttlMs: 60,
+    operatorCeiling: true,
+  })
 
 const offloadPayload = () =>
   buildIngestionJobPayload({

@@ -1,9 +1,11 @@
 import type { HttpContext } from '@adonisjs/core/http'
-// QuotaReservation is a type-only import: importing a VALUE from the core
-// `/services` barrel eagerly loads `@adonisjs/redis` (top-level `app.booted`),
-// which throws in a bare unit runner. The runtime seams (executeExtension, the
-// timeout-error test) are injected instead, so this module stays unit-loadable.
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+// These two come from sol's `/metering`, and the import is type-only because nothing here needs
+// a value. The reason that mattered has changed and is worth recording: the old core published
+// the reservation shape from a `/services` barrel that eagerly loaded `@adonisjs/redis` through a
+// top-level `app.booted`, which threw in a bare unit runner, so a value import was impossible and
+// this package hand-rolled a validator instead. `/metering` imports NOTHING, which is MTR-02's
+// stated reason for the entry, so a value import from it is safe here the day one is needed.
+import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import { composeSignals, onRequestDisconnect } from '@adonisjs-lasagna/sol/egress'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import SseWriter, { type SseSink } from './sse_writer.js'
@@ -45,10 +47,19 @@ export interface StreamTarget {
   disconnect(): { signal: AbortSignal; dispose: () => void }
 }
 
-/** The quota reservation seam (structurally satisfied by core's QuotaService). */
+/**
+ * The quota reservation seam (structurally satisfied by the quotas satellite's QuotaService).
+ *
+ * `settle` answers sol's `SettleOutcome` rather than nothing, which is `14-metering.md`'s
+ * MTR-03. This spine does not READ the verdict yet and that is deliberate rather than an
+ * oversight: the clamp counter and the committed delta this rail owes are the AI bundle's D5, and
+ * routing the nine settle sites through one choke is that rail's first step. What lands with the
+ * kernel contract is the information being available at the seam instead of discarded inside the
+ * engine.
+ */
 export interface StreamQuota {
   reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>
-  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<void>
+  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>
   release(reservation: QuotaReservation): Promise<number>
 }
 

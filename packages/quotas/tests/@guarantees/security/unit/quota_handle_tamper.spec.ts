@@ -1,12 +1,9 @@
 import { test } from '@japa/runner'
+import { reservationId } from '@adonisjs-lasagna/sol/metering'
+import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 import { QuotaService } from '../../../../src/quota_service.js'
 import { ROLLING_TTL_SECONDS } from '../../../../src/keys.js'
-import type {
-  PlansConfig,
-  QuotaRedis,
-  QuotaReservation,
-  QuotaResilience,
-} from '../../../../src/types.js'
+import type { PlansConfig, QuotaRedis, QuotaResilience } from '../../../../src/types.js'
 
 function fakeRedis(answer: unknown = [5, 5, 50]) {
   const evals: Array<{ numKeys: number; args: (string | number)[] }> = []
@@ -34,18 +31,31 @@ function service(redis: QuotaRedis) {
   })
 }
 
-function handle(overrides: Partial<QuotaReservation> = {}): QuotaReservation {
+/** The held member of MTR-01's union, which is the only one that addresses a namespace. */
+type HeldReservation = Extract<QuotaReservation, { kind: 'held' }>
+
+function handle(overrides: Partial<HeldReservation> = {}): QuotaReservation {
   return {
-    id: 'hold-1',
+    kind: 'held',
+    id: reservationId('hold-1'),
     tenantId: 'acme',
     quota: 'cost',
-    day: '2026-11-11',
+    period: '2026-11-11',
     worstCase: 50,
-    ttl: 120_000,
-    op: false,
+    ttlMs: 120_000,
+    operatorCeiling: false,
     ...overrides,
   }
 }
+
+/**
+ * The inert member, which MTR-01 made a member rather than a held handle with its id blanked out.
+ *
+ * Writing it as `handle({ id: '' })` is what this spec used to do and it is now two kinds of
+ * impossible: `id` is branded so the empty string is not one, and the inert member has no `id`
+ * field at all to put it in.
+ */
+const inert: QuotaReservation = { kind: 'inert', tenantId: 'acme', quota: 'cost', worstCase: 50 }
 
 test.group("quotas | a forged handle addresses its own namespace and nobody else's", () => {
   test('every settle key is derived from the handle, so a swapped tenant id misses', async ({
@@ -72,9 +82,11 @@ test.group("quotas | a forged handle addresses its own namespace and nobody else
     assert.equal(evals[0]!.args.at(-1), 'hold-1')
   })
 
-  test('a swapped day and a swapped quota move the namespace the same way', async ({ assert }) => {
+  test('a swapped period and a swapped quota move the namespace the same way', async ({
+    assert,
+  }) => {
     const { redis, evals } = fakeRedis()
-    await service(redis).settle(handle({ day: '2020-01-01', quota: 'other' }), 10)
+    await service(redis).settle(handle({ period: '2020-01-01', quota: 'other' }), 10)
 
     assert.equal(evals[0]!.args[0], 'quota:acme:2020-01-01:other')
   })
@@ -94,15 +106,14 @@ test.group("quotas | a forged handle addresses its own namespace and nobody else
   })
 })
 
-test.group('quotas | settle and release on an inert handle do nothing', () => {
-  test('an empty id means no limit applied, so there is nothing to reconcile', async ({
+test.group('quotas | settle and release on the inert member do nothing', () => {
+  test('nothing was held, so there is nothing to reconcile and the store is not touched', async ({
     assert,
   }) => {
     const { redis, evals } = fakeRedis()
     const svc = service(redis)
-    const inert = handle({ id: '' })
 
-    await svc.settle(inert, 100)
+    assert.deepEqual(await svc.settle(inert, 100), { kind: 'inert' })
     assert.equal(await svc.release(inert), 0)
     assert.lengthOf(evals, 0)
   })
@@ -139,7 +150,7 @@ test.group('quotas | a misreported total cannot dodge the charge', () => {
     assert,
   }) => {
     const { redis, evals } = fakeRedis()
-    await service(redis).settle(handle({ op: true }), 10)
+    await service(redis).settle(handle({ operatorCeiling: true }), 10)
 
     const args = evals[0]!.args
     assert.equal(args[7], '7000')
@@ -200,8 +211,17 @@ test.group('quotas | the postures are the ones each failure deserves', () => {
     await svc.settle(handle(), 10)
     await svc.release(handle())
 
+    // MTR-03 changed what the settle fallback IS, and this assertion is where the change is
+    // visible. It used to be `null`, which the caller never saw because `settle` returned
+    // `Promise<void>`: an outage and a committed settle of zero were the same event. The
+    // fail-open POSTURE is untouched, because fail-open has never meant the caller is told
+    // nothing happened.
     assert.deepEqual(seen, [
-      { operation: 'quota.settle', policy: 'fail-open', fallback: null },
+      {
+        operation: 'quota.settle',
+        policy: 'fail-open',
+        fallback: { kind: 'unavailable', dependency: 'redis' },
+      },
       { operation: 'quota.release', policy: 'fail-open', fallback: 0 },
     ])
   })

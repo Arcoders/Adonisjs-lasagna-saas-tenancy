@@ -7,6 +7,19 @@
 import { Exception } from '@adonisjs/core/exceptions';
 
 // @public
+export const LIMIT_OUTCOME_KINDS: readonly ["limited", "unlimited", "unknown-quota"];
+
+// @public
+export type LimitOutcome = {
+    readonly kind: 'limited';
+    readonly value: number;
+} | {
+    readonly kind: 'unlimited';
+} | {
+    readonly kind: 'unknown-quota';
+};
+
+// @public
 export class QuotaExceededException extends Exception {
     constructor(payload: {
         tenantId: string;
@@ -31,6 +44,62 @@ export class QuotaExceededException extends Exception {
     // (undocumented)
     readonly tenantId: string;
 }
+
+// @public
+export type QuotaReservation = {
+    readonly kind: 'inert';
+    readonly tenantId: string;
+    readonly quota: string;
+    readonly worstCase: number;
+} | {
+    readonly kind: 'held';
+    readonly id: ReservationId;
+    readonly tenantId: string;
+    readonly quota: string;
+    readonly period: string;
+    readonly worstCase: number;
+    readonly ttlMs: number;
+    readonly operatorCeiling: boolean;
+};
+
+// @public
+export type ReservationId = string & {
+    readonly [RESERVATION_ID]: 'ReservationId';
+};
+
+// @public
+export function reservationId(raw: string): ReservationId;
+
+// @public
+export const SETTLE_OUTCOME_KINDS: readonly ["inert", "settled", "reaped", "unavailable"];
+
+// @public
+export type SettleOutcome = {
+    readonly kind: 'inert';
+} | {
+    readonly kind: 'settled';
+    readonly committedDelta: number;
+    readonly clampedBy: number;
+} | {
+    readonly kind: 'reaped';
+} | {
+    readonly kind: 'unavailable';
+    readonly dependency: string;
+};
+
+// @public
+export const USAGE_OUTCOME_KINDS: readonly ["read", "unknown-quota", "unavailable"];
+
+// @public
+export type UsageOutcome = {
+    readonly kind: 'read';
+    readonly value: number;
+} | {
+    readonly kind: 'unknown-quota';
+} | {
+    readonly kind: 'unavailable';
+    readonly dependency: string;
+};
 
 // (No @packageDocumentation comment for this package)
 

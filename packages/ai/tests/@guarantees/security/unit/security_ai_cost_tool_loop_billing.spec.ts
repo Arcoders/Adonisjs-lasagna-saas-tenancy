@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { heldReservation } from '../../../helpers/quota_holds.js'
 import { enforceCostGate } from '../../../../src/gateway/cost_gate.js'
 import StreamExtensionService from '../../../../src/gateway/stream_extension.js'
 import { buildToolLoopProducer } from '../../../../src/gateway/tool_loop.js'
@@ -23,7 +24,7 @@ import type {
   AIToolDefinition,
   StreamFragment,
 } from '../../../../src/types/ai_provider_contract.js'
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /**
@@ -74,19 +75,19 @@ class RecordingQuota {
     worstCase: number
   ): Promise<QuotaReservation> {
     this.reserves.push({ quota, worstCase })
-    return {
+    return heldReservation({
       id: `res-${quota}`,
       tenantId: 't1',
       quota,
-      day: '2026-08-27',
+      period: '2026-08-27',
       worstCase,
-      ttl: 60_000,
-      op: false,
-    }
+      ttlMs: 60_000,
+    })
   }
 
-  async settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<void> {
+  async settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome> {
     this.settles.push({ quota: reservation.quota, micros: cumulativeUsed })
+    return { kind: 'settled', committedDelta: cumulativeUsed, clampedBy: 0 }
   }
 
   async release(): Promise<number> {

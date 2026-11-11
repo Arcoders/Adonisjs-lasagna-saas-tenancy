@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
+import { heldReservation } from '../../../helpers/quota_holds.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { QuotaReservation } from '@adonisjs-lasagna/quotas'
+import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import RetrievalService, {
   type RetrievalRequest,
   type RetrievalServiceDeps,
@@ -13,7 +14,7 @@ import { testCircuit } from '../../../helpers/stream_doubles.js'
 
 const tenant = { id: 'tenant-a' } as unknown as TenantModelContract
 const signal = () => new AbortController().signal
-const reservation = { id: 'r', tenantId: 'tenant-a' } as unknown as QuotaReservation
+const reservation = heldReservation({ id: 'r', tenantId: 'tenant-a' })
 
 /** Raw rows in the projection the store selects, and the VectorMatches they decode to. */
 const hits = [
@@ -77,8 +78,9 @@ function harness(over: Partial<RetrievalServiceDeps> = {}): Harness {
       events.push(`reserve:${worstCase}`)
       return reservation
     },
-    async settle(_r, used) {
+    async settle(_r, used): Promise<SettleOutcome> {
       events.push(`settle:${used}`)
+      return { kind: 'settled', committedDelta: used, clampedBy: 0 }
     },
     async release() {
       events.push('release')
@@ -170,7 +172,9 @@ test.group('RetrievalService', () => {
         async reserve() {
           throw Object.assign(new Error('quota'), { code: 'E_TENANT_QUOTA_EXCEEDED' })
         },
-        async settle() {},
+        async settle(): Promise<SettleOutcome> {
+          return { kind: 'inert' }
+        },
         async release() {
           return 0
         },
@@ -191,7 +195,9 @@ test.group('RetrievalService', () => {
         async reserve() {
           throw new Error('redis down')
         },
-        async settle() {},
+        async settle(): Promise<SettleOutcome> {
+          return { kind: 'inert' }
+        },
         async release() {
           return 0
         },
