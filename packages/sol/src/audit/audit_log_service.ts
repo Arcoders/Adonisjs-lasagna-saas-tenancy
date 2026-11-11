@@ -232,7 +232,7 @@ export default class AuditLogService {
 
     const results = await Promise.allSettled(
       registry.list().map((destination) =>
-        executeExtension(() => Promise.resolve(destination.write(entry)), {
+        executeExtension(async (run) => run.complete(await destination.write(entry)), {
           label: `audit:${destination.name}`,
           timeoutMs: DESTINATION_TIMEOUT_MS,
         })

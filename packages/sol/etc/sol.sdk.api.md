@@ -100,7 +100,7 @@ export interface DiscoveredSatellite {
 export function discoverSatellites(hostRoot: string, onWarn?: (message: string) => void): Promise<DiscoveredSatellite[]>;
 
 // @public
-export function executeExtension<T>(fn: (signal: AbortSignal) => Promise<T>, options: ExecuteExtensionOptions): Promise<T>;
+export function executeExtension<T>(fn: (run: ExtensionRun) => Promise<ExtensionResult<T>>, options: ExecuteExtensionOptions): Promise<T>;
 
 // @public (undocumented)
 export interface ExecuteExtensionOptions {
@@ -138,6 +138,24 @@ export abstract class ExtensionRegistry<TName extends string, TStored, TEntry = 
     protected abstract readonly surfaceLabel: string;
     // (undocumented)
     unregister(name: TName): boolean;
+}
+
+// @public
+export interface ExtensionResult<T> {
+    // (undocumented)
+    readonly [EXTENSION_RESULT]: 'ExtensionResult';
+    // (undocumented)
+    readonly value: T;
+}
+
+// @public
+export interface ExtensionRun {
+    // (undocumented)
+    readonly [EXTENSION_RUN]: 'ExtensionRun';
+    // (undocumented)
+    complete<T>(value: T): ExtensionResult<T>;
+    // (undocumented)
+    readonly signal: AbortSignal;
 }
 
 // @public
@@ -428,6 +446,9 @@ export function resolveLucidDb(app: ApplicationService): Promise<Database>;
 export function resolveTenantRepository<TMeta extends object = TenantMetadata>(resolver?: {
     make(key: symbol): Promise<unknown>;
 }): Promise<TenantRepositoryContract<TMeta>>;
+
+// @public
+export type RunExtension = <T>(body: (run: ExtensionRun) => Promise<ExtensionResult<T>>, options: ExecuteExtensionOptions) => Promise<T>;
 
 // @public
 export const SAFE_IDENT: RegExp;

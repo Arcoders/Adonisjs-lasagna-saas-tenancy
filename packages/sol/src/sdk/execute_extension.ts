@@ -25,6 +25,109 @@ export class ExtensionTimeoutError extends Exception {
   }
 }
 
+/**
+ * CTR-05's seam types. One published spelling for an extension body, and a result only sol can mint.
+ *
+ * WHAT THE OLD SHAPE LET THROUGH, which is the defect this replaces and which was measured rather
+ * than imagined. `executeExtension` took `fn: (signal: AbortSignal) => Promise<T>`, and a satellite
+ * that declared its own narrower seam field, whose body is spelt `(fn: () => Promise<T>)` and whose
+ * return is `Promise<T>`, could be FILLED with it: the parameter is contravariant and a body that
+ * ignores the signal is assignable to one that takes it. A TSDoc code span cannot cross a line, so
+ * that spelling is written in two spans rather than wrapped in one, which the golden gate refused on
+ * this file's first run. So sol aborted a signal the destination body had never
+ * been handed, and `12-contracts.md`'s CTR-05 counts three hand-written spellings across three
+ * satellite files with one of them dropping the parameter outright. The fill compiled, so nothing
+ * said a word.
+ *
+ * WHAT CLOSES IT. A body must now return `Promise<ExtensionResult<T>>`, and the only producer of an
+ * `ExtensionResult<T>` is `run.complete(value)` on the `ExtensionRun` sol hands it. A seam field
+ * whose body returns `Promise<T>` therefore cannot be filled with `executeExtension`: neither
+ * direction of the parameter comparison succeeds, and the error lands at the line that fills the
+ * field. A body that drops the run cannot produce a result at all, because `complete` is the only
+ * way to make one and the run is the only thing that has it.
+ *
+ * THE BRANDS HAVE NO RUNTIME EXISTENCE and that is the honest bound, the same one
+ * `scope/scoped_transaction.ts` and `types/platform_session.ts` state about theirs. Both keys are
+ * type-level `unique symbol`s, so there is nothing for a runtime check to look at, and a single
+ * assertion such as `({ value: 1 }) as ExtensionResult<number>` compiles, which step 0c of the audit
+ * observed on 2026-09-15. That residue is what `scripts/check-seam-redeclaration.mjs`'s second
+ * predicate exists for, and the gate sees it only because such an assertion has to NAME
+ * `ExtensionResult` in source.
+ *
+ * WHAT NOTHING HERE REACHES, stated because CTR-05 is explicit about it: a body that keeps the
+ * precise annotation, receives its run, ignores it and completes with a run captured from an
+ * enclosing invocation. It compiles, it carries no assertion, and the extension is then cancelled by
+ * a different invocation's signal. There is no control against it in this design and no mutant for
+ * it, because a mutant there would be measuring something this block does not ship.
+ */
+declare const EXTENSION_RUN: unique symbol
+declare const EXTENSION_RESULT: unique symbol
+
+/**
+ * The value an extension body returns, which only sol can make.
+ *
+ * Carries the body's own value plus a brand no caller can spell. `value` is readable, because the
+ * invoker has to unwrap it, and that is the whole surface: a result is a receipt that the body ran
+ * under a run sol minted, and not a container anyone should build.
+ */
+export interface ExtensionResult<T> {
+  readonly value: T
+  readonly [EXTENSION_RESULT]: 'ExtensionResult'
+}
+
+/**
+ * The handle sol hands an extension body: its deadline's signal, and the only way to finish.
+ *
+ * `signal` is the composed signal, the caller's own joined to the deadline controller, which is the
+ * same signal the previous parameter carried. `complete` is what makes the seam unfillable with a
+ * narrower body, and it is an ordinary method rather than a free function so that a body cannot
+ * reach it without holding a run.
+ */
+export interface ExtensionRun {
+  readonly signal: AbortSignal
+  complete<T>(value: T): ExtensionResult<T>
+  readonly [EXTENSION_RUN]: 'ExtensionRun'
+}
+
+/**
+ * The one spelling a seam that takes an extension body is written with.
+ *
+ * A host or satellite declaring a field for sol's invoker annotates it with this and nothing else,
+ * which is what `scripts/check-seam-redeclaration.mjs`'s first predicate holds. `executeExtension`
+ * is checked against it below with `satisfies`, so the published type and the published function
+ * cannot drift apart.
+ */
+export type RunExtension = <T>(
+  body: (run: ExtensionRun) => Promise<ExtensionResult<T>>,
+  options: ExecuteExtensionOptions
+) => Promise<T>
+
+/**
+ * The mint, and the only one. Not exported, so no module but this one can make a run, which is what
+ * "minted only by sol's invoker" means with a structural type system underneath.
+ *
+ * The two assertions below are the sanctioned ones on this surface, on the same footing as the
+ * single `as` in `sdk/brands.ts`: each brand is a type-level key with no value to assign, so there
+ * is nothing to construct and nothing a check could inspect. Each literal is ANNOTATED before it is
+ * asserted, which is the rule SCP-04's record established after a required field added to an
+ * interface left this package typechecking clean: an assertion does not check the shape it asserts,
+ * so the annotation is what makes a field added to either interface a compile error here.
+ */
+class SolExtensionRun {
+  constructor(readonly signal: AbortSignal) {}
+
+  complete<T>(value: T): ExtensionResult<T> {
+    const result: { readonly value: T } = { value }
+    return result as ExtensionResult<T>
+  }
+}
+
+function mintRun(signal: AbortSignal): ExtensionRun {
+  const run: { readonly signal: AbortSignal; complete: SolExtensionRun['complete'] } =
+    new SolExtensionRun(signal)
+  return run as ExtensionRun
+}
+
 export interface ExecuteExtensionOptions {
   /** Names the extension; used in the timeout error and the rate-limit bucket. */
   label: string
@@ -72,7 +175,7 @@ export interface ExecuteExtensionOptions {
  * Mind the connection budget (see docs/guides/scaling-limits.md).
  */
 export async function executeExtension<T>(
-  fn: (signal: AbortSignal) => Promise<T>,
+  fn: (run: ExtensionRun) => Promise<ExtensionResult<T>>,
   options: ExecuteExtensionOptions
 ): Promise<T> {
   const { label, timeoutMs, rateLimit, failOpen = false } = options
@@ -110,11 +213,15 @@ export async function executeExtension<T>(
         // fast-path branch, so an external abort reaches `fn` even when there is no
         // timeout. controller.signal is always present, so the result is never undefined.
         signal = composeSignals([controller.signal, options.signal]) as AbortSignal
-        const run = fn(signal)
+        // CTR-05: the body receives a RUN rather than a bare signal, and has to hand back a result
+        // only `run.complete` can make. The signal inside it is the same composed signal the
+        // parameter used to be, so nothing about cancellation changed; what changed is that a seam
+        // field whose body returns `Promise<T>` can no longer be filled with this function.
+        const body = fn(mintRun(signal))
         if (!timeoutMs) {
-          const out = await run
+          const out = await body
           trace.set(OBS_ATTR.outcome, EXTENSION_OUTCOME.completed)
-          return out
+          return out.value
         }
 
         let timer: ReturnType<typeof setTimeout> | undefined
@@ -129,9 +236,9 @@ export async function executeExtension<T>(
           }, timeoutMs)
         })
         try {
-          const out = await Promise.race([run, deadline])
+          const out = await Promise.race([body, deadline])
           trace.set(OBS_ATTR.outcome, EXTENSION_OUTCOME.completed)
-          return out
+          return out.value
         } finally {
           if (timer) clearTimeout(timer)
         }
@@ -142,6 +249,17 @@ export async function executeExtension<T>(
     }
   )
 }
+
+/**
+ * The published function and the published type cannot drift, held by the compiler.
+ *
+ * `satisfies` rather than an annotation on the declaration, because it checks the shape without
+ * widening what callers see: `executeExtension` keeps its own generic signature in the golden and a
+ * host calling it directly loses no inference. A change to either side that breaks the other is a
+ * compile error on this line.
+ */
+const _runExtensionConformance: RunExtension = executeExtension
+void _runExtensionConformance
 
 /** Map a terminal error to its `extension.execute` outcome attribute value. */
 function classifyExtensionOutcome(error: unknown, signal?: AbortSignal): string {

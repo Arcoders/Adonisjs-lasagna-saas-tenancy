@@ -605,6 +605,31 @@ export const REGISTER = [
     why: "CTR-09's workspace scan, three rules off the parse tree: no `.namespace(` call outside the cache adapter, the five spellings wave 6 withdrew stay withdrawn as a ratchet that only tightens, and `TENANT_CACHE_PREFIX` has exactly two production readers, the contract that declares it and the adapter that applies it, held in BOTH directions so the adapter dropping its own read is a violation too. Tests are out of subject on purpose, because a case asserting the prefix is what makes rule 3 worth anything. 36 self-test cases",
   },
   {
+    file: 'check-seam-redeclaration.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // CTR-05's scan, held by this row because CTR-05 declares no `Anchors` field either.
+    //
+    // WHAT THE COMPILER DOES AND THIS DOES NOT. After CTR-05 the invoker takes
+    // `(run: ExtensionRun) => Promise<ExtensionResult<T>>`, so a seam field whose body returns
+    // `Promise<T>` cannot be filled with it. Compiled against the real package on 2026-11-11:
+    // TS2328 for the ledger's own narrow spelling, TS2322 for the one that drops the parameter
+    // outright, and the same fill COMPILES when the field is spelt `RunExtension`, which is the
+    // null arm. This gate is only for what that cannot reach.
+    //
+    // PREDICATE 2'S SUBJECT IS NARROWED FROM CTR-05'S WORDING, with the reason in the module. The
+    // block says "outside sol's own source", which in a one-package repository is an empty subject
+    // and therefore the shape this bundle is named after. Here it is every `src/` module except the
+    // one that mints, which means the same thing once satellites arrive and additionally refuses a
+    // second mint growing inside sol. The mint's absence is itself a violation, so moving it is a
+    // declaration rather than a silent switch-off.
+    //
+    // ITS FIRST REAL RUN FOUND NOTHING, which is worth recording as a measurement rather than as a
+    // success: sol declares no hand-written callback seam today, so predicate 1's live subject is
+    // the satellite that has not been carried, and predicate 2's is sol's own future.
+    why: "CTR-05's workspace scan, the two predicates that block names and no more, both off the parse tree. Predicate 1 is structural and NOT keyed on a member name, which CTR-05 asks for in those words because a member called `runner` or `withDeadline` is the same defect: an object-type member whose annotation is a function type whose first parameter is itself a function type, rather than a reference to `RunExtension`. A method signature is out of subject, being nothing a satellite fills. Predicate 2 refuses any assertion whose target names `ExtensionResult`, single or double, since the brands are type-level `unique symbol`s and step 0c of the audit observed that one `as` over an object literal compiles; only the minting module may assert, and its absence from the judged set is a violation. Neither predicate reaches a body that completes with a run captured from an enclosing invocation, which CTR-05 states first and leaves without a control. 27 self-test cases",
+  },
+  {
     file: 'check-error-codes.mjs',
     state: ACTIVE,
     selfTest: true,

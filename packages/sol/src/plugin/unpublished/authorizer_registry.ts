@@ -106,13 +106,19 @@ export default class AuthorizerRegistry extends ExtensionRegistry<
       try {
         // Deadline-to-deny: wrap the untrusted authorizer so a hang denies rather
         // than blocking the request. No rateLimit option means no Redis dependency;
-        // the signal is available but the (ctx, tenant) authorizer contract does
-        // not thread it, so a non-cooperative authorizer keeps running past the
+        // the run's signal is available but the (ctx, tenant) authorizer contract
+        // does not thread it, so a non-cooperative authorizer keeps running past the
         // deadline (documented caveat) while the caller is unblocked with a deny.
-        decision = await executeExtension(() => Promise.resolve(entry.authorize(ctx, tenant)), {
-          label: `authorizer:${entry.name}`,
-          timeoutMs: deadlineMs,
-        })
+        // CTR-05: the body takes the run and completes through it. Both of sol's own
+        // call sites ignored the signal entirely before this, which is the habit the
+        // seam type cannot fix and which `run.signal` at least makes visible here.
+        decision = await executeExtension(
+          async (run) => run.complete(await entry.authorize(ctx, tenant)),
+          {
+            label: `authorizer:${entry.name}`,
+            timeoutMs: deadlineMs,
+          }
+        )
       } catch (error) {
         const outcome = error instanceof ExtensionTimeoutError ? 'timeout' : 'threw'
         ctx.logger?.error(

@@ -287,7 +287,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/sdk/tenant_token.ts` | `./sdk` | `packages/sol/src/sdk/tenant_token.ts` | `/sdk` | carried |  |  |
 | `src/services/audit_log_destination_registry.ts` | `.`, `./services` | `packages/sol/src/audit/audit_log_destination_registry.ts` | `/audit` | carried |  |  |
 | `src/services/audit_log_service.ts` | `.`, `./services` | `packages/sol/src/audit/audit_log_service.ts` | `/audit` | rewritten | doc-comment | wave 4 |
-| `src/services/authorizer_registry.ts` | `./plugin` | `packages/sol/src/plugin/unpublished/authorizer_registry.ts` | unpublished | rewritten | seam-types |  |
+| `src/services/authorizer_registry.ts` | `./plugin` | `packages/sol/src/plugin/unpublished/authorizer_registry.ts` | unpublished | rewritten | seam-types | wave 6 |
 | `src/services/bootstrapper_registry.ts` | `.`, `./services` | `packages/sol/src/scope/bootstrapper_registry.ts` | unpublished | rewritten | seam-types |  |
 | `src/services/bootstrappers/cache_bootstrapper.ts` | `.`, `./services` | `packages/sol/src/scope/cache_bootstrapper.ts` | unpublished | carried |  | wave 6 |
 | `src/services/bootstrappers/drive_bootstrapper.ts` | `.`, `./services` | `packages/sol/src/scope/drive_bootstrapper.ts` | unpublished | carried |  |  |
