@@ -4,14 +4,14 @@ import AiEmbedController from '../../../../src/gateway/ai_embed_controller.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import type RetrievalService from '../../../../src/services/retrieval_service.js'
 import type EmbeddingIngestionService from '../../../../src/services/embedding_ingestion_service.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
-} from '../../../../src/isthmus/ai_guard_audit.js'
+} from '../../../../src/guards/ai_guard_audit.js'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
 import type { AiConfig } from '../../../../src/define_config.js'
 

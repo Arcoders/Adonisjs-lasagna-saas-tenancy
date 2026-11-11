@@ -8,7 +8,7 @@ import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
-} from '../../../../src/isthmus/ai_guard_audit.js'
+} from '../../../../src/guards/ai_guard_audit.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type { AiConfig } from '../../../../src/define_config.js'

@@ -73,6 +73,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
 import { stripComments } from '../sol-build/carry-readers.mjs'
+import { readRenames, todayPath } from './ai-renames.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..', '..')
@@ -265,10 +266,18 @@ function frozenReader(corpus) {
   }
 }
 
-function todayReader(root) {
+/**
+ * Today's body for a frozen path, through the rename map.
+ *
+ * The map is applied HERE and not inside `derive`, which stays a pure function of its two readers
+ * and keeps its self-test driving it with string fixtures and no repository. That is the same
+ * property `carry-readers.mjs` was moved out of `_evidence/` to get, and it is why wave 1's move
+ * changed no case in this file's suite.
+ */
+function todayReader(root, renames) {
   const cache = new Map()
   return (file) => {
-    if (!cache.has(file)) cache.set(file, readFileSync(join(root, file), 'utf8'))
+    if (!cache.has(file)) cache.set(file, readFileSync(join(root, todayPath(file, renames)), 'utf8'))
     return cache.get(file)
   }
 }
@@ -313,7 +322,7 @@ function main(argv) {
 
   const locations = JSON.parse(readFileSync(LOCATIONS, 'utf8'))
   const hand = existsSync(HAND) ? JSON.parse(readFileSync(HAND, 'utf8')).rows : {}
-  const { rows, problems } = derive(locations, frozenReader(corpus), todayReader(ROOT), hand)
+  const { rows, problems } = derive(locations, frozenReader(corpus), todayReader(ROOT, readRenames(ROOT)), hand)
 
   if (problems.length > 0) {
     console.error(`build-location-anchors: ${problems.length} location(s) need a hand row, or have a bad one.`)

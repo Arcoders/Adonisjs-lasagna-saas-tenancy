@@ -1,5 +1,5 @@
 import { AI_COMPANION_SUBSCRIBE_TIMEOUT_MS } from '../constants.js'
-import type { AiRedisCompanion } from './redis_seam.js'
+import type { AiRedisCompanion } from '../runtime/redis_seam.js'
 
 /**
  * The one place in this package that subscribes to Redis, and the reason it is a

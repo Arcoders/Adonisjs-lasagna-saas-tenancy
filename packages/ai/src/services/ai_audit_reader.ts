@@ -1,5 +1,5 @@
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
-import AIException from '../exceptions/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import AIException from '../runtime/ai_exception.js'
 import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
 import {
   AI_AUDIT_TABLE,

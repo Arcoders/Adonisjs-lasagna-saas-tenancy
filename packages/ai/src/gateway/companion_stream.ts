@@ -8,7 +8,7 @@ import {
   type AiCompanionSessionOutcome,
 } from '../constants.js'
 import SseWriter from './sse_writer.js'
-import { COMPANION_PAYLOAD_EVENT, COMPANION_READY_EVENT } from './sse_constants.js'
+import { COMPANION_PAYLOAD_EVENT, COMPANION_READY_EVENT } from '../runtime/sse_constants.js'
 import type { StreamTarget } from './stream_extension.js'
 import type { CompanionSessionRecord } from './companion_envelope.js'
 import type { CompanionBusAttachment } from '../services/companion_bus.js'

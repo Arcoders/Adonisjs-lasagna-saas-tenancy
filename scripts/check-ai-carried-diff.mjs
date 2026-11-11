@@ -29,6 +29,23 @@
  * reversed body describes one that cannot be undone. Either way rule 1 would usually be red as well, and
  * rule 6 is what says WHICH pair is wrong instead of printing a hash that does not match.
  *
+ * RULE 6 IS READ ALONG THE REVERSAL AND NOT AGAINST THE RAW LANDED BODY, which wave 1 of the AI
+ * bundle's move forced and which is a correction to this rule rather than to that move. Reading each
+ * pair against the landed body assumes the pairs are independent, and `reverse`'s own comment says in
+ * so many words that they are not: it runs them LAST FIRST precisely because one pair's `to` can sit
+ * inside another's. The move made that ordinary instead of rare. `src/jobs/index.ts` is the measured
+ * case: the carry added a block of re-exports, and the move then re-pointed a specifier INSIDE that
+ * added block, so the carry's pair no longer occurs in the landed body as one contiguous string while
+ * the reversal still produces the frozen blob exactly. Rule 1 was green and rule 6 reported two
+ * failures, which is the second time this rule has invented one.
+ *
+ * WHAT IT COST TO KEEP THE SECOND ARM HONEST. The old arm asked whether a pair's `from` turns up in
+ * the fully reversed body. Walked along the reversal that question answers itself, because the pair
+ * has just inserted that text, so keeping it would have left a case that cannot fail sitting in a
+ * suite counting cases. It is replaced by the one thing the old shape never asked: a pair whose two
+ * sides are EQUAL records an edit that never happened, and rule 1 cannot see it because reversing it
+ * is a no-op. A null pair in a ledger of 569 is exactly the inert evidence this bundle is about.
+ *
  * RULE 6 DOES NOT FORBID A NEW TEXT THAT OCCURS TWICE, and the version of it that did was wrong. It
  * read like the strong form of the same idea, that a replacement the body carries twice would be undone
  * in both places, and it reported two real files on its first run. Both were correct: `define_config.ts`
@@ -59,6 +76,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { blobId } from '../design/sol-build/carry-apply.mjs'
+import { readRenames, todayPath } from '../design/ai-rebuild/ai-renames.mjs'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const CENSUS = 'design/ai-rebuild/ai-carry-census.json'
@@ -244,15 +262,33 @@ export function checkPairs(ledger, bodyOf) {
     if (isRegenerated(row)) continue
     const landed = bodyOf(path)
     if (landed === null) continue
-    const back = reverse(landed, row.rewrites)
-    for (const [from, to] of row.rewrites) {
+    // WALKED THE WAY `reverse` WALKS IT, last pair first, and the reason is in the docblock above.
+    // Reading every pair against the RAW landed body assumes the pairs are independent, which
+    // `reverse`'s own comment says they are not.
+    let current = landed
+    for (let i = row.rewrites.length - 1; i >= 0; i -= 1) {
+      const [from, to] = row.rewrites[i]
       if (to === '') {
         violations.push(`${path}: a rewrite replaces with the empty string, which is a deletion and has no anchor to reverse`)
-      } else if (!landed.includes(to)) {
-        violations.push(`${path}: a rewrite replaces with text the landed body does not carry`)
-      } else if (!back.includes(from)) {
-        violations.push(`${path}: a rewrite reverses to text the reversal does not produce`)
+        continue
       }
+      if (from === to) {
+        violations.push(`${path}: a rewrite replaces text with itself, which records an edit that never happened`)
+        continue
+      }
+      // EITHER THE PAIR APPLIES, OR ITS EFFECT IS ALREADY THERE. The second arm is not slack: four
+      // rows carry a narrow pair that a broader one earlier in the reversal already performs, for
+      // instance `src/jobs/index.ts` recording both the whole `import { tenancy } from '...'` line
+      // and the bare specifier inside it. Those pairs are redundant rather than false, the carry
+      // wrote them that way, and rule 1 is green over every one. Demanding that each pair still find
+      // its own text would turn a true record red for being said twice.
+      if (!current.includes(to)) {
+        if (!current.includes(from)) {
+          violations.push(`${path}: a rewrite replaces with text the body does not carry at its turn in the reversal`)
+        }
+        continue
+      }
+      current = current.split(to).join(from)
     }
   }
   return violations
@@ -358,8 +394,17 @@ function main(argv) {
   }
 
   const declared = new Set(Object.keys(declaration?.edits ?? {}))
+
+  // THE LEDGER SPELLS A PATH THE WAY THE CARRY SPELLED IT, and wave 1 of the rebuild moves the
+  // files underneath it. Rule 4 DERIVES a destination from the census key, so a moved file is red
+  // there by construction and no edit to `to` could clear it: the row would then disagree with its
+  // own key. The map is what reconciles the two, and it is read here rather than inside the rules so
+  // that every rule stays a pure function of what it is handed, which is what lets the self-test
+  // drive them with fixtures and no disk.
+  const renames = readRenames(ROOT)
+  const onDisk = (relative) => todayPath(relative, renames)
   const readLatin1 = (relative) => {
-    const at = join(ROOT, relative)
+    const at = join(ROOT, onDisk(relative))
     return existsSync(at) ? readFileSync(at).toString('latin1') : null
   }
   const landedBody = (path) => {
@@ -374,7 +419,7 @@ function main(argv) {
   const r1 = checkReversal(ledger, bodyOf)
   const { violations: r2, unrowed } = checkCoverage(census, ledger)
   const r3 = checkBlobs(census, ledger)
-  const r4 = checkDestinations(ledger, (p) => existsSync(join(ROOT, p)))
+  const r4 = checkDestinations(ledger, (p) => existsSync(join(ROOT, onDisk(p))))
   const r5 = checkVerdicts(ledger)
   const r6 = checkPairs(ledger, bodyOf)
   const r8 = checkDeclarations(declaration, (p) => readLatin1(`${DESTINATION_ROOT}/${p}`), landedBody)
@@ -612,6 +657,31 @@ function selfTest() {
       },
       () => "declare module 'new'\nimport { A } from 'new'\n"
     ).length === 0
+  )
+  ok(
+    'rule 6 ADMITS a pair whose new text sits inside another pair, because the reversal undoes them backwards',
+    checkPairs(
+      {
+        'src/t.ts': {
+          to: 'packages/ai/src/t.ts',
+          frozenBlob: 'unused by rule 6',
+          verdict: 'rewritten',
+          reason: 'entry-split',
+          // The move's pair is LAST, so the reversal applies it FIRST and hands the carry's pair
+          // back the exact text it was written against. This is `src/jobs/index.ts`.
+          rewrites: [
+            ['} from "./a.js"', '} from "./a.js"\nexport type { E } from "../old/e.js"'],
+            ['"../old/e.js"', '"../runtime/e.js"'],
+          ],
+        },
+      },
+      () => '} from "./a.js"\nexport type { E } from "../runtime/e.js"\n'
+    ).length === 0
+  )
+  red(
+    'rule 6 is red over a NULL pair, which rule 1 cannot see because reversing it changes nothing',
+    checkPairs({ 'src/a.ts': { ...row, rewrites: [["import { A } from 'old'", "import { A } from 'old'"]] } }, body),
+    'replaces text with itself'
   )
   ok(
     'a deletion is skipped by the reversal rather than exploding it, so rule 1 prints a hash and not a novel',

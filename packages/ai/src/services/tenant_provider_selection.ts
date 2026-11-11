@@ -1,8 +1,8 @@
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { AIProviderConfig, AiConfig } from '../define_config.js'
 import { DEFAULT_AI_PROVIDER } from '../constants.js'
-import AIException from '../exceptions/ai_exception.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import AIException from '../runtime/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 
 /** The provider (and optional model) resolved for a tenant. */
 export interface TenantProviderSelection {

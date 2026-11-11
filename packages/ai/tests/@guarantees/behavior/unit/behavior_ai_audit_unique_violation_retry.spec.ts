@@ -1,12 +1,12 @@
 import { test } from '@japa/runner'
 import AiAuditWriter from '../../../../src/services/ai_audit_writer.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
   snapshotAiGuardCounters,
-} from '../../../../src/isthmus/ai_guard_audit.js'
+} from '../../../../src/guards/ai_guard_audit.js'
 import { fakeAuditEnv, sampleAuditRow } from '../../../helpers/fake_audit_db.js'
 
 test.group('behavior: AiAuditWriter unique-violation retry + fail-closed', (group) => {

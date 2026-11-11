@@ -86,7 +86,7 @@ import {
   PgRetrievalAuditSink,
   PgToolAuditSink,
 } from '../src/gateway/audit_sinks.js'
-import AIException from '../src/exceptions/ai_exception.js'
+import AIException from '../src/runtime/ai_exception.js'
 import StreamExtensionService from '../src/gateway/stream_extension.js'
 import TenantLivenessWatcher, {
   wireAiTenantLiveness,
@@ -137,13 +137,13 @@ import { aiInjectionCheck } from '../src/services/ai_injection_check.js'
 import { aiMemoryCheck } from '../src/services/ai_memory_check.js'
 import { aiProviderCircuitCheck } from '../src/services/ai_provider_circuit_check.js'
 import { aiToolsCheck, aiToolsPosture } from '../src/services/ai_tools_check.js'
-import { setAiGuardMetricSink } from '../src/isthmus/ai_guard_audit.js'
+import { setAiGuardMetricSink } from '../src/guards/ai_guard_audit.js'
 import {
   AI_METRICS_SATELLITE,
   aiMetricFamilies,
   bridgeAiMetrics,
   type AiReplicationLagSample,
-} from '../src/isthmus/ai_metric_counters.js'
+} from '../src/guards/ai_metric_counters.js'
 import ClaudeProvider from '../src/providers/claude_provider.js'
 import { aiProviderDeps, type AIProviderDeps } from '../src/providers/base_provider.js'
 import { DeepSeekProvider, KimiProvider } from '../src/providers/openai_compatible_provider.js'

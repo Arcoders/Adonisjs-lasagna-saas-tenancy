@@ -1,0 +1,28 @@
+{
+  "_": [
+    "Where a file the frozen tree at e861abd names lives in this tree today.",
+    "Written by design/ai-rebuild/ai-move.mjs as each of wave 1 move commits lands, and held",
+    "against git own rename detection by scripts/check-rename-only.mjs. Never edited by hand:",
+    "a row nobody git mv produced is a row that can point an anchor at an unrelated file, where",
+    "exactly-once matching would find its one hit on the wrong construct and report green.",
+    "The frozen side of every census stays spelled as the measurement spelled it; this is what",
+    "says where it went."
+  ],
+  "writtenBy": "design/ai-rebuild/ai-move.mjs",
+  "frozenRef": "e861abd",
+  "count": 12,
+  "rows": {
+    "packages/ai/src/exceptions/ai_exception.ts": "packages/ai/src/runtime/ai_exception.ts",
+    "packages/ai/src/gateway/content_parts.ts": "packages/ai/src/runtime/content_parts.ts",
+    "packages/ai/src/gateway/host_deadline.ts": "packages/ai/src/runtime/host_deadline.ts",
+    "packages/ai/src/gateway/sse_constants.ts": "packages/ai/src/runtime/sse_constants.ts",
+    "packages/ai/src/isthmus/ai_guard_audit.ts": "packages/ai/src/guards/ai_guard_audit.ts",
+    "packages/ai/src/isthmus/ai_guard_registry.ts": "packages/ai/src/guards/ai_guard_registry.ts",
+    "packages/ai/src/isthmus/ai_metric_counters.ts": "packages/ai/src/guards/ai_metric_counters.ts",
+    "packages/ai/src/isthmus/no_silent_ai_guard_allowlist.ts": "packages/ai/src/guards/no_silent_ai_guard_allowlist.ts",
+    "packages/ai/src/sdk/contract_version.ts": "packages/ai/src/runtime/contract_version.ts",
+    "packages/ai/src/services/redis_keyspace.ts": "packages/ai/src/runtime/redis_keyspace.ts",
+    "packages/ai/src/services/redis_seam.ts": "packages/ai/src/runtime/redis_seam.ts",
+    "packages/ai/src/services/resilience_seam.ts": "packages/ai/src/runtime/resilience_seam.ts"
+  }
+}

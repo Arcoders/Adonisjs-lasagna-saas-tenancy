@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import AiAuditWriter, { auditChecksum } from '../../../../src/services/ai_audit_writer.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeAuditEnv, sampleAuditRow } from '../../../helpers/fake_audit_db.js'
 
 test.group('behavior: AiAuditWriter append', () => {

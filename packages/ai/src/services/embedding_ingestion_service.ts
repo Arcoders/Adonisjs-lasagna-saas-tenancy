@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'
 import { isPinRefusal, SafeFetchError, type SafeFetchOptions } from '@adonisjs-lasagna/sol/egress'
-import AIException from '../exceptions/ai_exception.js'
-import type { AIErrorCode } from '../exceptions/ai_exception.js'
+import AIException from '../runtime/ai_exception.js'
+import type { AIErrorCode } from '../runtime/ai_exception.js'
 import {
   AI_TOKENS_QUOTA,
   DEFAULT_INGESTION_MAX_BYTES,

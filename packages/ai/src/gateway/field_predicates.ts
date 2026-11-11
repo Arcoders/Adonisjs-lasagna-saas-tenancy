@@ -1,8 +1,8 @@
 import { DEFAULT_AI_PREDICATE_TIMEOUT_MS, MAX_AI_PREDICATE_TIMEOUT_MS } from '../constants.js'
 import type { AIExtractConfig } from '../define_config.js'
 import type { AIFieldPredicate } from '../types/field_predicate.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
-import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 
 /**
  * Run the host's cross-field rules over a validated answer.

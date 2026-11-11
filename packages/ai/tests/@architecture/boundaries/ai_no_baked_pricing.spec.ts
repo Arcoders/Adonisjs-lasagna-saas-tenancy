@@ -69,7 +69,7 @@ test.group('architectural: no vendor price is baked into the AI package', () => 
           '  rate_limited: 429,',
           '}',
         ].join('\n'),
-        'packages/ai/src/exceptions/ai_exception.ts'
+        'packages/ai/src/runtime/ai_exception.ts'
       ),
       []
     )

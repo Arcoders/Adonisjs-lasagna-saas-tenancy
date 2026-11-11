@@ -15,7 +15,7 @@ import {
   AI_TOKENS_QUOTA,
 } from '../../../../src/constants.js'
 import type { AiConfig } from '../../../../src/define_config.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   FakeStreamTarget,
   codedError,

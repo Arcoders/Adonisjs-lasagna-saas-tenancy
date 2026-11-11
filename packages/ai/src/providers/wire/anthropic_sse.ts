@@ -1,4 +1,4 @@
-import AIException from '../../exceptions/ai_exception.js'
+import AIException from '../../runtime/ai_exception.js'
 import type { AIToolCall, StreamFragment } from '../../types/ai_provider_contract.js'
 import { parseSseFrames } from './sse_frames.js'
 import { sanitizeModelVersion, stopFragment } from './stop_reason.js'

@@ -1,5 +1,5 @@
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
-import AIException from '../exceptions/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import AIException from '../runtime/ai_exception.js'
 import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../constants.js'
 import { mapIngestionJobState, type AiIngestionJobPayload } from './ingestion_offload.js'
 import type { IngestionJobState } from './ingestion_offload.js'

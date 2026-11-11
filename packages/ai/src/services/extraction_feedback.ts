@@ -1,6 +1,6 @@
 import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
-import AIException from '../exceptions/ai_exception.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import AIException from '../runtime/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { AI_EXTRACTION_FEEDBACK_TABLE } from '../constants.js'
 
 /**

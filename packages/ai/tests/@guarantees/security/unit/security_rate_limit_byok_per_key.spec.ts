@@ -4,13 +4,13 @@ import AiRateLimiter, {
   aiRateLimitKey,
   DISABLED_AI_RATE_LIMITER,
 } from '../../../../src/services/ai_rate_limiter.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   snapshotAiGuardCounters,
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
-} from '../../../../src/isthmus/ai_guard_audit.js'
+} from '../../../../src/guards/ai_guard_audit.js'
 
 /**
  * The BYOK per-key request rate limiter (denial of wallet). It is a

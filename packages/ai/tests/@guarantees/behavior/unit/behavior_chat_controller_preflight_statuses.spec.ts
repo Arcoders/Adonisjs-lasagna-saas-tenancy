@@ -7,7 +7,7 @@ import AiRateLimiter from '../../../../src/services/ai_rate_limiter.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
 } from '../../../../src/gateway/idempotency.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import type { AIProviderContract } from '../../../../src/types/ai_provider_contract.js'
 import {

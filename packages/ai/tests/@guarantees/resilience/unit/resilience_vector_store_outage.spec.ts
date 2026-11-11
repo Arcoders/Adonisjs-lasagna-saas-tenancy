@@ -4,7 +4,7 @@ import VectorStoreService, {
   type VectorStoreDeps,
   type VectorQueryClient,
 } from '../../../../src/services/vector_store_service.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 
 /**
  * Every raw query in the vector store funnels through one `#exec`

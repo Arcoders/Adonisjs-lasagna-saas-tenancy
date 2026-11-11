@@ -27,7 +27,7 @@
 import type { ImagePreparer, PreparedImage } from '../types/image_preparer.js'
 import type { AIImageRejectReason, VisionSettings } from './image_gate.js'
 import { matchImageSignature, readImageDimensions } from './image_gate.js'
-import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'
+import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 
 /**
  * What came of preparing one image. A discriminated union rather than a

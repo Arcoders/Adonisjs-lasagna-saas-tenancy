@@ -9,7 +9,7 @@ import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
-} from '../../../../src/isthmus/ai_guard_audit.js'
+} from '../../../../src/guards/ai_guard_audit.js'
 
 /**
  * What a host gets when it names the operations it wants, and what it gets when it

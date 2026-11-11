@@ -5,9 +5,9 @@ import {
   SafeFetchError,
   type SafeFetchOptions,
 } from '@adonisjs-lasagna/sol/egress'
-import { AI_CONTRACT_VERSION } from '../sdk/contract_version.js'
+import { AI_CONTRACT_VERSION } from '../runtime/contract_version.js'
 import { AI_PROVIDER_PROBE_MAX_BYTES, AI_PROVIDER_STREAM_MAX_BYTES } from '../constants.js'
-import AIException from '../exceptions/ai_exception.js'
+import AIException from '../runtime/ai_exception.js'
 import { assertModelAllowed } from './model_allowlist.js'
 import type { AIProviderConfig, AIProviderName } from '../define_config.js'
 import type {

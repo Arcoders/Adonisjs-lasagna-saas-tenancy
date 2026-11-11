@@ -8,7 +8,7 @@ import {
 } from '../constants.js'
 import { carriedReservation } from './ingestion_offload.js'
 import type { AIIngestionConfig } from '../define_config.js'
-import type { AIErrorCode } from '../exceptions/ai_exception.js'
+import type { AIErrorCode } from '../runtime/ai_exception.js'
 // Type-only for the same reason `ingestion_offload.ts` says: a VALUE import of
 // core's `/services` barrel eagerly loads `@adonisjs/redis`, which throws in a
 // bare unit runner.

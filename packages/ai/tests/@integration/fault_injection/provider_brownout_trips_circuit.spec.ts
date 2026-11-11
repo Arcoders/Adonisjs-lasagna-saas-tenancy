@@ -10,7 +10,7 @@ import ProviderCircuit, {
   resolveProviderCircuitSettings,
   type ProviderCircuitKey,
 } from '../../../src/services/provider_circuit.js'
-import AIException from '../../../src/exceptions/ai_exception.js'
+import AIException from '../../../src/runtime/ai_exception.js'
 import { FakeQuota, FakeStreamTarget } from '../../helpers/stream_doubles.js'
 import type { StreamFragment } from '../../../src/types/ai_provider_contract.js'
 

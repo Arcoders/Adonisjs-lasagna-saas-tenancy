@@ -1,7 +1,7 @@
 import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto'
 import { assertSafeIdentifier } from '@adonisjs-lasagna/sol/sdk'
-import AIException from '../exceptions/ai_exception.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import AIException from '../runtime/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
   AI_MEMORY_KEY_PREFIX,
   AI_RESILIENCE_DEPENDENCY_REDIS,
@@ -10,9 +10,9 @@ import {
   DEFAULT_MEMORY_MAX_TURNS,
   DEFAULT_MEMORY_TTL_MS,
 } from '../constants.js'
-import type { AiRedisMemory } from './redis_seam.js'
-import { scanDelete } from './redis_keyspace.js'
-import { runResilientPassthrough, type RunResilient } from './resilience_seam.js'
+import type { AiRedisMemory } from '../runtime/redis_seam.js'
+import { scanDelete } from '../runtime/redis_keyspace.js'
+import { runResilientPassthrough, type RunResilient } from '../runtime/resilience_seam.js'
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability'
 
 /**

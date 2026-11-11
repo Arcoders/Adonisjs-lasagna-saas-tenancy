@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { SafeFetchError } from '@adonisjs-lasagna/sol/egress'
 import { DeepSeekProvider } from '../../../../src/providers/openai_compatible_provider.js'
 import { aiProviderDeps } from '../../../../src/providers/base_provider.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import { providerHealthCode } from '../../../../src/services/provider_circuit.js'
 import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'
 

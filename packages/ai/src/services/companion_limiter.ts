@@ -1,7 +1,7 @@
 import { companionLeaseKey } from './companion_session.js'
 import type { CompanionResilienceRun } from './companion_session.js'
-import type { AiRedisCompanion } from './redis_seam.js'
-import AIException from '../exceptions/ai_exception.js'
+import type { AiRedisCompanion } from '../runtime/redis_seam.js'
+import AIException from '../runtime/ai_exception.js'
 import {
   AI_RESILIENCE_DEPENDENCY_REDIS,
   AI_RESILIENCE_OP_COMPANION_READ,

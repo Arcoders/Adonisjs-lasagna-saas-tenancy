@@ -34,7 +34,7 @@
  * loop, and what never comes back is a half-built object: an answer is complete
  * and valid, or it is a typed refusal.
  */
-import type { AIErrorCode } from '../exceptions/ai_exception.js'
+import type { AIErrorCode } from '../runtime/ai_exception.js'
 import type { AIExtractConfig } from '../define_config.js'
 import type { OutputParser } from '../types/output_parser.js'
 import {
@@ -45,9 +45,9 @@ import {
   MAX_AI_MAX_EXTRACT_CHARS,
   MAX_AI_OUTPUT_PARSE_TIMEOUT_MS,
 } from '../constants.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import type { CompiledExtractSchema } from './extract_schema.js'
-import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'
+import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 import {
   auditExactness,
   deepSanitize,

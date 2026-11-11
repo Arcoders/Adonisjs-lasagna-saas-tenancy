@@ -10,8 +10,8 @@ import {
 import type { AIExtractConfig } from '../define_config.js'
 import type { CompiledExtractSchema, ExtractPathStep, ReferenceField } from './extract_schema.js'
 import type { AIReference, AIReferenceResolver } from '../types/reference_resolver.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
-import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 
 /**
  * Resolve every reference an answer carries, or refuse the answer.

@@ -1,7 +1,7 @@
 import type { DiagnosisIssue, DoctorCheck, DoctorContext } from '@adonisjs-lasagna/sol/health'
 import { matchesDeclaredOrigin } from '@adonisjs-lasagna/sol/egress'
 import { AI_PROBE_DEADLINE_MS } from '../constants.js'
-import { composeDeadlineSignal, raceDeadline } from '../gateway/host_deadline.js'
+import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 import type { AiConfig, AIProviderName } from '../define_config.js'
 import type { AIProviderContract, AIProviderProbe } from '../types/ai_provider_contract.js'
 

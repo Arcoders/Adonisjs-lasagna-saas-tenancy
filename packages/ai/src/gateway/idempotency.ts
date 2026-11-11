@@ -1,7 +1,7 @@
 import { createHmac, hkdfSync, randomBytes } from 'node:crypto'
 import { assertNever } from '@adonisjs-lasagna/sol/sdk'
-import AIException from '../exceptions/ai_exception.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import AIException from '../runtime/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
   AI_IDEMPOTENCY_KEY_MAX_LENGTH,
   AI_IDEMPOTENCY_MAX_BYTES,
@@ -13,7 +13,7 @@ import {
   DEFAULT_AI_IDEMPOTENCY_TTL_MS,
   DEFAULT_AI_RESILIENCE_IDEMPOTENCY_POLICY,
 } from '../constants.js'
-import { runResilientPassthrough, type RunResilient } from '../services/resilience_seam.js'
+import { runResilientPassthrough, type RunResilient } from '../runtime/resilience_seam.js'
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability'
 
 /**

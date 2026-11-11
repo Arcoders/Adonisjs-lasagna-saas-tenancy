@@ -6,7 +6,7 @@ import {
   type AiGateStage,
 } from '../../../../src/gateway/gate_chain.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type AiPolicyEngine from '../../../../src/compliance/policy_engine.js'

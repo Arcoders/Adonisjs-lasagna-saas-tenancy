@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { StreamExtensionOptions } from '../../../../src/gateway/stream_extension.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   FakeQuota,
   FakeStreamTarget,

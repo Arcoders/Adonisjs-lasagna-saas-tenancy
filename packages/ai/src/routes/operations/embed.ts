@@ -1,7 +1,7 @@
 import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
 import { MetricsService } from '@adonisjs-lasagna/metrics'
-import { bridgeAiMetrics } from '../../isthmus/ai_metric_counters.js'
+import { bridgeAiMetrics } from '../../guards/ai_metric_counters.js'
 import AiEmbedController from '../../gateway/ai_embed_controller.js'
 import AiPolicyEngine from '../../compliance/policy_engine.js'
 import EmbeddingIngestionService from '../../services/embedding_ingestion_service.js'

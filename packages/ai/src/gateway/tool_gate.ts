@@ -2,9 +2,9 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../define_config.js'
 import type { AIToolDefinition } from '../types/ai_provider_contract.js'
-import AIException from '../exceptions/ai_exception.js'
+import AIException from '../runtime/ai_exception.js'
 import { tokenizeTenantId } from '@adonisjs-lasagna/sol/sdk'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
   mintToolConfirmation,
   verifyToolConfirmation,

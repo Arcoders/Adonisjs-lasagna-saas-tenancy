@@ -57,6 +57,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
 import { normalise, countOf } from '../design/ai-rebuild/build-location-anchors.mjs'
+import { readRenames, todayPath } from '../design/ai-rebuild/ai-renames.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -230,9 +231,16 @@ function main() {
 
   const census = JSON.parse(readFileSync(ANCHORS, 'utf8'))
   const locations = JSON.parse(readFileSync(LOCATIONS, 'utf8'))
+  // A ROW'S LOCATION IS THE MEASUREMENT'S ADDRESS AND NOT A PATH ON THIS DISK, and wave 1's move
+  // is what separates the two. The 183 were measured against the frozen tree, so a row says
+  // `packages/ai/src/isthmus/ai_guard_registry.ts:220` because that is where the defect was found.
+  // The rename map says where that file lives now. Doing it here, in the reader, is what keeps the
+  // census itself byte-identical across all four move commits: the anchors are code text and the
+  // move changes no anchor's text, which was measured over all 183 rows before the first file moved.
+  const renames = readRenames(ROOT)
   const cache = new Map()
   const readFile = (file) => {
-    if (!cache.has(file)) cache.set(file, readFileSync(join(ROOT, file), 'utf8'))
+    if (!cache.has(file)) cache.set(file, readFileSync(join(ROOT, todayPath(file, renames)), 'utf8'))
     return cache.get(file)
   }
 

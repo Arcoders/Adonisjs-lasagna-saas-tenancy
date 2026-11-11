@@ -1,4 +1,4 @@
-import { DEFAULT_EVENT, HEARTBEAT_FRAME } from './sse_constants.js'
+import { DEFAULT_EVENT, HEARTBEAT_FRAME } from '../runtime/sse_constants.js'
 import type { StreamFragment } from '../types/ai_provider_contract.js'
 
 /**

@@ -1,4 +1,4 @@
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 
 /**
  * The sliding inspection window over streamed output.

@@ -8,7 +8,7 @@ import AiIdempotencyService, {
   type AiOperationDescriptor,
   type CachedSseResponse,
 } from '../../../../src/gateway/idempotency.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 
 /**
  * Operation binding: a cached response replays only for the operation that

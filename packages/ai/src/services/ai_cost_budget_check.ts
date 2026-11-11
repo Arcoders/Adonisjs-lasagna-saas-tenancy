@@ -9,8 +9,8 @@ import type { MultitenancyConfigWithAi } from '../define_config.js'
 // this a control rather than a convention.
 import type {} from '@adonisjs-lasagna/quotas'
 import { AI_COST_QUOTA } from '../constants.js'
-import AIException from '../exceptions/ai_exception.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import AIException from '../runtime/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 
 /** A cost-governance posture: an issue naming the risk, or null when healthy. */
 export interface AiCostBudgetPosture {

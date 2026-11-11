@@ -2,12 +2,12 @@ import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
 import { resolveRetrievalScope } from '../../../../src/gateway/access_gate.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
-} from '../../../../src/isthmus/ai_guard_audit.js'
+} from '../../../../src/guards/ai_guard_audit.js'
 import type { AiConfig, AIRetrievalConfig } from '../../../../src/define_config.js'
 
 /**

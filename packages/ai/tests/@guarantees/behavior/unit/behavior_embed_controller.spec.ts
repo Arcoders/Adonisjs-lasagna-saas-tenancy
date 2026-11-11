@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import AiEmbedController from '../../../../src/gateway/ai_embed_controller.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import type EmbeddingIngestionService from '../../../../src/services/embedding_ingestion_service.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type {

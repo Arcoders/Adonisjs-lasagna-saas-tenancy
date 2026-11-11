@@ -6,7 +6,7 @@ import CompanionStreamRunner, {
 } from '../../../../src/gateway/companion_stream.js'
 import type { CompanionSessionRecord } from '../../../../src/gateway/companion_envelope.js'
 import type { StreamTarget } from '../../../../src/gateway/stream_extension.js'
-import { COMPANION_PAYLOAD_EVENT } from '../../../../src/gateway/sse_constants.js'
+import { COMPANION_PAYLOAD_EVENT } from '../../../../src/runtime/sse_constants.js'
 import { FakeIncomingMessage, FakeServerResponse } from '../../../helpers/fake_http_context.js'
 
 /**

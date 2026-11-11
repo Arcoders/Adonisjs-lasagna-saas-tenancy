@@ -178,13 +178,13 @@ export {
 export type { CapabilityDescriptor, CapabilityId } from './compliance/capabilities.js'
 export { DEFAULT_AI_PROVIDER, DEFAULT_HEARTBEAT_MS } from './constants.js'
 
-export { AI_CONTRACT_VERSION } from './sdk/contract_version.js'
+export { AI_CONTRACT_VERSION } from './runtime/contract_version.js'
 export { default as AIProviderRegistry } from './services/ai_provider_registry.js'
 export { default as EmbeddingProviderRegistry } from './services/embedding_provider_registry.js'
 export { resolveTenantProviderSelection } from './services/tenant_provider_selection.js'
 export type { TenantProviderSelection } from './services/tenant_provider_selection.js'
-export { default as AIException, AI_ERROR_CODES } from './exceptions/ai_exception.js'
-export type { AIErrorCode } from './exceptions/ai_exception.js'
+export { default as AIException, AI_ERROR_CODES } from './runtime/ai_exception.js'
+export type { AIErrorCode } from './runtime/ai_exception.js'
 export type {
   AICapabilities,
   AIContentPart,
@@ -216,8 +216,8 @@ export {
   messageImageParts,
   projectPartsText,
   requestImageParts,
-} from './gateway/content_parts.js'
-export type { AiMessageOptions } from './gateway/content_parts.js'
+} from './runtime/content_parts.js'
+export type { AiMessageOptions } from './runtime/content_parts.js'
 export type {
   AIEmbeddingCapabilities,
   AIEmbeddingProviderContract,

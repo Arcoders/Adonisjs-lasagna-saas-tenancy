@@ -4,7 +4,7 @@ import {
   aiBudgetCheck,
   assertAiTokensBudgetOrAbort,
 } from '../../../../src/services/ai_budget_check.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import type { MultitenancyConfigWithAi } from '../../../../src/define_config.js'
 
 /**

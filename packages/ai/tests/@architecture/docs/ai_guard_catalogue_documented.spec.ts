@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { AI_GUARD_REGISTRY } from '../../../src/isthmus/ai_guard_registry.js'
+import { AI_GUARD_REGISTRY } from '../../../src/guards/ai_guard_registry.js'
 
 /**
  * The guard catalogue on the security page must match the registry.

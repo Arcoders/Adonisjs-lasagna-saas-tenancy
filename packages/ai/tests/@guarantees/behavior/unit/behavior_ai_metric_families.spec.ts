@@ -9,12 +9,12 @@ import {
   countAiMetric,
   isBridgedAiMetric,
   __resetAiMetricCounters,
-} from '../../../../src/isthmus/ai_metric_counters.js'
+} from '../../../../src/guards/ai_metric_counters.js'
 import {
   AI_GUARD_REJECTIONS_METRIC,
   __resetAiGuardCounters,
   emitAiGuardEvent,
-} from '../../../../src/isthmus/ai_guard_audit.js'
+} from '../../../../src/guards/ai_guard_audit.js'
 import {
   AI_COMPANION_BUS_OUTCOMES,
   AI_COMPANION_PAYLOAD_OUTCOMES,

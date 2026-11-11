@@ -12,7 +12,7 @@ import {
   noopRetrievalAuditSink,
   type AiRetrievalAuditSink,
 } from './audit_seam.js'
-import AIException from '../exceptions/ai_exception.js'
+import AIException from '../runtime/ai_exception.js'
 import type { AiConfig, AIRetrievalConfig, RetrievalScope } from '../define_config.js'
 import {
   DEFAULT_MAX_QUERY_CHARS,

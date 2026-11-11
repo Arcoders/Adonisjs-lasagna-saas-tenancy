@@ -1,7 +1,7 @@
 import type { Emitter } from '@adonisjs/core/events'
 import { TenantSuspended, TenantDeleted } from '@adonisjs-lasagna/sol/events'
-import AIException from '../exceptions/ai_exception.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import AIException from '../runtime/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 
 /**
  * The tenant-lifecycle events that revoke in-flight AI streams (the

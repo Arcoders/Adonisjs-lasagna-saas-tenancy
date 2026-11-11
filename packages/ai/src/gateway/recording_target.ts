@@ -1,6 +1,6 @@
 import type { SseSink } from './sse_writer.js'
 import type { StreamTarget } from './stream_extension.js'
-import { HEARTBEAT_FRAME } from './sse_constants.js'
+import { HEARTBEAT_FRAME } from '../runtime/sse_constants.js'
 
 export interface RecordingStreamTarget {
   /** The tee'd target to hand the streaming service; writes pass through untouched. */

@@ -5,7 +5,7 @@ import { test } from '@japa/runner'
 import { auditContentFreeTelemetry } from '../../../../../scripts/check-ai-invariant-11.mjs'
 
 const CONSTANTS = 'packages/ai/src/constants.ts'
-const COUNTERS = 'packages/ai/src/isthmus/ai_metric_counters.ts'
+const COUNTERS = 'packages/ai/src/guards/ai_metric_counters.ts'
 const SPINE = 'packages/ai/src/gateway/stream_extension.ts'
 const CHAT = 'packages/ai/src/gateway/ai_chat_controller.ts'
 

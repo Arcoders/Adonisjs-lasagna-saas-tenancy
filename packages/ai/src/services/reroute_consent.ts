@@ -42,7 +42,7 @@
  */
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { ProviderCircuitSettings } from './provider_circuit.js'
-import { composeDeadlineSignal, raceDeadline } from '../gateway/host_deadline.js'
+import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 import { MAX_AI_REROUTE_CONSENT_MS } from '../constants.js'
 
 /**

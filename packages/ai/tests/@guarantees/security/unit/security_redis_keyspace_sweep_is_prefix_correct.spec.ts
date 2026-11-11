@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import { AI_REDIS_MGET_CHUNK } from '../../../../src/constants.js'
 import {
   deletedCountOf,
@@ -9,7 +9,7 @@ import {
   unlinkAll,
   withDeletedCount,
   type RedisKeyspaceReader,
-} from '../../../../src/services/redis_keyspace.js'
+} from '../../../../src/runtime/redis_keyspace.js'
 
 /**
  * The shared keyspace sweep, which is the code path a right-to-erasure runs on.

@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { walkTsFiles } from '../../helpers/walk_ts_files.js'
-import { AI_GUARD_REGISTRY } from '../../../src/isthmus/ai_guard_registry.js'
-import { AI_NO_SILENT_GUARD_ALLOWLIST } from '../../../src/isthmus/no_silent_ai_guard_allowlist.js'
+import { AI_GUARD_REGISTRY } from '../../../src/guards/ai_guard_registry.js'
+import { AI_NO_SILENT_GUARD_ALLOWLIST } from '../../../src/guards/no_silent_ai_guard_allowlist.js'
 
 /**
  * No silent AI guard: the satellite mirror of the kernel's scan. A fail-closed
@@ -64,7 +64,7 @@ test.group('architectural: no silent AI guard', () => {
       [],
       [
         'Found fail-closed AI guard(s) that reject silently. Either register the guard in',
-        'AI_GUARD_REGISTRY (src/isthmus/ai_guard_registry.ts) and emit before the throw, or',
+        'AI_GUARD_REGISTRY (src/guards/ai_guard_registry.ts) and emit before the throw, or',
         'add the file to AI_NO_SILENT_GUARD_ALLOWLIST with a written reason.',
         '',
         'Violations:',

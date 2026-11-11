@@ -1,5 +1,5 @@
-import AIException from '../exceptions/ai_exception.js'
-import type { AIErrorCode } from '../exceptions/ai_exception.js'
+import AIException from '../runtime/ai_exception.js'
+import type { AIErrorCode } from '../runtime/ai_exception.js'
 import { AI_TOKENS_QUOTA, DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK } from '../constants.js'
 import type VectorStoreService from './vector_store_service.js'
 import type { VectorMatch } from './vector_store_service.js'

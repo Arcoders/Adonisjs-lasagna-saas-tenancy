@@ -92,8 +92,8 @@ import {
   type AiRetrievalAuditEvent,
   type AiRetrievalAuditSink,
 } from './audit_seam.js'
-import AIException, { httpStatusForAiCode } from '../exceptions/ai_exception.js'
-import { aiMessage, requestImageParts } from './content_parts.js'
+import AIException, { httpStatusForAiCode } from '../runtime/ai_exception.js'
+import { aiMessage, requestImageParts } from '../runtime/content_parts.js'
 import { admitVisionRequest, resolveVisionSettings } from './image_gate.js'
 import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import type RetrievalService from '../services/retrieval_service.js'

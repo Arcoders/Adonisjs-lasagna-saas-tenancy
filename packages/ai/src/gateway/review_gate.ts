@@ -5,8 +5,8 @@ import {
 } from '../constants.js'
 import type { AIExtractConfig } from '../define_config.js'
 import type { AIExtractReviewContext, AIExtractReviewRule } from '../types/review_rule.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
-import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 
 /**
  * Decide whether a validated answer may ship, or has to wait for a person.

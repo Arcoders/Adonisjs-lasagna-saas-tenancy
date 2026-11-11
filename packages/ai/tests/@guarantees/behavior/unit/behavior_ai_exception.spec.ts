@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import AIException, {
   AI_ERROR_CODES,
   type AIErrorCode,
-} from '../../../../src/exceptions/ai_exception.js'
+} from '../../../../src/runtime/ai_exception.js'
 
 test.group('AIException', () => {
   test('carries a stable code and a pinned HTTP status', ({ assert }) => {

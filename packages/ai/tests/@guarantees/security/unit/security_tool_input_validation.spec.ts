@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { validateToolInput } from '../../../../src/gateway/tool_input.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 
 function tool(inputSchema: Record<string, unknown>, parseInput?: (raw: unknown) => unknown) {
   return { name: 'read', inputSchema, ...(parseInput ? { parseInput } : {}) }

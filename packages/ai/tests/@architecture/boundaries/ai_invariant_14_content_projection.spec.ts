@@ -6,7 +6,7 @@ import { auditContentProjection } from '../../../../../scripts/check-ai-invarian
 
 /** The constructor module has to be present or the whole scan is vacuous. */
 const constructorModule = {
-  path: 'packages/ai/src/gateway/content_parts.ts',
+  path: 'packages/ai/src/runtime/content_parts.ts',
   source: 'export function aiMessage(options: AiMessageOptions): AIMessage {}',
 }
 
@@ -121,7 +121,7 @@ test.group('architectural: I14 content-projection guard', () => {
     assert.deepEqual(
       auditContentProjection([
         {
-          path: 'packages/ai/src/gateway/content_parts.ts',
+          path: 'packages/ai/src/runtime/content_parts.ts',
           source: 'return { role, content: text, ...(parts === undefined ? {} : { parts }) }',
         },
         caller,

@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { buildToolChat, fakeTenant, toolChatBody } from '../../../helpers/tool_chat_doubles.js'
 import { MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT } from '../../../../src/constants.js'

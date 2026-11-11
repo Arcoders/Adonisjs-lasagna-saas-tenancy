@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { buildSourcesFrame, provenanceOf } from '../../../../src/gateway/sources_frame.js'
-import { SOURCES_EVENT, DEFAULT_EVENT } from '../../../../src/gateway/sse_constants.js'
+import { SOURCES_EVENT, DEFAULT_EVENT } from '../../../../src/runtime/sse_constants.js'
 import { reconstructAssistantText } from '../../../../src/gateway/context_builder.js'
 import {
   AI_SOURCES_FRAME_MAX_CHARS,

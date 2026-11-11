@@ -105,7 +105,7 @@ import { EXTRACT_REVIEW_CONTRACT_VERSION } from './types/review_rule.js'
 import type { AIExtractReviewRule } from './types/review_rule.js'
 import type { AIFieldPredicate } from './types/field_predicate.js'
 import { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
-import { emitAiGuardEvent } from './isthmus/ai_guard_audit.js'
+import { emitAiGuardEvent } from './guards/ai_guard_audit.js'
 import {
   AI_CAPABILITY_MANIFEST_VERSION,
   capabilityById,

@@ -1,4 +1,4 @@
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
   AI_AUDIT_REPLICATION_TIMEOUT_MS,
   DEFAULT_AI_AUDIT_REPLICATION_BATCH_SIZE,

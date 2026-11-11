@@ -5,7 +5,7 @@ import AiCompanionSessionStore, {
   companionTombstoneKey,
 } from '../../../../src/services/companion_session.js'
 import { parseCompanionSession } from '../../../../src/gateway/companion_envelope.js'
-import type { AiRedisCompanion } from '../../../../src/services/redis_seam.js'
+import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 
 /**
  * The single-use fence, and the ordering around it.

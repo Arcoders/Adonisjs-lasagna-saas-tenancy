@@ -49,7 +49,18 @@ export default [
     // glob cannot drift. It matches nothing today, because wave 2 is what carries
     // `src/sdk/`, and it starts enforcing in the commit that creates the first
     // file under it with no edit here.
-    files: ['packages/*/src/sdk/**/*.ts', 'packages/*/src/exceptions/**/*.ts'],
+    // `src/runtime/` joined the list in wave 1 of the AI bundle, and the reason is a correction to
+    // the paragraph above rather than a new subject. A glob cannot drift as a hand list drifts, but
+    // it is keyed to a directory NAME, so it loses a file the moment a move renames the directory
+    // out from under it. Measured: the move put `contract_version.ts` and `ai_exception.ts` into
+    // `src/runtime/`, and with no edit here both would have left this block silently, which is the
+    // same failure in a slower form. sol has no `src/runtime/` today, so this costs nothing there
+    // and starts enforcing on the day it does.
+    files: [
+      'packages/*/src/sdk/**/*.ts',
+      'packages/*/src/exceptions/**/*.ts',
+      'packages/*/src/runtime/**/*.ts',
+    ],
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-non-null-assertion': 'error',

@@ -39,7 +39,7 @@
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { AIModelsConfig } from '../define_config.js'
 import type { AiModelStatus, ModelCatalogEntry } from '../types/model_catalog.js'
-import { composeDeadlineSignal, raceDeadline } from '../gateway/host_deadline.js'
+import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 import {
   DEFAULT_AI_MODEL_CATALOG_TIMEOUT_MS,
   MAX_AI_MODEL_CATALOG_ENTRIES,

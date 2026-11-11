@@ -3,7 +3,7 @@ import type {
   DocumentPaginator,
   PaginatedDocument,
 } from '../types/document_paginator.js'
-import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'
+import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 import type { AIDocumentsConfig } from '../define_config.js'
 import {
   DEFAULT_AI_MAX_DOCUMENT_PAGES,

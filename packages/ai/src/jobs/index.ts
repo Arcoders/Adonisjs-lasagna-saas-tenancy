@@ -8,7 +8,7 @@ import AiPolicyEngine from '../compliance/policy_engine.js'
 import AiAuditWriter from '../services/ai_audit_writer.js'
 import { PgEmbeddingAuditSink } from '../gateway/audit_sinks.js'
 import { noopEmbeddingAuditSink } from '../gateway/audit_seam.js'
-import { bridgeAiMetrics } from '../isthmus/ai_metric_counters.js'
+import { bridgeAiMetrics } from '../guards/ai_metric_counters.js'
 import { runAiIngestionJob, type AiIngestionJobResult } from './ai_ingestion_job.js'
 import { runAiBatchJob } from './ai_batch_job.js'
 import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../constants.js'
@@ -245,7 +245,7 @@ export type {
   ToolContext,
   ToolScope,
 } from '../define_config.js'
-export type { AIErrorCode, AI_ERROR_CODES } from '../exceptions/ai_exception.js'
+export type { AIErrorCode, AI_ERROR_CODES } from '../runtime/ai_exception.js'
 export type {
   AiAuditReplicationBatch,
   AiAuditReplicationSink,

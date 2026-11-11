@@ -1,9 +1,9 @@
 import type { AIMessage } from '../types/ai_provider_contract.js'
-import { aiMessage } from './content_parts.js'
+import { aiMessage } from '../runtime/content_parts.js'
 import type { VectorMatch } from '../services/vector_store_service.js'
 import type { ConversationTurn } from '../services/conversation_memory_service.js'
-import { DEFAULT_EVENT } from './sse_constants.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import { DEFAULT_EVENT } from '../runtime/sse_constants.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 
 /**
  * The fence tag that wraps each retrieved document. A retrieved doc is

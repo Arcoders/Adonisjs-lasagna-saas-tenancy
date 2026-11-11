@@ -1,6 +1,6 @@
-import AIException from '../exceptions/ai_exception.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
-import { aiMessage } from './content_parts.js'
+import AIException from '../runtime/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { aiMessage } from '../runtime/content_parts.js'
 import type { StreamProducer, EmitMetric } from './stream_extension.js'
 import type {
   AIMessage,
@@ -20,7 +20,7 @@ import {
   MAX_TOOL_CALLS_PER_REQUEST,
   MAX_TOOL_RESULT_CHARS,
 } from '../constants.js'
-import { TOOL_CONFIRMATION_EVENT } from './sse_constants.js'
+import { TOOL_CONFIRMATION_EVENT } from '../runtime/sse_constants.js'
 
 /**
  * A human-in-the-loop confirmation challenge for one proposed action call.

@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import AiCompanionLimiter from '../../../../src/services/companion_limiter.js'
 import { companionLeaseKey } from '../../../../src/services/companion_session.js'
-import type { AiRedisCompanion } from '../../../../src/services/redis_seam.js'
+import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 
 /**
  * The per-principal stream cap, and specifically the thing that makes it a cap at

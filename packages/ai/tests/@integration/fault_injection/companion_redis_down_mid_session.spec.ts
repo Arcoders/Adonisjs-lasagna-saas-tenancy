@@ -8,13 +8,13 @@ import AiCompanionSessionStore, {
   companionTokenKey,
 } from '../../../src/services/companion_session.js'
 import AiCompanionLimiter from '../../../src/services/companion_limiter.js'
-import AIException from '../../../src/exceptions/ai_exception.js'
+import AIException from '../../../src/runtime/ai_exception.js'
 import {
   companionUserMac,
   deriveAiCompanionMacKey,
   mintCompanionSession,
 } from '../../../src/gateway/companion_token.js'
-import type { AiRedisCompanion } from '../../../src/services/redis_seam.js'
+import type { AiRedisCompanion } from '../../../src/runtime/redis_seam.js'
 
 /**
  * Fault-injection tier: what a companion session does when Redis stops answering

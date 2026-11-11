@@ -3,7 +3,7 @@ import AiActionLedger, {
   type ActionLedgerDb,
   type ActionLedgerQueryClient,
 } from '../../../../src/services/action_ledger.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 
 /**
  * The at-most-once fence for confirmed action tools.

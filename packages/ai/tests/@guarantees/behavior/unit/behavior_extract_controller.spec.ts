@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import AiExtractController from '../../../../src/gateway/ai_extract_controller.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiIdempotencyService, { remainingLifetimeMs } from '../../../../src/gateway/idempotency.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   AI_REVIEW_HOLD_TTL_MS,
   DEFAULT_AI_IDEMPOTENCY_TTL_MS,

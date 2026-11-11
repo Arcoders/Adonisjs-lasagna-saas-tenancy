@@ -10,7 +10,7 @@ import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
-} from '../../../../src/isthmus/ai_guard_audit.js'
+} from '../../../../src/guards/ai_guard_audit.js'
 
 /**
  * The audit alerting observers. The anomaly watcher fires exactly once when guard-trip

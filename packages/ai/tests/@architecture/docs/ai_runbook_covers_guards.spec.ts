@@ -2,8 +2,8 @@ import { test } from '@japa/runner'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AI_GUARD_REGISTRY } from '../../../src/isthmus/ai_guard_registry.js'
-import { aiMetricFamilyNames } from '../../../src/isthmus/ai_metric_counters.js'
+import { AI_GUARD_REGISTRY } from '../../../src/guards/ai_guard_registry.js'
+import { aiMetricFamilyNames } from '../../../src/guards/ai_metric_counters.js'
 
 /**
  * The operations runbook has to stay tied to the guards it triages, in BOTH

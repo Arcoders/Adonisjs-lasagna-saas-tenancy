@@ -5,8 +5,8 @@ import AiIdempotencyService from '../../../../src/gateway/idempotency.js'
 import AiRateLimiter from '../../../../src/services/ai_rate_limiter.js'
 import AiCompanionSessionStore from '../../../../src/services/companion_session.js'
 import AiCompanionLimiter from '../../../../src/services/companion_limiter.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
-import type { RunResilient } from '../../../../src/services/resilience_seam.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
+import type { RunResilient } from '../../../../src/runtime/resilience_seam.js'
 import type { CompanionResilienceRun } from '../../../../src/services/companion_session.js'
 import {
   AI_RESILIENCE_OP_COMPANION_READ,

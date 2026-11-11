@@ -5,7 +5,7 @@ import {
   type AiDlpAction,
   type AiDlpDetector,
 } from '../constants.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import type { OutputInspector } from './output_window.js'
 
 /**

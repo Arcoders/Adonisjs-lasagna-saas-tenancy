@@ -2,7 +2,7 @@ import type { AIMessage, AIContentPart, AIImagePart } from '../types/ai_provider
 import type { AIExtractPromptTurn } from '../define_config.js'
 import type { CompiledExtractSchema } from './extract_schema.js'
 import type { RepairInstruction } from './structured_output.js'
-import { aiMessage } from './content_parts.js'
+import { aiMessage } from '../runtime/content_parts.js'
 
 /**
  * The turns one extraction attempt sends: the host's standing preamble, the

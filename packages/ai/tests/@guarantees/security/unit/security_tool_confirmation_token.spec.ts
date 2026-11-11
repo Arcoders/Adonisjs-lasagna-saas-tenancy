@@ -16,7 +16,7 @@ import {
   TOOL_CONFIRMATION_TTL_MS,
 } from '../../../../src/constants.js'
 import { resolveActionConfirmation } from '../../../../src/gateway/tool_gate.js'
-import type AIException from '../../../../src/exceptions/ai_exception.js'
+import type AIException from '../../../../src/runtime/ai_exception.js'
 import type { AIToolHostDefinition } from '../../../../src/define_config.js'
 
 /**

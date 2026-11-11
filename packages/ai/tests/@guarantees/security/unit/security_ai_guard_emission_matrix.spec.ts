@@ -11,12 +11,12 @@ import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
-} from '../../../../src/isthmus/ai_guard_audit.js'
+} from '../../../../src/guards/ai_guard_audit.js'
 import {
   AI_GUARD_REGISTRY,
   aiGuardDispatchPolicy,
   type AiGuardId,
-} from '../../../../src/isthmus/ai_guard_registry.js'
+} from '../../../../src/guards/ai_guard_registry.js'
 import { resolveTenantProviderSelection } from '../../../../src/services/tenant_provider_selection.js'
 import {
   authorizeAiAccess,

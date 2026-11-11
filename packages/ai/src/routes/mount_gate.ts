@@ -1,5 +1,5 @@
 import type { AiConfig } from '../define_config.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 
 /**
  * One middleware entry, in any of the shapes Adonis' `group.use(...)` accepts

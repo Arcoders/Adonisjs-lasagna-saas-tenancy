@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import AiCompanionBus from '../../../../src/services/companion_bus.js'
-import type { AiRedisCompanion } from '../../../../src/services/redis_seam.js'
+import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 
 /**
  * The failure mode that takes a Redis down, pinned against a double that behaves the

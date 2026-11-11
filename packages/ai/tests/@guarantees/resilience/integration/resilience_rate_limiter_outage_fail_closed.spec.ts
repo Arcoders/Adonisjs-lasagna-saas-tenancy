@@ -3,7 +3,7 @@ import redis from '@adonisjs/redis/services/main'
 import { randomUUID } from 'node:crypto'
 import { consumeRateLimit } from '@adonisjs-lasagna/sol/sdk'
 import AiRateLimiter, { aiRateLimitKey } from '../../../../src/services/ai_rate_limiter.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 
 /**
  * The BYOK per-key rate-limit rail fails CLOSED under a real Redis

@@ -67,10 +67,10 @@ const ROOT = join(HERE, '..', '..')
 const OUTPUT = join(HERE, 'wave0-census.json')
 
 /** Where the 65 codes are declared, and the one file a code naming itself does not count as a use. */
-export const EXCEPTION_MODULE = 'packages/ai/src/exceptions/ai_exception.ts'
+export const EXCEPTION_MODULE = 'packages/ai/src/runtime/ai_exception.ts'
 
 /** Where the 51 runtime guard ids are declared, on the same footing. */
-export const GUARD_REGISTRY_MODULE = 'packages/ai/src/isthmus/ai_guard_registry.ts'
+export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.ts'
 
 /**
  * The test-case counts, harvested from the runners rather than typed.

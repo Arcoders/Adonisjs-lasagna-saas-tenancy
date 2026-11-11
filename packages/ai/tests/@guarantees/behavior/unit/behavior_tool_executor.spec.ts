@@ -5,7 +5,7 @@ import ToolExecutorService, {
   buildToolResultTurn,
   type ToolExecutorDeps,
 } from '../../../../src/services/tool_executor.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   deriveAiToolConfirmationMacKey,
   hashToolArgs,

@@ -10,8 +10,8 @@ import type {
 import { resolveMaxToolResultChars } from '../gateway/tool_loop.js'
 import type { EmitMetric } from '../gateway/stream_extension.js'
 import { noopToolAuditSink, type AiToolAuditSink } from '../gateway/audit_seam.js'
-import { aiMessage } from '../gateway/content_parts.js'
-import AIException from '../exceptions/ai_exception.js'
+import { aiMessage } from '../runtime/content_parts.js'
+import AIException from '../runtime/ai_exception.js'
 import {
   assertActionAllowed,
   assertActiveToolScope,
@@ -25,7 +25,7 @@ import type { ActionBindingAttempt } from '../gateway/tool_gate.js'
 import { validateToolInput } from '../gateway/tool_input.js'
 import { hashToolArgs } from '../gateway/tool_confirmation.js'
 import type AiActionLedger from './action_ledger.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
   AI_INJECTION_STRUCTURAL_METRIC,
   AI_TOOL_ACTION_EXECUTED_METRIC,

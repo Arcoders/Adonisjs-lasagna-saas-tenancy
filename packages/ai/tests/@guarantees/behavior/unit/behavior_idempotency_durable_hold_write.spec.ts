@@ -9,12 +9,12 @@ import AiIdempotencyService, {
   type AiOperationDescriptor,
   type CachedJsonResponse,
 } from '../../../../src/gateway/idempotency.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   AI_MAX_RESIDUAL_TTL_MS,
   AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
 } from '../../../../src/constants.js'
-import type { RunResilient } from '../../../../src/services/resilience_seam.js'
+import type { RunResilient } from '../../../../src/runtime/resilience_seam.js'
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability'
 
 /**

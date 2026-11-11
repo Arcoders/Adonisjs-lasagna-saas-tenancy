@@ -7,7 +7,7 @@ import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
-} from '../../../../src/isthmus/ai_guard_audit.js'
+} from '../../../../src/guards/ai_guard_audit.js'
 import type { VectorMatch } from '../../../../src/services/vector_store_service.js'
 
 /**

@@ -1,4 +1,4 @@
-import AIException from '../exceptions/ai_exception.js'
+import AIException from '../runtime/ai_exception.js'
 import { enforceEmbeddingResidency } from '../services/residency_gate.js'
 import {
   batchStopsOn,

@@ -1122,6 +1122,33 @@ export const REGISTER = [
     why: "the AI rebuild's work list, 183 locations anchored by CODE TEXT rather than by line number and held against the tree on every run. Six rules. Rule 1 is the subject: an open row's anchor matches its file exactly once, a closed row's matches nothing, and both are judged with comments STRIPPED, because the retired `isCarriedReservation` still occurs twice in `ingestion_offload.ts` inside the two comments explaining what it was, so a raw text match would report three closed locations as open. Rule 2 holds the census against the vendored 183 in both directions. Rule 3 makes the total equality rather than a minimum, since a deleted row is the failure it exists for, and makes the closed count a RATCHET in this gate's own source, so re-opening a location is a diff a reviewer reads. Rule 4 resolves a closed row's `closedBy` with `git cat-file`, so a repair claim is checked rather than asserted. Rule 5 holds a hand row's reason at the 60-character floor the protocol puts on a mutant's `why`. Rule 6 recomputes the header from the rows, which is the half of reproduction available without the frozen tree. The work list reads 179 open and 4 closed at birth, and all four closed by Fase B rather than by a rail. 24 self-test cases",
   },
   {
+    file: 'check-rename-only.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 02-module-map.md, section 5",
+    // THIS ROW IS THE ANSWER TO THE ONE REAL OBJECTION AGAINST MOVING BEFORE REBUILDING. Section 5
+    // weighs three orders and finds that the unreviewable-diff objection is real, then answers it
+    // with a mechanism rather than a promise: a reviewer does not read 165 moves, a machine proves
+    // no logic changed, and review is spent on the manifest. Nothing equivalent can be written for a
+    // move fused into the rebuild, where a moved line and a rewritten line are the same thing.
+    //
+    // ITS TEST IS STRONGER THAN THE DOCUMENT'S WORDING AND DELIBERATELY SO. Section 5 asks that
+    // every non-rename changed line "match an import-specifier pattern", which says the changed
+    // lines LOOK like imports rather than that nothing else changed on them. This blanks every
+    // quoted literal on both sides and demands the rest be equal, reusing `blankSpecifiers` from
+    // `check-ai-carried-diff.mjs` rather than writing a second reader. A changed COMMENT is
+    // therefore red, which is not pedantry: the first batch re-pointed a path inside a guidance
+    // message, and a path in prose would otherwise have carried a silent prose edit into a commit
+    // whose whole claim is that it carries none.
+    //
+    // THE RANGE IS DECLARED AND THAT IS THE DEBT THIS ROW CARRIES. `WAVE1_HEAD` is `null` while the
+    // move is landing, meaning HEAD, which is right exactly while every commit after `bc03576` is a
+    // move. The commit that lands the manifest and the layering spec is not one and re-keys specs
+    // away from path literals, so it has to set `WAVE1_HEAD` first or this gate refuses the work the
+    // move exists to enable.
+    why: "wave 1's move commits carry no logic change, proved rather than promised. Six rules. Rules 1 to 3 hold the rename map itself: a mapped file left its old path and arrived at its new one, no file moved twice, and no two files land on one path. Rule 4 holds the map against git's OWN rename detection over the declared range in both directions, which is what stops a fabricated row pointing an anchor at an unrelated file, where exactly-once matching would find its one hit on the wrong construct and report green. Rule 5 is the subject: every modified source file under `packages/ai` compares equal once every quoted literal is blanked, so a changed specifier or path literal passes and a changed identifier, number, operator or comment does not. Rule 6 is the anti-inert counter, because a gate over a commit range goes green when the range is empty: a map with rows over a range with no renames is red rather than quiet. 19 self-test cases",
+  },
+  {
     file: 'check-ai-mutants.mjs',
     state: ACTIVE,
     selfTest: true,

@@ -15,8 +15,8 @@ import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
-} from '../../../../src/isthmus/ai_guard_audit.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+} from '../../../../src/guards/ai_guard_audit.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   FakeQuota,
   codedError,

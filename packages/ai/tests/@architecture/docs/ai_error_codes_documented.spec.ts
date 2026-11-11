@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import AIException, { AI_ERROR_CODES } from '../../../src/exceptions/ai_exception.js'
+import AIException, { AI_ERROR_CODES } from '../../../src/runtime/ai_exception.js'
 
 /**
  * Every AI refusal has a published row, and the row says what the code says.

@@ -18,14 +18,14 @@ import {
   type CompanionPayload,
   type CompanionSessionRecord,
 } from '../gateway/companion_envelope.js'
-import AIException from '../exceptions/ai_exception.js'
-import type { AiRedisCompanion } from './redis_seam.js'
+import AIException from '../runtime/ai_exception.js'
+import type { AiRedisCompanion } from '../runtime/redis_seam.js'
 import {
   deletedCountOf,
   scanDelete,
   withDeletedCount,
   type RedisKeyFilter,
-} from './redis_keyspace.js'
+} from '../runtime/redis_keyspace.js'
 
 /**
  * Where a companion session lives, which is Redis and nothing else.

@@ -6,7 +6,7 @@ import {
   aiBoundFamilyNames,
   aiMetricFamilyHelp,
   aiMetricFamilyNames,
-} from '../../../src/isthmus/ai_metric_counters.js'
+} from '../../../src/guards/ai_metric_counters.js'
 
 /**
  * The Prometheus family table on the security page has to say what the package

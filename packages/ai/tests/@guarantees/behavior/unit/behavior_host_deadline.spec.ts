@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { composeDeadlineSignal, raceDeadline } from '../../../../src/gateway/host_deadline.js'
+import { composeDeadlineSignal, raceDeadline } from '../../../../src/runtime/host_deadline.js'
 
 /**
  * Running the host's code without letting it decide how long the request lasts.

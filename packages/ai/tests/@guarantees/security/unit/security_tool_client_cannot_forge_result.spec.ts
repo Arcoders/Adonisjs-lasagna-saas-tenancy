@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { buildToolChat, fakeTenant } from '../../../helpers/tool_chat_doubles.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 
 /**
  * The tool-calling FRONT DOOR.

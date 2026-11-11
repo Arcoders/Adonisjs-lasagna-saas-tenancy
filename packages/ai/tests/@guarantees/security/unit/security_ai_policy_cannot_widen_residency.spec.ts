@@ -1,12 +1,12 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { enforceChatResidency } from '../../../../src/services/residency_gate.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
-} from '../../../../src/isthmus/ai_guard_audit.js'
+} from '../../../../src/guards/ai_guard_audit.js'
 import { evaluateEgress } from '../../../../src/compliance/evaluate.js'
 import { policyDigest } from '../../../../src/compliance/profile_digest.js'
 import type { PolicyResolution, RequestPolicy } from '../../../../src/compliance/policy_engine.js'

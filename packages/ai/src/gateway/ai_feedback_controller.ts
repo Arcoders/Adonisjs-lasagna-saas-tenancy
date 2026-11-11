@@ -1,6 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { authorizeAiAccess, resolveRequestTenant } from './access_gate.js'
-import AIException from '../exceptions/ai_exception.js'
+import AIException from '../runtime/ai_exception.js'
 import { resolveExtractSchema } from './extract_registry.js'
 import { extractSchemaLeaves } from './extract_audit.js'
 import { verifyExtractionHandle, type ExtractionResolution } from './extraction_handle.js'

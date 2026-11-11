@@ -6,7 +6,7 @@ import {
   messageImageParts,
   projectPartsText,
   requestImageParts,
-} from '../../../../src/gateway/content_parts.js'
+} from '../../../../src/runtime/content_parts.js'
 import { toAnthropicMessage } from '../../../../src/providers/claude_provider.js'
 import { toOpenAiMessage } from '../../../../src/providers/openai_compatible_provider.js'
 import type { AIImagePart } from '../../../../src/types/ai_provider_contract.js'

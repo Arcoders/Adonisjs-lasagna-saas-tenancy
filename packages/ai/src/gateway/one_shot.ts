@@ -26,8 +26,8 @@
  * every event added later part of it until someone remembered otherwise.
  */
 import { DEFAULT_AI_MAX_ONE_SHOT_CHARS, MAX_AI_MAX_ONE_SHOT_CHARS } from '../constants.js'
-import type { AIErrorCode } from '../exceptions/ai_exception.js'
-import { DEFAULT_EVENT } from './sse_constants.js'
+import type { AIErrorCode } from '../runtime/ai_exception.js'
+import { DEFAULT_EVENT } from '../runtime/sse_constants.js'
 import type {
   StreamAbortReason,
   StreamExtensionOptions,

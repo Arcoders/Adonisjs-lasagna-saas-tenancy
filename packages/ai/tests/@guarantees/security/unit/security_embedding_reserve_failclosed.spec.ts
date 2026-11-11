@@ -5,7 +5,7 @@ import { SafeFetchError } from '@adonisjs-lasagna/sol/egress'
 import EmbeddingIngestionService, {
   type EmbeddingIngestionDeps,
 } from '../../../../src/services/embedding_ingestion_service.js'
-import AIException, { httpStatusForAiCode } from '../../../../src/exceptions/ai_exception.js'
+import AIException, { httpStatusForAiCode } from '../../../../src/runtime/ai_exception.js'
 import type VectorStoreService from '../../../../src/services/vector_store_service.js'
 import type { AIEmbeddingProviderContract } from '../../../../src/types/ai_embedding_contract.js'
 import { testCircuit } from '../../../helpers/stream_doubles.js'

@@ -28,7 +28,7 @@ export const AI_NO_SILENT_GUARD_ALLOWLIST: ReadonlyArray<{ path: string; why: st
     why: 'The document fetch relays a refusal the KERNEL already made and already counted: safeFetch emits guard.outbound_fetch (bugClass ssrf, severity high) before it throws, so a satellite event here would put one rejection on two rails and drift whatever an operator alerts on, the same shape as the extraction controller above. base_provider maps byok_endpoint_blocked the same way for the same reason. The site was invisible to this scan until the code learned to say "refusal" out loud, which is the argument for writing the decision down rather than leaving it resting on the wording of a message.',
   },
   {
-    path: 'src/services/redis_keyspace.ts',
+    path: 'src/runtime/redis_keyspace.ts',
     why: 'The shared keyspace sweep refuses to run against a Redis whose configured keyPrefix is present but not a string, because a SCAN MATCH it cannot prefix correctly would match nothing and report a successful erasure of zero keys. It is a PURE module with no container, no Isthmus bus, and a unit spec that loads it bare, so an emit here would drag the bus into it for a condition that is a misconfiguration at boot rather than a request anyone made, the same reasoning as audit_replication.ts above. It is not silent: the throw travels out through the compliance step runner, which records the step as failed with its code, and the operator reads it in the per-step summary and in the non-zero exit of tenant:ai:purge. This refusal lived in conversation_memory_service.ts before it was lifted, where it was covered incidentally by that file registered guard rather than by a decision anybody wrote down.',
   },
   {

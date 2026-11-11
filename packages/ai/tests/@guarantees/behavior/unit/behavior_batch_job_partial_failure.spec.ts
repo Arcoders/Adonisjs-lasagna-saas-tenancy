@@ -4,7 +4,7 @@ import {
   buildBatchJobPayload,
   type AiBatchJobItem,
 } from '../../../../src/services/batch_offload.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AiEmbeddingAuditEvent } from '../../../../src/gateway/audit_seam.js'
 import type { OffloadHolds } from '../../../../src/services/embedding_ingestion_service.js'
 import type EmbeddingIngestionService from '../../../../src/services/embedding_ingestion_service.js'

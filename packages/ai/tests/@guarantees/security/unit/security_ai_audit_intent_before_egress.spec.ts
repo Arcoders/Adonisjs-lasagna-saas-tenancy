@@ -5,7 +5,7 @@ import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watc
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
 } from '../../../../src/gateway/idempotency.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'

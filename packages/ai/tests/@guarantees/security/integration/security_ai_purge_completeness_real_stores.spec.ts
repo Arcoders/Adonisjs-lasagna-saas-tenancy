@@ -10,7 +10,7 @@ import AiExtractionFeedback from '../../../../src/services/extraction_feedback.j
 import AiActionLedger from '../../../../src/services/action_ledger.js'
 import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
 import AiCompanionSessionStore from '../../../../src/services/companion_session.js'
-import type { AiRedisCompanion } from '../../../../src/services/redis_seam.js'
+import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 import VectorStoreService, {
   type VectorDb,
   type VectorStoreDeps,

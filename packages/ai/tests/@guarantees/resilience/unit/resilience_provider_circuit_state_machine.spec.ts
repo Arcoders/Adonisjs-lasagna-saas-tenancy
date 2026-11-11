@@ -4,7 +4,7 @@ import ProviderCircuit, {
   type ProviderCircuitKey,
   type ProviderCircuitSettings,
 } from '../../../../src/services/provider_circuit.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import { MAX_AI_PROVIDER_CIRCUIT_KEYS } from '../../../../src/constants.js'
 
 /**

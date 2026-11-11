@@ -4,7 +4,7 @@ import {
   type ToolCallPlan,
   type ToolLoopExecutor,
 } from '../../../../src/gateway/tool_loop.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { AI_TOKENS_QUOTA } from '../../../../src/constants.js'
 import {

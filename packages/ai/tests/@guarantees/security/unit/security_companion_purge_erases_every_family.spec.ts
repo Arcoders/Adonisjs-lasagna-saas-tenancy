@@ -7,8 +7,8 @@ import AiCompanionSessionStore, {
 } from '../../../../src/services/companion_session.js'
 import { serializeCompanionSession } from '../../../../src/gateway/companion_envelope.js'
 import { FakeCompanionRedis } from '../../../helpers/companion_doubles.js'
-import type { AiRedisCompanion } from '../../../../src/services/redis_seam.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import { MAX_AI_COMPANION_SESSION_TTL_MS } from '../../../../src/constants.js'
 
 /**

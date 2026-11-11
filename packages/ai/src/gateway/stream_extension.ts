@@ -24,11 +24,11 @@ import {
   AI_TOKENS_TOTAL_METRIC,
   DEFAULT_HEARTBEAT_MS,
 } from '../constants.js'
-import AIException, { type AIErrorCode } from '../exceptions/ai_exception.js'
+import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
 import type { StreamFragment } from '../types/ai_provider_contract.js'
 import { providerHealthCode } from '../services/provider_circuit.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../services/provider_circuit.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { STOP_EVENT, isFatalStop, sanitizeModelVersion } from '../providers/wire/stop_reason.js'
 import type { AiStopDisposition } from '../providers/wire/stop_reason.js'
 import { hasCostToHold } from './cost_gate.js'

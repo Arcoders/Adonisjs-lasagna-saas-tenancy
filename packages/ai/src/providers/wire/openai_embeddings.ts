@@ -1,4 +1,4 @@
-import AIException from '../../exceptions/ai_exception.js'
+import AIException from '../../runtime/ai_exception.js'
 import type { AIEmbeddingResult } from '../../types/ai_embedding_contract.js'
 
 /**

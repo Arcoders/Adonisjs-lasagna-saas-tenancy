@@ -8,7 +8,7 @@ import {
   isToolScope,
   resolveToolRegistry,
 } from '../../../../src/gateway/tool_gate.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/define_config.js'
 
 const tenant = { id: 't1' } as unknown as TenantModelContract

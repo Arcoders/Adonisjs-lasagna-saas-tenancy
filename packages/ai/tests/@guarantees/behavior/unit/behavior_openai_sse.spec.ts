@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { parseOpenAiStream } from '../../../../src/providers/wire/openai_sse.js'
-import AIException from '../../../../src/exceptions/ai_exception.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import { byteSource, collect } from '../../../helpers/sse_source.js'
 
 function contentChunk(content: string): string {

@@ -1,6 +1,6 @@
 import { AI_SOURCES_FRAME_MAX_CHARS, AI_SOURCES_HASH_CHARS } from '../constants.js'
 import type { VectorMatch } from '../services/vector_store_service.js'
-import { SOURCES_EVENT } from './sse_constants.js'
+import { SOURCES_EVENT } from '../runtime/sse_constants.js'
 import type { StreamFragment } from '../types/ai_provider_contract.js'
 
 /**

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import AiCompanionBus from '../../../../src/services/companion_bus.js'
 import AiCompanionLimiter from '../../../../src/services/companion_limiter.js'
 import { companionLeaseKey } from '../../../../src/services/companion_session.js'
-import type { AiRedisCompanion } from '../../../../src/services/redis_seam.js'
+import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 
 /**
  * The companion bus and the stream cap against the REAL `@adonisjs/redis` binding.

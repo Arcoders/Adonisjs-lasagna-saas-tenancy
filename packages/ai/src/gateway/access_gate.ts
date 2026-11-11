@@ -2,8 +2,8 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { TenantAccessForbiddenException } from '@adonisjs-lasagna/sol/exceptions'
 import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../define_config.js'
-import AIException from '../exceptions/ai_exception.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import AIException from '../runtime/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 
 /**
  * The per-request AI membership gate, the runtime backstop behind the

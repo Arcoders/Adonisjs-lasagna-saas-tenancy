@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto'
-import AIException, { type AIErrorCode } from '../exceptions/ai_exception.js'
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
   AI_PROVIDER_CIRCUIT_OPEN_METRIC,
   DEFAULT_AI_PROVIDER_CIRCUIT_ERROR_RATE,

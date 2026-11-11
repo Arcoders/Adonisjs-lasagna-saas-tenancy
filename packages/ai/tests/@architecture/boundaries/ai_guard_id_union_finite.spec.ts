@@ -3,7 +3,7 @@ import {
   AI_GUARD_REGISTRY,
   aiGuardEntry,
   type AiGuardId,
-} from '../../../src/isthmus/ai_guard_registry.js'
+} from '../../../src/guards/ai_guard_registry.js'
 
 /**
  * `AiGuardId` must stay a FINITE literal union, never widen to

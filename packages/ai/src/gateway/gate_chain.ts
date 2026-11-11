@@ -49,7 +49,7 @@ import type { PolicyResolution } from '../compliance/policy_engine.js'
 import type TenantLivenessWatcher from '../services/tenant_liveness_watcher.js'
 import type { AiConfig } from '../define_config.js'
 import type { AiOperationName } from './idempotency.js'
-import AIException from '../exceptions/ai_exception.js'
+import AIException from '../runtime/ai_exception.js'
 import { authorizeAiAccess, resolveRequestTenant } from './access_gate.js'
 
 /**

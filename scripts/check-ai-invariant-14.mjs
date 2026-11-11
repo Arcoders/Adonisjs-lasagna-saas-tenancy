@@ -6,7 +6,7 @@
 // A message carries two representations of the same content, and the only way
 // they can disagree is if something builds a message without deriving one from
 // the other. So there is exactly ONE constructor that can mint a message with
-// parts (`aiMessage()` in src/gateway/content_parts.ts, which derives `content`
+// parts (`aiMessage()` in src/runtime/content_parts.ts, which derives `content`
 // and refuses to be handed one alongside `parts`), and this scan makes an object
 // literal carrying a `parts` key anywhere else in the package a red build.
 //
@@ -31,7 +31,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 // The module that owns the invariant: it is where `parts` is legitimately placed
 // onto a message object, so it is the one file exempt from the literal scan.
-const CONSTRUCTOR_MODULE = 'packages/ai/src/gateway/content_parts.ts'
+const CONSTRUCTOR_MODULE = 'packages/ai/src/runtime/content_parts.ts'
 
 // A constructed `parts:` property, as opposed to a place that merely DECLARES a
 // field or a parameter of that name. Three declaration shapes are excluded:
@@ -61,7 +61,7 @@ export function auditContentProjection(files) {
 
   for (const { path, source } of files) {
     const normalized = path.replace(/\\/g, '/')
-    const isConstructorModule = normalized.endsWith('src/gateway/content_parts.ts')
+    const isConstructorModule = normalized.endsWith('src/runtime/content_parts.ts')
     if (isConstructorModule) sawConstructorModule = true
 
     source.split('\n').forEach((line, i) => {

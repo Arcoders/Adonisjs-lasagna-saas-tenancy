@@ -11,7 +11,7 @@ import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
-} from '../../../src/isthmus/ai_guard_audit.js'
+} from '../../../src/guards/ai_guard_audit.js'
 import type { AiConfig } from '../../../src/define_config.js'
 import type { RegulatoryProfile } from '../../../src/compliance/types.js'
 

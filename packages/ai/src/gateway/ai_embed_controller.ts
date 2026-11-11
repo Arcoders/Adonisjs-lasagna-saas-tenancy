@@ -14,7 +14,7 @@ import {
   noopEmbeddingAuditSink,
   type AiEmbeddingAuditSink,
 } from './audit_seam.js'
-import AIException from '../exceptions/ai_exception.js'
+import AIException from '../runtime/ai_exception.js'
 import type { AiConfig, AIEmbeddingConfig } from '../define_config.js'
 import {
   AI_BATCH_PAYLOAD_MAX_BYTES,

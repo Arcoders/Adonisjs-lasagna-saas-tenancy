@@ -1,4 +1,4 @@
-import AIException from '../exceptions/ai_exception.js'
+import AIException from '../runtime/ai_exception.js'
 import { enforceEmbeddingResidency } from '../services/residency_gate.js'
 import { parseIngestionJobPayload } from '../services/ingestion_offload.js'
 import { AI_INGESTION_COMPLETED_METRIC, AI_INGESTION_FAILED_METRIC } from '../constants.js'

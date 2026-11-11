@@ -1,5 +1,5 @@
-import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
-import AIException from '../exceptions/ai_exception.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import AIException from '../runtime/ai_exception.js'
 import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,
   AI_COST_MICROS_METRIC,

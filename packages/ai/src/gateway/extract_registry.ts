@@ -19,7 +19,7 @@
  * than a 500 that reads like the extraction machinery broke.
  */
 import type { AIExtractConfig } from '../define_config.js'
-import AIException from '../exceptions/ai_exception.js'
+import AIException from '../runtime/ai_exception.js'
 import { compileExtractSchema, type CompiledExtractSchema } from './extract_schema.js'
 
 /** Compiled declarations, per config object. */
