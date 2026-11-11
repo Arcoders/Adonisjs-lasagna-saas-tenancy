@@ -605,6 +605,32 @@ export const REGISTER = [
     why: "CTR-09's workspace scan, three rules off the parse tree: no `.namespace(` call outside the cache adapter, the five spellings wave 6 withdrew stay withdrawn as a ratchet that only tightens, and `TENANT_CACHE_PREFIX` has exactly two production readers, the contract that declares it and the adapter that applies it, held in BOTH directions so the adapter dropping its own read is a violation too. Tests are out of subject on purpose, because a case asserting the prefix is what makes rule 3 worth anything. 36 self-test cases",
   },
   {
+    file: 'check-error-codes.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // CTR-07's scan. Like CTR-04's and CTR-09's, this row holds it rather than an anchor, because
+    // CTR-07 declares no `Anchors` field.
+    //
+    // IT IS A BOUNDARY AND NOT THE COUNT RATCHET CTR-07 PREDICTED, which is a divergence in the
+    // invariant's favour. That block calls the scan "honestly weak on its own, in the way ISO-03 is
+    // weak: a ratchet on a count rather than a boundary". Measured on 2026-11-11 the tree admits
+    // better: 39 code declarations and exactly four stray literals, three of them Lucid's and one a
+    // second mention inside the module that declares it. So the floor is zero rather than 39 and a
+    // stray names its file.
+    //
+    // ITS SECOND RULE IS THE ONE THE COMPILER COULD NEVER HAVE HELD. CTR-07's mechanism is
+    // `static readonly code: SolErrorCode` on each class, which catches a code the array lacks. It
+    // cannot catch the reverse, an array member no class raises, which is a published promise about
+    // a failure sol cannot produce and is exactly what deleting a class leaves behind.
+    //
+    // WHAT THIS WAVE DID NOT TAKE, and the reason is a measured cost. The per-class annotation is
+    // not applied: 29 of the 37 declaring modules are carry landing rows, so a one-token edit would
+    // owe 28 new `wave-edits.json` declarations carrying the same sentence 28 times. It stays worth
+    // adding and costs nothing to add later, because `satisfies` preserves the literal type and
+    // moves no golden, and until then rule 1 holds that direction.
+    why: "CTR-07's workspace scan, four rules off the parse tree. Rule 1: every `code` property initialised with a code-shaped literal, static or instance, names a member of `SOL_ERROR_CODES`. Rule 2, the direction no annotation reaches: every member is declared by at least one class, so the array cannot promise a failure nothing raises. Rule 3: no code-shaped literal outside the module that declares it, which is the residue the importable array exists to remove and which will name the AI's two retyped literals the day it carries in; a module may repeat its own code, which is the `super()` case. Rule 4: three Lucid codes sol only ever CATCHES are held OUT of the array in both directions, because publishing another package's code as sol's own is a promise about somebody else's failure that goes stale in silence. The vocabulary module is skipped on purpose, being where the codes are spelt. 37 self-test cases",
+  },
+  {
     file: 'check-policy-matrix.mjs',
     state: ACTIVE,
     selfTest: true,
