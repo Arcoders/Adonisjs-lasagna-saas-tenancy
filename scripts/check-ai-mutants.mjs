@@ -68,6 +68,7 @@
  * Run:  node scripts/check-ai-mutants.mjs
  *       node scripts/check-ai-mutants.mjs --self-test
  */
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -394,6 +395,47 @@ export function auditCoverage(mutants, nulls, debt, patternsInCoverage) {
   return { problems, counts, owed: owed.size }
 }
 
+/**
+ * The only git subcommands this runner may invoke, which is section 7 item 8's source half.
+ *
+ * AN ALLOW-LIST OF INVOCATIONS AND NOT A DENY-LIST OF WORDS, and the first version was the second:
+ * it refused the source for containing `checkout`, `restore`, `stash` or `clean`, and it fired on its
+ * own declaration of those four words, which is the declaring-module problem
+ * `check-backoffice-sweeps.mjs` solves with `DECLARING_MODULE`. Stripping comments was not enough
+ * because the list itself is code. The allow-list is also the stronger rule: the risk is not a word
+ * appearing, it is this runner SPAWNING git with a verb that writes, and a new verb of any kind is
+ * now red rather than only the four somebody thought of.
+ *
+ * "This project has already destroyed uncommitted work once with a stray checkout. The rule belongs
+ * on the door, not in a comment."
+ */
+export const ALLOWED_GIT_VERBS = ['status']
+
+/**
+ * Rule 8's source half: every git this runner spawns is a read.
+ *
+ * WHAT THIS CANNOT DO, on the footing `check-mutant-campaigns.mjs` rule 5 states for its own
+ * `scratch` posture: it cannot prove the runner writes nowhere but the temp directory, because that
+ * needs dataflow rather than a scan. What it buys is that no git invocation here can write, and the
+ * runtime half beside it buys that a run leaves the worktree byte-identical, which is the property a
+ * reader actually wants.
+ */
+export function auditRunnerIsReadOnly(source) {
+  const problems = []
+  const stripped = stripComments(source)
+  for (const match of stripped.matchAll(/['"]git['"]\s*,\s*\[\s*['"]([a-z-]+)['"]/g)) {
+    const verb = match[1]
+    if (!ALLOWED_GIT_VERBS.includes(verb)) {
+      problems.push(
+        `rule 8, the runner spawns \`git ${verb}\`, which is not in ALLOWED_GIT_VERBS. A corpus ` +
+          'runner plants in memory and reverts nothing, because it wrote nothing; this project has ' +
+          'already destroyed uncommitted work once with a stray git invocation that wrote.'
+      )
+    }
+  }
+  return problems
+}
+
 /** Every pattern `COVERAGE.md` claims a location for. */
 export function patternsOf(coverageMarkdown) {
   const out = new Set()
@@ -415,12 +457,28 @@ async function main() {
     }
   }
 
+  // RULE 8'S SOURCE HALF RUNS BEFORE THIS RUNNER SPAWNS ANYTHING, which is the ordering a plant
+  // bought. It used to read `git status` first and scan afterwards, so planting a disallowed verb
+  // into the one git call here made the CALL fail and the scan never spoke: the guard was invoking
+  // git before checking whether it was allowed to. A permission read after the act is not a
+  // permission check.
+  const problems = auditRunnerIsReadOnly(readFileSync(join(HERE, 'check-ai-mutants.mjs'), 'utf8'))
+  if (problems.length > 0) {
+    console.error(`check-ai-mutants: ${problems.length} problem(s).`)
+    for (const problem of problems) console.error(`  ${problem}`)
+    return 1
+  }
+
+  // Rule 8's runtime half, taken before anything is read, so a run that dirtied the tree is caught
+  // even if it dirtied it on the way in.
+  const porcelainBefore = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' })
+
   const corpusFiles = trackedFiles(ROOT, {
     subject: 'the AI mutant corpus',
     dirs: ['packages/ai/tests/@architecture/mutants'],
   }).map((path) => ({ path, source: readFileSync(join(ROOT, path), 'utf8') }))
 
-  const problems = auditLedgerIsData(corpusFiles)
+  problems.push(...auditLedgerIsData(corpusFiles))
   if (problems.length > 0) {
     console.error(`check-ai-mutants: ${problems.length} problem(s).`)
     for (const problem of problems) console.error(`  ${problem}`)
@@ -466,6 +524,18 @@ async function main() {
 
   const coverage = auditCoverage(MUTANTS, NULL_MUTANTS, debt, inCoverage)
   problems.push(...coverage.problems)
+
+  // Rule 8's runtime half, closed. Every plant above was a string operation over a source already
+  // in memory, so this should be identical by construction; asserting it is what makes "by
+  // construction" a measurement rather than a claim about code somebody may later change.
+  const porcelainAfter = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' })
+  if (porcelainAfter !== porcelainBefore) {
+    problems.push(
+      'rule 8, the worktree is not byte-identical after this run. A plant here is a string operation ' +
+        'over a source already in memory and must never reach the disk, so something wrote where it ' +
+        'had no business writing.'
+    )
+  }
 
   if (problems.length > 0) {
     console.error(`check-ai-mutants: ${problems.length} problem(s).`)
@@ -677,6 +747,32 @@ function selfTest() {
       only(auditCoverage(twoSites, nulls, { ...floorless, patternsWithNoMutant: ['ZZ-I1'] }, ['D1-I1']).problems, 'does not name it').length === 1
     )
     check('r7 the floors fire under the subject', only(auditCoverage(one, [], floorless, ['D1-I1']).problems, 'rule 7').length >= 1)
+  }
+
+  // Rule 8's source half.
+  {
+    check(
+      'r8 an allowed git is silent',
+      auditRunnerIsReadOnly("execFileSync('git', ['status', '--porcelain'])\n").length === 0
+    )
+    for (const verb of ['checkout', 'restore', 'stash', 'clean', 'reset']) {
+      check(
+        `r8 a git ${verb} invocation fails`,
+        auditRunnerIsReadOnly(`execFileSync('git', ['${verb}', '--'])\n`).length === 1
+      )
+    }
+    // THE CASE THAT BOUGHT THE ALLOW-LIST. The first version denied four words and fired on its own
+    // declaration of them, because the list that declares the forbidden verbs is code and not a
+    // comment, so stripping comments did not help. A mention outside an invocation is not an
+    // invocation.
+    check(
+      'r8 the verbs named outside an invocation are not a violation',
+      auditRunnerIsReadOnly("const DENIED = ['checkout', 'restore', 'stash', 'clean']\n").length === 0
+    )
+    check(
+      'r8 a verb in a comment is not an invocation either',
+      auditRunnerIsReadOnly('// never git checkout, and never git clean\n').length === 0
+    )
   }
 
   // patternsOf.
