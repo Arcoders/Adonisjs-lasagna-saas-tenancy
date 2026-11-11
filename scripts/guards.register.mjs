@@ -734,6 +734,31 @@ export const REGISTER = [
     why: "CTR-07's workspace scan, four rules off the parse tree. Rule 1: every `code` property initialised with a code-shaped literal, static or instance, names a member of `SOL_ERROR_CODES`. Rule 2, the direction no annotation reaches: every member is declared by at least one class, so the array cannot promise a failure nothing raises. Rule 3: no code-shaped literal outside the module that declares it, which is the residue the importable array exists to remove and which will name the AI's two retyped literals the day it carries in; a module may repeat its own code, which is the `super()` case. Rule 4: three Lucid codes sol only ever CATCHES are held OUT of the array in both directions, because publishing another package's code as sol's own is a promise about somebody else's failure that goes stale in silence. The vocabulary module is skipped on purpose, being where the codes are spelt. 37 self-test cases",
   },
   {
+    file: 'check-sol-contract-consumers.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 7,
+    // BND-02's gate, written with MTR-04 because MTR-04 names it as its own guard and the thing it
+    // guards against is already in this repository to look at. `LasagnaCapabilities` is declared
+    // empty, has no first-party provider, and no gate anywhere notices; `14-metering.md`'s honesty
+    // bound says plainly that a contract in the kernel with no implementation is that shape, and
+    // names three things that distinguish the metering rail from it. Two were landed by the two
+    // commits before this one: a runtime parser beside the type rather than only types, and named
+    // consumers that exist. This row is the third.
+    //
+    // THE SUBJECT IS THE TAG AND THAT IS BND-02'S HOLE, NOT THE GATE'S. Its mechanism is "each
+    // contract module carries a `@consumers` tag", so a contract that never got one is invisible
+    // here. T2 is a judgement in a table of `02-boundary.md` section 4, and nothing in the source
+    // derives it: a gate that tried would be inventing the classification it then checked. What
+    // rule 5's floor buys is that deleting the tag from the only contract carrying it is red,
+    // which is otherwise the quietest way to pass.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE AND NOT ONLY AGAINST FIXTURES, three ways, each
+    // restored by the inverse edit: a consumer re-pointed at a file that does not import the
+    // entry, a consumer named at a path that is not on disk, and the tag itself deleted.
+    why: "BND-02's gate, five rules, subject set driven by the `@consumers` line comment rather than by a TSDoc tag because `@published-for` already measured what an illegal one costs. Rule 1 refuses a line that is not exactly `<package> <path>`, so a typo cannot retire a consumer quietly. Rule 2 holds the named package against the real workspaces and the named file against that package's directory. Rule 3 is the one that fires when a consumer is deleted. Rule 4 resolves the import off the TypeScript token stream against an entry specifier DERIVED from `entry-directories.json` and `package.json`, so the specifier in a comment or a string is not an import and there is no second list of entries to drift. Rule 5 holds the contract count against CONTRACT_FLOOR in both directions, because a gate green over zero subjects is exactly the absence this one exists to report. RULE 6 WAS ADDED BY A MUTANT THAT SURVIVED, and it is the rule BND-02's own mutant asks for: the first five counted contract MODULES, so deleting the row naming the only IMPLEMENTOR of two left the module tagged, the other row resolving and every rule green. It now holds each contract's consumer count against CONSUMER_FLOORS in both directions, which is the shape anchor-debt.json and contract-debt.json already have. What it cannot tell is written in its docblock: it holds the EDGE between two packages and not a use of the contract's NAME, because a consumer may name it in a `Pick`, in an `implements` or only in a type position. 33 self-test cases, the last three over the real package",
+  },
+  {
     file: 'check-policy-matrix.mjs',
     state: ACTIVE,
     selfTest: true,

@@ -5,7 +5,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 // top-level `app.booted`, which threw in a bare unit runner, so a value import was impossible and
 // this package hand-rolled a validator instead. `/metering` imports NOTHING, which is MTR-02's
 // stated reason for the entry, so a value import from it is safe here the day one is needed.
-import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
+import type { MeteringRail, QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 import { composeSignals, onRequestDisconnect } from '@adonisjs-lasagna/sol/egress'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import SseWriter, { type SseSink } from './sse_writer.js'
@@ -57,11 +57,7 @@ export interface StreamTarget {
  * kernel contract is the information being available at the seam instead of discarded inside the
  * engine.
  */
-export interface StreamQuota {
-  reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>
-  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>
-  release(reservation: QuotaReservation): Promise<number>
-}
+export type StreamQuota = Pick<MeteringRail, 'reserve' | 'settle' | 'release'>
 
 /** The breaker pre-flight seam (structurally satisfied by core's CircuitBreakerService). */
 export interface StreamBreaker {

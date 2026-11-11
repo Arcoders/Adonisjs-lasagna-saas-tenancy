@@ -6,11 +6,10 @@
 
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability';
 import type { HttpContext } from '@adonisjs/core/http';
-import type { LimitOutcome } from '@adonisjs-lasagna/sol/metering';
+import type { MeteringRail } from '@adonisjs-lasagna/sol/metering';
 import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering';
 import type { RunExtension } from '@adonisjs-lasagna/sol/sdk';
 import { SafeFetchOptions } from '@adonisjs-lasagna/sol/egress';
-import type { SettleOutcome } from '@adonisjs-lasagna/sol/metering';
 import type { TableLocation } from '@adonisjs-lasagna/sol/isolation';
 import type { TenantAccessAuthorizer } from '@adonisjs-lasagna/sol/types';
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
@@ -831,14 +830,7 @@ export interface ImagePrepareRequest {
 }
 
 // @public
-export interface IngestionQuota {
-    getLimit(tenant: TenantModelContract, quota: string): Promise<LimitOutcome>;
-    // (undocumented)
-    release(reservation: QuotaReservation): Promise<number>;
-    // (undocumented)
-    reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>;
-    settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>;
-}
+export type IngestionQuota = Pick<MeteringRail, 'reserve' | 'settle' | 'release' | 'getLimit'>;
 
 // @public
 export interface IngestionRequest {

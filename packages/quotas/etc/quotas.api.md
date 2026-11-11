@@ -5,6 +5,7 @@
 ```ts
 
 import type { LimitOutcome } from '@adonisjs-lasagna/sol/metering';
+import type { MeteringRail } from '@adonisjs-lasagna/sol/metering';
 import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering';
 import type { SettleOutcome } from '@adonisjs-lasagna/sol/metering';
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
@@ -65,7 +66,7 @@ export interface QuotaResilience {
 }
 
 // @public
-export class QuotaService {
+export class QuotaService implements MeteringRail {
     constructor(seams: QuotaServiceSeams);
     getLimit(tenant: TenantModelContract, quota: string): Promise<LimitOutcome>;
     getUsage(tenant: TenantModelContract, quota: string): Promise<UsageOutcome>;

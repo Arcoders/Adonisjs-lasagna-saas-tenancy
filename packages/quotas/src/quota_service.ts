@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { QuotaExceededException, reservationId } from '@adonisjs-lasagna/sol/metering'
 import type {
   LimitOutcome,
+  MeteringRail,
   QuotaReservation,
   SettleOutcome,
   UsageOutcome,
@@ -98,7 +99,7 @@ type QuotaNameAuthority =
  * add a channel of its own to it, and a satellite-owned diagnostics channel is wave 10's with
  * the rest. The observability lost is real and it is named here rather than quietly dropped.
  */
-export class QuotaService {
+export class QuotaService implements MeteringRail {
   readonly #seams: QuotaServiceSeams
   readonly #now: () => number
 

@@ -20,7 +20,7 @@
  * no invariant touched, by having the usage read answer `read` with a zero on a store it could not
  * reach. The union is untouched, every type is satisfied, and the defect is back.
  *
- * THE FOUR ORACLES
+ * THE FIVE ORACLES
  *   tsc      `npm run typecheck` in the package the mutant edits, and in `packages/ai` where the
  *            seam it changes is one the satellite consumes.
  *   quotas   `npm test` in `packages/quotas`, whose floor is ZERO: this suite has no deliberate
@@ -29,14 +29,17 @@
  *   ai       `npm test` in `packages/ai`, floor ZERO over 2463 cases. It runs where it is the
  *            declared oracle and where nothing cheaper fired, so a mutant is never judged by
  *            silence and a full campaign still fits in a sitting.
+ *   scan     `scripts/check-sol-contract-consumers.mjs`, BND-02's gate, which is the only oracle
+ *            that sees a deleted consumer row: nothing in a typecheck or a suite does.
  *   sol      `npm test` in `packages/sol`, against a declared floor of FIVE. The suite exits 1 on
  *            every run because of that floor, so the exit code is not the signal and the tally is.
  *            A probe written in the pass of 2026-11-05 read that exit code as a kill and reported
  *            green over three real holes.
  *
- * THE TWO NULL ARMS, because a campaign that only plants failures cannot tell a suite that works
- * from a suite that is red at everything. M11 and M12 are edits that must change NOTHING, and a
- * kill on either is the finding.
+ * THE THREE NULL ARMS, because a campaign that only plants failures cannot tell a suite that works
+ * from a suite that is red at everything. M11, M13 and M20 are edits that must change NOTHING, and a
+ * kill on any of them is the finding. M12 was written as a fourth and the measurement refuted it,
+ * which its own row records.
  *
  * WHAT NO ORACLE HERE CAN SEE.
  *   1. THE LUA. The reaped sentinel, the clamp and the atomicity all live in three scripts that run
@@ -68,6 +71,7 @@ const AI_FAILURE_FLOOR = 0
 const F = {
   types: 'packages/sol/src/metering/types.ts',
   parser: 'packages/sol/src/metering/parse_quota_reservation.ts',
+  rail: 'packages/sol/src/metering/metering_rail.ts',
   engine: 'packages/quotas/src/quota_service.ts',
   costGate: 'packages/ai/src/gateway/cost_gate.ts',
   offload: 'packages/ai/src/services/ingestion_offload.ts',
@@ -243,6 +247,34 @@ const MUTANTS = [
     to: '  return parsed',
     why: "the rule MTR-02 does NOT own, kept separate on purpose and mutated here to prove the split did not lose it. 'Is this a reservation' is sol's question and the parser is its one answer; 'does it name MY tenant' is this package's, because it is a rule about the payload. A reservation is plain data by the time it reaches Redis, so a mismatched pair settles one tenant's budget for another tenant's work, and the two batch cases that plant a foreign tenant id are what notice",
   },
+  // ---- MTR-04: the rail, and the gate that keeps it from being decoration -------------------
+  {
+    n: 18,
+    mustKill: 'tsc',
+    what: "a provider whose settle answers nothing, which is MTR-04's own mutant",
+    file: F.engine,
+    from: '  async settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome> {',
+    to: '  async settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<void> {',
+    why: "MTR-04 asks for exactly this, 'register a provider whose `settle` returns `void`: type error at registration'. There is no capability registration in this tree yet, which is MTR-05 and another wave's, so the registration point is the `implements MeteringRail` clause on the engine plus the four `Pick` projections the AI assigns it to. The clause is what makes the error land ON the class rather than at whichever consumer happened to be compiled first, which is the difference between a provider being told it is wrong and a consumer being told somebody else is",
+  },
+  {
+    n: 19,
+    mustKill: 'scan',
+    what: 'a consumer row deleted from the contract, which is the empty-capabilities state arriving',
+    file: F.rail,
+    from: '// @consumers @adonisjs-lasagna/quotas packages/quotas/src/quota_service.ts\n',
+    to: '',
+    why: "BND-02's own mutant, 'delete the only consumer of the metering contract; the gate goes red', planted on the one that matters: the row naming the only IMPLEMENTOR. `LasagnaCapabilities` is in this repository to look at, declared empty with no first-party provider and no gate anywhere noticing, and `14-metering.md`'s honesty bound says a kernel contract with no implementation is that shape. Nothing in the typecheck or in any suite sees this edit, which is the whole argument for the gate: the contract still compiles, the engine still satisfies it, and the only thing that changed is that the repository stopped recording who needs it",
+  },
+  {
+    n: 20,
+    expect: 'alive',
+    what: 'NULL ARM: a seam projection widened to the methods it already picks, in another order',
+    file: F.costGate,
+    from: "export type CostQuotaRail = Pick<MeteringRail, 'reserve' | 'settle' | 'release'>",
+    to: "export type CostQuotaRail = Pick<MeteringRail, 'release' | 'settle' | 'reserve'>",
+    why: "`Pick` over the same three keys in a different order is the same type, and it must stay green. What it proves is the thing the projection was chosen FOR: the seam's narrowness is a selection and not a restatement, so reordering it cannot change a signature, where a hand-written interface in three places could drift one of them without the other two noticing. A kill here would mean something is reading the seam's declaration order, which nothing should",
+  },
   {
     n: 13,
     expect: 'alive',
@@ -293,6 +325,23 @@ function reach(file) {
 function runTsc(file) {
   const red = reach(file).filter(typecheckFails)
   return { killed: red.length > 0, detail: red.length ? `typecheck red in ${red.join(', ')}` : 'typecheck clean' }
+}
+
+/**
+ * The shape oracle: BND-02's gate, spawned directly with no shell between.
+ *
+ * A pipe would hand back the pipe's own exit code, which is finding 7 of the wave 4 record and the
+ * incident of 2026-11-08 in one. It needs no build, because the gate reads sources.
+ */
+function runScan() {
+  const scan = spawnSync(process.execPath, [join('scripts', 'check-sol-contract-consumers.mjs')], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
+  return {
+    killed: scan.status !== 0,
+    detail: scan.status === 0 ? 'the consumers resolve' : 'check-sol-contract-consumers went red',
+  }
 }
 
 /** One suite run in one package, reduced to its own tally. */
@@ -379,7 +428,7 @@ process.on('uncaughtException', (error) => {
 })
 
 const results = []
-console.log(`metering campaign: ${selected.length} mutant(s), four oracles, two null arms\n`)
+console.log(`metering campaign: ${selected.length} mutant(s), five oracles, three null arms\n`)
 
 for (const mutant of selected) {
   let applicable = true
@@ -417,6 +466,11 @@ for (const mutant of selected) {
     if (sol.killed) {
       killers.push('sol')
       details.push(sol.detail)
+    }
+    const scan = runScan()
+    if (scan.killed) {
+      killers.push('scan')
+      details.push(scan.detail)
     }
     // The satellite suite is 2463 cases and runs only where it is the declared oracle or where
     // nothing cheaper fired, which keeps a full campaign inside a sitting without ever letting a

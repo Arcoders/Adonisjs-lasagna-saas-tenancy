@@ -4,7 +4,9 @@
 
 ```ts
 
+import type { DateTime } from 'luxon';
 import { Exception } from '@adonisjs/core/exceptions';
+import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
 export const LIMIT_OUTCOME_KINDS: readonly ["limited", "unlimited", "unknown-quota"];
@@ -18,6 +20,18 @@ export type LimitOutcome = {
 } | {
     readonly kind: 'unknown-quota';
 };
+
+// @public
+export const METERING_CONTRACT_VERSION = 1;
+
+// @public
+export interface MeteringRail {
+    getLimit(tenant: TenantModelContract, quota: string): Promise<LimitOutcome>;
+    getUsage(tenant: TenantModelContract, quota: string): Promise<UsageOutcome>;
+    release(reservation: QuotaReservation): Promise<number>;
+    reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>;
+    settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>;
+}
 
 // @public
 export function parseQuotaReservation(value: unknown): QuotaReservation | undefined;

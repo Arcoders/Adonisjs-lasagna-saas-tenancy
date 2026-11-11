@@ -9,7 +9,7 @@ import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit
 import { enforceCostGate, holdCost, type CostHold } from '../gateway/cost_gate.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
 import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../define_config.js'
-import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
+import type { MeteringRail, QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /**
@@ -17,12 +17,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
  * release. Unlike ingestion it needs no `getLimit`: a read writes no rows, so
  * it never touches the `embeddingCount` cap.
  */
-export interface RetrievalQuota {
-  reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>
-  /** MTR-03's verdict. The AI bundle's D5 is the rail that reads it; this seam carries it. */
-  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>
-  release(reservation: QuotaReservation): Promise<number>
-}
+export type RetrievalQuota = Pick<MeteringRail, 'reserve' | 'settle' | 'release'>
 
 /** A validated retrieval request. Authorization (the scope) and body bounds are the controller's job. */
 export interface RetrievalRequest {

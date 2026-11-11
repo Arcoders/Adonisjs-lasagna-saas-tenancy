@@ -17,8 +17,8 @@ import type { AICostConfig, AiConfig, ModelPrice } from '../define_config.js'
 // barrel eagerly loads `@adonisjs/redis`, which throws in a bare unit runner.
 import type {
   LimitOutcome,
+  MeteringRail,
   QuotaReservation,
-  SettleOutcome,
   UsageOutcome,
 } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
@@ -227,12 +227,7 @@ export function actualSpentMicros(
 }
 
 /** The quota rail a non-streaming hold runs on (structurally satisfied by QuotaService). */
-export interface CostQuotaRail {
-  reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>
-  /** MTR-03's verdict. The AI bundle's D5 is the rail that reads it; this seam carries it. */
-  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>
-  release(reservation: QuotaReservation): Promise<number>
-}
+export type CostQuotaRail = Pick<MeteringRail, 'reserve' | 'settle' | 'release'>
 
 /**
  * A placed currency hold for a NON-streaming egress (an embed, a retrieval query embed).
@@ -266,10 +261,7 @@ export interface CostBudgetSnapshot {
 }
 
 /** The narrow quota-read seam the budget snapshot needs (structurally satisfied by QuotaService). */
-export interface CostBudgetQuota {
-  getLimit(tenant: TenantModelContract, quota: string): Promise<LimitOutcome>
-  getUsage(tenant: TenantModelContract, quota: string): Promise<UsageOutcome>
-}
+export type CostBudgetQuota = Pick<MeteringRail, 'getLimit' | 'getUsage'>
 
 /**
  * Fold `config.ai.cost` into resolved settings. Absent means inert, and every present

@@ -55,6 +55,7 @@
 | `./isolation` | `ScopedTransaction` | `src/types/scope.ts` | `./types` | signature |
 | `./isolation` | `PlatformRead` | `src/types/tenant_null.ts` | `./types` | signature |
 | `./isolation` | `TenantNullMeaning` | `src/types/tenant_null.ts` | `./types` | signature |
+| `./metering` | `TenantModelContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./middleware` | `FailurePolicy` | `src/contracts/failure_policy.ts` | `./observability` | signature |
 | `./middleware` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./models` | `Plane` | `src/types/isolation_kind.ts` | `./types` | signature |

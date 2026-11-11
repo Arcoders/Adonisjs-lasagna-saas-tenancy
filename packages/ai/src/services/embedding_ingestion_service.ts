@@ -16,25 +16,11 @@ import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit
 import { enforceCostGate, holdCost, resumeCostHold, type CostHold } from '../gateway/cost_gate.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
 import type { AiConfig, AIEmbeddingConfig } from '../define_config.js'
-import type { LimitOutcome, QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
+import type { MeteringRail, QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /** The narrow QuotaService surface the non-streaming embed path needs. */
-export interface IngestionQuota {
-  reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>
-  /** MTR-03's verdict. The AI bundle's D5 is the rail that reads it; this seam carries it. */
-  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>
-  release(reservation: QuotaReservation): Promise<number>
-  /**
-   * The per-plan ceiling for a quota, as MTR-06's outcome rather than as a number.
-   *
-   * It used to be `Promise<number>` with `Infinity` for "unset", which folded two answers into
-   * one: a plan that declares no ceiling for a name it knows about, and a name that appears in no
-   * plan at all. The second is a misspelling in the host's plan definitions, and under the old
-   * shape it bought an uncapped store.
-   */
-  getLimit(tenant: TenantModelContract, quota: string): Promise<LimitOutcome>
-}
+export type IngestionQuota = Pick<MeteringRail, 'reserve' | 'settle' | 'release' | 'getLimit'>
 
 /** A validated ingest request. Content bounds + authorization are the controller's job. */
 export interface IngestionRequest {

@@ -15,7 +15,10 @@
 // `src/types/scope.ts` and imports the tenant model, so the exception that carries a refusal and the
 // log context that stores the scope both reach the augmentation now. Wave 4 added `./models` for the
 // same reason one invariant later: ISO-02's `forTenant` takes that same `ActiveTenantScope`, so the
-// declarations of every model this kernel publishes now reach the tenant model's augmentation.
+// declarations of every model this kernel publishes now reach the tenant model's augmentation. Wave 7
+// added `./metering` for the plainest reason of the four: MTR-04's `MeteringRail` takes the tenant
+// itself on three of its five methods, so the quota contract names `TenantModelContract` directly
+// rather than through a scope.
 //
 // `optionalPeers` names, per entry, the peers `package.json` marks optional that the entry's declarations
 // may import: `/jobs` with `@adonisjs/queue` once the carry lands it, since its hosts opted into the queue
@@ -98,6 +101,7 @@
       "./exceptions",
       "./health",
       "./isolation",
+      "./metering",
       "./middleware",
       "./models",
       "./observability",
