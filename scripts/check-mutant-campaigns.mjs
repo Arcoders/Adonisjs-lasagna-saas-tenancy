@@ -94,7 +94,7 @@ export const DRY_RUN = '--dry-run'
  * this gate landed on 2026-11-03, against four committed documents that said ten, and 14 an hour
  * later when ISO-16 brought its own, and 15 when ISO-17 did.
  */
-export const CAMPAIGN_FLOOR = 19
+export const CAMPAIGN_FLOOR = 20
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -127,6 +127,7 @@ export const POSTURE = {
   'round-2026-11-07/kill-section-f-mutants.mjs': 'tree',
   'round-2026-11-10/kill-breaker-mutants.mjs': 'tree',
   'round-2026-11-10/kill-posture-mutants.mjs': 'tree',
+  'round-2026-11-11/kill-egress-mutants.mjs': 'tree',
   'round-2026-11-11/kill-metering-mutants.mjs': 'tree',
 }
 

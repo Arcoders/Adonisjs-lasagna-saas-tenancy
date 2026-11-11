@@ -1,11 +1,40 @@
 import { createHash } from 'node:crypto'
-import { SafeFetchError } from '@adonisjs-lasagna/sol/egress'
+import { readBounded, SafeFetchError } from '@adonisjs-lasagna/sol/egress'
 import { AI_CONTRACT_VERSION } from '../sdk/contract_version.js'
 import AIException from '../exceptions/ai_exception.js'
 import { assertModelAllowed } from './model_allowlist.js'
 import { defaultAiProviderDeps, type AIProviderDeps } from './base_provider.js'
 import { parseOpenAiEmbeddings } from './wire/openai_embeddings.js'
 import { OPENAI_EMBEDDINGS_PATH } from './provider_constants.js'
+import {
+  AI_EMBEDDING_JSON_BYTES_PER_FLOAT,
+  AI_EMBEDDING_RESPONSE_ENVELOPE_BYTES,
+  MAX_EMBEDDING_DIM,
+} from '../constants.js'
+
+/**
+ * The most bytes an embeddings answer for `vectors` inputs can honestly be.
+ *
+ * THE SITE EGR-01 IS NAMED AFTER IS THE ONE BELOW, and `FIXORDER.md` puts it in those words: the
+ * buffered path concatenates without a cap, so an AI-side ceiling on the streaming path "leaves
+ * OpenAICompatibleEmbeddingProvider.embed OOMing on a 2 GB 200 while the wire-budget specs read
+ * green".
+ *
+ * It is DERIVED per call rather than named as a constant, because the answer's size is known from
+ * the request: one vector per input, each at most `MAX_EMBEDDING_DIM` components, each component
+ * serialising to at most `AI_EMBEDDING_JSON_BYTES_PER_FLOAT` with `encoding_format: 'float'`. A
+ * batch of one gets a tight bound and a batch of sixty-four a proportionate one, which a single
+ * constant could not do for both.
+ *
+ * It is declared here, once, because EGR-01 asks for two layers over ONE number: the dial and the
+ * read both call it, so a bound somebody tightens is tightened in both places or in neither.
+ */
+function embeddingsResponseCeiling(vectors: number): number {
+  return (
+    AI_EMBEDDING_RESPONSE_ENVELOPE_BYTES +
+    vectors * MAX_EMBEDDING_DIM * AI_EMBEDDING_JSON_BYTES_PER_FLOAT
+  )
+}
 import type { AIProviderConfig, AIProviderName } from '../define_config.js'
 import type {
   AIEmbeddingCapabilities,
@@ -76,7 +105,13 @@ export default class OpenAICompatibleEmbeddingProvider implements AIEmbeddingPro
         `${this.name} embeddings returned HTTP ${res.status}`
       )
     }
-    return parseOpenAiEmbeddings(await res.json(), model)
+    // EGR-01'S SECOND LAYER, AND THIS LINE WAS ITS ONE VIOLATION IN THE WORKSPACE. It read
+    // `await res.json()`, which buffers the whole body and takes no ceiling from the caller, so
+    // the bound it ran under was whatever the dial happened to pass. `readBounded` takes the
+    // number, which is the same derivation `#post` dialled with, so the two layers cannot
+    // disagree and the parse never sees more bytes than the request could have answered with.
+    const bounded = await readBounded(res, embeddingsResponseCeiling(request.input.length))
+    return parseOpenAiEmbeddings(JSON.parse(bounded), model)
   }
 
   /** The request model, defaulted from config then the built-in, checked against the allow-list. */
@@ -92,6 +127,7 @@ export default class OpenAICompatibleEmbeddingProvider implements AIEmbeddingPro
   async #post(model: string, input: readonly string[], signal: AbortSignal): Promise<Response> {
     try {
       return await this.deps.fetch(`${this.#baseUrl}${OPENAI_EMBEDDINGS_PATH}`, {
+        maxBytes: embeddingsResponseCeiling(input.length),
         method: 'POST',
         headers: {
           'content-type': 'application/json',

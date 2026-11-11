@@ -13,6 +13,9 @@ export function allAddressesInternal(addresses: ReadonlyArray<{
 }>): boolean;
 
 // @public
+export function boundedBody(response: Response, maxBytes: number): Response;
+
+// @public
 export function classifyTransportFailure(err: Error & {
     code?: string;
     name?: string;
@@ -92,13 +95,19 @@ export function pinnedLookupAll(addresses: ReadonlyArray<{
 }>): LookupFunction;
 
 // @public
+export function readBounded(response: Response, maxBytes: number): Promise<string>;
+
+// @public
 export function resolvePinnedHttpsTarget(value: unknown, resolveHost?: HostResolver): Promise<PinnedHttpsTarget | string>;
 
 // @public
 export function resolvePinnedInternalTarget(value: unknown, resolveHost?: HostResolver): Promise<PinnedHttpsTarget | string>;
 
-// @public (undocumented)
-export function safeFetch(url: string, opts?: SafeFetchOptions): Promise<Response>;
+// @public
+export const SAFE_FETCH_FAILURE_KINDS: readonly ["refused", "transient", "tls", "aborted", "too-large"];
+
+// @public
+export function safeFetch(url: string, opts: SafeFetchOptions): Promise<Response>;
 
 // @public
 export class SafeFetchError extends Error {
@@ -114,15 +123,7 @@ export class SafeFetchError extends Error {
 }
 
 // @public
-export type SafeFetchFailureKind =
-/** The guard would not dial this address at all. Emits `guard.outbound_fetch`. */
-'refused'
-/** We dialled and nothing completed: DNS failure, connection refused, reset. */
-| 'transient'
-/** The box answered and the TLS handshake was rejected. It IS up. */
-| 'tls'
-/** Our own signal or `timeoutMs` cut the request. Nobody failed. */
-| 'aborted';
+export type SafeFetchFailureKind = (typeof SAFE_FETCH_FAILURE_KINDS)[number];
 
 // @public (undocumented)
 export interface SafeFetchOptions {
@@ -132,6 +133,7 @@ export interface SafeFetchOptions {
     body?: string | URLSearchParams;
     // (undocumented)
     headers?: Record<string, string>;
+    maxBytes: number;
     // (undocumented)
     method?: string;
     signal?: AbortSignal;

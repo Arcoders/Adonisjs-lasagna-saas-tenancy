@@ -427,7 +427,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/utils/env.ts` | `./sdk` | `packages/sol/src/sdk/env.ts` | `/sdk` | carried |  |  |
 | `src/utils/lazy_logger.ts` | internal, 7 entries import it | `packages/sol/src/observability/unpublished/lazy_logger.ts` | unpublished | carried |  |  |
 | `src/utils/lucid_db.ts` | `./sdk` | `packages/sol/src/sdk/lucid_db.ts` | `/sdk` | carried |  |  |
-| `src/utils/safe_fetch.ts` | `./safe-fetch` | `packages/sol/src/egress/safe_fetch.ts` | `/egress` | carried |  |  |
+| `src/utils/safe_fetch.ts` | `./safe-fetch` | `packages/sol/src/egress/safe_fetch.ts` | `/egress` | carried |  | wave 9 |
 | `src/utils/secret_at_rest.ts` | `.` | `packages/sol/src/secrets/secret_at_rest.ts` | `/secrets` | rewritten | doc-comment | wave 4 |
 | `src/utils/secrets_rotation.ts` | chained, only through 1 named file, one of them `src/commands/tenant_secrets_reencrypt.ts` | `packages/sol/src/secrets/unpublished/secrets_rotation.ts` | unpublished | carried |  |  |
 | `src/utils/signals.ts` | `./signals` | `packages/sol/src/egress/signals.ts` | `/egress` | carried |  |  |

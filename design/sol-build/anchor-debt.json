@@ -52,9 +52,6 @@
     "WRM-11|choke|packages/sol/src/audit/chain_table_grants.ts": "wave 8, with 13-audit-worm.md",
     "WRM-11|spec|packages/sol/tests/@integration/fault_injection/audit_append_engine.spec.ts": "wave 8, with 13-audit-worm.md",
     "MTR-07|spec|packages/sol/tests/@integration/fault_injection/usage_outcome.spec.ts": "the two forcing anchors landed with wave 7; this one waits on a tier sol does not have, since tests/ holds @architecture and @guarantees and no @integration",
-    "EGR-01|optionality|packages/sol/src/egress/safe_fetch.ts": "wave 9, with 15-egress.md",
-    "EGR-01|choke|packages/sol/src/egress/safe_fetch.ts": "wave 9, with 15-egress.md",
-    "EGR-01|scan|scripts/check-bounded-reads.mjs": "wave 9, with 15-egress.md",
-    "EGR-01|spec|packages/sol/tests/@integration/fault_injection/safe_fetch_ceiling.spec.ts": "wave 9, with 15-egress.md"
+    "EGR-01|spec|packages/sol/tests/@integration/fault_injection/safe_fetch_ceiling.spec.ts": "the three forcing anchors landed with wave 9's egress item; this one waits on a tier sol does not have, since tests/ holds @architecture and @guarantees and no @integration. The ceiling itself IS witnessed, in tests/@guarantees/security/unit/safe_fetch_ceiling.spec.ts, against a real loopback listener that counts what it managed to write; what the missing tier would add is the trusted-host route, which needs a certificate on an allowlisted name"
   }
 }

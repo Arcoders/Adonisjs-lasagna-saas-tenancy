@@ -759,6 +759,30 @@ export const REGISTER = [
     why: "BND-02's gate, five rules, subject set driven by the `@consumers` line comment rather than by a TSDoc tag because `@published-for` already measured what an illegal one costs. Rule 1 refuses a line that is not exactly `<package> <path>`, so a typo cannot retire a consumer quietly. Rule 2 holds the named package against the real workspaces and the named file against that package's directory. Rule 3 is the one that fires when a consumer is deleted. Rule 4 resolves the import off the TypeScript token stream against an entry specifier DERIVED from `entry-directories.json` and `package.json`, so the specifier in a comment or a string is not an import and there is no second list of entries to drift. Rule 5 holds the contract count against CONTRACT_FLOOR in both directions, because a gate green over zero subjects is exactly the absence this one exists to report. RULE 6 WAS ADDED BY A MUTANT THAT SURVIVED, and it is the rule BND-02's own mutant asks for: the first five counted contract MODULES, so deleting the row naming the only IMPLEMENTOR of two left the module tagged, the other row resolving and every rule green. It now holds each contract's consumer count against CONSUMER_FLOORS in both directions, which is the shape anchor-debt.json and contract-debt.json already have. What it cannot tell is written in its docblock: it holds the EDGE between two packages and not a use of the contract's NAME, because a consumer may name it in a `Pick`, in an `implements` or only in a type position. 33 self-test cases, the last three over the real package",
   },
   {
+    file: 'check-bounded-reads.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    // EGR-01's scan, and the row says what the scan IS rather than what the invariant first called
+    // it, because the two differ. EGR-01 originally put the ceiling in a caller-side helper and
+    // described this scan as "what makes the parameter unavoidable, since the response object is a
+    // standard `Response` and its methods cannot be removed". The audit of 2026-09-14's finding 27
+    // moved the ceiling into the transport's data loop and made `maxBytes` REQUIRED, so the
+    // COMPILER is what makes it unavoidable now and this scan protects the second layer. A guard
+    // described as the primary control while acting as a backstop is how a weak mechanism comes to
+    // be read as a strong one, so the docblock says which is which.
+    //
+    // WHAT IT BUYS, narrowly: a reader that buffers has a ceiling of its own and `.json()` takes no
+    // number at all, so a site reading that way has silently adopted whatever the dial passed; and
+    // `readBounded` would otherwise be a helper nobody calls, which is the R4 shape. It found
+    // exactly ONE violation on its first run over the real workspace, the OpenAI-compatible
+    // embedding provider's `await res.json()`, which is the site `FIXORDER.md` names when it says
+    // the buffered path "leaves OpenAICompatibleEmbeddingProvider.embed OOMing on a 2 GB 200". It
+    // was converted rather than declared, because a ledger whose first row is the defect the gate
+    // was built for is a gate that has conceded before it started.
+    why: "EGR-01's scan over `packages/*/{src,providers}`, off the parse tree and never a grep, because this gate's own docblock and `safe_fetch.ts`'s both name all three buffering methods in prose and a text match reports its own explanation. It refuses `.arrayBuffer()`, `.text()` and `.json()` with no arguments on a receiver spelled like a response, outside the helper module that IS the second layer, and holds DECLARED_BUFFERED_READS in both directions so a declaration whose call has gone is red too. The exception list is EMPTY and the emptiness is the measurement. What it cannot tell is written in the docblock: it judges the CALL and not the data flow, so a response that never came from `safeFetch` is refused too and an alias it cannot follow is admitted, which is the same bargain `check-no-raw-transaction.mjs` struck on its own seam. 17 self-test cases, the last over the real workspace",
+  },
+  {
     file: 'check-policy-matrix.mjs',
     state: ACTIVE,
     selfTest: true,

@@ -61,6 +61,35 @@ export const TRUSTED_FETCH_HOSTS: ReadonlySet<string> = new Set([
 ])
 
 export interface SafeFetchOptions {
+  // @sol-invariant EGR-01 optionality
+  /**
+   * The most bytes this call may read from the response, and there is NO DEFAULT.
+   *
+   * ## Why it is required rather than optional
+   *
+   * `00-foundation.md`'s optionality construct: "I did not think about how big this could be" has
+   * no spelling, because a call without a ceiling does not compile. A default would be a number
+   * picked once here for every caller, and the right ceiling for an embeddings response and for a
+   * webhook probe are three orders of magnitude apart, so the default would be wrong for one of
+   * them in whichever direction somebody chose.
+   *
+   * ## Where it is counted, which is the correction that matters
+   *
+   * In the TRANSPORT and not at the caller. The pinned path buffers every chunk and concatenates
+   * them BEFORE it constructs the `Response`, so a ceiling applied by whoever reads the body counts
+   * bytes the heap is already holding; that is the ledger's F7, the critical row on this surface.
+   * Past the ceiling the pinned path destroys the socket and rejects with `kind: 'too-large'`, and
+   * the two streaming routes cancel the body. {@link readBounded} is the caller-side second layer,
+   * for a caller that buffers, and it is the layer the scan protects.
+   *
+   * ## What it does NOT bound
+   *
+   * A response the caller never reads. On the streaming routes the ceiling fires as the body is
+   * consumed, so a `Response` whose body is dropped unread was never counted and never needed to
+   * be: nothing accumulated.
+   */
+  maxBytes: number
+  // @sol-invariant-end EGR-01
   method?: string
   headers?: Record<string, string>
   body?: string | URLSearchParams
@@ -124,8 +153,8 @@ export interface SafeFetchOptions {
 }
 
 /**
- * Why a `safeFetch` call did not produce a response. This is the taxonomy the
- * class carries itself, because callers kept re-deriving it and getting it wrong.
+ * Every way a `safeFetch` call can fail to produce a response, closed and ordered. This is the
+ * taxonomy the class carries itself, because callers kept re-deriving it and getting it wrong.
  *
  * `retryable` alone cannot express it: it answers "is another attempt worth
  * making", and TWO different failures answer that with no. A pin refusal will
@@ -134,15 +163,145 @@ export interface SafeFetchOptions {
  * from an operator (fix the allow-list vs fix the trust store) and they are not
  * the same incident, so a boolean cannot be the discriminant.
  */
-export type SafeFetchFailureKind =
+export const SAFE_FETCH_FAILURE_KINDS = [
   /** The guard would not dial this address at all. Emits `guard.outbound_fetch`. */
-  | 'refused'
+  'refused',
   /** We dialled and nothing completed: DNS failure, connection refused, reset. */
-  | 'transient'
+  'transient',
   /** The box answered and the TLS handshake was rejected. It IS up. */
-  | 'tls'
+  'tls',
   /** Our own signal or `timeoutMs` cut the request. Nobody failed. */
-  | 'aborted'
+  'aborted',
+  /**
+   * The body went past the ceiling the caller named, so the read was abandoned.
+   *
+   * EGR-01's fail posture, and the reason it is a REFUSAL rather than a short body: a truncated
+   * JSON document that happens to parse is worse than an error, and a silently truncated
+   * embeddings response is a silently wrong vector. Nothing past the ceiling is ever held, because
+   * the count is in the transport's own data loop and the socket is destroyed there.
+   */
+  'too-large',
+] as const
+
+/**
+ * Why a `safeFetch` call did not produce a response, as the element type of
+ * {@link SAFE_FETCH_FAILURE_KINDS}.
+ *
+ * DERIVED FROM THE ARRAY RATHER THAN WRITTEN BESIDE IT, which is EGR-02's mechanism and
+ * `00-foundation.md`'s discipline rule 12: a member added to the array is a member of this type in
+ * the same edit, so the two cannot drift, and a consumer keying a `Record` on the array gets a
+ * compile error until it decides what the new kind means. It used to be a hand-written union with
+ * no array behind it, which is the two-vocabularies-over-one-axis shape `12-contracts.md`'s CTR-08
+ * is named after, waiting to happen.
+ *
+ * The type stays closed. Sol owns the whole taxonomy of why an egress did not complete, and opening
+ * it with a bare `| string` would collapse it to `string`, which lets a `Record` accept `{}` and
+ * leaves a `switch` nothing to check. That is the spelling `check-closed-record-keys.mjs` refuses.
+ */
+export type SafeFetchFailureKind = (typeof SAFE_FETCH_FAILURE_KINDS)[number]
+
+/**
+ * Wrap a response body so it is abandoned the moment it passes `maxBytes`.
+ *
+ * This is the ceiling for the two routes that have no data loop of their own, the trusted-host and
+ * loopback hatches, which call the global `fetch`, and for the pinned path's streaming branch. It
+ * counts as the consumer pulls, cancels the underlying body past the ceiling and errors the stream
+ * with `kind: 'too-large'`, so the refusal a caller sees is the same on every route.
+ *
+ * It is a TRANSFORM and not a buffer: at no point does it hold more than one chunk plus the running
+ * total, which is the property that makes it a memory ceiling rather than a report. A body that is
+ * never read is never counted, because nothing has accumulated to count.
+ *
+ * A null body is returned unchanged. A `Response` for a 204 or a 304 has none, and wrapping
+ * `null` would turn a legal empty answer into a stream that errors on first pull.
+ */
+export function boundedBody(response: Response, maxBytes: number): Response {
+  if (response.body === null) return response
+
+  let seen = 0
+  const source = response.body.getReader()
+  const counted = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await source.read()
+      if (done) {
+        controller.close()
+        return
+      }
+      seen += value.byteLength
+      if (seen > maxBytes) {
+        // Cancel first, so the socket goes before the error propagates: a caller that handles the
+        // rejection and returns must not leave a live body behind it, which is the leak half of
+        // the AI bundle's D1 rather than its ceiling half.
+        await source.cancel().catch(() => {})
+        controller.error(
+          new SafeFetchError(
+            'response_too_large',
+            `safeFetch: response exceeded maxBytes (${maxBytes}), read abandoned`,
+            false,
+            { kind: 'too-large' }
+          )
+        )
+        return
+      }
+      controller.enqueue(value)
+    },
+    async cancel(reason) {
+      await source.cancel(reason).catch(() => {})
+    },
+  })
+
+  // The status, the headers and the rest of the response are the ones that arrived. Only the body
+  // is replaced, and `Response` refuses a body on a null-body status, which the guard above keeps
+  // this function away from.
+  return new Response(counted, { status: response.status, headers: response.headers })
+}
+
+/**
+ * Read a response body into text, refusing past the ceiling rather than truncating.
+ *
+ * ## It is the SECOND layer and the scan is what makes it unavoidable
+ *
+ * The transport already stops at the ceiling, so this helper is not what makes a `safeFetch` call
+ * safe; `scripts/check-bounded-reads.mjs` is. The response a caller holds is a standard `Response`
+ * whose `.text()`, `.json()` and `.arrayBuffer()` cannot be removed, so the scan is what refuses a
+ * caller reaching for one of them, and this is what it reaches for instead.
+ *
+ * ## Why it counts again when the transport already did
+ *
+ * Because the two ceilings can differ. The transport counts against the `maxBytes` of the CALL,
+ * and a caller buffering a body it received from somewhere else, or reading with a tighter bound
+ * than it dialled with, has a number of its own. Counting twice is cheap and a count that trusted
+ * the caller's earlier promise would be a control that reads a value nobody re-checked.
+ */
+export async function readBounded(response: Response, maxBytes: number): Promise<string> {
+  if (response.body === null) return ''
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let seen = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      seen += value.byteLength
+      if (seen > maxBytes) {
+        throw new SafeFetchError(
+          'response_too_large',
+          `safeFetch: readBounded stopped at maxBytes (${maxBytes}) without truncating`,
+          false,
+          { kind: 'too-large' }
+        )
+      }
+      chunks.push(value)
+    }
+  } finally {
+    // Cancel on EVERY exit, including the refusal above: a reader left open on a rejected read is
+    // a socket the caller cannot see and will not close.
+    await reader.cancel().catch(() => {})
+  }
+
+  return new TextDecoder().decode(Buffer.concat(chunks.map((c) => Buffer.from(c))))
+}
 
 /**
  * Thrown when safeFetch refuses to make a request, or cannot complete one.
@@ -419,7 +578,16 @@ export function matchesDeclaredOrigin(
   })
 }
 
-export async function safeFetch(url: string, opts: SafeFetchOptions = {}): Promise<Response> {
+/**
+ * Fetch a URL under the guard, with a ceiling the caller names.
+ *
+ * THE OPTIONS ARGUMENT LOST ITS `= {}` DEFAULT, and that is EGR-01 working rather than a
+ * convenience removed. A default object cannot carry a `maxBytes`, so leaving it would have made
+ * the required field optional at exactly the call shape most callers use, which is the one place
+ * the optionality construct had to hold. Every call names a ceiling now, buffered or streamed,
+ * which is the break the invariant states and the cost of a ceiling that cannot be forgotten.
+ */
+export async function safeFetch(url: string, opts: SafeFetchOptions): Promise<Response> {
   // Resolved once, up front, because it qualifies the streaming rule below as
   // well as choosing the path. Computing it inside the dispatch instead is how
   // adding a strictly MORE permissive flag ends up throwing: a caller that passed
@@ -436,13 +604,19 @@ export async function safeFetch(url: string, opts: SafeFetchOptions = {}): Promi
       'safeFetch: streaming is only supported on the pinned paths, not with trustedHost/allowLoopback'
     )
   }
-  if (opts.trustedHost) return trustedHostFetch(url, opts)
+  // The two non-pinned routes call the global `fetch` and have no data loop of their own, so the
+  // ceiling wraps their body HERE, in one place for both, rather than inside each. Writing it twice
+  // is how a required option comes to be read on two modes and ignored on two, which is the shape
+  // F38 measured on this same seam.
+  if (opts.trustedHost) return boundedBody(await trustedHostFetch(url, opts), opts.maxBytes)
   // Ahead of the loopback hatch, because a declared origin MAY be loopback and
   // the two answer different questions: `allowLoopback` is a dev-time escape
   // hatch that gives up the pin, a declared origin keeps it and merely inverts
   // which addresses it will accept.
   if (declared) return declaredOriginFetch(url, opts)
-  if (opts.allowLoopback && isLoopbackUrl(url)) return loopbackFetch(url, opts)
+  if (opts.allowLoopback && isLoopbackUrl(url)) {
+    return boundedBody(await loopbackFetch(url, opts), opts.maxBytes)
+  }
   return pinnedFetch(url, opts)
 }
 
@@ -615,15 +789,52 @@ function pinnedRequest(
         // Response body destroys `res` (the socket). NULL_BODY statuses fall
         // through to the buffered path, which yields a null body.
         if (opts.streaming && !NULL_BODY_STATUS.has(status)) {
+          // The ceiling rides on the web stream here, counted as the consumer pulls. Nothing is
+          // accumulated on this branch, so a body that is dropped unread was never a ceiling's
+          // business; what this stops is an incremental read that never ends.
           resolve(
-            new Response(Readable.toWeb(res) as ReadableStream, { status, headers: outHeaders })
+            boundedBody(
+              new Response(Readable.toWeb(res) as ReadableStream, { status, headers: outHeaders }),
+              opts.maxBytes
+            )
           )
           return
         }
 
+        // @sol-invariant EGR-01 choke
+        // THE CEILING IS COUNTED HERE AND NOT AT THE CALLER, which is finding 27 of the audit of
+        // 2026-09-14 and the ledger's F7. This loop used to push every chunk and concatenate them
+        // below with no cap of any kind, so the body a caller received was already resident and a
+        // ceiling the caller applied counted bytes the heap was holding. Past the ceiling the
+        // socket is DESTROYED and the promise rejects before any `Response` exists, so nothing
+        // past it is ever held.
         const chunks: Buffer[] = []
-        res.on('data', (c: Buffer) => chunks.push(c))
+        let seen = 0
+        let refused = false
+        res.on('data', (c: Buffer) => {
+          if (refused) return
+          seen += c.byteLength
+          if (seen > opts.maxBytes) {
+            refused = true
+            // Destroy before rejecting: the socket goes whether or not the caller handles the
+            // rejection, and `chunks` is released so the partial body is not held either.
+            chunks.length = 0
+            res.destroy()
+            reject(
+              new SafeFetchError(
+                'response_too_large',
+                `safeFetch: response exceeded maxBytes (${opts.maxBytes}), socket destroyed`,
+                false,
+                { kind: 'too-large' }
+              )
+            )
+            return
+          }
+          chunks.push(c)
+        })
+        // @sol-invariant-end EGR-01
         res.on('end', () => {
+          if (refused) return
           const payload =
             NULL_BODY_STATUS.has(status) || chunks.length === 0 ? null : Buffer.concat(chunks)
           // A 3xx is returned as-is; pinned mode never follows a redirect, so the

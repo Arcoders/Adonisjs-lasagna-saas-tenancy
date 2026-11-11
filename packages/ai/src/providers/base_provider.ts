@@ -6,6 +6,7 @@ import {
   type SafeFetchOptions,
 } from '@adonisjs-lasagna/sol/egress'
 import { AI_CONTRACT_VERSION } from '../sdk/contract_version.js'
+import { AI_PROVIDER_PROBE_MAX_BYTES, AI_PROVIDER_STREAM_MAX_BYTES } from '../constants.js'
 import AIException from '../exceptions/ai_exception.js'
 import { assertModelAllowed } from './model_allowlist.js'
 import type { AIProviderConfig, AIProviderName } from '../define_config.js'
@@ -170,6 +171,11 @@ export abstract class HttpAiProvider implements AIProviderContract {
         headers: this.headers(),
         body: JSON.stringify(this.requestBody(request, model)),
         streaming: true,
+        // EGR-01's required ceiling, and a BACKSTOP rather than this rail's control: the per
+        // accumulator budget is the AI bundle's D1, and a total for the whole response cannot
+        // replace it. What this stops is an endpoint that passes the pin and then streams
+        // without end, cut off by the transport before any accumulator exists.
+        maxBytes: AI_PROVIDER_STREAM_MAX_BYTES,
         signal,
         // Spread rather than set, because `exactOptionalPropertyTypes` refuses an
         // explicit undefined here, and because "no list" and "an empty list" must
@@ -248,6 +254,9 @@ export abstract class HttpAiProvider implements AIProviderContract {
       const res = await this.deps.fetch(url, {
         method: 'GET',
         headers: this.headers(),
+        // This reads the STATUS and never the body, so the ceiling only has to be large enough
+        // not to turn a misconfigured gateway's error page into a transport refusal.
+        maxBytes: AI_PROVIDER_PROBE_MAX_BYTES,
         signal,
         // Same reasoning as `post`: absent and empty must reach the transport as the
         // same thing, and `exactOptionalPropertyTypes` refuses an explicit undefined.

@@ -498,9 +498,15 @@ export default class EmbeddingIngestionService {
    */
   async #fetchDocument(url: string, signal: AbortSignal): Promise<string> {
     const timeoutMs = this.deps.config?.ingestionTimeoutMs ?? DEFAULT_INGESTION_TIMEOUT_MS
+    // ONE NUMBER FOR BOTH LAYERS, resolved before the call. `#drainBounded` below already enforces
+    // this bound as the body is consumed, and on a STREAMING response that was genuinely a memory
+    // ceiling rather than a post-mortem, because nothing accumulates before it. What passing it to
+    // the transport buys is that the two layers cannot disagree: a ceiling the caller enforces and
+    // a transport that would have accepted more is a bound somebody can move in one place.
+    const maxBytes = this.deps.config?.ingestionMaxBytes ?? DEFAULT_INGESTION_MAX_BYTES
     let response: Response
     try {
-      response = await this.deps.fetch(url, { streaming: true, timeoutMs, signal })
+      response = await this.deps.fetch(url, { maxBytes, streaming: true, timeoutMs, signal })
     } catch (error) {
       if (error instanceof SafeFetchError) {
         // The kernel SSRF pin already counted this rejection; the satellite maps
@@ -532,7 +538,6 @@ export default class EmbeddingIngestionService {
         `the document fetch returned HTTP ${response.status}`
       )
     }
-    const maxBytes = this.deps.config?.ingestionMaxBytes ?? DEFAULT_INGESTION_MAX_BYTES
     return this.#drainBounded(response, maxBytes)
   }
 
