@@ -1150,7 +1150,18 @@ export function main(argv) {
     console.error(`check-rls-probe-choke: ${chosen.error}`)
     process.exit(2)
   }
-  const dirs = chosen.dirs.length > 0 ? chosen.dirs : [join(ROOT, 'packages', 'sol')]
+  // ISO-06'S SUBJECT IS THE KERNEL, and the line below used to say so only by accident.
+  // `subjects()` returns EVERY workspace package when no `--package` is named, so the fallback to
+  // `packages/sol` fired only in a tree with no `packages/` directory at all. That read the same
+  // as "the kernel" for as long as the kernel was the only package, and on the day the first
+  // satellite landed this scan judged it too and reported four violations for want of an isolation
+  // driver, a driver catalogue and a boot refusal, none of which a satellite has any business
+  // shipping. Nothing about the rules changed here: the default subject is now named rather than
+  // inferred from the tree happening to hold one package, and a run that wants another package
+  // still names it with `--package`. A kernel that was renamed or removed makes `readPackage`
+  // refuse below, so the scan cannot go quiet by losing its subject.
+  const namedAPackage = argv.some((a) => a === '--package' || a.startsWith('--package='))
+  const dirs = namedAPackage ? chosen.dirs : [join(ROOT, 'packages', 'sol')]
   const violations = []
   const skipped = []
   let judged = 0

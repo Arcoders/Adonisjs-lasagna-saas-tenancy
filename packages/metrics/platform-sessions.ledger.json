@@ -1,0 +1,26 @@
+{
+  "_": [
+    "SCP-05's ledger for the metrics satellite, read by scripts/check-platform-sessions.mjs.",
+    "",
+    "BOTH HALVES ARE EMPTY AND BOTH EMPTINESS CLAIMS ARE WORTH STATING SEPARATELY, because the two",
+    "keys answer different questions.",
+    "",
+    "`systemSources` is empty because this package opens no platform session. It never reads across",
+    "tenants: `emitMetric` is given a tenant id by its caller and writes one counter under it, so the",
+    "satellite has no path that needs a claim covering more than one tenant. A system session's grants",
+    "and reason are chosen by the code that opens it rather than authorized by the host at runtime, so",
+    "the day a module here opens one, a row with a reason somebody reviewed is the price, and this run",
+    "is red until it is written.",
+    "",
+    "`relationExclusions` is empty because this package names no relation of the session ledger. It",
+    "names no relation at all: the drain that writes `tenant_custom_metrics` is wave 10's, and until it",
+    "lands nothing here touches a table.",
+    "",
+    "WHY THE FILE EXISTS WITH NOTHING IN IT. The gate refused this package on its first run for want of",
+    "the ledger, and that refusal is correct: a satellite reads tenant data on the same engine the",
+    "kernel does, so exempting one from SCP-05 would be exempting it from the invariant rather than",
+    "from the paperwork."
+  ],
+  "systemSources": {},
+  "relationExclusions": {}
+}

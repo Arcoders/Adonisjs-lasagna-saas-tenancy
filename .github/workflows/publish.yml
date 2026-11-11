@@ -65,3 +65,4 @@ jobs:
           # The kernel first, so a satellite resolves a published peer. Only the publishable
           # workspaces belong here; check-publish-coverage.mjs asserts that both ways.
           publish_pkg "packages/sol"
+          publish_pkg "packages/metrics"

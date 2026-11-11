@@ -23,6 +23,19 @@
         "bin/**/*.ts",
         "tests/**/*.ts"
       ]
+    },
+    "packages/metrics": {
+      "entry": [
+        "src/index.ts",
+        "providers/metrics_provider.ts",
+        "tests/**/*.spec.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "providers/**/*.ts",
+        "bin/**/*.ts",
+        "tests/**/*.ts"
+      ]
     }
   }
 }

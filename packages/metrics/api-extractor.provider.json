@@ -1,0 +1,26 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // The golden for the ./provider entry of the metrics satellite.
+  // What this golden is FOR, beyond parity with the . entry: the provider's exported type is the
+  // constructor `definePlugin` returns, so the day the kernel's facade changes the shape it hands a
+  // satellite, this file moves. That makes the satellite's dependency on the plugin facade a
+  // reviewable diff instead of a build that happens to still compile.
+
+  "mainEntryPointFilePath": "<projectFolder>/build/providers/metrics_provider.d.ts",
+
+  "apiReport": {
+    "enabled": true,
+    "reportFolder": "<projectFolder>/etc/",
+    "reportTempFolder": "<projectFolder>/temp/",
+    "reportFileName": "metrics.provider.api.md"
+  },
+  "docModel": { "enabled": false },
+  "dtsRollup": { "enabled": false },
+  "tsdocMetadata": { "enabled": false },
+  "messages": {
+    "extractorMessageReporting": {
+      "ae-missing-release-tag": { "logLevel": "none" }
+    }
+  }
+}

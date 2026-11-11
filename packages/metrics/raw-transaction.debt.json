@@ -1,0 +1,24 @@
+{
+  "_": [
+    "SCP-04's ledger for the metrics satellite, read by scripts/check-no-raw-transaction.mjs.",
+    "",
+    "IT IS EMPTY, AND EMPTY IS A DECLARATION RATHER THAN AN OMISSION. `08-scope.md`'s SCP-04 makes",
+    "`.transaction(` on anything that is not a scope, and `db.connection(`, declarable sites: every",
+    "call in a production module is a row here or the run is red. This package has none of either,",
+    "because its one write goes through a counter store seam and the only implementation of that seam",
+    "which touches a backend reaches `@adonisjs/redis`, not a database connection.",
+    "",
+    "WHAT THE EMPTY FILE BUYS is the direction that matters: the count binds in both directions, so the",
+    "day a module here opens a transaction or names a connection, this run is red until somebody writes",
+    "the row and the reason. A satellite is not exempt from the kernel's rule about raw transactions,",
+    "and the guard reaching this package is what says so. The file exists because the gate asked for",
+    "it on this package's first run, which is the gate doing its job rather than an obstacle to route",
+    "around.",
+    "",
+    "THE PLANE VOCABULARY IS NOT COPIED HERE. A plane is a word a row carries, and with no rows there",
+    "is nothing to judge a word against, so duplicating the kernel's three names would be a vocabulary",
+    "whose only reader is itself."
+  ],
+  "planes": {},
+  "sites": {}
+}

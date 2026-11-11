@@ -369,7 +369,15 @@ export function main(argv) {
     console.error(`check-rls-catalog-projection: ${chosen.error}`)
     process.exit(2)
   }
-  const dirs = chosen.dirs.length > 0 ? chosen.dirs : [join(ROOT, 'packages', 'sol')]
+  // ISO-08'S SUBJECT IS THE KERNEL, for the reason written at the same place in
+  // `check-rls-probe-choke.mjs` and measured on the same run. `subjects()` returns EVERY workspace
+  // package when no `--package` is named, so the fallback below fired only in a tree with no
+  // `packages/` directory, and the first satellite to land was judged for want of
+  // `src/isolation/rls_boot_probe.ts`. A satellite declares no catalog field and reads no catalog,
+  // so there was never a projection here to hold. The default subject is named now rather than
+  // inferred, and `--package` still points the scan anywhere a caller asks.
+  const namedAPackage = argv.some((a) => a === '--package' || a.startsWith('--package='))
+  const dirs = namedAPackage ? chosen.dirs : [join(ROOT, 'packages', 'sol')]
   const violations = []
   const skipped = []
   let judged = 0
