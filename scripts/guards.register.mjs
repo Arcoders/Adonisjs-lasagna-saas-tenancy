@@ -605,6 +605,39 @@ export const REGISTER = [
     why: "CTR-09's workspace scan, three rules off the parse tree: no `.namespace(` call outside the cache adapter, the five spellings wave 6 withdrew stay withdrawn as a ratchet that only tightens, and `TENANT_CACHE_PREFIX` has exactly two production readers, the contract that declares it and the adapter that applies it, held in BOTH directions so the adapter dropping its own read is a violation too. Tests are out of subject on purpose, because a case asserting the prefix is what makes rule 3 worth anything. 36 self-test cases",
   },
   {
+    file: 'check-policy-matrix.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // CTR-04's gate, named by four committed documents before it existed and, like CTR-09's two
+    // scans, held by this row rather than by an anchor: CTR-04 declares no `Anchors` field at all.
+    //
+    // IT IS NOT THE ONE RULE IT WAS SPECIFIED AS, and the measurement is why. CTR-08 says this
+    // script "gains one narrow rule, that a matrix row's posture cell is a member of the array,
+    // which is all a derivation over that column can honestly buy", which is true OF THAT COLUMN.
+    // But the script did not exist, so CTR-04 writes all of it, and the other three artefacts
+    // CTR-04's own statement names are on disk and machine-readable: the contracts, the adapters and
+    // `peerDependenciesMeta`. Holding the matrix against those is what catches CTR-04's actual risk,
+    // a FIFTH optional peer arriving with no posture written anywhere, which one rule over four
+    // cells cannot see.
+    //
+    // TWO THINGS CTR-04 AND BND-03 NAME ARE NOT IN THIS TREE and the module declares both rather
+    // than reinterpreting them. `docs/architecture.md`, where both blocks put the matrix, does not
+    // exist, so the gate reads section 4 of `12-contracts.md` and names it in every message. And
+    // BND-03's `whenAbsent` field exists nowhere under `src/`, because no capability declarations
+    // have been carried, so the capability half waits for `02-boundary.md`'s wave and the contract
+    // half, which has four subjects today, is what lands.
+    //
+    // THERE IS NO PER-CONTRACT POSTURE CONSTANT, which was the obvious shape and is wrong here.
+    // Measured: nothing would read it. Each adapter's degraded behaviour is a different code PATH
+    // and not a branch on a value, so a constant's only reader would be this gate, which is the R4
+    // shape and which `check-config-has-reader.mjs` already has doctrine about.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, not only against fixtures: a fifth contract module
+    // turns rule 3 red and a fifth optional peer turns rule 5 red, each restored by the inverse
+    // edit.
+    why: "CTR-04's gate, five rules off the parse tree and the parsed manifest. Rule 1 is CTR-08's: every posture cell is a bare member of `FAILURE_POLICIES`, read out of the array so a fourth posture needs no edit here and enlarging the array can never turn it red. Rules 2 and 3 hold the rows against the contract modules in both directions, the vocabulary module excluded on purpose, so a contract with no row is red and that is CTR-04's own mutant. Rule 4 holds one adapter per contract and one contract per adapter, off the IMPORTS rather than the filenames, because `breaker_opossum.ts` is named for its library and a renamed file would lie. Rule 5 requires every optional peer to be some adapter's library or a declared exception with a reason, both directions, so an exception that acquires an adapter is red too and the list only shrinks. One exception today, `@adonisjs/queue`, optional for the package and required for the `/jobs` entry. 53 self-test cases",
+  },
+  {
     file: 'check-closed-record-keys.mjs',
     state: ACTIVE,
     selfTest: true,
