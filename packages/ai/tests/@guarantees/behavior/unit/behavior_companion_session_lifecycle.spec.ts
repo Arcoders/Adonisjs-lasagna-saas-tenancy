@@ -1,0 +1,257 @@
+import { test } from '@japa/runner'
+import { aiCompanionSessionMetric } from '../../../../src/constants.js'
+import type { AiConfig } from '../../../../src/define_config.js'
+import {
+  companionUserMac,
+  deriveAiCompanionMacKey,
+  mintCompanionSession,
+} from '../../../../src/gateway/companion_token.js'
+import {
+  COMPANION_APP_KEY,
+  COMPANION_TENANT,
+  PNG_BASE64,
+  attachAndHangUp,
+  attachContext,
+  companionConfig,
+  companionHarness,
+  handoffContext,
+  openCompanionSession,
+  sseFrames,
+} from '../../../helpers/companion_doubles.js'
+
+/**
+ * What a desktop actually sees over the life of a companion session: opening one,
+ * losing the connection, coming back, and finding the document waiting.
+ *
+ * The two properties worth stating up front, because both are deliberate and both
+ * look like bugs until the reason is read.
+ *
+ * A RESUME CARRIES NO NEW TOKEN. Minting a second pairing token for a live session
+ * would leave two write capabilities alive at once: each passes its own burn, so the
+ * second phone to post silently overwrites the first one's document, and the record
+ * holds nothing that could revoke the earlier one. A desktop that has genuinely lost
+ * its token opens a new session, which costs one request.
+ *
+ * DELIVERY IS AT-LEAST-ONCE, ON PURPOSE. Every ambiguous case re-emits rather than
+ * reasoning about what the last connection managed to write to a socket that is now
+ * gone. That is why the frame carries `rev`: SSE ids count frames on ONE connection,
+ * so two connections stamp the same document with different ids and a client
+ * de-duplicating on the id would render it twice.
+ */
+
+test.group('behavior: a companion session opens, is resumed, and delivers', () => {
+  test('opening a session hands the desktop three different things', async ({ assert }) => {
+    const harness = companionHarness()
+    const opened = await openCompanionSession(harness)
+
+    assert.isString(opened.sessionId)
+    assert.isString(opened.token)
+    // The handle is `<sessionId>.<mac>` and the phone never sees it. A bare session
+    // id read out of one log line would otherwise be a read handle on somebody's
+    // scanned document for anyone the deployment authenticates.
+    assert.equal(opened.handle.split('.')[0], opened.sessionId)
+    assert.notEqual(opened.handle, opened.sessionId)
+    assert.notEqual(opened.token, opened.sessionId)
+    assert.include(
+      harness.metrics.map((metric) => metric.name),
+      aiCompanionSessionMetric('opened')
+    )
+  })
+
+  test('a resume re-emits the payload and mints no second token', async ({ assert }) => {
+    const harness = companionHarness()
+    const opened = await openCompanionSession(harness)
+
+    const phone = handoffContext({
+      token: opened.token,
+      sessionId: opened.sessionId,
+      data: PNG_BASE64,
+    })
+    await harness.controller.handoff(phone.ctx)
+    assert.equal(phone.responseFacade.sentStatus, 202)
+
+    // The desktop comes back. Its handle is all it kept, and the document is waiting.
+    const resumed = attachContext({ handle: opened.handle, lastEventId: '7' })
+    await attachAndHangUp(harness, resumed)
+
+    const frames = sseFrames(resumed.res.output)
+    assert.deepEqual(
+      frames.map((frame) => frame.event),
+      ['ready', 'payload'],
+      'a resume that finds a payload delivers it without waiting for another heartbeat'
+    )
+    const ready = JSON.parse(frames[0]!.data)
+    assert.equal(ready.sessionId, opened.sessionId)
+    assert.isUndefined(ready.token, 'a resume mints no second write capability')
+
+    const payload = JSON.parse(frames[1]!.data)
+    assert.equal(payload.rev, 1, 'the client de-duplicates on rev, not on the SSE id')
+    assert.equal(payload.mediaType, 'image/png')
+    assert.equal(payload.data, PNG_BASE64)
+
+    // And the ids continue from the cursor the client sent, so a reconnect never
+    // reuses an id a previous connection already stamped.
+    assert.include(resumed.res.output, 'id: 8')
+    assert.include(
+      harness.metrics.map((metric) => metric.name),
+      aiCompanionSessionMetric('resumed')
+    )
+  })
+
+  test('the same payload is re-emitted on every attach, however many times it takes', async ({
+    assert,
+  }) => {
+    const harness = companionHarness()
+    const opened = await openCompanionSession(harness)
+    const phone = handoffContext({
+      token: opened.token,
+      sessionId: opened.sessionId,
+      data: PNG_BASE64,
+    })
+    await harness.controller.handoff(phone.ctx)
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const resumed = attachContext({ handle: opened.handle })
+      await attachAndHangUp(harness, resumed)
+      const frames = sseFrames(resumed.res.output)
+      assert.deepEqual(
+        frames.map((frame) => frame.event),
+        ['ready', 'payload'],
+        `attempt ${attempt} must deliver the document again rather than reason about the last socket`
+      )
+    }
+  })
+
+  test('a session that belongs to somebody else is refused, and an expired one is not a guard', async ({
+    assert,
+  }) => {
+    const harness = companionHarness()
+    const opened = await openCompanionSession(harness)
+
+    // Same tenant, different person. The handle's MAC binds it to the principal that
+    // opened the session, so it does not verify for anyone else.
+    const other = companionHarness({
+      redis: harness.redis,
+      config: companionConfig({ resolvePrincipal: () => 'person-2' } as Partial<AiConfig>),
+    })
+    const stolen = attachContext({ handle: opened.handle })
+    await other.controller.attach(stolen.ctx)
+    assert.equal(stolen.responseFacade.sentStatus, 400)
+    assert.deepEqual(stolen.responseFacade.sentBody, { error: 'companion_session_invalid' })
+
+    // And once the session dies of its own TTL, the same handle is simply gone. Same
+    // refusal to the client, and deliberately no guard event: expiry is ordinary
+    // operation, and a guard that fires on the common case is a counter nobody reads.
+    harness.redis.now += 400_000
+    const late = attachContext({ handle: opened.handle })
+    await harness.controller.attach(late.ctx)
+    assert.equal(late.responseFacade.sentStatus, 400)
+  })
+
+  test('the record OWNER is checked too, not just the handle that names it', async ({ assert }) => {
+    // The second fence, and it needs building deliberately because the first one
+    // normally catches everything: a handle's MAC is bound to the principal, so a
+    // stolen handle never reaches this comparison. That is exactly why it is worth a
+    // test of its own. Without one, deleting the owner check leaves every companion
+    // spec green, and the guard reason `owner_mismatch` names a state nothing proves.
+    //
+    // What it defends is a mistake in the derivation rather than an attack over the
+    // wire: two principals whose MACs ever collide, a key rotated between the open and
+    // the attach, a later change that lets a client name its own session id. In every
+    // one of those a verifying handle would meet a record belonging to somebody else,
+    // and the only thing standing between that and reading their document is this
+    // comparison.
+    const harness = companionHarness()
+    const macKey = deriveAiCompanionMacKey(COMPANION_APP_KEY)
+    const attacker = mintCompanionSession(macKey, {
+      tenantId: COMPANION_TENANT.id,
+      userMac: companionUserMac(macKey, COMPANION_TENANT.id, 'person-1'),
+    })
+    // The same session id, owned by somebody else entirely.
+    await harness.store.open({
+      tenantId: COMPANION_TENANT.id,
+      sessionId: attacker.sessionId,
+      tokenMac: attacker.tokenMac,
+      owner: companionUserMac(macKey, COMPANION_TENANT.id, 'the-victim'),
+      principalHash: 'b'.repeat(64),
+      sessionTtlMs: 300_000,
+      tokenTtlMs: 120_000,
+    })
+
+    const fake = attachContext({ handle: attacker.handle })
+    await harness.controller.attach(fake.ctx)
+
+    assert.equal(fake.responseFacade.sentStatus, 400)
+    assert.deepEqual(fake.responseFacade.sentBody, { error: 'companion_session_invalid' })
+    assert.notInclude(fake.res.output, 'event: ready', 'no stream was ever opened')
+  })
+
+  test('a request with no principal is refused rather than served anonymously', async ({
+    assert,
+  }) => {
+    const harness = companionHarness({
+      config: companionConfig({ resolvePrincipal: () => null } as Partial<AiConfig>),
+    })
+    const fake = attachContext()
+    await harness.controller.attach(fake.ctx)
+
+    // Chat degrades to an anonymous stream when nobody can be resolved. This cannot:
+    // the cap is per user and the session has an owner, so with no principal there is
+    // no cap key and nobody to compare against on a reattach.
+    assert.equal(fake.responseFacade.sentStatus, 403)
+    assert.deepEqual(fake.responseFacade.sentBody, { error: 'companion_denied' })
+  })
+
+  test('a stream that ends with nothing delivered still writes a row that says so', async ({
+    assert,
+  }) => {
+    const harness = companionHarness()
+    await openCompanionSession(harness)
+
+    const rows = harness.audit.rows.filter((row) => row.stage === 'delivery')
+    assert.lengthOf(rows, 1)
+    // `aborted` with a reason, not `completed`. The three companion stories are told
+    // apart by these rows once the Redis state has aged out, and "the desktop went
+    // away" and "nobody ever scanned" are different answers to the same question.
+    assert.deepInclude(rows[0]!, { outcome: 'aborted', reason: 'disconnected', rev: 0 })
+    assert.isString(rows[0]!.principalHash)
+  })
+})
+
+test.group('behavior: the cap on live companion streams', () => {
+  test('a principal at the cap is refused, and the refusal is counted', async ({ assert }) => {
+    const harness = companionHarness({
+      config: companionConfig({
+        companion: { enabled: true, acknowledgeNoCompanionGate: true, maxStreamsPerUser: 1 },
+      } as Partial<AiConfig>),
+    })
+    await openCompanionSession(harness, { holdLease: true })
+
+    const second = attachContext()
+    await harness.controller.attach(second.ctx)
+
+    assert.equal(second.responseFacade.sentStatus, 429)
+    assert.deepEqual(second.responseFacade.sentBody, { error: 'companion_too_many_streams' })
+    assert.include(
+      harness.metrics.map((metric) => metric.name),
+      aiCompanionSessionMetric('refused')
+    )
+  })
+
+  test('and the slot comes back when the stream that held it ends', async ({ assert }) => {
+    // The other half, and it is what makes the cap a cap rather than a one-way ratchet.
+    // A refused attempt also removes its own member before returning, so a client
+    // retrying a 429 does not climb its own count until the lease window passes.
+    const harness = companionHarness({
+      config: companionConfig({
+        companion: { enabled: true, acknowledgeNoCompanionGate: true, maxStreamsPerUser: 1 },
+      } as Partial<AiConfig>),
+    })
+    await openCompanionSession(harness)
+
+    const again = attachContext()
+    await attachAndHangUp(harness, again)
+    assert.isUndefined(again.responseFacade.sentStatus, 'the second stream was admitted')
+    assert.include(again.res.output, 'event: ready')
+  })
+})

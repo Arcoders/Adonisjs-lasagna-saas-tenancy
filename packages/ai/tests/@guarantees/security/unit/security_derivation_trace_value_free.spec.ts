@@ -1,0 +1,253 @@
+import { test } from '@japa/runner'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { buildDerivationTrace } from '../../../../src/gateway/derivation_trace.js'
+import { AI_DERIVATION_TRACE_MAX_CHARS } from '../../../../src/constants.js'
+import {
+  AI_AUDIT_FIELDS_VERSION,
+  auditChecksum,
+  type AiAuditRow,
+} from '../../../../src/services/ai_audit_writer.js'
+
+/**
+ * The derivation trace can describe an extraction without being able to quote it.
+ *
+ * The professional input behind this plan proposed keeping the raw model output "for
+ * forensics". That is the suggestion this whole module refuses, because a trail that
+ * stores the answer is a second copy of the documents, inheriting every retention
+ * obligation the original has and none of its access controls. What an auditor asks is
+ * answerable without it, and these specs are what keep it answerable in a way nobody
+ * has to remember.
+ *
+ * Two halves, deliberately. The behavioural half sweeps for canaries, which catches a
+ * value that reaches the trace through any path. The structural half reads the source
+ * and refuses a shape that COULD carry one, which catches the change before it ships
+ * rather than the one test that happened to use the right canary.
+ */
+
+const TRACE_SOURCE = fileURLToPath(
+  new URL('../../../../src/gateway/derivation_trace.ts', import.meta.url)
+)
+
+/** Everything a document could leak, one string each, so a failure names its source. */
+const SECRET_VALUE = 'F-SECRET-2026-118'
+const SECRET_TOTAL = '14500.00'
+const SECRET_SUMMARY = `Invoice ${SECRET_VALUE} for ${SECRET_TOTAL} needs approval`
+
+test.group('security: the derivation trace cannot quote the document', () => {
+  test('nothing a document contributed reaches the serialized trace', ({ assert }) => {
+    const trace = buildDerivationTrace({
+      fields: [
+        { path: 'number', answered: true, confidence: 0.91 },
+        { path: 'total', answered: true, confidence: null },
+        { path: 'lines[].amount', answered: false, confidence: null },
+      ],
+      rules: [
+        { name: 'lines-sum-to-total', onFail: 'block', held: true },
+        { name: 'vat-matches-rate', onFail: 'warn', held: false },
+      ],
+      references: [{ path: 'po', kind: 'purchase-order', resolved: true }],
+      review: ['total-over-approval-limit'],
+    })
+
+    assert.isString(trace)
+    for (const secret of [SECRET_VALUE, SECRET_TOTAL, SECRET_SUMMARY]) {
+      assert.notInclude(trace!, secret)
+    }
+  })
+
+  test('the review summary is recorded by NAME and never by sentence', ({ assert }) => {
+    // The one place a reader might expect the prose to be, and the one place it must
+    // not be: a summary is host text written about one specific document, so it is
+    // exactly the kind of string that must not outlive the moment it was shown.
+    const trace = buildDerivationTrace({
+      fields: [],
+      rules: [],
+      references: [],
+      review: ['total-over-approval-limit'],
+    })
+
+    assert.include(trace!, 'total-over-approval-limit')
+    assert.notInclude(trace!, SECRET_SUMMARY)
+  })
+
+  test('the shape is four content-free collections and a version, and nothing else', ({
+    assert,
+  }) => {
+    const trace = JSON.parse(
+      buildDerivationTrace({
+        fields: [{ path: 'total', answered: true, confidence: 0.5 }],
+        rules: [{ name: 'r', onFail: 'block', held: true }],
+        references: [{ path: 'po', kind: 'purchase-order', resolved: false }],
+        review: ['r2'],
+      })!
+    ) as Record<string, unknown>
+
+    assert.deepEqual(Object.keys(trace).sort(), ['fields', 'references', 'review', 'rules', 'v'])
+    assert.deepEqual(Object.keys((trace.fields as Record<string, unknown>[])[0]!).sort(), [
+      'answered',
+      'confidence',
+      'path',
+    ])
+    assert.deepEqual(Object.keys((trace.rules as Record<string, unknown>[])[0]!).sort(), [
+      'held',
+      'name',
+      'onFail',
+    ])
+    assert.deepEqual(Object.keys((trace.references as Record<string, unknown>[])[0]!).sort(), [
+      'kind',
+      'path',
+      'resolved',
+    ])
+  })
+
+  test('an upstream note that grows a value-carrying property does not arrive here', ({
+    assert,
+  }) => {
+    // Copied field by field rather than spread, which is what makes this true. A spread
+    // would carry whatever `summarizeExtraction` grows next, and the day it grows a
+    // `sample` or an `excerpt` nobody would notice until the trail already held one.
+    const trace = buildDerivationTrace({
+      fields: [
+        {
+          path: 'total',
+          answered: true,
+          confidence: null,
+          // @ts-expect-error deliberately smuggling a value-carrying property in
+          sample: SECRET_TOTAL,
+        },
+      ],
+      rules: [],
+      references: [],
+      review: [],
+    })
+
+    assert.notInclude(trace!, SECRET_TOTAL)
+  })
+
+  test('there is nothing to say, so it says null rather than an empty account', ({ assert }) => {
+    assert.isNull(buildDerivationTrace({ fields: [], rules: [], references: [], review: [] }))
+  })
+
+  test('an account that would not fit is dropped whole, never truncated', ({ assert }) => {
+    // Half a trace reads as a complete one while omitting the rule that mattered, and
+    // the row it sits on gives a reader no way to tell which they are holding.
+    const wide = Array.from({ length: 4_000 }, (_, i) => ({
+      path: `section.subsection.field_number_${i}`,
+      answered: i % 2 === 0,
+      confidence: null,
+    }))
+    const trace = buildDerivationTrace({
+      fields: wide,
+      rules: [],
+      references: [],
+      review: [],
+    })
+
+    assert.isNull(trace)
+    // And the bound is not so small that an ordinary schema loses its account.
+    const ordinary = buildDerivationTrace({
+      fields: wide.slice(0, 40),
+      rules: [],
+      references: [],
+      review: [],
+    })
+    assert.isString(ordinary)
+    assert.isBelow(ordinary!.length, AI_DERIVATION_TRACE_MAX_CHARS)
+  })
+
+  test('the builder reads no property this trail may not keep', ({ assert }) => {
+    // The structural half. A canary sweep only catches the value somebody thought to
+    // plant; this catches the source growing a field that could carry any of them.
+    const source = readFileSync(TRACE_SOURCE, 'utf8')
+    const forbidden = ['value', 'raw', 'text', 'content', 'sample', 'excerpt', 'answer', 'document']
+    for (const word of forbidden) {
+      // Property reads only (`input.x`, `note.x`, `.x:` in an object literal), so the
+      // prose in the docblock, which necessarily discusses values, is not the thing
+      // being scanned.
+      const reads = new RegExp(`\\b\\w+\\.${word}\\b|^\\s*${word}:`, 'gm')
+      const hits = [...source.matchAll(reads)].map((match) => match[0])
+      assert.lengthOf(
+        hits,
+        0,
+        `derivation_trace.ts reads "${word}" (${hits.join(', ')}). A trace that can ` +
+          `hold a value is a copy of the documents, which is the thing this file exists ` +
+          `not to be. If the read is legitimate, say why here and name it in the pinned shape.`
+      )
+    }
+  })
+})
+
+test.group('security: the derivation trace is inside the chain, not beside it', () => {
+  test('canonical fields v3 covers it, so it cannot be edited after the fact', ({ assert }) => {
+    // Without this the trace would be a comment on the row rather than part of it:
+    // anybody with UPDATE could rewrite the account of an extraction and every
+    // checksum would still verify, which is the one thing an append-only trail may
+    // never allow.
+    const row = (derivation: string | null): AiAuditRow => ({
+      tenantId: 't1',
+      op: 'extraction',
+      outcome: 'completed',
+      reason: null,
+      principalHash: null,
+      sourceHash: null,
+      provider: 'claude',
+      model: 'm',
+      tokens: 1,
+      fragments: 0,
+      embeddingsCount: 2,
+      dimension: 2,
+      matchCount: 1,
+      idempotentReplay: false,
+      occurredAt: '2026-08-01T00:00:00.000Z',
+      fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      modelVersion: null,
+      latencyMs: 1,
+      estimatedCostMicros: null,
+      actualCostMicros: null,
+      policyDigest: null,
+      derivation,
+    })
+
+    const withRule = auditChecksum(row('{"v":1,"rules":[{"name":"a"}]}'), 1, null)
+    const swapped = auditChecksum(row('{"v":1,"rules":[{"name":"b"}]}'), 1, null)
+    const absent = auditChecksum(row(null), 1, null)
+
+    assert.notEqual(withRule, swapped, 'rewriting the account must break the checksum')
+    assert.notEqual(withRule, absent, 'removing the account must break the checksum')
+  })
+
+  test('a row written before v3 still verifies under the set it was written with', ({ assert }) => {
+    // The other direction, and the reason field sets are versioned rather than edited:
+    // a 2026 row has no derivation column value and must not start failing because a
+    // later release added one.
+    const v2Row: AiAuditRow = {
+      tenantId: 't1',
+      op: 'chat',
+      outcome: 'completed',
+      reason: null,
+      principalHash: null,
+      sourceHash: null,
+      provider: 'claude',
+      model: 'm',
+      tokens: 1,
+      fragments: 1,
+      embeddingsCount: 0,
+      dimension: 0,
+      matchCount: 0,
+      idempotentReplay: false,
+      occurredAt: '2026-07-01T00:00:00.000Z',
+      fieldsVersion: 2,
+      modelVersion: null,
+      latencyMs: 1,
+      estimatedCostMicros: null,
+      actualCostMicros: null,
+      policyDigest: null,
+      derivation: null,
+    }
+    const before = auditChecksum(v2Row, 1, null)
+    // Whatever the column later holds, a v2 row hashes the v2 field set.
+    const after = auditChecksum({ ...v2Row, derivation: '{"v":1}' }, 1, null)
+    assert.equal(before, after, 'a v2 row must not be re-interpreted under v3')
+  })
+})

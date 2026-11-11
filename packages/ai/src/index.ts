@@ -1,0 +1,298 @@
+export {
+  defineAiConfig,
+  defineExtractSchema,
+  defineModelCatalog,
+  defineObligation,
+  defineRegulatoryProfile,
+} from './define_config.js'
+// The preset table and its names. Exported so a host can read what a preset name
+// actually turns on from its own editor, instead of taking a docs table on trust.
+// The table is frozen at every level: it is public and it is read at expansion
+// time, so a mutable one would let a single assignment turn `hardened` into its
+// opposite with the word still sitting in the config file.
+export { AI_PRESETS } from './constants.js'
+export type { AiPreset } from './constants.js'
+// The two blocks a preset writes, plus two more the golden had been reporting as
+// unreachable for the same reason the cost surface was: a host could see the shape
+// through `AiConfig` but had no name to annotate a variable with. `hardened` writes
+// into `injection` and `outputDlp`, so those two matter most here.
+export type {
+  AIInjectionConfig,
+  AIMemoryConfig,
+  AIOutputDlpConfig,
+  AIProviderCircuitConfig,
+} from './define_config.js'
+// The closed vocabularies behind `outputDlp`, so a host can name a detector or an
+// action instead of writing a bare string and finding out at boot.
+export { AI_DLP_ACTIONS, AI_DLP_DETECTORS } from './constants.js'
+export type { AiDlpAction, AiDlpDetector } from './constants.js'
+// The two hooks those blocks hang on. Exporting a config block whose one interesting
+// field is a function type a host cannot name would leave the block half-published:
+// the shape readable, the thing you actually have to write still guesswork.
+export type { InjectionClassifier, InjectionVerdict, RerouteResolver } from './define_config.js'
+export type {
+  AiConfig,
+  AIAuditConfig,
+  AIEmbeddingConfig,
+  AIProviderConfig,
+  AIProviderName,
+  AIRetrievalConfig,
+  AISelfHostedConfig,
+  AIToolAuthorizer,
+  AIToolHostDefinition,
+  AIToolResolver,
+  AIToolsConfig,
+  MultitenancyConfigWithAi,
+  RetrievalFilter,
+  RetrievalScope,
+  ToolContext,
+  ToolScope,
+} from './define_config.js'
+// The cost surface, which `AiConfig.cost` already exposes structurally but which a
+// host had no way to IMPORT: writing a price book meant inferring its return shape
+// from a docs table. The api-extractor golden said so out loud, as a forgotten-export
+// note on the published AiConfig.
+export type { AICostConfig, ModelPrice, ModelPriceResolver } from './define_config.js'
+// The shared answer cache. Exported for the same reason as the cost surface above,
+// and with more at stake: a host typing this block is deciding whether its tenants'
+// users may receive each other's answers, and it should be able to read the contract
+// it is agreeing to from its own editor rather than from a table.
+export type { AiSemanticCacheConfig } from './define_config.js'
+// Image input. The seam types are here rather than importable only in theory: a
+// host cannot write `preparer` without `ImagePreparer`, and the AICostConfig
+// omission the golden caught taught that "reachable from AiConfig" is not the
+// same as "a host can import it".
+export type { AIVisionConfig, AIImageSignature, AIImageSignatureClause } from './define_config.js'
+export type { ImagePreparer, ImagePrepareRequest, PreparedImage } from './types/image_preparer.js'
+// Same reasoning for the document seam: a host cannot write `paginator` without
+// `DocumentPaginator`, and it cannot implement one without the page union.
+export type {
+  DocumentPaginator,
+  DocumentPaginateRequest,
+  DocumentPage,
+  PaginatedDocument,
+} from './types/document_paginator.js'
+export { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './types/document_paginator.js'
+export { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
+// The refusal vocabulary is published OPEN (§5D): a host renders these, and a
+// reason added in a later version must reach an existing default branch rather
+// than a compile error.
+export type { AIImageRejectReason, AIVisionRefusal, ImageDimensions } from './gateway/image_gate.js'
+// Structured output. Same reasoning as the image seam: a host cannot write
+// `parseOutput` without `OutputParser`, and cannot declare a schema whose exact
+// fields mean anything without the compiler that checks them.
+export type { AIExtractConfig, AIExtractPromptTurn } from './define_config.js'
+export type { OutputParser, OutputParseRequest } from './types/output_parser.js'
+export { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
+// Reference resolution, for the same reason again: a host cannot write
+// `resolveReference` without the seam's own types, and `AIExtractConfig` names it,
+// so leaving it unexported would publish an option nobody can implement.
+export type {
+  AIReference,
+  AIReferenceContext,
+  AIReferenceResolver,
+} from './types/reference_resolver.js'
+export { REFERENCE_RESOLVER_CONTRACT_VERSION } from './types/reference_resolver.js'
+export type {
+  AIFieldPredicate,
+  AIFieldPredicateCheck,
+  AIFieldPredicateContext,
+} from './types/field_predicate.js'
+export { FIELD_PREDICATE_CONTRACT_VERSION } from './types/field_predicate.js'
+export type {
+  AIExtractReviewCheck,
+  AIExtractReviewContext,
+  AIExtractReviewRule,
+  AIExtractReviewSummary,
+} from './types/review_rule.js'
+export { EXTRACT_REVIEW_CONTRACT_VERSION } from './types/review_rule.js'
+// The model catalog. A host cannot write a resolver without the entry type, and
+// cannot declare a model's status without the union that says which four words
+// mean something. Same reasoning as the image and parser seams above.
+export type { AIModelRouteConfig, AIModelsConfig, AITaskDeclaration } from './define_config.js'
+export type {
+  AiModelCapability,
+  AiModelStatus,
+  AiRouteCriterion,
+  ModelCatalog,
+  ModelCatalogEntry,
+  ModelCatalogRequest,
+  ModelCatalogResolver,
+} from './types/model_catalog.js'
+export { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
+// Published OPEN (§5D), like the image gate's reject reasons: a host renders
+// these in an operator view, and a reason added later must land on an existing
+// default branch rather than break a build.
+export type { ModelCatalogRejectReason } from './services/model_catalog.js'
+// The router's own vocabulary. A host reads these off an operator view that
+// explains a routing decision, so they are published for the same reason the
+// catalog's reject reasons are, and are open for the same reason. `routeModel`
+// itself is NOT exported: it is a decision this package makes on a request path,
+// not a helper a host calls, and publishing it would make the seams it judges
+// through part of the public contract.
+// `AiOperationName` rides along because `AiTaskName` is a union WITH it: published
+// without it, a host switching on a task name has a type it cannot spell half of,
+// which the api-extractor golden reports as a forgotten export and is right to.
+export type { AiOperationName } from './gateway/idempotency.js'
+export type { AiTaskName, TaskRejectReason } from './services/task_requirements.js'
+// `AiRouteRejectReason` rides along for the same reason `AiOperationName` does:
+// `RouteRejectReason` is a union WITH it, so publishing only the open half gives a
+// host a type it cannot spell the closed half of, which the api-extractor golden
+// reports as a forgotten export and is right to.
+export type {
+  AiRouteRejectReason,
+  RouteRejectReason,
+  RouteRejection,
+} from './services/model_router.js'
+// And the array itself, because the type is derived FROM it: published without it,
+// the golden renders `AiRouteRejectReason` as an indexed access into a symbol a host
+// cannot import, which is a contract nobody can read. Same shape as `AI_ROUTE_CRITERIA`.
+export { AI_ROUTE_REJECT_REASONS } from './services/model_router.js'
+export { compileExtractSchema } from './gateway/extract_schema.js'
+export type { CompiledExtractSchema, ExtractSchema } from './gateway/extract_schema.js'
+export type { StructuredOutputRejection } from './gateway/structured_output.js'
+export type {
+  AIComplianceConfig,
+  ApplicableProfilesResolver,
+  Obligation,
+  ObligationRequirement,
+  RegulatoryProfile,
+} from './define_config.js'
+export type { AiAuditRow, AiAuditEntry } from './services/ai_audit_writer.js'
+// The two vocabularies `AiAuditRow` is written in terms of. Published because the
+// type is: without them a host reads `AiAuditRow['op']` and finds it pointing at
+// symbols it cannot name, which the api-extractor golden reports as a forgotten
+// export and is right to. They also happen to be exactly what a host building an
+// audit filter needs, and reading them beats hand-keeping a third copy, which is
+// the mistake this pair exists to have stopped making.
+export { AI_AUDIT_OPS, AI_AUDIT_OUTCOMES } from './services/ai_audit_writer.js'
+export { assertAiConfig } from './validate_config.js'
+// The capability manifest is public surface: a host authoring a regulatory profile
+// needs the id union to type it, and a tool that generates profiles needs the
+// descriptors. The evaluator and the engine stay internal; a host never calls them.
+export {
+  AI_CAPABILITY_IDS,
+  AI_CAPABILITY_MANIFEST,
+  AI_CAPABILITY_MANIFEST_VERSION,
+} from './compliance/capabilities.js'
+export type { CapabilityDescriptor, CapabilityId } from './compliance/capabilities.js'
+export { DEFAULT_AI_PROVIDER, DEFAULT_HEARTBEAT_MS } from './constants.js'
+
+export { AI_CONTRACT_VERSION } from './sdk/contract_version.js'
+export { default as AIProviderRegistry } from './services/ai_provider_registry.js'
+export { default as EmbeddingProviderRegistry } from './services/embedding_provider_registry.js'
+export { resolveTenantProviderSelection } from './services/tenant_provider_selection.js'
+export type { TenantProviderSelection } from './services/tenant_provider_selection.js'
+export { default as AIException, AI_ERROR_CODES } from './exceptions/ai_exception.js'
+export type { AIErrorCode } from './exceptions/ai_exception.js'
+export type {
+  AICapabilities,
+  AIContentPart,
+  AIContentPartKind,
+  AIImagePart,
+  AIMessage,
+  AIProbeReason,
+  AIProviderContract,
+  AIProviderProbe,
+  AIStreamRequest,
+  AITextPart,
+  AIToolCall,
+  AIToolDefinition,
+  StreamFragment,
+} from './types/ai_provider_contract.js'
+// A custom provider reports why its model stopped by yielding one STOP_EVENT
+// fragment carrying a disposition. Only the two names it takes to emit one are
+// published; which vendor word maps to which disposition is the shipped dialects'
+// business, and a host provider knows its own vocabulary better than we do.
+export { STOP_EVENT } from './providers/wire/stop_reason.js'
+export type { AiStopDisposition } from './providers/wire/stop_reason.js'
+// The single constructor that can mint a message whose `content` and `parts`
+// agree (I14), plus the narrowing helpers a host reads parts with. Published so
+// a host building a turn is never tempted to assemble the object literal itself.
+export {
+  aiMessage,
+  isImagePart,
+  isTextPart,
+  messageImageParts,
+  projectPartsText,
+  requestImageParts,
+} from './gateway/content_parts.js'
+export type { AiMessageOptions } from './gateway/content_parts.js'
+export type {
+  AIEmbeddingCapabilities,
+  AIEmbeddingProviderContract,
+  AIEmbeddingRequest,
+  AIEmbeddingResult,
+} from './types/ai_embedding_contract.js'
+
+export { default as ClaudeProvider } from './providers/claude_provider.js'
+export {
+  default as OpenAICompatibleProvider,
+  DeepSeekProvider,
+  KimiProvider,
+} from './providers/openai_compatible_provider.js'
+export type { OpenAICompatibleParams } from './providers/openai_compatible_provider.js'
+// `aiProviderDeps` joins the pair because a host that writes its own provider
+// builds the deps itself, and the satellite never touches that object: without it
+// a host provider quietly dials through the default deps and is refused by the
+// pin at a self-hosted endpoint the operator had correctly declared. The
+// adversarial panel found exactly that, against a running listener.
+export { HttpAiProvider, aiProviderDeps, defaultAiProviderDeps } from './providers/base_provider.js'
+export type { AIProviderDeps } from './providers/base_provider.js'
+export { buildRetrievalContext } from './gateway/context_builder.js'
+export { default as OpenAICompatibleEmbeddingProvider } from './providers/openai_compatible_embedding_provider.js'
+export type { OpenAiEmbeddingParams } from './providers/openai_compatible_embedding_provider.js'
+
+// The mount function itself lives on the './routes' subpath (it imports the
+// Adonis router/app/logger service singletons, and THIS barrel must stay safe
+// to import from config/multitenancy.ts, which loads before boot). Only the
+// erased type surface is re-exported here.
+export type {
+  AiMiddlewareEntry,
+  AiRouteMiddleware,
+  AiRouteOperation,
+  MultitenancyAiRoutesOptions,
+} from './routes/mount_gate.js'
+export { aiMembershipGateRisk, isAbsentAiMiddleware } from './routes/mount_gate.js'
+
+// THE TYPES THIS ENTRY'S OWN SIGNATURES REACH, published rather than left forgotten.
+//
+// Every name below appeared in a published signature of this entry while the entry exported no name
+// for it, so api-extractor wrote an `ae-forgotten-export` warning INTO `etc/*.api.md` and the golden
+// shipped carrying its own complaint. `03-public-surface.md` section 2a names that exact shape, and
+// `01-diagnosis.md` names it as the habit of the tree sol replaces: the public-surface tool's own
+// warnings sitting committed inside the golden it diffs against. ABI-02 refuses it now, which is how
+// the AI carry found them.
+//
+// The set is TRANSITIVE and was closed by iteration rather than by reading: publishing a type
+// publishes its own references' names into the report in turn, so the first pass over this entry
+// raised 23 names and each pass after it raised what the previous one revealed.
+//
+// They are `export type` and never `export`, so the RUNTIME surface does not move: what a host could
+// import before these lines is what it can import after. What changes is that a signature naming one
+// of these is nameable by the host that has to satisfy it, which is the only reason a published
+// signature may mention a type at all.
+export type {
+  CapabilityParam,
+  CapabilityParamSpec,
+  CapabilityParamType,
+} from './compliance/capabilities.js'
+export type {
+  AIAnomalyConfig,
+  AIAnomalySummary,
+  AIAuditReplicationConfig,
+  AICompanionConfig,
+  AIDocumentsConfig,
+  AIIngestionConfig,
+  AIResilienceConfig,
+  CompanionHandoffAuthorizer,
+  RedactOutput,
+  ResidencyPosture,
+  ResidencyResolver,
+} from './define_config.js'
+export type { AiAuditReplicationBatch, AiAuditReplicationSink } from './gateway/audit_seam.js'
+export type { FenceNeutralizationStats } from './gateway/context_builder.js'
+export type { ExtractPathStep, ReferenceField } from './gateway/extract_schema.js'
+export type { AiCompanionRouteOptions } from './routes/mount_gate.js'
+export type { AI_AUDIT_FIELDS_VERSIONS, AiAuditFieldsVersion } from './services/ai_audit_writer.js'
+export type { VectorMatch } from './services/vector_store_service.js'

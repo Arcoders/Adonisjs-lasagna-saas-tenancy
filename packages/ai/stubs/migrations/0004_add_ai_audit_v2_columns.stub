@@ -1,0 +1,63 @@
+{{{
+  exports({ to: app.migrationsPath(`${Date.now()}_add_ai_audit_v2_columns.ts`) })
+}}}
+import { BaseSchema } from '@adonisjs/lucid/schema'
+
+export default class extends BaseSchema {
+  protected tableName = 'ai_audit_logs'
+
+  async up() {
+    // Canonical-fields v2 (Bundle II, Wave 15). The checksum chain serializes a
+    // FROZEN POSITIONAL array, so adding a field is a deliberate version bump and
+    // never an edit. This is that one bump, and it carries every column the bundle
+    // needs at once: two more would mean two cutovers per tenant and a verify path
+    // that branches three ways.
+    //
+    // \`fields_version\` is what makes historical rows keep verifying. Every row
+    // written before this migration reads 1 (the column default), and the writer
+    // stamps 2 on everything after, so \`tenant:ai:audit:verify\` picks the field set
+    // per row rather than guessing from a cutover date. Recording it ON THE ROW
+    // instead of in a per-tenant cutover table removes the window where a tenant's
+    // first v2 row lands before its cutover marker does, and lets the all-tenants
+    // sweep stay a single query.
+    //
+    // ADD COLUMN with a constant default is metadata-only on PG 11+, so this is
+    // O(1) per table regardless of history size: no rewrite, no maintenance window.
+    // Every column is nullable and non-PII by construction (a model identifier, two
+    // integers, two integer money amounts, and a digest), so invariant I5 holds and
+    // the append-only triggers are untouched.
+    this.schema.withSchema('backoffice').alterTable(this.tableName, (table) => {
+      table.smallint('fields_version').notNullable().defaultTo(1)
+
+      // What the provider SAID it ran, as opposed to \`model\`, which is what was
+      // asked for. A vendor silently re-pointing an alias is only visible after the
+      // fact if both are on the row.
+      table.string('model_version').nullable()
+
+      // Already measured on every path, never persisted until now.
+      table.integer('latency_ms').nullable()
+
+      // Populated by the currency cost governor. Micro-units of the operator's
+      // accounting currency, integer because the reserve rail floors and the Lua
+      // does integer arithmetic. The gap between the two is the evidence that the
+      // estimator is calibrated.
+      table.bigInteger('estimated_cost_micros').nullable()
+      table.bigInteger('actual_cost_micros').nullable()
+
+      // Populated by the regulatory-profile engine: which obligations were in force
+      // for this request, as a digest over their canonicalized content.
+      table.specificType('policy_digest', 'char(64)').nullable()
+    })
+  }
+
+  async down() {
+    this.schema.withSchema('backoffice').alterTable(this.tableName, (table) => {
+      table.dropColumn('policy_digest')
+      table.dropColumn('actual_cost_micros')
+      table.dropColumn('estimated_cost_micros')
+      table.dropColumn('latency_ms')
+      table.dropColumn('model_version')
+      table.dropColumn('fields_version')
+    })
+  }
+}

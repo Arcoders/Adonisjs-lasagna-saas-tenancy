@@ -1,0 +1,82 @@
+{
+  "_": [
+    "SCP-04's ledger for the AI satellite, read by scripts/check-no-raw-transaction.mjs.",
+    "",
+    "IT IS THE FIRST SATELLITE LEDGER HERE WITH ROWS IN IT, and the reason is the shape of the",
+    "package rather than a lapse: the AI stores an append-only audit chain, an action ledger, an",
+    "extraction feedback table and a per-tenant vector store, all in PostgreSQL. The other three",
+    "satellites hold no relation or hold them in Redis, so their ledgers are empty declarations. Six",
+    "modules here open a connection or a transaction, seventeen calls in all.",
+    "",
+    "THE PLANE OF FIVE OF THE SIX IS MEASURED AND NOT ASSUMED. Each takes `connectionName` as an",
+    "injected string, and `backofficeWiring` in `providers/ai_provider.ts` resolves every one of them",
+    "from `multitenancy.backofficeConnectionName`, refusing the boot when the host has not configured",
+    "it. So the plane is `backoffice` by derivation from one place, which is also why a reader cannot",
+    "tell it from the call site alone and why these rows say so.",
+    "",
+    "WHAT THIS LEDGER DOES NOT BUY, in the words `00-foundation.md` asks for. SCP-04's own measurement",
+    "when the second subject was added is that 35 call sites against 3 makes the ledger nearly all",
+    "declaration, and what it buys is that a NEW site is red. That is true here too: these seventeen",
+    "are a baseline and not an endorsement. The rails of PLAN-2026-11-11-dag-parallel-execution.md are",
+    "what decide which of them become `scope.transaction` and which stay, and D6 is the rail that owns",
+    "the audit chain."
+  ],
+  "planes": {
+    "tenant": "Per-tenant storage, routed by the active IsolationDriver through sol's TableLocation.",
+    "backoffice": "The shared backoffice schema, which is where this satellite's own relations live."
+  },
+  "sites": {
+    "src/services/action_ledger.ts": {
+      "connection": {
+        "count": 1,
+        "planes": ["backoffice"],
+        "why": "The tool action ledger's one reader and writer of its own table. It opens the injected backoffice connection and never a tenant's, because an action row is addressed by a tenant column rather than by a connection, which is the shared-plane shape ISO-09 protects with a predicate. D4 is the rail that owns it."
+      }
+    },
+    "src/services/ai_audit_check.ts": {
+      "connection": {
+        "count": 1,
+        "planes": ["backoffice"],
+        "why": "A doctor check, so its one call is a PROBE: it resolves the injected backoffice connection to ask whether the AI audit table is there, and reports a DiagnosisIssue naming the connection when the resolution itself throws. It reads no tenant's rows and opens no transaction, and a probe that could not reach its connection is the finding rather than a crash."
+      }
+    },
+    "src/services/ai_audit_reader.ts": {
+      "connection": {
+        "count": 8,
+        "planes": ["backoffice"],
+        "why": "The audit chain's reader, with one call per query method rather than one shared client, which is the frozen shape and not a choice this carry made. Each opens the injected backoffice connection for a read of the chain the AI appends to. Eight is the count that binds, so a ninth read is red until somebody says why."
+      }
+    },
+    "src/services/ai_audit_writer.ts": {
+      "connection": {
+        "count": 2,
+        "planes": ["backoffice"],
+        "why": "The audit chain's writer opens the injected backoffice connection twice, once for the append path and once for the anchor path. Both are the chain's own table on the shared plane."
+      },
+      "transaction": {
+        "count": 1,
+        "planes": ["backoffice"],
+        "why": "The append is a transaction because an append-only chain numbers its rows by reading its own tail, so the read and the insert have to be one statement's worth of isolation or two appends take the same sequence number. That is WRM-10's subject, and 13-audit-worm.md's decision 11 puts both chain tables on the shared plane. This is the one site in this package where a transaction is load-bearing rather than incidental, and D6 is the rail that decides whether it becomes sol's own append."
+      }
+    },
+    "src/services/extraction_feedback.ts": {
+      "connection": {
+        "count": 1,
+        "planes": ["backoffice"],
+        "why": "The extraction feedback store's one connection, injected like the audit services' and resolved from the same backoffice wiring. D3 is the rail that owns extraction."
+      }
+    },
+    "src/services/vector_store_service.ts": {
+      "connection": {
+        "count": 1,
+        "planes": ["tenant"],
+        "why": "The only TENANT-plane row in this package, and the only one whose connection name this satellite does not inject: it comes from sol's own TableLocation, which the active IsolationDriver derives for the tenant being served. The call opens that connection to pass as an explicit client, which is the branch SCP-04's adapter compares against the active scope rather than returning before any seal runs."
+      },
+      "transaction": {
+        "count": 2,
+        "planes": ["tenant"],
+        "why": "The vector store writes embeddings in a transaction because an ingest inserts a row and its vector together and a half-written embedding is a row the retrieval path would read as real. Both are on the tenant's own connection. D1's invariant 1 is where vector placement is decided, so these two are the rail's subject rather than settled here."
+      }
+    }
+  }
+}

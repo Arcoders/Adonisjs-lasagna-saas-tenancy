@@ -62,6 +62,27 @@
         "bin/**/*.ts",
         "tests/**/*.ts"
       ]
+    },
+    "packages/ai": {
+      "entry": [
+        "src/index.ts",
+        "src/routes.ts",
+        "src/tools.ts",
+        "src/jobs/index.ts",
+        "src/commands/main.ts",
+        "src/testing/index.ts",
+        "providers/ai_provider.ts",
+        "configure.ts",
+        "tenant_migrations/*.ts",
+        "tests/**/*.spec.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "providers/**/*.ts",
+        "bin/**/*.ts",
+        "tenant_migrations/**/*.ts",
+        "tests/**/*.ts"
+      ]
     }
   }
 }

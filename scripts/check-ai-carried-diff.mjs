@@ -29,6 +29,15 @@
  * reversed body describes one that cannot be undone. Either way rule 1 would usually be red as well, and
  * rule 6 is what says WHICH pair is wrong instead of printing a hash that does not match.
  *
+ * RULE 6 DOES NOT FORBID A NEW TEXT THAT OCCURS TWICE, and the version of it that did was wrong. It
+ * read like the strong form of the same idea, that a replacement the body carries twice would be undone
+ * in both places, and it reported two real files on its first run. Both were correct: `define_config.ts`
+ * carries a `declare module` and an `import` of the same entry, so the re-pointed specifier is there
+ * twice and reversing both is exactly right. The lesson is the one this repository keeps paying for in
+ * the other direction. RULE 1 IS THE CONTROL. Rule 6 exists to name which pair is at fault once rule 1
+ * is red, and a diagnostic that invents failures of its own is worse than no diagnostic. What stays is
+ * the one case that is always wrong on its own terms: an empty replacement.
+ *
  * WHAT RULE 7 CANNOT TELL, in the words this bundle asks for. With no frozen tree a body, its
  * `frozenBlob` and the census row can all be rewritten together, which is three coordinated edits across
  * two committed artefacts, every one of them a diff a reviewer reads. That is weaker than the frozen
@@ -59,7 +68,19 @@ const FROZEN_COMMIT = 'e861abd'
 const DESTINATION_ROOT = 'packages/ai'
 
 /** The reasons a `rewritten` row may give. A word outside this list is not a reason anybody can read. */
-export const REWRITE_REASONS = ['entry-split', 'wave-6-rename', 'package-identity', 'engine-floor']
+export const REWRITE_REASONS = [
+  'entry-split',
+  'wave-6-rename',
+  'test-kit-home',
+  'absent-optional-peer',
+  'integration-harness-absent',
+  'package-identity',
+  'engine-floor',
+  'kernel-api-drift',
+  'docs-tier-absent',
+  'demo-app-absent',
+  'forgotten-export',
+]
 
 /** Replace every string literal with a placeholder, so two texts compare past their specifiers. */
 export const blankSpecifiers = (text) => text.replace(/(['"])[^'"\n]*\1/g, (m) => `${m[0]}SPECIFIER${m[0]}`)
@@ -69,17 +90,61 @@ export function specifierOnly(pairs) {
   return pairs.every(([from, to]) => blankSpecifiers(from) === blankSpecifiers(to))
 }
 
-/** The body a row's rewrites, reversed, produce from the landed body. */
+/**
+ * The body a row's rewrites, reversed, produce from the landed body.
+ *
+ * A pair whose new text is EMPTY is skipped rather than applied, and rule 6 is what reports it. This is
+ * not tidiness: `''` splits a string into its characters, so reversing a deletion by replacement
+ * inserts the deleted text between every character of the file and rule 1 then prints a hash nobody can
+ * read. The carry's own first hand map contained exactly that pair, to delete a line that a const
+ * import replaced, and this is what it cost. A deletion is expressed by giving the pair enough
+ * surrounding context that the new text is not empty.
+ */
 export function reverse(landed, rewrites) {
   let out = landed
-  for (const [from, to] of rewrites) out = out.split(to).join(from)
+  // LAST PAIR FIRST, because undoing a composition runs it backwards. The pairs are not independent:
+  // the AI's own `package.json` carries a specifier swap the router made AND a hand-written block that
+  // ADDS devDependencies naming the new specifier, so undoing the swap first rewrote text the block's
+  // own pair then failed to find, and rule 1 printed two hashes with no hint of why. Undone backwards
+  // the block goes first, taking its added lines with it, and the swap then has exactly the one
+  // occurrence it started from.
+  //
+  // This is not a proof that every composition inverts, and it is not meant to be one. Where it does
+  // not, rule 1 is RED and the pairs have to be restructured, which is the right place for that work
+  // to surface.
+  for (let i = rewrites.length - 1; i >= 0; i -= 1) {
+    const [from, to] = rewrites[i]
+    if (to === '') continue
+    out = out.split(to).join(from)
+  }
   return out
 }
 
-/** Rule 1: every row's landed body, reversed, is the frozen body. */
+/** Is this row's body a GENERATED artefact, held by the tool that generates it rather than by rule 1? */
+export const isRegenerated = (row) => row.verdict === 'regenerated'
+
+/** The one shape a `regenerated` row may have: an api-extractor golden under `etc/`. */
+export const GENERATED_PATH = /^etc\/[A-Za-z0-9_.-]+\.api\.md$/
+
+/**
+ * Rule 1: every row's landed body, reversed, is the frozen body.
+ *
+ * A `regenerated` row is SKIPPED, and the reason is that rule 1 would be the wrong question. An
+ * api-extractor golden is not source: it is the output of running the extractor over the built
+ * package, so the landed body is not the frozen body plus a list of edits and no list of edits could
+ * make it one. Storing both texts as a pair was the first shape tried and it put 170 KB of generated
+ * markdown into this ledger to assert something that is false by construction.
+ *
+ * What holds them instead is STRONGER than a reversal. `scripts/check-api-report.mjs` re-runs
+ * api-extractor on every pass and refuses when a committed golden differs from a fresh extraction by
+ * one character, so a hand edit to a golden is red there rather than here. The frozen blob stays in
+ * the row, so the baseline the carry started from is still recorded and still diffable; what the row
+ * stops claiming is that the two are the same file.
+ */
 export function checkReversal(ledger, bodyOf) {
   const violations = []
   for (const [path, row] of Object.entries(ledger)) {
+    if (isRegenerated(row)) continue
     const landed = bodyOf(path)
     if (landed === null) {
       violations.push(`${path}: the ledger names it and no body was readable at ${row.to}`)
@@ -141,11 +206,32 @@ export function checkVerdicts(ledger) {
       if (row.why !== undefined) violations.push(`${path}: it is carried and carries a reason, which only a rewrite needs`)
     } else if (row.verdict === 'rewritten') {
       if (only) violations.push(`${path}: it is rewritten and every rewrite is specifier only, so the word is unearned`)
-      if (!REWRITE_REASONS.includes(row.why)) {
-        violations.push(`${path}: its reason is ${JSON.stringify(row.why)} and the vocabulary is ${REWRITE_REASONS.join(', ')}`)
+      // A file may be rewritten for more than one reason, and the provider is: its call sites move for
+      // a rename AND its optional peer is a package this repository does not have. Folding two classes
+      // into one word to keep the field a string would have made the counts lie about which is which.
+      const reasons = Array.isArray(row.why) ? row.why : [row.why]
+      if (reasons.length === 0 || !reasons.every((r) => REWRITE_REASONS.includes(r))) {
+        violations.push(
+          `${path}: its reason is ${JSON.stringify(row.why)} and the vocabulary is ${REWRITE_REASONS.join(', ')}`
+        )
+      }
+    } else if (row.verdict === 'regenerated') {
+      if (!GENERATED_PATH.test(path)) {
+        violations.push(
+          `${path}: it is regenerated, and the only generated artefact this carry has is an ` +
+            `api-extractor golden under etc/. A source file does not get to opt out of rule 1`
+        )
+      }
+      if (row.rewrites.length !== 0) {
+        violations.push(`${path}: it is regenerated and lists ${row.rewrites.length} rewrite(s), which nothing reverses`)
+      }
+      if (row.why !== 'regenerated-golden') {
+        violations.push(`${path}: its reason is ${JSON.stringify(row.why)} and a regenerated row's reason is regenerated-golden`)
       }
     } else {
-      violations.push(`${path}: its verdict is ${JSON.stringify(row.verdict)} and the words are carried and rewritten`)
+      violations.push(
+        `${path}: its verdict is ${JSON.stringify(row.verdict)} and the words are carried, rewritten and regenerated`
+      )
     }
   }
   return violations
@@ -155,12 +241,18 @@ export function checkVerdicts(ledger) {
 export function checkPairs(ledger, bodyOf) {
   const violations = []
   for (const [path, row] of Object.entries(ledger)) {
+    if (isRegenerated(row)) continue
     const landed = bodyOf(path)
     if (landed === null) continue
     const back = reverse(landed, row.rewrites)
     for (const [from, to] of row.rewrites) {
-      if (!landed.includes(to)) violations.push(`${path}: a rewrite replaces with text the landed body does not carry`)
-      else if (!back.includes(from)) violations.push(`${path}: a rewrite reverses to text the reversal does not produce`)
+      if (to === '') {
+        violations.push(`${path}: a rewrite replaces with the empty string, which is a deletion and has no anchor to reverse`)
+      } else if (!landed.includes(to)) {
+        violations.push(`${path}: a rewrite replaces with text the landed body does not carry`)
+      } else if (!back.includes(from)) {
+        violations.push(`${path}: a rewrite reverses to text the reversal does not produce`)
+      }
     }
   }
   return violations
@@ -452,13 +544,78 @@ function selfTest() {
     checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', rewrites: [['a', 'b']] } }),
     'the vocabulary is'
   )
-  red('rule 5 refuses a third verdict word', checkVerdicts({ 'src/a.ts': { ...row, verdict: 'departs' } }), 'the words are carried and rewritten')
+  ok(
+    'rule 5 admits two reasons on one row, because a file can move for two classes at once',
+    checkVerdicts({
+      'src/a.ts': { ...row, verdict: 'rewritten', why: ['wave-6-rename', 'absent-optional-peer'], rewrites: [['a', 'b']] },
+    }).length === 0
+  )
+  red(
+    'rule 5 refuses a list of reasons with a word outside the vocabulary',
+    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: ['wave-6-rename', 'because'], rewrites: [['a', 'b']] } }),
+    'the vocabulary is'
+  )
+  red(
+    'rule 5 refuses an empty list of reasons, which is a reason field with nothing in it',
+    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: [], rewrites: [['a', 'b']] } }),
+    'the vocabulary is'
+  )
+  red(
+    'rule 5 refuses a fourth verdict word',
+    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'departs' } }),
+    'the words are carried, rewritten and regenerated'
+  )
+  const gen = { to: 'packages/ai/etc/x.api.md', frozenBlob: BLOB, verdict: 'regenerated', why: 'regenerated-golden', rewrites: [] }
+  ok('rule 5 admits a regenerated golden under etc/', checkVerdicts({ 'etc/x.api.md': gen }).length === 0)
+  red(
+    'rule 5 refuses a regenerated row that is not a golden, so source cannot opt out of rule 1',
+    checkVerdicts({ 'src/a.ts': { ...gen, to: 'packages/ai/src/a.ts' } }),
+    'A source file does not get to opt out'
+  )
+  red(
+    'rule 5 refuses a regenerated row that lists rewrites, which nothing reverses',
+    checkVerdicts({ 'etc/x.api.md': { ...gen, rewrites: [['a', 'b']] } }),
+    'which nothing reverses'
+  )
+  red(
+    'rule 5 refuses a regenerated row with another reason',
+    checkVerdicts({ 'etc/x.api.md': { ...gen, why: 'entry-split' } }),
+    "a regenerated row's reason is regenerated-golden"
+  )
+  ok(
+    'rule 1 SKIPS a regenerated row, because its body is an extraction and not the frozen body plus edits',
+    checkReversal({ 'etc/x.api.md': gen }, () => 'anything at all').length === 0
+  )
+  ok('rule 6 skips a regenerated row too', checkPairs({ 'etc/x.api.md': gen }, () => 'anything').length === 0)
 
   ok('rule 6 is clean when both texts are where they should be', checkPairs(ledger, body).length === 0)
   red(
     'rule 6 is red over a pair whose new text is not in the landed body',
     checkPairs({ 'src/a.ts': { ...row, rewrites: [["import { A } from 'old'", "import { A } from 'invented'"]] } }, body),
     'does not carry'
+  )
+  red(
+    'rule 6 is red over a deletion, whose empty replacement has no anchor',
+    checkPairs({ 'src/a.ts': { ...row, rewrites: [['const gone = 1\n', '']] } }, body),
+    'has no anchor to reverse'
+  )
+  ok(
+    'rule 6 ADMITS a new text the landed body carries twice, because reversing both is right where both came from the same text',
+    checkPairs(
+      {
+        'src/t.ts': {
+          to: 'packages/ai/src/t.ts',
+          frozenBlob: blobId(Buffer.from("declare module 'old'\nimport { A } from 'old'\n", 'latin1')),
+          verdict: 'carried',
+          rewrites: [["'old'", "'new'"]],
+        },
+      },
+      () => "declare module 'new'\nimport { A } from 'new'\n"
+    ).length === 0
+  )
+  ok(
+    'a deletion is skipped by the reversal rather than exploding it, so rule 1 prints a hash and not a novel',
+    reverse('abc', [['gone', '']]) === 'abc'
   )
 
   const frozen = new Map([['src/a.ts', BLOB]])
@@ -493,6 +650,16 @@ function selfTest() {
   ok('an empty rewrite list is specifier only', specifierOnly([]))
   ok('a reversal with no pairs is the identity', reverse('abc', []) === 'abc')
   ok('a reversal replaces every occurrence', reverse('aXbXc', [['Y', 'X']]) === 'aYbYc')
+  // The composition case, in the shape the real package.json hit: pair 1 swaps a name, pair 2 adds a
+  // line that uses the NEW name. Undone in record order the swap eats the added line's name and the
+  // second reversal finds nothing; undone backwards both invert.
+  ok(
+    'a later pair that introduces an earlier pair\'s new text still inverts',
+    reverse('"sol": "1"\n"sol": "*"\n', [
+      ['"old": "1"', '"sol": "1"'],
+      ['"old": "1"\n', '"sol": "1"\n"sol": "*"\n'],
+    ]) === '"old": "1"\n'
+  )
 
   console.log(`check-ai-carried-diff --self-test: ${cases} case(s), ${failures} failure(s)`)
   if (failures > 0) process.exit(1)

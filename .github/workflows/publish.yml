@@ -68,3 +68,4 @@ jobs:
           publish_pkg "packages/metrics"
           publish_pkg "packages/compliance"
           publish_pkg "packages/quotas"
+          publish_pkg "packages/ai"

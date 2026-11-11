@@ -1,0 +1,13 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // Per-entry golden for the `./jobs` subpath: the worker half of the async
+  // ingestion offload. The package stays dispatch-only, so the host's own worker
+  // is the code that calls this; the job name and the payload parser are a wire
+  // contract between two processes that a rolling deploy runs at two versions.
+  "extends": "./api-extractor.json",
+  "mainEntryPointFilePath": "<projectFolder>/build/src/jobs/index.d.ts",
+  "apiReport": {
+    "reportFileName": "ai.jobs.api.md"
+  }
+}

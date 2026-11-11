@@ -40,6 +40,9 @@ export const HARNESS_LEAVES = ['unit', 'integration'] as const
  */
 export const ARCHITECTURE_TIERS = ['boundaries', 'contracts', 'docs', 'mutants'] as const
 
+/** One of the four architectural tiers, so a package that runs a subset names them rather than globbing. */
+export type ArchitectureTier = (typeof ARCHITECTURE_TIERS)[number]
+
 /**
  * The sub-tiers under `tests/@integration/`. `drivers` is gated on every
  * integration run; `fault_injection` is the slow chaos tier with its own
@@ -67,6 +70,19 @@ export const TOP_LEVEL_DIRS = [
 export interface GuaranteeGlobsOptions {
   /** Include the unit-harness architectural specs (`tests/@architecture/**`). */
   withArchitecture?: boolean
+  /**
+   * Which architectural tiers to include, when a package can run some and not others. Absent means
+   * every tier, which is what sol itself wants and what every caller before the AI satellite passed.
+   *
+   * IT EXISTS BECAUSE A TIER CAN HAVE NO SUBJECT HERE, and naming that is better than a glob that
+   * quietly matches nothing. The AI satellite's `docs` tier reads `docs/guides/satellites/*.md` and
+   * `docs/reference/exceptions.md` at the repository root, and that documentation tree is wave 2's
+   * work for sol as well: this repository has one page under `docs/reference/` and nothing under
+   * `docs/guides/`, which is why `check-docs-code.mjs` sits in the register as red by design. A
+   * package that cannot run a tier says so here, in one place a reader can grep, rather than by a
+   * deleted directory nobody notices.
+   */
+  architectureTiers?: readonly ArchitectureTier[]
 }
 
 export interface GuaranteeGlobs {
@@ -89,10 +105,15 @@ export interface GuaranteeGlobs {
  * stay whole, because `guarantee_tree.ts` reads all five of them today.
  */
 export function guaranteeGlobs(options: GuaranteeGlobsOptions = {}): GuaranteeGlobs {
+  const tiers = options.architectureTiers
+  const architecture =
+    tiers === undefined
+      ? ['tests/@architecture/**/*.spec.ts']
+      : tiers.map((tier) => `tests/@architecture/${tier}/**/*.spec.ts`)
   return {
     unit: [
       'tests/@guarantees/**/unit/**/*.spec.ts',
-      ...(options.withArchitecture ? ['tests/@architecture/**/*.spec.ts'] : []),
+      ...(options.withArchitecture ? architecture : []),
     ],
   }
 }

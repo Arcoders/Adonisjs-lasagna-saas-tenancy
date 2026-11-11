@@ -506,24 +506,34 @@ export const REGISTER = [
     wave: 2,
     why: 'compiles every documentation fence against the built types and REFUSES when no fence imports @adonisjs-lasagna/*, in its own words "a broken extractor, not a clean docs tree". At 0.0.0 sol publishes one provider subpath and nothing a fence can import, so it exits 1 and `20-execution.md` section 5\'s "green over one row" is corrected in the wave-1 record. Wave 2 gives it a surface and this row becomes active',
   },
+  // Promoted from `awaiting-subject` by the commit that lands the carry, which is what that state is
+  // for: it was RED by design over 522 census files and nothing landed, because the kernel's own gate
+  // landed two commits AFTER its carry and finding 3 of `WAVE-2-2026-10-31-the-carry.md` is what that
+  // cost, a carried security guard altered with every gate in this repository green.
+  //
+  // THREE DEFECTS IN ITS OWN INSTRUMENT WERE FOUND BY WATCHING IT, and they are the reason this row
+  // does not say the gate was written and passed. A deletion was recorded as a pair replacing text with
+  // the EMPTY STRING, and reversing that splits the body into its characters and inserts the deleted
+  // line between every one of them, so rule 1 printed a hash nobody could read; the pair now carries
+  // enough context that the new text is not empty, and both the gate and the writer refuse an empty
+  // one. A single-destination statement took a shortcut that kept the frozen clause, which left a
+  // renamed symbol naming a class no entry publishes while its specifier pointed at the entry that
+  // does. And a rule 6 that forbade a new text occurring twice reported two real files on its first
+  // run and was wrong about both, since a file with a `declare module` and an `import` of one entry
+  // carries the re-pointed specifier twice and reversing both is exactly right. That one was withdrawn
+  // rather than weakened: rule 1 is the control, and a diagnostic that invents failures is worse than
+  // none.
+  //
+  // WATCHED FAILING AGAINST THE REAL TREE, three ways, each restored by the inverse edit rather than by
+  // `git checkout --`, because the carry it sits on was uncommitted: a line appended to a carried body
+  // turned rule 1 red naming the file and both hashes, deleting a carried file turned rules 1 and 4
+  // red, and relabelling the provider's `rewritten` row as `carried` turned rule 5 red saying the
+  // rewrite reaches past a specifier.
   {
     file: 'check-ai-carried-diff.mjs',
-    state: AWAITING_SUBJECT,
+    state: ACTIVE,
     selfTest: true,
-    wave: 'the AI carry',
-    // RED BY DESIGN, AND THE DESIGN IS A MEASUREMENT RATHER THAN A PREFERENCE. The kernel's own carry
-    // landed 279 files and its gate landed two commits after them, and in between the closing round of
-    // `WAVE-2-2026-10-31-the-carry.md` altered a carried security guard so that `isSafeIdentifier`
-    // accepted any string, with every gate in this repository green. That is its finding 3, and it is
-    // why this gate lands BEFORE the bytes it judges rather than beside them. Its first state is 522
-    // files in the census and none landed, so rule 2 is red and every other rule is clean, which is
-    // the same posture `check-isthmus-pillar.mjs` held from the commit that wrote it.
-    //
-    // The carry promotes this row to ACTIVE in the commit that lands the files, and that promotion is
-    // the diff a reviewer reads. Until then the state is the honest one: this state only shrinks,
-    // because a guard here that starts PASSING turns the run red and demands promotion, so the gate
-    // cannot quietly sit at `awaiting-subject` once its subject exists.
-    why: "the AI satellite's carry, held rather than merely reversible: it reverses every ledger row's recorded rewrites on the landed body and demands the frozen blob id back, judges the verdict word against the rewrites it describes rather than accepting it, and holds the census against the ledger in both directions. RED today over 522 census files and nothing landed, which is rule 2 and nothing else. Rule 7 widens when it is given `--corpus <dir of the repository at e861abd>`, or SOL_FROZEN_CORPUS, and prints NOT RUN without it",
+    why: "the AI satellite's carry, held rather than merely reversible: it reverses every ledger row's recorded rewrites on the landed body and demands the frozen blob id back, judges the verdict word against the rewrites it describes rather than accepting it, and holds the census against the ledger in both directions. 522 rows, 516 carried and 6 rewritten. Rule 7 widens when it is given `--corpus <dir of the repository at e861abd>`, or SOL_FROZEN_CORPUS, and prints NOT RUN without it; rule 8 refuses with exit 2 rather than a NOT RUN when a declared later edit names a commit this repository does not hold",
   },
 
   // Not guards. A `tool` row may not be named like a guard, so the state cannot be used to park one.
@@ -531,6 +541,11 @@ export const REGISTER = [
   { file: 'guards.register.mjs', state: TOOL, why: 'this register' },
   { file: 'gate.mjs', state: TOOL, why: 'the narrow per-item build and typecheck, run as `npm run gate -- sol`' },
   { file: 'read-jsonc.mjs', state: TOOL, why: 'a JSON-with-comments reader shared by the guards that read tsconfig files' },
+  {
+    file: 'lib/tracked-files.mjs',
+    state: TOOL,
+    why: "the tracked-file reader twelve of the AI's guards take their corpus from, carried with them from the frozen monorepo's scripts/lib/. It is the one module in scripts/ that is neither a guard nor named like one, and it is worth a reader's time for one reason: it REFUSES an empty corpus rather than returning one, in its own words because a scan with an empty corpus reports success having read nothing. That refusal is what made the twelve say so out loud on their first run here, when packages/ai was not yet tracked",
+  },
   { file: 'abi-judgement.mjs', state: TOOL, why: "ABI-08's judgement by declaration and ABI-09's scan, which check-api-report.mjs runs and its stamp digests" },
   { file: 'abi-fixtures.mjs', state: TOOL, why: "the hand-written packages check-api-report.mjs's self-test plants its defects in and its canary judges before every run" },
 
@@ -785,7 +800,24 @@ export const REGISTER = [
   { file: 'check-safe-fetch-classification.mjs', state: AWAITED, wave: 9, why: 'a SafeFetchError is never classified by its class alone; egress is wave 9' },
   { file: 'check-satellite-graduation.mjs', state: AWAITED, wave: 10, why: "the label a satellite may carry and the merged coverage floor it must declare. MEASURED 2026-11-11 and still AWAITED: none of the three satellites declares `minMergedCoverage`, and that is a decision rather than an omission. Nothing in this repository merges coverage across packages, since `test:coverage` runs sol alone, so a declared floor would be a number read by nobody. That is the R4 shape wave 1 already refused once for this exact field, and writing three of them to give this guard a subject would be the habit this repository exists to remove" },
   { file: 'check-satellite-config-wiring.mjs', state: AWAITED, wave: 10, why: "every config-bearing satellite exposes the same config-authoring surface. MEASURED 2026-11-11 and still AWAITED: exactly ONE of the three satellites bears config, the quotas satellite's `plans` block, and it arrives by augmenting sol's `SatelliteConfigRegistry` rather than through an authored `defineConfig` helper, so there is no authoring surface here to hold a shape against and a rule over one subject would be a rule over that one file. The gap it leaves is real and is declared instead: the `plans` block has no boot-time validation, so a plan name missing from `definitions` is caught by a throw at the first resolution rather than at the boot, which `QuotaService`'s own docblock states" },
-  { file: 'check-satellite-migrations.mjs', state: AWAITED, wave: 10, why: "guards a silent per-tenant-migration compilation drift in a satellite. MEASURED 2026-11-11 and still AWAITED over an EMPTY subject: none of the three satellites declares `migrations` or `perTenantMigrations` in its manifest and none ships a stub or a migration file. The four migration stubs of these three packages are `departs` rows of CARRY-MANIFEST.md and wave 10's, so this scan would compile nothing and report that nothing had drifted" },
+  {
+    file: 'check-satellite-migrations.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    // FLIPPED by the AI carry, which gave it the subject its awaited row said it lacked: the AI
+    // satellite declares `perTenantMigrations` and ships two runnable per-tenant migrations, where
+    // the other three satellites declare none.
+    //
+    // ITS FIRST RUN HERE DIED, and the defect was its own corpus. It asked git for
+    // `packages/*/package.json` with no pathspec magic, and git's wildcard CROSSES a slash, so it
+    // matched `packages/sol/tests/fixtures/satellite_exports/exports_default/package.json`, a
+    // FIXTURE whose manifest carries a `lasagnaSatellite` block on purpose, and then died reading a
+    // tsconfig that is not beside it. It is `:(glob)` now. This is the class
+    // `check-corpus-pathspecs.mjs` has been awaited for since wave 2, and it was found by one guard
+    // breaking rather than by the scan that will police all of them.
+    why: 'guards a silent per-tenant-migration compilation drift in a satellite: the manifest\'s declared output, the tsconfig that governs emission and the modules on disk have to agree. 1 satellite with per-tenant migrations today, the AI',
+  },
   { file: 'check-routes-options-naming.mjs', state: AWAITED, wave: 10, why: "the naming of every public routes-options type a satellite exports. MEASURED 2026-11-11 and still AWAITED over an EMPTY subject: none of the three satellites exports a routes-options type, because none of them registers a route. The three middleware that depart to metrics and quotas are wave 10's rows, and the 45 exported names these packages do publish were scanned against the goldens by `check-satellite-contract-debt.mjs`, which found no routes surface among them" },
   {
     file: 'check-abi-boot-assertion.mjs',
@@ -859,16 +891,158 @@ export const REGISTER = [
     wave: 'J',
     why: 'guards the runtime file paths of the benchmarks workspace, and whether `benchmarks` comes here at all is the first open decision of `DECISION-2026-09-19-greenfield-execution.md` section J. It is the one row in this register whose wave is a decision rather than a reading',
   },
-  ...carried(11, 'travels with @adonisjs-lasagna/ai, carried in wave 11', [
-    'check-ai-invariant-1.mjs', 'check-ai-invariant-2.mjs', 'check-ai-invariant-4.mjs',
-    'check-ai-invariant-5.mjs', 'check-ai-invariant-7.mjs', 'check-ai-invariant-8.mjs',
-    'check-ai-invariant-9.mjs', 'check-ai-invariant-10.mjs', 'check-ai-invariant-11.mjs',
-    'check-ai-invariant-12.mjs', 'check-ai-invariant-13.mjs', 'check-ai-invariant-14.mjs',
-    'check-ai-no-baked-models.mjs', 'check-ai-no-baked-pricing.mjs',
-    'check-ai-no-baked-regulations.mjs', 'check-ai-no-prompt-logging-for-training.mjs',
-    'check-ai-no-provider-prompt-cache.mjs', 'check-ai-architecture-doc.mjs',
-    'check-ai-purge-covers-stores.mjs',
-  ]),
+  // THE TWENTY GUARDS THE AI CARRY BROUGHT, flipped from `awaited` on 2026-11-11.
+  //
+  // They lived in the frozen monorepo's ROOT `scripts/` and not inside `packages/ai`, which is why
+  // the carry census of 522 files did not see them and why nothing in this register said they were
+  // coming beyond a `carried(11, ...)` row naming the wave. Twenty-two of the satellite's
+  // architectural specs import them by path, so the package's own suite could not typecheck without
+  // them: they are not optional paperwork, they are modules its tests read.
+  //
+  // EVERY ONE OF THEM REFUSES AN EMPTY CORPUS, which is the half worth knowing. Twelve go through
+  // `lib/tracked-files.mjs`, whose own words are that "a scan with an empty corpus reports success
+  // having read nothing, so it is refused here rather than passed on", and on their first run here
+  // they all refused: `packages/ai` was not yet tracked, so `git ls-files` answered nothing. The two
+  // that do NOT use it printed OK over zero files instead, which is the trap this repository names,
+  // and the counts in the rows below are what each one reads now that the corpus is real.
+  //
+  // NINETEEN DECLARE NO SELF-TEST and that is measured debt rather than an oversight of this list:
+  // only `check-ai-carried-diff.mjs`, which the carry wrote, ships one. The wave named is the AI
+  // bundle's own verification wave, `18-verification.md`, which owns the mutant corpus these scans
+  // are the subject of.
+  {
+    file: 'check-ai-invariant-1.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I1: every embeddings statement carries the tenant binding, and the vector store is placed per tenant. 167 AI SQL file(s), 7 embeddings statement(s)',
+  },
+  {
+    file: 'check-ai-invariant-2.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I2: conversation memory is encrypted, session-HMAC\'d and reachable only by a data role. 2 AI memory file(s)',
+  },
+  {
+    file: 'check-ai-invariant-4.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I4: no satellite-authored system prompt, and no host prompt reaching the provider unfenced. 165 AI source file(s)',
+  },
+  {
+    file: 'check-ai-invariant-5.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I5: the audit chain is append-only in the DDL itself. 1 create and 2 alter stub(s), 4 trigger(s), 27 reviewed column(s). It is also the module `contracts_testkit_ddl_matches_stub.spec.ts` imports `columnOps` and `discoverAuditStubs` from, so a spec breaks when its parse does',
+  },
+  {
+    file: 'check-ai-invariant-7.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I7: a tool handler runs bound in `tenancy.run` with the scope re-asserted before the bind',
+  },
+  {
+    file: 'check-ai-invariant-8.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I8: every streaming path is output-bounded. 165 AI source file(s)',
+  },
+  {
+    file: 'check-ai-invariant-9.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I9: every LLM and embedding egress is admitted by the provider circuit and reports its outcome. 169 AI source file(s)',
+  },
+  {
+    file: 'check-ai-invariant-10.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I10: `cost_gate.ts` is the only module that resolves a price. 165 AI source file(s). Its `PRICE_NAME_EXEMPT` table gained `src/jobs/index.ts` in the carry, because ABI-02 made `/jobs` publish the price TYPES and a barrel line is a mention rather than a lookup',
+  },
+  {
+    file: 'check-ai-invariant-11.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I11: every span attribute and metric label comes from a closed vocabulary, so no prompt content reaches telemetry. 166 AI source file(s)',
+  },
+  {
+    file: 'check-ai-invariant-12.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I12: every capability advertised as enforced is enforced. 23 capabilities published, 7 advertised as enforce',
+  },
+  {
+    file: 'check-ai-invariant-13.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I13: every gateway `JSON.parse` is schema-validated or refused. 165 AI source file(s)',
+  },
+  {
+    file: 'check-ai-invariant-14.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'I14: every message with parts is minted by `aiMessage()`, so content projection has one door. 165 AI source file(s)',
+  },
+  {
+    file: 'check-ai-no-baked-models.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'no model table in source: a model list is the operator\'s config and never this package\'s. 165 AI source file(s)',
+  },
+  {
+    file: 'check-ai-no-baked-pricing.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'no vendor price in source, for the same reason. 165 AI source file(s)',
+  },
+  {
+    file: 'check-ai-no-baked-regulations.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'no regulatory framework token minted in source: a compliance profile is the host\'s. 166 AI source file(s)',
+  },
+  {
+    file: 'check-ai-no-prompt-logging-for-training.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'no console and no content in any log sink, so a prompt cannot become training data by accident. 166 AI file(s)',
+  },
+  {
+    file: 'check-ai-no-provider-prompt-cache.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'no provider prompt-cache directive is wired, because a cache the host did not ask for crosses a tenant boundary at the vendor. 11 model-provider file(s)',
+  },
+  {
+    file: 'check-ai-architecture-doc.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'the package\'s ARCHITECTURE.md stays coherent with its modules. It reports OK over an ABSENT file today: that document is git-ignored and local, so this guard\'s green means `nothing to contradict` rather than `checked`, which is the one row here a reader should not take at face value',
+  },
+  {
+    file: 'check-ai-purge-covers-stores.mjs',
+    state: ACTIVE,
+    selfTest: false,
+    wave: "the AI bundle's 18-verification.md",
+    why: 'every backoffice table a stub creates is purged by both erasure paths. 5 table(s) created, 2 purged in both paths, 3 declared exempt',
+  },
   ...carried(11, 'travels with @adonisjs-lasagna/crypto, carried in wave 11', [
     'check-crypto-invariant-1.mjs', 'check-crypto-invariant-2.mjs', 'check-crypto-invariant-3.mjs',
     'check-crypto-invariant-4.mjs', 'check-crypto-invariant-5.mjs', 'check-crypto-invariant-6.mjs',

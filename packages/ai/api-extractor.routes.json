@@ -1,0 +1,13 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // Per-entry golden for the `./routes` subpath: the route-mounting helper a host
+  // calls from its own routes file. Its options object is the surface that D3's
+  // per-operation allow-list will grow, so pinning it now makes that growth a
+  // reviewable diff rather than a claim.
+  "extends": "./api-extractor.json",
+  "mainEntryPointFilePath": "<projectFolder>/build/src/routes.d.ts",
+  "apiReport": {
+    "reportFileName": "ai.routes.api.md"
+  }
+}

@@ -59,6 +59,12 @@
  * a diff shows it.
  */
 export const SOL_ERROR_CODES = [
+  // Added by the AI carry of 2026-11-11, which is the first commit where a package other than sol
+  // declares a class under `packages/*/src` and so the first where this array is the FLEET's
+  // vocabulary rather than the kernel's. `AIException` raises it, and `check-error-codes.mjs` rule 1
+  // is what demanded it: a code a class declares and this array does not carry is a failure a caller
+  // can receive and cannot look up.
+  'E_AI',
   'E_CAPABILITY_COLLISION',
   'E_CAPABILITY_TRUST',
   'E_CENTRAL_ROUTE_VIOLATION',
@@ -109,3 +115,26 @@ export const SOL_ERROR_CODES = [
  * `Record` over it is total by construction.
  */
 export type SolErrorCode = (typeof SOL_ERROR_CODES)[number]
+
+/**
+ * The same vocabulary ADDRESSABLE BY NAME, which is the half this module's own first paragraph
+ * promised and did not deliver.
+ *
+ * WHAT WAS MISSING, measured by the AI carry of 2026-11-11. That paragraph says this module exists so
+ * a satellite matching on a code does not have to import an exception class, its base class and that
+ * base's module graph behind it, and it names `packages/ai`'s two hand-retyped literals as the cost.
+ * But it published only the ARRAY and the TYPE, and neither lets a caller NAME a member: the AI still
+ * had to spell `'E_TENANT_QUOTA_EXCEEDED'`, and `check-error-codes.mjs` rule 3 refuses exactly that.
+ * For one of the two there was no other route at all: `E_DEPENDENCY_UNAVAILABLE` is declared by
+ * `exceptions/unpublished/dependency_unavailable_exception.ts`, so the class is not importable either
+ * and the literal was the only spelling that existed.
+ *
+ * DERIVED AND NOT WRITTEN OUT, so there is one list and not two. The keys are the codes without their
+ * `E_` prefix, computed from the array, and the mapped type below makes the result exact rather than
+ * `Record<string, string>`: `SOL_ERROR.TENANT_QUOTA_EXCEEDED` is typed as that literal, so a
+ * comparison against it narrows the same way the literal did. A member added to the array above
+ * appears here with no edit, and a key nobody declared cannot appear at all.
+ */
+export const SOL_ERROR = Object.freeze(
+  Object.fromEntries(SOL_ERROR_CODES.map((code) => [code.slice('E_'.length), code]))
+) as { readonly [C in SolErrorCode as C extends `E_${infer Name}` ? Name : never]: C }

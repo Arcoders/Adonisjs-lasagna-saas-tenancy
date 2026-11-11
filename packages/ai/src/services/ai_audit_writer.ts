@@ -1,0 +1,708 @@
+import type { RunExtension } from '@adonisjs-lasagna/sol/sdk'
+import { createHash } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
+import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import AIException from '../exceptions/ai_exception.js'
+import { AI_AUDIT_TABLE, AI_AUDIT_LOCK_PREFIX, AI_AUDIT_ANCHOR_TIMEOUT_MS } from '../constants.js'
+import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
+import type { AuditLogEntry } from '@adonisjs-lasagna/sol/audit'
+
+/**
+ * The append-only AI audit writer. Every chat / embedding /
+ * retrieval choke point maps its frozen non-PII event onto an {@link AiAuditRow}
+ * and hands it here. The writer serializes a per-tenant hash chain with a
+ * transaction-scoped advisory lock, computes `seq`+`checksum` (so tampering that
+ * slips past the DB triggers still breaks the chain), and writes the canonical row
+ * FAIL-CLOSED: a write that cannot land emits `guard.ai_audit_write_failed` and
+ * throws, never a silent success (the fail-closed matrix). The row lives in the
+ * shared `backoffice` schema (it survives `tenant:purge-expired`, and the tenant
+ * request role cannot DROP it), so this never routes through `tableLocation` and
+ * needs no rowscope branch. Stateful only through the injected db, so it is a
+ * container singleton (never `new`-ed per request).
+ */
+
+/** The minimal Lucid query surface the writer uses (injected, so it never value-imports the eager core barrel). */
+export interface AuditQueryClient {
+  rawQuery(sql: string, bindings?: readonly unknown[]): Promise<unknown>
+  transaction<T>(callback: (trx: AuditQueryClient) => Promise<T>): Promise<T>
+}
+
+export interface AuditDb {
+  connection(name: string): AuditQueryClient
+}
+
+/** One host audit destination (the kernel `AuditLogDestination` surface, narrowed). */
+export interface AuditAnchorDestination {
+  readonly name: string
+  write(entry: AuditLogEntry): Promise<void> | void
+}
+
+/** The host audit destination registry (the kernel `AuditLogDestinationRegistry`, narrowed). */
+export interface AuditAnchorRegistry {
+  list(): readonly AuditAnchorDestination[]
+}
+
+export interface AiAuditWriterDeps {
+  /** Resolve the Lucid db manager, for the backoffice connection + raw queries. */
+  getDb: () => Promise<AuditDb>
+  /** The backoffice connection name (the shared audit schema lives there). */
+  connectionName: string
+  /**
+   * The backoffice SCHEMA name (`config.backofficeSchemaName`). The audit table's raw
+   * SQL is qualified through {@link qualifyBackofficeTable} with this schema instead of
+   * a hardcoded `backoffice.` literal, so a host that renames the schema is honored and
+   * the fail-closed writer does not 503 every AI request on a renamed-backoffice host.
+   */
+  schemaName: string
+  /**
+   * The active tenancy scope id (the satellite ContextSeal). Raw queries bypass
+   * the kernel ContextSeal, so the writer re-asserts the row tenant equals the
+   * active scope. Returns undefined when no scope is bound (a background job), in
+   * which case the caller-supplied tenant is trusted.
+   */
+  activeScopeTenantId: () => string | undefined
+  /**
+   * External anchoring: resolve the host's audit destination
+   * registry so each committed row is fanned out to the operator's SIEM/WORM the
+   * same way kernel audit is. Optional and injected (kept barrel-free), so a host
+   * with no destinations pays nothing. Absent => no anchoring.
+   */
+  getDestinations?: () => Promise<AuditAnchorRegistry | undefined>
+  /**
+   * The bounded extension runner (the kernel `executeExtension`), injected so this
+   * module never value-imports the eager core barrel. Used to time-bound each
+   * destination write. Absent => no anchoring.
+   */
+  runExtension?: RunExtension
+}
+
+/**
+ * The operations a row can belong to, and the outcomes it can carry, as VALUES.
+ *
+ * They are arrays rather than a union written inline because the union is not the
+ * only thing that needs them: the query surface has to decide whether a caller's
+ * `?op=` and `?outcome=` are words this trail uses at all, and a runtime check
+ * cannot read a type. Written twice, they drift, and they did: the REST controller
+ * carried a hand-written copy of the outcomes that was three long while the writer
+ * produced five, so `?outcome=intent` matched nothing in its list, was dropped
+ * without a word, and answered with every row in the trail. The caller counting
+ * orphaned intent rows got a number that looked like an answer.
+ *
+ * Declared here rather than beside the query surface because this is where a new
+ * outcome is invented. The union below is derived from these, so the value list and
+ * the type cannot say different things.
+ */
+export const AI_AUDIT_OPS = [
+  'chat',
+  'embedding',
+  'retrieval',
+  'extraction',
+  'tool',
+  // The companion handoff. It reuses the neutral columns exactly as `tool` does, so
+  // the positional checksum chain stays byte-identical and no migration is owed: the
+  // `op` column is a plain string with no check constraint. It earns a place here
+  // because the whole feature lives in Redis under a six-minute TTL, so without a row
+  // the question "my scan never arrived" has no answer at all once the state is gone.
+  'companion',
+] as const
+
+/** See {@link AI_AUDIT_OPS}. `intent` and `replayed` are the two the old copy was missing. */
+export const AI_AUDIT_OUTCOMES = [
+  'intent',
+  'completed',
+  'aborted',
+  'failed_preflight',
+  'replayed',
+  // The extraction ran, cost real money and produced a real answer, and then a review
+  // rule held it for a person. Neither of the two neighbours would be true: 'completed'
+  // says the client got an answer, and 'failed_preflight' says nothing was spent.
+  'held_for_review',
+  // The semantic cache served an answer computed for a DIFFERENT caller. Distinct from
+  // 'replayed', which is a caller's own answer returned to them: the difference is a
+  // retry versus a disclosure, and it is the only fact that makes this feature
+  // auditable at all. Like 'held_for_review' and the 'companion' op, this is a new
+  // VALUE in an existing column, so `canonicalAuditFields` stays byte-identical, the
+  // positional checksum chain is unbroken and no migration is owed.
+  'shared_replay',
+  // The semantic cache served an answer computed for a different caller AND for a
+  // different question, admitted by the deployment's distance ceiling. Split off
+  // 'shared_replay' on the same argument that split that one off 'replayed': the claim
+  // being made about the customer's answer is different, and it is the one somebody
+  // will eventually have to defend. New value, existing column, no migration.
+  'near_replay',
+] as const
+
+/**
+ * The non-PII fields a choke point supplies (the union of the four frozen audit
+ * events). Principal and source are one-way SHA-256 hashes; no prompt, response,
+ * query, document, or tool-argument/result text is ever carried. Fields not
+ * applicable to an `op` take a neutral default (0 / false / null). A `tool` row
+ * reuses neutral fields rather than adding columns, so the positional
+ * checksum chain in {@link canonicalAuditFields} stays byte-identical. See the
+ * load-bearing mapping note on `PgToolAuditSink`.
+ */
+export interface AiAuditRow {
+  readonly tenantId: string
+  readonly op: (typeof AI_AUDIT_OPS)[number]
+  /**
+   * `intent` is the durable pre-flight row written BEFORE an effect, and it is the
+   * only outcome that is not a result. An `intent` with no later settled row is
+   * exactly what a crashed mid-effect looks like, which is the point. `replayed`
+   * marks an answer served from the idempotency cache: no egress happened, so
+   * there is no intent to pair it with, but the client did receive an answer and
+   * that has to be on the record.
+   */
+  readonly outcome: (typeof AI_AUDIT_OUTCOMES)[number]
+  readonly reason: string | null
+  readonly principalHash: string | null
+  readonly sourceHash: string | null
+  readonly provider: string | null
+  readonly model: string | null
+  readonly tokens: number
+  readonly fragments: number
+  readonly embeddingsCount: number
+  readonly dimension: number
+  readonly matchCount: number
+  readonly idempotentReplay: boolean
+  /** ISO event time, normalized into the checksum so it round-trips through timestamptz. */
+  readonly occurredAt: string
+  /**
+   * Which canonical field set this row's checksum covers. Written as the CURRENT
+   * {@link AI_AUDIT_FIELDS_VERSION} and read back per row on verify, so historical
+   * rows keep verifying under the field set they were written with. Required on
+   * purpose: a row constructed without a deliberate version is a compile error.
+   */
+  readonly fieldsVersion: AiAuditFieldsVersion
+  /**
+   * The model identifier the PROVIDER reported for this call, when it reported one
+   * (`message_start.message.model` on Anthropic, `model` on an OpenAI-compatible
+   * chunk). Distinct from `model`, which is what was ASKED for: a vendor silently
+   * re-pointing an alias becomes visible after the fact only if both are recorded.
+   */
+  readonly modelVersion: string | null
+  /** Wall-clock milliseconds for the operation. Already measured everywhere, never persisted before. */
+  readonly latencyMs: number | null
+  /** Populated by the currency cost governor. The gap between the two is the evidence it is calibrated. */
+  readonly estimatedCostMicros: number | null
+  readonly actualCostMicros: number | null
+  /** Populated by the regulatory-profile engine: which obligations were in force for this request. */
+  readonly policyDigest: string | null
+  /**
+   * How an extracted object came to be what it is, as JSON, or null.
+   *
+   * Only an extraction row carries one today, and the column is deliberately not
+   * general-purpose: what may go in it is fixed by `buildDerivationTrace`, which can
+   * describe an extraction without being able to quote it. A free-form details column
+   * on an append-only trail is how a trail becomes a copy of the documents.
+   */
+  readonly derivation: string | null
+}
+
+/** A persisted audit row: the input plus the chain fields the writer computed. */
+export interface AiAuditEntry extends AiAuditRow {
+  readonly id: string
+  readonly seq: number
+  readonly checksum: string
+  readonly prevChecksum: string | null
+}
+
+/**
+ * The persisted column order (single source of truth for the INSERT binding order
+ * and the fake's readback). `created_at` is omitted: it defaults to `now()` at the
+ * database and is not part of the chain.
+ */
+export const AI_AUDIT_COLUMNS = [
+  'id',
+  'tenant_id',
+  'seq',
+  'checksum',
+  'prev_checksum',
+  'op',
+  'outcome',
+  'reason',
+  'principal_hash',
+  'source_hash',
+  'provider',
+  'model',
+  'tokens',
+  'fragments',
+  'embeddings_count',
+  'dimension',
+  'match_count',
+  'idempotent_replay',
+  'occurred_at',
+  'fields_version',
+  'model_version',
+  'latency_ms',
+  'estimated_cost_micros',
+  'actual_cost_micros',
+  'policy_digest',
+  'derivation',
+] as const
+
+const MAX_APPEND_ATTEMPTS = 3
+
+/**
+ * The canonical field-set versions. Additive only: a published version is never
+ * repurposed, so a row written in 2026 still verifies in 2036.
+ */
+export const AI_AUDIT_FIELDS_VERSIONS = [1, 2, 3] as const
+export type AiAuditFieldsVersion = (typeof AI_AUDIT_FIELDS_VERSIONS)[number]
+
+/**
+ * The canonical serializations the checksum covers, one per version. An array
+ * (not an object) so there is no key-order ambiguity, with every value coerced to
+ * a stable type so the string is byte-identical whether it is built from an
+ * in-memory row (write) or a row read back through timestamptz/bigint columns
+ * (verify).
+ *
+ * Table-driven from the first version bump rather than the third, deliberately. A
+ * hand-written `if (version === 1)` branch grows one arm per schema change and
+ * eventually one of them is subtly wrong; a `Record` keyed by the version union
+ * makes a missing entry a compile error, and a v3 becomes one entry plus one
+ * constant rather than a new branch in three call sites.
+ *
+ * v2 leads with the version marker itself, so flipping a persisted row's
+ * `fields_version` breaks its checksum instead of silently re-interpreting it
+ * under a field set it was never written with.
+ */
+export const CANONICAL_FIELD_SETS: Record<
+  AiAuditFieldsVersion,
+  (row: AiAuditRow, seq: number) => readonly unknown[]
+> = {
+  1: (row, seq) => [
+    row.tenantId,
+    Number(seq),
+    row.op,
+    row.outcome,
+    row.reason ?? null,
+    row.principalHash ?? null,
+    row.sourceHash ?? null,
+    row.provider ?? null,
+    row.model ?? null,
+    Number(row.tokens) || 0,
+    Number(row.fragments) || 0,
+    Number(row.embeddingsCount) || 0,
+    Number(row.dimension) || 0,
+    Number(row.matchCount) || 0,
+    Boolean(row.idempotentReplay),
+    new Date(row.occurredAt).toISOString(),
+  ],
+  2: (row, seq) => [
+    2,
+    ...CANONICAL_FIELD_SETS[1](row, seq),
+    row.modelVersion ?? null,
+    nullableInt(row.latencyMs),
+    nullableInt(row.estimatedCostMicros),
+    nullableInt(row.actualCostMicros),
+    row.policyDigest ?? null,
+  ],
+  // v3 adds the derivation trace, and it is inside the checksum for the same reason
+  // every other field is: an account of an extraction that could be edited afterwards
+  // without breaking the chain would be an account worth nothing. It leads with its
+  // own version marker, exactly as v2 does, so flipping a row's `fields_version`
+  // breaks its checksum instead of quietly re-reading it under a set it was never
+  // written with.
+  3: (row, seq) => [3, ...CANONICAL_FIELD_SETS[2](row, seq), row.derivation ?? null],
+}
+
+/** The current version every NEW row is written under. */
+export const AI_AUDIT_FIELDS_VERSION: AiAuditFieldsVersion = 3
+
+/**
+ * Coerce a nullable numeric column to a stable canonical value. `null` stays
+ * `null` (absent is not zero: an unpriced request and a free one must not hash
+ * alike), and anything non-finite collapses to `null` rather than `NaN`, which
+ * `JSON.stringify` would silently render as `null` anyway on one side and not the
+ * other depending on the driver.
+ */
+function nullableInt(value: number | null): number | null {
+  if (value === null || value === undefined) return null
+  const n = Number(value)
+  return Number.isFinite(n) ? Math.trunc(n) : null
+}
+
+/** The canonical serialization for a row, under the version the row carries. */
+export function canonicalAuditFields(row: AiAuditRow, seq: number): string {
+  return JSON.stringify(CANONICAL_FIELD_SETS[row.fieldsVersion](row, seq))
+}
+
+/** The chain checksum: sha256 over the canonical fields linked to the previous checksum. */
+export function auditChecksum(row: AiAuditRow, seq: number, prevChecksum: string | null): string {
+  return createHash('sha256')
+    .update(canonicalAuditFields(row, seq) + '\n' + (prevChecksum ?? ''), 'utf8')
+    .digest('hex')
+}
+
+/** Where a chain first fails a verification walk. */
+export interface AiAuditVerifyBreak {
+  readonly tenantId: string
+  readonly seq: number
+  readonly reason: 'gap' | 'prev_link' | 'checksum'
+}
+
+export interface AiAuditVerifyResult {
+  readonly ok: boolean
+  readonly checked: number
+  readonly break?: AiAuditVerifyBreak
+}
+
+/**
+ * A signed-off point in a tenant's chain the incremental verify
+ * folds FROM instead of restarting at `seq = 0`. Persisted by `tenant:ai:audit:archive`
+ * into the `ai_audit_checkpoints` table; the seed here is that stored `{ seq, checksum }`.
+ */
+export interface AiAuditCheckpoint {
+  readonly seq: number
+  readonly checksum: string
+}
+
+/**
+ * Optional inputs to a checkpoint-aware {@link AiAuditWriter.verify}. `seedFor(tenantId)`
+ * returns the last verified checkpoint for a tenant, or undefined for a full walk. A
+ * SINGLE-tenant seeded verify also gets a real `seq > ?` SQL lower bound (so the read cost
+ * is proportional to the tail, not to all history); an all-tenants sweep consults the seed
+ * at each tenant boundary and skips the pre-checkpoint rows in the fold.
+ */
+export interface AiAuditVerifyOptions {
+  seedFor?: (tenantId: string) => AiAuditCheckpoint | undefined
+}
+
+function rowsOf(res: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(res)) return res as Array<Record<string, unknown>>
+  const rows = (res as { rows?: unknown } | null)?.rows
+  return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : []
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (error as { code?: string } | null)?.code === '23505'
+}
+
+/**
+ * Read a persisted `fields_version` back as a known version. A row predating the
+ * column reads NULL and is v1 by definition; an unrecognized value is ALSO
+ * treated as v1 rather than trusted, so a tampered version cannot make a row
+ * verify under a field set nobody wrote it with (it fails the checksum instead).
+ */
+function fieldsVersionFromDb(raw: unknown): AiAuditFieldsVersion {
+  const n = Number(raw ?? 1)
+  return (AI_AUDIT_FIELDS_VERSIONS as readonly number[]).includes(n)
+    ? (n as AiAuditFieldsVersion)
+    : 1
+}
+
+/** A nullable numeric column read back through the driver (bigint arrives as a string). */
+function numberFromDb(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : null
+}
+
+/** Map a database row (snake_case, driver-typed) back to an {@link AiAuditRow}. */
+function rowFromDb(db: Record<string, unknown>): AiAuditRow {
+  return {
+    tenantId: String(db.tenant_id),
+    op: db.op as AiAuditRow['op'],
+    outcome: db.outcome as AiAuditRow['outcome'],
+    reason: (db.reason ?? null) as string | null,
+    principalHash: (db.principal_hash ?? null) as string | null,
+    sourceHash: (db.source_hash ?? null) as string | null,
+    provider: (db.provider ?? null) as string | null,
+    model: (db.model ?? null) as string | null,
+    tokens: Number(db.tokens ?? 0),
+    fragments: Number(db.fragments ?? 0),
+    embeddingsCount: Number(db.embeddings_count ?? 0),
+    dimension: Number(db.dimension ?? 0),
+    matchCount: Number(db.match_count ?? 0),
+    idempotentReplay: db.idempotent_replay === true || db.idempotent_replay === 't',
+    occurredAt:
+      db.occurred_at instanceof Date ? db.occurred_at.toISOString() : String(db.occurred_at),
+    fieldsVersion: fieldsVersionFromDb(db.fields_version),
+    modelVersion: (db.model_version ?? null) as string | null,
+    latencyMs: numberFromDb(db.latency_ms),
+    estimatedCostMicros: numberFromDb(db.estimated_cost_micros),
+    actualCostMicros: numberFromDb(db.actual_cost_micros),
+    policyDigest: (db.policy_digest ?? null) as string | null,
+    derivation: (db.derivation ?? null) as string | null,
+  }
+}
+
+export default class AiAuditWriter {
+  /** The `"schema"."ai_audit_logs"` reference, derived once from the configured schema. */
+  readonly #table: string
+
+  constructor(private readonly deps: AiAuditWriterDeps) {
+    this.#table = qualifyBackofficeTable(deps.schemaName, AI_AUDIT_TABLE)
+  }
+
+  /**
+   * Append one attributed row to the tenant's chain, fail-closed. Resolves to the
+   * persisted entry (with the computed `seq`/`checksum`) so a caller can anchor or
+   * inspect it. Throws `AIException('audit_write_failed')` (503) on any write
+   * failure, after emitting `guard.ai_audit_write_failed`.
+   */
+  async append(row: AiAuditRow): Promise<AiAuditEntry> {
+    const active = this.deps.activeScopeTenantId()
+    if (active !== undefined && active !== row.tenantId) {
+      emitAiGuardEvent('guard.ai_scope_mismatch', {
+        tenantId: row.tenantId,
+        metadata: { op: row.op },
+      })
+      throw new AIException(
+        'tenant_scope_mismatch',
+        'Refusing an AI audit write: the row tenant does not match the active tenancy scope.'
+      )
+    }
+
+    const db = await this.deps.getDb()
+    const client = db.connection(this.deps.connectionName)
+    let entry: AiAuditEntry
+    try {
+      entry = await this.#appendChained(client, row)
+    } catch (error) {
+      if (error instanceof AIException) throw error
+      emitAiGuardEvent('guard.ai_audit_write_failed', {
+        tenantId: row.tenantId,
+        metadata: { op: row.op },
+      })
+      throw new AIException(
+        'audit_write_failed',
+        'Refusing to complete the request: the AI audit row could not be written.',
+        { cause: error }
+      )
+    }
+    // The canonical row is committed. External anchoring is best-effort and MUST
+    // NOT fail the request or re-trip the fail-closed guard (the row is durable).
+    await this.#anchorSafe(entry)
+    return entry
+  }
+
+  /**
+   * Re-walk the chain (per tenant when `tenantId` is given, else all tenants),
+   * recomputing each checksum from the stored row and confirming the seq is
+   * contiguous and the prev-link is intact. Returns the first break, if any. This
+   * catches tampering that disabled the triggers, rewrote a row, and re-enabled
+   * them: the recomputed checksum no longer matches, or a deletion leaves a gap.
+   */
+  async verify(tenantId?: string, opts?: AiAuditVerifyOptions): Promise<AiAuditVerifyResult> {
+    const db = await this.deps.getDb()
+    const client = db.connection(this.deps.connectionName)
+    // A single-tenant seeded verify gets a real seq lower bound so the DB read cost is
+    // proportional to the tail, not to all history. An all-tenants sweep cannot
+    // put a per-tenant seq bound in one query, so it reads the table ordered and seeds
+    // (and skips pre-checkpoint rows) per tenant boundary in the fold below.
+    const singleSeed = tenantId ? opts?.seedFor?.(tenantId) : undefined
+    const clauses: string[] = []
+    const bindings: unknown[] = []
+    if (tenantId) {
+      clauses.push('tenant_id = ?')
+      bindings.push(tenantId)
+    }
+    if (singleSeed) {
+      clauses.push('seq > ?')
+      bindings.push(singleSeed.seq)
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : ''
+    // safe-sql: column list is a module constant; #table is qualified via qualifyBackofficeTable (validates the schema); every filter is a ? bind.
+    const res = await client.rawQuery(
+      `SELECT ${AI_AUDIT_COLUMNS.join(', ')} FROM ${this.#table} ${where} ORDER BY tenant_id ASC, seq ASC`,
+      bindings
+    )
+    const rows = rowsOf(res)
+
+    let prevTenant: string | undefined
+    let prevSeq = 0
+    let prevChecksum: string | null = null
+    let seedSeq = 0
+    let checked = 0
+    for (const dbRow of rows) {
+      const tid = String(dbRow.tenant_id)
+      const seq = Number(dbRow.seq)
+      if (tid !== prevTenant) {
+        prevTenant = tid
+        // Reset the fold at each tenant boundary, seeding from a checkpoint when one
+        // exists (the incremental walk verifies only seq > checkpoint.seq).
+        const seed = opts?.seedFor?.(tid)
+        prevSeq = seed ? seed.seq : 0
+        prevChecksum = seed ? seed.checksum : null
+        seedSeq = seed ? seed.seq : 0
+      }
+      // Skip rows already covered by this tenant's checkpoint (the all-tenants sweep
+      // reads the full table; rows are seq-ascending within a tenant, so this only ever
+      // drops the leading pre-checkpoint rows). The single-tenant path already filtered
+      // them in SQL, so this is a no-op there.
+      if (seq <= seedSeq) continue
+      if (seq !== prevSeq + 1) {
+        return { ok: false, checked, break: { tenantId: tid, seq, reason: 'gap' } }
+      }
+      const storedPrev = (dbRow.prev_checksum ?? null) as string | null
+      if (storedPrev !== prevChecksum) {
+        return { ok: false, checked, break: { tenantId: tid, seq, reason: 'prev_link' } }
+      }
+      const recomputed = auditChecksum(rowFromDb(dbRow), seq, storedPrev)
+      if (recomputed !== String(dbRow.checksum)) {
+        return { ok: false, checked, break: { tenantId: tid, seq, reason: 'checksum' } }
+      }
+      prevSeq = seq
+      prevChecksum = String(dbRow.checksum)
+      checked++
+    }
+    return { ok: true, checked }
+  }
+
+  /** The advisory-locked, hash-chained INSERT, with a bounded retry on a seq unique-violation. */
+  async #appendChained(client: AuditQueryClient, row: AiAuditRow): Promise<AiAuditEntry> {
+    let lastError: unknown
+    for (let attempt = 1; attempt <= MAX_APPEND_ATTEMPTS; attempt++) {
+      try {
+        return await client.transaction(async (trx) => {
+          // Serialize only this tenant's tail-read + insert; released at commit.
+          await trx.rawQuery('SELECT pg_advisory_xact_lock(hashtext(?))', [
+            `${AI_AUDIT_LOCK_PREFIX}${row.tenantId}`,
+          ])
+          // safe-sql: the schema-qualified table is validated by qualifyBackofficeTable; tenant_id is a ? bind.
+          const tailRes = await trx.rawQuery(
+            `SELECT seq, checksum FROM ${this.#table} WHERE tenant_id = ? ORDER BY seq DESC LIMIT 1`,
+            [row.tenantId]
+          )
+          const tail = rowsOf(tailRes)[0]
+          const seq = Number(tail?.seq ?? 0) + 1
+          const prevChecksum = (tail?.checksum ?? null) as string | null
+          const checksum = auditChecksum(row, seq, prevChecksum)
+          const entry: AiAuditEntry = { ...row, id: randomUUID(), seq, checksum, prevChecksum }
+
+          const values = entryColumns(entry)
+          const placeholders = AI_AUDIT_COLUMNS.map(() => '?').join(', ')
+          // safe-sql: column list is a module constant; #table is qualified via qualifyBackofficeTable (validates the schema); every value is a ? bind.
+          await trx.rawQuery(
+            `INSERT INTO ${this.#table} (${AI_AUDIT_COLUMNS.join(', ')}) VALUES (${placeholders})`,
+            AI_AUDIT_COLUMNS.map((col) => values[col])
+          )
+          return entry
+        })
+      } catch (error) {
+        lastError = error
+        // A seq collision means the advisory lock was bypassed (a replica, a
+        // missed lock): re-read the tail and re-link rather than fail. The lock
+        // makes this effectively unreachable; the retry keeps the chain gap-free.
+        if (isUniqueViolation(error) && attempt < MAX_APPEND_ATTEMPTS) continue
+        throw error
+      }
+    }
+    throw lastError
+  }
+
+  /** Anchor a committed row, never letting a broken destination touch the request. */
+  async #anchorSafe(entry: AiAuditEntry): Promise<void> {
+    try {
+      await this.#anchor(entry)
+    } catch {
+      /* anchoring is best-effort: the canonical row already committed, so a
+         resolution error or a throwing destination must never fail the request */
+    }
+  }
+
+  /**
+   * Fan the committed row out to every host audit destination,
+   * mapped onto the kernel `AuditLogEntry` shape so AI audit and kernel audit share
+   * one SIEM/WORM stream. Each write is time-bounded and isolated (`allSettled`),
+   * so a slow or throwing destination is contained. No destinations, or no
+   * anchoring deps, costs nothing.
+   */
+  async #anchor(entry: AiAuditEntry): Promise<void> {
+    const getDestinations = this.deps.getDestinations
+    const run = this.deps.runExtension
+    if (!getDestinations || !run) return
+    const registry = await getDestinations()
+    if (!registry) return
+    const destinations = registry.list()
+    if (destinations.length === 0) return
+
+    const logEntry = toAuditLogEntry(entry)
+    await Promise.allSettled(
+      destinations.map((dest) =>
+        run(async (extension) => extension.complete(await dest.write(logEntry)), {
+          label: `ai-audit:${dest.name}`,
+          timeoutMs: AI_AUDIT_ANCHOR_TIMEOUT_MS,
+        })
+      )
+    )
+  }
+}
+
+/**
+ * Map a persisted AI audit entry onto the kernel `AuditLogEntry` a destination
+ * receives. The action namespaces the op (`ai:chat` / `ai:embedding` /
+ * `ai:retrieval`); the AI-typed non-PII fields ride in `metadata`; `actorId` is
+ * the one-way principal hash; `ipAddress` is null. No prompt/response/query/doc
+ * content is ever present (it is not on the entry).
+ */
+function toAuditLogEntry(entry: AiAuditEntry): AuditLogEntry {
+  return {
+    id: entry.id,
+    tenantId: entry.tenantId,
+    // The first-class 'ai' actor (core AuditActorType), not 'system': core added it
+    // precisely so "the assistant did this" stays queryable and exportable rather
+    // than buried among framework/system rows. A SIEM rule keyed on 'system' must be
+    // updated to include 'ai' for the AI satellite's own anchored rows.
+    actorType: 'ai',
+    actorId: entry.principalHash,
+    action: `ai:${entry.op}`,
+    metadata: {
+      op: entry.op,
+      outcome: entry.outcome,
+      reason: entry.reason,
+      provider: entry.provider,
+      model: entry.model,
+      tokens: entry.tokens,
+      fragments: entry.fragments,
+      embeddingsCount: entry.embeddingsCount,
+      dimension: entry.dimension,
+      matchCount: entry.matchCount,
+      idempotentReplay: entry.idempotentReplay,
+      sourceHash: entry.sourceHash,
+      seq: entry.seq,
+      checksum: entry.checksum,
+      fieldsVersion: entry.fieldsVersion,
+      modelVersion: entry.modelVersion,
+      latencyMs: entry.latencyMs,
+      estimatedCostMicros: entry.estimatedCostMicros,
+      actualCostMicros: entry.actualCostMicros,
+      policyDigest: entry.policyDigest,
+    },
+    ipAddress: null,
+    createdAt: entry.occurredAt,
+  }
+}
+
+/** The persisted values keyed by column name, in a shape the INSERT binds by column order. */
+function entryColumns(entry: AiAuditEntry): Record<(typeof AI_AUDIT_COLUMNS)[number], unknown> {
+  return {
+    id: entry.id,
+    tenant_id: entry.tenantId,
+    seq: entry.seq,
+    checksum: entry.checksum,
+    prev_checksum: entry.prevChecksum,
+    op: entry.op,
+    outcome: entry.outcome,
+    reason: entry.reason,
+    principal_hash: entry.principalHash,
+    source_hash: entry.sourceHash,
+    provider: entry.provider,
+    model: entry.model,
+    tokens: entry.tokens,
+    fragments: entry.fragments,
+    embeddings_count: entry.embeddingsCount,
+    dimension: entry.dimension,
+    match_count: entry.matchCount,
+    idempotent_replay: entry.idempotentReplay,
+    occurred_at: entry.occurredAt,
+    fields_version: entry.fieldsVersion,
+    model_version: entry.modelVersion,
+    latency_ms: entry.latencyMs,
+    estimated_cost_micros: entry.estimatedCostMicros,
+    actual_cost_micros: entry.actualCostMicros,
+    policy_digest: entry.policyDigest,
+    derivation: entry.derivation,
+  }
+}

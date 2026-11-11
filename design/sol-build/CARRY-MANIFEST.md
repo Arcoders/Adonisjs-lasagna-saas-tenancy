@@ -393,7 +393,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/tenant_context_resolver.ts` | internal, 2 entries import it | `packages/sol/src/identity/tenant_context_resolver.ts` | unpublished | carried |  | wave 3 |
 | `src/services/tenant_healer.ts` | `.`, `./services` | `packages/sol/src/lifecycle/tenant_healer.ts` | unpublished | carried |  | wave 3 |
 | `src/services/tenant_log_context.ts` | `.`, `./services` | `packages/sol/src/observability/tenant_log_context.ts` | `/observability` | rewritten | forced-export | wave 3 |
-| `src/services/tenant_logger.ts` | `.`, `./services` | `packages/sol/src/observability/tenant_logger.ts` | `/observability` | carried |  |  |
+| `src/services/tenant_logger.ts` | `.`, `./services` | `packages/sol/src/observability/tenant_logger.ts` | `/observability` | carried |  | wave 9 |
 | `src/services/tenant_middleware_registry.ts` | `./plugin` | `packages/sol/src/plugin/unpublished/tenant_middleware_registry.ts` | unpublished | rewritten | seam-types |  |
 | `src/services/tenant_queue_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/tenant_queue_service.ts` | unpublished | carried |  | wave 6, deleted |
 | `src/services/tenant_resolution_cache.ts` | `.`, `./services` | `packages/sol/src/identity/tenant_resolution_cache.ts` | unpublished | carried |  |  |

@@ -1,0 +1,92 @@
+{{{
+  exports({ to: app.makePath('app/ai/model_catalog.ts') })
+}}}
+import type { ModelCatalogEntry, ModelCatalogResolver } from '@adonisjs-lasagna/ai'
+import { MODEL_CATALOG_CONTRACT_VERSION } from '@adonisjs-lasagna/ai'
+
+/**
+ * EXAMPLE model catalog. Illustrative, non-authoritative, and out of date.
+ *
+ * This file is YOURS. It was copied into your app by \`node ace configure
+ * @adonisjs-lasagna/ai\` and the library never reads it, never imports it and never
+ * maintains it. The model ids, the capabilities and the dates below were plausible on
+ * the day this stub was written and are certainly wrong now. Check every one of them
+ * against the vendor's own page before you rely on it.
+ *
+ * That arrangement is the whole point. Vendors publish models continuously and retire
+ * them on their own schedule, so which models exist lives in your configuration and
+ * only the ROUTING lives in the library. Adding a model, a preview, or next quarter's
+ * replacement is an edit here, not an upgrade and not a support ticket.
+ *
+ * ## What each field decides
+ *
+ * \`capabilities\` decides whether a model is a candidate for a task at all. The names
+ * are yours: the router compares them by string equality against what your task
+ * declarations ask for, so the only rule is that your two halves agree with each other.
+ * Two of them the library derives on its own, so spell these exactly: a request
+ * carrying images needs \`vision\`, and one carrying tools needs \`tools\`.
+ *
+ * \`status\` decides whether anyone is routed here. \`active\` is ranked normally,
+ * \`preview\` only when a request names the model itself, \`deprecated\` is still routed
+ * to and warns, and \`sunset\` stops being a candidate on its \`statusOn\` date. Announce
+ * a sunset the day the vendor does and your operators get the whole window to move,
+ * instead of an outage on the morning it takes effect.
+ *
+ * \`maxOutputTokens\` bounds what may be asked of the model. \`acceptedFormats\` decides
+ * which pictures may be sent to it.
+ *
+ * Prices are NOT here. They live in \`config.ai.cost.priceBook\`, and the reason there is
+ * exactly one place a price comes from is that a number gated on and a number billed at
+ * must never be able to drift apart.
+ *
+ * ## Serving it from somewhere else
+ *
+ * The resolver below answers from a constant, which is the right starting point. It
+ * takes a tenant, so serving a different catalog per tenant is a change to this
+ * function's body and not to anything else: read a table, read a plan, read a
+ * per-tenant override. It runs under a deadline and is handed an \`AbortSignal\`; if you
+ * query a database here, pass the signal down.
+ */
+const CATALOG: ModelCatalogEntry[] = [
+  {
+    id: 'replace-me-small',
+    provider: 'claude',
+    capabilities: ['tools', 'jsonMode'],
+    maxInputTokens: 200_000,
+    maxOutputTokens: 8_192,
+    status: 'active',
+  },
+  {
+    id: 'replace-me-vision',
+    provider: 'claude',
+    capabilities: ['vision', 'tools', 'jsonMode'],
+    maxInputTokens: 200_000,
+    maxOutputTokens: 8_192,
+    acceptedFormats: ['image/png', 'image/jpeg', 'image/webp'],
+    status: 'active',
+  },
+  {
+    id: 'replace-me-retiring',
+    provider: 'claude',
+    capabilities: ['tools'],
+    maxOutputTokens: 4_096,
+    // Announced, dated, and still a candidate until the date. Change the date when the
+    // vendor changes theirs, and the countdown moves with it.
+    status: 'sunset',
+    statusOn: '2027-01-01',
+  },
+]
+
+export const modelCatalog: ModelCatalogResolver = {
+  // The contract version this resolver was written against. Declaring it is what turns
+  // a future seam change into a boot abort with a message instead of a surprise.
+  contractVersion: MODEL_CATALOG_CONTRACT_VERSION,
+  resolve: async ({ tenant, signal }) => {
+    // A constant needs neither the tenant nor the signal. A database-backed catalog
+    // needs both: key the query on \`tenant.id\` and pass \`signal\` to the driver, so a
+    // disconnected client does not leave a query running.
+    void tenant
+    void signal
+    return { models: CATALOG }
+  },
+}

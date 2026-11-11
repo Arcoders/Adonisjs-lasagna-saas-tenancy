@@ -1,0 +1,2165 @@
+import type { HttpContext } from '@adonisjs/core/http'
+import type StreamExtensionService from './stream_extension.js'
+import {
+  httpStreamTarget,
+  type StreamResult,
+  type StreamProducer,
+  type EmitMetric,
+  type WithSpan,
+} from './stream_extension.js'
+import {
+  buildToolLoopProducer,
+  resolveMaxRounds,
+  resolveMaxToolResultChars,
+  resolveMaxToolsPerRound,
+  type ToolLoopExecutor,
+  type ToolLoopUsage,
+} from './tool_loop.js'
+import { advertisedTools, resolveToolRegistry } from './tool_gate.js'
+import { parseToolConfirmationHeader } from './tool_confirmation.js'
+import type ToolExecutorService from '../services/tool_executor.js'
+import type AIProviderRegistry from '../services/ai_provider_registry.js'
+import type ProviderCircuit from '../services/provider_circuit.js'
+import type { ProviderCircuitKey } from '../services/provider_circuit.js'
+import type TenantLivenessWatcher from '../services/tenant_liveness_watcher.js'
+import type AiRateLimiter from '../services/ai_rate_limiter.js'
+import { DISABLED_AI_RATE_LIMITER } from '../services/ai_rate_limiter.js'
+import type AiIdempotencyService from './idempotency.js'
+import {
+  validateIdempotencyKeyHeader,
+  type AiIdempotencyScope,
+  type AiOperationDescriptor,
+  type CachedSseResponse,
+} from './idempotency.js'
+import { authorizeAiAccess, resolveRequestTenant, resolveRetrievalScope } from './access_gate.js'
+import {
+  decideSemanticCacheSharing,
+  encodeQueryVector,
+  nearestNeighbour,
+  resolveSemanticCacheTtlMs,
+  resolveSemanticIndexEntries,
+  semanticCacheScope,
+  semanticProbeText,
+  semanticSimilarityCeiling,
+  shareableEntry,
+} from './semantic_cache.js'
+import {
+  enforceCostGate,
+  readCostBudget,
+  resolveCostSettings,
+  type CostBudgetQuota,
+  type CostBudgetSnapshot,
+  type CostPlan,
+} from './cost_gate.js'
+import {
+  enforceChatResidency,
+  enforceEmbeddingResidency,
+  judgeChatEgress,
+  resolveResidencyPosture,
+} from '../services/residency_gate.js'
+import { isModelPriced } from './cost_gate.js'
+import { resolveTaskRequirements } from '../services/task_requirements.js'
+import { resolveModelCatalog, resolveModelCatalogSettings } from '../services/model_catalog.js'
+import { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../services/model_router.js'
+import { resolveRerouteConsent } from '../services/reroute_consent.js'
+import {
+  isProviderAllowListed,
+  providerAllowedModels,
+} from '../services/tenant_provider_selection.js'
+import type AiPolicyEngine from '../compliance/policy_engine.js'
+import type { PolicyResolution } from '../compliance/policy_engine.js'
+import type { ProviderCircuitState } from '../services/provider_circuit.js'
+import recordingStreamTarget from './recording_target.js'
+import {
+  buildRetrievalContext,
+  injectMemoryTurns,
+  reconstructAssistantText,
+  type FenceNeutralizationStats,
+} from './context_builder.js'
+import { enforceInjectionClassifier, type InjectionInput } from './injection_gate.js'
+import { boundedFragmentGate, composeOutputGate, type RedactionStats } from './output_gate.js'
+import { createDlpStats } from './output_dlp.js'
+import type { OutputWindowStats } from './output_window.js'
+import { buildSourcesFrame, provenanceOf, type RetrievedProvenance } from './sources_frame.js'
+import type ConversationMemoryService from '../services/conversation_memory_service.js'
+import type { ResolvedMemorySession } from '../services/conversation_memory_service.js'
+import {
+  hashAuditPrincipal,
+  noopAuditSink,
+  noopRetrievalAuditSink,
+  type AiGatewayAuditEvent,
+  type AiGatewayAuditSink,
+  type AiRetrievalAuditEvent,
+  type AiRetrievalAuditSink,
+} from './audit_seam.js'
+import AIException, { httpStatusForAiCode } from '../exceptions/ai_exception.js'
+import { aiMessage, requestImageParts } from './content_parts.js'
+import { admitVisionRequest, resolveVisionSettings } from './image_gate.js'
+import { assertNever } from '@adonisjs-lasagna/sol/sdk'
+import type RetrievalService from '../services/retrieval_service.js'
+import type { QueryEmbedding } from '../services/retrieval_service.js'
+import type { VectorMatch } from '../services/vector_store_service.js'
+import type {
+  AiConfig,
+  AIRetrievalConfig,
+  AIToolHostDefinition,
+  AIToolsConfig,
+  RetrievalScope,
+  RedactOutput,
+} from '../define_config.js'
+import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
+import type {
+  AIMessage,
+  AIProviderContract,
+  AIStreamRequest,
+  AIToolDefinition,
+  StreamFragment,
+} from '../types/ai_provider_contract.js'
+import {
+  AI_IDEMPOTENCY_MAX_BYTES,
+  AI_INJECTION_STRUCTURAL_METRIC,
+  AI_OUTPUT_DLP_METRICS,
+  AI_OUTPUT_REDACTED_METRIC,
+  AI_SPAN,
+  AI_TOKENS_QUOTA,
+  DEFAULT_AI_MAX_PROMPT_CHARS,
+  DEFAULT_AI_MAX_TOKENS,
+  DEFAULT_MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT,
+  MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT,
+  DEFAULT_MAX_CONTEXT_CHARS,
+  DEFAULT_MAX_CONTEXT_ITEMS,
+  DEFAULT_MAX_QUERY_CHARS,
+  DEFAULT_MEMORY_MAX_CHARS,
+  DEFAULT_MEMORY_MAX_TURNS,
+  DEFAULT_RETRIEVAL_LIMIT,
+  MAX_RETRIEVAL_LIMIT,
+  AI_PROVIDER_CIRCUIT_REROUTED_METRIC,
+  AI_BUDGET_REMAINING_HEADER,
+  AI_BUDGET_WARNING_HEADER,
+  AI_COST_SOFT_THRESHOLD_METRIC,
+  AI_SEMANTIC_CACHE_HIT_METRIC,
+  AI_SEMANTIC_CACHE_MISS_METRIC,
+  AI_SEMANTIC_CACHE_NEAR_HIT_METRIC,
+} from '../constants.js'
+
+/** The chat request body. Everything else in the body is ignored. */
+interface ChatBody {
+  messages: AIMessage[]
+  model?: string | undefined
+  maxTokens?: number | undefined
+  sessionId?: string | undefined
+  /** Opt-in RAG: retrieve matches for `query` and fold them into the context as data. */
+  retrieve?: { query: string; limit?: number | undefined } | undefined
+}
+
+export interface AiChatControllerDeps {
+  stream: StreamExtensionService
+  registry: AIProviderRegistry
+  idempotency: AiIdempotencyService
+  liveness: TenantLivenessWatcher
+  /**
+   * The provider-health circuit, read here for two things the spine cannot do: choosing
+   * a re-route candidate when `config.ai.providerCircuit.reroute` is on, and putting a
+   * real `Retry-After` on the refusal. The spine still owns the authoritative admit.
+   */
+  circuit: ProviderCircuit
+  /**
+   * The regulatory-policy engine. Present only when the host configured
+   * `config.ai.compliance`; absent leaves every egress ungoverned by profile, exactly
+   * as it was before the engine existed.
+   */
+  policyEngine?: AiPolicyEngine | undefined
+  config: AiConfig | undefined
+  /**
+   * Per-tenant integer metrics (satisfied by core's `MetricsService.emitMetric`).
+   * Optional and best-effort; used to surface `ai_output_redacted` when a host
+   * `config.ai.redactOutput` hook changed or aborted output. Defaults to a no-op.
+   */
+  emitMetric?: EmitMetric
+  /** The per-key request rate limiter. Default: a disabled limiter. */
+  rateLimiter?: AiRateLimiter
+  /**
+   * A read-only view of the tenant's currency budget, for the `X-Ai-Budget-Remaining`
+   * header (satisfied by core's `QuotaService`). Optional and best-effort: it informs the
+   * client, it never gates. The enforcement is the fail-closed reserve on the same quota,
+   * which is the streaming spine's job, not this one's.
+   */
+  costBudget?: CostBudgetQuota | undefined
+  /**
+   * The retrieval service, for opt-in RAG. Present only when the host
+   * configured embeddings; absent means a `retrieve` request is a 400. Resolved
+   * lazily by the route so non-RAG chat is unaffected when embeddings are off.
+   */
+  retrieval?: RetrievalService | undefined
+  /** The attribution seam. Default: the no-op sink. */
+  audit?: AiGatewayAuditSink | undefined
+  /** The retrieval attribution seam (for the RAG step). Default: the no-op sink. */
+  retrievalAudit?: AiRetrievalAuditSink | undefined
+  /**
+   * Conversation memory. Present only when the host configured
+   * `config.ai.memory`; absent (or `.enabled` false) leaves chat stateless and
+   * `sessionId` its opaque idempotency-scope meaning. When active, the gateway
+   * mints/validates the HMAC-bound session, replays prior turns, and persists the
+   * completed exchange.
+   */
+  memory?: ConversationMemoryService | undefined
+  /**
+   * The tool executor. Present only when the host configured
+   * `config.ai.tools`; absent leaves chat tool-free with ZERO overhead (the
+   * plain `provider.stream` closure runs byte-for-byte as before). When present
+   * AND the per-tenant registry advertises at least one read tool, the request
+   * runs the multi-round tool loop inside the same single pump.
+   */
+  tools?: ToolExecutorService | undefined
+  /**
+   * Structured drop/telemetry log for the tool loop (satisfied by the app
+   * logger's `warn`). Used only to surface a `maxToolsPerRound` drop (never a
+   * silent cap). Optional; defaults to no-op.
+   */
+  log?: ((message: string) => void) | undefined
+  /**
+   * Span wrapper (satisfied by core's `TelemetryService.withSpan`), threaded here
+   * as well as into the spine so the phases that run BEFORE the first streamed
+   * byte are inside the trace. Defaults to a passthrough, so a host with no OTel
+   * SDK pays nothing. See {@link AI_SPAN}.
+   */
+  withSpan?: WithSpan | undefined
+}
+
+/**
+ * A resolved tool-loop plan for one request: the FULL registry the
+ * executor gates a call against, the read-only subset advertised to the model,
+ * and the tools config block carrying the loop bounds. Absent means plain chat.
+ */
+interface ToolLoopPlan {
+  readonly fullSet: AIToolHostDefinition[]
+  readonly advertised: AIToolDefinition[]
+  readonly toolsConfig: AIToolsConfig
+  readonly executor: ToolLoopExecutor
+}
+
+/**
+ * Who this request runs against, once selection is done.
+ *
+ * `model` is present only when the SELECTION decided it, which today means a
+ * re-route that a declared catalog chose the destination for. Absent leaves the
+ * model exactly where it was, the request's own or the provider's default, so an
+ * ordinary chat turn resolves its model the way it always did.
+ *
+ * It is a pair rather than a bare provider because a model name belongs to the
+ * provider that serves it. Selection used to answer with the provider alone, and a
+ * re-route therefore carried the client's requested name across to a vendor that
+ * had never heard of it: the request that was supposed to survive one provider
+ * being down instead failed at the second one, and the failure was recorded against
+ * that second provider's circuit as though IT were unhealthy too.
+ */
+interface ChatSelection {
+  readonly provider: AIProviderContract
+  readonly model?: string | undefined
+}
+
+/**
+ * The single choke point: every model call flows through `chat`, in
+ * the ARCHITECTURE.md sequence order, which is deliberate: authorization
+ * first (a denied caller spends nothing), reserve before the provider call
+ * (inside the streaming spine), settle/release in its finally, and the
+ * response idempotency-cached only when it completed.
+ *
+ * All dependencies are container singletons resolved by the route closure and
+ * injected here, so this module never value-imports the eager core barrels
+ * and unit-tests with doubles. Instantiated per request (it is stateless).
+ *
+ * ContextSeal constraint (a kernel guarantee, doc-level here): no code below runs
+ * a tenant-scoped model query. When retrieval runs inside the stream, that query
+ * MUST run under this request's own tenant scope, or the kernel's ContextSeal
+ * refuses it with a typed 500.
+ */
+export default class AiChatController {
+  constructor(private readonly deps: AiChatControllerDeps) {}
+
+  /**
+   * Open the request's root span and run the gateway inside it. Everything below
+   * is one phase of {@link AI_SPAN}; before this wave the only span in the whole
+   * package started at the provider dial, so a request that spent most of its
+   * time in retrieval or the input guard was attributed entirely to the model.
+   *
+   * The root carries no tenant attribute because the tenant is resolved inside
+   * (step 1), and a span cannot be given attributes it does not have yet. Each
+   * phase below sets `tenant.id` itself, which is where a trace search for a
+   * tenant actually lands.
+   */
+  chat(ctx: HttpContext): Promise<void> {
+    return this.#span(AI_SPAN.request, { op: 'chat' }, () => this.#chat(ctx))
+  }
+
+  /**
+   * Run a phase inside its span. Passthrough when no host tracer is wired.
+   *
+   * Fail-open on the TRACER, never on the phase. `withSpan` is a host-supplied
+   * seam (an OTel SDK, a sampler, whatever the operator wired), and this wrapper
+   * now sits on the request path in seven places including one that runs after
+   * the stream has completed. A tracer that throws must not be able to skip the
+   * terminal SSE frame, the idempotency save or the settled audit row: that would
+   * turn a telemetry bug into a hung client and an audit intent with nothing
+   * after it, which is the exact shape a crash mid-effect has.
+   *
+   * So the phase's own outcome is captured and replayed: `fn`'s error propagates
+   * as `fn`'s error (and is still recorded on the span, because it is re-thrown
+   * inside the wrapper), while a wrapper that throws without ever running `fn`
+   * falls back to running it untraced. The one thing that never happens is a
+   * request failing for a reason the tenant did not cause.
+   */
+  async #span<T>(
+    name: string,
+    attrs: Record<string, string | number | boolean>,
+    fn: () => Promise<T>
+  ): Promise<T> {
+    const withSpan = this.deps.withSpan
+    if (!withSpan) return fn()
+
+    let outcome: { ok: true; value: T } | { ok: false; error: unknown } | undefined
+    try {
+      await withSpan(name, attrs, async () => {
+        try {
+          outcome = { ok: true, value: await fn() }
+        } catch (error) {
+          outcome = { ok: false, error }
+          // Re-thrown so the host's span still records the exception and sets an
+          // error status; the caught copy above is what the caller actually sees.
+          throw error
+        }
+      })
+    } catch {
+      /* the wrapper's own failure is resolved from `outcome` below */
+    }
+    if (outcome === undefined) return fn()
+    if (outcome.ok) return outcome.value
+    throw outcome.error
+  }
+
+  async #chat(ctx: HttpContext): Promise<void> {
+    const ai = this.deps.config
+
+    // 1. Tenant + membership gate (403s, before any cost).
+    const tenant = await resolveRequestTenant(ctx)
+    await authorizeAiAccess(ctx, tenant, ai)
+
+    // 1-policy. Resolve which regulatory obligations govern this request, once, here.
+    //    Early on purpose: every audit row this request writes stamps the resulting
+    //    policy digest, and the first of those is the fail-closed intent row that lands
+    //    before the provider is dialed. Resolving lazily at the egress gate would leave
+    //    the intent row claiming the call was ungoverned. This never throws and never
+    //    refuses; the refusal is the residency gate's, which keeps that guard to one
+    //    emission site.
+    await this.deps.policyEngine?.forRequest(ctx, tenant)
+
+    // 2. Request validation (400s, still before any cost).
+    const body = parseChatBody(ctx.request.body(), ai)
+    const worstCase = resolveWorstCase(body.maxTokens, ai)
+
+    const principal = resolvePrincipal(ctx, ai)
+    const principalHash = hashAuditPrincipal(principal)
+
+    // Action-tool confirmation tokens. The client echoes them
+    // back in X-Ai-Tool-Confirmation to authorize an action a human agreed to. Their
+    // presence SUPPRESSES the idempotency cache entirely (step 3 + step 4): the cache
+    // key MACs {tenant, principal, session, headerKey} and NOT the token, so a client
+    // that keeps its Idempotency-Key across the confirming retry (what every HTTP
+    // retry layer does) would otherwise get a cache HIT and replay the SAME challenge
+    // frame forever, never reaching the executor. No error, no metric distinguishes
+    // that livelock from working, so a confirming request must not be cacheable.
+    const confirmations = parseToolConfirmationHeader(ctx.request.header('x-ai-tool-confirmation'))
+
+    // 3. Idempotency scope: only with a well-formed header AND a resolvable principal
+    //    (a cached response must never be shareable across unknown callers, so
+    //    principal-less requests get no idempotency at all) AND no confirmation token
+    //    presented (a confirming request is never cache-served and never cached).
+    const headerKey = ctx.request.header('idempotency-key')
+    let scope: AiIdempotencyScope | null = null
+    if (headerKey !== undefined && confirmations.length === 0) {
+      const validated = validateIdempotencyKeyHeader(headerKey, tenant.id)
+      if (principal !== null) {
+        scope = {
+          domain: 'client',
+          tenantId: tenant.id,
+          principal,
+          sessionId: body.sessionId ?? null,
+          headerKey: validated,
+        }
+      }
+    }
+
+    // 3c. The SHARED answer cache. A separate decision from the client's own replay
+    //     scope above, and a stricter one: that scope hands a caller back their own
+    //     answer, this one hands them somebody else's. It is only taken when the
+    //     request has been proven principal-invariant, because the operation MAC binds
+    //     the ASK and deliberately not the resolved document ACL, so byte-identical
+    //     requests from two colleagues are not the same question.
+    const sharing = decideSemanticCacheSharing({
+      config: ai?.semanticCache,
+      principal,
+      sessionId: body.sessionId ?? null,
+      hasRetrieval: body.retrieve !== undefined,
+      mayUseTools: Boolean(this.deps.tools && ai?.tools),
+      hasToolConfirmation: confirmations.length > 0,
+    })
+
+    // 3b. The operation MAC: what the client actually asked for, as opposed to the
+    //     scope the answer may be shared within. Computed once and used for every
+    //     lookup and every save, so a key reused for a different ask is refused rather
+    //     than replayed. Only computed when something will address an entry with it,
+    //     so a request that is neither idempotent nor shareable pays nothing.
+    const opMac =
+      scope || sharing.shareable
+        ? this.deps.idempotency.operationMac(describeChat(body, worstCase))
+        : null
+
+    // The shared entry's address IS the MAC, so this scope carries no client-chosen
+    // name at all and no principal: that is what lets the next person asking the same
+    // question find it.
+    const sharedScope =
+      sharing.shareable && opMac !== null
+        ? semanticCacheScope({ tenantId: tenant.id, operationMac: opMac })
+        : null
+
+    // 3d. The similarity tier's two inputs, resolved beside the MAC so all three
+    //     describe the same ask. `askText` is the text that gets compared and is null for
+    //     a request too long to read in full; `bucket` is the SAME operation MAC over
+    //     the SAME descriptor with the messages taken out, which is everything the
+    //     client decided that is not the text. Deriving the bucket that way rather than
+    //     from a hand-picked tuple is what makes it total: the day the descriptor grows
+    //     a field, it is in here, and two asks differing only by that field stop being
+    //     one question without anybody remembering to come back.
+    const similarityCeiling = semanticSimilarityCeiling(ai?.semanticCache)
+    const askText =
+      sharedScope !== null && similarityCeiling !== null ? semanticProbeText(body.messages) : null
+    const probeBucket =
+      askText === null
+        ? null
+        : this.deps.idempotency.operationMac({ ...describeChat(body, worstCase), messages: [] })
+
+    // 4. Replay: same bytes, no reservation, no provider call, no charge. A
+    //    key-reuse conflict throws here (422 idempotency_key_reused), before the
+    //    provider is ever consulted, and is audited as a preflight failure like the
+    //    other fail-closed refusals.
+    // The caller's OWN entry is consulted before the shared one, and the order is
+    // load-bearing rather than tidy. An `Idempotency-Key` is a promise this package
+    // made about retry safety; satisfying it with an answer computed for somebody else
+    // would keep the promise's letter and break the thing it was made for. A caller
+    // with their own entry sitting there must be served that one.
+    const replaySources: readonly {
+      readonly scope: AiIdempotencyScope
+      readonly outcome: 'replayed' | 'shared_replay'
+    }[] = [
+      ...(scope !== null ? [{ scope, outcome: 'replayed' as const }] : []),
+      ...(sharedScope !== null ? [{ scope: sharedScope, outcome: 'shared_replay' as const }] : []),
+    ]
+
+    for (const source of replaySources) {
+      if (opMac === null) break
+      let cached: CachedSseResponse | null
+      try {
+        // `kind: 'sse'` is what this controller can replay: it writes frames to an
+        // open socket, so a body-shaped entry is not something it could serve.
+        cached = await this.deps.idempotency.lookup(source.scope, opMac, {
+          op: 'chat',
+          kind: 'sse',
+        })
+      } catch (error) {
+        const auditPreflight = {
+          tenantId: tenant.id,
+          principalHash,
+          provider: null,
+          model: body.model ?? null,
+          idempotentReplay: false,
+        }
+        if (await this.#failChatPreflight(ctx, auditPreflight, error)) return
+        throw error
+      }
+      if (cached) {
+        this.#replay(ctx, cached, ctx.request.header('last-event-id'))
+        if (source.outcome === 'shared_replay') {
+          this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_HIT_METRIC, 1)
+        }
+        // A replay performs no egress, so it writes no intent row. It still writes
+        // a row of its own: the client received an answer, and without this the
+        // operation-bound cache and the intent/settle pair would combine into a
+        // blind spot where a served response left no evidence at all. `outcome`
+        // distinguishes the caller's own answer from a shared one, which is the
+        // difference between a retry and a disclosure.
+        await this.#auditSafe({
+          tenantId: tenant.id,
+          principalHash,
+          provider: null,
+          model: body.model ?? null,
+          outcome: source.outcome,
+          reason: null,
+          tokensSettled: cached.result.tokensSettled,
+          fragments: cached.result.fragments,
+          idempotentReplay: true,
+          occurredAt: new Date().toISOString(),
+          modelVersion: null,
+          latencyMs: null,
+          // A replay performs no egress, so it costs nothing and is metered at nothing.
+          // Null would claim it was never metered, which would make replays invisible in
+          // a spend reconciliation instead of visibly free.
+          estimatedCostMicros: ai?.cost ? 0 : null,
+          actualCostMicros: ai?.cost ? 0 : null,
+        })
+        return
+      }
+    }
+    // Whether the second tier is going to run, which decides WHO reports the outcome.
+    // The three series of `ai_semantic_cache_total` partition the eligible requests, so
+    // exactly one of them may be incremented per request: when there is a similarity
+    // tier, it owns the verdict and reports `near_hit` or `miss` itself; when there is
+    // not, the exact tier's miss is the whole answer and is reported here.
+    const willTrySimilarity = askText !== null && this.deps.retrieval !== undefined
+    if (sharedScope !== null && !willTrySimilarity) {
+      this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_MISS_METRIC, 1)
+    }
+
+    // 5. Provider selection (default-deny; AIException statuses propagate:
+    //    403 provider_not_allowed / 503 provider_unavailable / 500 config_missing),
+    //    plus residency, plus the opt-in re-route when the selected provider's health
+    //    circuit is open. Every one of those gates runs again for a re-route candidate.
+    const selection = await this.#selectProvider(ctx, tenant, ai, body.model ?? null)
+    const provider = selection.provider
+    // What actually gets dialed, from here down. Selection has the last word over
+    // the body: on the paths where they differ, the body names a model belonging to
+    // a provider this request is no longer going to.
+    const chosenModel = selection.model ?? body.model
+    const circuitKey = circuitKeyFor(provider)
+
+    // Attribution base, shared by the RAG-preflight failure paths and the
+    // stream-resolution switch. Preflight failures leave headers unsent (the
+    // spine's commit-point contract), so a real status still applies.
+    const auditBase = {
+      tenantId: tenant.id,
+      principalHash,
+      provider: provider.name as string | null,
+      // Selection's model when selection decided one, the request's own otherwise,
+      // and null when neither named one and the adapter's default is what runs. The
+      // point of preferring selection is that a row naming a model the request never
+      // reached is worse than a row naming none: it is what somebody reconciles a
+      // bill against. Null here still means "whatever that provider defaults to",
+      // which is what this column has always meant on a request that named nothing.
+      model: chosenModel ?? null,
+      idempotentReplay: false,
+    }
+
+    // 5-injection. Input-side prompt-injection detection (OWASP LLM01),
+    //    defense-in-depth and NEVER the isolation control (structural role
+    //    separation plus tenant isolation is). A host classifier's block verdict refuses each
+    //    user turn HERE, before any memory mint, rate-limit hit or reserve, so a
+    //    blocked request spends nothing and is audited failed_preflight with the
+    //    pinned 400. The classifier's own error is fail-open by default; async is
+    //    free because this runs on input, before the first streamed byte.
+    try {
+      await this.#span(AI_SPAN.inputGuard, { 'tenant.id': tenant.id }, () =>
+        enforceInjectionClassifier(
+          ctx,
+          tenant,
+          ai?.injection,
+          userTurnInputs(body.messages),
+          this.deps.emitMetric
+        )
+      )
+    } catch (error) {
+      if (await this.#failChatPreflight(ctx, auditBase, error)) return
+      throw error
+    }
+
+    // 5a. Conversation memory session, pre-cost. When memory is
+    //     enabled AND a principal is resolvable, a supplied sessionId is validated
+    //     (a forged token 400s HERE, before any reservation, via the shared
+    //     preflight path) and an absent one mints a new server-owned session whose
+    //     token is handed back on X-Ai-Session. Without a principal memory is inert
+    //     (the ai_memory doctor check warns), and a mint writes nothing until a
+    //     turn completes, so a never-finished request leaves zero Redis state.
+    const memory = this.deps.memory
+    let memorySession: ResolvedMemorySession | undefined
+    let mintedSessionToken: string | undefined
+    // The memory-view snapshot time: a purge that lands after this
+    // instant tombstones the session, and the late `append` below is dropped so
+    // an in-flight turn cannot resurrect just-erased history.
+    let memorySnapshotAt: number | undefined
+    if (memory?.enabled && principal !== null) {
+      memorySnapshotAt = Date.now()
+      try {
+        if (body.sessionId !== undefined) {
+          memorySession = memory.resolveSession(body.sessionId, tenant.id, principal)
+        } else {
+          const minted = memory.mintSession(tenant.id, principal)
+          memorySession = { storageKey: minted.storageKey }
+          mintedSessionToken = minted.token
+        }
+      } catch (error) {
+        if (await this.#failChatPreflight(ctx, auditBase, error)) return
+        throw error
+      }
+    }
+
+    // 5b. Document-ACL preflight, BEFORE the rate limiter so a RAG
+    //     request refused by the per-user ACL (or the fail-closed default)
+    //     spends nothing, matching /ai/retrieve (a refused caller must not burn a
+    //     rate-limit hit). Only the cheap authorization resolves here; the metered
+    //     query embed stays after the limiter (6a).
+    let retrievalScope: RetrievalScope | undefined
+    try {
+      retrievalScope = await this.#retrievePreflight(ctx, tenant, body, ai, principalHash)
+    } catch (error) {
+      if (await this.#failChatPreflight(ctx, auditBase, error)) return
+      throw error
+    }
+
+    // 5c. Per-key request rate limit, pre-flight so a 429/503 lands
+    //     before any reservation or byte. A replay already returned above, so a
+    //     cached response never consumes the provider key's rate budget. Wrapped
+    //     like the reserve/retrieval preflights so a refusal returns the pinned
+    //     `{ error: <code> }` body (e.g. `rate_limited`) and is audited, instead of
+    //     escaping to the framework's default exception renderer.
+    try {
+      await (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
+        op: 'chat',
+        tenantId: tenant.id,
+        fingerprint: provider.keyFingerprint ?? provider.name,
+      })
+    } catch (error) {
+      if (await this.#failChatPreflight(ctx, auditBase, error)) return
+      throw error
+    }
+
+    // 5d. Tool-loop planning. Only when the host opted into tools AND
+    //     the executor is wired (the route injects it solely then), so a non-tool
+    //     chat pays ZERO overhead. Resolve the per-tenant registry behind the
+    //     default-deny gate; when it advertises at least one read tool this request
+    //     becomes a multi-round tool loop, and the per-request executor is bound
+    //     now (cheap, side-effect-free). A `resolveTools` throw is a fail-closed
+    //     preflight refusal (before any byte), mapped to its pinned status like the
+    //     other preflights.
+    let toolPlan: ToolLoopPlan | undefined
+    if (this.deps.tools && ai?.tools) {
+      try {
+        const fullSet = await resolveToolRegistry(ctx, tenant, ai.tools)
+        const advertised = advertisedTools(fullSet, ai.tools)
+        if (advertised.length > 0) {
+          // A conditionally-required capability: a tool loop against a
+          // provider that does not declare `capabilities.tools` fails CLOSED
+          // (403 provider_not_allowed), rather than advertising tools the provider
+          // will silently drop and answering as if tool calling were unavailable.
+          if (provider.capabilities.tools !== true) {
+            throw new AIException(
+              'provider_not_allowed',
+              'the selected provider does not support tool calling'
+            )
+          }
+          toolPlan = {
+            fullSet,
+            advertised,
+            toolsConfig: ai.tools,
+            executor: this.deps.tools.forRequest(
+              ctx,
+              tenant,
+              fullSet,
+              principalHash,
+              confirmations
+            ),
+          }
+        }
+      } catch (error) {
+        if (await this.#failChatPreflight(ctx, auditBase, error)) return
+        throw error
+      }
+    }
+
+    // 6. The stream itself: the liveness handle (also covering the RAG query
+    //    embed), a recording tee for the idempotency cache, the spine for the rest.
+    //    A tool loop is admitted only under the per-tenant in-flight cap (Phase
+    //    2a): the (N+1)th concurrent stream is refused pre-commit with a 429
+    //    `too_many_concurrent`, so a flood of expensive multi-round loops cannot
+    //    starve the connection pool. Plain chat acquires uncapped and never throws.
+    let liveness: { signal: AbortSignal; dispose: () => void }
+    try {
+      liveness = this.deps.liveness.acquire(
+        tenant.id,
+        toolPlan ? { maxConcurrent: resolveMaxConcurrent(toolPlan.toolsConfig) } : {}
+      )
+    } catch (error) {
+      if (await this.#failChatPreflight(ctx, auditBase, error)) return
+      throw error
+    }
+    const recorder = recordingStreamTarget(httpStreamTarget(ctx), {
+      maxBytes: AI_IDEMPOTENCY_MAX_BYTES,
+    })
+    // The output gate: the mandatory byte bound first and last, with the built-in
+    // decidable detectors and the optional host redaction hook inside a sliding
+    // window between them. Because it runs at the single fragment choke point
+    // (upstream of the recording tee), whatever it emits is what the client, the
+    // idempotency cache, and conversation memory all see.
+    const redactionStats: RedactionStats = { redactions: 0 }
+    const windowStats: OutputWindowStats = { diverged: false }
+    const dlpStats = createDlpStats()
+    const fragmentGate = composeOutputGate({
+      bound: boundedFragmentGate,
+      ctx,
+      tenant,
+      dlp: ai?.outputDlp,
+      redactOutput: ai?.redactOutput,
+      redactionStats,
+      windowStats,
+      dlpStats,
+    })
+    let result: StreamResult
+    // Set at the moment the provider is dialed, so `latencyMs` measures the call and
+    // not the gate chain in front of it. Undefined on every path that never reached
+    // the stream, which is exactly when there is no latency to report.
+    let startedAt: number | undefined
+    // The resolved currency position for this request, or null when the cost governor is
+    // not configured (the inert path, byte-for-byte today).
+    let costPlan: CostPlan | null = null
+    // What the similarity tier learned about this ask, carried to the save below. Null
+    // whenever the tier did not run or its embed did not happen, and the index write is
+    // gated on it rather than on the config, so nothing is ever remembered under a
+    // vector this request did not actually get.
+    let remember: { readonly model: string; readonly vector: readonly number[] } | null = null
+    try {
+      // 6-pre. The SIMILARITY tier of the shared cache: was something close enough to
+      //     this already answered for somebody else? It sits here, and not on the gate
+      //     chain, because chat is the only operation it applies to and chat's sequence
+      //     is hand-written (see gate_chain.ts): a stage every other operation would
+      //     have to declare `null` for is a stage that never runs.
+      //
+      //     The position is the argument. It is AFTER provider selection and its
+      //     residency verdict, AFTER the rate limiter, and inside the liveness handle so
+      //     the embed is cancelled when the client goes away. It is BEFORE the cost gate,
+      //     the intent row and the provider call, which is what keeps a near hit the
+      //     cheap thing it is supposed to be. It cannot go where the exact replay is, at
+      //     step 4, because that lookup's whole contract is that it reserves nothing and
+      //     calls nothing, and this one spends a metered embed.
+      if (sharedScope !== null && opMac !== null && askText !== null && probeBucket !== null) {
+        const near = await this.#nearReplay(ctx, tenant, ai, {
+          body,
+          principalHash,
+          askText,
+          bucket: probeBucket,
+          maxDistance: similarityCeiling ?? 0,
+          signal: liveness.signal,
+        })
+        if (near.served) return
+        remember = near.remember
+      }
+
+      // 6a. RAG augmentation, on a cache MISS only: run the metered
+      //     query embed + scoped search under the ALREADY-resolved document ACL
+      //     (5a), and fold the fenced matches into the context as untrusted
+      //     user-role DATA, bounded so the ASSEMBLED prompt stays within
+      //     maxPromptChars. A retrieval failure (over budget, embed error)
+      //     fails the request BEFORE the stream commits, with the pinned status.
+      let messages: AIMessage[]
+      // The provenance of what RAG actually retrieved, reported to the client as
+      // the `sources` preamble frame. Empty on every non-RAG path.
+      let provenance: readonly RetrievedProvenance[] = []
+      // Whether the caller asked for RAG at all, hoisted so the span attribute is a
+      // boolean rather than an expression reaching into the request body. Telemetry
+      // reads only from names like this one (invariant I11).
+      const retrievalRequested = body.retrieve !== undefined
+      try {
+        const retrieved = await this.#span(
+          AI_SPAN.retrieval,
+          { 'tenant.id': tenant.id, 'requested': retrievalRequested },
+          () =>
+            this.#applyRetrieval(
+              ctx,
+              tenant,
+              body,
+              ai,
+              principalHash,
+              retrievalScope,
+              liveness.signal
+            )
+        )
+        messages = retrieved.messages
+        provenance = retrieved.provenance
+      } catch (error) {
+        if (await this.#failChatPreflight(ctx, auditBase, error)) return
+        throw error
+      }
+
+      // 6b. Conversation memory replay. Load the session's prior
+      //     turns (a store/decrypt failure degrades to none, never fails the chat)
+      //     and prepend them AFTER retrieval, bounded to the budget left under
+      //     maxPromptChars so the assembled prompt stays within it.
+      if (memory && memorySession) {
+        const prior = await memory.load(tenant.id, memorySession.storageKey)
+        messages = injectMemoryTurns(messages, prior, resolveMemoryBudget(messages, ai))
+      }
+
+      // 6b-vision. Whether this model may be sent a picture at all, before the
+      //     picture is priced and long before it is dialed. Three declarations have to
+      //     agree (the rail, the adapter's serializing ceiling, the host's list of
+      //     models that can see) and a request carrying images against a model this
+      //     host has not declared is a 403, never a quiet flattening to text: a scan
+      //     that silently dropped the page would answer off the words around it, and an
+      //     invented reading is worse than a refusal because it looks like an answer.
+      //
+      //     A text-only turn short-circuits on the image count, which is every chat
+      //     turn today: the chat body parser accepts string content only, so pictures
+      //     reach a provider through the extraction surface rather than this one. The
+      //     gate is here anyway, because the thing it must never be is a check the next
+      //     path that assembles messages forgets to make.
+      const images = requestImageParts(messages)
+      const visionVerdict = admitVisionRequest({
+        imageCount: images.length,
+        provider: provider.name,
+        providerVision: provider.capabilities.vision,
+        model: chosenModel ?? provider.defaultModel ?? '',
+        settings: resolveVisionSettings(ai?.vision),
+      })
+      if (!visionVerdict.ok) {
+        const refusal = new AIException(
+          'provider_not_allowed',
+          `this model cannot be sent images: ${visionVerdict.detail}`
+        )
+        if (await this.#failChatPreflight(ctx, auditBase, refusal)) return
+        throw refusal
+      }
+
+      // 6b-cost. The currency cost gate, on the ASSEMBLED prompt and before any
+      //     reservation. It sits here rather than earlier because this is the first point
+      //     the real input side is known: retrieval and memory both add characters, and
+      //     estimating before them would under-reserve exactly the requests that cost the
+      //     most. A model the host's price book does not cover is refused 402 here, having
+      //     spent nothing and held nothing.
+      try {
+        costPlan = await this.#span(
+          AI_SPAN.costGate,
+          { 'tenant.id': tenant.id, 'provider': provider.name },
+          () =>
+            enforceCostGate(
+              {
+                tenant,
+                provider: provider.name,
+                model: chosenModel ?? provider.defaultModel ?? '',
+                promptChars: assembledPromptChars(messages),
+                // Images are priced by area, so they travel as geometry rather than
+                // being folded into the character count. Empty for a text-only
+                // request, which prices exactly as it did before vision existed.
+                images,
+                // One round's output cap, with the round COUNT and the prompt growth
+                // beside it. Multiplying the cap by the rounds was not the aggregate:
+                // it scaled the output term and left the request fee and the whole
+                // input side reserved once for a request that pays both on every
+                // round. A tool loop also grows its own prompt, re-sending the model's
+                // answers and the tool results it collected, so the carry is what the
+                // ceilings this host set allow one round to leave for the next.
+                maxOutputTokens: worstCase,
+                ...(toolPlan
+                  ? {
+                      calls: resolveMaxRounds(toolPlan.toolsConfig.maxRounds),
+                      carryPerCall: {
+                        outputTokens: worstCase,
+                        chars:
+                          resolveMaxToolsPerRound(toolPlan.toolsConfig.maxToolsPerRound) *
+                          resolveMaxToolResultChars(toolPlan.toolsConfig.maxToolResultChars),
+                      },
+                    }
+                  : {}),
+              },
+              ai
+            )
+        )
+      } catch (error) {
+        if (await this.#failChatPreflight(ctx, auditBase, error)) return
+        throw error
+      }
+
+      // The client's own view of the budget, best-effort and set BEFORE the stream
+      // commits (an SSE response cannot grow headers once it has flushed). A client that
+      // learns it is near the ceiling can slow down; one that only finds out through a
+      // 402 cannot. Both headers are omitted when nothing is budgeted, because a header
+      // reading "unlimited" is worse than no header at all.
+      if (costPlan) await this.#writeBudgetHeaders(ctx, tenant, ai)
+
+      // 6c. The durable intent row, FAIL-CLOSED, immediately before the provider is
+      //     dialed. No intent on disk, no egress: a process that dies between the
+      //     provider call and the settled write would otherwise leave no trace that
+      //     the call happened at all, even though tokens were spent. This is the
+      //     action-tool pattern (`#claimAndAuditIntent`) generalized to chat, and
+      //     an intent with no settled row is exactly what a crashed mid-effect looks
+      //     like, which is the point rather than a gap.
+      try {
+        await this.#auditSpan('intent', () =>
+          this.#audit().append({
+            ...auditBase,
+            outcome: 'intent',
+            reason: null,
+            tokensSettled: 0,
+            fragments: 0,
+            occurredAt: new Date().toISOString(),
+            modelVersion: null,
+            latencyMs: null,
+            // The estimate lands on the INTENT row, where it is evidence of what was
+            // authorized; the settled row carries what was actually spent. The gap between
+            // the two is the only way to tell after the fact whether the estimator is
+            // calibrated, which is what makes a clamp diagnosable rather than mysterious.
+            estimatedCostMicros: costPlan?.worstCaseMicros ?? null,
+            actualCostMicros: null,
+          })
+        )
+      } catch (error) {
+        if (await this.#failChatPreflight(ctx, auditBase, error)) return
+        throw error
+      }
+
+      // Hand the freshly minted session token back only once the request is about
+      // to stream: a preflight failure above never emits it, so the token maps
+      // solely to a session a turn actually reached.
+      if (mintedSessionToken) ctx.response.response.setHeader('X-Ai-Session', mintedSessionToken)
+
+      const request: AIStreamRequest = { messages, model: chosenModel, maxTokens: worstCase }
+      startedAt = Date.now()
+
+      // The producer + reservation. A tool request runs the multi-round loop
+      // INSIDE this same single pump (one reservation = perRound × maxRounds, one
+      // commit, monotonic ids, aggregated StreamResult), so the aggregate budget
+      // is enforced for free by the pipeline's `budgetExhausted` at that worst
+      // case. A plain chat keeps the byte-for-byte provider.stream closure and the
+      // single per-request reservation.
+      let produce: StreamProducer = (signal) => provider.stream(request, signal)
+      let reservationWorstCase = worstCase
+      // What the loop actually did, filled in as it runs and read once at settle. A
+      // plain chat leaves it null and is metered as the single call it is.
+      let toolUsage: ToolLoopUsage | null = null
+      if (toolPlan) {
+        const maxRounds = resolveMaxRounds(toolPlan.toolsConfig.maxRounds)
+        reservationWorstCase = worstCase * maxRounds
+        toolUsage = { calls: 0, extraPromptChars: 0 }
+        produce = buildToolLoopProducer({
+          usage: toolUsage,
+          tenantId: tenant.id,
+          provider,
+          baseRequest: request,
+          tools: toolPlan.advertised,
+          executor: toolPlan.executor,
+          perRoundMaxTokens: worstCase,
+          maxRounds,
+          maxToolsPerRound: toolPlan.toolsConfig.maxToolsPerRound,
+          maxToolCallsPerRequest: toolPlan.toolsConfig.maxToolCallsPerRequest,
+          surfaceToolArgs: toolPlan.toolsConfig.surfaceToolArgs,
+          // Per-round rate limit: rounds >= 2 consult the limiter so
+          // the denial-of-wallet rail counts every upstream call. A denial throws
+          // an AIException; headers are already flushed, so the spine renders it as
+          // an in-band `event: error` frame and the last text stands.
+          onBeforeRound: async () => {
+            await (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
+              op: 'chat',
+              tenantId: tenant.id,
+              fingerprint: provider.keyFingerprint ?? provider.name,
+            })
+          },
+          log: this.deps.log,
+          emitMetric: this.deps.emitMetric,
+        })
+      }
+
+      result = await this.deps.stream.stream(recorder.target, produce, {
+        label: 'ai:chat',
+        tenant,
+        quota: AI_TOKENS_QUOTA,
+        worstCase: reservationWorstCase,
+        // The currency hold rides beside the token hold. The spine reserves this one
+        // FIRST and gives it back if the token reserve then fails.
+        cost: costPlan
+          ? {
+              quota: costPlan.quota,
+              worstCaseMicros: costPlan.worstCaseMicros,
+              meter: costPlan.meter,
+              // Read once, in the settle. `toolUsage` is captured rather than copied
+              // because the loop is still filling it in while the stream runs.
+              ...(toolUsage === null ? {} : { callProgress: () => toolUsage as ToolLoopUsage }),
+            }
+          : undefined,
+        circuitKey,
+        timeoutMs: ai?.timeoutMs,
+        heartbeatMs: ai?.heartbeatMs,
+        lastEventId: ctx.request.header('last-event-id'),
+        livenessSignal: liveness.signal,
+        validateFragment: fragmentGate,
+        // Retrieval provenance, written once before the model's first token. The
+        // library reports what it retrieved; judging whether the answer used it is
+        // the host's call, and it now has the inputs to make it.
+        preamble: buildSourcesFrame(provenance),
+        provider: provider.name,
+        model: chosenModel,
+      })
+    } finally {
+      liveness.dispose()
+    }
+
+    // The output-guard phase, spanned ONCE per stream rather than once per
+    // fragment: a span per fragment would put thousands of microsecond spans on a
+    // long answer, and the counts are attributes anyway. The span records the
+    // OUTCOME of the guard; it does not contain the work, because both inspection
+    // stages run inline in the pump and their cost is therefore inside
+    // `ai.provider_call`. Best-effort and content-free throughout: how many
+    // fragments the host redactor changed, and how many spans each detector
+    // matched. Never the text of either.
+    await this.#span(
+      AI_SPAN.outputGuard,
+      {
+        'tenant.id': tenant.id,
+        'redactions': redactionStats.redactions,
+        'dlp_matches': dlpStats.matches.size,
+      },
+      async () => {
+        if (redactionStats.redactions > 0) {
+          try {
+            this.deps.emitMetric?.(tenant.id, AI_OUTPUT_REDACTED_METRIC, redactionStats.redactions)
+          } catch {
+            /* metrics are best-effort */
+          }
+        }
+        for (const [detector, count] of dlpStats.matches) {
+          try {
+            this.deps.emitMetric?.(tenant.id, AI_OUTPUT_DLP_METRICS[detector], count)
+          } catch {
+            /* metrics are best-effort */
+          }
+        }
+      }
+    )
+
+    // The settled half of the intent/settle pair. Best-effort by physical
+    // necessity (see #auditSafe), and the missing row is itself the signal: an
+    // intent with nothing after it is what a crash mid-effect looks like.
+    const settled = {
+      ...auditBase,
+      occurredAt: new Date().toISOString(),
+      latencyMs: startedAt === undefined ? null : Date.now() - startedAt,
+      estimatedCostMicros: costPlan?.worstCaseMicros ?? null,
+    }
+
+    /**
+     * What the call actually cost, metered from the tokens the rail settled and clamped
+     * to the hold for the same reason `QuotaService.settle` clamps: the reservation is the
+     * ceiling, so a row claiming more than was ever held would contradict the ledger it is
+     * supposed to be evidence for. An under-estimate shows up as this figure sitting flat
+     * at the estimate while `ai_cost_estimate_clamped` climbs, which is exactly the pair a
+     * reader needs to diagnose it after the fact.
+     */
+    // What the SPINE settled, not a second metering of the tokens it reports. The
+    // difference is not cosmetic: `meter` folds in the per-request fee and the whole
+    // estimated input charge, and re-deriving it here produced a number that agreed
+    // with the rail only by coincidence. The extract path was moved off this exact
+    // expression and this file was not opened, which is how the same defect survived
+    // one door down.
+    const actualCostMicros = (spentMicros: number | undefined): number | null =>
+      costPlan === null ? null : (spentMicros ?? 0)
+
+    // 7. Resolution. Committed outcomes end the SSE stream with a terminal `done`
+    //    frame. Every path lands one attribution event on the audit seam.
+    switch (result.outcome) {
+      case 'failed_preflight': {
+        // A breaker refusal knows roughly how long it will hold, so say so instead of
+        // leaving the client to guess a backoff. Only this code carries the hint; the
+        // other pre-flight failures have no honest number to offer.
+        if (result.error === 'provider_circuit_open') {
+          const retryAfter = this.deps.circuit.retryAfterSeconds(circuitKey)
+          if (retryAfter !== undefined) ctx.response.header('Retry-After', String(retryAfter))
+        }
+        ctx.response.status(httpStatusForAiCode(result.error)).send({ error: result.error })
+        await this.#auditSafe({
+          ...settled,
+          outcome: 'failed_preflight',
+          reason: result.error,
+          tokensSettled: 0,
+          fragments: 0,
+          modelVersion: null,
+          // NOT hard-coded zero. `failed_preflight` is returned from two places in the
+          // spine: before any byte, where nothing was sent and zero is the truth, and
+          // after the producer dialed the provider and the call failed before the first
+          // fragment — where `#settleAndRelease` has already charged the fee plus the
+          // whole input estimate. Only the spine can tell them apart, so it reports the
+          // figure and this reads it. Hard-coding zero recorded a free request for money
+          // the vendor billed, on an append-only row, throughout a provider incident.
+          actualCostMicros: actualCostMicros(result.spentMicros),
+        })
+        return
+      }
+      case 'completed': {
+        this.#finishSse(ctx, { outcome: 'completed' })
+        if (opMac !== null && !recorder.overflowed) {
+          const entry = {
+            v: 5,
+            kind: 'sse',
+            op: opMac,
+            frames: recorder.frames(),
+            lastEventId: result.lastEventId,
+            result: {
+              tokensSettled: result.tokensSettled,
+              fragments: result.fragments,
+            },
+            // Carry the minted token so a turn-1 replay re-emits X-Ai-Session.
+            sessionToken: mintedSessionToken,
+          } as const satisfies CachedSseResponse
+          if (scope !== null) await this.deps.idempotency.save(scope, entry)
+          // The shared copy is the same ANSWER under its own TTL, which is a staleness
+          // window rather than a retry window, and with every per-caller artifact
+          // projected out. `shareableEntry` is what stops the minted conversation
+          // token riding along: a shareable request carries no `sessionId`, so memory
+          // mints one for it, and replaying that token to the next caller would hand
+          // them somebody else's conversation rather than somebody else's answer.
+          if (sharedScope !== null) {
+            await this.deps.idempotency.save(sharedScope, shareableEntry(entry), {
+              ttlMs: resolveSemanticCacheTtlMs(ai?.semanticCache),
+            })
+            // And remember the question, so the NEXT person wording it differently can
+            // find this answer. Under the same TTL as the entry it points at, because an
+            // index row that outlived its answer would cost a lookup to learn nothing.
+            // Gated on `remember` rather than on the config: without a vector this
+            // request actually paid for, there is nothing honest to file it under.
+            if (remember !== null && probeBucket !== null) {
+              await this.deps.idempotency.appendSemanticIndex(
+                tenant.id,
+                {
+                  mac: opMac,
+                  model: remember.model,
+                  bucket: probeBucket,
+                  vector: encodeQueryVector(remember.vector),
+                },
+                {
+                  ttlMs: resolveSemanticCacheTtlMs(ai?.semanticCache),
+                  maxEntries: resolveSemanticIndexEntries(ai?.semanticCache),
+                }
+              )
+            }
+          }
+        }
+        // Persist the completed exchange. Gated on !overflowed so the
+        // frames are complete; best-effort inside `append`, so it never fails an
+        // already-sent response.
+        if (memory && memorySession && !recorder.overflowed) {
+          await this.#persistMemory(
+            tenant.id,
+            memorySession.storageKey,
+            body,
+            recorder.frames(),
+            memorySnapshotAt
+          )
+        }
+        await this.#auditSafe({
+          ...settled,
+          outcome: 'completed',
+          reason: null,
+          tokensSettled: result.tokensSettled,
+          fragments: result.fragments,
+          modelVersion: result.modelVersion ?? null,
+          actualCostMicros: actualCostMicros(result.spentMicros),
+        })
+        return
+      }
+      case 'aborted': {
+        this.#finishSse(ctx, { outcome: 'aborted', reason: result.reason })
+        await this.#auditSafe({
+          ...settled,
+          outcome: 'aborted',
+          reason: result.reason,
+          tokensSettled: result.tokensSettled,
+          fragments: result.fragments,
+          modelVersion: result.modelVersion ?? null,
+          actualCostMicros: actualCostMicros(result.spentMicros),
+        })
+        return
+      }
+      default:
+        assertNever(result, 'stream outcome')
+    }
+  }
+
+  /**
+   * Resolve the provider this request streams through, past the default-deny allow-list,
+   * the tenant's residency posture and the provider-health circuit.
+   *
+   * Re-routing is off by default and, when on, it re-enters the WHOLE gate chain against
+   * the candidate. That is not ceremony. The residency posture, the allow-list and every
+   * other decision were evaluated against the provider that was SELECTED, so quietly
+   * retrying somewhere else is a residency bypass wearing a resilience costume: the
+   * tenant who pinned their data to one jurisdiction would find their prompt at a second
+   * vendor precisely when the first one was having a bad day. Reusing the first
+   * provider's verdict for a second provider stays forbidden, flag or no flag.
+   *
+   * With no catalog declared, a candidate whose residency refuses therefore refuses the
+   * REQUEST. It is not skipped in favour of a third option, because a silent walk down
+   * the allow-list is how a posture gets bypassed one provider at a time, and because an
+   * operator who turns re-routing on without widening residency should hear about it
+   * loudly rather than discover it in an audit.
+   *
+   * With a catalog declared the destination comes from the router, and there the posture
+   * is a FILTER rather than a refusal: a row it refuses is dropped, and the request
+   * either goes to a row the posture does approve or, when the posture leaves nowhere to
+   * go, stays where it was and the breaker answers 503. That is the same safety with a
+   * different noise level, and the difference is worth knowing before an incident: an
+   * operator whose posture is too narrow for their re-route config sees an ordinary
+   * outage rather than a loud 403 telling them so. It is written here, on the doctor
+   * check and in the guide, because all three used to state only the first sentence.
+   */
+  async #selectProvider(
+    ctx: HttpContext,
+    tenant: TenantModelContract,
+    ai: AiConfig | undefined,
+    model: string | null
+  ): Promise<ChatSelection> {
+    // Resolved once for the whole request and memoized on it, so the re-route branch
+    // below re-evaluates the SAME obligations rather than calling the host resolver a
+    // second time and risking two answers inside one request.
+    const policy = await this.deps.policyEngine?.forRequest(ctx, tenant)
+    const selected = this.deps.registry.forTenant(tenant, ai)
+    await enforceChatResidency(tenant, selected.name, ai, policy, model)
+
+    // Health first, and only then consent. A healthy request must not pay for a
+    // lookup in the host's database to answer a question it never asks: whether this
+    // tenant may be moved somewhere else only matters once somewhere else is on the
+    // table.
+    const circuit = this.deps.circuit
+    if (circuit.state(circuitKeyFor(selected)) !== 'open') return { provider: selected }
+
+    // The deployment flag AND this tenant's own answer. The flag alone used to be
+    // the whole test, which made re-routing a property of the box rather than of the
+    // contract: every tenant on a deployment with the flag on could be moved to a
+    // second vendor, including the ones who are pinned to one by an agreement
+    // nobody encoded anywhere the request path could see.
+    if (!(await resolveRerouteConsent({ tenant, settings: circuit.settings }))) {
+      return { provider: selected }
+    }
+
+    const candidate = await this.#rerouteCandidate(tenant, selected, ai, policy, model)
+    if (!candidate) return { provider: selected }
+
+    // The whole chain again, from the top, for the candidate. Residency throws its own
+    // 403 here and that refusal is the client's answer.
+    await enforceChatResidency(
+      tenant,
+      candidate.provider.name,
+      ai,
+      policy,
+      candidate.model ?? model
+    )
+    try {
+      this.deps.emitMetric?.(tenant.id, AI_PROVIDER_CIRCUIT_REROUTED_METRIC, 1)
+    } catch {
+      /* metrics are best-effort */
+    }
+    return candidate
+  }
+
+  /**
+   * Where a re-route goes, and the model it runs when it gets there.
+   *
+   * Two paths, because a deployment that declared a model catalog has already said
+   * which models can do what and a deployment without one has said nothing.
+   *
+   * **With a catalog**, the candidate comes out of {@link routeModel}: the same
+   * capability, allow-list, residency, health and budget filters that pick a model
+   * for an extraction, on the same data, with the same reject reasons written to the
+   * same audit. That is the point of §C.4 in the plan, and the reason it is not a
+   * second implementation of "walk a list and take the first one that answers".
+   *
+   * **Without a catalog** it is the old walk down `allowedProviders`, with one rule
+   * added that should have been there from the start: a request that NAMED a model
+   * is not re-routed at all. Model names are provider-specific, so carrying
+   * `claude-opus-4-8` across to another vendor sends that vendor a name it has never
+   * heard of, and the outcome is a 400 from the second provider that gets recorded
+   * as a second provider failing. The catalog path does not need the rule, because
+   * asking the router for that exact name over the catalog already answers whether
+   * any other provider serves it.
+   *
+   * Nothing about this changes where a re-route is ALLOWED to go: the candidate
+   * re-enters the whole gate chain either way.
+   */
+  async #rerouteCandidate(
+    tenant: TenantModelContract,
+    selected: AIProviderContract,
+    ai: AiConfig | undefined,
+    policy: PolicyResolution | undefined,
+    model: string | null
+  ): Promise<ChatSelection | undefined> {
+    const models = ai?.models
+    if (models !== undefined)
+      return this.#catalogRerouteCandidate(tenant, selected, ai, policy, model)
+
+    if (model !== null) return undefined
+    for (const name of ai?.allowedProviders ?? []) {
+      if (name === selected.name) continue
+      const candidate = this.deps.registry.get(name)
+      if (!candidate) continue
+      if (this.deps.circuit.state(circuitKeyFor(candidate)) === 'open') continue
+      return { provider: candidate }
+    }
+    return undefined
+  }
+
+  /**
+   * The re-route candidate a declared catalog names, or undefined to stay put.
+   *
+   * A failure of the CATALOG or the TASK seam means "stay put", never "refuse". This
+   * runs because a provider is already down, so a resolver that has also fallen over
+   * must not convert an outage the breaker knows how to report (503, with a
+   * `Retry-After`) into a different refusal about a rail the client cannot act on
+   * either.
+   *
+   * The residency posture is the one deliberate exception, and it is somebody else's
+   * rule meeting this one: `resolveResidencyPosture` is fail-closed for the whole
+   * REQUEST, because a posture that cannot be read is not a posture that can be
+   * assumed permissive. So a resolver that throws refuses with its own 403 here too,
+   * rather than being downgraded to "stay put" by the method it happens to be called
+   * from. It is resolved before the catalog so that refusal costs nothing.
+   */
+  async #catalogRerouteCandidate(
+    tenant: TenantModelContract,
+    selected: AIProviderContract,
+    ai: AiConfig | undefined,
+    policy: PolicyResolution | undefined,
+    model: string | null
+  ): Promise<ChatSelection | undefined> {
+    const models = ai?.models
+    if (models === undefined) return undefined
+
+    const task = resolveTaskRequirements({ declared: undefined, op: 'chat', models })
+    if (!task.ok) return undefined
+
+    // Before the catalog read, not after. It is the one call here that can refuse the
+    // request outright, so paying for a catalog fetch first would be buying data for a
+    // decision that is not going to be made.
+    const posture = await resolveResidencyPosture(tenant, ai)
+
+    const catalog = await resolveModelCatalog({
+      tenant,
+      models,
+      settings: resolveModelCatalogSettings(models),
+      signal: new AbortController().signal,
+    })
+    if (!catalog.ok) return undefined
+
+    const outcome = await routeModel({
+      models: catalog.models,
+      request: {
+        tenantId: tenant.id,
+        requirements: task.requirements,
+        // The model the client asked for, when it asked for one. Passing it means
+        // the router looks for THAT model rather than any model: a second provider
+        // that declares the same id (an OpenAI-compatible mirror of the same weights
+        // is the ordinary case) is a legitimate re-route that keeps the client's
+        // choice, and no other candidate can quietly take its place.
+        named: model ?? undefined,
+        imageMediaTypes: [],
+        order: models.route?.order ?? DEFAULT_AI_ROUTE_ORDER,
+      },
+      seams: {
+        isProviderRegistered: (name) => this.deps.registry.has(name),
+        isProviderAllowed: (name) => isProviderAllowListed(name, ai),
+        allowedModels: (name) => providerAllowedModels(name, ai),
+        egressPermitted: (name, candidateModel) =>
+          judgeChatEgress(posture, ai, policy, name, candidateModel) === undefined,
+        circuitState: (name) => this.#circuitState(name),
+        // Consent was established before this method was called, and re-asking the
+        // host the same question inside one request is the thing every other seam
+        // here is written to avoid.
+        rerouteAllowed: () => Promise.resolve(true),
+        ...(ai?.cost !== undefined
+          ? {
+              isPriced: (name, candidateModel) =>
+                isModelPriced(tenant, { provider: name, model: candidateModel }, ai),
+            }
+          : {}),
+      },
+    })
+
+    // `admitted: false` is the router handing a candidate to a downstream gate that
+    // is about to refuse it, which on a re-route means there is nowhere better to be.
+    if (!outcome.ok || !outcome.choice.admitted) return undefined
+    // The router can legitimately answer with the provider we are already on, when
+    // its circuit is half-open and the breaker is admitting a probe. That is not a
+    // re-route, so it is not reported as one.
+    if (outcome.choice.entry.provider === selected.name) return undefined
+
+    const provider = this.deps.registry.get(outcome.choice.entry.provider)
+    if (!provider) return undefined
+    return { provider, model: outcome.choice.entry.id }
+  }
+
+  /** The circuit state for a provider by name, or `closed` when it is not registered. */
+  #circuitState(providerName: string): ProviderCircuitState {
+    const provider = this.deps.registry.get(providerName)
+    if (provider === undefined) return 'closed'
+    return this.deps.circuit.state(circuitKeyFor(provider))
+  }
+
+  /**
+   * Tell the client where it stands against its currency budget, best-effort.
+   *
+   * Best-effort is a deliberate posture, not a shortcut. This is a courtesy signal, and
+   * the hard stop is the fail-closed reserve on the quota rail a few lines later; letting
+   * a Redis blip on an informational read refuse a request would trade a real capability
+   * for a nicety. So a failed snapshot means no headers, never no answer.
+   *
+   * Nothing is emitted when the quota is unbudgeted. A header reading "unlimited" invites
+   * a client to build against a number that will change the day an operator budgets it.
+   */
+  async #writeBudgetHeaders(
+    ctx: HttpContext,
+    tenant: TenantModelContract,
+    ai: AiConfig | undefined
+  ): Promise<void> {
+    const quota = this.deps.costBudget
+    if (!quota) return
+    let snapshot: CostBudgetSnapshot | null
+    try {
+      snapshot = await readCostBudget(quota, tenant, resolveCostSettings(ai?.cost))
+    } catch {
+      return
+    }
+    if (!snapshot || snapshot.remaining === null) return
+
+    const res = ctx.response.response
+    res.setHeader(AI_BUDGET_REMAINING_HEADER, String(snapshot.remaining))
+    if (snapshot.warned) {
+      res.setHeader(
+        AI_BUDGET_WARNING_HEADER,
+        `${snapshot.spent} of ${snapshot.limit} ${snapshot.currency} micros spent`
+      )
+      try {
+        this.deps.emitMetric?.(tenant.id, AI_COST_SOFT_THRESHOLD_METRIC, 1)
+      } catch {
+        /* metrics are best-effort */
+      }
+    }
+  }
+
+  #audit(): AiGatewayAuditSink {
+    return this.deps.audit ?? noopAuditSink
+  }
+
+  #retrievalAudit(): AiRetrievalAuditSink {
+    return this.deps.retrievalAudit ?? noopRetrievalAuditSink
+  }
+
+  /**
+   * Chat attribution is best-effort by physical necessity: every chat audit fires
+   * after the stream is committed (completed / aborted / replay) or on a failure
+   * whose status is already sent (failed_preflight). A completed SSE stream cannot
+   * be un-sent, so a fail-closed throw here would only be noise on an ended
+   * response. Fail-closed is preserved another way: on a write outage the writer
+   * trips `guard.ai_audit_write_failed` (observable) and the row it could not write
+   * is a detectable `seq` gap that `tenant:ai:audit:verify` reports. So the sink's
+   * throw is swallowed, never the guard.
+   */
+  async #auditSafe(event: AiGatewayAuditEvent): Promise<void> {
+    try {
+      await this.#auditSpan(event.outcome, () => this.#audit().append(event))
+    } catch {
+      /* guard.ai_audit_write_failed tripped by the writer; the seq gap remains */
+    }
+  }
+
+  /**
+   * The audit-write phase. It gets its own span because it is the one phase that
+   * can fail the request for a reason having nothing to do with the model: the
+   * intent row is fail-closed, so a slow backoffice write is a slow AI request,
+   * and without a span that shows up as unexplained latency between phases.
+   */
+  #auditSpan<T>(outcome: string, write: () => T | Promise<T>): Promise<T> {
+    // The sink's `append` may be synchronous (the no-op sink is), so the thunk is
+    // adapted rather than required to be async.
+    return this.#span(AI_SPAN.auditWrite, { outcome }, async () => write())
+  }
+
+  async #retrievalAuditSafe(event: AiRetrievalAuditEvent): Promise<void> {
+    try {
+      await this.#retrievalAudit().append(event)
+    } catch {
+      /* guard.ai_audit_write_failed tripped by the writer; the seq gap remains */
+    }
+  }
+
+  /**
+   * The document-ACL preflight: resolve the per-user retrieval scope
+   * BEFORE the rate limiter and any cost, so a RAG request refused by the ACL (or
+   * the fail-closed default) spends nothing, matching /ai/retrieve. Returns
+   * `undefined` when there is no `retrieve` ask (plain chat). A `retrieve` ask with
+   * no retrieval service (embeddings unconfigured) is a 400; a denied ACL is a 403
+   * `retrieval_denied`, audited `failed_preflight` and rethrown so the caller can
+   * fail the request before the stream (and before the rate-limit hit) commits.
+   */
+  async #retrievePreflight(
+    ctx: HttpContext,
+    tenant: TenantModelContract,
+    body: ChatBody,
+    ai: AiConfig | undefined,
+    principalHash: string | null
+  ): Promise<RetrievalScope | undefined> {
+    if (!body.retrieve) return undefined
+    if (!this.deps.retrieval) {
+      throw new AIException(
+        'invalid_request',
+        'retrieval requested but embeddings are not configured'
+      )
+    }
+    try {
+      // The RAG query embed is a remote egress too: enforce residency before it,
+      // audited as a preflight failure if refused.
+      await enforceEmbeddingResidency(
+        tenant,
+        ai,
+        await this.deps.policyEngine?.forRequest(ctx, tenant)
+      )
+      return await resolveRetrievalScope(ctx, tenant, ai)
+    } catch (error) {
+      await this.#retrievalAuditSafe({
+        tenantId: tenant.id,
+        actorHash: principalHash,
+        model: null,
+        matchCount: 0,
+        tokens: 0,
+        outcome: 'failed_preflight',
+        reason: error instanceof AIException ? error.aiCode : 'error',
+        occurredAt: new Date().toISOString(),
+        latencyMs: null,
+      })
+      throw error
+    }
+  }
+
+  /**
+   * Apply the retrieval to the messages, AFTER the rate limiter so the
+   * metered query embed is rate-gated. Runs the embed + scoped search under the
+   * ALREADY-resolved `scope`, folds the fenced matches into the messages as
+   * untrusted user-role DATA bounded to keep the assembled prompt within
+   * `maxPromptChars`, and attributes the retrieval op (non-PII). Without a
+   * `retrieve` ask (scope `undefined`) the messages pass through unchanged. Any
+   * retrieval failure is audited `failed_preflight` and rethrown.
+   */
+  async #applyRetrieval(
+    ctx: HttpContext,
+    tenant: TenantModelContract,
+    body: ChatBody,
+    ai: AiConfig | undefined,
+    principalHash: string | null,
+    scope: RetrievalScope | undefined,
+    signal: AbortSignal
+  ): Promise<{ messages: AIMessage[]; provenance: RetrievedProvenance[] }> {
+    if (!body.retrieve || scope === undefined || !this.deps.retrieval) {
+      return { messages: body.messages, provenance: [] }
+    }
+    const retrieval = this.deps.retrieval
+
+    const retrievalBase = { tenantId: tenant.id, actorHash: principalHash }
+    // The RAG query embed is a remote egress of its own, so it gets its own durable
+    // intent row before it runs. Fail-closed for the same reason the chat one is: a
+    // crash between the embed call and the settled write would otherwise leave the
+    // spend with no record.
+    await this.#retrievalAudit().append({
+      ...retrievalBase,
+      model: null,
+      matchCount: 0,
+      tokens: 0,
+      outcome: 'intent',
+      reason: null,
+      occurredAt: new Date().toISOString(),
+      latencyMs: null,
+    })
+
+    const startedAt = Date.now()
+    let matches: readonly VectorMatch[]
+    try {
+      const limit = resolveRetrieveLimit(body.retrieve.limit, ai?.retrieval)
+      const result = await retrieval.retrieve(
+        tenant,
+        { query: body.retrieve.query, limit, scope },
+        signal
+      )
+      await this.#retrievalAuditSafe({
+        ...retrievalBase,
+        model: result.model,
+        matchCount: result.matches.length,
+        tokens: result.tokens,
+        outcome: 'completed',
+        reason: null,
+        occurredAt: new Date().toISOString(),
+        latencyMs: Date.now() - startedAt,
+      })
+      matches = result.matches
+    } catch (error) {
+      await this.#retrievalAuditSafe({
+        ...retrievalBase,
+        model: null,
+        matchCount: 0,
+        tokens: 0,
+        outcome: 'failed_preflight',
+        reason: error instanceof AIException ? error.aiCode : 'error',
+        occurredAt: new Date().toISOString(),
+        latencyMs: Date.now() - startedAt,
+      })
+      throw error
+    }
+
+    // Assemble the fenced block AFTER the retrieval audit, so a scanRetrieved block
+    // verdict is a chat-level failure (audited once by the caller), not a second
+    // retrieval-audit row. `fenceStats` counts fence-token forgeries the structural
+    // boundary neutralized (the guard event already fired tenant-less inside the
+    // builder); surface the dedicated per-tenant structural counter when any did.
+    const fenceStats: FenceNeutralizationStats = { neutralized: 0 }
+    const { messages, blockText } = injectRetrievedContext(body.messages, matches, ai, fenceStats)
+    if (fenceStats.neutralized > 0) {
+      try {
+        this.deps.emitMetric?.(tenant.id, AI_INJECTION_STRUCTURAL_METRIC, fenceStats.neutralized)
+      } catch {
+        /* metrics are best-effort */
+      }
+    }
+    // scanRetrieved (opt-in): run the host classifier over the assembled retrieval
+    // block as `origin: 'retrieved'`. A block throws injection_detected here, which
+    // the caller's 6a wrapper turns into a failed_preflight before the reserve.
+    if (blockText !== null && ai?.injection?.scanRetrieved) {
+      await enforceInjectionClassifier(
+        ctx,
+        tenant,
+        ai.injection,
+        [{ text: blockText, origin: 'retrieved' }],
+        this.deps.emitMetric
+      )
+    }
+    return { messages, provenance: provenanceOf(matches) }
+  }
+
+  /**
+   * Map a chat pre-flight AIException to its pinned HTTP status + a
+   * `failed_preflight` chat audit event, returning true when handled (so the
+   * caller returns). A non-AIException returns false so the caller rethrows.
+   * Shared by the document-ACL preflight (5a) and the retrieval-apply step (6a).
+   */
+  async #failChatPreflight(
+    ctx: HttpContext,
+    auditBase: {
+      tenantId: string
+      principalHash: string | null
+      provider: string | null
+      model: string | null
+      idempotentReplay: boolean
+    },
+    error: unknown
+  ): Promise<boolean> {
+    if (!(error instanceof AIException)) return false
+    ctx.response.status(error.httpStatus).send({ error: error.aiCode })
+    await this.#auditSafe({
+      ...auditBase,
+      outcome: 'failed_preflight',
+      reason: error.aiCode,
+      tokensSettled: 0,
+      fragments: 0,
+      occurredAt: new Date().toISOString(),
+      modelVersion: null,
+      latencyMs: null,
+      // Every caller of this path refuses BEFORE the cost gate has produced a plan (the
+      // gate's own refusals come through here too), so there is nothing priced to record.
+      estimatedCostMicros: null,
+      actualCostMicros: null,
+    })
+    return true
+  }
+
+  /**
+   * The similarity tier: serve this ask with the answer to a NEARBY one, or come back
+   * with the vector so the answer this request is about to produce can be remembered.
+   *
+   * Three properties are worth stating because each of them is a decision rather than
+   * an accident.
+   *
+   * IT NEVER FAILS THE REQUEST. Every way this can go wrong resolves to "no near hit":
+   * a deployment with no embeddings wired, a residency posture that refuses to ship the
+   * question to a remote embedder, an embedding circuit that is open, a budget that
+   * refuses the embed, a Redis blip on the index. The alternative would be a chat
+   * refused because an OPTIMISATION could not run, which no host asked for by turning a
+   * cache on. Nothing is swallowed silently either: the metered embed reports its own
+   * failures through `ai_retrieval_errors` and the provider circuit, and a residency
+   * refusal emits its own guard on the way past, so an operator watching the signals
+   * that already exist sees a tier that has stopped working.
+   *
+   * THE RESIDENCY GATE IS OBEYED BY NOT EMBEDDING, which is worth being precise about
+   * because "swallow the refusal and carry on" is usually how a gate gets bypassed. The
+   * gate's verdict is about shipping this tenant's text to a remote embedding backend;
+   * honouring it means the text is not shipped, and that is exactly what skipping does.
+   * The chat completion's own egress is governed separately, by `enforceChatResidency`,
+   * which has already run by here.
+   *
+   * A HIT IS STILL A DISCLOSURE, and it is audited as one under its own outcome. The
+   * distance that admitted it is not recorded on the row: the ceiling is a tenant-level
+   * number the operator chose and can read out of their own config, and the row is a
+   * record of what was served rather than of the arithmetic that chose it.
+   */
+  async #nearReplay(
+    ctx: HttpContext,
+    tenant: TenantModelContract,
+    ai: AiConfig | undefined,
+    options: {
+      readonly body: ChatBody
+      readonly principalHash: string | null
+      readonly askText: string
+      readonly bucket: string
+      readonly maxDistance: number
+      readonly signal: AbortSignal
+    }
+  ): Promise<{
+    readonly served: boolean
+    readonly remember: { readonly model: string; readonly vector: readonly number[] } | null
+  }> {
+    // Reported on every path out of this method, exactly once, because this method owns
+    // the verdict for every request that reaches it (see `willTrySimilarity`). A path
+    // that returned without reporting would silently shrink the denominator of the hit
+    // rate rather than move it.
+    const miss = () => {
+      this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_MISS_METRIC, 1)
+    }
+    const retrieval = this.deps.retrieval
+    // Unreachable while `willTrySimilarity` gates the call site on the same fact, and
+    // kept because this method must be answerable on its own: it is the one that reports
+    // the outcome, so it cannot depend on a caller's condition to stay total.
+    if (retrieval === undefined) {
+      miss()
+      return { served: false, remember: null }
+    }
+
+    let embedded: QueryEmbedding
+    try {
+      await enforceEmbeddingResidency(
+        tenant,
+        ai,
+        await this.deps.policyEngine?.forRequest(ctx, tenant)
+      )
+      // The ONE dial, and it is somebody else's: the same metered ceremony the RAG query
+      // embed runs through, so this path grows no second circuit, no second cost gate and
+      // no second pair of reservations to keep in step with those.
+      embedded = await retrieval.embedQuery(tenant, { query: options.askText }, options.signal)
+    } catch {
+      miss()
+      return { served: false, remember: null }
+    }
+
+    const remember = { model: embedded.model, vector: embedded.vector } as const
+    const vector = new Float32Array(embedded.vector)
+    const entries = await this.deps.idempotency.readSemanticIndex(tenant.id)
+    const neighbour = nearestNeighbour({
+      vector,
+      model: embedded.model,
+      bucket: options.bucket,
+      entries,
+      maxDistance: options.maxDistance,
+    })
+    if (neighbour === null) {
+      miss()
+      return { served: false, remember }
+    }
+
+    // The neighbour's answer is addressed by the neighbour's OWN MAC, in the shared
+    // keyspace, which is the same address the exact tier would have used had this caller
+    // worded the question that way. Both arguments are that MAC on purpose: the stored
+    // entry's operation check then compares the entry against the ask it was written
+    // for, so an index row pointing at an answer to something else is a miss rather than
+    // a disclosure.
+    let cached: CachedSseResponse | null
+    try {
+      cached = await this.deps.idempotency.lookup(
+        semanticCacheScope({ tenantId: tenant.id, operationMac: neighbour.mac }),
+        neighbour.mac,
+        { op: 'chat', kind: 'sse' }
+      )
+    } catch {
+      // Including the 422 a key-reuse conflict raises. On the exact tier that conflict is
+      // the client's own key being misused and it must be reported; here the address came
+      // from this package's own index, so it is a stale row and not the caller's problem.
+      miss()
+      return { served: false, remember }
+    }
+    if (cached === null) {
+      miss()
+      return { served: false, remember }
+    }
+
+    this.#replay(ctx, cached, ctx.request.header('last-event-id'))
+    this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_NEAR_HIT_METRIC, 1)
+    await this.#auditSafe({
+      tenantId: tenant.id,
+      principalHash: options.principalHash,
+      provider: null,
+      model: options.body.model ?? null,
+      outcome: 'near_replay',
+      reason: null,
+      tokensSettled: cached.result.tokensSettled,
+      fragments: cached.result.fragments,
+      idempotentReplay: true,
+      occurredAt: new Date().toISOString(),
+      modelVersion: null,
+      latencyMs: null,
+      // NOT zero, unlike the two replays above, and the difference is real money. Those
+      // reach the provider for nothing; this one paid for an embedding call to find the
+      // answer it served. Recording zero would put a spend the vendor billed outside the
+      // reconciliation, on an append-only row. What the embed cost is settled inside the
+      // retrieval service against the same rails, so it is already counted there; what
+      // this row states is that the COMPLETION cost nothing.
+      estimatedCostMicros: ai?.cost ? 0 : null,
+      actualCostMicros: ai?.cost ? 0 : null,
+    })
+    return { served: true, remember: null }
+  }
+
+  /**
+   * Re-write a cached response verbatim: same frames, same ids, zero cost.
+   * When the retry carries a `Last-Event-ID` (an SSE client reconnecting after
+   * a partial receipt, with its library re-sending the same Idempotency-Key),
+   * frames the client already processed are skipped, honoring the SSE resume
+   * contract instead of double-delivering them.
+   */
+  #replay(ctx: HttpContext, cached: CachedSseResponse, lastEventId: string | undefined): void {
+    const res = ctx.response.response
+    res.setHeader('X-Ai-Idempotent-Replay', '1')
+    // Re-emit the minted session: a client whose turn-1 dropped
+    // after the mint learns its session on replay instead of re-minting an empty one.
+    if (cached.sessionToken) res.setHeader('X-Ai-Session', cached.sessionToken)
+    httpStreamTarget(ctx).flushHeaders()
+    const cursor = parseReplayCursor(lastEventId)
+    try {
+      for (const frame of cached.frames) {
+        if (cursor !== null) {
+          const id = parseFrameId(frame)
+          if (id !== null && id <= cursor) continue
+        }
+        res.write(frame)
+      }
+    } catch {
+      // The client vanished mid-replay; there is nothing to settle or undo.
+    }
+    this.#finishSse(ctx, { outcome: 'completed' })
+  }
+
+  /**
+   * Persist the completed exchange to conversation memory. Stores the
+   * request's last `user` turn (its actual question, not an injected memory or
+   * retrieval block) paired with the reconstructed assistant answer. Skips when
+   * there is no user turn or the answer is empty; `append` itself is best-effort,
+   * so this never throws into an already-sent response.
+   */
+  async #persistMemory(
+    tenantId: string,
+    storageKey: string,
+    body: ChatBody,
+    frames: readonly string[],
+    snapshotAt?: number
+  ): Promise<void> {
+    const memory = this.deps.memory
+    if (!memory) return
+    const user = lastUserContent(body.messages)
+    if (user === null) return
+    const assistant = reconstructAssistantText(frames)
+    if (assistant.length === 0) return
+    await memory.append(tenantId, storageKey, { user, assistant }, snapshotAt)
+  }
+
+  /**
+   * Terminal `done` frame + end of the raw response. Deliberately id-less so
+   * it never advances the client's Last-Event-ID resume cursor, and identical
+   * between a live stream and a replay. Socket errors are swallowed: past the
+   * commit point the stream result is already accounted.
+   */
+  #finishSse(ctx: HttpContext, payload: { outcome: string; reason?: string }): void {
+    const res = ctx.response.response
+    try {
+      res.write(`event: done\ndata: ${JSON.stringify(payload)}\n\n`)
+    } catch {
+      /* socket already gone */
+    }
+    try {
+      res.end()
+    } catch {
+      /* socket already gone */
+    }
+  }
+}
+
+/**
+ * The provider-health circuit key for a chat provider: its name plus its credential
+ * fingerprint, falling back to the name when the adapter exposes none (the same fallback
+ * the per-key rate limiter uses, so the two rails bucket identically).
+ */
+function circuitKeyFor(provider: AIProviderContract): ProviderCircuitKey {
+  return { provider: provider.name, keyFingerprint: provider.keyFingerprint ?? provider.name }
+}
+
+/** The client's resume cursor, or null when absent or non-numeric (replay everything). */
+function parseReplayCursor(lastEventId: string | undefined): number | null {
+  if (lastEventId === undefined) return null
+  const n = Number.parseInt(lastEventId, 10)
+  return Number.isInteger(n) && n >= 0 ? n : null
+}
+
+/** The numeric id a cached SSE frame was stamped with, or null (never skip it). */
+function parseFrameId(frame: string): number | null {
+  const match = /^id: (\d+)\n/.exec(frame)
+  if (!match) return null
+  const n = Number.parseInt(match[1]!, 10)
+  return Number.isInteger(n) ? n : null
+}
+
+/**
+ * Characters of the ASSEMBLED prompt: the client's turns plus whatever retrieval and
+ * memory folded in. The cost gate prices this rather than the raw body, because the two
+ * differ by exactly the RAG block and the replayed history, which is to say by the part
+ * that makes an expensive request expensive.
+ */
+function assembledPromptChars(messages: readonly AIMessage[]): number {
+  return messages.reduce((total, message) => total + message.content.length, 0)
+}
+
+/** The per-request output cap: the request's ask, clamped by the config ceiling. */
+function resolveWorstCase(requested: number | undefined, ai: AiConfig | undefined): number {
+  const ceiling = ai?.maxTokens ?? DEFAULT_AI_MAX_TOKENS
+  return requested === undefined ? ceiling : Math.min(requested, ceiling)
+}
+
+/**
+ * The per-tenant in-flight admission cap for a tool loop: the config
+ * value clamped to the hard ceiling, defaulting when unset or malformed. Matches
+ * the clamp discipline the loop/executor apply to their own bounds, and is only
+ * ever consumed here (the liveness watcher receives an already-validated cap).
+ */
+function resolveMaxConcurrent(toolsConfig: AIToolsConfig): number {
+  const value = toolsConfig.maxConcurrentPerTenant
+  if (value === undefined || !Number.isInteger(value) || value < 1) {
+    return Math.min(
+      DEFAULT_MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT,
+      MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT
+    )
+  }
+  return Math.min(value, MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT)
+}
+
+/**
+ * The memory block's effective budget: its configured turn cap, and a char cap
+ * that is the smaller of `config.ai.memory.maxChars` and what remains of
+ * `maxPromptChars` after the ALREADY-assembled messages (the current turn plus
+ * any retrieval block). Injecting memory last, within this remainder, keeps the
+ * assembled prompt inside `maxPromptChars`; retrieval keeps priority.
+ */
+function resolveMemoryBudget(
+  messages: AIMessage[],
+  ai: AiConfig | undefined
+): { maxTurns: number; maxChars: number } {
+  const maxPromptChars = ai?.maxPromptChars ?? DEFAULT_AI_MAX_PROMPT_CHARS
+  const assembled = messages.reduce((total, message) => total + message.content.length, 0)
+  const remaining = Math.max(0, maxPromptChars - assembled)
+  const configured = ai?.memory?.maxChars ?? DEFAULT_MEMORY_MAX_CHARS
+  return {
+    maxTurns: ai?.memory?.maxTurns ?? DEFAULT_MEMORY_MAX_TURNS,
+    maxChars: Math.min(configured, remaining),
+  }
+}
+
+/** The content of the last `user`-role message, or null when there is none to remember. */
+function lastUserContent(messages: AIMessage[]): string | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!
+    if (message.role === 'user') return message.content
+  }
+  return null
+}
+
+/** The RAG match count: the request's ask, clamped by maxLimit, defaulting to defaultLimit. */
+function resolveRetrieveLimit(
+  requested: number | undefined,
+  retrieval: AIRetrievalConfig | undefined
+): number {
+  const maxLimit = retrieval?.maxLimit ?? MAX_RETRIEVAL_LIMIT
+  const fallback = retrieval?.defaultLimit ?? DEFAULT_RETRIEVAL_LIMIT
+  return requested === undefined ? fallback : Math.min(requested, maxLimit)
+}
+
+/**
+ * Fold retrieved matches into the messages as a fenced, bounded, user-role DATA
+ * block, inserted right before the final message (the user's question)
+ * so the model reads the context adjacent to the ask. The block's character
+ * budget is what remains of `maxPromptChars` after the existing messages, capped
+ * by `maxContextChars`, so the ASSEMBLED prompt can never exceed `maxPromptChars`
+ * (the pre-retrieval bound was checked in parseChatBody). When nothing fits (no
+ * matches, or no budget), the messages pass through unchanged.
+ */
+function injectRetrievedContext(
+  messages: AIMessage[],
+  matches: readonly VectorMatch[],
+  ai: AiConfig | undefined,
+  stats?: FenceNeutralizationStats
+): { messages: AIMessage[]; blockText: string | null } {
+  const maxPromptChars = ai?.maxPromptChars ?? DEFAULT_AI_MAX_PROMPT_CHARS
+  const retrieval = ai?.retrieval
+  const maxItems = retrieval?.maxContextItems ?? DEFAULT_MAX_CONTEXT_ITEMS
+  const existingChars = messages.reduce((total, message) => total + message.content.length, 0)
+  const budget = Math.max(0, maxPromptChars - existingChars)
+  const maxChars = Math.min(retrieval?.maxContextChars ?? DEFAULT_MAX_CONTEXT_CHARS, budget)
+
+  const block = buildRetrievalContext(matches, { maxItems, maxChars }, stats)
+  if (!block) return { messages, blockText: null }
+  const withBlock =
+    messages.length === 0
+      ? [block]
+      : [...messages.slice(0, -1), block, messages[messages.length - 1]!]
+  return { messages: withBlock, blockText: block.content }
+}
+
+/** Map every `user`-role turn to a classifiable input (`origin: 'user'`). */
+function userTurnInputs(messages: AIMessage[]): InjectionInput[] {
+  return messages
+    .filter((message) => message.role === 'user')
+    .map((message) => ({ text: message.content, origin: 'user' }))
+}
+
+/**
+ * Bind the parsed chat body to an operation descriptor, so a cached response can
+ * only replay for the ask that produced it.
+ *
+ * Every client-supplied field of {@link ChatBody} is covered here except
+ * `sessionId`, which is already MACed into the entry KEY as part of the sharing
+ * scope. `ai_operation_descriptor_total.spec.ts` asserts exactly that, so adding
+ * a body field and forgetting this function is a red build rather than a quietly
+ * reopened defect.
+ *
+ * `maxTokens` is the RESOLVED cap rather than the raw ask: two requests asking
+ * for 5000 and 9000 tokens against a ceiling of 1024 are the same operation and
+ * should share one answer, whereas 100 and 500 are not.
+ */
+function describeChat(body: ChatBody, worstCase: number): AiOperationDescriptor {
+  return {
+    op: 'chat',
+    model: body.model,
+    maxTokens: worstCase,
+    messages: body.messages.map((message) => ({ role: message.role, content: message.content })),
+    retrieve: body.retrieve
+      ? JSON.stringify([body.retrieve.query, body.retrieve.limit ?? null])
+      : undefined,
+    // None of the three is reachable from a chat body: the chat parser accepts
+    // string content only, so a picture reaches a provider through the extraction
+    // surface; a chat forces no schema; and chat is deliberately not on the gate
+    // chain, so it has no `select` stage for a declared task to route. Stated rather
+    // than omitted, because the descriptor is total on purpose and "this operation
+    // has none" is an answer.
+    schema: undefined,
+    images: [],
+    task: undefined,
+  }
+}
+
+/** The principal an idempotent replay may be shared with, or null for none. */
+function resolvePrincipal(ctx: HttpContext, ai: AiConfig | undefined): string | null {
+  const raw = ai?.resolvePrincipal
+    ? ai.resolvePrincipal(ctx)
+    : (ctx as { auth?: { user?: { id?: unknown } } }).auth?.user?.id
+  if (raw === null || raw === undefined) return null
+  const principal = String(raw)
+  return principal.length > 0 ? principal : null
+}
+
+const MESSAGE_ROLES: ReadonlySet<string> = new Set(['system', 'user', 'assistant'])
+const SESSION_ID_MAX_LENGTH = 200
+
+function invalid(message: string): never {
+  throw new AIException('invalid_request', message)
+}
+
+/**
+ * Validate the chat body shape and bounds before any reservation or provider
+ * call. Messages are required and non-empty; the combined content length is
+ * bounded by `maxPromptChars`; the tunables must be well-typed. Error
+ * messages name the field, never echo content.
+ *
+ * Tool-calling front door: `role` is checked against `MESSAGE_ROLES`
+ * (`system|user|assistant`) and `content` must be a non-empty string, and only
+ * those two keys are read. So a client can never submit an `assistant.toolCalls`
+ * turn or a `role: 'tool'` result: every tool turn is server-authored mid-loop,
+ * which structurally closes the forged-tool-result / confused-deputy surface here
+ * rather than relying on a downstream check.
+ */
+function parseChatBody(raw: unknown, ai: AiConfig | undefined): ChatBody {
+  if (typeof raw !== 'object' || raw === null) {
+    invalid('the chat body must be a JSON object with a messages array')
+  }
+  const body = raw as Record<string, unknown>
+
+  if (!Array.isArray(body.messages) || body.messages.length === 0) {
+    invalid('messages must be a non-empty array')
+  }
+  let promptChars = 0
+  const messages: AIMessage[] = body.messages.map((entry, index) => {
+    if (typeof entry !== 'object' || entry === null) {
+      invalid(`messages[${index}] must be an object`)
+    }
+    const { role, content } = entry as Record<string, unknown>
+    if (typeof role !== 'string' || !MESSAGE_ROLES.has(role)) {
+      invalid(`messages[${index}].role must be one of system, user, assistant`)
+    }
+    if (typeof content !== 'string' || content.length === 0) {
+      invalid(`messages[${index}].content must be a non-empty string`)
+    }
+    promptChars += content.length
+    return aiMessage({ role: role as AIMessage['role'], content })
+  })
+
+  const maxPromptChars = ai?.maxPromptChars ?? DEFAULT_AI_MAX_PROMPT_CHARS
+  if (promptChars > maxPromptChars) {
+    invalid(`the combined messages content exceeds maxPromptChars (${maxPromptChars})`)
+  }
+
+  if (body.model !== undefined && (typeof body.model !== 'string' || body.model.length === 0)) {
+    invalid('model, when set, must be a non-empty string')
+  }
+  if (
+    body.maxTokens !== undefined &&
+    (typeof body.maxTokens !== 'number' || !Number.isInteger(body.maxTokens) || body.maxTokens <= 0)
+  ) {
+    invalid('maxTokens, when set, must be a positive integer')
+  }
+  if (
+    body.sessionId !== undefined &&
+    (typeof body.sessionId !== 'string' ||
+      body.sessionId.length === 0 ||
+      body.sessionId.length > SESSION_ID_MAX_LENGTH)
+  ) {
+    invalid(`sessionId, when set, must be a string of 1 to ${SESSION_ID_MAX_LENGTH} chars`)
+  }
+
+  let retrieve: ChatBody['retrieve']
+  if (body.retrieve !== undefined) {
+    if (typeof body.retrieve !== 'object' || body.retrieve === null) {
+      invalid('retrieve, when set, must be an object { query, limit? }')
+    }
+    const r = body.retrieve as Record<string, unknown>
+    if (typeof r.query !== 'string' || r.query.length === 0) {
+      invalid('retrieve.query must be a non-empty string')
+    }
+    const maxQueryChars = ai?.retrieval?.maxQueryChars ?? DEFAULT_MAX_QUERY_CHARS
+    if (r.query.length > maxQueryChars) {
+      invalid(`retrieve.query must be at most ${maxQueryChars} characters`)
+    }
+    if (
+      r.limit !== undefined &&
+      (typeof r.limit !== 'number' || !Number.isInteger(r.limit) || r.limit <= 0)
+    ) {
+      invalid('retrieve.limit, when set, must be a positive integer')
+    }
+    retrieve = { query: r.query, limit: r.limit as number | undefined }
+  }
+
+  return {
+    messages,
+    model: body.model as string | undefined,
+    maxTokens: body.maxTokens as number | undefined,
+    sessionId: body.sessionId as string | undefined,
+    retrieve,
+  }
+}

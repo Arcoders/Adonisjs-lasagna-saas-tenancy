@@ -1,0 +1,189 @@
+import type { HttpContext } from '@adonisjs/core/http'
+import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
+import type { CapabilityId } from './capabilities.js'
+
+/**
+ * The host-owned half of the policy engine: regulations as effective-dated data.
+ *
+ * Everything in this file is authored by the operator, never by this library. A
+ * compliance team adds a country, a norm, or next year's amendment by editing
+ * configuration, and gets it enforced and reported without waiting for a release.
+ */
+
+/** One requirement an obligation places on the pipeline, keyed by a published capability id. */
+export interface ObligationRequirement {
+  readonly capability: CapabilityId
+  readonly params?: Readonly<Record<string, unknown>>
+}
+
+/**
+ * One rule from one regulation, in force over a half-open window.
+ *
+ * Effective dating is what lets a rule change mid-year without a deploy: close the
+ * old entry with `effectiveUntil`, open the new one with `effectiveFrom`, and both
+ * live side by side in the same profile. It is also what makes a progressively
+ * applied statute expressible at all.
+ */
+export interface Obligation {
+  /** Host-authored and unique within its profile. */
+  readonly id: string
+  /** Feeds core's `<framework>:<ref>` token, so it is a free string this library never interprets. */
+  readonly framework: string
+  /** The article, section or control reference within that framework. */
+  readonly citation: string
+  readonly title: string
+  readonly requires: readonly ObligationRequirement[]
+  /** ISO date. Absent means in force from the beginning of time. */
+  readonly effectiveFrom?: string
+  /** ISO date, exclusive. Absent means in force indefinitely. */
+  readonly effectiveUntil?: string
+  /**
+   * `mandatory` (the default) gates the request. `advisory` is evaluated and reported
+   * but never refuses, which is how a rule that is coming into force is rehearsed
+   * against real traffic before its date arrives.
+   */
+  readonly severity?: 'mandatory' | 'advisory'
+}
+
+export interface RegulatoryProfile {
+  readonly id: string
+  /**
+   * The manifest version this profile was authored against. A profile authored
+   * against a NEWER manifest than the running library is refused at boot, because
+   * this library cannot enforce what it does not have; an older one is accepted.
+   */
+  readonly manifestVersion: number
+  readonly obligations: readonly Obligation[]
+}
+
+/**
+ * Which profiles apply to a tenant.
+ *
+ * This subsumes a jurisdiction resolver, deliberately. The tenant-to-jurisdiction
+ * mapping belongs to the host (a billing address, not a request IP), and modelling it
+ * as a plain callback keeps this library from ever holding an opinion about where a
+ * company is.
+ *
+ * It runs on the hot path of every chat, embed and retrieve, so it is memoized per
+ * request and runs under a deadline. Fail-closed, exactly like the residency
+ * resolver: a throw, a malformed return, or an unknown profile id refuses the egress.
+ *
+ * `ctx` is NULL when the egress is not a request: the async ingestion job re-runs
+ * this gate in a queue worker, where no request exists. A resolver that reads a
+ * header must therefore say what it does without one, and the type makes it say
+ * so at compile time rather than by throwing (which is fail-closed, so it would
+ * refuse every queued ingest) or by silently governing background work under
+ * different rules than the same work run inline. The tenant is always present,
+ * and mapping a tenant to a jurisdiction is the intended shape of this callback.
+ */
+export type ApplicableProfilesResolver = (
+  tenant: TenantModelContract,
+  ctx: HttpContext | null
+) => readonly string[] | Promise<readonly string[]>
+
+export interface AIComplianceConfig {
+  readonly profiles: readonly RegulatoryProfile[]
+  readonly applicableProfiles: ApplicableProfilesResolver
+  /** Clock seam, so effective-date evaluation is deterministic and testable. */
+  readonly now?: () => Date
+  /**
+   * Deadline in ms for {@link applicableProfiles}. Default 2000. A host resolver that
+   * hangs degrades to a fail-closed refusal rather than to a stuck request, which is
+   * the difference between a policy engine and a latency incident.
+   */
+  readonly resolverTimeoutMs?: number
+}
+
+/** Why one requirement of one obligation refused. */
+export interface ComplianceRefusal {
+  readonly obligationId: string
+  readonly capability: CapabilityId
+  readonly reason: string
+}
+
+export interface ComplianceDecision {
+  readonly allowed: boolean
+  readonly refusedBy: readonly ComplianceRefusal[]
+  /** Every obligation evaluated, for the explanation and the audit trail. */
+  readonly evaluated: readonly string[]
+}
+
+/**
+ * The request facts an egress is judged against. Everything here is something the
+ * pipeline actually knows at the gate, which is why the enforced capabilities are the
+ * ones they are.
+ */
+export interface EgressFacts {
+  readonly egress: 'chat' | 'embedding'
+  readonly provider: string
+  /** The model asked for. `null` on the embedding path, where the backend is deploy-global. */
+  readonly model: string | null
+  readonly endpointIsLoopback: boolean
+}
+
+/**
+ * The deploy posture an egress is judged against, derived from `config.ai` alone.
+ *
+ * Posture facts are enforced at REQUEST time rather than only asserted at boot. A
+ * boot-only assertion looks equivalent and is not: an obligation whose
+ * `effectiveFrom` falls after the process started would never be checked, and a
+ * long-lived process is exactly where that happens.
+ */
+export interface DeployPosture {
+  readonly auditChain: boolean
+  readonly outputDlpDetectors: readonly string[]
+  readonly inputClassifier: boolean
+  readonly residencyPinned: boolean
+  readonly embeddingsConfigured: boolean
+  /**
+   * Whether the output DLP detectors also inspect an extraction body
+   * (`config.ai.extract.inspectBody`). Default false: a tenant declared the schema,
+   * so masking the fields it asked for is a contradiction rather than a defense, and
+   * what is given back instead is an audit note of field names and confidence that
+   * structurally cannot carry values.
+   *
+   * A deployment posture like {@link auditChain}, not a per-request fact, so a
+   * profile that requires the opposite refuses every egress rather than only the
+   * extractions. That is the same shape and the same reasoning: a deployment whose
+   * posture the profile forbids is non-compliant while it is up, not while it is
+   * extracting.
+   */
+  readonly extractionBodyInspected: boolean
+}
+
+/**
+ * The posture a REPORT is built from: everything the request path knows, plus the
+ * facts that need a container lookup and so are not available synchronously on the
+ * hot path.
+ *
+ * The split is deliberate rather than tidy-minded. If `offsiteReplication` sat on
+ * {@link DeployPosture} it would have to be filled with `false` at request time, and a
+ * field that is false because nobody looked is indistinguishable from a field that is
+ * false because the thing is missing. Separating the two shapes means no enforced
+ * capability can ever be decided against a fact the gate did not actually check.
+ */
+export interface ReportPosture extends DeployPosture {
+  /**
+   * Whether at least one host audit DESTINATION is registered: the best-effort,
+   * fire-and-forget fan-out that runs after each row commits.
+   */
+  readonly offsiteReplication: boolean
+  /**
+   * Rows committed but not confirmed off-site by `tenant:ai:audit:replicate`, or null
+   * when no replication sink is configured at all.
+   *
+   * Kept SEPARATE from {@link offsiteReplication} rather than folded into it, because
+   * the two facts support different sentences and conflating them would overstate the
+   * weaker one. A registered destination means rows were handed to something,
+   * best-effort, with no receipt and no record of how far it got. A lag of 0 means
+   * every committed row is confirmed elsewhere under a stored receipt, which is the
+   * claim an auditor can actually rest on. `null` is neither, and is not the same as 0.
+   */
+  readonly replicationLag: number | null
+}
+
+/** Everything {@link import('./evaluate.js').evaluateEgress} judges. */
+export interface EgressEvaluationInput {
+  readonly facts: EgressFacts
+  readonly posture: DeployPosture
+}

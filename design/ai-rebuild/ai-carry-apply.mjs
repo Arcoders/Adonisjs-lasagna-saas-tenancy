@@ -30,9 +30,20 @@
  *
  * WHAT IT REFUSES, and this is the half that makes a re-run safe. It never overwrites a file that
  * exists, so a hand edit survives. It leaves a statement alone, naming it in the report, when any name
- * in it is published by no golden at all: those are the three symbols sol renamed in wave 6, where the
- * new spelling is a `const` instance rather than a class and the call site changes rather than the
- * import. A tool that guessed there would have written code that compiles and does the wrong thing.
+ * in it is published by no golden at all.
+ *
+ * WHERE A HAND'S ANSWER GOES, AND WHY NOT INTO THE LEDGER. Three symbols sol renamed in wave 6 are
+ * `const` instances now rather than classes, so `resolver.make(CircuitBreakerService)` has nothing to
+ * resolve and the CALL SITE changes rather than the import. That is a decision and not a derivation, so
+ * it is declared in `ai-carry-hand.json`: the renames, as `name -> {to, as}`, which this tool's own
+ * router then applies like any other destination, and the call sites, as text pairs per file. The
+ * ledger stays machine written. Writing those rows by hand instead would have made rule 1 of the gate
+ * prove only that a hand had been consistent with itself, which is the shape sol's nine hand-computed
+ * specifiers avoid by recording the hand's answer where the tool can apply it.
+ *
+ * A hand rewrite whose text the frozen body does not carry is a refusal, and so is one the body carries
+ * TWICE, because a replacement with two candidate places has no one place and the reversal would undo
+ * both. So is one that overlaps a span the router already took.
  *
  * WHY THE BODIES ARE READ AS LATIN-1. Six files of this package carry a raw NUL byte, which is why
  * `grep` calls them binary and prints no lines while `grep -c` still answers. Decoding them as UTF-8
@@ -51,10 +62,13 @@ const HERE = import.meta.dirname
 const ROOT = resolve(HERE, '../..')
 const CENSUS = join(HERE, 'ai-carry-census.json')
 const LEDGER = join(HERE, 'ai-carry-ledger.json')
+const HAND = join(HERE, 'ai-carry-hand.json')
 const FROZEN_COMMIT = 'e861abd'
 const FROZEN_PACKAGE = 'packages/ai'
 const OLD_PACKAGE = '@adonisjs-lasagna/saas-tenancy'
 const NEW_PACKAGE = '@adonisjs-lasagna/sol'
+const KIT_PACKAGE_NAME = '@adonisjs-lasagna/satellite-test-kit'
+const KIT_SOURCE_DIR = 'satellite-test-kit/src/'
 
 /** The satellite that publishes each name the kernel no longer does. Held by the satellites' goldens. */
 const SATELLITES = {
@@ -165,40 +179,64 @@ export function bindingsOf(clause) {
   return { names, default: bare === '' ? null : bare, typeOnlyClause: /^\s*type\b/.test(clause) }
 }
 
-/** One binding, printed back into a clause. */
-const printBinding = (b) => `${b.typeOnly ? 'type ' : ''}${b.name}${b.alias ? ` as ${b.alias}` : ''}`
+/**
+ * One binding, printed back into a clause, under the name the destination publishes it as.
+ *
+ * A renamed symbol is the one place the printed clause differs from the frozen one. Wave 6 turned
+ * three kernel service classes into `const` instances with lowercase names, so the frozen spelling is
+ * not a name any entry publishes and the clause has to carry the new one. Where the frozen statement
+ * already aliased the symbol the alias is kept, because the file's own body uses it.
+ */
+const printBinding = (b) => {
+  if (b.as !== undefined) return `${b.typeOnly ? 'type ' : ''}${b.as}`
+  return `${b.typeOnly ? 'type ' : ''}${b.name}${b.alias ? ` as ${b.alias}` : ''}`
+}
 
 /**
  * The replacement text for one statement, or `null` when a name in it is published by nowhere. A
  * statement whose names all land in one entry keeps its shape and swaps its specifier; a statement
  * whose names split emits one statement per destination, in the order the destinations first appear.
  */
-export function repointStatement(statement, destinations) {
+export function repointStatement(statement, destinations, renames = new Map()) {
   const { names, typeOnlyClause } = bindingsOf(statement.clause)
   if (names.length === 0) return null
   const groups = new Map()
   for (const b of names) {
-    const to = destinations.get(b.name)
+    const renamed = renames.get(b.name)
+    const to = renamed?.to ?? destinations.get(b.name)
     if (to === undefined) return null
     if (!groups.has(to)) groups.set(to, [])
-    groups.get(to).push(b)
+    groups.get(to).push(renamed === undefined ? b : { ...b, as: renamed.as })
   }
   const indent = /^[ \t]*/.exec(statement.text)[0]
   const kind = statement.text.trimStart().startsWith('export') ? 'export' : 'import'
   const semicolon = statement.text.trimEnd().endsWith(';') ? ';' : ''
-  if (groups.size === 1) {
-    const [to] = groups.keys()
-    const head = statement.text.slice(0, statement.text.lastIndexOf(statement.specifier))
-    const tail = statement.text.slice(statement.text.lastIndexOf(statement.specifier) + statement.specifier.length)
-    return { text: `${head}${to}${tail}`, split: false }
-  }
+  // EVERY STATEMENT IS RE-PRINTED, and the shortcut that kept the frozen shape is gone. It swapped the
+  // specifier in place and left the rest alone, which looked like the conservative choice and was not:
+  // every specifier this carry writes is a different LENGTH, and
+  // `@adonisjs-lasagna/saas-tenancy/safe-fetch` becoming `@adonisjs-lasagna/sol/egress` is thirteen
+  // characters shorter, so statements prettier had broken across four lines now fit on one and
+  // prettier wants them collapsed. That shortcut left 35 lint errors over eight files, all of them
+  // formatting this carry had introduced, and the repair by `lint:fix` would have edited carried
+  // bodies outside the ledger that holds them. Printing from the parts is prettier-clean by
+  // construction. It also closes a defect the shortcut had on its own terms: taken over a RENAMED
+  // binding it left the clause naming a symbol no entry publishes while the specifier pointed at the
+  // entry that does, which is code that reads repaired and does not compile.
   const lines = []
   for (const [to, bound] of groups) {
-    const clause = bound.map(printBinding).join(', ')
-    const prefix = typeOnlyClause ? `${kind} type` : kind
-    lines.push(`${indent}${prefix} { ${clause} } from ${statement.quote}${to}${statement.quote}${semicolon}`)
+    lines.push(
+      printStatement({
+        kind,
+        typeOnly: typeOnlyClause,
+        bindings: bound.map(printBinding),
+        specifier: to,
+        indent,
+        quote: statement.quote,
+        semicolon,
+      })
+    )
   }
-  return { text: lines.join('\n'), split: true }
+  return { text: lines.join('\n'), split: groups.size > 1 }
 }
 
 /**
@@ -214,7 +252,14 @@ export function otherOccurrences(source, destinations, statements) {
   for (const m of source.matchAll(PAT)) {
     if (masked[m.index]) continue
     const before = source.slice(Math.max(0, m.index - 200), m.index)
-    const destructured = /\{([^}]*)\}\s*=\s*await\s+import\(\s*$/.exec(before)
+    // `[^{}]` and not `[^}]`, which is a defect this reader shipped and the typecheck caught rather
+    // than the gate. A class that excludes only the closing brace crosses the OPENING brace of the
+    // enclosing scope, so in `async function f(): Promise<number> {\n  const { x } = await import(`
+    // the match ran from the function's own brace and group 1 came back as `const { x`, a name no
+    // entry publishes. The site was then skipped in silence and the body landed still naming the old
+    // package. The carry gate could not see it either, because a body nobody rewrote reverses to
+    // itself and rule 1 is green: what caught it was `tsc` refusing to resolve the module.
+    const destructured = /\{([^{}]*)\}\s*=\s*await\s+import\(\s*$/.exec(before)
     let to = null
     if (destructured !== null) {
       const names = destructured[1].split(',').map((s) => s.trim().split(/\s+as\s+/)[0].trim()).filter(Boolean)
@@ -228,6 +273,37 @@ export function otherOccurrences(source, destinations, statements) {
     out.push({ old: `${m[1]}${m[2]}${m[1]}`, new: `${m[1]}${to}${m[1]}`, start: m.index, end: m.index + m[0].length })
   }
   return out
+}
+
+/**
+ * The specifier that reaches one module of sol's carried test harness from a file of this package.
+ *
+ * THE TEST KIT IS NOT A PACKAGE HERE AND THAT IS A DECISION WAVE 2 ALREADY TOOK. The frozen monorepo
+ * had `packages/satellite-test-kit`, and the kernel's carry brought six of its sixteen modules into
+ * `packages/sol/tests/helpers/` instead, where `packages/quotas/bin/test.ts` records in its own words
+ * that the kit's other consumers rewire to this home later. The AI satellite is the first of them. So
+ * the eleven sites that import the kit do not get a package rename: they get a source path, computed
+ * from the importing file's own depth, which is the shape the three satellites here already use.
+ */
+export function kitSpecifier(fromPath, moduleFile, home = 'sol/tests/helpers') {
+  const depth = fromPath.split('/').length - 1
+  return `${'../'.repeat(depth + 1)}${home}/${moduleFile}`
+}
+
+/** Prettier's own print width, from `@adonisjs/prettier-config`, which this repository extends. */
+export const PRINT_WIDTH = 100
+
+/**
+ * One import or export statement, printed the way prettier prints it: on one line when it fits inside
+ * the print width, and broken with a trailing comma per binding when it does not.
+ */
+export function printStatement({ kind, typeOnly, bindings, specifier, indent, quote, semicolon }) {
+  const head = `${indent}${kind}${typeOnly ? ' type' : ''}`
+  const tail = `from ${quote}${specifier}${quote}${semicolon}`
+  const oneLine = `${head} { ${bindings.join(', ')} } ${tail}`
+  if (oneLine.length <= PRINT_WIDTH) return oneLine
+  const inner = bindings.map((b) => `${indent}  ${b},`).join('\n')
+  return `${head} {\n${inner}\n${indent}} ${tail}`
 }
 
 /** Replace a set of non-overlapping spans, right to left, so earlier offsets stay valid. */
@@ -260,6 +336,10 @@ function main(argv) {
     for (const c of clashes) console.log(`  - ${c}`)
   }
 
+  const hand = existsSync(HAND) ? JSON.parse(readFileSync(HAND, 'utf8')) : {}
+  const renames = new Map(Object.entries(hand.renames ?? {}))
+  const bodies = hand.bodies ?? {}
+  const kit = hand.testKitModules ?? {}
   const ledger = existsSync(LEDGER) ? JSON.parse(readFileSync(LEDGER, 'utf8')) : {}
   const left = []
   let written = 0
@@ -283,14 +363,45 @@ function main(argv) {
     }
 
     const source = frozen.toString('latin1')
+    const handRow = bodies[path]
     const pairs = []
     let body = source
-    if (source.includes(OLD_PACKAGE)) {
+    const spans = []
+    // A WHOLE BODY A HAND REPLACES skips the router entirely, and it has to: every hand pair is
+    // refused when it overlaps a span the router took, and a pair covering the file overlaps all of
+    // them. The three integration runners are this case. Their frozen bodies survive IN the ledger as
+    // the pair's old text, so the day the harness lands the originals are one reversal away.
+    const whole = typeof handRow?.whole === 'string' ? handRow.whole : null
+    if (whole !== null) {
+      spans.push({ start: 0, end: source.length, new: whole })
+      pairs.push([source, whole])
+    } else if (
+      // The third test is not redundant: two files import the kit by a SOURCE PATH across the frozen
+      // monorepo's packages, so they carry neither package name and a guard that tested only those two
+      // left them pointing at a package this repository does not have.
+      source.includes(OLD_PACKAGE) ||
+      source.includes(KIT_PACKAGE_NAME) ||
+      source.includes(KIT_SOURCE_DIR)
+    ) {
+      // The kit's names resolve to a SOURCE PATH and the path depends on the importing file, so the
+      // map is per file rather than shared.
+      const perFile = new Map(destinations)
+      for (const [name, moduleFile] of Object.entries(kit)) perFile.set(name, kitSpecifier(path, moduleFile))
       const statements = statementsOf(source)
-      const spans = []
       for (const s of statements) {
-        if (!s.specifier.startsWith(OLD_PACKAGE)) continue
-        const replacement = repointStatement(s, destinations)
+        const kitModule = /satellite-test-kit\/src\/(.+)$/.exec(s.specifier)
+        if (kitModule !== null) {
+          // Already a source path in the frozen package, so only its directory moves and the clause
+          // is untouched: there is no name to route.
+          const to = kitSpecifier(path, kitModule[1])
+          const cut = s.text.lastIndexOf(s.specifier)
+          const text = `${s.text.slice(0, cut)}${to}${s.text.slice(cut + s.specifier.length)}`
+          spans.push({ start: s.start, end: s.end, new: text })
+          pairs.push([s.text, text])
+          continue
+        }
+        if (!s.specifier.startsWith(OLD_PACKAGE) && s.specifier !== KIT_PACKAGE_NAME) continue
+        const replacement = repointStatement(s, perFile, renames)
         if (replacement === null) {
           left.push(`${path}: ${s.text.replace(/\s+/g, ' ').trim().slice(0, 110)}`)
           continue
@@ -299,25 +410,71 @@ function main(argv) {
         pairs.push([s.text, replacement.text])
         if (replacement.split) splits += 1
       }
-      for (const o of otherOccurrences(source, destinations, statements)) {
+      for (const o of otherOccurrences(source, perFile, statements)) {
         spans.push(o)
         pairs.push([o.old, o.new])
       }
+    }
+    // The hand's rewrites are the call sites a rename reaches, and nothing else may be in here: the
+    // ledger stays machine written, and what a hand decided is a committed artefact a reviewer reads.
+    for (const [from, to] of handRow?.rewrites ?? []) {
+      if (to === '') {
+        console.error(`ai-carry-apply: ${path}: a hand rewrite replaces with the empty string, which is a deletion.`)
+        console.error('  A deletion has no anchor to reverse, so give the pair enough context that the new text is not')
+        console.error('  empty. The gate reports this too, and it cost one run before either of them did.')
+        process.exit(2)
+      }
+      const at = source.indexOf(from)
+      if (at === -1) {
+        console.error(`ai-carry-apply: ${path}: a hand rewrite names text the frozen body does not carry:`)
+        console.error(`  ${JSON.stringify(from.slice(0, 120))}`)
+        process.exit(2)
+      }
+      if (source.indexOf(from, at + 1) !== -1) {
+        console.error(`ai-carry-apply: ${path}: a hand rewrite names text the frozen body carries twice, so the`)
+        console.error(`  replacement has no one place: ${JSON.stringify(from.slice(0, 120))}`)
+        process.exit(2)
+      }
+      const end = at + from.length
+      if (spans.some((s) => at < s.end && s.start < end)) {
+        console.error(`ai-carry-apply: ${path}: a hand rewrite overlaps one the router already made.`)
+        process.exit(2)
+      }
+      spans.push({ start: at, end, new: to })
+      pairs.push([from, to])
+    }
+    if (pairs.length > 0) {
       body = applySpans(source, spans)
-      if (pairs.length > 0) repointed += 1
+      repointed += 1
     }
 
     if (!dry) {
       mkdirSync(dirname(destination), { recursive: true })
       writeFileSync(destination, Buffer.from(body, 'latin1'))
     }
-    ledger[path] = {
-      to: `${FROZEN_PACKAGE}/${path}`,
-      frozenBlob: recordedBlob,
-      verdict: pairs.length === 0 || specifierOnly(pairs) ? 'carried' : 'rewritten',
-      ...(pairs.length === 0 || specifierOnly(pairs) ? {} : { why: 'entry-split' }),
-      rewrites: pairs,
-    }
+    // AN api-extractor GOLDEN IS NOT SOURCE. It is the output of running the extractor over the built
+    // package, so the frozen one is a baseline and not a body a later state has to reverse to:
+    // `scripts/check-api-report.mjs --update` rewrites it the moment the surface moves, which on this
+    // carry it did. The row keeps the frozen blob, so the baseline stays diffable, and
+    // `check-ai-carried-diff.mjs` rule 5 holds the word while rule 1 steps aside. What holds the file
+    // is the ABI gate, which re-extracts on every pass and refuses a one-character difference.
+    const generated = /^etc\/[A-Za-z0-9_.-]+\.api\.md$/.test(path)
+    const carried = pairs.length === 0 || specifierOnly(pairs)
+    ledger[path] = generated
+      ? {
+          to: `${FROZEN_PACKAGE}/${path}`,
+          frozenBlob: recordedBlob,
+          verdict: 'regenerated',
+          why: 'regenerated-golden',
+          rewrites: [],
+        }
+      : {
+          to: `${FROZEN_PACKAGE}/${path}`,
+          frozenBlob: recordedBlob,
+          verdict: carried ? 'carried' : 'rewritten',
+          ...(carried ? {} : { why: handRow?.why ?? 'entry-split' }),
+          rewrites: pairs,
+        }
     written += 1
   }
 
@@ -394,12 +551,33 @@ function selfTest() {
   ok('a split keeps the indent', indented.text.split('\n').every((l) => l.startsWith('  ')))
   const semi = repointStatement(statementsOf("import { A, B } from 'old';")[0], dest)
   ok('a split keeps the semicolon', semi.text.split('\n').every((l) => l.endsWith(';')))
+  const renames = new Map([['Old', { to: 'p/three', as: 'neu' }]])
+  const renamed = repointStatement(statementsOf("import { Old } from 'old'")[0], dest, renames)
+  ok('a renamed symbol routes to the entry its rename names', renamed.text.includes('p/three'))
+  ok('a renamed symbol is printed under its new spelling', renamed.text.includes('{ neu }'))
+  ok('a renamed symbol is not aliased back to the frozen spelling', !renamed.text.includes('as Old'))
+  const mixed = repointStatement(statementsOf("import { A, Old } from 'old'")[0], dest, renames)
+  ok('a rename beside a routed name is a split', mixed.text.split('\n').length === 2)
+  ok('a rename is unroutable without its entry in the rename map', repointStatement(statementsOf("import { Old } from 'old'")[0], dest) === null)
   ok('an unroutable name leaves the statement alone', repointStatement(statementsOf("import { Z } from 'old'")[0], dest) === null)
   ok('a clause with no names is left alone', repointStatement(statementsOf("import d from 'old'")[0], dest) === null)
 
   const dyn = `const { A } = await import('${OLD_PACKAGE}/services')`
   const dynOut = otherOccurrences(dyn, dest, statementsOf(dyn))
   ok('a dynamic import is re-pointed by the names it destructures', dynOut.length === 1 && dynOut[0].new.includes('p/one'))
+  // The enclosing brace is the whole point of this case: without it the reader passed and the real
+  // package still landed with two unrewritten dynamic imports.
+  const nested = `async function f(): Promise<number> {\n  const { A } = await import('${OLD_PACKAGE}')\n}`
+  const nestedOut = otherOccurrences(nested, dest, statementsOf(nested))
+  ok(
+    'a dynamic import inside a function body is re-pointed, past the brace of the scope that holds it',
+    nestedOut.length === 1 && nestedOut[0].new.includes('p/one')
+  )
+  const deeper = `class C {\n  m() {\n    const { B } = await import('${OLD_PACKAGE}/services')\n  }\n}`
+  ok(
+    'a dynamic import two scopes deep is re-pointed',
+    otherOccurrences(deeper, dest, statementsOf(deeper))[0]?.new.includes('p/two') === true
+  )
   const aug = `declare module '${OLD_PACKAGE}/types' {}`
   const augOut = otherOccurrences(aug, dest, statementsOf(aug))
   ok('a module augmentation is re-pointed by its own entry', augOut[0].new.includes(`${NEW_PACKAGE}/types`))
@@ -408,6 +586,50 @@ function selfTest() {
     'an occurrence inside a from statement is not counted twice',
     otherOccurrences(inStatement, dest, statementsOf(inStatement)).length === 0
   )
+
+  const printed = (bindings, specifier, indent = '') =>
+    printStatement({ kind: 'import', typeOnly: false, bindings, specifier, indent, quote: "'", semicolon: '' })
+  const lineCount = (text) => text.split('\n').length
+  const wide = ['A'.repeat(80), 'B'.repeat(80)]
+  ok('a short clause prints on one line', printed(['A', 'B'], 'x') === "import { A, B } from 'x'")
+  ok('a clause that fits stays on one line', lineCount(printed(['A'.repeat(60)], 'x')) === 1)
+  ok('a clause past the width breaks', lineCount(printed(wide, 'x')) === 4)
+  ok('a broken clause carries a trailing comma per binding', printed(wide, 'x').includes('A,' + '\n'))
+  ok(
+    'a broken clause keeps the indent on every line',
+    printed(wide, 'x', '  ')
+      .split('\n')
+      .every((l) => l.startsWith('  '))
+  )
+  ok(
+    'a type only clause prints the modifier once',
+    printStatement({ kind: 'import', typeOnly: true, bindings: ['A'], specifier: 'x', indent: '', quote: "'", semicolon: '' }) ===
+      "import type { A } from 'x'"
+  )
+  // THE WIDTH IS THE WHOLE POINT: a frozen statement broken across lines for a long specifier has
+  // to collapse when the new one is shorter, or prettier calls the result an error.
+  const longFrozen = [
+    'import {',
+    '  isPinRefusal,',
+    '  SafeFetchError,',
+    "} from '" + OLD_PACKAGE + "/safe-fetch'",
+  ].join('\n')
+  const toEgress = new Map([
+    ['isPinRefusal', NEW_PACKAGE + '/egress'],
+    ['SafeFetchError', NEW_PACKAGE + '/egress'],
+  ])
+  const collapsed = repointStatement(statementsOf(longFrozen)[0], toEgress)
+  ok('a frozen multi-line statement collapses when its new specifier is shorter', lineCount(collapsed.text) === 1)
+  ok('and it is not reported as a split', collapsed.split === false)
+
+  ok('a bin file reaches the harness two levels up', kitSpecifier('bin/test.ts', 'runner_entries.js') === '../../sol/tests/helpers/runner_entries.js')
+  ok('a tests/helpers file reaches it three up', kitSpecifier('tests/helpers/x.ts', 'real_pg.js') === '../../../sol/tests/helpers/real_pg.js')
+  ok(
+    'a four-deep spec reaches it five up',
+    kitSpecifier('tests/@guarantees/behavior/integration/x.spec.ts', 'eval_set.js') ===
+      '../../../../../sol/tests/helpers/eval_set.js'
+  )
+  ok('a root file reaches it one up', kitSpecifier('configure.ts', 'guarantees.js') === '../sol/tests/helpers/guarantees.js')
 
   ok(
     'two spans are applied right to left',

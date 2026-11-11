@@ -1,0 +1,41 @@
+{{{
+  exports({ to: app.migrationsPath(`${Date.now()}_add_ai_audit_derivation_column.ts`) })
+}}}
+import { BaseSchema } from '@adonisjs/lucid/schema'
+
+export default class extends BaseSchema {
+  protected tableName = 'ai_audit_logs'
+
+  async up() {
+    // Canonical-fields v3 (Wave D, item D.4). The checksum chain serializes a FROZEN
+    // POSITIONAL array, so this is a deliberate version bump and never an edit. Rows
+    // written before this migration carry \`fields_version\` 1 or 2 and keep verifying
+    // under the set they were written with; the writer stamps 3 on everything after.
+    //
+    // One column, and it holds the derivation trace: which declared fields were
+    // filled, how sure anything was, which cross-field rules were applied, which
+    // identifiers were checked and which review rules asked for a person. What it
+    // cannot hold is a value. That is structural rather than a rule somebody
+    // follows: every path in it comes from the host's own schema, every name from
+    // the host's own config, and everything else is a boolean or a number. The raw
+    // model output is deliberately absent, because a trail that keeps the answer is
+    // a second copy of the documents with none of their access controls.
+    //
+    // Bounded at the writer (16 KB) and DROPPED rather than truncated past it, so a
+    // row either carries a complete account or says plainly that it has none.
+    //
+    // ADD COLUMN with no default is metadata-only on PG 11+, so this is O(1) per
+    // table regardless of history size: no rewrite, no maintenance window. Nullable
+    // and non-PII by construction, so invariant I5 holds and the append-only
+    // triggers are untouched.
+    this.schema.withSchema('backoffice').alterTable(this.tableName, (table) => {
+      table.text('derivation').nullable()
+    })
+  }
+
+  async down() {
+    this.schema.withSchema('backoffice').alterTable(this.tableName, (table) => {
+      table.dropColumn('derivation')
+    })
+  }
+}

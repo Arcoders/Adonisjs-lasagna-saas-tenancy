@@ -1,0 +1,547 @@
+{
+ "note": [
+  "What a hand decided about the AI carry, so that the ledger stays machine written.",
+  "",
+  "`renames` are the three kernel service classes wave 6 turned into `const` instances. The frozen",
+  "spelling is a name no entry publishes, so `ai-carry-apply.mjs` cannot derive a destination for it",
+  "and leaves the whole statement alone rather than guessing. Each row names the entry that publishes",
+  "the new spelling and the spelling itself, and the router then treats it like any other destination.",
+  "",
+  "`bodies` are the call sites a rename reaches, as exact text pairs. These are the half no router can",
+  "compute: `resolver.make(CircuitBreakerService)` has nothing to resolve once the binding is a const,",
+  "so the line goes rather than changing. The applier refuses a pair whose text the frozen body does",
+  "not carry, or carries twice, or that overlaps a span the router already took.",
+  "",
+  "Nothing else belongs in this file. A rewrite here is an edit the gate's rule 5 will count as",
+  "`rewritten` and whose reason it holds against a closed vocabulary, and rule 1 still reverses it and",
+  "demands the frozen blob id back."
+ ],
+ "testKitModules": {
+  "runIntegrationSuite": "run_integration_suite.js",
+  "guaranteeGlobs": "guarantees.js",
+  "evalSetRequired": "eval_set.js",
+  "failLoudIfEvalSetRequired": "eval_set.js",
+  "faultInfraRequired": "fault_infra.js",
+  "failLoudIfFaultInfraRequired": "fault_infra.js",
+  "realPgRequired": "real_pg.js",
+  "failLoudIfRealPgRequired": "real_pg.js"
+ },
+ "renames": {
+  "CircuitBreakerService": {
+   "to": "@adonisjs-lasagna/sol/observability",
+   "as": "breaker",
+   "why": "wave 6 replaced the per-tenant circuit breaker class with the `breaker` const, typed TenantBreaker"
+  },
+  "TelemetryService": {
+   "to": "@adonisjs-lasagna/sol/observability",
+   "as": "tracer",
+   "why": "wave 6 replaced the telemetry service class with the `tracer` const, typed TenantTracer"
+  },
+  "TenantQueueService": {
+   "to": "@adonisjs-lasagna/sol/observability",
+   "as": "queue",
+   "why": "wave 6 replaced the tenant queue service class with the `queue` const, typed TenantQueue"
+  }
+ },
+ "bodies": {
+  "providers/ai_provider.ts": {
+   "why": [
+    "wave-6-rename",
+    "absent-optional-peer",
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "/** Type-only handle on the optional crypto peer's public surface (erased at build). */\ntype CryptoModule = typeof import('@adonisjs-lasagna/crypto')",
+     "/**\n * The one member of the optional crypto peer's surface these paths read, declared locally because\n * `@adonisjs-lasagna/crypto` is not a package of this repository. It is 117 files of the frozen\n * monorepo and a satellite of its own, so it is not part of the AI's carry, and the frozen body wrote\n * this handle as `typeof import('@adonisjs-lasagna/crypto')`, which TypeScript resolves exactly as it\n * resolves a static import and which therefore cannot compile where the module is absent.\n *\n * A narrow local contract over an optional peer is `12-contracts.md`'s own shape, and the one sol\n * already uses for `opossum` and `bentocache`, so this is the established pattern rather than a\n * stand-in written to clear a red. WHAT IT COSTS IS REAL AND IS WHY THIS ROW IS DECLARED: the two\n * signatures below are a second copy of crypto's surface and nothing here can see that package change\n * them. The day the crypto satellite is carried, this contract is deleted and the `typeof import`\n * comes back, and the ledger row naming `absent-optional-peer` is what points at this place.\n */\ninterface AiCryptoService {\n  encryptField(\n    tenant: TenantModelContract,\n    subject: string,\n    category: string,\n    plaintext: string\n  ): Promise<string>\n  decryptField(\n    tenant: TenantModelContract,\n    subject: string,\n    category: string,\n    ciphertext: string\n  ): Promise<string>\n}\n\ninterface CryptoModule {\n  CryptoService: new () => AiCryptoService\n}\n\n/**\n * The peer's specifier, held in a const and not written as a literal at the import site. TypeScript\n * resolves a literal in a dynamic import, so the frozen spelling is a compile error in every tree\n * that does not have the optional peer, which is every tree here. A const defeats the resolution and\n * leaves the runtime behaviour identical, which is what the `try` below was always for.\n */\nconst CRYPTO_PEER = '@adonisjs-lasagna/crypto'"
+    ],
+    [
+     "    return await import('@adonisjs-lasagna/crypto')",
+     "    return (await import(CRYPTO_PEER)) as CryptoModule"
+    ],
+    [
+     "    // The streaming integrator resolves its quota + breaker seams from the\n    // container, never new-ing them (the platform rule).\n    app.container.singleton(StreamExtensionService, async (resolver) => {\n      const quota = await resolver.make(QuotaService)\n      const breaker = await resolver.make(CircuitBreakerService)\n      const circuit = await resolver.make(ProviderCircuit)\n      const metrics = await resolver.make(MetricsService)\n      return new StreamExtensionService({\n        quota,\n        breaker,\n        circuit,\n        runExtension: executeExtension,\n        isTimeoutError: (error) => error instanceof ExtensionTimeoutError,\n        emitMetric: aiMetricSink(metrics),\n        withSpan: (name, attrs, fn) => TelemetryService.withSpan(name, attrs, fn),\n      })",
+     "    // The streaming integrator resolves its quota seam from the container, never\n    // new-ing it (the platform rule). Its breaker is no longer a seam to resolve:\n    // wave 6 made sol's breaker a const instance, so the binding is the import.\n    app.container.singleton(StreamExtensionService, async (resolver) => {\n      const quota = await resolver.make(QuotaService)\n      const circuit = await resolver.make(ProviderCircuit)\n      const metrics = await resolver.make(MetricsService)\n      return new StreamExtensionService({\n        quota,\n        breaker,\n        circuit,\n        runExtension: executeExtension,\n        isTimeoutError: (error) => error instanceof ExtensionTimeoutError,\n        emitMetric: aiMetricSink(metrics),\n        // WITHDRAWN BY THE CARRY, and the reason is a closed vocabulary rather than an oversight.\n        // The frozen line sent every AI span to the kernel tracer, which took a free string. Today\n        // `tracer.withSpan` takes a `SolTraceChannel`, and that union is three KERNEL channels:\n        // `tenancy.http.resolve`, `tenancy.run` and `extension.execute`. Every name in the AI's own\n        // AI_SPAN taxonomy is outside it, so there is no channel to pass that would not be a lie\n        // about which subsystem the span belongs to. sol publishes `registerSatelliteMetrics` for\n        // the metrics half and nothing of that shape for traces, so the asymmetry is the finding.\n        // The seam stays optional and unset, so the spans are absent rather than misfiled, and the\n        // day sol takes a satellite trace channel this is one line.\n      })"
+    ],
+    [
+     "    app.container.singleton(AiIngestionQueue, async (resolver) => {\n      return new AiIngestionQueue({\n        queue: (await resolver.make(TenantQueueService)) as unknown as TenantQueueRail,\n      })\n    })",
+     "    app.container.singleton(AiIngestionQueue, async () => {\n      return new AiIngestionQueue({\n        queue: queue as unknown as TenantQueueRail,\n      })\n    })"
+    ],
+    [
+     "      const store: AiIdempotencyStore = {\n        async get(tenantId, key) {\n          return await cacheFor(tenantId).get<string>({ key })\n        },\n        async set(tenantId, key, value, ttlMs) {\n          await cacheFor(tenantId).set({ key, value, ttl: ttlMs })\n        },\n      }",
+     "      // CTR-09's door has two forms now, and neither is `get`/`set`. A read names its mode, so a\n      // caller cannot be vague about whether a local answer will do, and a miss is `{hit: false}`\n      // rather than `undefined`, so \"no value\" and \"the value is undefined\" stop being one thing.\n      // `'local-first'` is the only mode the kernel publishes today and it is what the frozen\n      // `get` asked for implicitly.\n      const store: AiIdempotencyStore = {\n        async get(tenantId, key) {\n          const found = await cacheFor(tenantId).read<string>(key, 'local-first')\n          return found.hit ? found.value : undefined\n        },\n        async set(tenantId, key, value, ttlMs) {\n          await cacheFor(tenantId).write(key, value, { ttlMs })\n        },\n      }"
+    ],
+    [
+     "        runScoped: (tenant, fn) => tenancy.run(tenant, fn),\n        activeScopeTenantId: () => tenancy.currentId(),",
+     "        // LIF-02 to LIF-04 made the door declare what it admits, and a tool round is request-path\n        // work: a tenant that is suspended or half-provisioned has no business running a tool, so\n        // this admits `serve` alone rather than borrowing the operational set below.\n        runScoped: (tenant, fn) =>\n          tenancy.run(tenant, { entry: 'request', accepts: ['serve'] }, fn),\n        activeScopeTenantId: () => tenancy.currentId(),"
+    ],
+    [
+     "        runScoped: (tenant, fn) => tenancy.run(tenant, fn),\n        embeddingsEnabled: ai?.embedding !== undefined,",
+     "        // A PURGE IS THE ONE PATH THAT MUST REACH A TENANT NOBODY SERVES, which is why this is the\n        // operational set and the tool seam above is not. The seam is used by the `ai:purge` command\n        // and by the `TenantDeleted` handler, so `job` is the entry word: sol's own\n        // `uninstall_tenant` job declares exactly this pair. Every member is spelled out because\n        // LIF-03's scan counts the sites that admit a refused tenant, and a set written as the whole\n        // refusal vocabulary would make all of them one site in the count.\n        runScoped: (tenant, fn) =>\n          tenancy.run(\n            tenant,\n            {\n              entry: 'job',\n              accepts: [\n                'serve',\n                'suspended',\n                'soft-deleted',\n                'deleted-status',\n                'provisioning',\n                'failed',\n                'unrecognised-status',\n              ],\n            },\n            fn\n          ),\n        embeddingsEnabled: ai?.embedding !== undefined,"
+    ],
+    [
+     "          connect: async (tenant) => {\n            const driver = await getActiveDriver()\n            return (await driver.connect(tenant, {\n              bypassSoftCap: true,\n            })) as unknown as BindingProbeClient\n          },",
+     "          connect: async (tenant) => {\n            const driver = await getActiveDriver()\n            // WAVE 6 MADE `connect` TAKE A SCOPE AND NOT A TENANT, and a satellite cannot mint one:\n            // `admitTenantScope` is sol's own and unpublished. The published way in is `tenancy.run`,\n            // so the scope is opened for the length of the connect and the client handed back. What\n            // the probe then reads is CATALOG, `current_database()`, `current_schema()` and the\n            // embeddings table's own constraints, so it reads no tenant ROW outside the scope the\n            // connection was opened in. A probe that read rows would need this seam to take a\n            // callback instead, which is a change to the check's own shape rather than to the carry.\n            return await tenancy.run(\n              tenant,\n              {\n                entry: 'command',\n                accepts: [\n                  'serve',\n                  'suspended',\n                  'soft-deleted',\n                  'deleted-status',\n                  'provisioning',\n                  'failed',\n                  'unrecognised-status',\n                ],\n              },\n              async () => {\n                const scope = tenancy.currentScope()\n                if (scope === undefined) {\n                  throw new Error(\n                    '[ai] the embeddings binding probe opened no tenant scope, so it cannot reach a placement'\n                  )\n                }\n                return (await driver.connect(scope, {\n                  bypassSoftCap: true,\n                })) as unknown as BindingProbeClient\n              }\n            )\n          },"
+    ],
+    [
+     "      executeExtension(() => Promise.resolve(dest.write(entry)), {",
+     "      executeExtension(async (run) => run.complete(await dest.write(entry)), {"
+    ],
+    [
+     "  pluginApiVersion: LASAGNA_PLUGIN_API_VERSION,",
+     "  // THE LITERAL AND NOT THE IMPORTED CONST, which is the opposite of what it looks like.\n  // `check-abi-boot-assertion.mjs` reads this integer out of the source and holds it against\n  // `package.json#lasagnaSatellite.pluginApiVersion`, because a satellite can declare one number in\n  // code and another in the manifest, and then `configure` gates the INSTALL from the manifest while\n  // the provider gates the BOOT from the literal: the same satellite refused by one reader and\n  // admitted by the other. `LASAGNA_PLUGIN_API_VERSION` makes the code side track the kernel\n  // automatically, which sounds stronger and is weaker: it is the half that cannot drift, so the\n  // manifest drifts alone and nothing compares them. The other three satellites write the integer.\n  pluginApiVersion: 1,"
+    ]
+   ]
+  },
+  "src/routes/operations/chat.ts": {
+   "why": [
+    "wave-6-rename",
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "    withSpan: (name, attrs, fn) => TelemetryService.withSpan(name, attrs, fn),",
+     "    // WITHDRAWN BY THE CARRY, and the reason is a closed vocabulary rather than an oversight.\n    // The frozen line sent every AI span to the kernel tracer, which took a free string. Today\n    // `tracer.withSpan` takes a `SolTraceChannel`, and that union is three KERNEL channels:\n    // `tenancy.http.resolve`, `tenancy.run` and `extension.execute`. Every name in the AI's own\n    // AI_SPAN taxonomy is outside it, so there is no channel to pass that would not be a lie\n    // about which subsystem the span belongs to. sol publishes `registerSatelliteMetrics` for\n    // the metrics half and nothing of that shape for traces, so the asymmetry is the finding.\n    // The seam stays optional and unset, so the spans are absent rather than misfiled, and the\n    // day sol takes a satellite trace channel this is one line."
+    ]
+   ]
+  },
+  "package.json": {
+   "why": [
+    "engine-floor",
+    "package-identity"
+   ],
+   "rewrites": [
+    [
+     "    \"node\": \">=24.0.0\"",
+     "    \"node\": \">=24.2.0\""
+    ],
+    [
+     "\">=0.3.0 <1.0.0\"",
+     "\">=0.0.0 <1.0.0\""
+    ],
+    [
+     "    \"@adonisjs/core\": \"^7.0.0\"\n  },\n  \"peerDependenciesMeta\": {",
+     "    \"@adonisjs/core\": \"^7.0.0\",\n    \"@adonisjs/lucid\": \"^22.0.0\",\n    \"@adonisjs/redis\": \"^10.0.0\",\n    \"@adonisjs-lasagna/metrics\": \">=0.0.0 <1.0.0\",\n    \"@adonisjs-lasagna/compliance\": \">=0.0.0 <1.0.0\",\n    \"@adonisjs-lasagna/quotas\": \">=0.0.0 <1.0.0\"\n  },\n  \"devDependencies\": {\n    \"@adonisjs-lasagna/sol\": \"*\",\n    \"@adonisjs-lasagna/metrics\": \"*\",\n    \"@adonisjs-lasagna/compliance\": \"*\",\n    \"@adonisjs-lasagna/quotas\": \"*\",\n    \"@adonisjs/core\": \"^7.0.0\",\n    \"@adonisjs/lucid\": \"^22.0.0\",\n    \"@adonisjs/redis\": \"^10.0.0\"\n  },\n  \"peerDependenciesMeta\": {"
+    ]
+   ]
+  },
+  "README.md": {
+   "why": [
+    "package-identity"
+   ],
+   "rewrites": [
+    [
+     "[`@adonisjs-lasagna/saas-tenancy`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy):",
+     "[`@adonisjs-lasagna/sol`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy):"
+    ],
+    [
+     "npm i @adonisjs-lasagna/ai @adonisjs-lasagna/saas-tenancy",
+     "npm i @adonisjs-lasagna/ai @adonisjs-lasagna/sol"
+    ],
+    [
+     "`@adonisjs-lasagna/saas-tenancy` (the core) is a required peer, along with",
+     "`@adonisjs-lasagna/sol` (the kernel) is a required peer, along with"
+    ]
+   ]
+  },
+  "src/isthmus/ai_guard_audit.ts": {
+   "why": [
+    "package-identity"
+   ],
+   "rewrites": [
+    [
+     "(`@adonisjs-lasagna/saas-tenancy/sdk`)",
+     "(`@adonisjs-lasagna/sol/sdk`)"
+    ]
+   ]
+  },
+  "src/compliance/policy_engine.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "/** The bounded extension runner, injected so this module never value-imports the eager core barrel. */\nexport type RunExtension = <T>(\n  fn: (signal: AbortSignal) => Promise<T>,\n  opts: { label: string; timeoutMs: number }\n) => Promise<T>",
+     "/**\n * The bounded extension runner, injected so this module never value-imports the eager kernel barrel.\n *\n * IT IS SOL'S TYPE NOW AND NOT A SECOND COPY OF IT. The frozen body declared its own `RunExtension`\n * with the shape the kernel had then, a body taking an `AbortSignal` and returning the value. Wave 6\n * changed the seam: the body takes an `ExtensionRun`, which carries the signal, and has to return\n * `run.complete(value)`, so only the mint can say that a run finished rather than threw.\n * `check-satellite-contract-debt.mjs` names this exact file and says what to do in those words,\n * import it or declare why this package owns a second one. A type-only import is erased at build, so\n * the reason the frozen declaration existed, keeping the eager barrel out of the unit runner, is\n * untouched.\n */\nimport type { RunExtension } from '@adonisjs-lasagna/sol/sdk'"
+    ],
+    [
+     "      selected = await this.#deps.runExtension(\n        async () => await this.#deps.compliance.applicableProfiles(tenant, ctx),\n        { label: 'ai-compliance:applicableProfiles', timeoutMs }\n      )",
+     "      selected = await this.#deps.runExtension(\n        async (run) => run.complete(await this.#deps.compliance.applicableProfiles(tenant, ctx)),\n        { label: 'ai-compliance:applicableProfiles', timeoutMs }\n      )"
+    ]
+   ]
+  },
+  "src/gateway/stream_extension.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "/** Options bag for the injected extension runner (a subset of core's ExecuteExtensionOptions). */\nexport interface RunExtensionOptions {\n  label: string\n  timeoutMs?: number\n  signal?: AbortSignal\n}\n\n/**\n * The injected extension runner, satisfied by core's `executeExtension`. Injected\n * rather than imported so this module never pulls the core `/services` barrel\n * (which eagerly loads redis) into the bare unit runner.\n */\nexport type RunExtension = <T>(\n  fn: (signal: AbortSignal) => Promise<T>,\n  options: RunExtensionOptions\n) => Promise<T>",
+     "/**\n * The injected extension runner, satisfied by sol's `executeExtension`. Injected rather than\n * imported so this module never pulls an eager kernel barrel into the bare unit runner, which a\n * type-only import does not do either.\n *\n * IT IS SOL'S TYPE AND SO IS ITS OPTIONS BAG. The frozen body declared both: a `RunExtension` whose\n * body took an `AbortSignal`, and a `RunExtensionOptions` described in its own words as a subset of\n * the kernel's `ExecuteExtensionOptions`. Wave 6 moved the seam, so the body now takes an\n * `ExtensionRun` and returns `run.complete(value)`, and the subset has nothing left to subset: the\n * three fields it carried, `label`, `timeoutMs` and `signal`, are all on the kernel's own bag. A\n * hand-written subset of a published type is a second shape to keep in step, which is the defect\n * `check-satellite-contract-debt.mjs` exists to report.\n */\nimport type { RunExtension } from '@adonisjs-lasagna/sol/sdk'"
+    ],
+    [
+     "    try {\n      await this.#runExtension((signal) => this.#pump(run, produce, signal), {\n        label: options.label,\n        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),\n        ...(run.composed !== undefined ? { signal: run.composed } : {}),\n      })\n",
+     "    try {\n      // `extension` and not `signal`, and not `run` either: the local `run` above is this spine's\n      // own state bag, and wave 6's seam hands the body the kernel's `ExtensionRun`.\n      await this.#runExtension(\n        async (extension) => extension.complete(await this.#pump(run, produce, extension.signal)),\n        {\n          label: options.label,\n          ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),\n          ...(run.composed !== undefined ? { signal: run.composed } : {}),\n        }\n      )\n"
+    ],
+    [
+     "  const code = (error as { code?: string } | null)?.code\n  if (code === 'E_TENANT_QUOTA_EXCEEDED') return 'over_budget'\n  if (code === 'E_DEPENDENCY_UNAVAILABLE') return 'rate_limit_unavailable'",
+     "  const code = (error as { code?: string } | null)?.code\n  // `SOL_ERROR` AND NOT THE LITERALS THIS LINE USED TO SPELL. `check-error-codes.mjs` rule 3\n  // refuses a code spelt where it is not declared, and `12-contracts.md`'s CTR-07 names THESE\n  // LINES as the measurement it was written from. The kernel's `error_codes.ts` published only the\n  // array and the type, so until the AI carry there was no name to import: for\n  // `E_DEPENDENCY_UNAVAILABLE` there still was not one, because the class that declares it is\n  // unpublished. That module now publishes the vocabulary by name, derived from the same array.\n  if (code === SOL_ERROR.TENANT_QUOTA_EXCEEDED) return 'over_budget'\n  if (code === SOL_ERROR.DEPENDENCY_UNAVAILABLE) return 'rate_limit_unavailable'"
+    ],
+    [
+     "import SseWriter, { type SseSink } from './sse_writer.js'",
+     "import SseWriter, { type SseSink } from './sse_writer.js'\nimport { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'"
+    ]
+   ]
+  },
+  "src/gateway/ai_companion_controller.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "import { httpStreamTarget, type RunExtension } from './stream_extension.js'",
+     "import { httpStreamTarget } from './stream_extension.js'\n// From the kernel and no longer from the spine beside it: `stream_extension.ts` stopped declaring a\n// second `RunExtension` when wave 6 moved the seam, so this takes sol's.\nimport type { RunExtension } from '@adonisjs-lasagna/sol/sdk'"
+    ],
+    [
+     "      allowed = await this.deps.runExtension(\n        (signal) =>\n          Promise.resolve(\n            hook({\n              contractVersion: 1,\n              ctx,\n              tenant,\n              sessionId,\n              principalHash: record.principalHash,\n              mediaType: payload.mediaType,\n              byteLength: payload.byteLength,\n              signal,\n            })\n          ),",
+     "      allowed = await this.deps.runExtension(\n        async (run) =>\n          run.complete(\n            await hook({\n              contractVersion: 1,\n              ctx,\n              tenant,\n              sessionId,\n              principalHash: record.principalHash,\n              mediaType: payload.mediaType,\n              byteLength: payload.byteLength,\n              signal: run.signal,\n            })\n          ),"
+    ]
+   ]
+  },
+  "tests/helpers/stream_doubles.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "import StreamExtensionService, {\n  type RunExtension,\n  type StreamBreaker,",
+     "import type { RunExtension } from '@adonisjs-lasagna/sol/sdk'\nimport { completedValue, fakeExtensionRun } from './extension_run.js'\nimport StreamExtensionService, {\n  type StreamBreaker,"
+    ],
+    [
+     "export const fakeRunExtension: RunExtension = async (fn, options) => {\n  const controller = new AbortController()\n  const signal = composeSignals([controller.signal, options.signal]) ?? controller.signal\n  if (!options.timeoutMs) return fn(signal)\n  let timer: ReturnType<typeof setTimeout> | undefined\n  const timeout = new Promise<never>((_resolve, reject) => {\n    timer = setTimeout(() => {\n      controller.abort()\n      reject(new FakeTimeoutError(`timed out after ${options.timeoutMs}ms`))\n    }, options.timeoutMs)\n  })\n  try {\n    return await Promise.race([fn(signal), timeout])\n  } finally {\n    if (timer) clearTimeout(timer)\n  }\n}",
+     "export const fakeRunExtension: RunExtension = async (fn, options) => {\n  const controller = new AbortController()\n  const signal = composeSignals([controller.signal, options.signal]) ?? controller.signal\n  const run = fakeExtensionRun(signal)\n  if (!options.timeoutMs) return completedValue(await fn(run))\n  let timer: ReturnType<typeof setTimeout> | undefined\n  const timeout = new Promise<never>((_resolve, reject) => {\n    timer = setTimeout(() => {\n      controller.abort()\n      reject(new FakeTimeoutError(`timed out after ${options.timeoutMs}ms`))\n    }, options.timeoutMs)\n  })\n  try {\n    return completedValue(await Promise.race([fn(run), timeout]))\n  } finally {\n    if (timer) clearTimeout(timer)\n  }\n}"
+    ]
+   ]
+  },
+  "tests/@guarantees/security/unit/security_ai_policy_default_deny.spec.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "import AiPolicyEngine, {\n  DEFAULT_POLICY_RESOLVER_TIMEOUT_MS,\n  policyDigestOf,\n  type RunExtension,\n} from '../../../../src/compliance/policy_engine.js'",
+     "import type { RunExtension } from '@adonisjs-lasagna/sol/sdk'\nimport AiPolicyEngine, {\n  DEFAULT_POLICY_RESOLVER_TIMEOUT_MS,\n  policyDigestOf,\n} from '../../../../src/compliance/policy_engine.js'"
+    ],
+    [
+     "/** Pass-through runner: no deadline, so a test drives the failure explicitly. */\nconst passthrough: RunExtension = (fn) => fn(new AbortController().signal)",
+     "import { completedValue, fakeExtensionRun } from '../../../helpers/extension_run.js'\n\n/** Pass-through runner: no deadline, so a test drives the failure explicitly. */\nconst passthrough: RunExtension = async (fn) =>\n  completedValue(await fn(fakeExtensionRun(new AbortController().signal)))"
+    ]
+   ]
+  },
+  "src/services/ai_audit_writer.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "import { createHash } from 'node:crypto'",
+     "import type { RunExtension } from '@adonisjs-lasagna/sol/sdk'\nimport { createHash } from 'node:crypto'"
+    ],
+    [
+     "  runExtension?: <T>(fn: () => Promise<T>, opts: { label: string; timeoutMs: number }) => Promise<T>",
+     "  runExtension?: RunExtension"
+    ],
+    [
+     "        run(() => Promise.resolve(dest.write(logEntry)), {",
+     "        run(async (extension) => extension.complete(await dest.write(logEntry)), {"
+    ]
+   ]
+  },
+  "tests/@guarantees/security/integration/security_idempotency_cache_real_redis.spec.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "          return await cacheFor(tenantId).get<string>({ key })",
+     "          const found = await cacheFor(tenantId).read<string>(key, 'local-first')\n          return found.hit ? found.value : undefined"
+    ],
+    [
+     "          await cacheFor(tenantId).set({ key, value, ttl: ttlMs })",
+     "          await cacheFor(tenantId).write(key, value, { ttlMs })"
+    ]
+   ]
+  },
+  "src/commands/tenant_ai_purge.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "      embeddings = await tenancy.run(tenant as never, async () => {\n        if (scope === 'user')\n          return store.countByActor(tenant as never, hashAuditPrincipal(this.principal!)!)\n        if (scope === 'source') return store.countBySource(tenant as never, this.source!)\n        return store.count(tenant as never)\n      })\n    }\n",
+     "      embeddings = await tenancy.run(\n        tenant as never,\n        // The command half of the purge seam, so `command` rather than the provider's `job`, and the\n        // same operational set: an ace purge is run ON a tenant that is suspended or already\n        // soft-deleted more often than not.\n        {\n          entry: 'command',\n          accepts: [\n            'serve',\n            'suspended',\n            'soft-deleted',\n            'deleted-status',\n            'provisioning',\n            'failed',\n            'unrecognised-status',\n          ],\n        },\n        async () => {\n          if (scope === 'user')\n            return store.countByActor(tenant as never, hashAuditPrincipal(this.principal!)!)\n          if (scope === 'source') return store.countBySource(tenant as never, this.source!)\n          return store.count(tenant as never)\n        }\n      )\n    }\n"
+    ]
+   ]
+  },
+  "src/jobs/index.ts": {
+   "why": [
+    "kernel-api-drift",
+    "forgotten-export"
+   ],
+   "rewrites": [
+    [
+     "    return await runAiIngestionJob(\n      {\n        ingestion,\n        resolveTenant: async (id) => (await resolveTenantRepository()).findByIdOrFail(id),\n        runScoped: (tenant, fn) => tenancy.run(tenant, fn),",
+     "    return await runAiIngestionJob(\n      {\n        ingestion,\n        resolveTenant: async (id) => (await resolveTenantRepository()).findByIdOrFail(id),\n        // Background work ON a serving tenant, so `job` and `serve` alone: an ingestion or batch\n        // run for a suspended tenant would be work nobody asked for against a tenant nobody serves.\n        runScoped: (tenant, fn) => tenancy.run(tenant, { entry: 'job', accepts: ['serve'] }, fn),"
+    ],
+    [
+     "    return await runAiBatchJob(\n      {\n        ingestion,\n        resolveTenant: async (id) => (await resolveTenantRepository()).findByIdOrFail(id),\n        runScoped: (tenant, fn) => tenancy.run(tenant, fn),",
+     "    return await runAiBatchJob(\n      {\n        ingestion,\n        resolveTenant: async (id) => (await resolveTenantRepository()).findByIdOrFail(id),\n        // Background work ON a serving tenant, so `job` and `serve` alone: an ingestion or batch\n        // run for a suspended tenant would be work nobody asked for against a tenant nobody serves.\n        runScoped: (tenant, fn) => tenancy.run(tenant, { entry: 'job', accepts: ['serve'] }, fn),"
+    ],
+    [
+     "  BatchItemReport,\n  BatchProgress,\n} from '../services/batch_offload.js'",
+     "  BatchItemReport,\n  BatchProgress,\n} from '../services/batch_offload.js'\n\n// THE TYPES THIS ENTRY'S OWN SIGNATURES REACH, published rather than left forgotten.\n//\n// Every name below appeared in a published signature of this entry while the entry exported no name\n// for it, so api-extractor wrote an `ae-forgotten-export` warning INTO `etc/*.api.md` and the golden\n// shipped carrying its own complaint. `03-public-surface.md` section 2a names that exact shape, and\n// `01-diagnosis.md` names it as the habit of the tree sol replaces: the public-surface tool's own\n// warnings sitting committed inside the golden it diffs against. ABI-02 refuses it now, which is how\n// the AI carry found them.\n//\n// The set is TRANSITIVE and was closed by iteration rather than by reading: publishing a type\n// publishes its own references' names into the report in turn, so the first pass over this entry\n// raised 123 names and each pass after it raised what the previous one revealed.\n//\n// They are `export type` and never `export`, so the RUNTIME surface does not move: what a host could\n// import before these lines is what it can import after. What changes is that a signature naming one\n// of these is nameable by the host that has to satisfy it, which is the only reason a published\n// signature may mention a type at all.\nexport type { AI_CAPABILITY_IDS, CapabilityId } from '../compliance/capabilities.js'\nexport type {\n  AiPolicyEngineDeps,\n  PolicyResolution,\n  RequestPolicy,\n} from '../compliance/policy_engine.js'\nexport type {\n  AIComplianceConfig,\n  ApplicableProfilesResolver,\n  ComplianceDecision,\n  ComplianceRefusal,\n  DeployPosture,\n  EgressFacts,\n  Obligation,\n  ObligationRequirement,\n  RegulatoryProfile,\n} from '../compliance/types.js'\nexport type {\n  AI_DLP_ACTIONS,\n  AI_DLP_DETECTORS,\n  AI_PRESETS,\n  AiDlpAction,\n  AiDlpDetector,\n  AiPreset,\n} from '../constants.js'\nexport type {\n  AIAnomalyConfig,\n  AIAnomalySummary,\n  AIAuditConfig,\n  AIAuditReplicationConfig,\n  AICompanionConfig,\n  AICostConfig,\n  AIDocumentsConfig,\n  AIEmbeddingConfig,\n  AIExtractConfig,\n  AIExtractPromptTurn,\n  AIImageSignature,\n  AIImageSignatureClause,\n  AIIngestionConfig,\n  AIInjectionConfig,\n  AIMemoryConfig,\n  AIModelRouteConfig,\n  AIModelsConfig,\n  AIOutputDlpConfig,\n  AIProviderCircuitConfig,\n  AIProviderConfig,\n  AIProviderName,\n  AIResilienceConfig,\n  AIRetrievalConfig,\n  AISelfHostedConfig,\n  AITaskDeclaration,\n  AIToolAuthorizer,\n  AIToolHostDefinition,\n  AIToolResolver,\n  AIToolsConfig,\n  AIVisionConfig,\n  AiConfig,\n  AiSemanticCacheConfig,\n  CompanionHandoffAuthorizer,\n  InjectionClassifier,\n  InjectionVerdict,\n  ModelPrice,\n  ModelPriceResolver,\n  RedactOutput,\n  RerouteResolver,\n  ResidencyPosture,\n  ResidencyResolver,\n  RetrievalFilter,\n  RetrievalScope,\n  ToolContext,\n  ToolScope,\n} from '../define_config.js'\nexport type { AIErrorCode, AI_ERROR_CODES } from '../exceptions/ai_exception.js'\nexport type {\n  AiAuditReplicationBatch,\n  AiAuditReplicationSink,\n  AiEmbeddingAuditEvent,\n  AiEmbeddingAuditSink,\n} from '../gateway/audit_seam.js'\nexport type { ExtractSchema } from '../gateway/extract_schema.js'\nexport type {\n  EmbeddingIngestionDeps,\n  IngestionQuota,\n  IngestionRequest,\n  IngestionResult,\n  OffloadHolds,\n  OffloadReserveRequest,\n  OffloadRunRequest,\n} from '../services/embedding_ingestion_service.js'\nexport type {\n  ProviderCircuitKey,\n  ProviderCircuitSeam,\n  ProviderOutcome,\n} from '../services/provider_circuit.js'\nexport type {\n  EmbeddingInput,\n  VectorDb,\n  VectorMatch,\n  VectorQueryClient,\n  VectorSearchQuery,\n  VectorStoreDeps,\n  VectorStoreDriver,\n} from '../services/vector_store_service.js'\nexport type {\n  AIEmbeddingCapabilities,\n  AIEmbeddingProviderContract,\n  AIEmbeddingRequest,\n  AIEmbeddingResult,\n} from '../types/ai_embedding_contract.js'\nexport type { AIToolDefinition } from '../types/ai_provider_contract.js'\nexport type {\n  DocumentPage,\n  DocumentPaginateRequest,\n  DocumentPaginator,\n  PaginatedDocument,\n} from '../types/document_paginator.js'\nexport type {\n  AIFieldPredicate,\n  AIFieldPredicateCheck,\n  AIFieldPredicateContext,\n} from '../types/field_predicate.js'\nexport type { ImagePrepareRequest, ImagePreparer, PreparedImage } from '../types/image_preparer.js'\nexport type {\n  AiModelCapability,\n  AiModelStatus,\n  AiRouteCriterion,\n  ModelCatalog,\n  ModelCatalogEntry,\n  ModelCatalogRequest,\n  ModelCatalogResolver,\n} from '../types/model_catalog.js'\nexport type { OutputParseRequest, OutputParser } from '../types/output_parser.js'\nexport type {\n  AIReference,\n  AIReferenceContext,\n  AIReferenceResolver,\n} from '../types/reference_resolver.js'\nexport type {\n  AIExtractReviewCheck,\n  AIExtractReviewContext,\n  AIExtractReviewRule,\n  AIExtractReviewSummary,\n} from '../types/review_rule.js'\nexport type { default as AiPolicyEngine } from '../compliance/policy_engine.js'\nexport type { default as EmbeddingIngestionService } from '../services/embedding_ingestion_service.js'\nexport type { default as VectorStoreService } from '../services/vector_store_service.js'"
+    ]
+   ]
+  },
+  "src/services/ai_budget_check.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "  const dynamic = typeof plans?.getPlan === 'function' || plans?.storage === 'tenant_plans'",
+     "  // `plans.storage` IS GONE AND THE DISJUNCT WENT WITH IT. The field offered an `'auto'` mode\n  // documented as a boot probe for a `tenant_plans` table, and that table departs to the quotas\n  // satellite with its probe, so a host could set it, typecheck clean, boot clean and get nothing.\n  // `03-abi.md`'s carry DELETED `PlansConfig.storage` for exactly that, so the only signal left that\n  // a host resolves plans dynamically is the `getPlan` hook. A host that used to say `storage` and\n  // nothing else now reads as static here, which is a narrowing this row declares rather than hides.\n  const dynamic = typeof plans?.getPlan === 'function'"
+    ]
+   ]
+  },
+  "src/services/ai_cost_budget_check.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "  const dynamic = typeof plans?.getPlan === 'function' || plans?.storage === 'tenant_plans'",
+     "  // `plans.storage` IS GONE AND THE DISJUNCT WENT WITH IT. The field offered an `'auto'` mode\n  // documented as a boot probe for a `tenant_plans` table, and that table departs to the quotas\n  // satellite with its probe, so a host could set it, typecheck clean, boot clean and get nothing.\n  // `03-abi.md`'s carry DELETED `PlansConfig.storage` for exactly that, so the only signal left that\n  // a host resolves plans dynamically is the `getPlan` hook. A host that used to say `storage` and\n  // nothing else now reads as static here, which is a narrowing this row declares rather than hides.\n  const dynamic = typeof plans?.getPlan === 'function'"
+    ]
+   ]
+  },
+  "tests/@integration/fault_injection/ai_ingestion_queue_down.spec.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "import type { AiConfig } from '../../../src/define_config.js'",
+     "import type { AiConfig } from '../../../src/define_config.js'\nimport type { QuotaRedis } from '@adonisjs-lasagna/quotas'"
+    ],
+    [
+     "    // The REAL quota rail, so a released hold is really released.\n    quota: new QuotaService(),",
+     "    // The REAL quota rail, so a released hold is really released. Its seams are explicit now: the\n    // quotas satellite takes them rather than resolving them out of the container, which is what\n    // turned a bare `new QuotaService()` into this literal. `resilience` is a passthrough because\n    // this tier injects its OWN faults and a retrying runner would hide them, and the redis cast is\n    // the one the quotas provider itself makes.\n    quota: new QuotaService({\n      redis: async () => redis as unknown as QuotaRedis,\n      resilience: { run: async (opts) => opts.run() },\n      plans: () => undefined,\n    }),"
+    ]
+   ]
+  },
+  "tests/helpers/companion_doubles.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "    runExtension: async (fn) => {\n      if (options.runExtensionThrows) throw new Error('the host hook ran past its deadline')\n      return fn(new AbortController().signal)\n    },",
+     "    runExtension: async (fn) => {\n      if (options.runExtensionThrows) throw new Error('the host hook ran past its deadline')\n      return completedValue(await fn(fakeExtensionRun(new AbortController().signal)))\n    },"
+    ],
+    [
+     "import AiCompanionController from '../../src/gateway/ai_companion_controller.js'",
+     "import { completedValue, fakeExtensionRun } from './extension_run.js'\nimport AiCompanionController from '../../src/gateway/ai_companion_controller.js'"
+    ]
+   ]
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_audit_anchor_best_effort.spec.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "/** A runExtension double that just runs the fn (no real timeout, for unit speed). */\nconst runNow = <T>(fn: () => Promise<T>) => fn()",
+     "import type { RunExtension } from '@adonisjs-lasagna/sol/sdk'\nimport { completedValue, fakeExtensionRun } from '../../../helpers/extension_run.js'\n\n/**\n * A runExtension double that just runs the body (no real timeout, for unit speed).\n *\n * It takes a run and unwraps a result now, because wave 6 moved the seam: the body receives an\n * `ExtensionRun` and returns `run.complete(value)`. The brand is why the fake run comes from a\n * helper rather than a literal here; `tests/helpers/extension_run.ts` carries the reason.\n */\nconst runNow: RunExtension = async (fn) =>\n  completedValue(await fn(fakeExtensionRun(new AbortController().signal)))"
+    ],
+    [
+     "      runExtension: <T>(fn: () => Promise<T>) => {\n        ran += 1\n        return fn()\n      },",
+     "      runExtension: async (fn) => {\n        ran += 1\n        return completedValue(await fn(fakeExtensionRun(new AbortController().signal)))\n      },"
+    ]
+   ]
+  },
+  "tests/@guarantees/resilience/integration/resilience_ai_audit_anchor_down_isolated.spec.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "      runExtension: (fn) => fn(),",
+     "      runExtension: async (fn) =>\n        completedValue(await fn(fakeExtensionRun(new AbortController().signal))),"
+    ],
+    [
+     "import { test } from '@japa/runner'",
+     "import { test } from '@japa/runner'\nimport { completedValue, fakeExtensionRun } from '../../../helpers/extension_run.js'"
+    ]
+   ]
+  },
+  "bin/test.ts": {
+   "why": [
+    "docs-tier-absent"
+   ],
+   "rewrites": [
+    [
+     "// Unit specs (no-DB, source harness). Globs and Japa config come from the shared\n// kit so every satellite's unit runner is one identical line; see runUnitSuite.\nrunUnitSuite({ withArchitecture: true })",
+     "// Unit specs (no-DB, source harness). The globs and the Japa config come from sol's carried harness\n// so every satellite's unit runner is one line; see runUnitSuite.\n//\n// THE `docs` TIER IS NAMED OUT AND THE REASON IS NOT THIS PACKAGE'S. Its twelve specs read\n// `docs/guides/satellites/ai*.md` and `docs/reference/exceptions.md` at the repository root, and that\n// documentation tree is wave 2's work for sol as much as for this satellite: there is one page under\n// `docs/reference/` here and nothing under `docs/guides/`, which is why `check-docs-code.mjs` sits in\n// the guard register as red by design. The seven AI pages are 316 KB of the frozen monorepo's\n// `docs/`, and the kernel's exceptions reference that `ai_error_codes_documented.spec.ts` reads is\n// sol's page rather than this package's, so carrying them is a documentation-tree wave and not a\n// line in a test runner.\n//\n// It is named rather than deleted on purpose. A glob that quietly matches nothing is the failure this\n// harness already refuses elsewhere, and the twelve specs are carried, typecheck and come back the\n// day the tree does: delete this one option and they run.\nrunUnitSuite({ withArchitecture: true, architectureTiers: ['boundaries', 'contracts'] })"
+    ]
+   ]
+  },
+  "tests/@architecture/contracts/contracts_testkit_ddl_matches_stub.spec.ts": {
+   "why": [
+    "demo-app-absent"
+   ],
+   "rewrites": [
+    [
+     "import { readdirSync, readFileSync } from 'node:fs'",
+     "import { existsSync, readdirSync, readFileSync } from 'node:fs'"
+    ],
+    [
+     "const MIRRORS = [\n  { label: 'packages/ai/tests/helpers/real_audit_pg.ts', read: () => readFileSync(HELPER, 'utf8') },\n  { label: 'examples/api/database/migrations/backoffice/', read: demoAuditDdl },\n]",
+     "/**\n * THE DEMO MIRROR HAS NO SUBJECT IN THIS REPOSITORY, which is a fact about the repository rather\n * than about this guard. `examples/api` is the demo app of the monorepo sol replaces, and\n * `DECISION-2026-09-19-greenfield-execution.md` re-pointed the waves that would have brought its\n * thirteen workspaces across: none of them is in this tree.\n *\n * So the set is DERIVED from what exists rather than listed, and it carries a FLOOR. A derived\n * subject that shrinks to nothing is a guard that reports success having read nothing, which is the\n * one outcome this file's own docblock is about: the two hand-rolled copies it replaced were blind\n * in exactly the way the thing they guarded must not be. The day the demo app is carried its\n * migrations join this guard by existing, with no edit here.\n */\nconst MIRRORS = [\n  { label: 'packages/ai/tests/helpers/real_audit_pg.ts', read: () => readFileSync(HELPER, 'utf8') },\n  ...(existsSync(DEMO_MIGRATIONS)\n    ? [{ label: 'examples/api/database/migrations/backoffice/', read: demoAuditDdl }]\n    : []),\n]\n\n/** At least this many mirrors, or every assertion below is a loop over an empty list. */\nconst MIRROR_FLOOR = 1"
+    ],
+    [
+     "  test('every stub column appears in every in-repo mirror', ({ assert }) => {\n    const columns = stubColumns()\n    for (const mirror of MIRRORS) {",
+     "  test('every stub column appears in every in-repo mirror', ({ assert }) => {\n    const columns = stubColumns()\n    assert.isAtLeast(\n      MIRRORS.length,\n      MIRROR_FLOOR,\n      'every in-repo mirror of the ai_audit_logs DDL has gone, so this guard would pass over nothing'\n    )\n    for (const mirror of MIRRORS) {"
+    ]
+   ]
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_budget_posture.spec.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "    assert.equal(withGetPlan?.severity, 'info')\n    assert.equal(withGetPlan?.code, 'ai_budget_dynamic_plans')\n\n    const withStorage = aiTokensBudgetPosture(\n      config({ plans: { definitions: {}, storage: 'tenant_plans' } })\n    )\n    assert.equal(withStorage?.severity, 'info')\n    assert.equal(withStorage?.code, 'ai_budget_dynamic_plans')\n  })",
+     "    assert.equal(withGetPlan?.severity, 'info')\n    assert.equal(withGetPlan?.code, 'ai_budget_dynamic_plans')\n\n    // THE SECOND HALF OF THIS TEST IS GONE WITH THE FIELD IT READ. The frozen case asserted the same\n    // posture for `plans.storage: 'tenant_plans'`, and `03-abi.md`'s carry DELETED\n    // `PlansConfig.storage`: it offered an `'auto'` mode documented as a boot probe for a\n    // `tenant_plans` table, and that table departs to the quotas satellite with its probe, so a host\n    // could set it, typecheck clean, boot clean and get nothing. With the field gone the only signal\n    // that a host resolves plans dynamically is the `getPlan` hook above, which is what\n    // `ai_budget_check.ts` now reads and all it reads. Keeping the case would have meant keeping a\n    // posture for a configuration no host can express.\n  })"
+    ]
+   ]
+  },
+  "src/index.ts": {
+   "why": [
+    "forgotten-export"
+   ],
+   "rewrites": [
+    [
+     "  MultitenancyAiRoutesOptions,\n} from './routes/mount_gate.js'\nexport { aiMembershipGateRisk, isAbsentAiMiddleware } from './routes/mount_gate.js'",
+     "  MultitenancyAiRoutesOptions,\n} from './routes/mount_gate.js'\nexport { aiMembershipGateRisk, isAbsentAiMiddleware } from './routes/mount_gate.js'\n\n// THE TYPES THIS ENTRY'S OWN SIGNATURES REACH, published rather than left forgotten.\n//\n// Every name below appeared in a published signature of this entry while the entry exported no name\n// for it, so api-extractor wrote an `ae-forgotten-export` warning INTO `etc/*.api.md` and the golden\n// shipped carrying its own complaint. `03-public-surface.md` section 2a names that exact shape, and\n// `01-diagnosis.md` names it as the habit of the tree sol replaces: the public-surface tool's own\n// warnings sitting committed inside the golden it diffs against. ABI-02 refuses it now, which is how\n// the AI carry found them.\n//\n// The set is TRANSITIVE and was closed by iteration rather than by reading: publishing a type\n// publishes its own references' names into the report in turn, so the first pass over this entry\n// raised 23 names and each pass after it raised what the previous one revealed.\n//\n// They are `export type` and never `export`, so the RUNTIME surface does not move: what a host could\n// import before these lines is what it can import after. What changes is that a signature naming one\n// of these is nameable by the host that has to satisfy it, which is the only reason a published\n// signature may mention a type at all.\nexport type {\n  CapabilityParam,\n  CapabilityParamSpec,\n  CapabilityParamType,\n} from './compliance/capabilities.js'\nexport type {\n  AIAnomalyConfig,\n  AIAnomalySummary,\n  AIAuditReplicationConfig,\n  AICompanionConfig,\n  AIDocumentsConfig,\n  AIIngestionConfig,\n  AIResilienceConfig,\n  CompanionHandoffAuthorizer,\n  RedactOutput,\n  ResidencyPosture,\n  ResidencyResolver,\n} from './define_config.js'\nexport type { AiAuditReplicationBatch, AiAuditReplicationSink } from './gateway/audit_seam.js'\nexport type { FenceNeutralizationStats } from './gateway/context_builder.js'\nexport type { ExtractPathStep, ReferenceField } from './gateway/extract_schema.js'\nexport type { AiCompanionRouteOptions } from './routes/mount_gate.js'\nexport type { AI_AUDIT_FIELDS_VERSIONS, AiAuditFieldsVersion } from './services/ai_audit_writer.js'\nexport type { VectorMatch } from './services/vector_store_service.js'"
+    ]
+   ]
+  },
+  "src/testing/index.ts": {
+   "why": [
+    "forgotten-export"
+   ],
+   "rewrites": [
+    [
+     "  EvalDocumentScore,\n  EvalReport,\n} from './eval_score.js'",
+     "  EvalDocumentScore,\n  EvalReport,\n} from './eval_score.js'\n\n// THE TYPES THIS ENTRY'S OWN SIGNATURES REACH, published rather than left forgotten.\n//\n// Every name below appeared in a published signature of this entry while the entry exported no name\n// for it, so api-extractor wrote an `ae-forgotten-export` warning INTO `etc/*.api.md` and the golden\n// shipped carrying its own complaint. `03-public-surface.md` section 2a names that exact shape, and\n// `01-diagnosis.md` names it as the habit of the tree sol replaces: the public-surface tool's own\n// warnings sitting committed inside the golden it diffs against. ABI-02 refuses it now, which is how\n// the AI carry found them.\n//\n// The set is TRANSITIVE and was closed by iteration rather than by reading: publishing a type\n// publishes its own references' names into the report in turn, so the first pass over this entry\n// raised 36 names and each pass after it raised what the previous one revealed.\n//\n// They are `export type` and never `export`, so the RUNTIME surface does not move: what a host could\n// import before these lines is what it can import after. What changes is that a signature naming one\n// of these is nameable by the host that has to satisfy it, which is the only reason a published\n// signature may mention a type at all.\nexport type { AIProviderName } from '../define_config.js'\nexport type {\n  CompiledExtractSchema,\n  ExtractPathStep,\n  ReferenceField,\n} from '../gateway/extract_schema.js'\nexport type { AiStopDisposition } from '../providers/wire/stop_reason.js'\nexport type {\n  AIEmbeddingCapabilities,\n  AIEmbeddingProviderContract,\n  AIEmbeddingRequest,\n  AIEmbeddingResult,\n} from '../types/ai_embedding_contract.js'\nexport type {\n  AICapabilities,\n  AIContentPart,\n  AIImagePart,\n  AIMessage,\n  AIProbeReason,\n  AIProviderContract,\n  AIProviderProbe,\n  AIStreamRequest,\n  AITextPart,\n  AIToolCall,\n  AIToolDefinition,\n  StreamFragment,\n} from '../types/ai_provider_contract.js'\nexport type {\n  DocumentPage,\n  DocumentPaginateRequest,\n  DocumentPaginator,\n  PaginatedDocument,\n} from '../types/document_paginator.js'\nexport type { ImagePrepareRequest, ImagePreparer, PreparedImage } from '../types/image_preparer.js'\nexport type {\n  AiModelCapability,\n  AiModelStatus,\n  ModelCatalog,\n  ModelCatalogEntry,\n  ModelCatalogRequest,\n  ModelCatalogResolver,\n} from '../types/model_catalog.js'\nexport type { OutputParseRequest, OutputParser } from '../types/output_parser.js'"
+    ]
+   ]
+  },
+  "src/services/resilience_seam.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "export const runResilientPassthrough: RunResilient = async (opts) => {",
+     "import { assertNever } from '@adonisjs-lasagna/sol/sdk'\n\nexport const runResilientPassthrough: RunResilient = async (opts) => {"
+    ],
+    [
+     "    if (opts.policy === 'fail-open') return await opts.fallback()\n    throw error",
+     "    // ONE CLOSED SWITCH AND NOT AN EQUALITY TEST, which CTR-08 asks for and which this site\n    // needed rather than merely wanted: `FAILURE_POLICIES` gained a third member, and the test this\n    // replaces answered a host that configured `fail-open-announced` with fail-CLOSED, silently,\n    // through a branch that read correctly. sol's `observability/resilience.ts` carries the same\n    // correction of itself. A fourth posture is a compile error here now.\n    switch (opts.policy) {\n      // The two open postures share this arm, which is sol's own shape in\n      // `middleware/rate_limit_middleware.ts`: `fail-open-announced` is fail-open plus who gets\n      // told, and this package has no louder channel here than the guard event the caller\n      // already emits, so what the name buys is that ops read the posture the host chose.\n      case 'fail-open':\n      case 'fail-open-announced':\n        return await opts.fallback()\n      case 'fail-closed':\n        throw error\n      default:\n        return assertNever(opts.policy, 'ai resilience seam failure policy')\n    }"
+    ]
+   ]
+  },
+  "src/gateway/idempotency.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "import { createHmac, hkdfSync, randomBytes } from 'node:crypto'",
+     "import { createHmac, hkdfSync, randomBytes } from 'node:crypto'\nimport { assertNever } from '@adonisjs-lasagna/sol/sdk'"
+    ],
+    [
+     "      if (policy === 'fail-closed') {\n        throw new AIException(\n          'idempotency_store_unavailable',\n          `${message} (the store answered with something that is not an epoch)`\n        )\n      }\n      return null",
+     "      switch (policy) {\n        case 'fail-closed':\n          throw new AIException(\n            'idempotency_store_unavailable',\n            `${message} (the store answered with something that is not an epoch)`\n          )\n        // The two open postures share this arm, which is sol's own shape in\n        // `middleware/rate_limit_middleware.ts`: `fail-open-announced` is fail-open plus who gets\n        // told, and this package has no louder channel here than the guard event the caller\n        // already emits, so what the name buys is that ops read the posture the host chose.\n        case 'fail-open':\n        case 'fail-open-announced':\n          return null\n        default:\n          return assertNever(policy, 'ai idempotency epoch failure policy')\n      }"
+    ],
+    [
+     "        fallback: () => {\n          if (policy === 'fail-open') return undefined\n          throw new AIException(\n            'idempotency_store_unavailable',\n            'Refusing to hold the answer: the idempotency store rejected the write.'\n          )\n        },",
+     "        fallback: () => {\n          switch (policy) {\n            // The two open postures share this arm, which is sol's own shape in\n            // `middleware/rate_limit_middleware.ts`: `fail-open-announced` is fail-open plus who gets\n            // told, and this package has no louder channel here than the guard event the caller\n            // already emits, so what the name buys is that ops read the posture the host chose.\n            case 'fail-open':\n            case 'fail-open-announced':\n              return undefined\n            case 'fail-closed':\n              throw new AIException(\n                'idempotency_store_unavailable',\n                'Refusing to hold the answer: the idempotency store rejected the write.'\n              )\n            default:\n              return assertNever(policy, 'ai idempotency durable-write failure policy')\n          }\n        },"
+    ],
+    [
+     "      if (policy === 'fail-open') return\n      if (error instanceof AIException) throw error\n      throw new AIException(\n        'idempotency_store_unavailable',\n        'Refusing to hold the answer: the idempotency store rejected the write.'\n      )",
+     "      switch (policy) {\n        // The two open postures share this arm, which is sol's own shape in\n        // `middleware/rate_limit_middleware.ts`: `fail-open-announced` is fail-open plus who gets\n        // told, and this package has no louder channel here than the guard event the caller\n        // already emits, so what the name buys is that ops read the posture the host chose.\n        case 'fail-open':\n        case 'fail-open-announced':\n          return\n        case 'fail-closed':\n          if (error instanceof AIException) throw error\n          throw new AIException(\n            'idempotency_store_unavailable',\n            'Refusing to hold the answer: the idempotency store rejected the write.'\n          )\n        default:\n          return assertNever(policy, 'ai idempotency save failure policy')\n      }"
+    ]
+   ]
+  },
+  "src/validate_config.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "import { isIP } from 'node:net'",
+     "import { isIP } from 'node:net'\nimport { FAILURE_POLICIES } from '@adonisjs-lasagna/sol/observability'"
+    ],
+    [
+     "  if (\n    block.policy !== undefined &&\n    block.policy !== 'fail-open' &&\n    block.policy !== 'fail-closed'\n  ) {\n    fail(`[ai] config.ai.resilience.${name}.policy, when set, must be 'fail-open' or 'fail-closed'`)\n  }",
+     "  // READ OFF THE KERNEL'S OWN ARRAY, and this one was not a style question: the two equality\n  // tests this replaces REFUSED `fail-open-announced`, a policy sol publishes, so a host that asked\n  // for an announced open posture could not boot at all. Membership against `FAILURE_POLICIES` is\n  // total by construction, and the message now names what the kernel admits rather than a pair of\n  // literals this function remembered.\n  if (\n    block.policy !== undefined &&\n    !(FAILURE_POLICIES as readonly unknown[]).includes(block.policy)\n  ) {\n    fail(\n      `[ai] config.ai.resilience.${name}.policy, when set, must be one of ` +\n        FAILURE_POLICIES.map((p) => `'${p}'`).join(', ')\n    )\n  }"
+    ]
+   ]
+  },
+  "src/services/embedding_ingestion_service.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "  const code = (error as { code?: string } | null)?.code\n  if (code === 'E_TENANT_QUOTA_EXCEEDED') return 'over_budget'",
+     "  const code = (error as { code?: string } | null)?.code\n  // `SOL_ERROR` AND NOT THE LITERALS THIS LINE USED TO SPELL. `check-error-codes.mjs` rule 3\n  // refuses a code spelt where it is not declared, and `12-contracts.md`'s CTR-07 names THESE\n  // LINES as the measurement it was written from. The kernel's `error_codes.ts` published only the\n  // array and the type, so until the AI carry there was no name to import: for\n  // `E_DEPENDENCY_UNAVAILABLE` there still was not one, because the class that declares it is\n  // unpublished. That module now publishes the vocabulary by name, derived from the same array.\n  if (code === SOL_ERROR.TENANT_QUOTA_EXCEEDED) return 'over_budget'"
+    ],
+    [
+     "import { createHash } from 'node:crypto'",
+     "import { createHash } from 'node:crypto'\nimport { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'"
+    ]
+   ]
+  },
+  "src/services/retrieval_service.ts": {
+   "why": [
+    "kernel-api-drift"
+   ],
+   "rewrites": [
+    [
+     "  if (code === 'E_TENANT_QUOTA_EXCEEDED') return 'over_budget'",
+     "  // `SOL_ERROR` AND NOT THE LITERALS THIS LINE USED TO SPELL. `check-error-codes.mjs` rule 3\n  // refuses a code spelt where it is not declared, and `12-contracts.md`'s CTR-07 names THESE\n  // LINES as the measurement it was written from. The kernel's `error_codes.ts` published only the\n  // array and the type, so until the AI carry there was no name to import: for\n  // `E_DEPENDENCY_UNAVAILABLE` there still was not one, because the class that declares it is\n  // unpublished. That module now publishes the vocabulary by name, derived from the same array.\n  if (code === SOL_ERROR.TENANT_QUOTA_EXCEEDED) return 'over_budget'"
+    ],
+    [
+     "import { providerHealthCode } from './provider_circuit.js'",
+     "import { providerHealthCode } from './provider_circuit.js'\nimport { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'"
+    ]
+   ]
+  },
+  "bin/test.integration.ts": {
+   "why": "integration-harness-absent",
+   "whole": "// The AI satellite's integration tier: every `tests/@guarantees/*/integration/` leaf plus the\n// gating `tests/@integration/drivers/`, against a real PostgreSQL and a real Redis.\n//\n// THERE IS NO RUNNER FOR IT IN THIS REPOSITORY, and the reason is structural rather than an\n// oversight of the carry. The frozen monorepo had `packages/satellite-test-kit`, and sol's wave 2\n// carried SIX of its sixteen modules into `packages/sol/tests/helpers/`, which is the unit half. The\n// stack half is blocked three separate ways, each measured rather than guessed:\n//\n//   - `runIntegrationSuite` needs the kit's `bootstrap.ts`, which boots an Ignitor with the\n//     kernel's own plugins and hooks, and nothing of that shape was carried.\n//   - it reads `guaranteeGlobs().integration`, and sol's carried `guaranteeGlobs` was NARROWED to\n//     return `{ unit }` alone, because sol has no integration tier of its own.\n//   - its baseline guard imports `createResolverStateBaseline` from the kernel's `/internal` entry,\n//     which `03-abi.md` DELETES, so there is no spelling of that import that resolves here.\n//\n// The frozen body of this file is not lost: it is the old half of this file's rewrite pair in\n// `design/ai-rebuild/ai-carry-ledger.json`, so a reversal brings it back whole the day the harness\n// lands. What this tier's 28 `@guarantees/*/integration/` specs and 12 fault specs DID keep is their\n// ability to typecheck, because the four thin kit modules they import (`real_pg`, `fault_infra`,\n// `eval_set` and `required_run`) were carried beside sol's unit harness.\n//\n// `check-optional-tiers-in-ci.mjs` is the guard that owns this gap, and its register row says in its\n// own words that there is no integration, fault or evaluation tier in this repository at all.\nconsole.error(\n  'ai: the integration tier has no runner here yet. sol carried the unit half of the satellite test ' +\n    'kit and not the stack half, so `runIntegrationSuite`, the integration globs and the resolver ' +\n    'baseline have no home. This refuses with exit 2 rather than reporting a tier that ran and found ' +\n    'nothing, which is the one outcome that would be worse than not running. See the comment in this ' +\n    'file for the three blockers and where the frozen runner is kept.'\n)\nprocess.exit(2)\n"
+  },
+  "bin/test.fault.ts": {
+   "why": "integration-harness-absent",
+   "whole": "// The AI satellite's fault-injection and chaos tier (`tests/@integration/fault_injection/`): twelve\n// specs that inject real mid-flight faults into the tool loop, a provider that drops mid `tool_use`,\n// a tool handler whose database is unreachable, a Redis outage on a round's rate limit, a client that\n// disconnects while a tool runs. Slow, deliberately hostile and never gating.\n//\n// THERE IS NO RUNNER FOR IT IN THIS REPOSITORY. The three blockers are the ones\n// `bin/test.integration.ts` names, and this tier adds nothing new to them: it reads\n// `guaranteeGlobs().fault`, which sol's narrowed `guaranteeGlobs` does not return, through the same\n// `runIntegrationSuite` that has no bootstrap here.\n//\n// WHAT IT KEEPS, and it is the half worth keeping: `faultInfraRequired()` and\n// `failLoudIfFaultInfraRequired()` ARE carried, in `packages/sol/tests/helpers/fault_infra.ts`, so\n// the twelve specs typecheck and each one still names the prerequisite it could not reach. What is\n// absent is the tier-wide backstop this file carried, `requireNoSkips: faultInfraRequired()`, which\n// is what stopped a run declared mandatory from reporting success having skipped every fault. That\n// loss is the reason this refuses rather than quietly doing nothing.\n//\n// The frozen body is the old half of this file's rewrite pair in `ai-carry-ledger.json`.\nconsole.error(\n  'ai: the fault-injection tier has no runner here yet, for the three reasons bin/test.integration.ts ' +\n    'names. Its specs and their per-site `failLoudIfFaultInfraRequired` are carried and typecheck; the ' +\n    'tier-wide `requireNoSkips` backstop is what has no home, so a run here could only report success ' +\n    'having injected nothing. Exit 2, not exit 0.'\n)\nprocess.exit(2)\n"
+  },
+  "bin/test.evals.ts": {
+   "why": "integration-harness-absent",
+   "whole": "// The AI satellite's scored evaluation tier (`tests/@integration/evals/`). It is the one tier that\n// is not a test of this package's code: it asks a real model to read real documents whose right\n// answer somebody checked by hand, and reports precision and recall per family. It costs money per\n// run, its inputs are git-ignored, and it is never part of a gating run.\n//\n// THERE IS NO RUNNER FOR IT IN THIS REPOSITORY, for the three reasons `bin/test.integration.ts`\n// names. It reads `guaranteeGlobs().evals`, which sol's narrowed `guaranteeGlobs` does not return.\n//\n// THE PART WORTH SAYING OUT LOUD, because it is this tier's whole point. `evalSetRequired()` and\n// `failLoudIfEvalSetRequired()` ARE carried, in `packages/sol/tests/helpers/eval_set.ts`, so the\n// specs typecheck and each still names the corpus it could not find. What this file carried and what\n// has no home is `requireNoSkips: evalSetRequired()`, and the frozen comment explains exactly why it\n// mattered: without it a machine with no corpus reports the tier green having scored nothing, and a\n// green that means \"skipped\" is indistinguishable from a green that means \"the model was perfect\".\n// That is the R6 shape this repository is named after, so this refuses rather than running.\n//\n// The frozen body is the old half of this file's rewrite pair in `ai-carry-ledger.json`.\nconsole.error(\n  'ai: the evaluation tier has no runner here yet, for the three reasons bin/test.integration.ts ' +\n    'names. Its specs and their per-site `failLoudIfEvalSetRequired` are carried and typecheck; the ' +\n    'tier-wide `requireNoSkips` backstop has no home, and a green here would be indistinguishable ' +\n    'from a perfect score. Exit 2, not exit 0.'\n)\nprocess.exit(2)\n"
+  }
+ }
+}
