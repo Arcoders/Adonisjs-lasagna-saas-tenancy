@@ -1,0 +1,2096 @@
+{
+ "frozenCommit": "e861abd",
+ "frozenPackage": "packages/ai",
+ "instrument": "design/ai-rebuild/ai-carry-census.mjs",
+ "fileCount": 522,
+ "files": {
+  ".c8rc.json": {
+   "blob": "dab63496504e2bb88cd3ad3a9509df17ddda2427",
+   "bytes": 385
+  },
+  "CHANGELOG.md": {
+   "blob": "394c33330471f44b069df6713e775908eddaaecc",
+   "bytes": 29685
+  },
+  "README.md": {
+   "blob": "cd50ae356fbed5a591a36bb50e280e3c52ad2b89",
+   "bytes": 3082
+  },
+  "api-extractor.commands.json": {
+   "blob": "ffd4acf9aa2f50789a13fc04072eb501762c53fc",
+   "bytes": 580
+  },
+  "api-extractor.jobs.json": {
+   "blob": "a55b780c8ac1e88492a717c6ce7b744351781733",
+   "bytes": 599
+  },
+  "api-extractor.json": {
+   "blob": "bf840c98bd48a5720856e886ab9595613f9cd7a4",
+   "bytes": 1409
+  },
+  "api-extractor.provider.json": {
+   "blob": "9393712f56f0512c1d3038fb426c670867285b36",
+   "bytes": 517
+  },
+  "api-extractor.routes.json": {
+   "blob": "04c6b63cf1da15d19b1e843c0c329e196cf77861",
+   "bytes": 562
+  },
+  "api-extractor.testing.json": {
+   "blob": "e6d25eeddcaeaa66d903c7784d38afafb4475a58",
+   "bytes": 586
+  },
+  "api-extractor.tools.json": {
+   "blob": "7efb66652fbad49d5eb08bfa9a79a58cb36964d2",
+   "bytes": 494
+  },
+  "bin/test.evals.ts": {
+   "blob": "52ac7c1622eebf2df62d573acfe4790de6ffe784",
+   "bytes": 1586
+  },
+  "bin/test.fault.ts": {
+   "blob": "6d6fec36e992921d6216ef5fa06503288e37821c",
+   "bytes": 1280
+  },
+  "bin/test.integration.ts": {
+   "blob": "738ca481902ce687389265d5d65788b4dad355ca",
+   "bytes": 613
+  },
+  "bin/test.ts": {
+   "blob": "a262339eef2c7e6117031e8e95e35458971ba8a4",
+   "bytes": 283
+  },
+  "configure.ts": {
+   "blob": "8479d580bb8f2b255cdc2a1ccbd867dfb8c41f32",
+   "bytes": 3501
+  },
+  "etc/ai.api.md": {
+   "blob": "420e331489c8f9b13b3625dc75ba5ad40bd252bf",
+   "bytes": 39266
+  },
+  "etc/ai.commands.api.md": {
+   "blob": "54b809232d467643f8d549311b5f456806da8e1b",
+   "bytes": 403
+  },
+  "etc/ai.jobs.api.md": {
+   "blob": "d089dac5da8c346cfd6e591e5e5e1a29044cac9e",
+   "bytes": 4705
+  },
+  "etc/ai.provider.api.md": {
+   "blob": "f4725dcdc5173fd7eb8c3259288984d18d5e3d4f",
+   "bytes": 398
+  },
+  "etc/ai.routes.api.md": {
+   "blob": "53e62f4afe687c5c2d23b5e775358cf8d3e0af9d",
+   "bytes": 973
+  },
+  "etc/ai.testing.api.md": {
+   "blob": "8e83d45b7ed03ea6722c32eacb0f1234a5760076",
+   "bytes": 8362
+  },
+  "etc/ai.tools.api.md": {
+   "blob": "9588800bd7b344b207259ddbeedf5f23ba0365c0",
+   "bytes": 3206
+  },
+  "package.json": {
+   "blob": "e968c2ca5ed02ba928389bac2b620640182e188a",
+   "bytes": 3159
+  },
+  "providers/ai_provider.ts": {
+   "blob": "f5b600717f6381efe995058cfbc4d3a4f8d2fe45",
+   "bytes": 66716
+  },
+  "src/commands/ai_audit_archive.ts": {
+   "blob": "3bf7b47a530a3adfbd47d8e4421c4a90e9b21ab1",
+   "bytes": 5678
+  },
+  "src/commands/ai_audit_export.ts": {
+   "blob": "81bd916a6802745cf1f259a14166625332bb09c2",
+   "bytes": 4392
+  },
+  "src/commands/ai_audit_replicate.ts": {
+   "blob": "8b5de8cdde0f6686a9b54447cf4693c38d697f65",
+   "bytes": 5678
+  },
+  "src/commands/ai_audit_verify.ts": {
+   "blob": "583645e6755e23f9d598e763b1725c6d04b5e865",
+   "bytes": 2194
+  },
+  "src/commands/ai_compliance_capabilities.ts": {
+   "blob": "2bb4130c7a05c6829a0e94930d6ca3657c19fc2c",
+   "bytes": 4207
+  },
+  "src/commands/commands.json": {
+   "blob": "fbf3e87f3968dbc535a48b19c3483610054b130e",
+   "bytes": 7986
+  },
+  "src/commands/main.ts": {
+   "blob": "f9a0a9bc1ee6cc063417f3b03174e747bb471572",
+   "bytes": 746
+  },
+  "src/commands/tenant_ai_purge.ts": {
+   "blob": "79ddecc696d5c2990efe7fdc6f52ecfcbf93bc66",
+   "bytes": 6971
+  },
+  "src/compliance/attest.ts": {
+   "blob": "8fafbc562686bb9b4e68dcab0448e937006f1861",
+   "bytes": 9423
+  },
+  "src/compliance/capabilities.ts": {
+   "blob": "63e8b46d916f52a4c316e6551aed2faffee6264c",
+   "bytes": 16992
+  },
+  "src/compliance/evaluate.ts": {
+   "blob": "287041db0fd2685b4a369a644afc9b2e3ea8106e",
+   "bytes": 7606
+  },
+  "src/compliance/generated_controls.ts": {
+   "blob": "acd2ca2ce775af42bfba69a46b2ce2e522357279",
+   "bytes": 9200
+  },
+  "src/compliance/policy_engine.ts": {
+   "blob": "97d59af1b724fae979eb5f11596304a242116990",
+   "bytes": 9872
+  },
+  "src/compliance/posture.ts": {
+   "blob": "c332d48239ff602ce1fc2b67ca5c233978facb5b",
+   "bytes": 2408
+  },
+  "src/compliance/profile_digest.ts": {
+   "blob": "ee9263b59f202d74df2948bd5af0fad4a06c17fa",
+   "bytes": 3660
+  },
+  "src/compliance/types.ts": {
+   "blob": "5feab4e1a47a2481a4c1d2889e68fadbfb58479c",
+   "bytes": 8298
+  },
+  "src/config_preset.ts": {
+   "blob": "3607d7c92c824141c45e2e479f6f1b6fbad09e99",
+   "bytes": 3591
+  },
+  "src/constants.ts": {
+   "blob": "de5c82e7e9376bb2c0c8e5391c42b5c09a32edb4",
+   "bytes": 111564
+  },
+  "src/define_config.ts": {
+   "blob": "3e87c72b2786140f69f411e482f1dd29062734fb",
+   "bytes": 92170
+  },
+  "src/exceptions/ai_exception.ts": {
+   "blob": "53751ff2e2d82ed2216bc5f30dc711e150e32fd1",
+   "bytes": 35113
+  },
+  "src/gateway/access_gate.ts": {
+   "blob": "1fd959fd195d090aab8ea303187042c70c3837ab",
+   "bytes": 9062
+  },
+  "src/gateway/ai_audit_controller.ts": {
+   "blob": "f3147cdbb12e2e080b40a1c37bd7e3c0dcb499d3",
+   "bytes": 4778
+  },
+  "src/gateway/ai_budget_controller.ts": {
+   "blob": "78c98566079a3c71da7afbfc15d2c221e22d7f33",
+   "bytes": 2762
+  },
+  "src/gateway/ai_chat_controller.ts": {
+   "blob": "8136e0492437e4eaeface29098610e75970d5349",
+   "bytes": 98095
+  },
+  "src/gateway/ai_companion_controller.ts": {
+   "blob": "6c73fded33705309e2555504b6e228b428986f8e",
+   "bytes": 34308
+  },
+  "src/gateway/ai_embed_controller.ts": {
+   "blob": "cce14c4375cc7f86f0c3c253953b9f671f5fb8a6",
+   "bytes": 27924
+  },
+  "src/gateway/ai_extract_controller.ts": {
+   "blob": "1d9fd0b53775ea8af3e4f9372416d9b9abd360b9",
+   "bytes": 93973
+  },
+  "src/gateway/ai_feedback_controller.ts": {
+   "blob": "672b3a81cd21f3718422af439f1a3d30fa5f95d4",
+   "bytes": 7968
+  },
+  "src/gateway/ai_retrieve_controller.ts": {
+   "blob": "466791ca80589a1c707ae843c2a08ae01a0286df",
+   "bytes": 9194
+  },
+  "src/gateway/audit_seam.ts": {
+   "blob": "0c4dfd501d12a4cbab044a0231128c62afd5b28a",
+   "bytes": 17867
+  },
+  "src/gateway/audit_sinks.ts": {
+   "blob": "48180dd52b081a93f704ba2a16546912cc26e238",
+   "bytes": 12882
+  },
+  "src/gateway/companion_envelope.ts": {
+   "blob": "a7a533b5c344061303ffc6209f0d4e1715e4103d",
+   "bytes": 7098
+  },
+  "src/gateway/companion_stream.ts": {
+   "blob": "85677a218ddf9e5424e89872668b26d2ddb46258",
+   "bytes": 18197
+  },
+  "src/gateway/companion_token.ts": {
+   "blob": "345530a7d47259b7392816b05ee1972a665edf3f",
+   "bytes": 8986
+  },
+  "src/gateway/content_parts.ts": {
+   "blob": "e150e5a11ccfddc0249185974394c77f777b0b32",
+   "bytes": 5283
+  },
+  "src/gateway/context_builder.ts": {
+   "blob": "f0885976f1dcf6c6dd4a11c616e65944d235dfce",
+   "bytes": 10192
+  },
+  "src/gateway/cost_gate.ts": {
+   "blob": "6a99c258fc7b17aa17563c1c5eb0b8394a11588a",
+   "bytes": 37615
+  },
+  "src/gateway/derivation_trace.ts": {
+   "blob": "cdf31728a0e90d71bb8ec16434eab1d9d177ef5a",
+   "bytes": 4835
+  },
+  "src/gateway/document_paginate.ts": {
+   "blob": "f629c33679b4fcd1ab2688cd967e8a81902ae528",
+   "bytes": 10700
+  },
+  "src/gateway/extract_audit.ts": {
+   "blob": "32042715c82cb2ae21be3fffe2605141857345dd",
+   "bytes": 6906
+  },
+  "src/gateway/extract_registry.ts": {
+   "blob": "cd3ec24482eccd6e39b2a81f3f0e3e74ce29a0c4",
+   "bytes": 3684
+  },
+  "src/gateway/extract_schema.ts": {
+   "blob": "e05af7a4fb655588a9464d04cb97db0a27d1083b",
+   "bytes": 12083
+  },
+  "src/gateway/extract_turns.ts": {
+   "blob": "48718fae5b39e7034f34a8e90465a0d22da395f0",
+   "bytes": 2183
+  },
+  "src/gateway/extraction_handle.ts": {
+   "blob": "b9beb91d7a8947635215b428917ec95d1a3cd0c3",
+   "bytes": 7892
+  },
+  "src/gateway/field_predicates.ts": {
+   "blob": "1a9ea6e4fcb7dbe55d29dd7a1e1ff1697fe3a52b",
+   "bytes": 7303
+  },
+  "src/gateway/fragment_pipeline.ts": {
+   "blob": "38124a3d60b514efb5d0e81bdb5914e14b441b99",
+   "bytes": 1747
+  },
+  "src/gateway/gate_chain.ts": {
+   "blob": "38ea91ca196d4f728e4f979f6ca66fd2882d5ce9",
+   "bytes": 17030
+  },
+  "src/gateway/host_deadline.ts": {
+   "blob": "f9bfae54fb5dd6a8f5c3aa96a26ff47779887b82",
+   "bytes": 4530
+  },
+  "src/gateway/idempotency.ts": {
+   "blob": "d8e94fe5b230f4b93164adbba7b733e406157d26",
+   "bytes": 58837
+  },
+  "src/gateway/image_gate.ts": {
+   "blob": "358e5eeb6fd7b6117ded85949e5daab8a5b71b8e",
+   "bytes": 22957
+  },
+  "src/gateway/image_prepare.ts": {
+   "blob": "c32da4d3b1f9b45849640637f851d8aa5c812410",
+   "bytes": 7488
+  },
+  "src/gateway/injection_gate.ts": {
+   "blob": "641dead62b4221ca8630e9f9e4c2959d72cdf5c5",
+   "bytes": 4729
+  },
+  "src/gateway/one_shot.ts": {
+   "blob": "a10b7bdc7049bd89bfa9dc6be8bd1ffd3184d9c7",
+   "bytes": 10454
+  },
+  "src/gateway/output_dlp.ts": {
+   "blob": "bfb1129496e81ee6ebd93114c264a28c21f531aa",
+   "bytes": 17566
+  },
+  "src/gateway/output_gate.ts": {
+   "blob": "0754cf5a2009764867f55fe9d24e50a9e886bcd0",
+   "bytes": 5628
+  },
+  "src/gateway/output_window.ts": {
+   "blob": "0723cd77fed9b10221ddcc6b04a941c2dedd5fa7",
+   "bytes": 5338
+  },
+  "src/gateway/recording_target.ts": {
+   "blob": "6720530f315b98c4eaeed11ddeab1686ea455e61",
+   "bytes": 2084
+  },
+  "src/gateway/reference_gate.ts": {
+   "blob": "ffd4f868419229e4e94b5bea8ea3b85fecaec4a6",
+   "bytes": 10699
+  },
+  "src/gateway/review_gate.ts": {
+   "blob": "4a699ea16ec60bbdd6d2ff355edce5f1f3723f22",
+   "bytes": 8041
+  },
+  "src/gateway/schema_check.ts": {
+   "blob": "f15d8b79e61a2b753e19cecbd3140b0fd5673ec8",
+   "bytes": 17334
+  },
+  "src/gateway/semantic_cache.ts": {
+   "blob": "aaa3142e006aeb57f5eaa1a5d88fc7e9775eaaf7",
+   "bytes": 18591
+  },
+  "src/gateway/sources_frame.ts": {
+   "blob": "0548440ea0f3082400e16f0bb21563d0b9fab28a",
+   "bytes": 3349
+  },
+  "src/gateway/sse_constants.ts": {
+   "blob": "fbadf9bb70bae5e5fc3b556b46f4d5be9c4d6edf",
+   "bytes": 3267
+  },
+  "src/gateway/sse_writer.ts": {
+   "blob": "4988c016bf7ff16ee4d59a77406c2931220a6845",
+   "bytes": 5015
+  },
+  "src/gateway/stream_extension.ts": {
+   "blob": "62bb99176f56647fed6394f8f42456741216ba34",
+   "bytes": 44669
+  },
+  "src/gateway/structured_output.ts": {
+   "blob": "c41ae9ac89bbd2e8e060200081a60adf55b334d5",
+   "bytes": 18146
+  },
+  "src/gateway/tool_confirmation.ts": {
+   "blob": "cea75567555cf666f8395251aa8725bbf1f65c89",
+   "bytes": 14328
+  },
+  "src/gateway/tool_gate.ts": {
+   "blob": "e1bfdeaa933e8ba0dc3aa21cea2e65681ae82b2d",
+   "bytes": 21515
+  },
+  "src/gateway/tool_input.ts": {
+   "blob": "51de505184d779b10db8365fd544b89991adb082",
+   "bytes": 5539
+  },
+  "src/gateway/tool_loop.ts": {
+   "blob": "ae8ffc68d353a9e3face026a918092d9e099a563",
+   "bytes": 17992
+  },
+  "src/index.ts": {
+   "blob": "3961d96e20462e18b419f958df5cc759b6bdfccc",
+   "bytes": 12937
+  },
+  "src/isthmus/ai_guard_audit.ts": {
+   "blob": "5e046de3896fb225d2ef7c5ca9f9b26eb94cfe3a",
+   "bytes": 3552
+  },
+  "src/isthmus/ai_guard_registry.ts": {
+   "blob": "6a101578f24320148cae507a35756605bdb024a2",
+   "bytes": 51149
+  },
+  "src/isthmus/ai_metric_counters.ts": {
+   "blob": "e730a50621ff22f98f9a8b190e33d577b8ba28fa",
+   "bytes": 29039
+  },
+  "src/isthmus/no_silent_ai_guard_allowlist.ts": {
+   "blob": "8bdd741cdea722389f53b695d921df9bc83ba94d",
+   "bytes": 5800
+  },
+  "src/jobs/ai_batch_job.ts": {
+   "blob": "edf5654c2eadedf63e96726da4360064a73db5e6",
+   "bytes": 13570
+  },
+  "src/jobs/ai_ingestion_job.ts": {
+   "blob": "30699b4af515a9da6a51dd8bd75ffc2a505b211e",
+   "bytes": 8569
+  },
+  "src/jobs/index.ts": {
+   "blob": "ad78626c31b8c04db0bbb562af4ee0231d697451",
+   "bytes": 7022
+  },
+  "src/providers/base_provider.ts": {
+   "blob": "8b2832865cfd9a6a302b234a81ad75b8b470c077",
+   "bytes": 12415
+  },
+  "src/providers/claude_provider.ts": {
+   "blob": "45bc2b1550fb3d3e6320b390c0de1dd1493402f9",
+   "bytes": 6329
+  },
+  "src/providers/model_allowlist.ts": {
+   "blob": "4529f6dc27b157fbfd07eed5d3cf0e2eda4e9a35",
+   "bytes": 1257
+  },
+  "src/providers/openai_compatible_embedding_provider.ts": {
+   "blob": "26f3f272f8689ad2228cb641db92b6c85fef71d7",
+   "bytes": 6295
+  },
+  "src/providers/openai_compatible_provider.ts": {
+   "blob": "e3080b1aee37f4fe6d867508b9ea0faa61de744b",
+   "bytes": 7669
+  },
+  "src/providers/provider_constants.ts": {
+   "blob": "5aef7baaeba4fd5d34b79261f33ce3fb09d27ce8",
+   "bytes": 1331
+  },
+  "src/providers/wire/anthropic_sse.ts": {
+   "blob": "4624228e10c980fb113abd097891a8056441b23f",
+   "bytes": 8093
+  },
+  "src/providers/wire/openai_embeddings.ts": {
+   "blob": "762cbab17ab3b5f071e18cf6f2fcd69eab252394",
+   "bytes": 2480
+  },
+  "src/providers/wire/openai_sse.ts": {
+   "blob": "ba3d7fddd26bce3bd8777e878e88c305e0afe423",
+   "bytes": 7303
+  },
+  "src/providers/wire/sse_frames.ts": {
+   "blob": "f43eb15d36508373e69eb1d5b2ddc1d8ed8bf627",
+   "bytes": 1926
+  },
+  "src/providers/wire/stop_reason.ts": {
+   "blob": "4399149136e2909d3e2b07c5e5c823c99a3151f7",
+   "bytes": 7943
+  },
+  "src/routes.ts": {
+   "blob": "7e8a42650b88c4dd093cb534c0d817839039be5b",
+   "bytes": 11038
+  },
+  "src/routes/mount_gate.ts": {
+   "blob": "9ccce1b9ce44e4f201db6e073ada4d66a2f332a1",
+   "bytes": 18163
+  },
+  "src/routes/operations/audit.ts": {
+   "blob": "35f08dab9f2b5d4c8db3c717b7ae269b884c655e",
+   "bytes": 1117
+  },
+  "src/routes/operations/budget.ts": {
+   "blob": "3007704855c4f0c5c8a682653b1440aaff19b6c8",
+   "bytes": 844
+  },
+  "src/routes/operations/chat.ts": {
+   "blob": "221a39691b7b0393821726042d3928d7ce5a405a",
+   "bytes": 5262
+  },
+  "src/routes/operations/companion.ts": {
+   "blob": "5b13aafe848b390755cd90b10efb5dadd1314aff",
+   "bytes": 3692
+  },
+  "src/routes/operations/embed.ts": {
+   "blob": "f7883849ae6d2335147fbe02e944c54b41291941",
+   "bytes": 3374
+  },
+  "src/routes/operations/extract.ts": {
+   "blob": "0dc3a7a1350c627977fc2c0d8adcd1f3d2eaf90c",
+   "bytes": 5349
+  },
+  "src/routes/operations/retrieve.ts": {
+   "blob": "c86862282e8434c69572d8e5982f883718bc73d9",
+   "bytes": 1481
+  },
+  "src/sdk/contract_version.ts": {
+   "blob": "2a1efd7573fb715a82fff3886b0e02bbd53a895e",
+   "bytes": 1550
+  },
+  "src/services/action_ledger.ts": {
+   "blob": "036fbd2b51bc44b2759abd94a67bfccddd207577",
+   "bytes": 14421
+  },
+  "src/services/ai_audit_anomaly_watcher.ts": {
+   "blob": "e33c7c1bcce47455bb632ebb5639a41fd75b80ec",
+   "bytes": 8497
+  },
+  "src/services/ai_audit_check.ts": {
+   "blob": "b1841436241c260aa6f76e9df971b0c021f40d03",
+   "bytes": 8883
+  },
+  "src/services/ai_audit_reader.ts": {
+   "blob": "78a9db60a19912009b73a4d391cc37a83d77f24a",
+   "bytes": 18997
+  },
+  "src/services/ai_audit_replicator.ts": {
+   "blob": "857ddee178cc11f1aa263ae94b811685eed69769",
+   "bytes": 8847
+  },
+  "src/services/ai_audit_writer.ts": {
+   "blob": "06751e87715c14786bb6ea3eb71fda99b39d59ed",
+   "bytes": 30190
+  },
+  "src/services/ai_budget_check.ts": {
+   "blob": "518e8653b387e838de915e4e13fd10f428d4db54",
+   "bytes": 5395
+  },
+  "src/services/ai_companion_check.ts": {
+   "blob": "3d03fd9175e9bea17683102cc7b6b2eccafa9d76",
+   "bytes": 3081
+  },
+  "src/services/ai_compliance_check.ts": {
+   "blob": "a003e48820f36d11a768c0ae0b564116f275786e",
+   "bytes": 2585
+  },
+  "src/services/ai_compliance_controls.ts": {
+   "blob": "9eb0d7c22ab6c31269e0674326790a136d957bff",
+   "bytes": 7933
+  },
+  "src/services/ai_compliance_policy_check.ts": {
+   "blob": "9503a6e3cf677e859c2badb39f10390147dfd743",
+   "bytes": 5122
+  },
+  "src/services/ai_compliance_service.ts": {
+   "blob": "2fb954c327e5d3086119f0f9b26bf2434b0b4f0c",
+   "bytes": 21899
+  },
+  "src/services/ai_cost_budget_check.ts": {
+   "blob": "7b7a8de7a774a9b461c74335a07a6bb2b7128305",
+   "bytes": 6166
+  },
+  "src/services/ai_embedding_binding_check.ts": {
+   "blob": "5c74f82223cc99e81042757e415713a9fb3e9ee9",
+   "bytes": 7166
+  },
+  "src/services/ai_endpoint_check.ts": {
+   "blob": "c055afc6cd7e1f4edf125b5a709d4cf60c90c52b",
+   "bytes": 15505
+  },
+  "src/services/ai_injection_check.ts": {
+   "blob": "ef0011b0d557e1f1bc640edc3111ca8684031ba8",
+   "bytes": 3325
+  },
+  "src/services/ai_membership_gate_check.ts": {
+   "blob": "f2878b8b423d36b20f820e621c2064f80ce1c7ba",
+   "bytes": 1757
+  },
+  "src/services/ai_memory_check.ts": {
+   "blob": "7918a178edcb2f661c64aed47ed6e9a82f6bc3d1",
+   "bytes": 2535
+  },
+  "src/services/ai_provider_circuit_check.ts": {
+   "blob": "e353f0df36ced83ca221e439eb1b6942ff181b6d",
+   "bytes": 6331
+  },
+  "src/services/ai_provider_registry.ts": {
+   "blob": "61a8b9b468a66812f8a739f541dfdda0661def05",
+   "bytes": 6346
+  },
+  "src/services/ai_rate_limiter.ts": {
+   "blob": "aff06dd042f430b0a61bf79249970ca15b49f1f5",
+   "bytes": 6497
+  },
+  "src/services/ai_retrieval_gate_check.ts": {
+   "blob": "44bf449756c881de5d61aa9bd3bc496ce128d1d0",
+   "bytes": 3637
+  },
+  "src/services/ai_tools_check.ts": {
+   "blob": "86dd9cff710edf04be33503454369c46e9044be1",
+   "bytes": 8036
+  },
+  "src/services/audit_replication.ts": {
+   "blob": "428e3fcb780fa35755eb14d9373fd54c6d636e1f",
+   "bytes": 7458
+  },
+  "src/services/batch_offload.ts": {
+   "blob": "e1f24a3343ec43a31e7a8a2dc526a75cd70d6cc6",
+   "bytes": 14319
+  },
+  "src/services/companion_bus.ts": {
+   "blob": "bf9d87a64ef2a2d59c4fe0963a764f2189afe69d",
+   "bytes": 11237
+  },
+  "src/services/companion_limiter.ts": {
+   "blob": "37c211294768ca961c6356b4b26457f8a0e05515",
+   "bytes": 8592
+  },
+  "src/services/companion_session.ts": {
+   "blob": "67780fd138798d108e0ab5cc0b5910a7c500ca80",
+   "bytes": 24102
+  },
+  "src/services/conversation_memory_service.ts": {
+   "blob": "8c33667ab36223e7d8a1106cafc51e9e75c9650b",
+   "bytes": 20961
+  },
+  "src/services/embedding_binding.ts": {
+   "blob": "48fa971af4987072a3972530fcb06fec26d7bdf5",
+   "bytes": 8183
+  },
+  "src/services/embedding_ingestion_service.ts": {
+   "blob": "cdafe125be990bcbc465b1c1c34cb52494573a83",
+   "bytes": 25051
+  },
+  "src/services/embedding_provider_registry.ts": {
+   "blob": "a61d062a44c3efbb1bf46de713250650924eb4fe",
+   "bytes": 2986
+  },
+  "src/services/extraction_feedback.ts": {
+   "blob": "cd49f4d25da167c7cd384b4453e24eeb45b1e2fd",
+   "bytes": 9360
+  },
+  "src/services/ingestion_offload.ts": {
+   "blob": "c0dd26e1af9058d7a14504dc11ba66adc32ed88a",
+   "bytes": 10973
+  },
+  "src/services/ingestion_queue.ts": {
+   "blob": "dc166e1c15e554722294740124bebc5394446173",
+   "bytes": 11712
+  },
+  "src/services/model_catalog.ts": {
+   "blob": "53fb1a6400142f08fe609a8cf74042212bd840de",
+   "bytes": 12965
+  },
+  "src/services/model_router.ts": {
+   "blob": "1709dea49af952acdf2000cf69d12fc8818ca614",
+   "bytes": 37890
+  },
+  "src/services/provider_circuit.ts": {
+   "blob": "749d23ec801cfa1ff836ccf3a3969dbf1de8c023",
+   "bytes": 21946
+  },
+  "src/services/redis_keyspace.ts": {
+   "blob": "32d59205bd186ebffb1c6d5679a3d17c5fc6114b",
+   "bytes": 12701
+  },
+  "src/services/redis_seam.ts": {
+   "blob": "51487d519aa5b590ad64d2ea887eb6803169faf3",
+   "bytes": 7068
+  },
+  "src/services/reroute_consent.ts": {
+   "blob": "f0917718ed35e097088da884e0129323098f8d55",
+   "bytes": 4717
+  },
+  "src/services/residency_gate.ts": {
+   "blob": "fc17311c8ee02c57d72f7d53d3a7b9a6e86ac0c3",
+   "bytes": 10734
+  },
+  "src/services/resilience_seam.ts": {
+   "blob": "debb74a6558489401310d7c37b0a8fdd6cea8ba6",
+   "bytes": 1937
+  },
+  "src/services/retrieval_service.ts": {
+   "blob": "e08ae5ea3c0acc3d65f766971fe69810b702b239",
+   "bytes": 12719
+  },
+  "src/services/task_requirements.ts": {
+   "blob": "f5a5915835aa4209b58e2439ed0d83ed1bd07fc4",
+   "bytes": 8230
+  },
+  "src/services/tenant_liveness_watcher.ts": {
+   "blob": "d1b12f0980fb9da86ecb8406a32ca105865cbf9e",
+   "bytes": 5768
+  },
+  "src/services/tenant_provider_selection.ts": {
+   "blob": "a23214cc90a1e3597596444dd5a10562a9e17ecf",
+   "bytes": 4590
+  },
+  "src/services/tool_executor.ts": {
+   "blob": "10344c890d6e1fa04ddc7c31a57d82af396bb586",
+   "bytes": 26395
+  },
+  "src/services/vector_store_service.ts": {
+   "blob": "425bc8dbddb82d6494864c2e45a448b987623d48",
+   "bytes": 36352
+  },
+  "src/testing/conformance.ts": {
+   "blob": "9804a2d7b071aaf6b1f1fd6c6487c30674c9bbcd",
+   "bytes": 31243
+  },
+  "src/testing/eval_score.ts": {
+   "blob": "31952096d3fd7daa668d7f99d536790128af9658",
+   "bytes": 15004
+  },
+  "src/testing/index.ts": {
+   "blob": "e3b1825699a3ce844c01284827ae3d6c797327b0",
+   "bytes": 1539
+  },
+  "src/testing/mock_ai_provider.ts": {
+   "blob": "9a6941f3c02d144ca62222c14787cca24c3a510d",
+   "bytes": 4376
+  },
+  "src/testing/mock_embedding_provider.ts": {
+   "blob": "d0f48759bb3b7b7c8d4111a0989194575d3548ee",
+   "bytes": 4067
+  },
+  "src/testing/reset_provider_circuit.ts": {
+   "blob": "37d53cb13772ca96ac8182197fb9729aecf9477e",
+   "bytes": 1565
+  },
+  "src/tools.ts": {
+   "blob": "d7aa9b4a27061aabbab699739a7328faf63f878c",
+   "bytes": 3594
+  },
+  "src/types/ai_embedding_contract.ts": {
+   "blob": "b7622d356f6fec4be007cd1ab94d62cabf9557ff",
+   "bytes": 3369
+  },
+  "src/types/ai_provider_contract.ts": {
+   "blob": "30f4ef4def4394bad8e6e297a4d21a4036413b63",
+   "bytes": 16535
+  },
+  "src/types/document_paginator.ts": {
+   "blob": "b4c31e13bf32c75d8ae598c9d800ee4b39072c01",
+   "bytes": 4589
+  },
+  "src/types/field_predicate.ts": {
+   "blob": "2a6d9c37d2a4e7dcf494edf5ec333c663133c8fd",
+   "bytes": 4117
+  },
+  "src/types/image_preparer.ts": {
+   "blob": "b955fa2d27b28661025690428f8ea3f856a58b41",
+   "bytes": 3168
+  },
+  "src/types/model_catalog.ts": {
+   "blob": "15dd1399dd1627a32cd0d68cb55031365d0f40e3",
+   "bytes": 9829
+  },
+  "src/types/output_parser.ts": {
+   "blob": "ec871df0d14a29295dfa9464bb0524e6dbdf6f0d",
+   "bytes": 2967
+  },
+  "src/types/reference_resolver.ts": {
+   "blob": "c4fd34397b1f0edaa728ea00145185237bd54e3f",
+   "bytes": 4466
+  },
+  "src/types/review_rule.ts": {
+   "blob": "381e70130cc0393bad713651a0ed4febd2c6e10f",
+   "bytes": 4713
+  },
+  "src/utils/ai_audit_export.ts": {
+   "blob": "10515d74743261c6391997765fb3f1beb69433b5",
+   "bytes": 5387
+  },
+  "src/validate_config.ts": {
+   "blob": "0c0b78afe345e5609a0217415e21e14e4260b6eb",
+   "bytes": 117431
+  },
+  "stubs/compliance/regulatory_profiles.stub": {
+   "blob": "08419ac8413492b0fa02ecff10873b3222ef3589",
+   "bytes": 5919
+  },
+  "stubs/migrations/0001_create_ai_audit_logs_table.stub": {
+   "blob": "3784e8bdbf3b5d83e1ac5d4b6d14d557d4f42e4b",
+   "bytes": 5082
+  },
+  "stubs/migrations/0002_create_ai_action_ledger_table.stub": {
+   "blob": "372dcac895eeaa4cdf6855166b1c3951415d4f9b",
+   "bytes": 3573
+  },
+  "stubs/migrations/0003_create_ai_audit_checkpoints_table.stub": {
+   "blob": "98063021f23e0f4cee239979ece5d0dcaf7e8089",
+   "bytes": 1333
+  },
+  "stubs/migrations/0004_add_ai_audit_v2_columns.stub": {
+   "blob": "8d137d59217e1681714c61b8f52907766b76365f",
+   "bytes": 3044
+  },
+  "stubs/migrations/0005_create_ai_audit_replication_checkpoints_table.stub": {
+   "blob": "ba80783fd3c53741c2e449282bc9991897167030",
+   "bytes": 2154
+  },
+  "stubs/migrations/0006_add_ai_audit_derivation_column.stub": {
+   "blob": "9a1074e45ffbced04fc9d84426b3c16b1317c338",
+   "bytes": 1988
+  },
+  "stubs/migrations/0007_create_ai_extraction_feedback_table.stub": {
+   "blob": "cb022ccaf753f191bd95358542f5b6ee289e16fa",
+   "bytes": 6800
+  },
+  "stubs/models/model_catalog.stub": {
+   "blob": "6fef67e1735014a56b06dd2cb3be1a6052b09445",
+   "bytes": 4092
+  },
+  "tenant_migrations/1751414400000_create_ai_embeddings_table.ts": {
+   "blob": "d9e083eda80bddd7bdab693d7dd9584876824a75",
+   "bytes": 4107
+  },
+  "tenant_migrations/1785196800000_bind_ai_embeddings_to_tenant.ts": {
+   "blob": "7270a431b726eb3ab524a449871d54e2ba235986",
+   "bytes": 5382
+  },
+  "tests/@architecture/boundaries/ai_guarantee_tree.spec.ts": {
+   "blob": "40adaca9c237713d4a9687fa095716d853b58095",
+   "bytes": 809
+  },
+  "tests/@architecture/boundaries/ai_guard_id_union_finite.spec.ts": {
+   "blob": "e2578fa6e47e68af5ef16fcb39005412bebff236",
+   "bytes": 1556
+  },
+  "tests/@architecture/boundaries/ai_invariant_10_priced_egress.spec.ts": {
+   "blob": "65925e7d1616ab43755fae7d8acd62e3faf5c3cd",
+   "bytes": 8984
+  },
+  "tests/@architecture/boundaries/ai_invariant_11_content_free_telemetry.spec.ts": {
+   "blob": "87db3629b344c1c6ebaf65b47b6d5bf536e72e5a",
+   "bytes": 7973
+  },
+  "tests/@architecture/boundaries/ai_invariant_12_capability_binding.spec.ts": {
+   "blob": "96c70c0c9ff470bd4c5732d1a67b66d8424baafe",
+   "bytes": 8345
+  },
+  "tests/@architecture/boundaries/ai_invariant_13_output_validated.spec.ts": {
+   "blob": "1cfdcd263c8d0edc4899fc151b52f1584e4f30e4",
+   "bytes": 5226
+  },
+  "tests/@architecture/boundaries/ai_invariant_14_content_projection.spec.ts": {
+   "blob": "d1e30f10387e7d68d1a5c558b599e8b8ca839999",
+   "bytes": 4551
+  },
+  "tests/@architecture/boundaries/ai_invariant_1_vector_placement.spec.ts": {
+   "blob": "75ea7b56a76eb2ad08990741bda2f50638c91f9a",
+   "bytes": 5878
+  },
+  "tests/@architecture/boundaries/ai_invariant_2_memory.spec.ts": {
+   "blob": "9193d8c15251e361127a04bd86cfa02ede76e323",
+   "bytes": 3305
+  },
+  "tests/@architecture/boundaries/ai_invariant_4_system_prompt_purity.spec.ts": {
+   "blob": "40b22259c887a8a3f30ab294ec165cdd4f747ac9",
+   "bytes": 4252
+  },
+  "tests/@architecture/boundaries/ai_invariant_5_append_only_audit.spec.ts": {
+   "blob": "8212c1c02921d4d1ca63cfc95035176c8962b527",
+   "bytes": 16047
+  },
+  "tests/@architecture/boundaries/ai_invariant_7_tool_scoping.spec.ts": {
+   "blob": "43030de3955c574376e43565cc68192ad0347eaa",
+   "bytes": 4674
+  },
+  "tests/@architecture/boundaries/ai_invariant_8_output_bound.spec.ts": {
+   "blob": "80a01469e93b1f0781bf60c18e5aca0c846aebab",
+   "bytes": 4703
+  },
+  "tests/@architecture/boundaries/ai_invariant_9_provider_circuit_egress.spec.ts": {
+   "blob": "7b5e23aef8603c2e039f339826d5e7f03534d080",
+   "bytes": 17343
+  },
+  "tests/@architecture/boundaries/ai_no_baked_models.spec.ts": {
+   "blob": "a7079cd7d10b025dbbbd4f5d8a761187d5c0ae69",
+   "bytes": 4171
+  },
+  "tests/@architecture/boundaries/ai_no_baked_pricing.spec.ts": {
+   "blob": "90e5abcf7b25028f3b46f0118f11b583c1062237",
+   "bytes": 3938
+  },
+  "tests/@architecture/boundaries/ai_no_baked_regulations.spec.ts": {
+   "blob": "ff5d119205b73c3c0919ca55d65d2bba4615b2aa",
+   "bytes": 5191
+  },
+  "tests/@architecture/boundaries/ai_no_prompt_logging.spec.ts": {
+   "blob": "f1c1c34a6a9d21ea6932c1803f62096738c26060",
+   "bytes": 1969
+  },
+  "tests/@architecture/boundaries/ai_pin_refusal_is_not_a_class_check.spec.ts": {
+   "blob": "9fbad364f72d53ecdb74eec33e459830f16eb392",
+   "bytes": 10244
+  },
+  "tests/@architecture/boundaries/ai_route_module_budget.spec.ts": {
+   "blob": "6bc50623b2b5c5ed8ba9051cea0162c0d36bd74e",
+   "bytes": 10514
+  },
+  "tests/@architecture/boundaries/ai_route_reason_depth.spec.ts": {
+   "blob": "165829af465781629d9d46e3169f29390ffe17f6",
+   "bytes": 4776
+  },
+  "tests/@architecture/boundaries/ai_self_hosted_origins_wired_at_boot.spec.ts": {
+   "blob": "d33bc111515d1c4cb7269a5b0554f2bf54223c07",
+   "bytes": 7486
+  },
+  "tests/@architecture/boundaries/ai_side_effect_free_modules.spec.ts": {
+   "blob": "276a22107090952500ff5dfc821a7bfd27d9239b",
+   "bytes": 5336
+  },
+  "tests/@architecture/boundaries/ai_span_taxonomy.spec.ts": {
+   "blob": "7de1370236f7aa3f2351ec1b578a5642f6087981",
+   "bytes": 2895
+  },
+  "tests/@architecture/boundaries/ai_tenant_migrations_wiring.spec.ts": {
+   "blob": "7f4cacb9f7381ce280260ae49629ab414669cd5b",
+   "bytes": 2235
+  },
+  "tests/@architecture/boundaries/gate_chain_is_the_only_chain.spec.ts": {
+   "blob": "f7ada3ddeafb4531a98a306145bc6fbafbfe0e7d",
+   "bytes": 8743
+  },
+  "tests/@architecture/boundaries/no_provider_prompt_cache.spec.ts": {
+   "blob": "18130d86d4a01b16e9d2413730d631a3aca4f74f",
+   "bytes": 5642
+  },
+  "tests/@architecture/boundaries/no_silent_ai_guard.spec.ts": {
+   "blob": "2d88e03b128634b9ff01ac8c3366698b38f208aa",
+   "bytes": 7280
+  },
+  "tests/@architecture/boundaries/no_unsafe_raw_sql.spec.ts": {
+   "blob": "ab0b5122c174dd4d9c9908b27810b0955694d986",
+   "bytes": 2980
+  },
+  "tests/@architecture/contracts/ai_capability_negotiation.spec.ts": {
+   "blob": "3ece9cf538a4cde3fc0f16b8b9035c180640c571",
+   "bytes": 12025
+  },
+  "tests/@architecture/contracts/ai_config_keys_match_interface.spec.ts": {
+   "blob": "08cfad5fd0e47202d3f55bfb9fb641155107e279",
+   "bytes": 2283
+  },
+  "tests/@architecture/contracts/ai_confirmation_lifetime_relations.spec.ts": {
+   "blob": "dc5404a3bef1c09cfdabff2f52da4e5984d20b64",
+   "bytes": 10285
+  },
+  "tests/@architecture/contracts/ai_operation_descriptor_total.spec.ts": {
+   "blob": "6aeb1166c1bb2038b668797cb490e75ababfec78",
+   "bytes": 8688
+  },
+  "tests/@architecture/contracts/ai_preset_table_is_frozen.spec.ts": {
+   "blob": "bdd19e6fe50726c6533246ae1f34baacf3b63a56",
+   "bytes": 1905
+  },
+  "tests/@architecture/contracts/ai_semantic_cache_sharing_total.spec.ts": {
+   "blob": "ddc66dfb37263cc704e81f6b99b1ee9a6bde9c3a",
+   "bytes": 13959
+  },
+  "tests/@architecture/contracts/contracts_embeddings_ddl_matches_migration.spec.ts": {
+   "blob": "795ab2dee54053aa34087d94c52ce532e0d60ecc",
+   "bytes": 4107
+  },
+  "tests/@architecture/contracts/contracts_testkit_ddl_matches_stub.spec.ts": {
+   "blob": "59c50dd788d0c5dc2b259e371bbaff27e7c26b15",
+   "bytes": 7797
+  },
+  "tests/@architecture/docs/ai_compliance_capabilities_documented.spec.ts": {
+   "blob": "964e4954ef74f9747571a1dfb41f73695f51c64d",
+   "bytes": 6368
+  },
+  "tests/@architecture/docs/ai_doc_counts_documented.spec.ts": {
+   "blob": "988955ebb6060d9bf3ae27be6689c8ea9ead722b",
+   "bytes": 8866
+  },
+  "tests/@architecture/docs/ai_error_codes_documented.spec.ts": {
+   "blob": "f113dfc9a746bbd0f610d01d6d553ba918381018",
+   "bytes": 8421
+  },
+  "tests/@architecture/docs/ai_generated_matrix_golden.spec.ts": {
+   "blob": "9f816f5dca6ffda25063ae4160aeb04df9bc76b7",
+   "bytes": 9263
+  },
+  "tests/@architecture/docs/ai_guard_catalogue_documented.spec.ts": {
+   "blob": "b669a71218ed5412a6831ff5c548dcca71795771",
+   "bytes": 2698
+  },
+  "tests/@architecture/docs/ai_metric_families_documented.spec.ts": {
+   "blob": "1fa26814be07af595742a9dc02f07af0ae1bfaef",
+   "bytes": 4860
+  },
+  "tests/@architecture/docs/ai_migrations_documented.spec.ts": {
+   "blob": "0f3990ff0f7a5e1c35f1b51686728fa14a8d8d97",
+   "bytes": 10582
+  },
+  "tests/@architecture/docs/ai_runbook_covers_guards.spec.ts": {
+   "blob": "2f66c9f7228e814cf9a201766b763fe251bc76fe",
+   "bytes": 13567
+  },
+  "tests/@architecture/docs/ai_threat_vector_coverage_matrix.spec.ts": {
+   "blob": "8212adbe72f9f2f06c5c52ba4de53e6728287b0e",
+   "bytes": 17771
+  },
+  "tests/@architecture/docs/docs_ai_gate_order_documented.spec.ts": {
+   "blob": "c6bff54534d411e5a11025903b8b8080125caef3",
+   "bytes": 3129
+  },
+  "tests/@architecture/docs/docs_ai_preset_table_documented.spec.ts": {
+   "blob": "5811419bfea0977d6dd4d83874041de13e477a8d",
+   "bytes": 6660
+  },
+  "tests/@architecture/docs/docs_ai_surface_documented.spec.ts": {
+   "blob": "f826648b74686fba5472468354640ded0dfd46c9",
+   "bytes": 20027
+  },
+  "tests/@guarantees/behavior/integration/behavior_ai_config_boot.spec.ts": {
+   "blob": "64953b417623cf8f827c829ec61ef2e163de3f0b",
+   "bytes": 1218
+  },
+  "tests/@guarantees/behavior/integration/behavior_ai_di_wiring.spec.ts": {
+   "blob": "b187516bcec561e0681a47aa0716e3c5d0253cc4",
+   "bytes": 6096
+  },
+  "tests/@guarantees/behavior/integration/behavior_ai_doctor_check_registered.spec.ts": {
+   "blob": "89bd8700d9e5b76c680fb91020ff96feef5e1ca0",
+   "bytes": 3356
+  },
+  "tests/@guarantees/behavior/integration/behavior_audit_harness_restores_table.spec.ts": {
+   "blob": "6cdbbbac897613766c359acbb03e46d176b068ec",
+   "bytes": 5768
+  },
+  "tests/@guarantees/behavior/integration/behavior_embedding_provider_real.spec.ts": {
+   "blob": "787b4479a494cc4f4770b522851547311969f951",
+   "bytes": 1730
+  },
+  "tests/@guarantees/behavior/integration/behavior_providers_real.spec.ts": {
+   "blob": "9d06daa13fb640e04c72b9a6435f28818b7eed34",
+   "bytes": 1988
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_audit_anchor_best_effort.spec.ts": {
+   "blob": "12305eedbc380e1a0bcce218b2d3bd09fe63784c",
+   "bytes": 3138
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_audit_fail_closed.spec.ts": {
+   "blob": "33cd5efa5add93420390cbcbffc538369d111db7",
+   "bytes": 7466
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_audit_field_versions.spec.ts": {
+   "blob": "498d304aab0c6e95fec05a25300df21b1dacde59",
+   "bytes": 6472
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_audit_unique_violation_retry.spec.ts": {
+   "blob": "0ca99037fea75a2255073b2882cc091c9f0fd898",
+   "bytes": 1922
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_audit_verify.spec.ts": {
+   "blob": "8a8495c4054c0430458a67c3d30567fd8d2ce570",
+   "bytes": 5581
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_audit_writer_appends.spec.ts": {
+   "blob": "62963d7076a6d442dfad6fe8fc74292806b80cac",
+   "bytes": 2459
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_budget_posture.spec.ts": {
+   "blob": "1fdfb3084ccecc7ea71aace699582cf48e432951",
+   "bytes": 5628
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_compliance_controls.spec.ts": {
+   "blob": "9f72563ded64c7425464fafbec4b14285a306d82",
+   "bytes": 2730
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_compliance_service.spec.ts": {
+   "blob": "e6814b4b4eab61be7c7d13bab3da6eeb2420a5f1",
+   "bytes": 13016
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_config.spec.ts": {
+   "blob": "a5969a5895555e627da8941189c6d85e55153cc9",
+   "bytes": 52151
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_cost_budget_posture.spec.ts": {
+   "blob": "3b1b4ca691e7e82e10d617dd97a64ea46654ebce",
+   "bytes": 7663
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_cost_config.spec.ts": {
+   "blob": "22dc7e38b949f6b6204158a4a143ef3386108060",
+   "bytes": 5556
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_cost_estimator.spec.ts": {
+   "blob": "2e7f15d32a1784cc33b7d0ae671171991a4530f8",
+   "bytes": 17878
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_embedding_binding_check.spec.ts": {
+   "blob": "9f98f4ca6bf8a63cc30772361ac7aa23158e17c7",
+   "bytes": 6037
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_endpoint_check.spec.ts": {
+   "blob": "7d7a37cefc662657d791f9e18bde72c80fd095ad",
+   "bytes": 16694
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_endpoint_probe.spec.ts": {
+   "blob": "b17b622b44e77aeceadfef7cd70365e6b1806ab8",
+   "bytes": 12227
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_exception.spec.ts": {
+   "blob": "362bf0f6505d7da5603b8c37cbb396cc29aafd57",
+   "bytes": 10476
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_injection_doctor_message.spec.ts": {
+   "blob": "3560a2ea767122d7edc790f9fc63339d8ea021db",
+   "bytes": 3253
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_membership_gate_doctor_message.spec.ts": {
+   "blob": "e4df01bdd62c083893d4f3b9e0588dfaa283393f",
+   "bytes": 2537
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_metric_families.spec.ts": {
+   "blob": "55591ff86441e2798d4399dbee3012056924fa6a",
+   "bytes": 16562
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_models_config.spec.ts": {
+   "blob": "c593980c8a91072e9c8177ae29bc47e835ccbce7",
+   "bytes": 13759
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_policy_effective_dates.spec.ts": {
+   "blob": "a7a4655def2a3564192df126d305fd5e69ec8148",
+   "bytes": 4709
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_policy_evaluator_properties.spec.ts": {
+   "blob": "40c0b23f978d19463923ea7f2a7c04b3995f2769",
+   "bytes": 7076
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_preset_expands_into_real_blocks.spec.ts": {
+   "blob": "ffd45507208feaa156529cd9dcfeb2913cd6ff86",
+   "bytes": 7306
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_retrieval_gate_doctor_message.spec.ts": {
+   "blob": "f74fe1d332ec63f2c176a9d80f83dfbdebfbd0ba",
+   "bytes": 3664
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_span_phases.spec.ts": {
+   "blob": "29feda3ac1306ce1a7e39f960e63d1fb435ef1fd",
+   "bytes": 10087
+  },
+  "tests/@guarantees/behavior/unit/behavior_ai_tools_doctor_message.spec.ts": {
+   "blob": "4a76005f3ee35ffbdbe64f2f8099fe928a3f82bb",
+   "bytes": 7775
+  },
+  "tests/@guarantees/behavior/unit/behavior_anthropic_sse.spec.ts": {
+   "blob": "a2fd828ea483f338451771ad429b6e1028eff187",
+   "bytes": 5363
+  },
+  "tests/@guarantees/behavior/unit/behavior_assert_never.spec.ts": {
+   "blob": "4ddd775da4e8ca1f67493f5f9052978074ac1dd3",
+   "bytes": 672
+  },
+  "tests/@guarantees/behavior/unit/behavior_audit_replication_byte_identical.spec.ts": {
+   "blob": "01a715db74d330f6421887cababc8b464f306007",
+   "bytes": 8077
+  },
+  "tests/@guarantees/behavior/unit/behavior_batch_job_partial_failure.spec.ts": {
+   "blob": "1fb2081dab6631ce03ed91b7208b10861f7cc782",
+   "bytes": 13074
+  },
+  "tests/@guarantees/behavior/unit/behavior_batch_offload_payload.spec.ts": {
+   "blob": "85a6b89b25141f1790e4f1063163be6a50d42c48",
+   "bytes": 9946
+  },
+  "tests/@guarantees/behavior/unit/behavior_chat_controller_preflight_statuses.spec.ts": {
+   "blob": "979e3b22daf58ac209fc4604b63fe34b4a5b483a",
+   "bytes": 10964
+  },
+  "tests/@guarantees/behavior/unit/behavior_chat_controller_streams_sse.spec.ts": {
+   "blob": "b1d2139d0fb96438b85bc5c1a4f4109a3c6a49de",
+   "bytes": 8883
+  },
+  "tests/@guarantees/behavior/unit/behavior_chat_controller_tool_loop.spec.ts": {
+   "blob": "64c6e60f3a00f79545270082d938833457419147",
+   "bytes": 11921
+  },
+  "tests/@guarantees/behavior/unit/behavior_chat_memory_flow.spec.ts": {
+   "blob": "ca9e72f24ebc5270c2aabaeaa33b5ef2fdc04040",
+   "bytes": 6013
+  },
+  "tests/@guarantees/behavior/unit/behavior_chat_rag_flow.spec.ts": {
+   "blob": "cc141c7cecd5125197e155f0421a903428c27b4d",
+   "bytes": 9624
+  },
+  "tests/@guarantees/behavior/unit/behavior_chat_semantic_near_hit.spec.ts": {
+   "blob": "cf6c9b8ae0b94aabda7c2ee651acfb8589985228",
+   "bytes": 11369
+  },
+  "tests/@guarantees/behavior/unit/behavior_companion_session_lifecycle.spec.ts": {
+   "blob": "1641cbf2804f025b3cf915db1591a879094ef7a3",
+   "bytes": 11125
+  },
+  "tests/@guarantees/behavior/unit/behavior_content_parts.spec.ts": {
+   "blob": "1322a4900c1c172b2d7eabcadd201cd55ce73858",
+   "bytes": 6404
+  },
+  "tests/@guarantees/behavior/unit/behavior_document_paginate.spec.ts": {
+   "blob": "6dca8f869eb4b9dce75492354c1f70f621f1e1b5",
+   "bytes": 9876
+  },
+  "tests/@guarantees/behavior/unit/behavior_embed_batch_submit.spec.ts": {
+   "blob": "46aa85a423358cce358d0bbbf1dc49a090719515",
+   "bytes": 12888
+  },
+  "tests/@guarantees/behavior/unit/behavior_embed_controller.spec.ts": {
+   "blob": "6eacf98d80fe0545afb8a05ee41df367c66a3ddf",
+   "bytes": 4440
+  },
+  "tests/@guarantees/behavior/unit/behavior_embedding_binding_derivation.spec.ts": {
+   "blob": "e34503cafd19d01098795bbd835183a1928b44b6",
+   "bytes": 7282
+  },
+  "tests/@guarantees/behavior/unit/behavior_embedding_ingestion.spec.ts": {
+   "blob": "9767a172d7c01ef498aaa1a252a255aa25814f83",
+   "bytes": 9785
+  },
+  "tests/@guarantees/behavior/unit/behavior_embedding_provider.spec.ts": {
+   "blob": "0c61c25e16145d633c672ef29f19f1fefc6faeff",
+   "bytes": 7033
+  },
+  "tests/@guarantees/behavior/unit/behavior_embedding_provider_registry.spec.ts": {
+   "blob": "cb1c833fb89b453845f812ead37054d4335c07a5",
+   "bytes": 1955
+  },
+  "tests/@guarantees/behavior/unit/behavior_eval_score.spec.ts": {
+   "blob": "2b453cb66c5d5da6f06d89c6d9cb3e218d899d34",
+   "bytes": 14619
+  },
+  "tests/@guarantees/behavior/unit/behavior_extract_audit_paths.spec.ts": {
+   "blob": "c4265b61fdb8e37ba707f4dd5d6d257f5e3f9609",
+   "bytes": 5058
+  },
+  "tests/@guarantees/behavior/unit/behavior_extract_controller.spec.ts": {
+   "blob": "175232ba12a35656a8829f635573e4758862b143",
+   "bytes": 113182
+  },
+  "tests/@guarantees/behavior/unit/behavior_extract_schema.spec.ts": {
+   "blob": "f6276ed64946b9ad39709dad627a4058140b5f99",
+   "bytes": 7564
+  },
+  "tests/@guarantees/behavior/unit/behavior_extraction_dlp_posture_capability.spec.ts": {
+   "blob": "9b970037c2ce29cc8dd959f13e1ac529c4504d59",
+   "bytes": 4501
+  },
+  "tests/@guarantees/behavior/unit/behavior_field_predicates.spec.ts": {
+   "blob": "0af63b622e9209e22f139ff58a88ccd19efe5338",
+   "bytes": 10936
+  },
+  "tests/@guarantees/behavior/unit/behavior_fragment_pipeline.spec.ts": {
+   "blob": "d878cab7bf9b81d5ab6490399d0cc19bf484f014",
+   "bytes": 1502
+  },
+  "tests/@guarantees/behavior/unit/behavior_gate_chain_order.spec.ts": {
+   "blob": "4b93b3f32134e7e16cd69abff6c69457f9199862",
+   "bytes": 8170
+  },
+  "tests/@guarantees/behavior/unit/behavior_host_deadline.spec.ts": {
+   "blob": "bd71cc1b4af68c186ecc1b17cc3abd8843c0a891",
+   "bytes": 8772
+  },
+  "tests/@guarantees/behavior/unit/behavior_idempotency_durable_hold_write.spec.ts": {
+   "blob": "3e854f3d0dab9af42e7f74bc6292d13c6fbe0b8e",
+   "bytes": 21988
+  },
+  "tests/@guarantees/behavior/unit/behavior_idempotency_replay_roundtrip.spec.ts": {
+   "blob": "0afc3ea02a58b8c1856fb75eac7c2b5db1fc9507",
+   "bytes": 11516
+  },
+  "tests/@guarantees/behavior/unit/behavior_image_prepare.spec.ts": {
+   "blob": "2e2b8585ed9e8a0807e5a27bc8812be29283295e",
+   "bytes": 12065
+  },
+  "tests/@guarantees/behavior/unit/behavior_image_preparer_conformance.spec.ts": {
+   "blob": "ed8d037849e6608e171a9676990647de2832a356",
+   "bytes": 8171
+  },
+  "tests/@guarantees/behavior/unit/behavior_ingestion_offload_lifecycle.spec.ts": {
+   "blob": "8171cd3f07638fd6f8eac269ca297a1609bb911e",
+   "bytes": 18232
+  },
+  "tests/@guarantees/behavior/unit/behavior_memory_at_rest_modes.spec.ts": {
+   "blob": "6864f75c1699422be3d54ab93beaab5f3d6d9508",
+   "bytes": 4734
+  },
+  "tests/@guarantees/behavior/unit/behavior_memory_context.spec.ts": {
+   "blob": "9b785e1cad13720c320e6f1b0e2ee9632e237cc5",
+   "bytes": 7020
+  },
+  "tests/@guarantees/behavior/unit/behavior_memory_doctor.spec.ts": {
+   "blob": "98a82e91a6d326c99e57cb88cd9f9b37fcf3d8cc",
+   "bytes": 2054
+  },
+  "tests/@guarantees/behavior/unit/behavior_memory_purge_hardening.spec.ts": {
+   "blob": "a900d437d67f2db8b7d94e27b28bf0541dceb6a7",
+   "bytes": 4238
+  },
+  "tests/@guarantees/behavior/unit/behavior_memory_service.spec.ts": {
+   "blob": "cb3c4a3d016bcd49f354cdeca3fefd9f0c73bcb6",
+   "bytes": 8957
+  },
+  "tests/@guarantees/behavior/unit/behavior_mock_embedding_provider.spec.ts": {
+   "blob": "86f5ddbca4a3ea74dd79d5354e8e6b247e809941",
+   "bytes": 2832
+  },
+  "tests/@guarantees/behavior/unit/behavior_mock_provider.spec.ts": {
+   "blob": "69eaa8363adbb2befe8f50e69855d3db632c7aac",
+   "bytes": 1699
+  },
+  "tests/@guarantees/behavior/unit/behavior_model_catalog_admission.spec.ts": {
+   "blob": "e02c248c31fcf7100988d58eb3d3b82a4397899f",
+   "bytes": 6754
+  },
+  "tests/@guarantees/behavior/unit/behavior_model_catalog_conformance.spec.ts": {
+   "blob": "851338874b0348fb3d1112f9976fe13461c02a21",
+   "bytes": 5640
+  },
+  "tests/@guarantees/behavior/unit/behavior_model_router.spec.ts": {
+   "blob": "a9ae9a881a4b44fe6aed1c443155c860deacf713",
+   "bytes": 31785
+  },
+  "tests/@guarantees/behavior/unit/behavior_model_stop_reason.spec.ts": {
+   "blob": "314ba0b6b80d683b61e8ee21f3452950e061c921",
+   "bytes": 9163
+  },
+  "tests/@guarantees/behavior/unit/behavior_observability.spec.ts": {
+   "blob": "17f009afc750f0ba42acdc5a02e064d32f66c8e3",
+   "bytes": 3163
+  },
+  "tests/@guarantees/behavior/unit/behavior_one_shot_drain.spec.ts": {
+   "blob": "2e2cb0e9aaa9843797fa44a6a2a82eb1f381bc68",
+   "bytes": 10375
+  },
+  "tests/@guarantees/behavior/unit/behavior_openai_sse.spec.ts": {
+   "blob": "604d7f9db5db82d2420ed773b43051c778164642",
+   "bytes": 5690
+  },
+  "tests/@guarantees/behavior/unit/behavior_output_parser_conformance.spec.ts": {
+   "blob": "4f37257c0247758b2e89001031434288616e54f8",
+   "bytes": 5840
+  },
+  "tests/@guarantees/behavior/unit/behavior_output_redaction_flow.spec.ts": {
+   "blob": "a35dc2493b34a47e7ed415e7363608292bc87397",
+   "bytes": 14134
+  },
+  "tests/@guarantees/behavior/unit/behavior_provider_circuit_config.spec.ts": {
+   "blob": "7c5d3da4628bb3b5637b6ece699e17ca4a196c1f",
+   "bytes": 7742
+  },
+  "tests/@guarantees/behavior/unit/behavior_provider_failure_taxonomy.spec.ts": {
+   "blob": "807e4fb466e78432416837392babd5966502119c",
+   "bytes": 6421
+  },
+  "tests/@guarantees/behavior/unit/behavior_provider_registry.spec.ts": {
+   "blob": "d6bde995ed6b772665bfd843de05fe73ac273135",
+   "bytes": 2505
+  },
+  "tests/@guarantees/behavior/unit/behavior_providers.spec.ts": {
+   "blob": "d5345bfa61fd92e1f08750f679db6cd9335a1e46",
+   "bytes": 4443
+  },
+  "tests/@guarantees/behavior/unit/behavior_reference_gate.spec.ts": {
+   "blob": "e14767945ed57eb4c4f9faac83c9f37c6f1fa10c",
+   "bytes": 16280
+  },
+  "tests/@guarantees/behavior/unit/behavior_reroute_consent.spec.ts": {
+   "blob": "34b8ae8a022bb8177b544a3baa811954a43d9934",
+   "bytes": 5074
+  },
+  "tests/@guarantees/behavior/unit/behavior_retrieval_service.spec.ts": {
+   "blob": "16c196dd5c90c22decc880c8406324234f822691",
+   "bytes": 8270
+  },
+  "tests/@guarantees/behavior/unit/behavior_retrieve_controller.spec.ts": {
+   "blob": "6babc0075ad0e0a799a0fa313bf012ed4d537adb",
+   "bytes": 4615
+  },
+  "tests/@guarantees/behavior/unit/behavior_schema_check.spec.ts": {
+   "blob": "9453295f1a13b748954a2d1d73437daae65a9da2",
+   "bytes": 8000
+  },
+  "tests/@guarantees/behavior/unit/behavior_semantic_cache_config.spec.ts": {
+   "blob": "f77fed643256534dd2d531cb8807da94e754c303",
+   "bytes": 6487
+  },
+  "tests/@guarantees/behavior/unit/behavior_semantic_similarity_geometry.spec.ts": {
+   "blob": "9fd1016ebdb304597e7c349a8f7a5d5be09d9623",
+   "bytes": 5385
+  },
+  "tests/@guarantees/behavior/unit/behavior_sources_frame.spec.ts": {
+   "blob": "b1e85dd61cfa32df69b99501f5e41237b93b1f06",
+   "bytes": 4382
+  },
+  "tests/@guarantees/behavior/unit/behavior_sse_writer.spec.ts": {
+   "blob": "6f1c814368ea54762688130357cdbf60c28ddb83",
+   "bytes": 4122
+  },
+  "tests/@guarantees/behavior/unit/behavior_stream_extension.spec.ts": {
+   "blob": "ee394a4fe561e5ac9edbee5d5c858697860d2c0c",
+   "bytes": 4446
+  },
+  "tests/@guarantees/behavior/unit/behavior_stream_model_stop.spec.ts": {
+   "blob": "2aa20478600c146fb5da1dbe1c2c032be9798c05",
+   "bytes": 7039
+  },
+  "tests/@guarantees/behavior/unit/behavior_structured_output.spec.ts": {
+   "blob": "7c823ab54400d457733379a078fd61c115c1850d",
+   "bytes": 12339
+  },
+  "tests/@guarantees/behavior/unit/behavior_task_requirements.spec.ts": {
+   "blob": "36bd26732ffdf79c5a6f317119f353e05d35e1c1",
+   "bytes": 8029
+  },
+  "tests/@guarantees/behavior/unit/behavior_tool_executor.spec.ts": {
+   "blob": "f5c68dc9bbe95b987f2651758a76b89235acd6f9",
+   "bytes": 20697
+  },
+  "tests/@guarantees/behavior/unit/behavior_tool_gate.spec.ts": {
+   "blob": "6e6c3b7aab6a81a1b191a4b4f1852ed974433f98",
+   "bytes": 9792
+  },
+  "tests/@guarantees/behavior/unit/behavior_tool_loop.spec.ts": {
+   "blob": "dc0661bd1a3d4e9a6373df858166c15e41953daa",
+   "bytes": 11519
+  },
+  "tests/@guarantees/behavior/unit/behavior_vector_store_purge.spec.ts": {
+   "blob": "8e49d92135c93c7d8c8aa5edefa82d81d1cff1b7",
+   "bytes": 3079
+  },
+  "tests/@guarantees/isolation/integration/isolation_ai_audit_two_tenant_no_leak.spec.ts": {
+   "blob": "10c6d10f310a8d807a372c939328dc011c5f7f77",
+   "bytes": 2329
+  },
+  "tests/@guarantees/isolation/integration/isolation_ai_cross_tenant_fuzz.spec.ts": {
+   "blob": "71e68e78568116e3798be9db55c3de9a4ec621fa",
+   "bytes": 8353
+  },
+  "tests/@guarantees/isolation/integration/isolation_embedding_binding_migration.spec.ts": {
+   "blob": "4db48baebae0599b73f4e653574edf25a63f27c0",
+   "bytes": 7323
+  },
+  "tests/@guarantees/isolation/integration/isolation_memory_real_redis.spec.ts": {
+   "blob": "e941824951f588a28277b8d81faa1f944bfa6910",
+   "bytes": 4519
+  },
+  "tests/@guarantees/isolation/integration/isolation_rag_retrieval_two_tenant_no_leak.spec.ts": {
+   "blob": "56c5d88b4b9b1579f0a0afd2195b2f0df84a79ff",
+   "bytes": 6756
+  },
+  "tests/@guarantees/isolation/integration/isolation_tool_cross_tenant_fuzz.spec.ts": {
+   "blob": "0c5cd47ae96bb69d126c4def03887466f01e7176",
+   "bytes": 7940
+  },
+  "tests/@guarantees/isolation/integration/isolation_two_tenant_tool_no_leak.spec.ts": {
+   "blob": "0e6bc5065330a7ab539b2fb7585204e124232807",
+   "bytes": 8225
+  },
+  "tests/@guarantees/isolation/integration/isolation_vector_store_two_tenant_no_leak.spec.ts": {
+   "blob": "a3ce0a8783bdc9a788ffaf59cb7d2417ab09596a",
+   "bytes": 6372
+  },
+  "tests/@guarantees/isolation/unit/isolation_ai_ingestion_job_scope_reassert.spec.ts": {
+   "blob": "48c5301b129d95026209ffeb19e9bdf0530cf7ba",
+   "bytes": 6217
+  },
+  "tests/@guarantees/isolation/unit/isolation_two_tenant_stream_no_leak.spec.ts": {
+   "blob": "09ce734913c3b3a27cf63d0b7294cc18cb694aaa",
+   "bytes": 4332
+  },
+  "tests/@guarantees/performance/integration/performance_tools_concurrent_tenants.spec.ts": {
+   "blob": "f8e3012c9b73452e0991d3403e595493f0eabab9",
+   "bytes": 7612
+  },
+  "tests/@guarantees/performance/unit/performance_ai_audit_writer_bounded_queries.spec.ts": {
+   "blob": "1c18342998d92514e28493fc22da71936290167f",
+   "bytes": 1155
+  },
+  "tests/@guarantees/performance/unit/performance_companion_stream_cap_holds.spec.ts": {
+   "blob": "27f2223a44892a9a2a438c56ae72b7874d944deb",
+   "bytes": 9818
+  },
+  "tests/@guarantees/performance/unit/performance_streaming.spec.ts": {
+   "blob": "b29f4f41f61466c96b80eb99ad41bf78ad420f25",
+   "bytes": 2061
+  },
+  "tests/@guarantees/performance/unit/performance_tools_bounded_queries.spec.ts": {
+   "blob": "1337790ab5dfecf1cf0189ed7d8a12ecf1ac92f0",
+   "bytes": 5988
+  },
+  "tests/@guarantees/resilience/integration/resilience_ai_audit_anchor_down_isolated.spec.ts": {
+   "blob": "5297d77be75a9928a1d7d93a3817a3a58a19a3d7",
+   "bytes": 1955
+  },
+  "tests/@guarantees/resilience/integration/resilience_ai_audit_concurrent_writers_no_dup_seq.spec.ts": {
+   "blob": "ceab7fc8c4469edc1debc06dec668067efd749da",
+   "bytes": 2527
+  },
+  "tests/@guarantees/resilience/integration/resilience_ai_audit_db_down_fail_closed.spec.ts": {
+   "blob": "5fef71835afa1c9eca9a99d600162cc5095a8fc6",
+   "bytes": 1369
+  },
+  "tests/@guarantees/resilience/integration/resilience_companion_bus_real_redis.spec.ts": {
+   "blob": "4297c01579e33c1783992b0320831d3320a30976",
+   "bytes": 10658
+  },
+  "tests/@guarantees/resilience/integration/resilience_memory_app_key_rotation.spec.ts": {
+   "blob": "15ea7e2c113f1814a210430ab55f0a52b3b7ed30",
+   "bytes": 4060
+  },
+  "tests/@guarantees/resilience/integration/resilience_rate_limiter_outage_fail_closed.spec.ts": {
+   "blob": "f3bd67f617ec6d21413dd166eee2bca9540d991d",
+   "bytes": 3662
+  },
+  "tests/@guarantees/resilience/integration/resilience_vector_store_outage_during_retrieval.spec.ts": {
+   "blob": "3998733b1059d49b52021f55d253bf259e3a318e",
+   "bytes": 5561
+  },
+  "tests/@guarantees/resilience/unit/resilience_chat_client_disconnect_mid_stream.spec.ts": {
+   "blob": "c6fd4cbc8cfb4f6ba4011603579a577d542d77a1",
+   "bytes": 3024
+  },
+  "tests/@guarantees/resilience/unit/resilience_chat_idempotency_outage_degrades.spec.ts": {
+   "blob": "3caca1022cb5ed756811a607bfb482d6759f8f81",
+   "bytes": 3079
+  },
+  "tests/@guarantees/resilience/unit/resilience_chat_suspend_mid_stream_aborts.spec.ts": {
+   "blob": "964bbec43fb209ba1fabf3096924f7fe87b330f3",
+   "bytes": 3822
+  },
+  "tests/@guarantees/resilience/unit/resilience_companion_bus_returns_to_baseline.spec.ts": {
+   "blob": "976f239fd2a4882e30a127e6c2ff727b737389c7",
+   "bytes": 9453
+  },
+  "tests/@guarantees/resilience/unit/resilience_companion_envelope_version_skew.spec.ts": {
+   "blob": "f080a221e79ec01dac2804ff4a47659f215eedd8",
+   "bytes": 5883
+  },
+  "tests/@guarantees/resilience/unit/resilience_companion_stream_releases_everything.spec.ts": {
+   "blob": "edb805854c9580e637b12a3fdd85796fe3b578d8",
+   "bytes": 21687
+  },
+  "tests/@guarantees/resilience/unit/resilience_companion_tick_never_escapes.spec.ts": {
+   "blob": "e0dbb8e2c75a6e0f7f65983488326a1b3da4ce80",
+   "bytes": 6438
+  },
+  "tests/@guarantees/resilience/unit/resilience_liveness_watcher_aborts_on_suspend.spec.ts": {
+   "blob": "b58487cc8c3799113956e3bc9ba966f3b1014b02",
+   "bytes": 3763
+  },
+  "tests/@guarantees/resilience/unit/resilience_model_catalog_unavailable_fail_closed.spec.ts": {
+   "blob": "68864a8a153a49b970e05a43767ecb6e7a50b507",
+   "bytes": 5184
+  },
+  "tests/@guarantees/resilience/unit/resilience_provider_circuit_one_outcome_per_call.spec.ts": {
+   "blob": "159a86586abd9a63363f3e119dea74d7e81489d2",
+   "bytes": 8361
+  },
+  "tests/@guarantees/resilience/unit/resilience_provider_circuit_state_machine.spec.ts": {
+   "blob": "585ca4718c3dc38e90b047053dc5557aec15bcbd",
+   "bytes": 9750
+  },
+  "tests/@guarantees/resilience/unit/resilience_providers.spec.ts": {
+   "blob": "77656d0b86f285689b514ad01e1e8a0acc3c11a7",
+   "bytes": 1537
+  },
+  "tests/@guarantees/resilience/unit/resilience_redis_policy_seam.spec.ts": {
+   "blob": "2bc7165e5def9a7bb136fcd78f1d59a58a0415f6",
+   "bytes": 10622
+  },
+  "tests/@guarantees/resilience/unit/resilience_semantic_index_degrades_to_no_hit.spec.ts": {
+   "blob": "b6278b327fd220344777c48d64a91596b4d7f3e1",
+   "bytes": 6816
+  },
+  "tests/@guarantees/resilience/unit/resilience_stream_extension.spec.ts": {
+   "blob": "747690c1659c77e6627b07d68cd3255794143088",
+   "bytes": 8282
+  },
+  "tests/@guarantees/resilience/unit/resilience_vector_store_outage.spec.ts": {
+   "blob": "a6d157ae907c761dfa745b5abe1a7da8e21b5aee",
+   "bytes": 3290
+  },
+  "tests/@guarantees/security/integration/security_ai_audit_immutability_real_pg.spec.ts": {
+   "blob": "15a9adcd1bfb9ee8fb90299ce0d8fd764f0f71d5",
+   "bytes": 1927
+  },
+  "tests/@guarantees/security/integration/security_ai_audit_tamper_detected_by_chain_real_pg.spec.ts": {
+   "blob": "2167c90632c9cc29b69b01787c2fb7c56fb31155",
+   "bytes": 2214
+  },
+  "tests/@guarantees/security/integration/security_ai_purge_completeness_real_stores.spec.ts": {
+   "blob": "7815c03da9d776a360c3bf502e94992669f8311c",
+   "bytes": 13792
+  },
+  "tests/@guarantees/security/integration/security_ai_routes_mount_gate.spec.ts": {
+   "blob": "2b942b7dcabf59aab84201b52631c818dbd1c35c",
+   "bytes": 1297
+  },
+  "tests/@guarantees/security/integration/security_cost_governor_bites_real_redis.spec.ts": {
+   "blob": "717ae67a074d8adc7f087d5fbe834c8a556a40b7",
+   "bytes": 14278
+  },
+  "tests/@guarantees/security/integration/security_idempotency_cache_real_redis.spec.ts": {
+   "blob": "31fff6528a9ca5e5de752d9684ae12ab3ca3cf49",
+   "bytes": 5181
+  },
+  "tests/@guarantees/security/unit/security_action_ledger_at_most_once.spec.ts": {
+   "blob": "9baa17c4bb22c0702dd2c8b6eecb9a9545289353",
+   "bytes": 17078
+  },
+  "tests/@guarantees/security/unit/security_ai_access_gate_denies_403.spec.ts": {
+   "blob": "566037fcf067a0ad8db1be0f6d04e5203419341b",
+   "bytes": 4423
+  },
+  "tests/@guarantees/security/unit/security_ai_audit_anomaly_watcher.spec.ts": {
+   "blob": "ff25534e74a8c0c6948c1c9846107d069af15011",
+   "bytes": 6184
+  },
+  "tests/@guarantees/security/unit/security_ai_audit_chain_checksum.spec.ts": {
+   "blob": "940a93bc1d096cf93421cc01a1870982cdbb440f",
+   "bytes": 2157
+  },
+  "tests/@guarantees/security/unit/security_ai_audit_controller_gate.spec.ts": {
+   "blob": "ed24a21256e1db9c62b3878c86ee0d11db5b39ff",
+   "bytes": 5770
+  },
+  "tests/@guarantees/security/unit/security_ai_audit_export_rewalk.spec.ts": {
+   "blob": "058d088a6ae4d6d0a9ff2d909b97701aa1a3495b",
+   "bytes": 5494
+  },
+  "tests/@guarantees/security/unit/security_ai_audit_intent_before_egress.spec.ts": {
+   "blob": "daa27d2567ed251690e399cd86a9d7df944d7d96",
+   "bytes": 9804
+  },
+  "tests/@guarantees/security/unit/security_ai_audit_persisted_row_non_pii.spec.ts": {
+   "blob": "ef150d372f322ca10f34ec6cd73b1fcecfcf4940",
+   "bytes": 5192
+  },
+  "tests/@guarantees/security/unit/security_ai_audit_reader.spec.ts": {
+   "blob": "066f6fb27e9c2ac7eb52575d278904518287e48c",
+   "bytes": 8194
+  },
+  "tests/@guarantees/security/unit/security_ai_cost_price_unknown.spec.ts": {
+   "blob": "d1a63017ae2a81cf10ec4b4ef51990e7aa8c38e0",
+   "bytes": 8371
+  },
+  "tests/@guarantees/security/unit/security_ai_cost_reserve_ordering.spec.ts": {
+   "blob": "ace16e49350934d212cf7137943caa931a0e0090",
+   "bytes": 19376
+  },
+  "tests/@guarantees/security/unit/security_ai_cost_tool_loop_billing.spec.ts": {
+   "blob": "8dc18a612b7b944fb9c59dcc2f317b5dfe318810",
+   "bytes": 14020
+  },
+  "tests/@guarantees/security/unit/security_ai_guard_emission_matrix.spec.ts": {
+   "blob": "06c08556b8b5d5eccc7a0f0684755a89b0b77730",
+   "bytes": 59852
+  },
+  "tests/@guarantees/security/unit/security_ai_policy_audit_digest.spec.ts": {
+   "blob": "7618bf05d1298ac8098f3e9a1c8bb284e9ea9f42",
+   "bytes": 7258
+  },
+  "tests/@guarantees/security/unit/security_ai_policy_cannot_widen_residency.spec.ts": {
+   "blob": "8010d5ba073d5619d45dc75f973e33fa041b9e26",
+   "bytes": 8542
+  },
+  "tests/@guarantees/security/unit/security_ai_policy_default_deny.spec.ts": {
+   "blob": "6bb4a4f5739b354dc2aecee6af98538a8c9e7466",
+   "bytes": 8481
+  },
+  "tests/@guarantees/security/unit/security_ai_preset_unresolved_refuses_boot.spec.ts": {
+   "blob": "63a7e27b65cf82669dc2a564dfd82dc99db3d16e",
+   "bytes": 3792
+  },
+  "tests/@guarantees/security/unit/security_ai_route_operations_allow_list.spec.ts": {
+   "blob": "5d6c4060b3e220acae52b24218564e40f70e8a2c",
+   "bytes": 5244
+  },
+  "tests/@guarantees/security/unit/security_ai_routes_mount_refusal.spec.ts": {
+   "blob": "3766511df2263824313b4f9dbd3b327972d82f9d",
+   "bytes": 11007
+  },
+  "tests/@guarantees/security/unit/security_ai_uniform_error_no_existence_disclosure.spec.ts": {
+   "blob": "380fe9d1acd3826accb4b1e08d8fcc5c3494d45f",
+   "bytes": 3807
+  },
+  "tests/@guarantees/security/unit/security_audit_replication_failclosed.spec.ts": {
+   "blob": "323a97cce0ac228d71e7b4ffad8feb2f437a4ec3",
+   "bytes": 10739
+  },
+  "tests/@guarantees/security/unit/security_audit_seam_embed_non_pii_fields.spec.ts": {
+   "blob": "bdd84386b94fa87d46816b6a445784fae82bc666",
+   "bytes": 4095
+  },
+  "tests/@guarantees/security/unit/security_audit_seam_extraction_non_pii_fields.spec.ts": {
+   "blob": "ea1cb76ff8f32e5bb43505944fdf2c69b2a23eb5",
+   "bytes": 9396
+  },
+  "tests/@guarantees/security/unit/security_audit_seam_non_pii_fields.spec.ts": {
+   "blob": "9c0daf6eae1e8203470c3410d8c9d93b9ea8ca0b",
+   "bytes": 5724
+  },
+  "tests/@guarantees/security/unit/security_audit_seam_retrieval_non_pii_fields.spec.ts": {
+   "blob": "3ac6c084b08c20a7fa528db8efb4535d53fafbf7",
+   "bytes": 4126
+  },
+  "tests/@guarantees/security/unit/security_audit_seam_tool_non_pii_fields.spec.ts": {
+   "blob": "f50c106f2c266b2105c7b25d74f6ab65c47c53c1",
+   "bytes": 5298
+  },
+  "tests/@guarantees/security/unit/security_chat_controller_no_principal_no_cache.spec.ts": {
+   "blob": "9e3d6faebdcd0386e391ac91ef6a408f8fb9a2d3",
+   "bytes": 4413
+  },
+  "tests/@guarantees/security/unit/security_chat_rag_context_integrity.spec.ts": {
+   "blob": "4b8f6b25bcc608bafd4ab0421173cb40a972ecf5",
+   "bytes": 6510
+  },
+  "tests/@guarantees/security/unit/security_companion_capabilities_are_separate.spec.ts": {
+   "blob": "212e2303d250ad1f6354587123ebb459319ed6b0",
+   "bytes": 8538
+  },
+  "tests/@guarantees/security/unit/security_companion_handoff_is_bounded.spec.ts": {
+   "blob": "ef32fe2d32e46091c0943d65a9de508acefa1730",
+   "bytes": 16842
+  },
+  "tests/@guarantees/security/unit/security_companion_purge_erases_every_family.spec.ts": {
+   "blob": "e8d42d13db999a76cc7b693259f000d7b90169ed",
+   "bytes": 16059
+  },
+  "tests/@guarantees/security/unit/security_companion_token_is_single_use.spec.ts": {
+   "blob": "b63ca0ac238a42836415af598c0b77c337ff0b83",
+   "bytes": 10434
+  },
+  "tests/@guarantees/security/unit/security_context_builder_role_separation.spec.ts": {
+   "blob": "7b94f8e04c5571a21f0b945c214efe06720f6a5c",
+   "bytes": 4022
+  },
+  "tests/@guarantees/security/unit/security_derivation_trace_value_free.spec.ts": {
+   "blob": "4e76084cf0265d028cad442714c6a7405dc94018",
+   "bytes": 9773
+  },
+  "tests/@guarantees/security/unit/security_embed_controller_authz_first.spec.ts": {
+   "blob": "b287b710c4db4511bd68644d0fbbb7bf33325b88",
+   "bytes": 2838
+  },
+  "tests/@guarantees/security/unit/security_embedding_binding_misroute.spec.ts": {
+   "blob": "0b41d5e971fea33809a7700ba2aa0aeb46d95aac",
+   "bytes": 7544
+  },
+  "tests/@guarantees/security/unit/security_embedding_reserve_failclosed.spec.ts": {
+   "blob": "c55ffb3b464594800dba9450df5f03ca1849fbde",
+   "bytes": 4967
+  },
+  "tests/@guarantees/security/unit/security_extract_audit_records_no_values.spec.ts": {
+   "blob": "3669c6eb620530508ae61a66ebf62e9474df2330",
+   "bytes": 5496
+  },
+  "tests/@guarantees/security/unit/security_extraction_handle_binds_attribution.spec.ts": {
+   "blob": "f639c4f094ed90184c58e56139331d7c4be47796",
+   "bytes": 8355
+  },
+  "tests/@guarantees/security/unit/security_fragment_validation.spec.ts": {
+   "blob": "f3f089103b6c096847104e7bc3f2082ba5252312",
+   "bytes": 2016
+  },
+  "tests/@guarantees/security/unit/security_idempotency_epoch_readback.spec.ts": {
+   "blob": "d17f74a59bd0b7f20a0ba4cf35fb6370f56b8342",
+   "bytes": 2076
+  },
+  "tests/@guarantees/security/unit/security_idempotency_header_tamper_rejected.spec.ts": {
+   "blob": "bb082fbbd53acff0115b62f18098563677c8d76e",
+   "bytes": 3013
+  },
+  "tests/@guarantees/security/unit/security_idempotency_key_hmac_scoped.spec.ts": {
+   "blob": "6ca3561dcac27ad432bddcd716dd43b8bdf94b9c",
+   "bytes": 5055
+  },
+  "tests/@guarantees/security/unit/security_idempotency_operation_binding.spec.ts": {
+   "blob": "938bef0df63aea6c27ef0eb206e7900daf6b4249",
+   "bytes": 8816
+  },
+  "tests/@guarantees/security/unit/security_image_admission.spec.ts": {
+   "blob": "2fd2e517ac303963d2292314f7a6c4607aa08452",
+   "bytes": 9699
+  },
+  "tests/@guarantees/security/unit/security_ingestion_offload_reserve_and_regate.spec.ts": {
+   "blob": "31b5299c755a935f2eebe0fd36c8aea40551db4d",
+   "bytes": 10084
+  },
+  "tests/@guarantees/security/unit/security_ingestion_payload_no_document_text.spec.ts": {
+   "blob": "46b85dc4b32aa5b039fa0f5cbe1a794589128ed4",
+   "bytes": 5314
+  },
+  "tests/@guarantees/security/unit/security_injection_classifier_gate.spec.ts": {
+   "blob": "cc357a03a81659862168968afe0ab43352e87507",
+   "bytes": 11478
+  },
+  "tests/@guarantees/security/unit/security_injection_structural_signal.spec.ts": {
+   "blob": "19a3ede38e238d4907c10281ba76840c0cbc7f97",
+   "bytes": 5219
+  },
+  "tests/@guarantees/security/unit/security_memory_session_isolation.spec.ts": {
+   "blob": "259bc60e8a1d0d56ee12df2bf2ae81eb3bbd6d37",
+   "bytes": 4042
+  },
+  "tests/@guarantees/security/unit/security_model_version_bounded_at_the_seam.spec.ts": {
+   "blob": "2e5cafebdc654d818d58023940594a57b8344d13",
+   "bytes": 3760
+  },
+  "tests/@guarantees/security/unit/security_no_content_leak_in_errors_and_spans.spec.ts": {
+   "blob": "61f1de9a96fa7c5a51f620636652f221e326c390",
+   "bytes": 9703
+  },
+  "tests/@guarantees/security/unit/security_output_admission.spec.ts": {
+   "blob": "6214cd3379792cc5b3241d10e4543af0cc21364a",
+   "bytes": 4399
+  },
+  "tests/@guarantees/security/unit/security_output_dlp_config.spec.ts": {
+   "blob": "f158e779eb8a317655b2c53897e0c63db8c7ba83",
+   "bytes": 3431
+  },
+  "tests/@guarantees/security/unit/security_output_dlp_detectors.spec.ts": {
+   "blob": "9916344137199e2199282de27e83a0888aab74c6",
+   "bytes": 14778
+  },
+  "tests/@guarantees/security/unit/security_output_dlp_split_fragment.spec.ts": {
+   "blob": "48cbf08b3432d2ebfa91ba5f053452fd5bdf3278",
+   "bytes": 12369
+  },
+  "tests/@guarantees/security/unit/security_output_redaction.spec.ts": {
+   "blob": "c17da5ec0ffbcd6a946b3ed3f531b4c4776d18fd",
+   "bytes": 6036
+  },
+  "tests/@guarantees/security/unit/security_provider_circuit_key_never_exposed.spec.ts": {
+   "blob": "24ae5d6553b486674cfd77bdaf72844080f969fd",
+   "bytes": 4796
+  },
+  "tests/@guarantees/security/unit/security_provider_circuit_no_fallback.spec.ts": {
+   "blob": "00dc4a3cfe6f1b76e12e4b45ba6e14da8d2f9d77",
+   "bytes": 5698
+  },
+  "tests/@guarantees/security/unit/security_provider_circuit_reroute_regated.spec.ts": {
+   "blob": "da0a8de04e63f397c82c382ee6dd6507c64866bd",
+   "bytes": 18256
+  },
+  "tests/@guarantees/security/unit/security_provider_registry_gate.spec.ts": {
+   "blob": "dbe4770d8f2289aa1f757f7f81d914762d3741a1",
+   "bytes": 6960
+  },
+  "tests/@guarantees/security/unit/security_providers.spec.ts": {
+   "blob": "0c326bdbb87c54aafeeba88727857019b430e9ab",
+   "bytes": 7078
+  },
+  "tests/@guarantees/security/unit/security_rate_limit_byok_per_key.spec.ts": {
+   "blob": "6ae550d598f7ba6f63efab4f26b380eb4cda6ef8",
+   "bytes": 4856
+  },
+  "tests/@guarantees/security/unit/security_redis_keyspace_sweep_is_prefix_correct.spec.ts": {
+   "blob": "5ba9bc89083165adaefe8a7df07d3ddc4e6613c3",
+   "bytes": 13607
+  },
+  "tests/@guarantees/security/unit/security_residency_gate.spec.ts": {
+   "blob": "6ba490f08d4e26a7e8d714c870e7145111bb3ea3",
+   "bytes": 4599
+  },
+  "tests/@guarantees/security/unit/security_retrieval_failclosed_default.spec.ts": {
+   "blob": "4372222a1af7d571a30b8dd069dd5c8092b93c1b",
+   "bytes": 7771
+  },
+  "tests/@guarantees/security/unit/security_retrieval_gate.spec.ts": {
+   "blob": "65cdf023ee70ddc0233a10b97819931533c3b7ec",
+   "bytes": 6205
+  },
+  "tests/@guarantees/security/unit/security_retrieve_controller_authz_first.spec.ts": {
+   "blob": "a7a6f96b5a544c61c55d217c35f9c8ed60d642e4",
+   "bytes": 2876
+  },
+  "tests/@guarantees/security/unit/security_router_provider_allowlist.spec.ts": {
+   "blob": "74385daec85c09ce25b72a32b8e6064a09a8c176",
+   "bytes": 8276
+  },
+  "tests/@guarantees/security/unit/security_self_hosted_origins_config.spec.ts": {
+   "blob": "0255af92913a83717ae32529b4203249b9bf7eb0",
+   "bytes": 11911
+  },
+  "tests/@guarantees/security/unit/security_self_hosted_origins_reach_the_transport.spec.ts": {
+   "blob": "af40f2c4205d62b250c3828225f416e5044ab78e",
+   "bytes": 3817
+  },
+  "tests/@guarantees/security/unit/security_semantic_cache_keyspace_separated.spec.ts": {
+   "blob": "552544573ce5b75260e05f319075d660edf8460a",
+   "bytes": 6457
+  },
+  "tests/@guarantees/security/unit/security_semantic_similarity_is_bounded.spec.ts": {
+   "blob": "3367df36315f12436dd0637e247b841e73007f72",
+   "bytes": 9692
+  },
+  "tests/@guarantees/security/unit/security_tool_args_fuzz.spec.ts": {
+   "blob": "f23aa7d24a5de791d79ca94c6e8b691077124cec",
+   "bytes": 9541
+  },
+  "tests/@guarantees/security/unit/security_tool_budget_reserved_aggregate.spec.ts": {
+   "blob": "7655c3c43dfd2654fab827f92aae79da7a6fcf6e",
+   "bytes": 3370
+  },
+  "tests/@guarantees/security/unit/security_tool_client_cannot_forge_result.spec.ts": {
+   "blob": "4b8b2a059d3a8ac0eea7bc0ecd1e46ea5b427d1b",
+   "bytes": 5447
+  },
+  "tests/@guarantees/security/unit/security_tool_concurrency_cap_per_tenant.spec.ts": {
+   "blob": "f15b17f794b13c003a991a4b4eeceb02a6d72ed1",
+   "bytes": 6379
+  },
+  "tests/@guarantees/security/unit/security_tool_confirmation_token.spec.ts": {
+   "blob": "8eefb0d79d423de10756784466f48c5cb573ee7e",
+   "bytes": 16942
+  },
+  "tests/@guarantees/security/unit/security_tool_error_inband_not_http.spec.ts": {
+   "blob": "947a5f7d3acf6e905ac6789a271bc75f788a0b60",
+   "bytes": 7148
+  },
+  "tests/@guarantees/security/unit/security_tool_input_validation.spec.ts": {
+   "blob": "1f65f3218f7444ff7eff98b94353e2e801e62a95",
+   "bytes": 6626
+  },
+  "tests/@guarantees/security/unit/security_tool_result_injection_fuzz.spec.ts": {
+   "blob": "cb5d12da8a9da567504af692a95bad9ab871799d",
+   "bytes": 6631
+  },
+  "tests/@guarantees/security/unit/security_vector_store.spec.ts": {
+   "blob": "b334bec009b97ba1c0f492205ffa09146873ec14",
+   "bytes": 7124
+  },
+  "tests/@guarantees/security/unit/security_vector_store_content_at_rest.spec.ts": {
+   "blob": "5d9b14f3b592ce23943b4fcf5499d5d905d667ec",
+   "bytes": 8691
+  },
+  "tests/@guarantees/security/unit/security_vector_store_retrieval_filter.spec.ts": {
+   "blob": "fc7ec2f11562775b02d00db6d155d6424110b240",
+   "bytes": 5619
+  },
+  "tests/@guarantees/security/unit/security_vision_admission.spec.ts": {
+   "blob": "05e3a1350324a1fc31b2e616b52881bddc3b5340",
+   "bytes": 5003
+  },
+  "tests/@integration/drivers/README.md": {
+   "blob": "6d6c7afccbab2c4e65a1fcbf89362cfe3cef6dec",
+   "bytes": 237
+  },
+  "tests/@integration/evals/README.md": {
+   "blob": "d7e5f287708db61c3434e5710ebb8a972f02d5ac",
+   "bytes": 5820
+  },
+  "tests/@integration/evals/evals_extraction_quality.spec.ts": {
+   "blob": "c8d0add98ab7381b59518e51f032274fd18d088a",
+   "bytes": 10507
+  },
+  "tests/@integration/evals/expected/README.md": {
+   "blob": "cd54697db6837acac41048dc912232ecf9977462",
+   "bytes": 617
+  },
+  "tests/@integration/evals/schemas.ts": {
+   "blob": "15cc5e29db1a670f57dd17691567859df61b18b5",
+   "bytes": 1866
+  },
+  "tests/@integration/fault_injection/ai_audit_replication_sink_down.spec.ts": {
+   "blob": "0a12c9b97377f7a2af8f0f3c7af286b67ee3970d",
+   "bytes": 7265
+  },
+  "tests/@integration/fault_injection/ai_ingestion_queue_down.spec.ts": {
+   "blob": "e5429a11f1324fd83d7f25f6a9aac5d4dff6f304",
+   "bytes": 7529
+  },
+  "tests/@integration/fault_injection/chat_audit_db_down_no_egress.spec.ts": {
+   "blob": "7f382e74e7b9ae80b243e770385a9c280081dc48",
+   "bytes": 9896
+  },
+  "tests/@integration/fault_injection/client_disconnect_mid_tool_execution.spec.ts": {
+   "blob": "609931d957bf9ce5fc2302f23005b784d2bedbac",
+   "bytes": 14998
+  },
+  "tests/@integration/fault_injection/companion_redis_down_mid_session.spec.ts": {
+   "blob": "117556c57804a2a21308a3c0476c8e2deb960536",
+   "bytes": 13420
+  },
+  "tests/@integration/fault_injection/embedding_connection_misroute.spec.ts": {
+   "blob": "47c74c0961183c804ee76f52e1a5f5f7821691f7",
+   "bytes": 7824
+  },
+  "tests/@integration/fault_injection/provider_aborts_mid_tool_use.spec.ts": {
+   "blob": "a1052c13f6a0d525b4168f88e159ac37e4dc5218",
+   "bytes": 25783
+  },
+  "tests/@integration/fault_injection/provider_brownout_trips_circuit.spec.ts": {
+   "blob": "5c05492075f353b0bf449d0e16b3d2aee32f9246",
+   "bytes": 11420
+  },
+  "tests/@integration/fault_injection/redis_down_during_tool_round_reserve.spec.ts": {
+   "blob": "c73f545594212593554ba6e5a15dd5d55a7b5abb",
+   "bytes": 14868
+  },
+  "tests/@integration/fault_injection/redis_down_request_path_reads_fail_open.spec.ts": {
+   "blob": "341976ca5b6519bd4a8d09a65c07575afb0a2f10",
+   "bytes": 5161
+  },
+  "tests/@integration/fault_injection/tool_audit_db_down_action_fail_closed.spec.ts": {
+   "blob": "84018495219894a8d628707bc08c899f6750ef2a",
+   "bytes": 9487
+  },
+  "tests/@integration/fault_injection/tool_executor_backend_down.spec.ts": {
+   "blob": "d347a1257d44d5e166bbee1b8e2ec3dcd07fbe08",
+   "bytes": 13768
+  },
+  "tests/README.md": {
+   "blob": "08e6155c7cbd387c7160cf4231cf86bd17eb8d79",
+   "bytes": 1136
+  },
+  "tests/helpers/README.md": {
+   "blob": "d099e8f1f11360f2e6e223ba543704ac852003a6",
+   "bytes": 184
+  },
+  "tests/helpers/borrowed_table.ts": {
+   "blob": "6c4d64715ed2fff080fb09b56797ea96fa51d74d",
+   "bytes": 3863
+  },
+  "tests/helpers/companion_doubles.ts": {
+   "blob": "2e6a88001c2a9f90150baa9fea004465ebe4a591",
+   "bytes": 18045
+  },
+  "tests/helpers/embeddings_ddl.ts": {
+   "blob": "e3bad8848af6dcd60e83db7ededbf82d4ca25af6",
+   "bytes": 2083
+  },
+  "tests/helpers/eval_corpus.ts": {
+   "blob": "7231967c5a558870a3cec3b19bf791e161a16252",
+   "bytes": 10288
+  },
+  "tests/helpers/fake_audit_db.ts": {
+   "blob": "fff6cc5911a07f5dbf42f8a18315a8b5ace91ff3",
+   "bytes": 4565
+  },
+  "tests/helpers/fake_fetch.ts": {
+   "blob": "3a120f9d63ab126c153e082e33e2b5c98e0314f6",
+   "bytes": 1265
+  },
+  "tests/helpers/fake_http_context.ts": {
+   "blob": "dad239dec68fa953f07fcc88fdbe39bb744849e0",
+   "bytes": 4875
+  },
+  "tests/helpers/fake_redis_lists.ts": {
+   "blob": "62267b1a70d0e3e5703f62e31521172a8e39055d",
+   "bytes": 5813
+  },
+  "tests/helpers/fake_sse_sink.ts": {
+   "blob": "f4972e0d4a9c722dc1b266f70b34028de8d688f9",
+   "bytes": 1034
+  },
+  "tests/helpers/fake_vector_db.ts": {
+   "blob": "e4c2c4728130b4bdd3e0dae71a083b3241f71baa",
+   "bytes": 8096
+  },
+  "tests/helpers/module_graph.ts": {
+   "blob": "ec3f2483a5281d8d13b9ba31ccc90ec887f719c4",
+   "bytes": 5138
+  },
+  "tests/helpers/pgvector.ts": {
+   "blob": "40f7abe884b7fe649ef3cc881d185a8bd7c9904a",
+   "bytes": 2198
+  },
+  "tests/helpers/real_ai_stores_pg.ts": {
+   "blob": "822c5fdb99d83b1eeaf73004f3037eaa6dc73356",
+   "bytes": 6683
+  },
+  "tests/helpers/real_audit_pg.ts": {
+   "blob": "8c87e5500d9e63078f9e075dfd32acf5877e0e3f",
+   "bytes": 11257
+  },
+  "tests/helpers/sse_source.ts": {
+   "blob": "8657f6492cbaaa41e6f48bc5d0736a1f0821d017",
+   "bytes": 631
+  },
+  "tests/helpers/stream_doubles.ts": {
+   "blob": "ffe2e70a6b8561da053524288b4db0c1e0c5d1e8",
+   "bytes": 7656
+  },
+  "tests/helpers/tool_chat_doubles.ts": {
+   "blob": "5bf90aff41573b7f50bcf1cb3802f8aeb492e2f3",
+   "bytes": 7534
+  },
+  "tests/helpers/walk_ts_files.ts": {
+   "blob": "6a2d2e0895b9a3ba1a8ff0f0485c918cd5e07196",
+   "bytes": 603
+  },
+  "tsconfig.build.json": {
+   "blob": "95f65547a2c3d7f40c8ed6de0125eb2419cc3fbe",
+   "bytes": 204
+  },
+  "tsconfig.json": {
+   "blob": "b9ebdbaec31741b474c29d651b878ce775c8476d",
+   "bytes": 1019
+  }
+ }
+}

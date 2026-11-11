@@ -506,6 +506,25 @@ export const REGISTER = [
     wave: 2,
     why: 'compiles every documentation fence against the built types and REFUSES when no fence imports @adonisjs-lasagna/*, in its own words "a broken extractor, not a clean docs tree". At 0.0.0 sol publishes one provider subpath and nothing a fence can import, so it exits 1 and `20-execution.md` section 5\'s "green over one row" is corrected in the wave-1 record. Wave 2 gives it a surface and this row becomes active',
   },
+  {
+    file: 'check-ai-carried-diff.mjs',
+    state: AWAITING_SUBJECT,
+    selfTest: true,
+    wave: 'the AI carry',
+    // RED BY DESIGN, AND THE DESIGN IS A MEASUREMENT RATHER THAN A PREFERENCE. The kernel's own carry
+    // landed 279 files and its gate landed two commits after them, and in between the closing round of
+    // `WAVE-2-2026-10-31-the-carry.md` altered a carried security guard so that `isSafeIdentifier`
+    // accepted any string, with every gate in this repository green. That is its finding 3, and it is
+    // why this gate lands BEFORE the bytes it judges rather than beside them. Its first state is 522
+    // files in the census and none landed, so rule 2 is red and every other rule is clean, which is
+    // the same posture `check-isthmus-pillar.mjs` held from the commit that wrote it.
+    //
+    // The carry promotes this row to ACTIVE in the commit that lands the files, and that promotion is
+    // the diff a reviewer reads. Until then the state is the honest one: this state only shrinks,
+    // because a guard here that starts PASSING turns the run red and demands promotion, so the gate
+    // cannot quietly sit at `awaiting-subject` once its subject exists.
+    why: "the AI satellite's carry, held rather than merely reversible: it reverses every ledger row's recorded rewrites on the landed body and demands the frozen blob id back, judges the verdict word against the rewrites it describes rather than accepting it, and holds the census against the ledger in both directions. RED today over 522 census files and nothing landed, which is rule 2 and nothing else. Rule 7 widens when it is given `--corpus <dir of the repository at e861abd>`, or SOL_FROZEN_CORPUS, and prints NOT RUN without it",
+  },
 
   // Not guards. A `tool` row may not be named like a guard, so the state cannot be used to park one.
   { file: 'check.mjs', state: TOOL, why: 'this register\'s runner' },

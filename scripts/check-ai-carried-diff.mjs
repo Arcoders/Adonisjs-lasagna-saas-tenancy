@@ -1,0 +1,510 @@
+#!/usr/bin/env node
+/**
+ * The AI satellite's carry, held rather than merely reversible.
+ *
+ * WHY THIS GATE EXISTS AT ALL, and the reason is a measurement and not a principle. The kernel's own
+ * carry landed 279 files and its gate landed two commits later, and in between the closing round of
+ * `WAVE-2-2026-10-31-the-carry.md` changed a carried security guard so that `isSafeIdentifier` accepted
+ * any string, with every gate in the repository green. That is its finding 3. A carried body that
+ * nothing holds is a body anybody may rewrite under the word `carried`, so this gate lands BEFORE the
+ * bytes it judges, and its first state is RED over 522 unrowed files, which the guard register declares.
+ *
+ * RULE 1 IS THE REVERSAL AND EVERY OTHER RULE SERVES IT. For each ledger row it takes the landed body,
+ * replaces each recorded rewrite's new text with its old text, hashes the result as a git blob and
+ * demands `frozenBlob` back. A row that lists an edit it did not make is red, a row that made an edit it
+ * did not list is red, and a body edited by a hand with no row is red. The judgement of correctness
+ * stays with the blob id and with git, which is the same posture `scripts/check-carried-diff.mjs` takes
+ * over the kernel.
+ *
+ * RULE 5 JUDGES THE VERDICT WORD RATHER THAN ACCEPTING IT. A `carried` row's rewrites must differ only
+ * inside a module specifier string, which this gate decides by replacing every string literal with a
+ * placeholder and comparing what is left. A `rewritten` row must carry a reason from a closed
+ * vocabulary, AND its rewrites must actually reach past a specifier: a row that calls itself `rewritten`
+ * while changing nothing but a specifier is red too, because a vocabulary where the cautious word is
+ * always safe is a vocabulary that counts nothing. The words are what make the two classes countable;
+ * rule 1 is what makes them true.
+ *
+ * RULE 6 IS THE ONE THAT CATCHES AN INVENTED PAIR. A pair whose new text does not occur in the landed
+ * body describes a replacement that never happened, and a pair whose old text does not occur in the
+ * reversed body describes one that cannot be undone. Either way rule 1 would usually be red as well, and
+ * rule 6 is what says WHICH pair is wrong instead of printing a hash that does not match.
+ *
+ * WHAT RULE 7 CANNOT TELL, in the words this bundle asks for. With no frozen tree a body, its
+ * `frozenBlob` and the census row can all be rewritten together, which is three coordinated edits across
+ * two committed artefacts, every one of them a diff a reviewer reads. That is weaker than the frozen
+ * monorepo and this file does not pretend otherwise: pass `--corpus` and the report says which of the
+ * two roots it ran against. It is the same footing `invariant-bodies.hash.json`,
+ * `census-derivations.json` and `check-isthmus-pillar.mjs` already stand on.
+ *
+ * THE LANDED BODIES COME FROM GIT WHERE A LATER WAVE DECLARES AN EDIT. The rails of
+ * `PLAN-2026-11-11-dag-parallel-execution.md` edit these files by design, and a repair is not a defect.
+ * A row named in `ai-wave-edits.json` is reversed against `git show <landedCommit>:<path>` instead of the
+ * tree, and a declaration whose tree body still equals the landed one is red, so a declaration left
+ * behind by a reverted edit does not sit there licensing the next one. Where that history is unreachable
+ * this gate REFUSES with exit 2 rather than printing a rule it did not run.
+ *
+ * Run:   node scripts/check-ai-carried-diff.mjs [--corpus <dir of the repository at e861abd>]
+ *        `--corpus` also reads from SOL_FROZEN_CORPUS, and it widens rule 7.
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { blobId } from '../design/sol-build/carry-apply.mjs'
+
+const ROOT = resolve(import.meta.dirname, '..')
+const CENSUS = 'design/ai-rebuild/ai-carry-census.json'
+const LEDGER = 'design/ai-rebuild/ai-carry-ledger.json'
+const WAVE_EDITS = 'design/ai-rebuild/ai-wave-edits.json'
+const FROZEN_COMMIT = 'e861abd'
+const DESTINATION_ROOT = 'packages/ai'
+
+/** The reasons a `rewritten` row may give. A word outside this list is not a reason anybody can read. */
+export const REWRITE_REASONS = ['entry-split', 'wave-6-rename', 'package-identity', 'engine-floor']
+
+/** Replace every string literal with a placeholder, so two texts compare past their specifiers. */
+export const blankSpecifiers = (text) => text.replace(/(['"])[^'"\n]*\1/g, (m) => `${m[0]}SPECIFIER${m[0]}`)
+
+/** Is every pair's change confined to a string literal? */
+export function specifierOnly(pairs) {
+  return pairs.every(([from, to]) => blankSpecifiers(from) === blankSpecifiers(to))
+}
+
+/** The body a row's rewrites, reversed, produce from the landed body. */
+export function reverse(landed, rewrites) {
+  let out = landed
+  for (const [from, to] of rewrites) out = out.split(to).join(from)
+  return out
+}
+
+/** Rule 1: every row's landed body, reversed, is the frozen body. */
+export function checkReversal(ledger, bodyOf) {
+  const violations = []
+  for (const [path, row] of Object.entries(ledger)) {
+    const landed = bodyOf(path)
+    if (landed === null) {
+      violations.push(`${path}: the ledger names it and no body was readable at ${row.to}`)
+      continue
+    }
+    const back = blobId(Buffer.from(reverse(landed, row.rewrites), 'latin1'))
+    if (back !== row.frozenBlob) {
+      violations.push(
+        `${path}: reversing ${row.rewrites.length} rewrite(s) gives ${back} and the row records ${row.frozenBlob}`
+      )
+    }
+  }
+  return violations
+}
+
+/** Rule 2: the census and the ledger name the same files, in both directions. */
+export function checkCoverage(census, ledger) {
+  const violations = []
+  const rowed = new Set(Object.keys(ledger))
+  const unrowed = Object.keys(census.files).filter((p) => !rowed.has(p))
+  for (const path of unrowed) violations.push(`${path}: the census carries it and no ledger row lands it`)
+  for (const path of rowed) {
+    if (census.files[path] === undefined) violations.push(`${path}: a ledger row lands it and the census has no such file`)
+  }
+  return { violations, unrowed: unrowed.length }
+}
+
+/** Rule 3: a row's recorded frozen blob is the census's. */
+export function checkBlobs(census, ledger) {
+  const violations = []
+  for (const [path, row] of Object.entries(ledger)) {
+    const inCensus = census.files[path]
+    if (inCensus === undefined) continue
+    if (inCensus.blob !== row.frozenBlob) {
+      violations.push(`${path}: the row records ${row.frozenBlob} and the census says ${inCensus.blob}`)
+    }
+  }
+  return violations
+}
+
+/** Rule 4: every row's destination is derived from its own key and is a file that exists. */
+export function checkDestinations(ledger, exists) {
+  const violations = []
+  for (const [path, row] of Object.entries(ledger)) {
+    const expected = `${DESTINATION_ROOT}/${path}`
+    if (row.to !== expected) violations.push(`${path}: the row lands at ${row.to} and its key says ${expected}`)
+    else if (!exists(row.to)) violations.push(`${path}: nothing exists at ${row.to}`)
+  }
+  return violations
+}
+
+/** Rule 5: the verdict word is judged against the rewrites it describes. */
+export function checkVerdicts(ledger) {
+  const violations = []
+  for (const [path, row] of Object.entries(ledger)) {
+    const only = specifierOnly(row.rewrites)
+    if (row.verdict === 'carried') {
+      if (!only) violations.push(`${path}: it is carried and a rewrite reaches past a specifier`)
+      if (row.why !== undefined) violations.push(`${path}: it is carried and carries a reason, which only a rewrite needs`)
+    } else if (row.verdict === 'rewritten') {
+      if (only) violations.push(`${path}: it is rewritten and every rewrite is specifier only, so the word is unearned`)
+      if (!REWRITE_REASONS.includes(row.why)) {
+        violations.push(`${path}: its reason is ${JSON.stringify(row.why)} and the vocabulary is ${REWRITE_REASONS.join(', ')}`)
+      }
+    } else {
+      violations.push(`${path}: its verdict is ${JSON.stringify(row.verdict)} and the words are carried and rewritten`)
+    }
+  }
+  return violations
+}
+
+/** Rule 6: every pair describes a replacement that is there to undo. */
+export function checkPairs(ledger, bodyOf) {
+  const violations = []
+  for (const [path, row] of Object.entries(ledger)) {
+    const landed = bodyOf(path)
+    if (landed === null) continue
+    const back = reverse(landed, row.rewrites)
+    for (const [from, to] of row.rewrites) {
+      if (!landed.includes(to)) violations.push(`${path}: a rewrite replaces with text the landed body does not carry`)
+      else if (!back.includes(from)) violations.push(`${path}: a rewrite reverses to text the reversal does not produce`)
+    }
+  }
+  return violations
+}
+
+/** Rule 7: the census is what the frozen tree holds, in both directions. */
+export function checkCensusAgainstFrozen(census, frozen) {
+  const violations = []
+  for (const [path, row] of Object.entries(census.files)) {
+    const there = frozen.get(path)
+    if (there === undefined) violations.push(`${path}: the census carries it and ${FROZEN_COMMIT} does not`)
+    else if (there !== row.blob) violations.push(`${path}: the census says ${row.blob} and ${FROZEN_COMMIT} says ${there}`)
+  }
+  for (const path of frozen.keys()) {
+    if (census.files[path] === undefined) violations.push(`${path}: ${FROZEN_COMMIT} carries it and the census does not`)
+  }
+  return violations
+}
+
+/** The `path -> blob` map of a `git ls-tree -r` run, keyed inside the package. */
+export function blobsFrom(lsTree, prefix = DESTINATION_ROOT) {
+  const out = new Map()
+  for (const line of lsTree.split('\n')) {
+    if (line.trim() === '') continue
+    const parsed = /^\d{6} blob ([0-9a-f]{40})\t(.+)$/.exec(line)
+    if (parsed === null) continue
+    const [, blob, path] = parsed
+    if (path.startsWith(`${prefix}/`)) out.set(path.slice(prefix.length + 1), blob)
+  }
+  return out
+}
+
+/** A declaration of a later wave's edits, or `null` where none is committed. */
+export function readDeclaration(root = ROOT) {
+  const at = join(root, WAVE_EDITS)
+  if (!existsSync(at)) return null
+  const parsed = JSON.parse(readFileSync(at, 'utf8'))
+  if (!/^[0-9a-f]{40}$/.test(String(parsed.landedCommit ?? ''))) {
+    throw new Error(`${WAVE_EDITS}: landedCommit is ${JSON.stringify(parsed.landedCommit)} and it must be a full 40-character commit id`)
+  }
+  return parsed
+}
+
+/** Rule 8: a declared edit changed something, and an undeclared one is rule 1's business. */
+export function checkDeclarations(declaration, treeOf, landedOf) {
+  if (declaration === null) return []
+  const violations = []
+  for (const path of Object.keys(declaration.edits ?? {})) {
+    const row = declaration.edits[path]
+    if (typeof row?.why !== 'string' || row.why.trim() === '') {
+      violations.push(`${path}: it declares a later edit and gives no reason`)
+    }
+    const tree = treeOf(path)
+    const landed = landedOf(path)
+    if (tree === null || landed === null) {
+      violations.push(`${path}: it declares a later edit and one of its two bodies was unreadable`)
+    } else if (tree === landed) {
+      violations.push(`${path}: it declares a later edit and the tree still holds the body the carry landed`)
+    }
+  }
+  return violations
+}
+
+const selfGit = (...args) => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', maxBuffer: 1 << 28 })
+
+function corpusFrom(argv, env = process.env) {
+  const at = argv.indexOf('--corpus')
+  const fromArgv = at === -1 ? undefined : argv[at + 1]?.trim()
+  if (fromArgv) return resolve(fromArgv)
+  const fromEnv = env.SOL_FROZEN_CORPUS?.trim()
+  return fromEnv ? resolve(fromEnv) : null
+}
+
+function main(argv) {
+  const censusAt = join(ROOT, CENSUS)
+  const ledgerAt = join(ROOT, LEDGER)
+  if (!existsSync(censusAt)) {
+    console.error(`check-ai-carried-diff: ${CENSUS} is missing, so there is no subject to judge.`)
+    process.exit(2)
+  }
+  const census = JSON.parse(readFileSync(censusAt, 'utf8'))
+  const ledger = existsSync(ledgerAt) ? JSON.parse(readFileSync(ledgerAt, 'utf8')) : {}
+
+  let declaration
+  try {
+    declaration = readDeclaration()
+  } catch (error) {
+    console.error(`check-ai-carried-diff: ${error.message}`)
+    process.exit(2)
+  }
+
+  let landedTree = null
+  if (declaration !== null) {
+    try {
+      landedTree = blobsFrom(selfGit('ls-tree', '-r', declaration.landedCommit, DESTINATION_ROOT))
+    } catch {
+      console.error(
+        `check-ai-carried-diff: this repository does not hold the landed commit ${declaration.landedCommit} that ` +
+          `${WAVE_EDITS} pins, so the bodies the carry landed cannot be read.`
+      )
+      process.exit(2)
+    }
+  }
+
+  const declared = new Set(Object.keys(declaration?.edits ?? {}))
+  const readLatin1 = (relative) => {
+    const at = join(ROOT, relative)
+    return existsSync(at) ? readFileSync(at).toString('latin1') : null
+  }
+  const landedBody = (path) => {
+    const blob = landedTree?.get(path)
+    if (blob === undefined) return null
+    return execFileSync('git', ['-C', ROOT, 'cat-file', 'blob', blob], { maxBuffer: 1 << 28 }).toString('latin1')
+  }
+  // A declared row is reversed against the body the carry LANDED and not the tree's, which is what lets
+  // a rail edit these files without turning the whole carry red.
+  const bodyOf = (path) => (declared.has(path) ? landedBody(path) : readLatin1(`${DESTINATION_ROOT}/${path}`))
+
+  const r1 = checkReversal(ledger, bodyOf)
+  const { violations: r2, unrowed } = checkCoverage(census, ledger)
+  const r3 = checkBlobs(census, ledger)
+  const r4 = checkDestinations(ledger, (p) => existsSync(join(ROOT, p)))
+  const r5 = checkVerdicts(ledger)
+  const r6 = checkPairs(ledger, bodyOf)
+  const r8 = checkDeclarations(declaration, (p) => readLatin1(`${DESTINATION_ROOT}/${p}`), landedBody)
+
+  const corpus = corpusFrom(argv)
+  let r7 = []
+  let seventh = 'NOT RUN, because no --corpus was given and the frozen monorepo is the only root that answers it'
+  if (corpus !== null) {
+    if (!existsSync(join(corpus, '.git'))) {
+      console.error(`check-ai-carried-diff: ${corpus} is not a git repository, so it cannot be the frozen corpus.`)
+      process.exit(2)
+    }
+    const frozen = blobsFrom(
+      execFileSync('git', ['-C', corpus, 'ls-tree', '-r', FROZEN_COMMIT, DESTINATION_ROOT], {
+        encoding: 'utf8',
+        maxBuffer: 1 << 28,
+      })
+    )
+    if (frozen.size === 0) {
+      console.error(`check-ai-carried-diff: ${FROZEN_COMMIT}:${DESTINATION_ROOT} is empty in ${corpus}.`)
+      process.exit(2)
+    }
+    r7 = checkCensusAgainstFrozen(census, frozen)
+    seventh = `${frozen.size} file(s) of ${FROZEN_COMMIT} in ${corpus}, held both ways`
+  }
+
+  const verdicts = {}
+  for (const row of Object.values(ledger)) verdicts[row.verdict] = (verdicts[row.verdict] ?? 0) + 1
+  const rules = [
+    ['rule 1: every landed body reverses to its frozen blob', r1],
+    ['rule 2: the census and the ledger name the same files', r2],
+    ['rule 3: every row records the blob the census holds', r3],
+    ['rule 4: every destination is derived and exists', r4],
+    ['rule 5: every verdict word is earned', r5],
+    ['rule 6: every rewrite describes a replacement that is there', r6],
+    ['rule 7: the census is the frozen tree', r7],
+    ['rule 8: every declared later edit changed something', r8],
+  ]
+
+  console.log(
+    `check-ai-carried-diff: ${Object.keys(census.files).length} file(s) in the census, ${Object.keys(ledger).length} ` +
+      `landed, ${unrowed} unrowed`
+  )
+  console.log(`  verdicts: ${Object.entries(verdicts).map(([v, n]) => `${v} ${n}`).join(', ') || 'none'}`)
+  console.log(`  rule 7: ${seventh}`)
+  if (declaration !== null) {
+    console.log(`  rule 8: ${declared.size} row(s) declare a later edit, against ${declaration.landedCommit.slice(0, 7)}`)
+  }
+
+  let failed = 0
+  for (const [label, violations] of rules) {
+    if (violations.length === 0) continue
+    failed += 1
+    console.error(`\n${label}: ${violations.length} violation(s)`)
+    for (const v of violations.slice(0, 25)) console.error(`  - ${v}`)
+    if (violations.length > 25) console.error(`  ... and ${violations.length - 25} more`)
+  }
+  if (failed > 0) process.exit(1)
+  console.log('  every rule clean')
+}
+
+function selfTest() {
+  let cases = 0
+  let failures = 0
+  const ok = (label, condition) => {
+    cases += 1
+    if (!condition) {
+      failures += 1
+      console.error(`  FAIL ${label}`)
+    }
+  }
+  const red = (label, violations, fragment) => {
+    cases += 1
+    if (violations.length === 0) {
+      failures += 1
+      console.error(`  FAIL ${label}: nothing was reported`)
+    } else if (!violations.some((v) => v.includes(fragment))) {
+      failures += 1
+      console.error(`  FAIL ${label}: ${violations.join(' | ')}`)
+    }
+  }
+
+  const FROZEN = "import { A } from 'old'\nconst x = 1\n"
+  const LANDED = "import { A } from 'new'\nconst x = 1\n"
+  const BLOB = blobId(Buffer.from(FROZEN, 'latin1'))
+  const pair = [["import { A } from 'old'", "import { A } from 'new'"]]
+  const row = { to: 'packages/ai/src/a.ts', frozenBlob: BLOB, verdict: 'carried', rewrites: pair }
+  const ledger = { 'src/a.ts': row }
+  const census = { files: { 'src/a.ts': { blob: BLOB, bytes: FROZEN.length } } }
+  const body = (p) => (p === 'src/a.ts' ? LANDED : null)
+
+  ok('rule 1 is clean over a row that reverses', checkReversal(ledger, body).length === 0)
+  red(
+    'rule 1 is red when the landed body carries an edit no pair lists',
+    checkReversal(ledger, () => `${LANDED}// a hand was here\n`),
+    'gives'
+  )
+  red('rule 1 is red when a pair is removed', checkReversal({ 'src/a.ts': { ...row, rewrites: [] } }, body), 'gives')
+  red('rule 1 is red when the recorded blob is wrong', checkReversal({ 'src/a.ts': { ...row, frozenBlob: 'f'.repeat(40) } }, body), 'records')
+  red('rule 1 is red when nothing is readable at the destination', checkReversal(ledger, () => null), 'no body was readable')
+  ok(
+    'rule 1 reverses a split, where one statement became two',
+    checkReversal(
+      {
+        'src/b.ts': {
+          to: 'packages/ai/src/b.ts',
+          frozenBlob: blobId(Buffer.from("import { A, B } from 'old'\n", 'latin1')),
+          verdict: 'rewritten',
+          why: 'entry-split',
+          rewrites: [["import { A, B } from 'old'", "import { A } from 'one'\nimport { B } from 'two'"]],
+        },
+      },
+      () => "import { A } from 'one'\nimport { B } from 'two'\n"
+    ).length === 0
+  )
+  ok(
+    'rule 1 reverses a body carrying a NUL byte',
+    checkReversal(
+      {
+        'src/n.ts': {
+          to: 'packages/ai/src/n.ts',
+          frozenBlob: blobId(Buffer.from("import { A } from 'old'\n\u0000\n", 'latin1')),
+          verdict: 'carried',
+          rewrites: pair,
+        },
+      },
+      () => "import { A } from 'new'\n\u0000\n"
+    ).length === 0
+  )
+
+  ok('rule 2 is clean when the two agree', checkCoverage(census, ledger).violations.length === 0)
+  ok('rule 2 counts the unrowed', checkCoverage({ files: { ...census.files, 'src/z.ts': { blob: 'z' } } }, ledger).unrowed === 1)
+  red(
+    'rule 2 is red over a census file no row lands',
+    checkCoverage({ files: { ...census.files, 'src/z.ts': { blob: 'z' } } }, ledger).violations,
+    'no ledger row lands it'
+  )
+  red(
+    'rule 2 is red over a row the census does not carry',
+    checkCoverage(census, { ...ledger, 'src/ghost.ts': row }).violations,
+    'the census has no such file'
+  )
+  red('rule 2 is red over an empty ledger, which is the carry not yet taken', checkCoverage(census, {}).violations, 'no ledger row')
+
+  ok('rule 3 is clean when the blobs agree', checkBlobs(census, ledger).length === 0)
+  red('rule 3 is red when a row disagrees with the census', checkBlobs(census, { 'src/a.ts': { ...row, frozenBlob: 'a'.repeat(40) } }), 'the census says')
+
+  ok('rule 4 is clean over a derived destination that exists', checkDestinations(ledger, () => true).length === 0)
+  red('rule 4 is red over a destination the key does not derive', checkDestinations({ 'src/a.ts': { ...row, to: 'packages/ai/src/elsewhere.ts' } }, () => true), 'its key says')
+  red('rule 4 is red over a destination that does not exist', checkDestinations(ledger, () => false), 'nothing exists at')
+
+  ok('rule 5 admits a carried row whose rewrites are specifier only', checkVerdicts(ledger).length === 0)
+  red('rule 5 refuses a carried row that reaches past a specifier', checkVerdicts({ 'src/a.ts': { ...row, rewrites: [['a', 'b']] } }), 'reaches past a specifier')
+  red('rule 5 refuses a carried row that carries a reason', checkVerdicts({ 'src/a.ts': { ...row, why: 'entry-split' } }), 'only a rewrite needs')
+  red(
+    'rule 5 refuses a rewritten row whose rewrites are specifier only, so the cautious word is not free',
+    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: 'entry-split' } }),
+    'the word is unearned'
+  )
+  red(
+    'rule 5 refuses a reason outside the vocabulary',
+    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: 'because', rewrites: [['a', 'b']] } }),
+    'the vocabulary is'
+  )
+  red(
+    'rule 5 refuses a rewritten row with no reason at all',
+    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', rewrites: [['a', 'b']] } }),
+    'the vocabulary is'
+  )
+  red('rule 5 refuses a third verdict word', checkVerdicts({ 'src/a.ts': { ...row, verdict: 'departs' } }), 'the words are carried and rewritten')
+
+  ok('rule 6 is clean when both texts are where they should be', checkPairs(ledger, body).length === 0)
+  red(
+    'rule 6 is red over a pair whose new text is not in the landed body',
+    checkPairs({ 'src/a.ts': { ...row, rewrites: [["import { A } from 'old'", "import { A } from 'invented'"]] } }, body),
+    'does not carry'
+  )
+
+  const frozen = new Map([['src/a.ts', BLOB]])
+  ok('rule 7 is clean when the census is the tree', checkCensusAgainstFrozen(census, frozen).length === 0)
+  red('rule 7 is red over a census row the frozen tree lacks', checkCensusAgainstFrozen({ files: { ...census.files, 'src/z.ts': { blob: 'z' } } }, frozen), `${FROZEN_COMMIT} does not`)
+  red('rule 7 is red over a frozen file the census lacks', checkCensusAgainstFrozen(census, new Map([...frozen, ['src/z.ts', 'z']])), 'the census does not')
+  red('rule 7 is red over a blob the two disagree on', checkCensusAgainstFrozen({ files: { 'src/a.ts': { blob: 'a'.repeat(40) } } }, frozen), 'says')
+
+  const tree = blobsFrom(`100644 blob ${'d'.repeat(40)}\tpackages/ai/src/a.ts\n`)
+  ok('a blob listing is keyed inside the package', tree.get('src/a.ts') === 'd'.repeat(40) && tree.size === 1)
+  ok('a listing outside the package contributes nothing', blobsFrom(`100644 blob ${'d'.repeat(40)}\tpackages/sol/src/a.ts\n`).size === 0)
+  ok('a tree entry is not a blob', blobsFrom(`040000 tree ${'d'.repeat(40)}\tpackages/ai/src\n`).size === 0)
+
+  ok('rule 8 over no declaration is clean', checkDeclarations(null, () => 'x', () => 'y').length === 0)
+  ok(
+    'rule 8 admits a declared row whose tree body moved',
+    checkDeclarations({ edits: { 'src/a.ts': { why: 'D1' } } }, () => 'changed', () => 'landed').length === 0
+  )
+  red(
+    'rule 8 refuses a declaration the tree does not need',
+    checkDeclarations({ edits: { 'src/a.ts': { why: 'D1' } } }, () => 'same', () => 'same'),
+    'still holds the body the carry landed'
+  )
+  red(
+    'rule 8 refuses a declared row with no reason',
+    checkDeclarations({ edits: { 'src/a.ts': {} } }, () => 'changed', () => 'landed'),
+    'gives no reason'
+  )
+
+  ok('a specifier only pair blanks to the same text', blankSpecifiers("from 'a'") === blankSpecifiers("from 'b'"))
+  ok('a change outside a string does not blank away', blankSpecifiers("a from 'x'") !== blankSpecifiers("b from 'x'"))
+  ok('an empty rewrite list is specifier only', specifierOnly([]))
+  ok('a reversal with no pairs is the identity', reverse('abc', []) === 'abc')
+  ok('a reversal replaces every occurrence', reverse('aXbXc', [['Y', 'X']]) === 'aYbYc')
+
+  console.log(`check-ai-carried-diff --self-test: ${cases} case(s), ${failures} failure(s)`)
+  if (failures > 0) process.exit(1)
+}
+
+// Node 24.2.0 is where `import.meta.main` begins to exist. Below it the global is `undefined`, every
+// guard that tests it is a silent no-op, and a run that examined nothing exits 0.
+if (import.meta.main === undefined) {
+  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  process.exit(2)
+}
+if (import.meta.main) {
+  if (process.argv.includes('--self-test')) selfTest()
+  else main(process.argv.slice(2))
+}
