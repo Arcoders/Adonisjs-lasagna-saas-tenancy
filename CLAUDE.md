@@ -78,11 +78,60 @@ because what they measured is still the best argument in this file for how to wo
    and `src/sdk/` of its own, and a first scan charged 303 rows of the kernel's own frozen carry
    census to the AI move.
 
-**CADENCE AT `18d6539`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
-over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2493**,
-`npm run check` at **63 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
+**CADENCE AT `99535c4`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
+over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2531**,
+`npm run check` at **65 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
 `gate -- ai`, **21 campaigns**, **32 goldens**, all **19** design gates, and the three commands that need
-the frozen corpus.
+the frozen corpus. Anchors **170 open / 13 closed**; mutant ceiling **88** over 22 mutants and nine
+patterns.
+
+**SIX OF D4'S TEN INVARIANTS ARE LANDED, in twelve commits of 2026-11-12 from `11d0a6a` to
+`99535c4`**, and the four that are not are held by a decision of yours rather than by work. Read
+`project_ai_d4_tools_rail_started` before touching the rail. Done: I2 (one tool-definition checker),
+I3 (one registry capped once), I8 (one door for a host hook's return), I6 (a column width and its
+bound as one fact), I4 (human text whole or refused) and I5 (a durable record stating only what was
+observed). Open: **T10, T1, T9 and T7**, which are the replay-and-challenge chain and the ledger's
+content.
+
+**THE DECISION THAT HOLDS THEM, AND IT IS NOT THE RECOMMENDED ONE.** `07-tools-hitl.md`'s open
+decision 2 offered T7 and T10 as written or the real replay hand-back, and the user took the
+HAND-BACK on 2026-11-12. That reverses T7: its statement is "the action ledger holds no tenant
+content, by type", and the hand-back requires the opposite. It does not ADD retention, since the
+column already stores unredacted handler output; what it does is make a dead column LIVE, and with
+that the already-filed gap at `ai_compliance_service.ts:219`, a per-user erasure completing over a
+row holding that user's data, stops being inert. Closing it needs a principal column and `purgeUser`
+reaching the ledger, which is **D7**, the layer-4 rail kept out of the parallel because its error does
+not undo. That is why the six landed first and the four did not.
+
+**WHAT D4 MEASURED ABOUT THE INSTRUMENTS, which is most of what it is worth reading for.** Four
+findings, none of them about tools:
+
+1. **TWO GUARDS PINNED A SPELLING RATHER THAN A RULE.** `check-ai-invariant-7.mjs` rule 3 required the
+   literal `if (!toolsConfig) return []`, and went RED over a refactor while the invariant it names
+   stayed true. It holds where the tools come from now, which is strictly stronger. And
+   `check-ai-invariant-18.mjs` rule 2 COUNTED `slice(0, MAX_TOOL_DEFS)` sites without locating them,
+   so the plant reproducing the shipped defect kept the count at one and left the gate green while
+   the parity spec went red. **A counter is not a locator.**
+2. **TWO WITNESSES WERE RED OR GREEN FOR THE WRONG REASON.** D4-I2's first mutant went red by
+   CRASHING rather than by assertion, because it reproduced the shipped predicate without the
+   `typeof tool !== 'object'` guard the shipped one had; believing that red would have committed a
+   mutant that tests nothing. D4-I6's end-to-end witness was INERT, asserting that a row landed on a
+   fake that accepts any length, and the plant left it green.
+3. **RULE 6 OF THE MUTANT CORPUS REFUSED THREE LEGITIMATE MUTANTS IN ONE RAIL.** A mutant's location
+   must be a file the anchor census names: twice a repair extracted a control into a file the census
+   can never name, and once the defect's second site was never filed by the round. Each absence is
+   recorded with the plant made and watched anyway.
+4. **THE CLOSED COUNT IS A FLOOR TWICE OVER.** It cannot see a repair that leaves its line alone
+   (`tool_input.ts:71`, `tool_executor.ts:232`, `:332`), and it can be MOVED by a repair that leaves
+   its defect alone (`:346` and `:351`, which D4-I5 re-anchored and left open because they are
+   D4-I7's). Only the rows' reasons tell those apart and they are read, not checked.
+
+**AND THE FLOOR STILL FLICKERS, which corrects the paragraph further down this file.** Measured at
+`99535c4` over twelve runs with no sol file touched by any of D4's commits: **eleven gave five
+failures and one gave six**, and the sixth name was `the entered scope's horizon is no later than the
+session's expiry`, the same test as before. `f19aa7f` reduced the rate from three-in-twelve to about
+one-in-twelve; it did not eliminate it. Read "THE FLOOR NO LONGER FLICKERS" below as the measurement
+of 2026-11-08 and not as today's behaviour.
 
 **THE FIRST RAIL OF FASE C IS LANDED: D1-I1, the wire bound, in `1616dcf` and `18d6539`.** It is the
 invariant ten of the thirteen rails hang from, so it was the right one to open with. Read
