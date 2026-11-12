@@ -74,8 +74,16 @@ const TOTAL = 183
  * Four at birth, and all four closed by Fase B rather than by a rail: three are
  * `isCarriedReservation`, retired by MTR-02 in `ec2cc0f`, and one is the embedding provider's
  * unbounded `await res.json()`, bounded by EGR-01 in `daf3c5e`.
+ *
+ * SEVEN SINCE `1616dcf`, and those three are the first a RAIL has closed. D1-I1 bounded the two
+ * dialect tool-argument accumulators and the framer's pending tail, and the closures land in the
+ * commit after the repair rather than in it, which is forced rather than chosen: rule 4 resolves
+ * `closedBy` with `git cat-file`, so a row can only name a commit that already exists and a commit
+ * cannot name itself. That is also why the bundle's rule that a rail writes its pattern's mutant IN
+ * the repairing commit is unachievable for a rail whose repair lands in this repository, and the
+ * mutant corpus moves in the same pair of commits for the same reason.
  */
-const CLOSED_FLOOR = 4
+const CLOSED_FLOOR = 7
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 179,
-    "closed": 4,
-    "byHand": 10
+    "open": 176,
+    "closed": 7,
+    "byHand": 13
   },
   "rows": [
     {
@@ -846,18 +846,22 @@
     {
       "location": "packages/ai/src/providers/wire/anthropic_sse.ts:153",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (block) block.args += delta.partial_json",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "1616dcf",
+      "reason": "`block.args += delta.partial_json`, the Anthropic dialect's unbounded tool-argument accumulator. `ToolBlock.args` is a `WireAccumulator` now, an interface with no `+` and no exported implementation, minted only with a required ceiling, so the expression this location named is a compile error rather than a line somebody has to remember not to write. Verified by planting: with the field left typed, restoring the `+=` reddens the typecheck on that line and no other."
     },
     {
       "location": "packages/ai/src/providers/wire/openai_sse.ts:139",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (typeof entry.function?.arguments === 'string') existing.args += entry.function.arguments",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "1616dcf",
+      "reason": "`existing.args += entry.function.arguments`, the same defect in the OpenAI-compatible dialect, closed by the same mechanism and in the same commit. The two parsers are kept identical on purpose: their error-classification comment already says these two must not diverge, and an accumulator bound in one dialect and not the other is the next accumulator W1's altitude paragraph warns about."
     },
     {
       "location": "packages/ai/src/providers/wire/openai_sse.ts:49",
@@ -878,10 +882,12 @@
     {
       "location": "packages/ai/src/providers/wire/sse_frames.ts:19",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "buffer = (buffer + decoder.decode(chunk, { stream: true })).replace(/\\r\\n/g, '\\n')",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "1616dcf",
+      "reason": "The framer's `buffer = buffer + decoder.decode(chunk)`, which shrank only when a frame boundary arrived, so a response carrying none grew one string to the size of the whole body. It is an `SseFrameBuffer` minted from the source's budget now, and the ceiling is on what is PENDING rather than on the response, which is why 2 MB with no boundary refuses while 2 MB of ordinary frames passes. Both halves have a case, and planting `return` in place of the throw reddens the first by name."
     },
     {
       "location": "packages/ai/src/providers/wire/stop_reason.ts:140",

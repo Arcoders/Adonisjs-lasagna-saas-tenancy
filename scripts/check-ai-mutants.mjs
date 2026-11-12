@@ -78,6 +78,7 @@ import { trackedFiles } from './lib/tracked-files.mjs'
 import { stripComments } from '../design/sol-build/carry-readers.mjs'
 import { readRenames, todayPath } from '../design/ai-rebuild/ai-renames.mjs'
 import { judge as judgeBoundedReads } from './check-bounded-reads.mjs'
+import { checkNoGrownLocals } from './check-ai-wire-bound.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -102,6 +103,11 @@ export const FORBIDDEN_FIELDS = ['skip', 'pending', 'todo', 'only', 'xfail', 'di
 export const AUDITOR_ADAPTERS = {
   'check-bounded-reads.mjs:judge': (files) =>
     judgeBoundedReads(new Map(files.map((file) => [file.path, file.source]))).violations,
+  // W1's scan takes the same `{ path, source }` list the planter produces, so the adapter is the
+  // identity. Its second argument is the judged-bounded ledger and is left at its default on
+  // purpose: a mutant judged against an allow-list the corpus supplied would be a mutant judged
+  // against a rule nobody ships.
+  'check-ai-wire-bound.mjs:checkNoGrownLocals': (files) => checkNoGrownLocals(files),
 }
 
 /** Occurrences of `needle` in `haystack`, counted with overlap. */

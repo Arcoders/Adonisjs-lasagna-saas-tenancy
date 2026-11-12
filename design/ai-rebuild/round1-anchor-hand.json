@@ -26,6 +26,42 @@
     "this census fixes the work list's handle, not the mutant's target."
   ],
   "rows": {
+    "packages/ai/src/gateway/ai_chat_controller.ts:536": {
+      "derivation": "prose",
+      "status": "open",
+      "anchor": "const auditBase = {",
+      "reason": "The line is the third of a comment explaining the attribution base the refusal paths share. Finding 39 is that provider-selection and residency refusals are unaudited and answer a different body shape, so the construct the prose documents, the auditBase object those paths would have to use, is the handle: an edit to it is an edit to the thing the finding is about."
+    },
+    "packages/ai/src/gateway/ai_extract_controller.ts:631": {
+      "derivation": "prose",
+      "status": "open",
+      "anchor": "ctx.response.status(200).send(answer)",
+      "reason": "The line is a comment about not re-auditing after an audit outage, which sits in auditFailure and is NOT finding 22's subject. Finding 22 is the 200 answer's idempotency entry, written fail-open and silently while its read was hardened fail-closed, so the anchor moves up to the 200 send itself. This is the one row of the ten where the location's line names a different concern from its finding, and saying so is cheaper than carrying a handle nobody can tie back."
+    },
+    "packages/ai/src/providers/openai_compatible_embedding_provider.ts:79": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "daf3c5e",
+      "reason": "The unbounded `await res.json()` EGR-01's scan named, and the one violation check-bounded-reads.mjs found on its first run. It is now JSON.parse of a body drained under a measured ceiling, so the expression the location named does not exist and the defect it named cannot be written here again without turning that gate red."
+    },
+    "packages/ai/src/providers/wire/anthropic_sse.ts:153": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "1616dcf",
+      "reason": "`block.args += delta.partial_json`, the Anthropic dialect's unbounded tool-argument accumulator. `ToolBlock.args` is a `WireAccumulator` now, an interface with no `+` and no exported implementation, minted only with a required ceiling, so the expression this location named is a compile error rather than a line somebody has to remember not to write. Verified by planting: with the field left typed, restoring the `+=` reddens the typecheck on that line and no other."
+    },
+    "packages/ai/src/providers/wire/openai_sse.ts:139": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "1616dcf",
+      "reason": "`existing.args += entry.function.arguments`, the same defect in the OpenAI-compatible dialect, closed by the same mechanism and in the same commit. The two parsers are kept identical on purpose: their error-classification comment already says these two must not diverge, and an accumulator bound in one dialect and not the other is the next accumulator W1's altitude paragraph warns about."
+    },
+    "packages/ai/src/providers/wire/sse_frames.ts:19": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "1616dcf",
+      "reason": "The framer's `buffer = buffer + decoder.decode(chunk)`, which shrank only when a frame boundary arrived, so a response carrying none grew one string to the size of the whole body. It is an `SseFrameBuffer` minted from the source's budget now, and the ceiling is on what is PENDING rather than on the response, which is why 2 MB with no boundary refuses while 2 MB of ordinary frames passes. Both halves have a case, and planting `return` in place of the throw reddens the first by name."
+    },
     "packages/ai/src/services/ingestion_offload.ts:212": {
       "derivation": "absent",
       "status": "closed",
@@ -44,23 +80,11 @@
       "closedBy": "ec2cc0f",
       "reason": "The worstCase arm of the same body, closed with it by MTR-02. Both of this function's remaining locations close together or neither does, which is the property that makes one commit the right closer for all three."
     },
-    "packages/ai/src/providers/openai_compatible_embedding_provider.ts:79": {
-      "derivation": "absent",
-      "status": "closed",
-      "closedBy": "daf3c5e",
-      "reason": "The unbounded `await res.json()` EGR-01's scan named, and the one violation check-bounded-reads.mjs found on its first run. It is now JSON.parse of a body drained under a measured ceiling, so the expression the location named does not exist and the defect it named cannot be written here again without turning that gate red."
-    },
-    "packages/ai/src/gateway/ai_chat_controller.ts:536": {
+    "packages/ai/src/services/tool_executor.ts:346": {
       "derivation": "prose",
       "status": "open",
-      "anchor": "const auditBase = {",
-      "reason": "The line is the third of a comment explaining the attribution base the refusal paths share. Finding 39 is that provider-selection and residency refusals are unaudited and answer a different body shape, so the construct the prose documents, the auditBase object those paths would have to use, is the handle: an edit to it is an edit to the thing the finding is about."
-    },
-    "packages/ai/src/gateway/ai_extract_controller.ts:631": {
-      "derivation": "prose",
-      "status": "open",
-      "anchor": "ctx.response.status(200).send(answer)",
-      "reason": "The line is a comment about not re-auditing after an audit outage, which sits in auditFailure and is NOT finding 22's subject. Finding 22 is the 200 answer's idempotency entry, written fail-open and silently while its read was hardened fail-closed, so the anchor moves up to the 200 send itself. This is the one row of the ten where the location's line names a different concern from its finding, and saying so is cheaper than carrying a handle nobody can tie back."
+      "anchor": "else await this.deps.actionLedger?.settle(tenant.id, claimedKey, resultTurn.content)",
+      "reason": "The line is the second of a comment claiming a replay hands back exactly what the first attempt produced. Finding 219 is that no code performs that hand-back and every replay is a bare 403, so the recorded result is written for a reader that does not exist. The settle call that writes it is the construct, and it is the one an edit has to move for this row to stop being true."
     },
     "packages/ai/src/types/model_catalog.ts:107": {
       "derivation": "prose",
@@ -79,12 +103,6 @@
       "status": "open",
       "anchor": "readonly signal: AbortSignal",
       "reason": "The line is inside the docblock promising this signal fires on client disconnect. Finding 130 is that no call site can ever make it do so, which is the same R4 shape one field down from the one above. The declaration is the handle, and the prose that is wrong about it is what the repair has to either honour or delete."
-    },
-    "packages/ai/src/services/tool_executor.ts:346": {
-      "derivation": "prose",
-      "status": "open",
-      "anchor": "else await this.deps.actionLedger?.settle(tenant.id, claimedKey, resultTurn.content)",
-      "reason": "The line is the second of a comment claiming a replay hands back exactly what the first attempt produced. Finding 219 is that no code performs that hand-back and every replay is a bare 403, so the recorded result is written for a reader that does not exist. The settle call that writes it is the construct, and it is the one an edit has to move for this row to stop being true."
     }
   }
 }
