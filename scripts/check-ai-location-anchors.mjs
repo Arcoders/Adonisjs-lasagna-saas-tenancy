@@ -98,8 +98,18 @@ const TOTAL = 183
  * into `actionRefusalFor` and is still there, and what is repaired is that the field no longer
  * DECLARES a value it refuses. That is the distinction rule 4 cannot make and the row's reason
  * carries: an anchor matching zero times says the text went, not that the defect did.
+ *
+ * TEN SINCE `1cf966c`, AND THE RATCHET NOW UNDERSTATES THE WORK. D4-I8 closes two defects and
+ * one row: `tool_input.ts:86` was the sanitizer call and the line is gone, while its sibling
+ * `tool_input.ts:71` is the INVOCATION line, which a repair made of a narrowed return type and
+ * a door elsewhere does not touch. Rule 1 can only close a row whose anchor stops matching, so
+ * a location repaired without its line moving stays open for ever and no honest edit here
+ * changes that. The ratchet is still the right instrument, because the alternative, letting a
+ * hand row claim `closed` over an anchor that still matches, is a census that can say anything.
+ * What it costs is that this number is a FLOOR on progress and not a measure of it, which is
+ * worth knowing before anybody reads 173 as the amount of work left.
  */
-const CLOSED_FLOOR = 9
+const CLOSED_FLOOR = 10
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

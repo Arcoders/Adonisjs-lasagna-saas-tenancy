@@ -234,4 +234,91 @@ export const D4_MUTANTS = {
       closedBy: 'e920095',
     },
   ],
+  'D4-I8': [
+    {
+      id: 'mut.ai_d4_i8_sanitize_instead_of_a_door',
+      pattern: 'D4-I8',
+      location: 'packages/ai/src/gateway/tool_input.ts',
+      anchor: '      return admitHostParsedArgs(validated)',
+      replacement: '      return deepSanitize(validated) as Record<string, unknown>',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner refuses this and section 6 gives T8 none, deliberately: the mechanism is ' +
+          'a narrowed return type plus a function that throws, and a scan asserting either ' +
+          'would be the redundant device this bundle punishes. The oracle is the suite, and ' +
+          'EIGHT tests reddened with this planted, which is the measurement: three rows of ' +
+          '`security_tool_input_validation.spec.ts` (the async validator, the hand-rolled ' +
+          'thenable, the Date at depth), the rewritten pollution row of ' +
+          '`security_tool_args_fuzz.spec.ts`, the identity row asserting a plain object comes ' +
+          'back unchanged, and three rows of the choke-point spec including the one counting ' +
+          '`deepSanitize` calls in this file. All watched.',
+      },
+      why:
+        "The shipped line, and the whole shape of the defect: a repair wearing a check's " +
+        "clothes. `deepSanitize` of an async validator's promise has no own enumerable keys, " +
+        'so it answered `{}` and the handler ran with NO ARGUMENTS, silently; and a `Date` at ' +
+        'any depth flattened to `{}`, so the handler saw an empty object where the host had put ' +
+        'a date and `argsHash` was computed over that. Both were reproduced by running the real ' +
+        'sanitizer before the repair rather than read off its source.',
+      severity: 'high',
+      reviewed: '2026-11-12',
+      closedBy: '1cf966c',
+    },
+    {
+      id: 'mut.ai_d4_i8_refusal_leaves_the_rejection_unhandled',
+      pattern: 'D4-I8',
+      location: 'packages/ai/src/gateway/tool_input.ts',
+      anchor:
+        '    void (value as PromiseLike<unknown>).then(\n      () => {},\n      () => {}\n    )\n',
+      replacement: '    // the no-op rejection handler, removed\n',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The oracle is `a REJECTING async parseInput is refused without an unhandled ' +
+          "rejection`, which observes a `process.on('unhandledRejection')` listener rather " +
+          'than arguing from the code, and it was watched reddening with this planted. That ' +
+          'check was written suspecting itself: a listener-based test passes for the wrong ' +
+          'reason very easily, and asserting synchronously would have passed with the handler ' +
+          'absent, since an unhandled rejection is reported only after the microtask queue ' +
+          'drains. It waits one macrotask for that reason.',
+      },
+      why:
+        'THE HALF A REFUSAL DOES NOT CLOSE, and finding 208 names it: "an unhandled rejection" ' +
+        "beside the empty arguments. By the time the door runs, the host's promise exists with " +
+        'nothing attached to it, so refusing the call leaves a rejection that takes the process ' +
+        'down through `unhandledRejection` wherever a deployment treats it as fatal. Refusing ' +
+        'correctly and still crashing is a worse outcome than the original defect on such a ' +
+        'host, which is why this arm is not decoration.',
+      severity: 'high',
+      reviewed: '2026-11-12',
+      closedBy: '1cf966c',
+    },
+    {
+      id: 'mut.ai_d4_i8_door_judges_only_the_top_level',
+      pattern: 'D4-I8',
+      location: 'packages/ai/src/gateway/tool_input.ts',
+      anchor: "  if (!isPlainObject(value)) refuseHostParse('not_an_object')\n  admitDeep(value)\n",
+      replacement: "  if (!isPlainObject(value)) refuseHostParse('not_an_object')\n",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'Four tests reddened, watched: the Date-at-depth row, the dangerous-key-at-depth row, ' +
+          'the rewritten pollution row in the fuzz spec, and the vocabulary row that drives ' +
+          'every reason and so loses two of the five. A top-level-only door is the most ' +
+          'plausible simplification somebody will make here, because the shapes it admits all ' +
+          'LOOK like plain objects at the top.',
+      },
+      why:
+        'The depth is the point. `parseInput` SUPERSEDES the shipped whitelist checker, so its ' +
+        "return is the last thing between the model-derived arguments and the host's handler, " +
+        'and a nested `Date`, `Map` or prototype-polluting key is exactly what the old ' +
+        'sanitizer flattened or stripped at every level. A door judging only the top rebuilds ' +
+        'the hole one level down, where it is harder to see and where the shipped specs already ' +
+        'had a row proving somebody thought about depth once.',
+      severity: 'high',
+      reviewed: '2026-11-12',
+      closedBy: '1cf966c',
+    },
+  ],
 } as const satisfies Readonly<Record<string, readonly [Mutant, ...Mutant[]]>>

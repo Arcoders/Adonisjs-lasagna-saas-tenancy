@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 174,
-    "closed": 9,
-    "byHand": 15
+    "open": 173,
+    "closed": 10,
+    "byHand": 16
   },
   "rows": [
     {
@@ -720,10 +720,12 @@
     {
       "location": "packages/ai/src/gateway/tool_input.ts:86",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "return deepSanitize(validated) as Record<string, unknown>",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "1cf966c",
+      "reason": "`return deepSanitize(validated) as Record<string, unknown>`, finding 201: the sanitizer flattened every non-plain object a host `parseInput` returned, so a `Date` argument reached the handler as `{}`. Measured by running before the repair: `{when: new Date()}` came back as `{\"when\":{}}`. D4-I8 replaces the line with `admitHostParsedArgs`, which admits or refuses and never repairs, so there is no sanitizer left on this path to flatten anything. NOTE FOR THE READER OF THIS RAIL: its sibling `tool_input.ts:71` stays OPEN and its defect is closed too. That anchor is the invocation line, which the repair does not touch, and a row only closes when its anchor stops matching, so the work list understates D4 by one."
     },
     {
       "location": "packages/ai/src/gateway/tool_loop.ts:190",

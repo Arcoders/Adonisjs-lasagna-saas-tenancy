@@ -115,6 +115,12 @@
       "status": "closed",
       "closedBy": "e920095",
       "reason": "`if (tool.requiresConfirmation === false) {`, the runtime refusal of a value the field declared as legal. The finding was the gap between the two: declared `boolean`, so a host could write it, typecheck clean, boot clean and meet a 403 on the first call. D4-I3 narrows the field to `?: true` and the boot validator refuses an explicit `false` BY NAME, so the three doors agree. The line itself is gone from this site: the refusal moved into `actionRefusalFor`, the one predicate both advertise and execute read, and it carries an argued cast there because the narrowed type says the comparison cannot hold, which is true of every host that typechecks against us and false of the one this arm exists for."
+    },
+    "packages/ai/src/gateway/tool_input.ts:86": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "1cf966c",
+      "reason": "`return deepSanitize(validated) as Record<string, unknown>`, finding 201: the sanitizer flattened every non-plain object a host `parseInput` returned, so a `Date` argument reached the handler as `{}`. Measured by running before the repair: `{when: new Date()}` came back as `{\"when\":{}}`. D4-I8 replaces the line with `admitHostParsedArgs`, which admits or refuses and never repairs, so there is no sanitizer left on this path to flatten anything. NOTE FOR THE READER OF THIS RAIL: its sibling `tool_input.ts:71` stays OPEN and its defect is closed too. That anchor is the invocation line, which the repair does not touch, and a row only closes when its anchor stops matching, so the work list understates D4 by one."
     }
   }
 }
