@@ -108,8 +108,16 @@ const TOTAL = 183
  * hand row claim `closed` over an anchor that still matches, is a census that can say anything.
  * What it costs is that this number is a FLOOR on progress and not a measure of it, which is
  * worth knowing before anybody reads 173 as the amount of work left.
+ *
+ * ELEVEN SINCE `4e915bf`. D4-I4 closes `tool_gate.ts:343`, the silent truncation of the one line
+ * a human reads before authorizing a mutation, and this one is a CLEAN closure of the kind rule 1
+ * is good at: the expression is gone and cannot be written back under any spelling, because the
+ * return type is branded and `.slice`, `.substring` and a template-literal re-wrap each give the
+ * same TS2322. The unfiled mirror in `review_gate.ts` closes in the same commit and has no row,
+ * because the round never filed it, which is the other direction of the same blind spot: the
+ * census counts findings and not defects.
  */
-const CLOSED_FLOOR = 10
+const CLOSED_FLOOR = 11
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

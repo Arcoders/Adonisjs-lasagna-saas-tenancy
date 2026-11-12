@@ -80,6 +80,7 @@ import { readRenames, todayPath } from '../design/ai-rebuild/ai-renames.mjs'
 import { judge as judgeBoundedReads } from './check-bounded-reads.mjs'
 import { checkNoGrownLocals } from './check-ai-wire-bound.mjs'
 import { checkCappedOnce, checkOneMint } from './check-ai-invariant-18.mjs'
+import { checkNoForeignCast } from './check-ai-invariant-17.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -116,6 +117,10 @@ export const AUDITOR_ADAPTERS = {
   // makes the sweep look wider than it is while the `none` arm quietly gets harder to satisfy.
   'check-ai-invariant-18.mjs:checkCappedOnce': (files) => checkCappedOnce(files),
   'check-ai-invariant-18.mjs:checkOneMint': (files) => checkOneMint(files),
+  // D4-I4's cast rule, which exists for exactly one plant shape: the truncation the brand
+  // refuses, written through a cast the brand cannot refuse. `checkMintIsReached` is not here
+  // for the reason the comment above gives, no mutant drives it.
+  'check-ai-invariant-17.mjs:checkNoForeignCast': (files) => checkNoForeignCast(files),
 }
 
 /** Occurrences of `needle` in `haystack`, counted with overlap. */
@@ -182,7 +187,9 @@ async function loadCorpus(files) {
     // sibling, so emitting `.mjs` left every one of those specifiers resolving to nothing.
     writeFileSync(join(scratch, 'package.json'), '{ "type": "module" }\n')
     for (const { path, source } of files) {
-      const rel = path.slice('packages/ai/tests/@architecture/mutants/'.length).replace(/\.ts$/, '.js')
+      const rel = path
+        .slice('packages/ai/tests/@architecture/mutants/'.length)
+        .replace(/\.ts$/, '.js')
       const out = join(scratch, rel)
       const emitted = ts.transpileModule(source, {
         compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
@@ -276,7 +283,9 @@ export function auditMutant(mutant, readFile, tracked, anchorRows, adapters, onD
         'not tied to the work list it is supposed to be built on.'
     )
   } else if (typeof mutant.closedBy !== 'string' || mutant.closedBy.length === 0) {
-    problems.push(`${at}: rule 6, a mutant must name the commit that closed its site in \`closedBy\`.`)
+    problems.push(
+      `${at}: rule 6, a mutant must name the commit that closed its site in \`closedBy\`.`
+    )
   }
 
   // Rule 5, over the planted source.
@@ -410,7 +419,9 @@ export function auditCoverage(mutants, nulls, debt, patternsInCoverage) {
           'the row: the ceiling only shrinks.'
       )
     } else if (!patternsInCoverage.includes(pattern)) {
-      problems.push(`rule 7, ${pattern} is declared as owing a mutant and COVERAGE.md does not name it`)
+      problems.push(
+        `rule 7, ${pattern} is declared as owing a mutant and COVERAGE.md does not name it`
+      )
     }
   }
 
@@ -493,7 +504,10 @@ async function main() {
 
   // Rule 8's runtime half, taken before anything is read, so a run that dirtied the tree is caught
   // even if it dirtied it on the way in.
-  const porcelainBefore = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' })
+  const porcelainBefore = execFileSync('git', ['status', '--porcelain'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
 
   const corpusFiles = trackedFiles(ROOT, {
     subject: 'the AI mutant corpus',
@@ -510,7 +524,9 @@ async function main() {
   const { MUTANTS, NULL_MUTANTS } = await loadCorpus(corpusFiles)
   const debt = JSON.parse(readFileSync(DEBT, 'utf8'))
   const anchorRows = JSON.parse(readFileSync(ANCHORS, 'utf8')).rows
-  const inCoverage = patternsOf(readFileSync(join(ROOT, 'design', 'ai-rebuild', 'COVERAGE.md'), 'utf8'))
+  const inCoverage = patternsOf(
+    readFileSync(join(ROOT, 'design', 'ai-rebuild', 'COVERAGE.md'), 'utf8')
+  )
 
   const tracked = new Set(
     trackedFiles(ROOT, { subject: 'the AI package source', dirs: ['packages/ai/src'] })
@@ -528,7 +544,8 @@ async function main() {
       problems.push(...auditMutant(mutant, readFile, tracked, anchorRows, AUDITOR_ADAPTERS, onDisk))
     }
   }
-  for (const arm of NULL_MUTANTS) problems.push(...auditNull(arm, readFile, tracked, AUDITOR_ADAPTERS, onDisk))
+  for (const arm of NULL_MUTANTS)
+    problems.push(...auditNull(arm, readFile, tracked, AUDITOR_ADAPTERS, onDisk))
 
   // Rule 5's other direction over the adapter table.
   const named = new Set(
@@ -552,7 +569,10 @@ async function main() {
   // Rule 8's runtime half, closed. Every plant above was a string operation over a source already
   // in memory, so this should be identical by construction; asserting it is what makes "by
   // construction" a measurement rather than a claim about code somebody may later change.
-  const porcelainAfter = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' })
+  const porcelainAfter = execFileSync('git', ['status', '--porcelain'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
   if (porcelainAfter !== porcelainBefore) {
     problems.push(
       'rule 8, the worktree is not byte-identical after this run. A plant here is a string operation ' +
@@ -615,11 +635,13 @@ function selfTest() {
   {
     check(
       'r0 a value import is refused',
-      only(auditLedgerIsData([{ path: 'c.ts', source: "import { x } from './y.js'\n" }]), 'rule 0').length === 1
+      only(auditLedgerIsData([{ path: 'c.ts', source: "import { x } from './y.js'\n" }]), 'rule 0')
+        .length === 1
     )
     check(
       'r0 a type import is fine',
-      auditLedgerIsData([{ path: 'c.ts', source: "import type { X } from './y.js'\n" }]).length === 0
+      auditLedgerIsData([{ path: 'c.ts', source: "import type { X } from './y.js'\n" }]).length ===
+        0
     )
     check(
       'r0 an import inside a comment is not an import',
@@ -630,10 +652,16 @@ function selfTest() {
   // Rule 1, both spellings.
   {
     const src = { 'packages/ai/src/a.ts': 'const good = 1\n' }
-    check('r1 a unique anchor is silent', only(auditMutant(base, files(src), tracked, rows, silent), 'rule 1').length === 0)
+    check(
+      'r1 a unique anchor is silent',
+      only(auditMutant(base, files(src), tracked, rows, silent), 'rule 1').length === 0
+    )
 
     const twice = { 'packages/ai/src/a.ts': 'const good = 1\nconst good = 1\n' }
-    check('r1 twice fails', only(auditMutant(base, files(twice), tracked, rows, silent), 'rule 1').length === 1)
+    check(
+      'r1 twice fails',
+      only(auditMutant(base, files(twice), tracked, rows, silent), 'rule 1').length === 1
+    )
 
     const gone = { 'packages/ai/src/a.ts': 'const other = 2\n' }
     const absent = only(auditMutant(base, files(gone), tracked, rows, silent), 'rule 1')
@@ -657,16 +685,21 @@ function selfTest() {
     )
     check(
       'r3 a replacement equal to the anchor fails',
-      only(auditMutant({ ...base, replacement: base.anchor }, files(src), tracked, rows, silent), 'rule 3').length === 1
+      only(
+        auditMutant({ ...base, replacement: base.anchor }, files(src), tracked, rows, silent),
+        'rule 3'
+      ).length === 1
     )
     check(
       'r4 a thin why fails',
-      only(auditMutant({ ...base, why: 'short' }, files(src), tracked, rows, silent), 'rule 4').length === 1
+      only(auditMutant({ ...base, why: 'short' }, files(src), tracked, rows, silent), 'rule 4')
+        .length === 1
     )
     for (const field of FORBIDDEN_FIELDS) {
       check(
         `r4 a \`${field}\` field fails`,
-        only(auditMutant({ ...base, [field]: true }, files(src), tracked, rows, silent), 'rule 4').length === 1
+        only(auditMutant({ ...base, [field]: true }, files(src), tracked, rows, silent), 'rule 4')
+          .length === 1
       )
     }
   }
@@ -697,8 +730,17 @@ function selfTest() {
   // Rule 5's null arm.
   {
     const src = { 'packages/ai/src/a.ts': 'const good = 1\n' }
-    const arm = { id: 'nul.ai_x', location: 'packages/ai/src/a.ts', anchor: 'const good = 1', replacement: 'const  good  = 1', why: 'w' }
-    check('null: a silent auditor leaves it clean', auditNull(arm, files(src), tracked, silent).length === 0)
+    const arm = {
+      id: 'nul.ai_x',
+      location: 'packages/ai/src/a.ts',
+      anchor: 'const good = 1',
+      replacement: 'const  good  = 1',
+      why: 'w',
+    }
+    check(
+      'null: a silent auditor leaves it clean',
+      auditNull(arm, files(src), tracked, silent).length === 0
+    )
     const noisy = auditNull(arm, files(src), tracked, loud)
     check('null: a flagging auditor fails', noisy.length === 1)
     check('null: and suspects the arm first', noisy[0].includes('wider than it claims'))
@@ -739,12 +781,24 @@ function selfTest() {
     check('r4 a single-site critical pattern fails', only(single.problems, 'rule 4').length === 1)
     check(
       'r4 a declared exception clears it',
-      only(auditCoverage(one, nulls, { ...floorless, floorExceptions: { 'D1-I1': 'r' } }, ['D1-I1']).problems, 'rule 4').length === 0
+      only(
+        auditCoverage(one, nulls, { ...floorless, floorExceptions: { 'D1-I1': 'r' } }, ['D1-I1'])
+          .problems,
+        'rule 4'
+      ).length === 0
     )
-    check('r4 two sites clear it', only(auditCoverage(twoSites, nulls, floorless, ['D1-I1']).problems, 'rule 4').length === 0)
+    check(
+      'r4 two sites clear it',
+      only(auditCoverage(twoSites, nulls, floorless, ['D1-I1']).problems, 'rule 4').length === 0
+    )
     check(
       'r4 an exception that is no longer needed fails',
-      only(auditCoverage(twoSites, nulls, { ...floorless, floorExceptions: { 'D1-I1': 'r' } }, ['D1-I1']).problems, 'Delete the row').length === 1
+      only(
+        auditCoverage(twoSites, nulls, { ...floorless, floorExceptions: { 'D1-I1': 'r' } }, [
+          'D1-I1',
+        ]).problems,
+        'Delete the row'
+      ).length === 1
     )
 
     // FILTERED ON THE MESSAGE AND NOT ON "rule 7", because the floors are rule 7 too and they fire
@@ -752,25 +806,41 @@ function selfTest() {
     // never see one: the witness was wrong, not the rule.
     check(
       'r7 an undeclared pattern with no mutant fails',
-      only(auditCoverage(twoSites, nulls, floorless, ['D1-I1', 'D9-I9']).problems, 'is in COVERAGE.md').length === 1
+      only(
+        auditCoverage(twoSites, nulls, floorless, ['D1-I1', 'D9-I9']).problems,
+        'is in COVERAGE.md'
+      ).length === 1
     )
     check(
       'r7 declaring it clears it',
       only(
-        auditCoverage(twoSites, nulls, { ...floorless, patternsWithNoMutant: ['D9-I9'] }, ['D1-I1', 'D9-I9'])
-          .problems,
+        auditCoverage(twoSites, nulls, { ...floorless, patternsWithNoMutant: ['D9-I9'] }, [
+          'D1-I1',
+          'D9-I9',
+        ]).problems,
         'is in COVERAGE.md'
       ).length === 0
     )
     check(
       'r7 a declared pattern that now has a mutant fails',
-      only(auditCoverage(twoSites, nulls, { ...floorless, patternsWithNoMutant: ['D1-I1'] }, ['D1-I1']).problems, 'only shrinks').length === 1
+      only(
+        auditCoverage(twoSites, nulls, { ...floorless, patternsWithNoMutant: ['D1-I1'] }, ['D1-I1'])
+          .problems,
+        'only shrinks'
+      ).length === 1
     )
     check(
       'r7 a declared pattern COVERAGE.md does not name fails',
-      only(auditCoverage(twoSites, nulls, { ...floorless, patternsWithNoMutant: ['ZZ-I1'] }, ['D1-I1']).problems, 'does not name it').length === 1
+      only(
+        auditCoverage(twoSites, nulls, { ...floorless, patternsWithNoMutant: ['ZZ-I1'] }, ['D1-I1'])
+          .problems,
+        'does not name it'
+      ).length === 1
     )
-    check('r7 the floors fire under the subject', only(auditCoverage(one, [], floorless, ['D1-I1']).problems, 'rule 7').length >= 1)
+    check(
+      'r7 the floors fire under the subject',
+      only(auditCoverage(one, [], floorless, ['D1-I1']).problems, 'rule 7').length >= 1
+    )
   }
 
   // Rule 8's source half.
@@ -791,7 +861,8 @@ function selfTest() {
     // invocation.
     check(
       'r8 the verbs named outside an invocation are not a violation',
-      auditRunnerIsReadOnly("const DENIED = ['checkout', 'restore', 'stash', 'clean']\n").length === 0
+      auditRunnerIsReadOnly("const DENIED = ['checkout', 'restore', 'stash', 'clean']\n").length ===
+        0
     )
     check(
       'r8 a verb in a comment is not an invocation either',
@@ -801,7 +872,8 @@ function selfTest() {
 
   // patternsOf.
   {
-    const md = '| critical | `src/a.ts:1` | D1-I1 | `x.md` | r |\n| low | `src/b.ts:2` | K5 | `y.md` | r |\n'
+    const md =
+      '| critical | `src/a.ts:1` | D1-I1 | `x.md` | r |\n| low | `src/b.ts:2` | K5 | `y.md` | r |\n'
     check('patternsOf reads both spellings', JSON.stringify(patternsOf(md)) === '["D1-I1","K5"]')
     check('patternsOf ignores a non-row', patternsOf('| header | x | y | z | w |\n').length === 0)
   }
@@ -811,7 +883,9 @@ function selfTest() {
 }
 
 if (import.meta.main === undefined) {
-  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  console.error(
+    `this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`
+  )
   process.exit(2)
 }
 if (import.meta.main) {

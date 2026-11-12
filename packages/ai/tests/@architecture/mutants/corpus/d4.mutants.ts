@@ -33,6 +33,15 @@ import type { Mutant } from '../closed_patterns.js'
  * `ai_provider_contract.ts`, a different file with a different owner, reddens `NoUnnamedField` in
  * the checker's module and nowhere else.
  *
+ * ## AND RULE 6 HAS NO HOME FOR THE REVIEW MIRROR EITHER, BY THE OTHER ROUTE
+ *
+ * D4-I4 repairs two sites and the round filed ONE. `review_gate.ts` is the unfiled mirror, so
+ * the anchor census names no location in it and rule 6 refuses a mutant there, exactly as it
+ * refuses one in a file a repair created. The plant was still made and watched, and it is where
+ * `check-ai-invariant-17.mjs` proved itself: restoring the truncation behind a cast reddened the
+ * spec AND the guard. Two instances of this limit in one rail is the measurement: the census
+ * counts FINDINGS, and a corpus keyed to it can only hold mutants for defects somebody filed.
+ *
  * ## BOTH SAY `none` AND THAT IS THE HONEST ANSWER
  *
  * No scanner refuses either and none should. "One checker, both entry points" is a fact about call
@@ -380,6 +389,67 @@ export const D4_MUTANTS = {
       severity: 'medium',
       reviewed: '2026-11-12',
       closedBy: 'ed72391',
+    },
+  ],
+  'D4-I4': [
+    {
+      id: 'mut.ai_d4_i4_tool_summary_truncated_behind_a_cast',
+      pattern: 'D4-I4',
+      location: 'packages/ai/src/gateway/tool_gate.ts',
+      anchor: "  if (verdict.kind === 'whole') return verdict.text\n",
+      replacement:
+        "  if (verdict.kind === 'whole') return verdict.text\n" +
+        "  if (verdict.reason === 'over_bound') {\n" +
+        '    return String(text).slice(0, AI_TOOL_ARGS_SUMMARY_MAX_CHARS) as WholeHumanText\n' +
+        '  }\n',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-invariant-17.mjs',
+        auditor: 'checkNoForeignCast',
+      },
+      why:
+        'THE PLANT THE TYPE CANNOT REFUSE, which is the only reason this invariant has a scan at ' +
+        'all. Returning a shortened string does not compile, measured against three spellings; ' +
+        'returning a shortened string THROUGH A CAST compiles cleanly and restores the exact ' +
+        'defect, a person shown a sentence cut off mid-clause and asked to authorize the ' +
+        'mutation it describes. Every brand has this hole and the rule is what closes it: the ' +
+        'claim `WholeHumanText` makes is that the text reached its reader entire, and a cast ' +
+        'makes that claim without checking it.',
+      severity: 'low',
+      reviewed: '2026-11-12',
+      closedBy: '4e915bf',
+    },
+    {
+      id: 'mut.ai_d4_i4_mint_shortens_instead_of_refusing',
+      pattern: 'D4-I4',
+      location: 'packages/ai/src/gateway/tool_gate.ts',
+      anchor: '  const verdict = boundedHumanText(text)\n',
+      replacement:
+        '  const verdict = boundedHumanText(\n' +
+        "    typeof text === 'string' ? text.slice(0, AI_TOOL_ARGS_SUMMARY_MAX_CHARS) : text\n" +
+        '  )\n',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner refuses this and none should: shortening the INPUT before the mint is ' +
+          'indistinguishable, to any source rule, from passing a value that happens to fit. ' +
+          'The oracle is ' +
+          '`security_human_text_whole_or_refused.spec.ts`, whose over-bound row reddens because ' +
+          'the refusal never fires, and it is the subtlest of the three plants here: the brand ' +
+          'is intact, the cast rule is satisfied, the types all hold, and the person is still ' +
+          'shown half a sentence. What the type buys is that the shortening has to be written ' +
+          'somewhere a reader can see it, not that nobody can write it.',
+      },
+      why:
+        'The defect moved one line UP, which is the most likely way somebody restores it while ' +
+        'believing they are respecting the invariant: feed the mint something that fits and it ' +
+        'answers `whole` honestly. The brand says the text reached its reader entire and that ' +
+        'stays true; what stops being true is that the text is the one the host wrote. It is ' +
+        'the honest limit of a brand on a string and the reason the acceptance rows assert the ' +
+        'REFUSAL rather than the length.',
+      severity: 'low',
+      reviewed: '2026-11-12',
+      closedBy: '4e915bf',
     },
   ],
 } as const satisfies Readonly<Record<string, readonly [Mutant, ...Mutant[]]>>

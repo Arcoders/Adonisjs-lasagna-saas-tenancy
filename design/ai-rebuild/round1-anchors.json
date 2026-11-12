@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 173,
-    "closed": 10,
-    "byHand": 16
+    "open": 172,
+    "closed": 11,
+    "byHand": 17
   },
   "rows": [
     {
@@ -694,10 +694,12 @@
     {
       "location": "packages/ai/src/gateway/tool_gate.ts:343",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "return text.length > AI_TOOL_ARGS_SUMMARY_MAX_CHARS",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "4e915bf",
+      "reason": "`return text.length > AI_TOOL_ARGS_SUMMARY_MAX_CHARS` and the slice under it: the silent truncation of the one line a human reads before authorizing a mutation. The expression is gone and cannot be written back under any spelling, which is the part worth recording: `renderActionSummary` returns a branded `WholeHumanText`, so `.slice`, `.substring` and even a template-literal re-wrap each give the same TS2322, measured by planting all three. The unfiled mirror in `review_gate.ts` closes in the same commit and carries no row of its own because the round never filed it."
     },
     {
       "location": "packages/ai/src/gateway/tool_gate.ts:480",

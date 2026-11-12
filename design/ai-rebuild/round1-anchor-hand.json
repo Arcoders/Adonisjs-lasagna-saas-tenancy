@@ -121,6 +121,12 @@
       "status": "closed",
       "closedBy": "1cf966c",
       "reason": "`return deepSanitize(validated) as Record<string, unknown>`, finding 201: the sanitizer flattened every non-plain object a host `parseInput` returned, so a `Date` argument reached the handler as `{}`. Measured by running before the repair: `{when: new Date()}` came back as `{\"when\":{}}`. D4-I8 replaces the line with `admitHostParsedArgs`, which admits or refuses and never repairs, so there is no sanitizer left on this path to flatten anything. NOTE FOR THE READER OF THIS RAIL: its sibling `tool_input.ts:71` stays OPEN and its defect is closed too. That anchor is the invocation line, which the repair does not touch, and a row only closes when its anchor stops matching, so the work list understates D4 by one."
+    },
+    "packages/ai/src/gateway/tool_gate.ts:343": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "4e915bf",
+      "reason": "`return text.length > AI_TOOL_ARGS_SUMMARY_MAX_CHARS` and the slice under it: the silent truncation of the one line a human reads before authorizing a mutation. The expression is gone and cannot be written back under any spelling, which is the part worth recording: `renderActionSummary` returns a branded `WholeHumanText`, so `.slice`, `.substring` and even a template-literal re-wrap each give the same TS2322, measured by planting all three. The unfiled mirror in `review_gate.ts` closes in the same commit and carries no row of its own because the round never filed it."
     }
   }
 }
