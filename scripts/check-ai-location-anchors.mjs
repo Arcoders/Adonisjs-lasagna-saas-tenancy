@@ -82,8 +82,18 @@ const TOTAL = 183
  * cannot name itself. That is also why the bundle's rule that a rail writes its pattern's mutant IN
  * the repairing commit is unachievable for a rail whose repair lands in this repository, and the
  * mutant corpus moves in the same pair of commits for the same reason.
+ *
+ * EIGHT SINCE `11d0a6a`. D4-I2 deletes `isValidToolDefinition` rather than editing it, so
+ * `tool_gate.ts:480` names a declaration with no successor to re-anchor to. It is the first
+ * closure here whose repair REMOVED a control instead of bounding one, which is the case rule 4
+ * is weakest against: a location whose code was deleted matches zero times whether it was
+ * repaired or merely dropped, and nothing in this gate can tell those apart. What distinguishes
+ * them is the row's reason, which is read rather than checked, and here it is that the five
+ * shapes the deleted four-field predicate admitted moved into a `Record` the compiler holds
+ * total against `keyof AIToolHostDefinition`, so the check is stricter after the deletion than
+ * it was before it.
  */
-const CLOSED_FLOOR = 7
+const CLOSED_FLOOR = 8
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

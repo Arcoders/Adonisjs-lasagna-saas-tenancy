@@ -103,6 +103,12 @@
       "status": "open",
       "anchor": "readonly signal: AbortSignal",
       "reason": "The line is inside the docblock promising this signal fires on client disconnect. Finding 130 is that no call site can ever make it do so, which is the same R4 shape one field down from the one above. The declaration is the handle, and the prose that is wrong about it is what the repair has to either honour or delete."
+    },
+    "packages/ai/src/gateway/tool_gate.ts:480": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "11d0a6a",
+      "reason": "`function isValidToolDefinition(tool: unknown): tool is AIToolHostDefinition {`, the four-field shape check the request path used while the boot validator applied nine. D4-I2 DELETES it rather than editing it, so the declaration this location named has no successor to re-anchor to and its one call site had to be revisited: an object-returning replacement under the old name would have left `if (!checker(x))` compiling and always false. What the location was filed for, that `mode` went unchecked here, is now a compile-forced `Record` over a field list tied to `keyof AIToolHostDefinition` in both directions, and planting a `mode` arm that admits anything reddens three of the contract spec's four tests by name."
     }
   }
 }
