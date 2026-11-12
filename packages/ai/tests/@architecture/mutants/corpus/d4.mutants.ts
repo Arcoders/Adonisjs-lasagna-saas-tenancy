@@ -321,4 +321,65 @@ export const D4_MUTANTS = {
       closedBy: '1cf966c',
     },
   ],
+  'D4-I6': [
+    {
+      id: 'mut.ai_d4_i6_no_bound_at_the_boundary',
+      pattern: 'D4-I6',
+      location: 'packages/ai/src/services/ai_audit_writer.ts',
+      anchor: '    const row = boundAuditStrings(unbounded)',
+      replacement: '    const row = unbounded',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The oracle is `contracts_ai_audit_column_bounds.spec.ts`, whose chain row and ' +
+          'end-to-end row both reddened with this planted, watched. The end-to-end row is the ' +
+          'one worth the sentence: it was INERT when first written, asserting that a row landed ' +
+          'on a fake that accepts any length, and this exact plant left it GREEN. The fake was ' +
+          'given an opt-in `varcharWidths` raising 22001 like a real column, with the widths ' +
+          'parsed from the migration stubs by the caller rather than read from ' +
+          '`AI_AUDIT_COLUMN_BOUNDS`, because the second would make the witness pass by ' +
+          'construction. No scanner holds this and none should: the compile-forced half is the ' +
+          '`Record` over the column list, and a scan asserting a function is called would be ' +
+          'the redundant device this bundle punishes.',
+      },
+      why:
+        'Finding 211: a model-authored tool name reached a `varchar(255)` audit column ' +
+        'untruncated, the insert raised 22001, `#auditToolSafe` swallowed it by design, and a ' +
+        'long-name probe therefore left NO audit row at all. The producer is the model, so no ' +
+        'amount of care at the call sites reaches it; the bound has to live once at the durable ' +
+        'boundary. Removing it restores the exact sequence, and the swallow is what makes it ' +
+        'silent rather than loud.',
+      severity: 'medium',
+      reviewed: '2026-11-12',
+      closedBy: 'ed72391',
+    },
+    {
+      id: 'mut.ai_d4_i6_bound_after_the_checksum',
+      pattern: 'D4-I6',
+      location: 'packages/ai/src/services/ai_audit_writer.ts',
+      anchor: '          const values = entryColumns(entry)',
+      replacement:
+        '          const values = entryColumns({ ...entry, ...boundAuditStrings(entry) })',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          "The oracle is the same spec's chain row, `a reason past its column is truncated and " +
+          'the chain still VERIFIES`, watched going red with this planted. It is the mutant that ' +
+          'matters most here because the plant is the OBVIOUS implementation: bounding where the ' +
+          'row becomes columns reads better than bounding at the top of `append`, and the first ' +
+          'draft of this repair nearly went there.',
+      },
+      why:
+        'THE REPAIR IN THE WRONG PLACE, which is a different defect from no repair at all and a ' +
+        'worse one. `auditChecksum` hashes the row and `verify` recomputes from the STORED row, ' +
+        'so a value bounded after the hash is a row whose checksum covers text that is no longer ' +
+        'in the column: every truncated row reports as a chain break, and audit verify goes red ' +
+        'on a deployment where nothing is wrong. A guard that reports tampering over a long ' +
+        'diagnostic string is worse than one that reports nothing, because it is the signal ' +
+        'somebody is supposed to trust.',
+      severity: 'medium',
+      reviewed: '2026-11-12',
+      closedBy: 'ed72391',
+    },
+  ],
 } as const satisfies Readonly<Record<string, readonly [Mutant, ...Mutant[]]>>
