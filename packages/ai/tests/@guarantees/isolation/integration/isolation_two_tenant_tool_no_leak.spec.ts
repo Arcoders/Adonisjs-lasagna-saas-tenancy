@@ -8,6 +8,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import ToolExecutorService from '../../../../src/tools/tool_executor.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'
+import { mintToolRegistry } from '../../../../src/tools/tool_gate.js'
 
 /**
  * The isolation proof on a REAL database: two tenants in two schemas, one tool, and a
@@ -121,10 +122,10 @@ test.group('two-tenant tool isolation (real Postgres)', (group) => {
     const service = executorService()
 
     const aResult = await service
-      .forRequest(ctx, A.tenant, [readBookings])
+      .forRequest(ctx, A.tenant, mintToolRegistry([readBookings]))
       .execute(call, signal(), 1)
     const bResult = await service
-      .forRequest(ctx, B.tenant, [readBookings])
+      .forRequest(ctx, B.tenant, mintToolRegistry([readBookings]))
       .execute(call, signal(), 1)
 
     // The result is a fenced tool turn; the rows ride inside its content.
@@ -157,7 +158,7 @@ test.group('two-tenant tool isolation (real Postgres)', (group) => {
     let caught: unknown
     await als.run(B.tenant.id, async () => {
       try {
-        await service.forRequest(ctx, A.tenant, [spy]).execute(call, signal(), 1)
+        await service.forRequest(ctx, A.tenant, mintToolRegistry([spy])).execute(call, signal(), 1)
       } catch (error) {
         caught = error
       }
@@ -182,7 +183,11 @@ test.group('two-tenant tool isolation (real Postgres)', (group) => {
     const service = executorService()
 
     const aRows = JSON.parse(
-      (await service.forRequest(ctx, A.tenant, [readBookings]).execute(call, signal(), 1)).content
+      (
+        await service
+          .forRequest(ctx, A.tenant, mintToolRegistry([readBookings]))
+          .execute(call, signal(), 1)
+      ).content
         .replace('<tool_result>', '')
         .replace('</tool_result>', '')
     ) as { rows: string[] }
@@ -196,7 +201,9 @@ test.group('two-tenant tool isolation (real Postgres)', (group) => {
   test('the scope is released after the call, leaving no ambient bleed', async ({ assert }) => {
     // A leaked scope would make the NEXT call read the previous tenant's schema.
     const service = executorService()
-    await service.forRequest(ctx, A.tenant, [readBookings]).execute(call, signal(), 1)
+    await service
+      .forRequest(ctx, A.tenant, mintToolRegistry([readBookings]))
+      .execute(call, signal(), 1)
     assert.isUndefined(als.getStore(), 'the tool call must not leave a scope bound behind it')
   }).skip(() => !ready, 'Postgres unavailable')
 })

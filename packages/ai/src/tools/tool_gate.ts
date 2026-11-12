@@ -23,12 +23,47 @@ import { AI_TOOL_ARGS_SUMMARY_MAX_CHARS, MAX_TOOL_DEFS } from '../config/constan
  */
 
 /**
+ * The brand on a resolved registry. A real `Symbol` and not a `declare const`, for the
+ * reason `wire_budget.ts` records about its own: a brand that exists only in the type
+ * system reads correctly everywhere and carries nothing at runtime, which is the R4 shape
+ * this bundle is named after. Not exported, so no other module can spell the key.
+ */
+const TOOL_REGISTRY: unique symbol = Symbol('ai.tools.registry')
+
+/**
+ * The tenant's tool set, capped ONCE and carrying the cap it was capped at.
+ *
+ * The brand carries the cap rather than being a bare marker, so a registry cannot exist
+ * without one having been applied, and {@link advertisedTools} and {@link resolveKnownTool}
+ * accept nothing else. That is the property a plain array could not have: before D4-I3 the
+ * cap lived in `advertisedTools` alone, so a tool past {@link MAX_TOOL_DEFS} was never named
+ * to the model and was still EXECUTABLE, because `resolveKnownTool` searched the uncapped
+ * list. "Advertised if and only if executable" was false no matter what predicate the two
+ * shared, and a matrix driving a single tool cannot see it.
+ *
+ * It is an object with a `tools` member rather than a branded array so the mint is a CHECKED
+ * LITERAL and not a cast: a field added here reddens the mint instead of passing under an
+ * assertion. A cast to this type from outside the module is still possible, as it is for
+ * every brand, and that is stated rather than implied.
+ */
+export interface ToolRegistry {
+  readonly [TOOL_REGISTRY]: { readonly cappedAt: number; readonly dropped: number }
+  readonly tools: readonly AIToolHostDefinition[]
+}
+
+/**
  * Resolve the FULL tool set available to a request, behind a per-tenant
  * default-deny (mirrors `allowedProviders`). Absent `config.ai.tools`
  * (or no `registry`/`resolveTools`) yields no tools. The static `registry` and
  * the dynamic `resolveTools` combine, first-wins by name; malformed entries are
- * dropped. This is the full set (read AND action) the executor gates a call
- * against; the advertised subset ({@link advertisedTools}) is what reaches the model.
+ * dropped, and the set is capped at {@link MAX_TOOL_DEFS} HERE, once.
+ *
+ * Capping here is a behaviour change taken deliberately, by the user's decision of
+ * 2026-11-12: a host with more than 64 tools loses the surplus from execution as well as
+ * from the advertisement, where before it kept execution. It is a tightening toward the
+ * default-deny posture this gate already publishes, and the alternative, one release
+ * emitting only the guard event, leaves "advertised if and only if executable" false for
+ * that release.
  *
  * A `resolveTools` THROW is a refusal, not a 500 and not a silent tool-free chat:
  * the host's resolver is the per-tenant policy decision, so a resolver that cannot
@@ -41,8 +76,10 @@ export async function resolveToolRegistry(
   ctx: HttpContext,
   tenant: TenantModelContract,
   toolsConfig: AIToolsConfig | undefined
-): Promise<AIToolHostDefinition[]> {
-  if (!toolsConfig) return []
+): Promise<ToolRegistry> {
+  // ONE exit, so the mint has one call site and rule 1 of `check-ai-invariant-18.mjs` can
+  // say so. An early return of an empty mint for the no-config case read better and
+  // made the one-caller rule two callers, which is a rule that cannot be stated.
   const out: AIToolHostDefinition[] = []
   const seen = new Set<string>()
   const add = (list: readonly AIToolHostDefinition[] | undefined): void => {
@@ -73,8 +110,8 @@ export async function resolveToolRegistry(
       }
     }
   }
-  add(toolsConfig.registry)
-  if (toolsConfig.resolveTools) {
+  add(toolsConfig?.registry)
+  if (toolsConfig?.resolveTools) {
     let resolved: readonly AIToolHostDefinition[] | undefined
     try {
       resolved = await toolsConfig.resolveTools(ctx, tenant)
@@ -91,12 +128,47 @@ export async function resolveToolRegistry(
     }
     add(resolved)
   }
-  return out
+  if (out.length > MAX_TOOL_DEFS) {
+    emitAiGuardEvent('guard.ai_tool_denied', {
+      tenantId: tenant.id,
+      metadata: {
+        reason: 'registry_over_cap',
+        cap: MAX_TOOL_DEFS,
+        dropped: out.length - MAX_TOOL_DEFS,
+      },
+    })
+  }
+  return mintToolRegistry(out)
 }
 
 /**
- * The wire-facing subset advertised to the model, capped at {@link MAX_TOOL_DEFS}
- * and stripped to the wire shape (no handler, no authz, no summarizer).
+ * The only mint. It applies the cap and records it, so the two facts the brand asserts,
+ * that a cap ran and what it was, cannot come apart.
+ *
+ * The literal is annotated by the return type rather than asserted, which is the shape
+ * SCP-04's record argues for in sol: a field added to {@link ToolRegistry} reddens HERE
+ * instead of passing under an assertion that does not check the shape it asserts.
+ *
+ * EXPORTED, AND THE ONE-CALLER RULE IS A SCAN RATHER THAN A HOPE. The specs need a
+ * registry and a test-only seam would be a second producer nothing checks, so rule 1 of
+ * `check-ai-invariant-18.mjs` holds this name to exactly ONE call site under
+ * `packages/ai/src`, which is {@link resolveToolRegistry}. That is the device
+ * `check-ai-invariant-15.mjs` uses for `verifyToolConfirmation`, and it buys the property
+ * the brand is for: no production path can hand `advertisedTools` and `resolveKnownTool`
+ * two different sets, because there is only one place a set becomes one.
+ */
+export function mintToolRegistry(resolved: readonly AIToolHostDefinition[]): ToolRegistry {
+  const tools = resolved.slice(0, MAX_TOOL_DEFS)
+  return {
+    [TOOL_REGISTRY]: { cappedAt: MAX_TOOL_DEFS, dropped: resolved.length - tools.length },
+    tools,
+  }
+}
+
+/**
+ * The wire-facing subset advertised to the model, stripped to the wire shape (no
+ * handler, no authz, no summarizer). The cap is NOT applied here: it ran in
+ * {@link resolveToolRegistry}, which is what the brand on its argument asserts.
  *
  * Action tools appear only when the kill-switch is on. With it off they are not
  * merely refused at execution, they are never named to the model, so it cannot
@@ -104,18 +176,19 @@ export async function resolveToolRegistry(
  * has disabled. A malformed action tool (no `summarizeArgs`) is unadvertised too:
  * it can never be executed, so offering it would only produce a refusal the model
  * would then narrate to the user as a failure.
+ *
+ * Membership is {@link actionRefusalFor} answering `null`, the SAME function
+ * {@link assertActionAllowed} refuses by, so "advertised if and only if executable" is one
+ * predicate rather than two that happen to agree. Before D4-I3 this filter re-derived the
+ * rule from two of its three clauses and omitted `requiresConfirmation`, so a tool the
+ * executor would refuse was still named to the model.
  */
 export function advertisedTools(
-  fullSet: readonly AIToolHostDefinition[],
+  registry: ToolRegistry,
   toolsConfig?: AIToolsConfig | undefined
 ): AIToolDefinition[] {
-  const actionsOn = toolsConfig?.actionTools?.enabled === true
-  return fullSet
-    .filter((tool) => {
-      if (tool.mode !== 'action') return true
-      return actionsOn && typeof tool.summarizeArgs === 'function'
-    })
-    .slice(0, MAX_TOOL_DEFS)
+  return registry.tools
+    .filter((tool) => actionRefusalFor(tool, toolsConfig) === null)
     .map((tool) => ({
       name: tool.name,
       description: tool.description,
@@ -129,11 +202,11 @@ export function advertisedTools(
  * tool never auto-exposes it, and a hallucinated / probing name never executes.
  */
 export function resolveKnownTool(
-  tools: readonly AIToolHostDefinition[],
+  registry: ToolRegistry,
   name: string,
   tenantId: string
 ): AIToolHostDefinition {
-  const tool = tools.find((candidate) => candidate.name === name)
+  const tool = registry.tools.find((candidate) => candidate.name === name)
   if (!tool) {
     emitAiGuardEvent('guard.ai_tool_unknown', {
       tenantId,
@@ -170,33 +243,81 @@ export function assertActionAllowed(
   tenantId: string,
   toolsConfig?: AIToolsConfig | undefined
 ): void {
-  if (tool.mode !== 'action') return
-
-  if (toolsConfig?.actionTools?.enabled !== true) {
-    denyAction(tenantId, tool.name, 'kill_switch_off')
-  }
-  if (typeof tool.summarizeArgs !== 'function') {
-    denyAction(tenantId, tool.name, 'no_args_summary')
-  }
-  if (tool.requiresConfirmation === false) {
-    denyAction(tenantId, tool.name, 'auto_execute_unsupported')
-  }
+  const reason = actionRefusalFor(tool, toolsConfig)
+  if (reason !== null) denyAction(tenantId, tool.name, reason)
 }
 
+/**
+ * Why this action tool may not run, or `null` when it may. A read tool is never refused and
+ * answers `null` without reading the config at all.
+ *
+ * ONE PREDICATE, TWO READERS: {@link assertActionAllowed} throws on a non-null answer and
+ * {@link advertisedTools} omits the tool, so advertise and execute cannot disagree. The
+ * return is a reason rather than a boolean on purpose, and falsiness still means "allowed",
+ * so neither reader can be widened into always-true by inverting a test.
+ *
+ * It answers only the refusals decidable from the tool and the config, which is why
+ * {@link StaticActionRefusal} is a narrower union than {@link ActionRefusalReason}: a
+ * summarizer that throws or returns nothing is discovered by running it, and returning
+ * either of those from here would claim knowledge this function does not have.
+ */
+export function actionRefusalFor(
+  tool: AIToolHostDefinition,
+  toolsConfig?: AIToolsConfig | undefined
+): StaticActionRefusal | null {
+  if (tool.mode !== 'action') return null
+  if (toolsConfig?.actionTools?.enabled !== true) return 'kill_switch_off'
+  if (typeof tool.summarizeArgs !== 'function') return 'no_args_summary'
+  // Kept for a host with NO TYPES, which is why the cast is here and not a mistake. D4-I3
+  // narrowed the field to `?: true`, so the compiler now says this comparison can never
+  // hold, and for a host that typechecks against us it cannot. A host on plain JavaScript,
+  // or one casting its registry, still reaches this line, and the whole point of the
+  // invariant is that all three doors refuse the same thing.
+  if ((tool.requiresConfirmation as unknown) === false) return 'auto_execute_unsupported'
+  return null
+}
+
+/** The refusals decidable before any call, from the tool and the config alone. */
+export const STATIC_ACTION_REFUSALS = [
+  'kill_switch_off',
+  'no_args_summary',
+  'auto_execute_unsupported',
+] as const
+
+/** The refusals only running the host's summarizer can discover. */
+const RENDERED_ACTION_REFUSALS = ['summary_failed', 'summary_empty'] as const
+
+/** One vocabulary for both, so {@link ACTION_REFUSALS} is total over every reason. */
+export const ACTION_REFUSAL_REASONS = [
+  ...STATIC_ACTION_REFUSALS,
+  ...RENDERED_ACTION_REFUSALS,
+] as const
+
+export type StaticActionRefusal = (typeof STATIC_ACTION_REFUSALS)[number]
+export type ActionRefusalReason = (typeof ACTION_REFUSAL_REASONS)[number]
+
 /** Emit `guard.ai_tool_action_disabled` and throw. Typed `never` so callers narrow. */
-function denyAction(tenantId: string, toolName: string, reason: string): never {
+function denyAction(tenantId: string, toolName: string, reason: ActionRefusalReason): never {
   emitAiGuardEvent('guard.ai_tool_action_disabled', {
     tenantId,
     metadata: { tool: toolName.slice(0, 64), reason },
   })
-  throw new AIException('tool_action_disabled', ACTION_REFUSALS[reason] ?? ACTION_REFUSALS.default!)
+  throw new AIException('tool_action_disabled', ACTION_REFUSALS[reason])
 }
 
 /**
- * One message per refusal reason, so a host reading a 403 learns which of the three
- * rules bit rather than a generic "disabled".
+ * One message per refusal reason, so a host reading a 403 learns which rule bit rather
+ * than a generic "disabled".
+ *
+ * A `Record` over the closed vocabulary, with NO `default` member and no `??` fallback,
+ * and that deletion is the point of D4-I3's half of this. The fallback was how a missing
+ * member stopped being a compile error, and it was not hypothetical: `kill_switch_off` had
+ * no row here at all and was served the `default` text, which happens to read correctly, so
+ * nothing in the tree could tell a reason that was deliberately generic from one somebody
+ * forgot. It has its own row now and a new reason without one does not compile.
  */
-const ACTION_REFUSALS: Record<string, string> = {
+const ACTION_REFUSALS: Record<ActionRefusalReason, string> = {
+  kill_switch_off: 'Refusing the tool call: action (mutating) tools are disabled',
   no_args_summary:
     'Refusing the tool call: this action tool ships no summarizeArgs, so a human cannot be shown ' +
     'what they would be confirming',
@@ -205,8 +326,9 @@ const ACTION_REFUSALS: Record<string, string> = {
     'confirming',
   summary_empty:
     'Refusing the action: its summarizeArgs produced no text for a human to read before confirming',
-  // `requiresConfirmation: false` is refused rather than honored, a deliberate
-  // narrowing. The at-most-once fence is keyed by the confirmation
+  // Turning `requiresConfirmation` off is refused rather than honored, a deliberate
+  // narrowing, and since D4-I3 the field is typed `?: true` so a typed host cannot ask
+  // for it at all. The at-most-once fence is keyed by the confirmation
   // token's own MAC, and what makes that correct is the token's random nonce: one
   // token, one effect. An auto-executing action has no token, so no nonce, and
   // nothing is left to key a fence by that behaves. Keyed by the arguments, a
@@ -218,7 +340,6 @@ const ACTION_REFUSALS: Record<string, string> = {
     'Refusing the tool call: requiresConfirmation false is not supported yet. With no ' +
     'confirmation there is no nonce to fence the effect by, so it could not be guaranteed to ' +
     'happen only once.',
-  default: 'Refusing the tool call: action (mutating) tools are disabled',
 }
 
 /**

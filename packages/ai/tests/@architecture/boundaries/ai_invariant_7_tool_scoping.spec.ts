@@ -15,10 +15,19 @@ const goodExecutor = `
   result = await this.deps.runScoped(tenant, async () => t.handler(args, context))
 `
 
+/**
+ * A minimal gate source holding I7's default-deny.
+ *
+ * It USED to be `if (!toolsConfig) return []`, and D4-I3 is why it is not. The guard's third
+ * rule pinned that literal, so the line going away when the resolver gained its branded mint
+ * and a single exit turned the gate red over a refactor while the invariant stayed true. The
+ * rule holds the PROPERTY now, which is where the tools come from: every source the resolver
+ * feeds to `add(` is reached off `toolsConfig`.
+ */
 const goodGate = `
 export async function resolveToolRegistry(ctx, tenant, toolsConfig) {
-  if (!toolsConfig) return []
-  return out
+  add(toolsConfig?.registry)
+  return mintToolRegistry(out)
 }
 `
 
@@ -83,12 +92,49 @@ test.group('architectural: I7 tool-scoping guard', () => {
       goodExecutor,
       `
 export async function resolveToolRegistry(ctx, tenant, toolsConfig) {
-  return toolsConfig ? out : AMBIENT_TOOLS
+  add(toolsConfig?.registry)
+  add(AMBIENT_TOOLS)
+  return mintToolRegistry(out)
 }
 `
     )
     assert.lengthOf(problems, 1)
-    assert.match(problems[0]!, /must return \[\] when config\.ai\.tools is absent/)
+    assert.match(problems[0]!, /AMBIENT_TOOLS, which is not the host/)
+  })
+
+  test('a resolver with no source at all is an I7 violation, not a pass', ({ assert }) => {
+    // The direction the old spelling could not see. `if (!toolsConfig) return []` said nothing
+    // about what happened BELOW it, so a resolver rewritten to read anything at all passed as
+    // long as that one line survived. A rule over the sources has to refuse an empty set or it
+    // reports success over a resolver it never read.
+    const problems = ok(
+      goodExecutor,
+      `
+export async function resolveToolRegistry(ctx, tenant, toolsConfig) {
+  return mintToolRegistry(out)
+}
+`
+    )
+    assert.lengthOf(problems, 1)
+    assert.match(problems[0]!, /feeds nothing to/)
+  })
+
+  test('a Set.add is not a tool source', ({ assert }) => {
+    // The first spelling of the rule matched `seen.add(tool.name)` and reported `tool.name` as
+    // an ambient tool set: the right alarm for the wrong fact, and the kind of false positive
+    // that gets a rule deleted rather than fixed.
+    const problems = ok(
+      goodExecutor,
+      `
+export async function resolveToolRegistry(ctx, tenant, toolsConfig) {
+  const seen = new Set()
+  seen.add(tool.name)
+  add(toolsConfig?.registry)
+  return mintToolRegistry(out)
+}
+`
+    )
+    assert.lengthOf(problems, 0)
   })
 
   test('a comment describing the rule does not satisfy it', ({ assert }) => {

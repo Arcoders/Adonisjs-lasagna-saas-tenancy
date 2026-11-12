@@ -89,6 +89,26 @@ const ROWS: readonly Row[] = [
     verdict: 'requiresConfirmation',
   },
   {
+    why: 'requiresConfirmation turned off, which D4-I3 made unspellable in a typed host',
+    candidate: {
+      ...wellFormed(),
+      mode: 'action',
+      summarizeArgs: () => 'x',
+      requiresConfirmation: false,
+    },
+    verdict: 'requiresConfirmation',
+  },
+  {
+    why: 'requiresConfirmation set to true, which is the only value the field admits',
+    candidate: {
+      ...wellFormed(),
+      mode: 'action',
+      summarizeArgs: () => 'x',
+      requiresConfirmation: true,
+    },
+    verdict: 'ok',
+  },
+  {
     why: 'a non-function summarizeArgs, which NEITHER checker looked at',
     candidate: { ...wellFormed(), mode: 'action', summarizeArgs: 'do it' },
     verdict: 'summarizeArgs',
@@ -173,7 +193,7 @@ test.group('contracts | one tool-definition checker, total over the composed typ
         resolveTools: async () => [row.candidate as AIToolHostDefinition],
       })
       assert.lengthOf(
-        resolved,
+        resolved.tools,
         row.verdict === 'ok' ? 1 : 0,
         `${row.why} should be ${row.verdict === 'ok' ? 'kept' : 'dropped'} by resolveToolRegistry`
       )

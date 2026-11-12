@@ -90,8 +90,14 @@ const FIELD_CHECKS: Record<ToolDefinitionField, (value: unknown) => string | nul
       : ", when set, must be 'read' or 'action'",
   handler: (value) =>
     typeof value === 'function' ? null : ' must be a function (args, ctx) => Promise',
+  // D4-I3 narrowed the field to `?: true`, so `false` is refused BY NAME here rather than
+  // typechecking clean and meeting a 403 on the first call. A host with no types reaches
+  // `actionRefusalFor`'s runtime arm instead, and both doors say the same thing.
   requiresConfirmation: (value) =>
-    value === undefined || typeof value === 'boolean' ? null : ', when set, must be a boolean',
+    value === undefined || value === true
+      ? null
+      : ', when set, must be `true`; `false` is not supported, because with no ' +
+        'confirmation there is no nonce to fence the effect by',
   summarizeArgs: (value) =>
     value === undefined || typeof value === 'function'
       ? null

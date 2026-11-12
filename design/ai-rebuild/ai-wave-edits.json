@@ -264,6 +264,81 @@
       "node": "D4-I2",
       "why": "D4-I2. One `assert.throws` row added for the refusal that is new at the boot, a non-function `summarizeArgs`. The seven rows already there are untouched and they are what pins the boot wording: they are the reason the shared checker returns a clause rather than an expectation, since the first spelling emitted `.mode must be 'read' or 'action' when set` and this spec fixes `.mode, when set, must be 'read' or 'action'`.",
       "landedCommit": "a3cf1c8bf931ec9a2bc6d01b881d4c27491b39c5"
+    },
+    "src/define_config.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3. `requiresConfirmation` narrows from `?: boolean` to `?: true`, so `false` is not spellable in a host that typechecks against us, where before it was declared, written, booted and then refused on the first call. The docblock is rewritten in the same change rather than left describing how to reach a value the type now refuses, which is what `check-ai-invariant-18.mjs` rule 3 holds, comments included. The reason for the refusal is unchanged and stays in place: the at-most-once fence is keyed by the confirmation token's own MAC and what makes that correct is the token's nonce, so an auto-executing action has nothing left to key a fence by that behaves. This moves three goldens, one line each, where the document predicted two.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "src/gateway/ai_chat_controller.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3. `ToolLoopPlan.fullSet` becomes the branded `ToolRegistry` rather than an array, which is the whole propagation: the controller resolves the registry, hands the SAME value to `advertisedTools` and to the executor, and no longer could hand them two different lists even by accident. One import gains a type and one field changes its annotation; no logic here moves.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "src/services/ai_tools_check.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3. The doctor check reads `requiresConfirmation === false`, which the narrowed type now says can never hold, so the comparison carries an argued cast: a host that typechecks cannot reach it and this check exists precisely for the host that does not. Three pieces of prose are rephrased for the same reason, one of them a host-facing message, because they spelled the literal the type refuses and prose teaching a reader to cast past a type is how the value stayed reachable.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "src/services/tool_executor.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3. Both of the executor's `fullSet` parameters become `ToolRegistry`, so `resolveKnownTool` is reached only through a value a cap has run over. This is the half that closes the unfiled divergence at the old `tool_gate.ts:96`: the cap used to live in `advertisedTools`, so a tool past it was never named to the model and this executor still found it, which made \"advertised if and only if executable\" false no matter what predicate the two shared.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "tests/@guarantees/behavior/unit/behavior_ai_tools_doctor_message.spec.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3. The auto-execute fixture becomes an explicit cast and the cast is now the SUBJECT: it is what a host with no types registers, and the doctor check's whole reason to exist is that host. Written as a plain literal the fixture no longer compiles, which is the invariant holding rather than the spec breaking. The expected message changes with the one the check emits, which stopped spelling the refused value.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "tests/@guarantees/behavior/unit/behavior_tool_executor.spec.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3, and the change is mechanical rather than a judgement: `forRequest` now takes the branded `ToolRegistry` instead of an array, so each call site wraps its list in `mintToolRegistry(...)`. The churn is the invariant working and not a cost it failed to avoid. T3 asks that `advertisedTools` and `resolveKnownTool` accept nothing a cap has not run over, and the only way a type can say that is to stop accepting the array, which makes every site fail to RESOLVE and therefore be revisited. The wrap was applied by balanced-paren scanning rather than a line regex, because six of the forty-six sites span several lines and a line-wise substitution corrupts them; the typecheck is what says it landed on the right argument.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "tests/@guarantees/isolation/integration/isolation_tool_cross_tenant_fuzz.spec.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3, and the change is mechanical rather than a judgement: `forRequest` now takes the branded `ToolRegistry` instead of an array, so each call site wraps its list in `mintToolRegistry(...)`. The churn is the invariant working and not a cost it failed to avoid. T3 asks that `advertisedTools` and `resolveKnownTool` accept nothing a cap has not run over, and the only way a type can say that is to stop accepting the array, which makes every site fail to RESOLVE and therefore be revisited. The wrap was applied by balanced-paren scanning rather than a line regex, because six of the forty-six sites span several lines and a line-wise substitution corrupts them; the typecheck is what says it landed on the right argument.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "tests/@guarantees/isolation/integration/isolation_two_tenant_tool_no_leak.spec.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3, and the change is mechanical rather than a judgement: `forRequest` now takes the branded `ToolRegistry` instead of an array, so each call site wraps its list in `mintToolRegistry(...)`. The churn is the invariant working and not a cost it failed to avoid. T3 asks that `advertisedTools` and `resolveKnownTool` accept nothing a cap has not run over, and the only way a type can say that is to stop accepting the array, which makes every site fail to RESOLVE and therefore be revisited. The wrap was applied by balanced-paren scanning rather than a line regex, because six of the forty-six sites span several lines and a line-wise substitution corrupts them; the typecheck is what says it landed on the right argument.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "tests/@guarantees/performance/integration/performance_tools_concurrent_tenants.spec.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3, and the change is mechanical rather than a judgement: `forRequest` now takes the branded `ToolRegistry` instead of an array, so each call site wraps its list in `mintToolRegistry(...)`. The churn is the invariant working and not a cost it failed to avoid. T3 asks that `advertisedTools` and `resolveKnownTool` accept nothing a cap has not run over, and the only way a type can say that is to stop accepting the array, which makes every site fail to RESOLVE and therefore be revisited. The wrap was applied by balanced-paren scanning rather than a line regex, because six of the forty-six sites span several lines and a line-wise substitution corrupts them; the typecheck is what says it landed on the right argument.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "tests/@guarantees/performance/unit/performance_tools_bounded_queries.spec.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3, and the change is mechanical rather than a judgement: `forRequest` now takes the branded `ToolRegistry` instead of an array, so each call site wraps its list in `mintToolRegistry(...)`. The churn is the invariant working and not a cost it failed to avoid. T3 asks that `advertisedTools` and `resolveKnownTool` accept nothing a cap has not run over, and the only way a type can say that is to stop accepting the array, which makes every site fail to RESOLVE and therefore be revisited. The wrap was applied by balanced-paren scanning rather than a line regex, because six of the forty-six sites span several lines and a line-wise substitution corrupts them; the typecheck is what says it landed on the right argument.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "tests/@integration/fault_injection/client_disconnect_mid_tool_execution.spec.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3, and the change is mechanical rather than a judgement: `forRequest` now takes the branded `ToolRegistry` instead of an array, so each call site wraps its list in `mintToolRegistry(...)`. The churn is the invariant working and not a cost it failed to avoid. T3 asks that `advertisedTools` and `resolveKnownTool` accept nothing a cap has not run over, and the only way a type can say that is to stop accepting the array, which makes every site fail to RESOLVE and therefore be revisited. The wrap was applied by balanced-paren scanning rather than a line regex, because six of the forty-six sites span several lines and a line-wise substitution corrupts them; the typecheck is what says it landed on the right argument.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "tests/@integration/fault_injection/redis_down_during_tool_round_reserve.spec.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3, and the change is mechanical rather than a judgement: `forRequest` now takes the branded `ToolRegistry` instead of an array, so each call site wraps its list in `mintToolRegistry(...)`. The churn is the invariant working and not a cost it failed to avoid. T3 asks that `advertisedTools` and `resolveKnownTool` accept nothing a cap has not run over, and the only way a type can say that is to stop accepting the array, which makes every site fail to RESOLVE and therefore be revisited. The wrap was applied by balanced-paren scanning rather than a line regex, because six of the forty-six sites span several lines and a line-wise substitution corrupts them; the typecheck is what says it landed on the right argument.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "tests/@integration/fault_injection/tool_audit_db_down_action_fail_closed.spec.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3, and the change is mechanical rather than a judgement: `forRequest` now takes the branded `ToolRegistry` instead of an array, so each call site wraps its list in `mintToolRegistry(...)`. The churn is the invariant working and not a cost it failed to avoid. T3 asks that `advertisedTools` and `resolveKnownTool` accept nothing a cap has not run over, and the only way a type can say that is to stop accepting the array, which makes every site fail to RESOLVE and therefore be revisited. The wrap was applied by balanced-paren scanning rather than a line regex, because six of the forty-six sites span several lines and a line-wise substitution corrupts them; the typecheck is what says it landed on the right argument.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "tests/@integration/fault_injection/tool_executor_backend_down.spec.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3, and the change is mechanical rather than a judgement: `forRequest` now takes the branded `ToolRegistry` instead of an array, so each call site wraps its list in `mintToolRegistry(...)`. The churn is the invariant working and not a cost it failed to avoid. T3 asks that `advertisedTools` and `resolveKnownTool` accept nothing a cap has not run over, and the only way a type can say that is to stop accepting the array, which makes every site fail to RESOLVE and therefore be revisited. The wrap was applied by balanced-paren scanning rather than a line regex, because six of the forty-six sites span several lines and a line-wise substitution corrupts them; the typecheck is what says it landed on the right argument.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "tests/@architecture/boundaries/ai_invariant_7_tool_scoping.spec.ts": {
+      "node": "D4-I3",
+      "why": "D4-I3, and the edit is to the GUARD'S OWN SUITE rather than to the code it guards, which is why it is worth a row of its own. `check-ai-invariant-7.mjs` rule 3 pinned the literal `if (!toolsConfig) return []`, and D4-I3 deleted that line: the resolver has one exit now so the branded mint has one call site, which is what `check-ai-invariant-18.mjs` rule 1 holds. The gate went RED over a refactor while the invariant it names stayed true, because nothing was added when the block was absent and the answer was an empty registry either way. A guard that pins a spelling reports the author's style and not the rule. The rule now holds where the tools COME FROM, every source fed to `add(` being reached off `toolsConfig`, which is strictly stronger: the old line said nothing about an ambient fallback appearing BELOW it, which is the failure its own comment describes. The fixtures move with it and the suite gains two cases, one for a resolver with no source at all, the direction the old spelling could not see, and one for `seen.add(tool.name)`, which the first spelling of the new rule matched and reported as an ambient tool set: the right alarm for the wrong fact.",
+      "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
     }
   }
 }

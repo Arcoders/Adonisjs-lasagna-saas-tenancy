@@ -8,6 +8,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import ToolExecutorService from '../../../../src/tools/tool_executor.js'
 import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'
 import { mapWithConcurrency } from '@adonisjs-lasagna/sol/sdk'
+import { mintToolRegistry } from '../../../../src/tools/tool_gate.js'
 
 /**
  * A property-based cross-tenant fuzz over TOOL EXECUTION, mirroring
@@ -148,7 +149,7 @@ test.group('tool cross-tenant fuzz (real Postgres, interleaved)', (group) => {
     await mapWithConcurrency(work, CONCURRENCY, async (op) => {
       const t = tenants[op.i]!
       const turn = await svc
-        .forRequest(ctx, t.tenant, [readSecret])
+        .forRequest(ctx, t.tenant, mintToolRegistry([readSecret]))
         .execute(
           { id: `c-${op.i}-${op.j}`, name: 'read_secret', arguments: '{}' },
           new AbortController().signal,
@@ -188,7 +189,7 @@ test.group('tool cross-tenant fuzz (real Postgres, interleaved)', (group) => {
     const results = await Promise.all(
       tenants.map((t) =>
         svc
-          .forRequest(ctx, t.tenant, [readSecret])
+          .forRequest(ctx, t.tenant, mintToolRegistry([readSecret]))
           .execute(
             { id: `sim-${t.i}`, name: 'read_secret', arguments: '{}' },
             new AbortController().signal,

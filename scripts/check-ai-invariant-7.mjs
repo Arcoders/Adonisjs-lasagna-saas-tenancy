@@ -102,12 +102,36 @@ export function auditToolScoping(files) {
     problems.push(`${GATE}: missing. I7's default-deny registry lives here; update this guard.`)
   } else {
     const clean = stripComments(gate)
-    // (3) default-deny: absent tools config yields no tools, never an ambient fallback.
-    if (!/if\s*\(\s*!toolsConfig\s*\)\s*return\s*\[\]/.test(clean)) {
+    // (3) default-deny: the resolver's ONLY source of tools is the host's own config block.
+    //
+    // THIS RULE USED TO PIN A SPELLING AND D4-I3 CAUGHT IT. It required the literal
+    // `if (!toolsConfig) return []`, and that line went away when the registry gained its
+    // branded mint: the resolver has one exit now so the mint has one call site, which is what
+    // `check-ai-invariant-18.mjs` rule 1 holds. The PROPERTY never changed, since nothing is
+    // added when the block is absent and the answer is an empty registry either way, so the
+    // gate went red over a refactor while the invariant it names stayed true. A guard that
+    // pins a spelling reports the author's style, not the rule.
+    //
+    // What it holds instead is where the tools COME FROM, which is the actual content of
+    // default-deny: every source the resolver feeds to `add(` is reached off `toolsConfig`.
+    // That is strictly stronger than the old line, because the old line said nothing about an
+    // ambient fallback appearing BELOW it, which is the failure the rule's own comment
+    // describes. The behavioural half, that an absent block yields no tools, is pinned by
+    // `behavior_tool_gate.spec.ts`'s `no tools config yields no tools`, which drives it.
+    // `(?<![.\w])` so `seen.add(tool.name)` is not a source. The first spelling matched it and
+    // reported `tool.name` as an ambient tool set, which is the right alarm for the wrong fact.
+    const sources = [...clean.matchAll(/(?<![.\w])add\(([^)]*)\)/g)].map((hit) => hit[1].trim())
+    const ambient = sources.filter((arg) => !/^toolsConfig\??\./.test(arg) && arg !== 'resolved')
+    if (sources.length === 0) {
       problems.push(
-        `${GATE}: resolveToolRegistry must return [] when config.ai.tools is absent ` +
-          `(default-deny, I7). A fallback to any ambient tool set would offer tools the ` +
-          `host never opted into`
+        `${GATE}: resolveToolRegistry feeds nothing to \`add(\`; I7's default-deny registry has ` +
+          `no source to check and this rule would pass over a resolver that was rewritten`
+      )
+    } else if (ambient.length > 0) {
+      problems.push(
+        `${GATE}: resolveToolRegistry takes tools from ${ambient.join(', ')}, which is not the ` +
+          `host's \`config.ai.tools\` block (default-deny, I7). A fallback to any ambient tool ` +
+          `set would offer tools the host never opted into`
       )
     }
   }

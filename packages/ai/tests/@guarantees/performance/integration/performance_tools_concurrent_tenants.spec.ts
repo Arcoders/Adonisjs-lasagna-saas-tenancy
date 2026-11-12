@@ -9,6 +9,7 @@ import ToolExecutorService from '../../../../src/tools/tool_executor.js'
 import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'
+import { mintToolRegistry } from '../../../../src/tools/tool_gate.js'
 
 /**
  * Tool execution under many tenants at once, on a real database.
@@ -104,7 +105,7 @@ test.group('tool execution across concurrent tenants (real Postgres)', (group) =
     const results = await Promise.all(
       tenants.map((t) =>
         svc
-          .forRequest(ctx, t.tenant, [slowRead])
+          .forRequest(ctx, t.tenant, mintToolRegistry([slowRead]))
           .execute(
             { id: `p-${t.i}`, name: 'slow_read', arguments: '{}' },
             new AbortController().signal,
@@ -180,7 +181,7 @@ test.group('tool execution across concurrent tenants (real Postgres)', (group) =
         const handle = watcher.acquire(t.tenant.id, { maxConcurrent: cap })
         try {
           const turn = await svc
-            .forRequest(ctx, t.tenant, [slowRead])
+            .forRequest(ctx, t.tenant, mintToolRegistry([slowRead]))
             .execute(
               { id: `cap-${t.i}-${k}`, name: 'slow_read', arguments: '{}' },
               handle.signal,

@@ -22,6 +22,7 @@ import type {
   AIToolDefinition,
   StreamFragment,
 } from '../../../src/config/ai_provider_contract.js'
+import { mintToolRegistry } from '../../../src/tools/tool_gate.js'
 
 /**
  * Fault-injection tier: the AUDIT DB is down when a confirmed action tries to run.
@@ -160,7 +161,9 @@ async function runConfirmedAction(ledger: AiActionLedger): Promise<{ error: unkn
     provider,
     baseRequest,
     tools: WIRE_TOOLS,
-    executor: executor.forRequest(ctx, TENANT, [cancelBooking], PRINCIPAL_HASH, [tokenForCancel()]),
+    executor: executor.forRequest(ctx, TENANT, mintToolRegistry([cancelBooking]), PRINCIPAL_HASH, [
+      tokenForCancel(),
+    ]),
     perRoundMaxTokens: 100,
   })
   let error: unknown

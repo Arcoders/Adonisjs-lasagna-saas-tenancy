@@ -22,6 +22,7 @@ import type {
   AIProviderContract,
   StreamFragment,
 } from '../../../src/config/ai_provider_contract.js'
+import { mintToolRegistry } from '../../../src/tools/tool_gate.js'
 
 /**
  * Fault-injection tier: the provider connection dies MID `tool_use`, part-way
@@ -394,7 +395,7 @@ function loopFor(realm: Realm, provider: AIProviderContract): StreamProducer {
     provider,
     baseRequest: { messages: [{ role: 'user', content: `registra la reserva ${REFERENCE}` }] },
     tools: [recordBooking],
-    executor: executor.forRequest(ctx, realm.tenant, [recordBooking]),
+    executor: executor.forRequest(ctx, realm.tenant, mintToolRegistry([recordBooking])),
     perRoundMaxTokens: 256,
   })
 }

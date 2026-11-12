@@ -64,8 +64,8 @@ export function aiToolsPosture(ai: AiConfig | undefined): AiToolsPosture | null 
  * It reports the authorization posture ({@link aiToolsPosture}) plus, when
  * `config.ai.tools.actionTools.enabled` is set, the action-tool posture via
  * {@link aiActionToolIssues}: a `warn` when actions cannot actually
- * run (audit off, or a static registry action tool missing `summarizeArgs` / setting
- * `requiresConfirmation: false`), and an honest `info` when they can. A `resolveTools`
+ * run (audit off, or a static registry action tool missing `summarizeArgs` / turning
+ * `requiresConfirmation` off), and an honest `info` when they can. A `resolveTools`
  * hook is per-request and cannot be boot-checked, so only the static registry is read.
  */
 export function aiToolsCheck(getAiConfig: () => AiConfig | undefined): DoctorCheck {
@@ -102,8 +102,10 @@ export function aiToolsCheck(getAiConfig: () => AiConfig | undefined): DoctorChe
  *   are skipped because nothing can run anyway.
  * - a static registry action tool with no `summarizeArgs`: it is unadvertised and
  *   refused (`tool_action_disabled`), because a human cannot confirm against nothing.
- * - a static registry action tool with `requiresConfirmation: false`: refused, because
- *   with no confirmation there is no nonce to fence the effect by (at-most-once).
+ * - a static registry action tool turning `requiresConfirmation` off: refused, because
+ *   with no confirmation there is no nonce to fence the effect by (at-most-once). Since
+ *   D4-I3 the field is typed `?: true`, so this reaches only a host with no types or one
+ *   casting past them, which is who this check is for.
  * - otherwise: an `info` that action tools are live behind a human confirmation, with
  *   the honest limit (confirmation stops autonomous mutation, not prompt injection).
  */
@@ -131,8 +133,11 @@ export function aiActionToolIssues(ai: AiConfig): DiagnosisIssue[] {
   const noSummary = actionTools
     .filter((tool) => typeof tool.summarizeArgs !== 'function')
     .map((tool) => tool.name)
+  // Same cast and the same reason as `actionRefusalFor`: D4-I3 narrowed the field to
+  // `?: true`, so a host that typechecks cannot reach this, and the doctor check exists
+  // precisely for the host that does not.
   const autoExecute = actionTools
-    .filter((tool) => tool.requiresConfirmation === false)
+    .filter((tool) => (tool.requiresConfirmation as unknown) === false)
     .map((tool) => tool.name)
 
   if (noSummary.length > 0) {
@@ -151,9 +156,11 @@ export function aiActionToolIssues(ai: AiConfig): DiagnosisIssue[] {
       code: 'ai_tools_action_auto_execute',
       severity: 'warn',
       message:
-        `Action tool(s) [${autoExecute.join(', ')}] set requiresConfirmation:false, which is refused ` +
-        '(tool_action_disabled): with no confirmation there is no nonce to fence the effect by, so ' +
-        'at-most-once cannot be guaranteed. Remove the flag to require a human confirmation.',
+        `Action tool(s) [${autoExecute.join(', ')}] turn requiresConfirmation off, which is ` +
+        'refused (tool_action_disabled): with no confirmation there is no nonce to fence the ' +
+        'effect by, so at-most-once cannot be guaranteed. The field is typed to accept only ' +
+        '`true`, so reaching this means the registry was not typechecked against us. Remove ' +
+        'the flag to require a human confirmation.',
     })
   }
 

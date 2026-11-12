@@ -17,7 +17,7 @@ import {
   resolveActionConfirmation,
   resolveKnownTool,
 } from './tool_gate.js'
-import type { ActionBindingAttempt } from './tool_gate.js'
+import type { ActionBindingAttempt, ToolRegistry } from './tool_gate.js'
 import { validateToolInput } from './tool_input.js'
 import { hashToolArgs } from './tool_confirmation.js'
 import type AiActionLedger from './action_ledger.js'
@@ -112,7 +112,7 @@ export default class ToolExecutorService {
   forRequest(
     ctx: HttpContext,
     tenant: TenantModelContract,
-    fullSet: readonly AIToolHostDefinition[],
+    fullSet: ToolRegistry,
     principalHash?: string | null,
     confirmations: readonly string[] = []
   ): RequestBoundExecutor {
@@ -150,7 +150,7 @@ export default class ToolExecutorService {
   async #planOne(
     ctx: HttpContext,
     tenant: TenantModelContract,
-    fullSet: readonly AIToolHostDefinition[],
+    fullSet: ToolRegistry,
     call: AIToolCall,
     signal: AbortSignal,
     round: number,

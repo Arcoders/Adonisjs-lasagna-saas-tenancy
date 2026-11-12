@@ -8,6 +8,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import ToolExecutorService from '../../../src/tools/tool_executor.js'
 import { MAX_TOOL_TIMEOUT_MS } from '../../../src/config/constants.js'
 import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/config/define_config.js'
+import { mintToolRegistry } from '../../../src/tools/tool_gate.js'
 
 /**
  * Fault-injection tier: the client disconnects (the request AbortSignal fires)
@@ -209,7 +210,7 @@ test.group('client disconnects mid tool execution (real Postgres)', (group) => {
 
     const controller = new AbortController()
     const execution = executorFor(tool)
-      .forRequest(ctx, REALM.tenant, [tool])
+      .forRequest(ctx, REALM.tenant, mintToolRegistry([tool]))
       .execute(call, controller.signal, 1)
 
     await withinBound(started.promise, 'the handler')
@@ -253,7 +254,7 @@ test.group('client disconnects mid tool execution (real Postgres)', (group) => {
 
     const controller = new AbortController()
     const execution = executorFor(tool)
-      .forRequest(ctx, REALM.tenant, [tool])
+      .forRequest(ctx, REALM.tenant, mintToolRegistry([tool]))
       .execute(call, controller.signal, 1)
 
     await withinBound(started.promise, 'the handler')
@@ -317,7 +318,7 @@ test.group('client disconnects mid tool execution (real Postgres)', (group) => {
 
     const controller = new AbortController()
     const execution = executorFor(tool)
-      .forRequest(ctx, REALM.tenant, [tool])
+      .forRequest(ctx, REALM.tenant, mintToolRegistry([tool]))
       .execute(call, controller.signal, 1)
 
     await withinBound(started.promise, 'the handler')
@@ -361,7 +362,9 @@ test.group('client disconnects mid tool execution (real Postgres)', (group) => {
     controller.abort()
 
     const result = await withinBound(
-      executorFor(tool).forRequest(ctx, REALM.tenant, [tool]).execute(call, controller.signal, 1),
+      executorFor(tool)
+        .forRequest(ctx, REALM.tenant, mintToolRegistry([tool]))
+        .execute(call, controller.signal, 1),
       'the pre-aborted tool call'
     )
 

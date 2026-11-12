@@ -16,6 +16,7 @@ import type {
   AIToolDefinition,
   StreamFragment,
 } from '../../../src/config/ai_provider_contract.js'
+import { mintToolRegistry } from '../../../src/tools/tool_gate.js'
 
 /**
  * Fault-injection tier: a tool handler's own database backend drops mid-call.
@@ -153,7 +154,7 @@ async function runLoop(
     provider,
     baseRequest,
     tools: WIRE_TOOLS,
-    executor: executorService().forRequest(ctx, realm.tenant, [readBookings]),
+    executor: executorService().forRequest(ctx, realm.tenant, mintToolRegistry([readBookings])),
     perRoundMaxTokens: 100,
   })
 

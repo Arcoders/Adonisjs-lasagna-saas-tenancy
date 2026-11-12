@@ -32,6 +32,7 @@ import {
   assertActionAllowed,
   assertActiveToolScope,
   authorizeToolScope,
+  mintToolRegistry,
   resolveActionConfirmation,
   resolveKnownTool,
 } from '../../../../src/tools/tool_gate.js'
@@ -790,9 +791,9 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => complianceForMatrix(false).autoPurge(tenant, 'tenant_deleted'),
   },
   'guard.ai_tool_unknown': {
-    trip: () => resolveKnownTool([], 'ghost-tool', 'tenant-1'),
+    trip: () => resolveKnownTool(mintToolRegistry([]), 'ghost-tool', 'tenant-1'),
     expectThrow: /unknown tool/,
-    happy: () => resolveKnownTool([readToolDef()], 'read', 'tenant-1'),
+    happy: () => resolveKnownTool(mintToolRegistry([readToolDef()]), 'read', 'tenant-1'),
   },
   'guard.ai_tool_denied': {
     trip: () =>

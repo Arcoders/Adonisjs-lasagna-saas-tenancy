@@ -11,6 +11,7 @@ import type {
   AIStreamRequest,
   StreamFragment,
 } from '../../../../src/config/ai_provider_contract.js'
+import { mintToolRegistry } from '../../../../src/tools/tool_gate.js'
 
 /**
  * The tool path's own cost is CONSTANT per call, independent of what the handler
@@ -57,7 +58,11 @@ function recordingExecutor(fullSet: AIToolHostDefinition[]) {
       metrics.push({ name, value })
     },
   })
-  return { audits, metrics, executor: service.forRequest(ctx, fakeTenant, fullSet, 'p-hash') }
+  return {
+    audits,
+    metrics,
+    executor: service.forRequest(ctx, fakeTenant, mintToolRegistry(fullSet), 'p-hash'),
+  }
 }
 
 async function drain(producer: (signal: AbortSignal) => AsyncIterable<StreamFragment>) {

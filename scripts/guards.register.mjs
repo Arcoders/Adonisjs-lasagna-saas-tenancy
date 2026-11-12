@@ -1191,6 +1191,22 @@ export const REGISTER = [
     why: 'I13: every gateway `JSON.parse` is schema-validated or refused. 165 AI source file(s)',
   },
   {
+    file: 'check-ai-invariant-18.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 07-tools-hitl.md, T3",
+    // IT HOLDS THE RESIDUE AND NOT THE INVARIANT, which is the posture `check-ai-wire-bound.mjs`
+    // states for itself. The branded `ToolRegistry`, the `Record` over the closed refusal
+    // vocabulary and `requiresConfirmation?: true` are all compile-forced, so a scan asserting
+    // any of them would be the redundant device this bundle punishes. Four things are left that
+    // a type cannot say, and rule 2 is the one to read: it began as a COUNT of
+    // `slice(0, MAX_TOOL_DEFS)` sites and the plant reproducing the shipped defect, moving the
+    // cap out of the mint into `advertisedTools`, kept the count at one and left this gate green
+    // while the parity spec went red. A counter is not a locator, so it brace-matches the mint's
+    // body and demands the one site sit inside it.
+    why: "D4-I3's residue: one mint for the branded registry held to exactly one caller under `packages/ai/src` in both directions, one cap and INSIDE the mint, no literal `requiresConfirmation: false` in source or the package's markdown (the one rule that reads WITH comments, because the field's own tsdoc is a comment and a docblock explaining how to reach a refused value is how a host learns to cast past the type), and no `default` member or `??` fallback on ACTION_REFUSALS, which is how `kill_switch_off` had no message row of its own for the life of the file. The guides `07-tools-hitl.md` names are NOT in this repository and the gate says so rather than pointing at a directory `trackedFiles` would refuse. 28 self-test cases",
+  },
+  {
     file: 'check-ai-invariant-14.mjs',
     state: ACTIVE,
     selfTest: false,

@@ -6,6 +6,7 @@ import {
   assertActionAllowed,
   authorizeToolScope,
   isToolScope,
+  mintToolRegistry,
   resolveToolRegistry,
 } from '../../../../src/tools/tool_gate.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
@@ -34,8 +35,11 @@ const ACTIONS_ON: AIToolsConfig = { actionTools: { enabled: true } }
 
 test.group('tool_gate: resolveToolRegistry (default-deny)', () => {
   test('no tools config yields no tools', async ({ assert }) => {
-    assert.deepEqual(await resolveToolRegistry(ctx, tenant, undefined), [])
-    assert.deepEqual(await resolveToolRegistry(ctx, tenant, {}), [])
+    // The answer is a branded registry rather than an array since D4-I3, and an empty one is
+    // still a registry: the cap ran, which is what the brand asserts, and `advertisedTools`
+    // takes nothing that cannot make that claim.
+    assert.deepEqual((await resolveToolRegistry(ctx, tenant, undefined)).tools, [])
+    assert.deepEqual((await resolveToolRegistry(ctx, tenant, {})).tools, [])
   })
 
   test('registry + resolveTools combine first-wins by name, malformed dropped', async ({
@@ -58,7 +62,7 @@ test.group('tool_gate: resolveToolRegistry (default-deny)', () => {
       ],
     })
     assert.deepEqual(
-      result.map((t) => t.name),
+      result.tools.map((t) => t.name),
       ['a', 'b', 'c']
     )
   })
@@ -89,7 +93,10 @@ test.group('tool_gate: advertisedTools', () => {
   test('with the kill-switch off, an action tool is never named to the model', ({ assert }) => {
     // Not merely refused later: unadvertised, so the model cannot propose it and no
     // human is ever shown a confirmation for a write the operator disabled.
-    const adv = advertisedTools([tool('read1'), actionTool('write'), tool('read2')], {})
+    const adv = advertisedTools(
+      mintToolRegistry([tool('read1'), actionTool('write'), tool('read2')]),
+      {}
+    )
     assert.deepEqual(
       adv.map((t) => t.name),
       ['read1', 'read2']
@@ -99,7 +106,7 @@ test.group('tool_gate: advertisedTools', () => {
   })
 
   test('with it on, action tools are advertised alongside read tools', ({ assert }) => {
-    const adv = advertisedTools([tool('read1'), actionTool('write')], ACTIONS_ON)
+    const adv = advertisedTools(mintToolRegistry([tool('read1'), actionTool('write')]), ACTIONS_ON)
     assert.deepEqual(
       adv.map((t) => t.name),
       ['read1', 'write']
@@ -115,7 +122,10 @@ test.group('tool_gate: advertisedTools', () => {
   }) => {
     // It could never execute, so advertising it would only produce a refusal the
     // model would then narrate to the user as a failure.
-    const adv = advertisedTools([tool('read1'), tool('write', 'action')], ACTIONS_ON)
+    const adv = advertisedTools(
+      mintToolRegistry([tool('read1'), tool('write', 'action')]),
+      ACTIONS_ON
+    )
     assert.deepEqual(
       adv.map((t) => t.name),
       ['read1']
@@ -124,7 +134,7 @@ test.group('tool_gate: advertisedTools', () => {
 
   test('caps at MAX_TOOL_DEFS (64)', ({ assert }) => {
     const many = Array.from({ length: 100 }, (_, i) => tool(`t${i}`))
-    assert.lengthOf(advertisedTools(many, {}), 64)
+    assert.lengthOf(advertisedTools(mintToolRegistry(many), {}), 64)
   })
 })
 

@@ -164,11 +164,15 @@ test.group('ai_tools doctor check', () => {
   test('actions enabled but a registry action tool sets requiresConfirmation:false: a warn', async ({
     assert,
   }) => {
-    const autoExec: AIToolHostDefinition = {
+    // The cast is the subject now rather than a convenience: D4-I3 narrowed
+    // `requiresConfirmation` to `?: true`, so this object is what a host with NO types
+    // registers, and the doctor check exists for exactly that host. Written as a plain
+    // literal it no longer compiles, which is the invariant holding.
+    const autoExec = {
       ...actionTool,
       name: 'auto_cancel',
       requiresConfirmation: false,
-    }
+    } as unknown as AIToolHostDefinition
     const cfg = ai({
       registry: [autoExec],
       authorizeTool: () => ({ kind: 'allow' }),

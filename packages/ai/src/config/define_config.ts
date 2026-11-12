@@ -1418,16 +1418,24 @@ export interface ToolContext {
 export interface AIToolHostDefinition extends AIToolDefinition {
   readonly handler: (args: Record<string, unknown>, context: ToolContext) => Promise<unknown>
   /**
-   * Skip the human confirmation for this action tool. Defaults to `true` for
-   * `mode: 'action'` (confirmation required) and is meaningless for a read tool.
+   * Require the human confirmation for this action tool. `true` or absent, both meaning
+   * required, and meaningless for a read tool.
    *
-   * Setting it `false` is the sharpest edge in the package and it is deliberately
-   * awkward to reach: the tool still needs the kill-switch on, an explicit
-   * `authorizeTool` allow, a resolvable principal and the at-most-once fence. It
-   * skips only the human. Reserve it for a low-risk, reversible, narrowly-scoped
-   * mutation, and know that an indirect prompt injection can then perform it.
+   * `false` IS NOT SPELLABLE, and the type says so rather than a docblock. It was declared
+   * `boolean` and refused at runtime, so a host could write it, typecheck clean, boot clean
+   * and meet a 403 on the first call. The reason it is refused has not changed and is worth
+   * keeping here: the at-most-once fence is keyed by the confirmation token's own MAC, and
+   * what makes that correct is the token's random nonce, one token for one effect. An
+   * auto-executing action has no token, so no nonce, and nothing is left to key a fence by
+   * that behaves. Keyed by the arguments, a deliberate repeat of the same action would be
+   * indistinguishable from a retry and would vanish; keyed by anything fresh per call, it is
+   * not a fence at all.
+   *
+   * A host with no types still reaches the runtime refusal in `actionRefusalFor`, and the
+   * boot validator refuses an explicit `false` by name, so all three doors say the same
+   * thing.
    */
-  readonly requiresConfirmation?: boolean
+  readonly requiresConfirmation?: true
   /**
    * Render the one line a human reads before confirming this action. MANDATORY for
    * `mode: 'action'`: a tool without it is refused, per tool, rather than shipped

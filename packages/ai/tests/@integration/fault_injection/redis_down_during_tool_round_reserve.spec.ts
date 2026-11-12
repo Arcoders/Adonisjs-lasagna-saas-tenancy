@@ -15,6 +15,7 @@ import { buildToolLoopProducer } from '../../../src/tools/tool_loop.js'
 import { toolCallFragment } from '../../helpers/tool_chat_doubles.js'
 import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/config/define_config.js'
 import type { StreamFragment } from '../../../src/config/ai_provider_contract.js'
+import { mintToolRegistry } from '../../../src/tools/tool_gate.js'
 
 /**
  * Fault-injection tier: Redis drops exactly when a tool ROUND meters itself, i.e.
@@ -213,7 +214,7 @@ async function runLoopUnderOutage(
     provider,
     baseRequest: { messages: [{ role: 'user', content: '¿cuántas reservas tengo?' }] },
     tools: [countBookings],
-    executor: executor.forRequest(ctx, TENANT, [countBookings]),
+    executor: executor.forRequest(ctx, TENANT, mintToolRegistry([countBookings])),
     perRoundMaxTokens: 64,
     maxRounds: 3,
     onBeforeRound: () => limiter.check({ op: OP, tenantId: TENANT.id, fingerprint }),

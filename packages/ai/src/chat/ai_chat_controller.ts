@@ -16,6 +16,7 @@ import {
   type ToolLoopUsage,
 } from '../tools/tool_loop.js'
 import { advertisedTools, resolveToolRegistry } from '../tools/tool_gate.js'
+import type { ToolRegistry } from '../tools/tool_gate.js'
 import { parseToolConfirmationHeader } from '../tools/tool_confirmation.js'
 import type ToolExecutorService from '../tools/tool_executor.js'
 import type AIProviderRegistry from '../egress/ai_provider_registry.js'
@@ -244,7 +245,7 @@ export interface AiChatControllerDeps {
  * and the tools config block carrying the loop bounds. Absent means plain chat.
  */
 interface ToolLoopPlan {
-  readonly fullSet: AIToolHostDefinition[]
+  readonly fullSet: ToolRegistry
   readonly advertised: AIToolDefinition[]
   readonly toolsConfig: AIToolsConfig
   readonly executor: ToolLoopExecutor

@@ -38,7 +38,7 @@ export interface AIToolHostDefinition extends AIToolDefinition {
     readonly handler: (args: Record<string, unknown>, context: ToolContext) => Promise<unknown>;
     // (undocumented)
     readonly parseInput?: (raw: unknown) => unknown;
-    readonly requiresConfirmation?: boolean;
+    readonly requiresConfirmation?: true;
     readonly summarizeArgs?: (args: Record<string, unknown>) => string;
 }
 
