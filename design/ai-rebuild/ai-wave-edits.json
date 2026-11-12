@@ -42,8 +42,13 @@
       "why": "MTR-05. Three container bindings resolved `QuotaService` from the container by its class, importing `@adonisjs-lasagna/quotas` directly, and they now resolve sol's `metering` capability through `requireCapability(METERING_CAPABILITY)`. The old shape works and is not a capability: it makes the engine's package a hard import of this one, so an absent engine is a module that cannot be loaded rather than a posture anybody declared, which is the arrangement `02-boundary.md` refuses one layer up. The requirement declares `fail-closed` as a literal, so `requireCapability`'s overload for that posture answers `MeteringRail` with no `undefined` in it and none of the three sites writes a check it could not take."
     },
     "src/constants.ts": {
-      "node": "B2",
-      "why": "Four constants for EGR-01's required ceiling, and they are four rather than one because the four call sites are not one decision. `AI_EMBEDDING_JSON_BYTES_PER_FLOAT` and `AI_EMBEDDING_RESPONSE_ENVELOPE_BYTES` are inputs to a DERIVATION: an embeddings answer's size is known from the request, one vector per input at `MAX_EMBEDDING_DIM` components each, so a batch of one gets a tight bound and a batch of sixty-four a proportionate one, which a single constant could not do for both. `AI_PROVIDER_PROBE_MAX_BYTES` is deliberately not zero, because a probe reads the status and a zero ceiling would turn a gateway's error page into a transport refusal. `AI_PROVIDER_STREAM_MAX_BYTES` is a BACKSTOP and its docblock says so: the real bound on a stream is per-accumulator and belongs to the AI bundle's D1, and a total for the whole response cannot replace it. This file is one ripgrep reports as BINARY, which is discipline rule 13 met in the wild, so the edit was counted in python and never with `grep -c`. AND Q9 ADDED `AI_TOKENS_CLAMPED_METRIC`, the mirror of `AI_COST_ESTIMATE_CLAMPED_METRIC` beside it and the counter the `aiTokens` rail did not have: a control grep returned zero hits for any tokens-clamped metric against six for the currency one. Counted in python again, for the reason this row already gives."
+      "node": "B2, D1-I1",
+      "why": "Four constants for EGR-01's required ceiling, and they are four rather than one because the four call sites are not one decision. `AI_EMBEDDING_JSON_BYTES_PER_FLOAT` and `AI_EMBEDDING_RESPONSE_ENVELOPE_BYTES` are inputs to a DERIVATION: an embeddings answer's size is known from the request, one vector per input at `MAX_EMBEDDING_DIM` components each, so a batch of one gets a tight bound and a batch of sixty-four a proportionate one, which a single constant could not do for both. `AI_PROVIDER_PROBE_MAX_BYTES` is deliberately not zero, because a probe reads the status and a zero ceiling would turn a gateway's error page into a transport refusal. `AI_PROVIDER_STREAM_MAX_BYTES` is a BACKSTOP and its docblock says so: the real bound on a stream is per-accumulator and belongs to the AI bundle's D1, and a total for the whole response cannot replace it. This file is one ripgrep reports as BINARY, which is discipline rule 13 met in the wild, so the edit was counted in python and never with `grep -c`. AND Q9 ADDED `AI_TOKENS_CLAMPED_METRIC`, the mirror of `AI_COST_ESTIMATE_CLAMPED_METRIC` beside it and the counter the `aiTokens` rail did not have: a control grep returned zero hits for any tokens-clamped metric against six for the currency one. Counted in python again, for the reason this row already gives. D1-I1 then added two ceilings: `AI_WIRE_FRAME_MAX_CHARS`, the bound on an unterminated SSE frame, and `AI_ROUND_ANSWER_MAX_CHARS`, which is derived from `MAX_AI_MAX_ONE_SHOT_CHARS` rather than written so the two cannot drift. Neither is a `DEFAULT_` and `MAX_` pair, which diverges from what W1 predicted and is argued where a reader meets it: a pair publishes a config field whose only reader is this bound and whose upward direction turns the control off."
+    },
+    "src/exceptions/ai_exception.ts": {
+      "node": "D1-I1",
+      "why": "D1-I1. `AI_ERROR_CODES` gains `provider_wire_overflow`, and the three maps that are `Record<AIErrorCode, ...>` gain its row because the compiler demands them: the status is 502, joining the three answer failures whose comment says why (the request was well-formed, we were well-behaved, the upstream answered with something unusable), and the retryability is `fatal`, because asking the same endpoint the same question returns the same oversized answer. It is deliberately NOT added to `PROVIDER_HEALTH_CODES`: on a BYOK endpoint whose answers are simply larger than this deployment admits the condition is permanently true, and that set excludes permanent faults in those words, or one tenant's oversized model would open the circuit every tenant on that credential streams through.",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f"
     },
     "src/gateway/cost_gate.ts": {
       "node": "B1",
@@ -53,17 +58,52 @@
       "node": "B1",
       "why": "`StreamQuota.settle` answers `SettleOutcome`, which is the seam the streaming spine settles incrementally through. The import comment above it is also corrected, and the correction is the point rather than tidying: it said the reservation type had to be a type-only import because importing a VALUE from the old core's `/services` barrel top-level-awaited `app.booted` and threw in a bare unit runner, which is the measured reason this package hand-rolled its own validator. That is true history and false of the new home. `/metering` imports NOTHING, which is MTR-02's stated reason for the entry, so a value import from it is safe the day one is needed, and MTR-02's parser is a value. MTR-04 then replaced the restatement with a projection: the seam is `Pick<MeteringRail, ...>`, so it still declares only the methods this service needs and can no longer disagree about a signature it does not write down. That drift is not hypothetical, it is what let this package's `settle` say `Promise<void>` while the engine's said something else for as long as nobody compiled the two together. AND Q9 ROUTED ITS TWO TOKEN SETTLES through `settleTokens` in `gateway/money.ts`, inside the existing `try` at each one so the fail-open comments keep meaning what they say. The metric sink is passed as an arrow over `#metric` rather than the method itself, which would lose its receiver; `#metric` already swallows, so the choke’s own `safely` is belt and braces here and load-bearing at the two service sites."
     },
+    "src/gateway/tool_loop.ts": {
+      "node": "D1-I1",
+      "why": "D1-I1. The fourth of W1's five accumulators: the round's `let assistantText = ''` grown with `+=` on every fragment becomes a `wireAccumulator(AI_ROUND_ANSWER_MAX_CHARS)`. It is minted from `runtime/` and not from the provider's `WireBudget`, which is forced twice over: `AIProviderContract.stream` hands back fragments and carries no budget, so this side of the seam cannot see the response total even in principle, and reaching into `egress/wire/` for the container is an edge `AI_MODULE_GRAPH` does not declare, which the layering spec caught on the first run. What it buys is that the round's text cannot grow without a ceiling, not that it shares a total with the socket.",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f"
+    },
+    "src/index.ts": {
+      "node": "D1-I1",
+      "why": "D1-I1. The root entry publishes four type names, and the api-extractor golden is what asked for them rather than a design decision anybody took. `HttpAiProvider.parseBody` is `protected abstract` and W1 widened its parameter to `BudgetedByteSource`, so that alias is reachable from a published declaration and `ae-forgotten-export` named it on the first run; the alias then names `WireMint`, which names `WireAccumulator` and `SseFrameBuffer`. All four are types with no exported implementation, so a host gains the ability to spell a `parseBody` override and nothing it can construct, which is the arrangement sol uses for `PlatformSession`. `WireBudget`, the class whose `source` MINTS a branded stream, is deliberately absent: the brand's claim is that the reader is owned and will be cancelled, and publishing the mint would have published a way to make that claim falsely. The first attempt published the class and was withdrawn for exactly that, which is why `WireMint` exists at all.",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f"
+    },
     "src/isthmus/ai_metric_counters.ts": {
       "node": "W0-Q9",
       "why": "Q9's clamp counter needs two edits here and the second is the one that matters. The import and the `FAMILY_BINDINGS` row for `AI_TOKENS_CLAMPED_METRIC`, bound to its own family `ai_token_events_total` rather than as a fourth `event` on `ai_cost_events_total`, because the series over a family are meant to PARTITION a population and a token clamp is not a cost event: folding it in would make that family’s sum mean nothing in particular. THE BINDING IS HALF THE COUNTER AND NOT BOOKKEEPING: `countAiMetric` returns silently on an unmapped name, by contract, and nothing in this package holds metric names against that record, so a constant landed without a row here is a counter born INERT on the fleet rail, emitted at the call site and counted by nobody. That is the exact state Q9 exists to make impossible, one layer down from where the invariant was written. Measured by planting: removing the binding and leaving the constant and the help text turns exactly ONE test red, the new choke spec’s, and the family drift spec next door stays green, because an unbound name produces no family for it to judge. The third edit is the `FAMILY_HELP` entry, which the existing drift spec DOES hold: removing it was watched turning \"every family the BINDINGS can produce carries help text\" red."
     },
     "src/providers/base_provider.ts": {
-      "node": "B2",
-      "why": "The two `deps.fetch(` sites in this module name a ceiling, because EGR-01 made `maxBytes` required and a call without one no longer compiles. The streamed completion takes the backstop; the reachability probe takes the small one, and the comment at each says which it is. Neither number is this rail's control: the per-accumulator budget is D1's, and what lands here is that an endpoint which passes the pin and then streams without end is cut off by the transport before any accumulator exists."
+      "node": "B2, D1-I1",
+      "why": "The two `deps.fetch(` sites in this module name a ceiling, because EGR-01 made `maxBytes` required and a call without one no longer compiles. The streamed completion takes the backstop; the reachability probe takes the small one, and the comment at each says which it is. Neither number is this rail's control: the per-accumulator budget is D1's, and what lands here is that an endpoint which passes the pin and then streams without end is cut off by the transport before any accumulator exists. D1-I1 then rewrote the body path. `streamBytes` becomes `readProviderBody(res, budget)`, which is the one place in the package that takes a reader off a provider socket and the one that gives it back: the old `finally` released the lock and never cancelled, so every abandoned read left the socket open, and planting that back reddens two cases by name. The non-2xx arm cancels the unread body BEFORE it classifies, which W1's fix order requires ahead of W2 because that arm is a classification site and a leak site at once. And the `SafeFetchError` switch gains its fifth arm: EGR-01 added `too-large` when it made `maxBytes` required, a switch is allowed to be non-exhaustive, so that refusal fell through to a bare rethrow and reached the gateway as a foreign class with no AI code. A `default: assertNever` now makes a sixth kind a compile error, measured by planting."
+    },
+    "src/providers/claude_provider.ts": {
+      "node": "D1-I1",
+      "why": "D1-I1. `parseBody` takes a `BudgetedByteSource` rather than an `AsyncIterable<Uint8Array>`, following the abstract declaration it overrides. That is the whole change here: the brand's key is not exported, so a plain generator stops being assignable and nothing inside this package can hand the Anthropic dialect a stream whose reader nobody owns. A host subclass keeps compiling, because TypeScript method parameters are bivariant and the plain iterable is the supertype, which is why W1 calls the widening additive.",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f"
     },
     "src/providers/openai_compatible_embedding_provider.ts": {
-      "node": "B2",
-      "why": "THE SITE EGR-01 IS NAMED AFTER, and it was the workspace's ONE violation of the scan that landed with it. `FIXORDER.md` puts it in those words: the buffered path concatenates without a cap, so an AI-side ceiling on the streaming path 'leaves OpenAICompatibleEmbeddingProvider.embed OOMing on a 2 GB 200 while the wire-budget specs read green'. Two changes. The dial carries a ceiling DERIVED from the request, declared once in this module so the two layers share one number. And the read stops being `await res.json()`, which buffers the whole body and takes no ceiling from the caller, and becomes `readBounded` plus `JSON.parse`, so the parse never sees more bytes than the request could have answered with."
+      "node": "B2, D1-I1",
+      "why": "THE SITE EGR-01 IS NAMED AFTER, and it was the workspace's ONE violation of the scan that landed with it. `FIXORDER.md` puts it in those words: the buffered path concatenates without a cap, so an AI-side ceiling on the streaming path 'leaves OpenAICompatibleEmbeddingProvider.embed OOMing on a 2 GB 200 while the wire-budget specs read green'. Two changes. The dial carries a ceiling DERIVED from the request, declared once in this module so the two layers share one number. And the read stops being `await res.json()`, which buffers the whole body and takes no ceiling from the caller, and becomes `readBounded` plus `JSON.parse`, so the parse never sees more bytes than the request could have answered with. D1-I1 then gave this switch the same fifth arm and the same `assertNever` default. It is the sharper of the two: a silently short embeddings body is a silently wrong VECTOR, which no caller downstream can detect. The comment claiming a `same four-way split as the chat side` was true when it was written and false from the day the vocabulary grew, and it now says five."
+    },
+    "src/providers/openai_compatible_provider.ts": {
+      "node": "D1-I1",
+      "why": "D1-I1. The same one-line widening as its Anthropic twin: `parseBody` takes a `BudgetedByteSource`, so the OpenAI-compatible dialect cannot be fed an unowned stream from inside this package, and a host subclass is unaffected for the bivariance reason W1 gives.",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f"
+    },
+    "src/providers/wire/anthropic_sse.ts": {
+      "node": "D1-I1",
+      "why": "D1-I1. `ToolBlock.args` stops being a `string` and becomes a `WireAccumulator`, minted as `budget.accumulator(MAX_TOOL_ARGS_CHARS)` from the budget the branded source carries, so an accumulator with no ceiling has no spelling. The interface has no `+`, which was measured by planting rather than assumed: restoring `block.args += delta.partial_json` with the field left typed reddens the typecheck on that line and no other. `finalizeToolCalls` reads `.value`, and the parser takes a `BudgetedByteSource`.",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f"
+    },
+    "src/providers/wire/openai_sse.ts": {
+      "node": "D1-I1",
+      "why": "D1-I1. The twin change: `ToolCallAccumulator.args` becomes a `WireAccumulator` minted at the same ceiling, `existing.args += entry.function.arguments` becomes an `append`, `finalizeToolCalls` reads `.value`, and the parser takes a `BudgetedByteSource`. The two dialects are kept identical on purpose: their error-classification comment already says these two must not diverge, and this is the same property one layer down.",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f"
+    },
+    "src/providers/wire/sse_frames.ts": {
+      "node": "D1-I1",
+      "why": "D1-I1. The framer's `let buffer = ''`, grown with `buffer = buffer + decoder.decode(chunk)` and shrunk only when a `\\n\\n` arrived, becomes an `SseFrameBuffer` minted from the source's budget at `AI_WIRE_FRAME_MAX_CHARS`. The ceiling is on what is PENDING and not on the response, which is what makes a 2 MB stream with no boundary refuse while 2 MB of ordinary frames passes, and both halves have a case. One thing had to be added by hand: the old loop re-ran its `replace` over the whole buffer every chunk, so a CRLF split across two chunks normalised for free. Normalising per chunk does not, so a lone trailing `\\r` is carried to the next chunk, and deleting that carry reddens a case of its own.",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f"
     },
     "src/routes/operations/budget.ts": {
       "node": "B1",
@@ -116,6 +156,11 @@
     "tests/@guarantees/behavior/unit/behavior_ai_cost_budget_posture.spec.ts": {
       "node": "B1",
       "why": "The budget-read doubles answer verdicts. `quotaWith` maps a finite ceiling to `limited` and the infinity its own cases pass to `unlimited`, which is the distinction MTR-06 draws and a double now has to take a position on, and the usage double answers `read`. The posture these cases pin is unchanged: a Redis blip on an informational read still degrades to no snapshot rather than to a refusal."
+    },
+    "tests/@guarantees/behavior/unit/behavior_ai_exception.spec.ts": {
+      "node": "D1-I1",
+      "why": "D1-I1. The runtime mirror of `RETRYABILITY` is a `Record<AIErrorCode, boolean>`, so the new code's row is compile-forced here as well as in the source. It reads `false`, with the reason beside it, which is what makes this spec worth more than the type: it pins the VALUE rather than the totality.",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f"
     },
     "tests/@guarantees/behavior/unit/behavior_batch_job_partial_failure.spec.ts": {
       "node": "B1",
@@ -177,9 +222,19 @@
       "node": "B1",
       "why": "One assertion. `assert.isString(holds.tokenReservation.id)` reads a field the inert member does not have, so it goes through `heldId`, which makes the assertion say what it always meant: a hold was really placed before the queue was asked to take the work."
     },
+    "tests/@integration/fault_injection/provider_aborts_mid_tool_use.spec.ts": {
+      "node": "D1-I1",
+      "why": "D1-I1. `WireParser` and the `scripts` field take a `BudgetedByteSource`, and `droppedSource` mints one, because after W1 that is the only thing a dialect parser accepts and the only thing production can hand one. What the fault injection exercises is unchanged: the budget bounds what grows, it does not change what arrives, and the ECONNRESET still lands where it did.",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f"
+    },
     "tests/helpers/module_graph.ts": {
       "node": "W1",
       "why": "Wave 1's manifest. `02-module-map.md` section 4 asks the layering spec to reuse this walker, and `staticModuleGraph` returns the TRANSITIVE closure from an entry, which a layering rule cannot use: asked against a closure, every module an entry reaches indirectly reads as a direct dependency. `directImports` is factored OUT of that walker rather than written beside it, so `isTypeOnly` stays the one definition of an erased edge. That matters more than it looks: a clause whose every element is `type`-marked is erased while `import { type A, b }` is not, and a second reader that got it wrong would make the layering spec green over real coupling. `staticModuleGraph` now calls it, so the two cannot drift."
+    },
+    "tests/helpers/sse_source.ts": {
+      "node": "D1-I1",
+      "why": "D1-I1. `byteSource` returns a `BudgetedByteSource`, which is where the brand's cost is paid: minting it in the one helper rather than at each call site fixed forty call sites across five spec files in one edit, and it is also the correct place, since every spec that feeds a parser should feed it the only kind of stream production can produce. A sibling `budgetedSource` takes the budget from the caller, for a spec that wants to watch the same budget the parser is bounded by.",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f"
     },
     "tests/helpers/stream_doubles.ts": {
       "node": "B1",

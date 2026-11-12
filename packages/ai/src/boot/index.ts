@@ -255,6 +255,21 @@ export {
   defaultAiProviderDeps,
 } from '../egress/providers/base_provider.js'
 export type { AIProviderDeps } from '../egress/providers/base_provider.js'
+// `BudgetedByteSource` rides along for the reason `AiOperationName` does, and the
+// api-extractor golden is what said so: `HttpAiProvider.parseBody` is `protected
+// abstract` and W1 widened its parameter to this type, so the name is reachable from
+// a published declaration and a host overriding `parseBody` cannot spell its own
+// signature without it. Publishing the NAME gives a host nothing it can construct,
+// because the brand key stays unexported, which is the same arrangement sol uses for
+// `PlatformSession`: a host may accept one and hand it to a parser, never mint one.
+// W1 calls the widening additive and it is, for the bivariance reason the method's own
+// docblock gives; what it did not predict is that the type has to be nameable.
+// `WireMint`, `WireAccumulator` and `SseFrameBuffer` ride along because the alias names
+// the first and the first names the other two. All three are interfaces with no exported
+// implementation, so what a host gains is the ability to spell a signature and nothing
+// else. `WireBudget`, the class that can MINT a branded source, is deliberately absent.
+export type { BudgetedByteSource, WireMint, SseFrameBuffer } from '../egress/wire/wire_budget.js'
+export type { WireAccumulator } from '../runtime/wire_accumulator.js'
 export { buildRetrievalContext } from '../retrieval/context_builder.js'
 export { default as OpenAICompatibleEmbeddingProvider } from '../egress/providers/openai_compatible_embedding_provider.js'
 export type { OpenAiEmbeddingParams } from '../egress/providers/openai_compatible_embedding_provider.js'

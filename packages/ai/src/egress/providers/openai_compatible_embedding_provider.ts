@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readBounded, SafeFetchError } from '@adonisjs-lasagna/sol/egress'
+import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import { AI_CONTRACT_VERSION } from '../../runtime/contract_version.js'
 import AIException from '../../runtime/ai_exception.js'
 import { assertModelAllowed } from './model_allowlist.js'
@@ -142,7 +143,7 @@ export default class OpenAICompatibleEmbeddingProvider implements AIEmbeddingPro
         ...(this.deps.allowedOrigins ? { allowedOrigins: this.deps.allowedOrigins } : {}),
       })
     } catch (error) {
-      // The same four-way split as the chat side, and for the same reason: this
+      // The same five-way split as the chat side, and for the same reason: this
       // egress is admitted by the SAME provider circuit, so mislabelling a failure
       // here opens a breaker shared by every tenant on one operator key. Telling
       // refusal from outage was only half of it — a rejected TLS handshake and a
@@ -173,6 +174,19 @@ export default class OpenAICompatibleEmbeddingProvider implements AIEmbeddingPro
               `${this.name} embedding endpoint unreachable`,
               { cause: error }
             )
+          // The fifth kind, and the one the "same four-way split" comment above was
+          // already wrong about. An oversized embeddings response is the sharpest case
+          // of the pair: a silently short body is a silently wrong VECTOR, which no
+          // caller downstream can detect, so the transport refuses and this names the
+          // refusal instead of rethrowing a foreign class at the gateway.
+          case 'too-large':
+            throw new AIException(
+              'provider_wire_overflow',
+              `${this.name} embedding response exceeded its byte ceiling`,
+              { cause: error }
+            )
+          default:
+            return assertNever(error.kind, 'safeFetch failure kind')
         }
       }
       throw error

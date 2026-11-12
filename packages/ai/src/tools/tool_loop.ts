@@ -10,7 +10,9 @@ import type {
   AIToolDefinition,
   StreamFragment,
 } from '../config/ai_provider_contract.js'
+import { wireAccumulator } from '../runtime/wire_accumulator.js'
 import {
+  AI_ROUND_ANSWER_MAX_CHARS,
   AI_TOOL_BUDGET_EXHAUSTED_METRIC,
   DEFAULT_AI_MAX_TOOL_ROUNDS,
   DEFAULT_MAX_TOOLS_PER_ROUND,
@@ -209,7 +211,21 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
         toolChoice: deps.baseRequest.toolChoice ?? 'auto',
       }
       const calls: AIToolCall[] = []
-      let assistantText = ''
+      // The round's answer text, bounded. It was `let assistantText = ''` grown with
+      // `+=` on every fragment, which is the fourth of W1's five accumulators and the
+      // one furthest from the socket: the provider's `maxTokens` is the product bound
+      // and a provider may simply not honour it, so this is the heap bound behind it.
+      //
+      // It is minted from `runtime/` rather than from the provider's `WireBudget`,
+      // and that is forced twice over. `AIProviderContract.stream` hands back
+      // fragments and carries no budget, so this side of the seam cannot see the
+      // response total even in principle, and widening the contract to carry one is a
+      // breaking change to a published interface W1 itself calls additive. Reaching
+      // into `egress/wire/` for the container instead is an edge `AI_MODULE_GRAPH`
+      // does not declare, and the layering spec caught exactly that. What the
+      // accumulator buys here is that the round's text cannot grow without a ceiling,
+      // not that it shares a total with the socket.
+      const assistantText = wireAccumulator(AI_ROUND_ANSWER_MAX_CHARS)
       for await (const fragment of deps.provider.stream(request, signal)) {
         if (signal.aborted) return
         if (fragment.event === 'tool_call') {
@@ -220,7 +236,7 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
           continue
         }
         if (fragment.event === undefined || fragment.event === 'token') {
-          assistantText += fragment.data
+          assistantText.append(fragment.data)
         }
         yield fragment
       }
@@ -279,7 +295,7 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
       //      a re-injected turn is malformed (a tool_use with no tool_result).
       const assistantTurn = aiMessage({
         role: 'assistant',
-        content: assistantText,
+        content: assistantText.value,
         toolCalls: toExecute,
       })
       messages.push(assistantTurn)

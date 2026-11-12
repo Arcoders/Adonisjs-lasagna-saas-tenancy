@@ -24,6 +24,14 @@ export const AI_ERROR_CODES = [
   // the endpoint answered and the TLS handshake was rejected, so the box IS up and
   // the remedy is a certificate or a trust store, never "start the server"
   'byok_endpoint_untrusted',
+  // the endpoint streamed past the ceiling its budget was built with: too many bytes off
+  // the socket, an accumulator over its character cap, or one SSE frame that never
+  // terminated. Deliberately NOT a provider-health code, so it never reaches the breaker:
+  // on a BYOK endpoint whose answers are simply larger than this deployment admits the
+  // condition is permanently true, and PROVIDER_HEALTH_CODES excludes permanent faults in
+  // those words, or one tenant's oversized model would open the circuit every tenant on
+  // that credential streams through
+  'provider_wire_overflow',
   // the caller's own signal (or our deadline) cut the dial before a first byte.
   // Distinct from an outage because NOBODY failed, and a code that says otherwise
   // feeds the provider breaker with ordinary "stop" clicks
@@ -169,6 +177,11 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // request can never talk its way out of. It is a SEPARATE code because the fix is
   // a different one (trust the certificate, not widen the origin allow-list).
   byok_endpoint_untrusted: 400,
+  // A 502, joining the three answer failures below for the reason their comment gives:
+  // the request was well-formed, we were well-behaved, and the upstream answered with
+  // something unusable. Not a 413, which would blame the client for a body they never
+  // sent, and not a 503, which would promise that waiting helps.
+  provider_wire_overflow: 502,
   // 499 is nginx's, not an RFC status, and inventing one here would leak into every
   // client's status table. The caller hung up, so this response is read by nobody;
   // what matters is that the code is fatal and is not a provider-health signal.
@@ -402,6 +415,11 @@ export function httpStatusForAiCode(code: AIErrorCode): number {
 const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   provider_unavailable: 'retryable',
   provider_not_allowed: 'fatal',
+  // Fatal, and the reason is the same one that keeps it out of PROVIDER_HEALTH_CODES:
+  // the response was too large for the ceiling this deployment admits, and asking the
+  // same endpoint the same question returns the same oversized answer. A retryable
+  // verdict here would spend the money again for the identical refusal.
+  provider_wire_overflow: 'fatal',
   // The circuit closes on its own once the provider recovers, and the refusal carries
   // a Retry-After saying roughly when. Retrying is the right move; retrying too soon
   // is simply refused again at zero cost, which is the point of a breaker.

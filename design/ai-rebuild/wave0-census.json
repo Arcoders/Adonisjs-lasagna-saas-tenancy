@@ -7,23 +7,23 @@
   ],
   "derivedBy": "design/ai-rebuild/build-wave0-census.mjs",
   "suite": {
-    "specFiles": 296,
+    "specFiles": 298,
     "byTier": {
-      "@architecture/boundaries": 29,
+      "@architecture/boundaries": 30,
       "@architecture/contracts": 8,
       "@architecture/docs": 12,
       "@guarantees/behavior": 105,
       "@guarantees/isolation": 10,
       "@guarantees/performance": 5,
-      "@guarantees/resilience": 23,
+      "@guarantees/resilience": 24,
       "@guarantees/security": 91,
       "@integration/evals": 1,
       "@integration/fault_injection": 12
     },
     "harvested": {
       "command": "npm test  and  npm run test:satellites",
-      "takenAt": "2026-11-11",
-      "atSpecFiles": 296,
+      "takenAt": "2026-11-12",
+      "atSpecFiles": 298,
       "sol": {
         "tests": 796,
         "passed": 791,
@@ -33,12 +33,12 @@
         "metrics": 11,
         "compliance": 14,
         "quotas": 37,
-        "ai": 2469
+        "ai": 2493
       }
     }
   },
   "refusalCodes": {
-    "declared": 65,
+    "declared": 66,
     "withNoProducerInSrc": [],
     "namedByNoSpec": [
       "rowscope_unsupported",
@@ -52,27 +52,27 @@
     "explicitStatus500Sites": 0,
     "foreignErrorLiterals": [
       {
-        "at": "packages/ai/src/gateway/ai_budget_controller.ts:42",
-        "literal": "ai_cost_not_configured"
-      },
-      {
-        "at": "packages/ai/src/gateway/ai_embed_controller.ts:305",
-        "literal": "ingestion_async_disabled"
-      },
-      {
-        "at": "packages/ai/src/gateway/ai_embed_controller.ts:313",
-        "literal": "ingestion_job_not_found"
-      },
-      {
-        "at": "packages/ai/src/gateway/ai_embed_controller.ts:328",
-        "literal": "ingestion_job_not_found"
-      },
-      {
-        "at": "packages/ai/src/routes/operations/audit.ts:18",
+        "at": "packages/ai/src/audit/routes/audit.ts:18",
         "literal": "ai_audit_disabled"
       },
       {
-        "at": "packages/ai/src/services/tool_executor.ts:339",
+        "at": "packages/ai/src/cost/ai_budget_controller.ts:42",
+        "literal": "ai_cost_not_configured"
+      },
+      {
+        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:309",
+        "literal": "ingestion_async_disabled"
+      },
+      {
+        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:317",
+        "literal": "ingestion_job_not_found"
+      },
+      {
+        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:332",
+        "literal": "ingestion_job_not_found"
+      },
+      {
+        "at": "packages/ai/src/tools/tool_executor.ts:335",
         "literal": "tool_execution_failed"
       }
     ]

@@ -51,6 +51,10 @@ test.group('AIException', () => {
     const RETRYABLE: Record<AIErrorCode, boolean> = {
       provider_unavailable: true,
       provider_not_allowed: false,
+      // The endpoint's answer was larger than this deployment's ceiling, and asking
+      // again returns the same answer. Not retryable, and for the same reason it is
+      // not a provider-health code either.
+      provider_wire_overflow: false,
       // The correction store is unreachable and nothing about the correction is
       // wrong, so retry. A handle that failed to verify never will, so do not.
       extraction_feedback_unavailable: true,

@@ -8,6 +8,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import ToolExecutorService from '../../../src/tools/tool_executor.js'
 import AIException from '../../../src/runtime/ai_exception.js'
 import { buildToolLoopProducer } from '../../../src/tools/tool_loop.js'
+import { WireBudget, type BudgetedByteSource } from '../../../src/egress/wire/wire_budget.js'
 import { parseAnthropicStream } from '../../../src/egress/wire/anthropic_sse.js'
 import { parseOpenAiStream } from '../../../src/egress/wire/openai_sse.js'
 import { byteSource, collect } from '../../helpers/sse_source.js'
@@ -329,16 +330,24 @@ const econnreset = (): Error => {
   return error
 }
 
-/** A byte source that delivers its chunks and then loses the socket, as a real drop does. */
-function droppedSource(chunks: string[]): AsyncIterable<Uint8Array> {
+/**
+ * A byte source that delivers its chunks and then loses the socket, as a real drop does.
+ *
+ * Budgeted, because after W1 that is the only thing a dialect parser accepts and the
+ * only thing production can hand one. What the drop exercises is unchanged: the
+ * budget bounds what grows, it does not change what arrives.
+ */
+function droppedSource(chunks: string[]): BudgetedByteSource {
   const encoder = new TextEncoder()
-  return (async function* () {
-    for (const chunk of chunks) yield encoder.encode(chunk)
-    throw econnreset()
-  })()
+  return new WireBudget().source(
+    (async function* () {
+      for (const chunk of chunks) yield encoder.encode(chunk)
+      throw econnreset()
+    })()
+  )
 }
 
-type WireParser = (source: AsyncIterable<Uint8Array>) => AsyncIterable<StreamFragment>
+type WireParser = (source: BudgetedByteSource) => AsyncIterable<StreamFragment>
 
 /**
  * A provider whose rounds are REAL byte scripts run through a REAL wire parser, so
@@ -354,7 +363,7 @@ class WireScriptedProvider implements AIProviderContract {
   #round = 0
 
   constructor(
-    private readonly scripts: readonly (() => AsyncIterable<Uint8Array>)[],
+    private readonly scripts: readonly (() => BudgetedByteSource)[],
     private readonly parse: WireParser = parseAnthropicStream
   ) {}
 

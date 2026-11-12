@@ -1,13 +1,23 @@
 import AIException from '../../runtime/ai_exception.js'
+import { MAX_TOOL_ARGS_CHARS } from '../../config/constants.js'
 import type { AIToolCall, StreamFragment } from '../../config/ai_provider_contract.js'
 import { parseSseFrames } from './sse_frames.js'
 import { sanitizeModelVersion, stopFragment } from './stop_reason.js'
+import type { WireAccumulator } from '../../runtime/wire_accumulator.js'
+import { budgetOf, type BudgetedByteSource, type WireMint } from './wire_budget.js'
 
-/** A `tool_use` content block accumulating across its streamed deltas, keyed by block `index`. */
+/**
+ * A `tool_use` content block accumulating across its streamed deltas, keyed by block `index`.
+ *
+ * `args` is a {@link WireAccumulator} and not a `string`, which is W1's mechanism rather
+ * than a style choice: the interface has no `+`, so `block.args += delta.partial_json`
+ * is a type error on the exact line the defect lived on, and the ceiling arrives as a
+ * constructor argument so a block with no ceiling has no spelling.
+ */
 interface ToolBlock {
   id: string
   name: string
-  args: string
+  args: WireAccumulator
   complete: boolean
 }
 
@@ -30,8 +40,9 @@ interface ToolBlock {
  * upstream body); a malformed data frame is skipped rather than crashing the pump.
  */
 export async function* parseAnthropicStream(
-  source: AsyncIterable<Uint8Array>
+  source: BudgetedByteSource
 ): AsyncIterable<StreamFragment> {
+  const budget = budgetOf(source)
   let reportedOutputTokens = 0
   const toolBlocks = new Map<number, ToolBlock>()
   // What the vendor said it actually ran, learned from `message_start` and then
@@ -57,7 +68,7 @@ export async function* parseAnthropicStream(
     const stamp = modelVersion === undefined ? {} : { modelVersion }
 
     if (frame.event === 'content_block_start') {
-      openToolBlock(toolBlocks, payload)
+      openToolBlock(toolBlocks, payload, budget)
       continue
     }
 
@@ -135,12 +146,21 @@ function readIndex(payload: Record<string, unknown>): number | undefined {
 }
 
 /** Open a tool_use accumulator on `content_block_start`, ignoring text blocks and malformed frames. */
-function openToolBlock(blocks: Map<number, ToolBlock>, payload: Record<string, unknown>): void {
+function openToolBlock(
+  blocks: Map<number, ToolBlock>,
+  payload: Record<string, unknown>,
+  budget: WireMint
+): void {
   const index = readIndex(payload)
   const block = payload.content_block as { type?: string; id?: unknown; name?: unknown } | undefined
   if (index === undefined || block?.type !== 'tool_use') return
   if (typeof block.id !== 'string' || typeof block.name !== 'string') return
-  blocks.set(index, { id: block.id, name: block.name, args: '', complete: false })
+  blocks.set(index, {
+    id: block.id,
+    name: block.name,
+    args: budget.accumulator(MAX_TOOL_ARGS_CHARS),
+    complete: false,
+  })
 }
 
 /** Append an `input_json_delta` chunk to its accumulator; a text delta or unknown block is ignored. */
@@ -150,7 +170,10 @@ function appendToolArgs(blocks: Map<number, ToolBlock>, payload: Record<string, 
   if (index === undefined || delta?.type !== 'input_json_delta') return
   if (typeof delta.partial_json !== 'string') return
   const block = blocks.get(index)
-  if (block) block.args += delta.partial_json
+  // Refuses rather than growing past the ceiling, and the refusal leaves the generator,
+  // which cancels the socket in `readProviderBody`'s `finally`. Half a JSON document is
+  // never handed on: `tool_input.ts` states that bound-before-parse posture already.
+  if (block) block.args.append(delta.partial_json)
 }
 
 function readStopReason(payload: Record<string, unknown>): string | undefined {
@@ -163,7 +186,7 @@ function finalizeToolCalls(blocks: Map<number, ToolBlock>): AIToolCall[] {
   return [...blocks.entries()]
     .filter(([, block]) => block.complete)
     .sort(([a], [b]) => a - b)
-    .map(([, block]) => ({ id: block.id, name: block.name, arguments: block.args }))
+    .map(([, block]) => ({ id: block.id, name: block.name, arguments: block.args.value }))
 }
 
 /** Map an Anthropic error event to a sanitized code, never echoing the body. */

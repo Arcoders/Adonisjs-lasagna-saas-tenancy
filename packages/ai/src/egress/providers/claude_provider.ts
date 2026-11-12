@@ -1,5 +1,6 @@
 import { HttpAiProvider, type AIProviderDeps, defaultAiProviderDeps } from './base_provider.js'
 import { parseAnthropicStream } from '../wire/anthropic_sse.js'
+import type { BudgetedByteSource } from '../wire/wire_budget.js'
 import {
   ANTHROPIC_MESSAGES_PATH,
   DEFAULT_ANTHROPIC_BASE_URL,
@@ -67,7 +68,7 @@ export default class ClaudeProvider extends HttpAiProvider {
     }
   }
 
-  protected parseBody(source: AsyncIterable<Uint8Array>): AsyncIterable<StreamFragment> {
+  protected parseBody(source: BudgetedByteSource): AsyncIterable<StreamFragment> {
     return parseAnthropicStream(source)
   }
 }

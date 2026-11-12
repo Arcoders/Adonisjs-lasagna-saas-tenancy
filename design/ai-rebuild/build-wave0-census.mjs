@@ -89,10 +89,10 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
  */
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
-  takenAt: '2026-11-11',
-  atSpecFiles: 296,
+  takenAt: '2026-11-12',
+  atSpecFiles: 298,
   sol: { tests: 796, passed: 791, failedByDeclaredFloor: 5 },
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2469 },
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2493 },
 }
 
 /**

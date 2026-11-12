@@ -5,7 +5,9 @@ import {
   SafeFetchError,
   type SafeFetchOptions,
 } from '@adonisjs-lasagna/sol/egress'
+import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import { AI_CONTRACT_VERSION } from '../../runtime/contract_version.js'
+import { WireBudget, type BudgetedByteSource } from '../wire/wire_budget.js'
 import {
   AI_PROVIDER_PROBE_MAX_BYTES,
   AI_PROVIDER_STREAM_MAX_BYTES,
@@ -66,10 +68,28 @@ export function aiProviderDeps(
   return { ...base, allowedOrigins }
 }
 
-/** Read a web ReadableStream body as an async iterable of byte chunks. */
-export async function* streamBytes(
-  body: ReadableStream<Uint8Array> | null
-): AsyncIterable<Uint8Array> {
+/**
+ * Read a provider response body as a {@link BudgetedByteSource}: the one place in
+ * this package that takes a reader off a provider socket, and the one that gives
+ * it back.
+ *
+ * It replaces `streamBytes`, and the rename is the smaller half of the change.
+ * The old version released the lock in its `finally` and never cancelled, so an
+ * abandoned read left the socket open: a consumer breaking out of the loop, a
+ * ceiling refusing, a client hanging up, every one of them returned a lock and
+ * held a connection. `cancel()` is what closes it, `releaseLock()` only stops
+ * this reader using it, and the two are not alternatives.
+ *
+ * Handing back a branded source rather than a plain iterable is W1's compile-time
+ * half: the framer accepts nothing else, so a future adapter cannot hand a
+ * dialect parser a stream whose reader nobody owns, and the budget the brand
+ * carries is what the parsers mint their accumulators from.
+ */
+export function readProviderBody(res: Response, budget: WireBudget): BudgetedByteSource {
+  return budget.source(ownedChunks(res.body))
+}
+
+async function* ownedChunks(body: ReadableStream<Uint8Array> | null): AsyncGenerator<Uint8Array> {
   if (!body) return
   const reader = body.getReader()
   try {
@@ -79,7 +99,48 @@ export async function* streamBytes(
       if (value) yield value
     }
   } finally {
+    await cancelQuietly(reader)
+  }
+}
+
+/**
+ * Cancel a reader and swallow what cancelling can throw.
+ *
+ * The swallow is deliberate and narrow: this runs in a `finally`, often while an
+ * exception from an accumulator's ceiling is already in flight, and a rejection
+ * here would replace a typed `provider_wire_overflow` with whatever the socket
+ * said on its way out. There is nothing to report either way, because every
+ * reason `cancel` rejects means the connection is already gone.
+ */
+async function cancelQuietly(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
+  try {
+    await reader.cancel()
+  } catch {
+    // The socket is already closed; there is nothing left to close.
+  }
+  try {
     reader.releaseLock()
+  } catch {
+    // A cancelled reader may already have given the lock back.
+  }
+}
+
+/**
+ * Abandon a response body nobody is going to read.
+ *
+ * `streaming: true` means the transport handed back a LIVE unread body, so a
+ * caller that classifies a non-2xx head and throws leaks the connection for as
+ * long as the peer keeps it open. `05-egress.md`'s fix order puts this before
+ * W2's rewrite of the same arm for exactly that reason: the arm is a
+ * classification site and a leak site, and repairing the classification first
+ * consumes the diff that would have carried the teardown.
+ */
+async function discardBody(res: Response): Promise<void> {
+  if (!res.body) return
+  try {
+    await res.body.cancel()
+  } catch {
+    // Already gone, which is the outcome this wanted.
   }
 }
 
@@ -148,12 +209,15 @@ export abstract class HttpAiProvider implements AIProviderContract {
     const model = this.resolveModel(request)
     const res = await this.post(request, model, signal)
     if (res.status < 200 || res.status >= 300) {
+      // Before the throw, never after: the classification below ends this call and
+      // nothing downstream holds the body. See {@link discardBody}.
+      await discardBody(res)
       throw new AIException(
         res.status === 429 ? 'rate_limited' : 'provider_unavailable',
         `${this.name} returned HTTP ${res.status}`
       )
     }
-    yield* this.parseBody(streamBytes(res.body))
+    yield* this.parseBody(readProviderBody(res, new WireBudget()))
   }
 
   /** The request model, defaulted from config then the built-in, checked against the allow-list. */
@@ -186,7 +250,7 @@ export abstract class HttpAiProvider implements AIProviderContract {
         ...(this.deps.allowedOrigins ? { allowedOrigins: this.deps.allowedOrigins } : {}),
       })
     } catch (error) {
-      // safeFetch fails in four ways and they are four different incidents, so this
+      // safeFetch fails in five ways and they are five different incidents, so this
       // branches on `kind` rather than asking one yes/no question. Reading the class
       // alone reported a vendor's DNS blip as a blocked endpoint; asking only
       // `isPinRefusal` then folded a TLS rejection and an abort into "outage", which
@@ -222,6 +286,26 @@ export abstract class HttpAiProvider implements AIProviderContract {
             throw new AIException('provider_unavailable', `${this.name} endpoint unreachable`, {
               cause: error,
             })
+          // The transport destroyed the socket at `maxBytes`. This arm did not exist
+          // until W1 and the kind did: EGR-01 added `too-large` to
+          // SAFE_FETCH_FAILURE_KINDS when it made `maxBytes` required, and a switch is
+          // allowed to be non-exhaustive, so the refusal fell through to the rethrow
+          // below and reached the gateway as a raw SafeFetchError with no AI code at
+          // all. The comment above this block still said "four ways" while the
+          // vocabulary had five.
+          case 'too-large':
+            throw new AIException(
+              'provider_wire_overflow',
+              `${this.name} response exceeded its byte ceiling`,
+              { cause: error }
+            )
+          default:
+            // So a sixth kind is a compile error here rather than a silent fall
+            // through to the rethrow. Measured by planting: removing the arm above
+            // while keeping this one reddens the typecheck naming `"too-large"`, and
+            // removing both leaves the typecheck clean, which is exactly how the fifth
+            // kind arrived unhandled in the first place.
+            return assertNever(error.kind, 'safeFetch failure kind')
         }
       }
       throw error
@@ -285,5 +369,15 @@ export abstract class HttpAiProvider implements AIProviderContract {
   protected abstract endpoint(): string
   protected abstract headers(): Record<string, string>
   protected abstract requestBody(request: AIStreamRequest, model: string): unknown
-  protected abstract parseBody(source: AsyncIterable<Uint8Array>): AsyncIterable<StreamFragment>
+  /**
+   * Parse a budgeted body into fragments.
+   *
+   * The parameter widened from `AsyncIterable<Uint8Array>` to
+   * {@link BudgetedByteSource} with W1, and a host subclass keeps compiling:
+   * TypeScript method parameters are bivariant and the plain iterable is the
+   * supertype, so an override that declares the wider type is still assignable.
+   * What the narrowing buys is that nothing INSIDE this package can call a
+   * dialect parser with an unowned stream.
+   */
+  protected abstract parseBody(source: BudgetedByteSource): AsyncIterable<StreamFragment>
 }

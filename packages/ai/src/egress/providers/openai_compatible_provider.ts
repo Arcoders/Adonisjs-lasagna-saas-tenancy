@@ -1,5 +1,6 @@
 import { HttpAiProvider, type AIProviderDeps, defaultAiProviderDeps } from './base_provider.js'
 import { parseOpenAiStream } from '../wire/openai_sse.js'
+import type { BudgetedByteSource } from '../wire/wire_budget.js'
 import {
   DEFAULT_DEEPSEEK_BASE_URL,
   DEFAULT_DEEPSEEK_MODEL,
@@ -97,7 +98,7 @@ export default class OpenAICompatibleProvider extends HttpAiProvider {
     }
   }
 
-  protected parseBody(source: AsyncIterable<Uint8Array>): AsyncIterable<StreamFragment> {
+  protected parseBody(source: BudgetedByteSource): AsyncIterable<StreamFragment> {
     return parseOpenAiStream(source)
   }
 }

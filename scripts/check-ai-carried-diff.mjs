@@ -122,7 +122,8 @@ export const REWRITE_REASONS = [
 export const SPECIFIER_REASONS = ['entry-split', 'package-identity', 'test-kit-home']
 
 /** Replace every string literal with a placeholder, so two texts compare past their specifiers. */
-export const blankSpecifiers = (text) => text.replace(/(['"])[^'"\n]*\1/g, (m) => `${m[0]}SPECIFIER${m[0]}`)
+export const blankSpecifiers = (text) =>
+  text.replace(/(['"])[^'"\n]*\1/g, (m) => `${m[0]}SPECIFIER${m[0]}`)
 
 /**
  * The same text with its literals blanked, the reflow a specifier change forces erased, and nothing
@@ -233,9 +234,11 @@ export function checkCoverage(census, ledger) {
   const violations = []
   const rowed = new Set(Object.keys(ledger))
   const unrowed = Object.keys(census.files).filter((p) => !rowed.has(p))
-  for (const path of unrowed) violations.push(`${path}: the census carries it and no ledger row lands it`)
+  for (const path of unrowed)
+    violations.push(`${path}: the census carries it and no ledger row lands it`)
   for (const path of rowed) {
-    if (census.files[path] === undefined) violations.push(`${path}: a ledger row lands it and the census has no such file`)
+    if (census.files[path] === undefined)
+      violations.push(`${path}: a ledger row lands it and the census has no such file`)
   }
   return { violations, unrowed: unrowed.length }
 }
@@ -247,7 +250,9 @@ export function checkBlobs(census, ledger) {
     const inCensus = census.files[path]
     if (inCensus === undefined) continue
     if (inCensus.blob !== row.frozenBlob) {
-      violations.push(`${path}: the row records ${row.frozenBlob} and the census says ${inCensus.blob}`)
+      violations.push(
+        `${path}: the row records ${row.frozenBlob} and the census says ${inCensus.blob}`
+      )
     }
   }
   return violations
@@ -258,7 +263,8 @@ export function checkDestinations(ledger, exists) {
   const violations = []
   for (const [path, row] of Object.entries(ledger)) {
     const expected = `${DESTINATION_ROOT}/${path}`
-    if (row.to !== expected) violations.push(`${path}: the row lands at ${row.to} and its key says ${expected}`)
+    if (row.to !== expected)
+      violations.push(`${path}: the row lands at ${row.to} and its key says ${expected}`)
     else if (!exists(row.to)) violations.push(`${path}: nothing exists at ${row.to}`)
   }
   return violations
@@ -271,13 +277,16 @@ export function checkVerdicts(ledger) {
     const only = specifierOnly(row.rewrites)
     if (row.verdict === 'carried') {
       if (!only) violations.push(`${path}: it is carried and a rewrite reaches past a specifier`)
-      if (row.why !== undefined) violations.push(`${path}: it is carried and carries a reason, which only a rewrite needs`)
+      if (row.why !== undefined)
+        violations.push(`${path}: it is carried and carries a reason, which only a rewrite needs`)
     } else if (row.verdict === 'rewritten') {
       const reasonsAboutTheSpecifier = (Array.isArray(row.why) ? row.why : [row.why]).every((r) =>
         SPECIFIER_REASONS.includes(r)
       )
       if (only && !reasonsAboutTheSpecifier) {
-        violations.push(`${path}: it is rewritten and every rewrite is specifier only, so the word is unearned`)
+        violations.push(
+          `${path}: it is rewritten and every rewrite is specifier only, so the word is unearned`
+        )
       }
       // A file may be rewritten for more than one reason, and the provider is: its call sites move for
       // a rename AND its optional peer is a package this repository does not have. Folding two classes
@@ -296,10 +305,14 @@ export function checkVerdicts(ledger) {
         )
       }
       if (row.rewrites.length !== 0) {
-        violations.push(`${path}: it is regenerated and lists ${row.rewrites.length} rewrite(s), which nothing reverses`)
+        violations.push(
+          `${path}: it is regenerated and lists ${row.rewrites.length} rewrite(s), which nothing reverses`
+        )
       }
       if (row.why !== 'regenerated-golden') {
-        violations.push(`${path}: its reason is ${JSON.stringify(row.why)} and a regenerated row's reason is regenerated-golden`)
+        violations.push(
+          `${path}: its reason is ${JSON.stringify(row.why)} and a regenerated row's reason is regenerated-golden`
+        )
       }
     } else {
       violations.push(
@@ -310,11 +323,37 @@ export function checkVerdicts(ledger) {
   return violations
 }
 
-/** Rule 6: every pair describes a replacement that is there to undo. */
-export function checkPairs(ledger, bodyOf) {
+/**
+ * Rule 6: every pair describes a replacement that is there to undo.
+ *
+ * IT SKIPS A DECLARED ROW, and the reason is a measurement rather than caution. D1-I1's first run
+ * reported three files whose pairs were all true, and chasing it found that for a row some later
+ * node has declared there is NO body where every pair holds:
+ *
+ *   - At `landedCommit`, which is `70cd53a` and the end of the carry, wave 1's move pairs are
+ *     absent, because wave 1 APPENDED them to 175 ledger rows afterwards. Measured on
+ *     `src/providers/claude_provider.ts`: that body carries `'../define_config.js'` once and the
+ *     pair's post-move text zero times.
+ *   - In the TREE, the pairs a declared edit destroyed are absent, which is what declaring the row
+ *     exists to permit. Reading the tree instead turned this rule red over 24 pairs across ten
+ *     files, every one of them a row node B1 had already declared.
+ *
+ * The body those pairs describe is the state between the declaring edit and the one before it, which
+ * is a different commit for every row and no longer reachable from one name. Rule 1 is unaffected
+ * because `reverse` walks past a pair it cannot find, which is the tolerance this rule deliberately
+ * does not have, and because for a declared row rule 1 reverses the landed body, where every
+ * CARRY-era pair is still exercised.
+ *
+ * So what goes unchecked here is narrower than it looks: the move pairs wave 1 appended to rows a
+ * later node declared. Those are the subject of `check-rename-only.mjs`, which proves over its closed
+ * `bc03576..d9fb2ca` range that every one of wave 1's 452 re-points carries no change outside a
+ * string literal. A gate holding what another gate already holds is the redundant device this
+ * bundle punishes; a gate reporting a true pair as an invention is worse.
+ */
+export function checkPairs(ledger, bodyOf, declared = new Set()) {
   const violations = []
   for (const [path, row] of Object.entries(ledger)) {
-    if (isRegenerated(row)) continue
+    if (isRegenerated(row) || declared.has(path)) continue
     const landed = bodyOf(path)
     if (landed === null) continue
     // WALKED THE WAY `reverse` WALKS IT, last pair first, and the reason is in the docblock above.
@@ -324,11 +363,15 @@ export function checkPairs(ledger, bodyOf) {
     for (let i = row.rewrites.length - 1; i >= 0; i -= 1) {
       const [from, to] = row.rewrites[i]
       if (to === '') {
-        violations.push(`${path}: a rewrite replaces with the empty string, which is a deletion and has no anchor to reverse`)
+        violations.push(
+          `${path}: a rewrite replaces with the empty string, which is a deletion and has no anchor to reverse`
+        )
         continue
       }
       if (from === to) {
-        violations.push(`${path}: a rewrite replaces text with itself, which records an edit that never happened`)
+        violations.push(
+          `${path}: a rewrite replaces text with itself, which records an edit that never happened`
+        )
         continue
       }
       // EITHER THE PAIR APPLIES, OR ITS EFFECT IS ALREADY THERE. The second arm is not slack: four
@@ -339,7 +382,9 @@ export function checkPairs(ledger, bodyOf) {
       // its own text would turn a true record red for being said twice.
       if (!current.includes(to)) {
         if (!current.includes(from)) {
-          violations.push(`${path}: a rewrite replaces with text the body does not carry at its turn in the reversal`)
+          violations.push(
+            `${path}: a rewrite replaces with text the body does not carry at its turn in the reversal`
+          )
         }
         continue
       }
@@ -354,16 +399,31 @@ export function checkCensusAgainstFrozen(census, frozen) {
   const violations = []
   for (const [path, row] of Object.entries(census.files)) {
     const there = frozen.get(path)
-    if (there === undefined) violations.push(`${path}: the census carries it and ${FROZEN_COMMIT} does not`)
-    else if (there !== row.blob) violations.push(`${path}: the census says ${row.blob} and ${FROZEN_COMMIT} says ${there}`)
+    if (there === undefined)
+      violations.push(`${path}: the census carries it and ${FROZEN_COMMIT} does not`)
+    else if (there !== row.blob)
+      violations.push(`${path}: the census says ${row.blob} and ${FROZEN_COMMIT} says ${there}`)
   }
   for (const path of frozen.keys()) {
-    if (census.files[path] === undefined) violations.push(`${path}: ${FROZEN_COMMIT} carries it and the census does not`)
+    if (census.files[path] === undefined)
+      violations.push(`${path}: ${FROZEN_COMMIT} carries it and the census does not`)
   }
   return violations
 }
 
 /** The `path -> blob` map of a `git ls-tree -r` run, keyed inside the package. */
+/**
+ * A ledger key as the blob map of a landed commit spells it.
+ *
+ * `onDisk` takes a REPO-relative path and `blobsFrom` keys PACKAGE-relative ones, so the prefix goes
+ * on for the rename and comes back off for the lookup. Getting that wrong answered null for every
+ * pinned row and rule 8 reported both bodies unreadable, which is the right report for the wrong
+ * reason, so it has cases of its own.
+ */
+export function landedKey(path, onDisk, prefix = DESTINATION_ROOT) {
+  return onDisk(`${prefix}/${path}`).slice(prefix.length + 1)
+}
+
 export function blobsFrom(lsTree, prefix = DESTINATION_ROOT) {
   const out = new Map()
   for (const line of lsTree.split('\n')) {
@@ -382,7 +442,21 @@ export function readDeclaration(root = ROOT) {
   if (!existsSync(at)) return null
   const parsed = JSON.parse(readFileSync(at, 'utf8'))
   if (!/^[0-9a-f]{40}$/.test(String(parsed.landedCommit ?? ''))) {
-    throw new Error(`${WAVE_EDITS}: landedCommit is ${JSON.stringify(parsed.landedCommit)} and it must be a full 40-character commit id`)
+    throw new Error(
+      `${WAVE_EDITS}: landedCommit is ${JSON.stringify(parsed.landedCommit)} and it must be a full 40-character commit id`
+    )
+  }
+  // A ROW MAY OVERRIDE IT, and the override is validated as strictly as the document's. A short sha
+  // or a typo would otherwise fall through to the document's pin and read as a row that simply did
+  // not override, which is the silent-fallback shape this file is full of refusals about.
+  for (const [path, row] of Object.entries(parsed.edits ?? {})) {
+    if (row?.landedCommit === undefined) continue
+    if (!/^[0-9a-f]{40}$/.test(String(row.landedCommit))) {
+      throw new Error(
+        `${WAVE_EDITS}: ${path} pins landedCommit ${JSON.stringify(row.landedCommit)} and a row's own pin ` +
+          'must be a full 40-character commit id too'
+      )
+    }
   }
   return parsed
 }
@@ -401,13 +475,16 @@ export function checkDeclarations(declaration, treeOf, landedOf) {
     if (tree === null || landed === null) {
       violations.push(`${path}: it declares a later edit and one of its two bodies was unreadable`)
     } else if (tree === landed) {
-      violations.push(`${path}: it declares a later edit and the tree still holds the body the carry landed`)
+      violations.push(
+        `${path}: it declares a later edit and the tree still holds the body the carry landed`
+      )
     }
   }
   return violations
 }
 
-const selfGit = (...args) => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', maxBuffer: 1 << 28 })
+const selfGit = (...args) =>
+  execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', maxBuffer: 1 << 28 })
 
 function corpusFrom(argv, env = process.env) {
   const at = argv.indexOf('--corpus')
@@ -435,17 +512,51 @@ function main(argv) {
     process.exit(2)
   }
 
-  let landedTree = null
-  if (declaration !== null) {
+  /**
+   * The blob map of one commit, cached, because a row may name its own.
+   *
+   * A ROW NAMES ITS OWN `landedCommit` WHEN THE DOCUMENT'S IS NOT THE BODY ITS EDIT STARTED FROM,
+   * and D1-I1 is what measured the need. The document pins `70cd53a`, the end of the carry, and
+   * that was the right body until wave 1 APPENDED its move pairs to 175 ledger rows. Reversing
+   * those extra pairs against a pre-move body is a no-op for most rows and is not for
+   * `src/index.ts`, whose 72 pairs reverse to `6e691e01` from the `70cd53a` body and to the frozen
+   * `3961d96e` from wave 1's end. So one name cannot serve both: the 37 rows node B1 declared ran
+   * BEFORE the move and their edit started from `70cd53a`, while a row declared now starts from
+   * `c680201`, and advancing the document's pin would make rule 8 compare every old row against a
+   * body that already contains its edit and call the absence of a change a violation.
+   */
+  const treeCache = new Map()
+  const treeAt = (commit) => {
+    if (treeCache.has(commit)) return treeCache.get(commit)
+    let tree
     try {
-      landedTree = blobsFrom(selfGit('ls-tree', '-r', declaration.landedCommit, DESTINATION_ROOT))
+      tree = blobsFrom(selfGit('ls-tree', '-r', commit, DESTINATION_ROOT))
     } catch {
       console.error(
-        `check-ai-carried-diff: this repository does not hold the landed commit ${declaration.landedCommit} that ` +
+        `check-ai-carried-diff: this repository does not hold the landed commit ${commit} that ` +
           `${WAVE_EDITS} pins, so the bodies the carry landed cannot be read.`
       )
       process.exit(2)
     }
+    treeCache.set(commit, tree)
+    return tree
+  }
+
+  /**
+   * The commit a row's landed body should be read at, and the key to read it under.
+   *
+   * The key is tried BOTH ways, frozen and renamed, because whether a commit predates wave 1 is not
+   * something this gate can know from a sha and guessing it is how a lookup silently answers null.
+   * A pre-move tree holds the frozen key, a post-move tree holds today's, and no tree holds both.
+   */
+  const landedAt = (path) => {
+    const row = declaration?.edits?.[path]
+    const commit =
+      typeof row?.landedCommit === 'string' ? row.landedCommit : declaration?.landedCommit
+    if (commit === undefined) return null
+    const tree = treeAt(commit)
+    const renamed = landedKey(path, onDisk)
+    return tree.get(renamed) ?? tree.get(path) ?? null
   }
 
   const declared = new Set(Object.keys(declaration?.edits ?? {}))
@@ -463,28 +574,38 @@ function main(argv) {
     return existsSync(at) ? readFileSync(at).toString('latin1') : null
   }
   const landedBody = (path) => {
-    const blob = landedTree?.get(path)
-    if (blob === undefined) return null
-    return execFileSync('git', ['-C', ROOT, 'cat-file', 'blob', blob], { maxBuffer: 1 << 28 }).toString('latin1')
+    const blob = landedAt(path)
+    if (blob === null) return null
+    return execFileSync('git', ['-C', ROOT, 'cat-file', 'blob', blob], {
+      maxBuffer: 1 << 28,
+    }).toString('latin1')
   }
   // A declared row is reversed against the body the carry LANDED and not the tree's, which is what lets
   // a rail edit these files without turning the whole carry red.
-  const bodyOf = (path) => (declared.has(path) ? landedBody(path) : readLatin1(`${DESTINATION_ROOT}/${path}`))
+  const bodyOf = (path) =>
+    declared.has(path) ? landedBody(path) : readLatin1(`${DESTINATION_ROOT}/${path}`)
 
   const r1 = checkReversal(ledger, bodyOf)
   const { violations: r2, unrowed } = checkCoverage(census, ledger)
   const r3 = checkBlobs(census, ledger)
   const r4 = checkDestinations(ledger, (p) => existsSync(join(ROOT, onDisk(p))))
   const r5 = checkVerdicts(ledger)
-  const r6 = checkPairs(ledger, bodyOf)
-  const r8 = checkDeclarations(declaration, (p) => readLatin1(`${DESTINATION_ROOT}/${p}`), landedBody)
+  const r6 = checkPairs(ledger, bodyOf, declared)
+  const r8 = checkDeclarations(
+    declaration,
+    (p) => readLatin1(`${DESTINATION_ROOT}/${p}`),
+    landedBody
+  )
 
   const corpus = corpusFrom(argv)
   let r7 = []
-  let seventh = 'NOT RUN, because no --corpus was given and the frozen monorepo is the only root that answers it'
+  let seventh =
+    'NOT RUN, because no --corpus was given and the frozen monorepo is the only root that answers it'
   if (corpus !== null) {
     if (!existsSync(join(corpus, '.git'))) {
-      console.error(`check-ai-carried-diff: ${corpus} is not a git repository, so it cannot be the frozen corpus.`)
+      console.error(
+        `check-ai-carried-diff: ${corpus} is not a git repository, so it cannot be the frozen corpus.`
+      )
       process.exit(2)
     }
     const frozen = blobsFrom(
@@ -494,7 +615,9 @@ function main(argv) {
       })
     )
     if (frozen.size === 0) {
-      console.error(`check-ai-carried-diff: ${FROZEN_COMMIT}:${DESTINATION_ROOT} is empty in ${corpus}.`)
+      console.error(
+        `check-ai-carried-diff: ${FROZEN_COMMIT}:${DESTINATION_ROOT} is empty in ${corpus}.`
+      )
       process.exit(2)
     }
     r7 = checkCensusAgainstFrozen(census, frozen)
@@ -518,10 +641,22 @@ function main(argv) {
     `check-ai-carried-diff: ${Object.keys(census.files).length} file(s) in the census, ${Object.keys(ledger).length} ` +
       `landed, ${unrowed} unrowed`
   )
-  console.log(`  verdicts: ${Object.entries(verdicts).map(([v, n]) => `${v} ${n}`).join(', ') || 'none'}`)
+  console.log(
+    `  verdicts: ${
+      Object.entries(verdicts)
+        .map(([v, n]) => `${v} ${n}`)
+        .join(', ') || 'none'
+    }`
+  )
   console.log(`  rule 7: ${seventh}`)
   if (declaration !== null) {
-    console.log(`  rule 8: ${declared.size} row(s) declare a later edit, against ${declaration.landedCommit.slice(0, 7)}`)
+    const pinned = Object.values(declaration.edits ?? {}).filter(
+      (row) => typeof row?.landedCommit === 'string'
+    ).length
+    console.log(
+      `  rule 8: ${declared.size} row(s) declare a later edit, against ${declaration.landedCommit.slice(0, 7)} ` +
+        `(${pinned} pin a commit of their own)`
+    )
   }
 
   let failed = 0
@@ -572,9 +707,21 @@ function selfTest() {
     checkReversal(ledger, () => `${LANDED}// a hand was here\n`),
     'gives'
   )
-  red('rule 1 is red when a pair is removed', checkReversal({ 'src/a.ts': { ...row, rewrites: [] } }, body), 'gives')
-  red('rule 1 is red when the recorded blob is wrong', checkReversal({ 'src/a.ts': { ...row, frozenBlob: 'f'.repeat(40) } }, body), 'records')
-  red('rule 1 is red when nothing is readable at the destination', checkReversal(ledger, () => null), 'no body was readable')
+  red(
+    'rule 1 is red when a pair is removed',
+    checkReversal({ 'src/a.ts': { ...row, rewrites: [] } }, body),
+    'gives'
+  )
+  red(
+    'rule 1 is red when the recorded blob is wrong',
+    checkReversal({ 'src/a.ts': { ...row, frozenBlob: 'f'.repeat(40) } }, body),
+    'records'
+  )
+  red(
+    'rule 1 is red when nothing is readable at the destination',
+    checkReversal(ledger, () => null),
+    'no body was readable'
+  )
   ok(
     'rule 1 reverses a split, where one statement became two',
     checkReversal(
@@ -584,7 +731,9 @@ function selfTest() {
           frozenBlob: blobId(Buffer.from("import { A, B } from 'old'\n", 'latin1')),
           verdict: 'rewritten',
           why: 'entry-split',
-          rewrites: [["import { A, B } from 'old'", "import { A } from 'one'\nimport { B } from 'two'"]],
+          rewrites: [
+            ["import { A, B } from 'old'", "import { A } from 'one'\nimport { B } from 'two'"],
+          ],
         },
       },
       () => "import { A } from 'one'\nimport { B } from 'two'\n"
@@ -606,7 +755,10 @@ function selfTest() {
   )
 
   ok('rule 2 is clean when the two agree', checkCoverage(census, ledger).violations.length === 0)
-  ok('rule 2 counts the unrowed', checkCoverage({ files: { ...census.files, 'src/z.ts': { blob: 'z' } } }, ledger).unrowed === 1)
+  ok(
+    'rule 2 counts the unrowed',
+    checkCoverage({ files: { ...census.files, 'src/z.ts': { blob: 'z' } } }, ledger).unrowed === 1
+  )
   red(
     'rule 2 is red over a census file no row lands',
     checkCoverage({ files: { ...census.files, 'src/z.ts': { blob: 'z' } } }, ledger).violations,
@@ -617,18 +769,48 @@ function selfTest() {
     checkCoverage(census, { ...ledger, 'src/ghost.ts': row }).violations,
     'the census has no such file'
   )
-  red('rule 2 is red over an empty ledger, which is the carry not yet taken', checkCoverage(census, {}).violations, 'no ledger row')
+  red(
+    'rule 2 is red over an empty ledger, which is the carry not yet taken',
+    checkCoverage(census, {}).violations,
+    'no ledger row'
+  )
 
   ok('rule 3 is clean when the blobs agree', checkBlobs(census, ledger).length === 0)
-  red('rule 3 is red when a row disagrees with the census', checkBlobs(census, { 'src/a.ts': { ...row, frozenBlob: 'a'.repeat(40) } }), 'the census says')
+  red(
+    'rule 3 is red when a row disagrees with the census',
+    checkBlobs(census, { 'src/a.ts': { ...row, frozenBlob: 'a'.repeat(40) } }),
+    'the census says'
+  )
 
-  ok('rule 4 is clean over a derived destination that exists', checkDestinations(ledger, () => true).length === 0)
-  red('rule 4 is red over a destination the key does not derive', checkDestinations({ 'src/a.ts': { ...row, to: 'packages/ai/src/elsewhere.ts' } }, () => true), 'its key says')
-  red('rule 4 is red over a destination that does not exist', checkDestinations(ledger, () => false), 'nothing exists at')
+  ok(
+    'rule 4 is clean over a derived destination that exists',
+    checkDestinations(ledger, () => true).length === 0
+  )
+  red(
+    'rule 4 is red over a destination the key does not derive',
+    checkDestinations({ 'src/a.ts': { ...row, to: 'packages/ai/src/elsewhere.ts' } }, () => true),
+    'its key says'
+  )
+  red(
+    'rule 4 is red over a destination that does not exist',
+    checkDestinations(ledger, () => false),
+    'nothing exists at'
+  )
 
-  ok('rule 5 admits a carried row whose rewrites are specifier only', checkVerdicts(ledger).length === 0)
-  red('rule 5 refuses a carried row that reaches past a specifier', checkVerdicts({ 'src/a.ts': { ...row, rewrites: [['a', 'b']] } }), 'reaches past a specifier')
-  red('rule 5 refuses a carried row that carries a reason', checkVerdicts({ 'src/a.ts': { ...row, why: 'entry-split' } }), 'only a rewrite needs')
+  ok(
+    'rule 5 admits a carried row whose rewrites are specifier only',
+    checkVerdicts(ledger).length === 0
+  )
+  red(
+    'rule 5 refuses a carried row that reaches past a specifier',
+    checkVerdicts({ 'src/a.ts': { ...row, rewrites: [['a', 'b']] } }),
+    'reaches past a specifier'
+  )
+  red(
+    'rule 5 refuses a carried row that carries a reason',
+    checkVerdicts({ 'src/a.ts': { ...row, why: 'entry-split' } }),
+    'only a rewrite needs'
+  )
   red(
     'rule 5 refuses a rewritten row whose rewrites are specifier only, so the cautious word is not free',
     checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: 'kernel-api-drift' } }),
@@ -640,12 +822,16 @@ function selfTest() {
   )
   red(
     'the exemption is per reason and not per row: one non-specifier reason brings the arm back',
-    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: ['entry-split', 'kernel-api-drift'] } }),
+    checkVerdicts({
+      'src/a.ts': { ...row, verdict: 'rewritten', why: ['entry-split', 'kernel-api-drift'] },
+    }),
     'the word is unearned'
   )
   red(
     'rule 5 refuses a reason outside the vocabulary',
-    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: 'because', rewrites: [['a', 'b']] } }),
+    checkVerdicts({
+      'src/a.ts': { ...row, verdict: 'rewritten', why: 'because', rewrites: [['a', 'b']] },
+    }),
     'the vocabulary is'
   )
   red(
@@ -656,17 +842,31 @@ function selfTest() {
   ok(
     'rule 5 admits two reasons on one row, because a file can move for two classes at once',
     checkVerdicts({
-      'src/a.ts': { ...row, verdict: 'rewritten', why: ['wave-6-rename', 'absent-optional-peer'], rewrites: [['a', 'b']] },
+      'src/a.ts': {
+        ...row,
+        verdict: 'rewritten',
+        why: ['wave-6-rename', 'absent-optional-peer'],
+        rewrites: [['a', 'b']],
+      },
     }).length === 0
   )
   red(
     'rule 5 refuses a list of reasons with a word outside the vocabulary',
-    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: ['wave-6-rename', 'because'], rewrites: [['a', 'b']] } }),
+    checkVerdicts({
+      'src/a.ts': {
+        ...row,
+        verdict: 'rewritten',
+        why: ['wave-6-rename', 'because'],
+        rewrites: [['a', 'b']],
+      },
+    }),
     'the vocabulary is'
   )
   red(
     'rule 5 refuses an empty list of reasons, which is a reason field with nothing in it',
-    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: [], rewrites: [['a', 'b']] } }),
+    checkVerdicts({
+      'src/a.ts': { ...row, verdict: 'rewritten', why: [], rewrites: [['a', 'b']] },
+    }),
     'the vocabulary is'
   )
   red(
@@ -674,8 +874,17 @@ function selfTest() {
     checkVerdicts({ 'src/a.ts': { ...row, verdict: 'departs' } }),
     'the words are carried, rewritten and regenerated'
   )
-  const gen = { to: 'packages/ai/etc/x.api.md', frozenBlob: BLOB, verdict: 'regenerated', why: 'regenerated-golden', rewrites: [] }
-  ok('rule 5 admits a regenerated golden under etc/', checkVerdicts({ 'etc/x.api.md': gen }).length === 0)
+  const gen = {
+    to: 'packages/ai/etc/x.api.md',
+    frozenBlob: BLOB,
+    verdict: 'regenerated',
+    why: 'regenerated-golden',
+    rewrites: [],
+  }
+  ok(
+    'rule 5 admits a regenerated golden under etc/',
+    checkVerdicts({ 'etc/x.api.md': gen }).length === 0
+  )
   red(
     'rule 5 refuses a regenerated row that is not a golden, so source cannot opt out of rule 1',
     checkVerdicts({ 'src/a.ts': { ...gen, to: 'packages/ai/src/a.ts' } }),
@@ -695,12 +904,26 @@ function selfTest() {
     'rule 1 SKIPS a regenerated row, because its body is an extraction and not the frozen body plus edits',
     checkReversal({ 'etc/x.api.md': gen }, () => 'anything at all').length === 0
   )
-  ok('rule 6 skips a regenerated row too', checkPairs({ 'etc/x.api.md': gen }, () => 'anything').length === 0)
+  ok(
+    'rule 6 skips a regenerated row too',
+    checkPairs({ 'etc/x.api.md': gen }, () => 'anything').length === 0
+  )
 
-  ok('rule 6 is clean when both texts are where they should be', checkPairs(ledger, body).length === 0)
+  ok(
+    'rule 6 is clean when both texts are where they should be',
+    checkPairs(ledger, body).length === 0
+  )
   red(
     'rule 6 is red over a pair whose new text is not in the landed body',
-    checkPairs({ 'src/a.ts': { ...row, rewrites: [["import { A } from 'old'", "import { A } from 'invented'"]] } }, body),
+    checkPairs(
+      {
+        'src/a.ts': {
+          ...row,
+          rewrites: [["import { A } from 'old'", "import { A } from 'invented'"]],
+        },
+      },
+      body
+    ),
     'does not carry'
   )
   red(
@@ -714,7 +937,9 @@ function selfTest() {
       {
         'src/t.ts': {
           to: 'packages/ai/src/t.ts',
-          frozenBlob: blobId(Buffer.from("declare module 'old'\nimport { A } from 'old'\n", 'latin1')),
+          frozenBlob: blobId(
+            Buffer.from("declare module 'old'\nimport { A } from 'old'\n", 'latin1')
+          ),
           verdict: 'carried',
           rewrites: [["'old'", "'new'"]],
         },
@@ -742,9 +967,47 @@ function selfTest() {
       () => '} from "./a.js"\nexport type { E } from "../runtime/e.js"\n'
     ).length === 0
   )
+
+  // The skip, in both directions, because a skip that is always on checks nothing. The row's pair
+  // names text the body does not carry, which is the shape D1-I1 met: with the path declared the
+  // rule is silent, and with the same path undeclared it is the invention report it always was.
+  const unfindable = {
+    'src/d.ts': {
+      to: 'packages/ai/src/d.ts',
+      frozenBlob: 'unused by rule 6',
+      verdict: 'carried',
+      rewrites: [["from '../old/x.js'", "from '../moved/x.js'"]],
+    },
+  }
+  // The key transform a pinned row's lookup goes through, which answered null for all eleven rows on
+  // its first run because the prefix was not put on before the rename.
+  const movedOnDisk = (repoRelative) =>
+    repoRelative === 'packages/ai/src/index.ts' ? 'packages/ai/src/boot/index.ts' : repoRelative
+  ok(
+    'landedKey renames through a repo-relative path and answers a package-relative one',
+    landedKey('src/index.ts', movedOnDisk) === 'src/boot/index.ts'
+  )
+  ok(
+    'landedKey leaves a path the map does not rename alone',
+    landedKey('src/other.ts', movedOnDisk) === 'src/other.ts'
+  )
+
+  ok(
+    'rule 6 SKIPS a row a later node declared, whose pairs describe a body no name reaches',
+    checkPairs(unfindable, () => 'nothing like either text', new Set(['src/d.ts'])).length === 0
+  )
+  ok(
+    'rule 6 still reports the same row when nothing declares it',
+    checkPairs(unfindable, () => 'nothing like either text', new Set()).length === 1
+  )
   red(
     'rule 6 is red over a NULL pair, which rule 1 cannot see because reversing it changes nothing',
-    checkPairs({ 'src/a.ts': { ...row, rewrites: [["import { A } from 'old'", "import { A } from 'old'"]] } }, body),
+    checkPairs(
+      {
+        'src/a.ts': { ...row, rewrites: [["import { A } from 'old'", "import { A } from 'old'"]] },
+      },
+      body
+    ),
     'replaces text with itself'
   )
   ok(
@@ -753,34 +1016,83 @@ function selfTest() {
   )
 
   const frozen = new Map([['src/a.ts', BLOB]])
-  ok('rule 7 is clean when the census is the tree', checkCensusAgainstFrozen(census, frozen).length === 0)
-  red('rule 7 is red over a census row the frozen tree lacks', checkCensusAgainstFrozen({ files: { ...census.files, 'src/z.ts': { blob: 'z' } } }, frozen), `${FROZEN_COMMIT} does not`)
-  red('rule 7 is red over a frozen file the census lacks', checkCensusAgainstFrozen(census, new Map([...frozen, ['src/z.ts', 'z']])), 'the census does not')
-  red('rule 7 is red over a blob the two disagree on', checkCensusAgainstFrozen({ files: { 'src/a.ts': { blob: 'a'.repeat(40) } } }, frozen), 'says')
+  ok(
+    'rule 7 is clean when the census is the tree',
+    checkCensusAgainstFrozen(census, frozen).length === 0
+  )
+  red(
+    'rule 7 is red over a census row the frozen tree lacks',
+    checkCensusAgainstFrozen({ files: { ...census.files, 'src/z.ts': { blob: 'z' } } }, frozen),
+    `${FROZEN_COMMIT} does not`
+  )
+  red(
+    'rule 7 is red over a frozen file the census lacks',
+    checkCensusAgainstFrozen(census, new Map([...frozen, ['src/z.ts', 'z']])),
+    'the census does not'
+  )
+  red(
+    'rule 7 is red over a blob the two disagree on',
+    checkCensusAgainstFrozen({ files: { 'src/a.ts': { blob: 'a'.repeat(40) } } }, frozen),
+    'says'
+  )
 
   const tree = blobsFrom(`100644 blob ${'d'.repeat(40)}\tpackages/ai/src/a.ts\n`)
-  ok('a blob listing is keyed inside the package', tree.get('src/a.ts') === 'd'.repeat(40) && tree.size === 1)
-  ok('a listing outside the package contributes nothing', blobsFrom(`100644 blob ${'d'.repeat(40)}\tpackages/sol/src/a.ts\n`).size === 0)
-  ok('a tree entry is not a blob', blobsFrom(`040000 tree ${'d'.repeat(40)}\tpackages/ai/src\n`).size === 0)
+  ok(
+    'a blob listing is keyed inside the package',
+    tree.get('src/a.ts') === 'd'.repeat(40) && tree.size === 1
+  )
+  ok(
+    'a listing outside the package contributes nothing',
+    blobsFrom(`100644 blob ${'d'.repeat(40)}\tpackages/sol/src/a.ts\n`).size === 0
+  )
+  ok(
+    'a tree entry is not a blob',
+    blobsFrom(`040000 tree ${'d'.repeat(40)}\tpackages/ai/src\n`).size === 0
+  )
 
-  ok('rule 8 over no declaration is clean', checkDeclarations(null, () => 'x', () => 'y').length === 0)
+  ok(
+    'rule 8 over no declaration is clean',
+    checkDeclarations(
+      null,
+      () => 'x',
+      () => 'y'
+    ).length === 0
+  )
   ok(
     'rule 8 admits a declared row whose tree body moved',
-    checkDeclarations({ edits: { 'src/a.ts': { why: 'D1' } } }, () => 'changed', () => 'landed').length === 0
+    checkDeclarations(
+      { edits: { 'src/a.ts': { why: 'D1' } } },
+      () => 'changed',
+      () => 'landed'
+    ).length === 0
   )
   red(
     'rule 8 refuses a declaration the tree does not need',
-    checkDeclarations({ edits: { 'src/a.ts': { why: 'D1' } } }, () => 'same', () => 'same'),
+    checkDeclarations(
+      { edits: { 'src/a.ts': { why: 'D1' } } },
+      () => 'same',
+      () => 'same'
+    ),
     'still holds the body the carry landed'
   )
   red(
     'rule 8 refuses a declared row with no reason',
-    checkDeclarations({ edits: { 'src/a.ts': {} } }, () => 'changed', () => 'landed'),
+    checkDeclarations(
+      { edits: { 'src/a.ts': {} } },
+      () => 'changed',
+      () => 'landed'
+    ),
     'gives no reason'
   )
 
-  ok('a specifier only pair blanks to the same text', blankSpecifiers("from 'a'") === blankSpecifiers("from 'b'"))
-  ok('a change outside a string does not blank away', blankSpecifiers("a from 'x'") !== blankSpecifiers("b from 'x'"))
+  ok(
+    'a specifier only pair blanks to the same text',
+    blankSpecifiers("from 'a'") === blankSpecifiers("from 'b'")
+  )
+  ok(
+    'a change outside a string does not blank away',
+    blankSpecifiers("a from 'x'") !== blankSpecifiers("b from 'x'")
+  )
   ok('an empty rewrite list is specifier only', specifierOnly([]))
   ok('a reversal with no pairs is the identity', reverse('abc', []) === 'abc')
   ok('a reversal replaces every occurrence', reverse('aXbXc', [['Y', 'X']]) === 'aYbYc')
@@ -788,7 +1100,7 @@ function selfTest() {
   // line that uses the NEW name. Undone in record order the swap eats the added line's name and the
   // second reversal finds nothing; undone backwards both invert.
   ok(
-    'a later pair that introduces an earlier pair\'s new text still inverts',
+    "a later pair that introduces an earlier pair's new text still inverts",
     reverse('"sol": "1"\n"sol": "*"\n', [
       ['"old": "1"', '"sol": "1"'],
       ['"old": "1"\n', '"sol": "1"\n"sol": "*"\n'],
@@ -802,7 +1114,9 @@ function selfTest() {
 // Node 24.2.0 is where `import.meta.main` begins to exist. Below it the global is `undefined`, every
 // guard that tests it is a silent no-op, and a run that examined nothing exits 0.
 if (import.meta.main === undefined) {
-  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  console.error(
+    `this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`
+  )
   process.exit(2)
 }
 if (import.meta.main) {
