@@ -78,11 +78,23 @@ because what they measured is still the best argument in this file for how to wo
    and `src/sdk/` of its own, and a first scan charged 303 rows of the kernel's own frozen carry
    census to the AI move.
 
-**CADENCE AT `c680201`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
-over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2479**,
-`npm run check` at **62 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
+**CADENCE AT `18d6539`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
+over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2493**,
+`npm run check` at **63 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
 `gate -- ai`, **21 campaigns**, **32 goldens**, all **19** design gates, and the three commands that need
 the frozen corpus.
+
+**THE FIRST RAIL OF FASE C IS LANDED: D1-I1, the wire bound, in `1616dcf` and `18d6539`.** It is the
+invariant ten of the thirteen rails hang from, so it was the right one to open with. Read
+`project_ai_d1i1_wire_bound_done` before the next rail, because three of the things it measured are
+about the instruments rather than about D1: the carry gate's rule 6 reported TRUE pairs as inventions
+for any row a later node declares, a declaration row now pins its own `landedCommit` because one name
+cannot serve declarations made at different times, and **the bundle's rule that a rail writes its
+pattern's mutant IN the repairing commit is unachievable as written**, because `closedBy` names a
+commit and a commit cannot name itself. The anchor work list reads **176 open and 7 closed** now, and
+the mutant ceiling fell from 95 to **94** for the first time. Two stale numbers were found in passing
+and neither was this rail's: `wave0-census.json` had been stale since wave 1 moved six files it
+anchors by path, and the mutants register row said 39 self-test cases over a suite of 47.
 
 **READ `design/ai-rebuild/PLAN-2026-11-11-dag-parallel-execution.md` BEFORE PLANNING AI WORK, AND KNOW
 WHAT IT LEAVES OUT.** It layers the thirteen rails into four and measures that four concurrent branches
