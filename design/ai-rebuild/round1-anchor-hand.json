@@ -83,8 +83,8 @@
     "packages/ai/src/services/tool_executor.ts:346": {
       "derivation": "prose",
       "status": "open",
-      "anchor": "else await this.deps.actionLedger?.settle(tenant.id, claimedKey, resultTurn.content)",
-      "reason": "The line is the second of a comment claiming a replay hands back exactly what the first attempt produced. Finding 219 is that no code performs that hand-back and every replay is a bare 403, so the recorded result is written for a reader that does not exist. The settle call that writes it is the construct, and it is the one an edit has to move for this row to stop being true."
+      "anchor": "await this.deps.actionLedger?.settle(tenant.id, claimedKey, resultTurn.content)",
+      "reason": "RE-ANCHORED BY D4-I5 AND STILL OPEN, which is the distinction rule 1 cannot make on its own. This is D4-I7's location, finding 219: the ledger stores the handler's result for a replay hand-back that no code performs. D4-I5 rewrote the two `if (failed) ... else ...` ledger branches into one action read out of a total `Record`, so the ORIGINAL text stopped matching while the defect did not move an inch: the settle call still writes the result and nothing still reads it. Re-pointed at the surviving settle call rather than closed, because the construct an edit has to move for this row to stop being true is that call. It will be moved by D4-I7, and the user's decision of 2026-11-12 is that the hand-back is IMPLEMENTED rather than the column emptied, which reverses what the invariant as written asks for."
     },
     "packages/ai/src/types/model_catalog.ts:107": {
       "derivation": "prose",
@@ -127,6 +127,24 @@
       "status": "closed",
       "closedBy": "4e915bf",
       "reason": "`return text.length > AI_TOOL_ARGS_SUMMARY_MAX_CHARS` and the slice under it: the silent truncation of the one line a human reads before authorizing a mutation. The expression is gone and cannot be written back under any spelling, which is the part worth recording: `renderActionSummary` returns a branded `WholeHumanText`, so `.slice`, `.substring` and even a template-literal re-wrap each give the same TS2322, measured by planting all three. The unfiled mirror in `review_gate.ts` closes in the same commit and carries no row of its own because the round never filed it."
+    },
+    "packages/ai/src/services/tool_executor.ts:328": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "b2c839a",
+      "reason": "`failed = true`, the boolean that covered three different things: a handler that threw, a handler the timer aborted, and a handler that never started. The ledger then recorded a DEFINITE failure for all three, which for a mutation is a durable lie in the one direction that costs money, because the human who reads it retries it. There is no boolean now: `runToolHandler` answers a four-member `ToolRunOutcome` and two total `Record`s map each member to a ledger action and an audit outcome, so `if (failed) ledger.fail(...)` has no spelling, `none` being an entry rather than the absence of a branch."
+    },
+    "packages/ai/src/services/tool_executor.ts:350": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "b2c839a",
+      "reason": "`if (failed) await this.deps.actionLedger?.fail(tenant.id, claimedKey, 'tool_execution_failed')`, the definite verdict written off that boolean, with the reason word hardcoded so all three failure shapes said the same thing. The branch is gone: the action comes out of `LEDGER_ACTION` and the word out of the one table both the durable row and the model's tool-result turn read, so a model told one thing and an operator reading another about the same call is no longer writable."
+    },
+    "packages/ai/src/services/tool_executor.ts:351": {
+      "derivation": "absent",
+      "status": "open",
+      "anchor": "await this.deps.actionLedger?.settle(tenant.id, claimedKey, resultTurn.content)",
+      "reason": "RE-ANCHORED BY D4-I5 AND STILL OPEN, which is the distinction rule 1 cannot make on its own. This is D4-I7's location, finding 219: the ledger stores the handler's result for a replay hand-back that no code performs. D4-I5 rewrote the two `if (failed) ... else ...` ledger branches into one action read out of a total `Record`, so the ORIGINAL text stopped matching while the defect did not move an inch: the settle call still writes the result and nothing still reads it. Re-pointed at the surviving settle call rather than closed, because the construct an edit has to move for this row to stop being true is that call. It will be moved by D4-I7, and the user's decision of 2026-11-12 is that the hand-back is IMPLEMENTED rather than the column emptied, which reverses what the invariant as written asks for. The `derivation` reads `absent` and the `status` reads `open`, which is the shape this case needs and the only row in the census that carries it: the derived anchor no longer resolves, so the derivation is honestly absent, while the defect is open and the hand-chosen anchor is what holds it."
     }
   }
 }

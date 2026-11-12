@@ -116,8 +116,27 @@ const TOTAL = 183
  * same TS2322. The unfiled mirror in `review_gate.ts` closes in the same commit and has no row,
  * because the round never filed it, which is the other direction of the same blind spot: the
  * census counts findings and not defects.
+ *
+ * THIRTEEN SINCE D4-I5, AND THAT PASS PRODUCED ALL THREE OUTCOMES RULE 1 CAN HAVE, which is why
+ * it is the one to read before trusting this number again.
+ *
+ *   - `tool_executor.ts:328` and `:350` CLOSED: the boolean and the branch it drove are gone.
+ *   - `:346` and `:351` RE-ANCHORED AND STILL OPEN. They are D4-I7's, finding 219, the ledger
+ *     storing a result for a hand-back no code performs. D4-I5 rewrote the two ledger branches
+ *     into one action read out of a `Record`, so their original text stopped matching while the
+ *     defect did not move: the settle call still writes the result and nothing still reads it.
+ *     Closing them would have been the easy read and a false one. `:351` is the only row in the
+ *     census declaring `derivation: 'absent'` with `status: 'open'`, which is exactly that
+ *     shape: the derivation is honestly gone and the defect is honestly there.
+ *   - `:332` is REPAIRED AND UNCLOSABLE. Its finding is the audit row carrying gate time instead
+ *     of handler time, closed by a branded `HandlerMillis`, and its anchor is the metric line,
+ *     which deliberately KEEPS whole-call time because that is the right number for a metric.
+ *
+ * So this count is a floor twice over: it cannot see a repair that leaves its line alone, and it
+ * can be moved by a repair that leaves its defect alone. Only the rows' reasons tell them apart,
+ * and they are read rather than checked.
  */
-const CLOSED_FLOOR = 11
+const CLOSED_FLOOR = 13
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

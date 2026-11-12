@@ -452,4 +452,89 @@ export const D4_MUTANTS = {
       closedBy: '4e915bf',
     },
   ],
+  'D4-I5': [
+    {
+      id: 'mut.ai_d4_i5_indeterminate_writes_a_definite_failure',
+      pattern: 'D4-I5',
+      location: 'packages/ai/src/services/tool_executor.ts',
+      anchor: "  indeterminate: 'none',",
+      replacement: "  indeterminate: 'fail',",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner refuses this and none should: which ledger action an outcome maps to is a ' +
+          'row in a table, and a scan asserting the value of a table entry is the table. The ' +
+          "oracle is `behavior_tool_executor.spec.ts`'s `an ABORTED handler writes NO definite " +
+          'verdict`, watched going red. That row needed a LEDGER WIRED to exist at all, which is ' +
+          'why the shipped suite could not see this: its one timeout test drove a read tool.',
+      },
+      why:
+        'The shipped behaviour, restored in one word. A handler the composed signal aborted is ' +
+        'still running DETACHED and may yet write, so a row saying `failed` is a durable record ' +
+        'asserting more than the code knows, in the one direction that costs money: the human ' +
+        'who is told the mutation failed retries it, and that is the double execution this ' +
+        'corpus exhibits. The fence stops the package re-running the effect; it cannot stop a ' +
+        'person acting on a record that lies.',
+      severity: 'high',
+      reviewed: '2026-11-12',
+      closedBy: 'b2c839a',
+    },
+    {
+      id: 'mut.ai_d4_i5_not_started_becomes_unknown',
+      pattern: 'D4-I5',
+      location: 'packages/ai/src/services/tool_executor.ts',
+      anchor: "  not_started: 'fail',",
+      replacement: "  not_started: 'none',",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The oracle is `a handler that NEVER RAN writes a definite failure, because that is ' +
+          'knowable`, watched going red. It is the row that stops the repair from ' +
+          'OVER-CORRECTING, and that is why this mutant is here rather than only its opposite: ' +
+          "a fix that made every abort indeterminate passes the sibling mutant's oracle and " +
+          'loses this one, leaving a row at `claimed` for an effect nobody attempted, which no ' +
+          'sweep can ever resolve.',
+      },
+      why:
+        'THE PLAUSIBLE OVER-CORRECTION, which is a different defect from the one D4-I5 repairs ' +
+        'and is reached by believing harder in the same idea. An abort that arrives BEFORE the ' +
+        'handler is called is a knowable did-not-run: the signal was already aborted, the ' +
+        'handler was never invoked, nothing can have happened. Recording a definite failure ' +
+        "there is honest and is today's behaviour kept on purpose. Declining to record it " +
+        'converts a resolvable row into a permanent unknown.',
+      severity: 'high',
+      reviewed: '2026-11-12',
+      closedBy: 'b2c839a',
+    },
+    {
+      id: 'mut.ai_d4_i5_pre_effect_refusal_for_a_post_effect_failure',
+      pattern: 'D4-I5',
+      location: 'packages/ai/src/services/action_ledger.ts',
+      // Two spaces of indent, not four: prettier reflowed the `Record`'s annotation onto its own
+      // line when the union got long, which pulled the whole literal left. Caught by rule 1
+      // refusing the anchor rather than by reading the file.
+      anchor: "  settle: 'tool_action_indeterminate',",
+      replacement: "  settle: 'tool_action_unavailable',",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          "The oracle is `security_action_ledger_at_most_once.spec.ts`'s settle row, which " +
+          'PINNED this defect before being rewritten and now asserts the code, the ' +
+          'retryability, and that the pre-effect advice does not appear in a post-effect ' +
+          'message. Watched going red. No scanner holds it because the mechanism is a `Record` ' +
+          'over the closed stage vocabulary, which the compiler already holds.',
+      },
+      why:
+        'One retryable code for all four ledger stages, which is what shipped. Three of the ' +
+        'four mean nothing ran and the advice "retry once the store recovers" is true and ' +
+        'useful. `settle` means the effect ALREADY RAN and only its record failed, so the same ' +
+        'advice invites a client to perform the mutation a second time, and the retryable ' +
+        'classification means an automated client takes it without asking anybody. The two ' +
+        'codes sit adjacent in `AI_ERROR_CODES` and classify oppositely, which is the same ' +
+        'shape the two confirmation codes one line above already have.',
+      severity: 'high',
+      reviewed: '2026-11-12',
+      closedBy: 'b2c839a',
+    },
+  ],
 } as const satisfies Readonly<Record<string, readonly [Mutant, ...Mutant[]]>>
