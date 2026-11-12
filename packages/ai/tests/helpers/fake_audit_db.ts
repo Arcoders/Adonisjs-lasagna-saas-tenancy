@@ -22,6 +22,20 @@ export interface FakeAuditOptions {
    * prior INSERTs, so a write-then-verify flow is self-consistent.
    */
   verifyRows?: Array<Record<string, unknown>>
+  /**
+   * Column widths the INSERT enforces, raising PG `22001` past them exactly as a real
+   * `varchar(n)` does. Off by default, because almost no spec here is about column widths and a
+   * fake that enforces them everywhere would start failing specs for a reason they are not
+   * about.
+   *
+   * THE CALLER SUPPLIES THE WIDTHS AND THAT IS DELIBERATE. Reading them from
+   * `AI_AUDIT_COLUMN_BOUNDS` would make the fake enforce exactly what the code applies, so the
+   * witness would pass by construction: D4-I6's end-to-end row was INERT for that reason before
+   * this option existed, asserting that a row landed on a fake that accepts any length.
+   * `contracts_ai_audit_column_bounds.spec.ts` passes widths it parses out of the migration
+   * stubs, which is the only non-circular source there is.
+   */
+  varcharWidths?: Readonly<Record<string, number>>
 }
 
 export interface FakeAuditEnv {
@@ -73,6 +87,14 @@ export function fakeAuditEnv(opts: FakeAuditOptions = {}): FakeAuditEnv {
         AI_AUDIT_COLUMNS.forEach((col, i) => {
           row[col] = bindings[i]
         })
+        for (const [col, width] of Object.entries(opts.varcharWidths ?? {})) {
+          const value = row[col]
+          if (typeof value === 'string' && value.length > width) {
+            throw Object.assign(new Error(`value too long for type character varying(${width})`), {
+              code: '22001',
+            })
+          }
+        }
         inserts.push(row)
         return { rows: [] }
       }

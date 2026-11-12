@@ -247,6 +247,94 @@ export const AI_AUDIT_COLUMNS = [
 const MAX_APPEND_ATTEMPTS = 3
 
 /**
+ * The `varchar` string columns of `ai_audit_logs`, and the width each migration declares.
+ *
+ * `derivation` is deliberately absent and that absence is checked rather than assumed: stub
+ * `0006` declares it `table.text()`, which Postgres leaves unbounded, so a bound here would
+ * truncate a complete account for no reason. Every other string column is `table.string(name)`
+ * with no length, which knex renders as `varchar(255)`.
+ *
+ * TWO FACTS SHARE A NUMERAL AND THEY ARE NOT THE SAME FACT. 255 here is a COLUMN WIDTH. The
+ * repo-wide `slice(0, 64)` on guard metadata is a different quantity that happens to collide
+ * with `MAX_TOOL_DEFS = 64`, and `07-tools-hitl.md` carries that collision as known-uncaught
+ * with the warning that a partial rename across its twenty-seven sites is strictly worse than
+ * none. Nothing here is that number.
+ */
+export const AI_AUDIT_STRING_COLUMNS = [
+  'op',
+  'outcome',
+  'reason',
+  'provider',
+  'model',
+  'model_version',
+] as const
+
+export type AiAuditStringColumn = (typeof AI_AUDIT_STRING_COLUMNS)[number]
+
+/** The declared width per column. A column named above with no bound does not compile. */
+export const AI_AUDIT_COLUMN_BOUNDS: Record<AiAuditStringColumn, number> = {
+  op: 255,
+  outcome: 255,
+  reason: 255,
+  provider: 255,
+  model: 255,
+  model_version: 255,
+}
+
+/**
+ * Which row field feeds each column, so the two spellings cannot drift apart.
+ *
+ * `Record` over the closed column array in one direction and `keyof AiAuditRow` in the other,
+ * so a column with no field and a field the row no longer has are both compile errors. The one
+ * row that is not an identity is `model_version`, and a hand-written mapping is exactly where a
+ * rename would quietly stop bounding a column.
+ */
+const AI_AUDIT_STRING_FIELDS: Record<AiAuditStringColumn, keyof AiAuditRow> = {
+  op: 'op',
+  outcome: 'outcome',
+  reason: 'reason',
+  provider: 'provider',
+  model: 'model',
+  model_version: 'modelVersion',
+}
+
+/**
+ * Bound every string column to its declared width, once, at the durable boundary.
+ *
+ * FAIL-OPEN AND ONLY HERE: it truncates rather than refusing, because the defect being fixed is
+ * a row that does not survive. A value longer than its column raises `22001` inside the
+ * transaction, the whole append fails, and `append` turns that into a fail-closed
+ * `audit_write_failed` 503 on a request that had already done its work. Truncating a `reason`
+ * loses the tail of a diagnostic string; refusing loses the row, the chain's next link, and the
+ * request.
+ *
+ * WHY IT RUNS BEFORE THE CHECKSUM AND NOT IN `entryColumns`, which is where it reads more
+ * naturally and would be WRONG. `auditChecksum(row, ...)` hashes the row's fields and `verify`
+ * recomputes from the STORED row: bound the values after the hash and every truncated row
+ * reports as a chain break, so a long `reason` would turn a working deployment's audit verify
+ * red. The bound belongs on the row the checksum covers.
+ *
+ * The residue is honest and the invariant says so: a producer can still hand the sink a value
+ * that gets truncated. What this guarantees is that the row survives, not that it is complete.
+ */
+export function boundAuditStrings(row: AiAuditRow): AiAuditRow {
+  // Rebuilt by spreading rather than by casting a bag of unknowns back into the type. The first
+  // spelling built a `Record<string, unknown>` and asserted it, which tsc refused outright
+  // (TS2352), and that refusal is the right one: an assertion does not check the shape it
+  // asserts, so a field renamed on `AiAuditRow` would have passed under it.
+  let out = row
+  for (const column of AI_AUDIT_STRING_COLUMNS) {
+    const field = AI_AUDIT_STRING_FIELDS[column]
+    const value = out[field]
+    if (typeof value !== 'string') continue
+    const bound = AI_AUDIT_COLUMN_BOUNDS[column]
+    if (value.length <= bound) continue
+    out = { ...out, [field]: value.slice(0, bound) }
+  }
+  return out
+}
+
+/**
  * The canonical field-set versions. Additive only: a published version is never
  * repurposed, so a row written in 2026 still verifies in 2036.
  */
@@ -445,7 +533,11 @@ export default class AiAuditWriter {
    * inspect it. Throws `AIException('audit_write_failed')` (503) on any write
    * failure, after emitting `guard.ai_audit_write_failed`.
    */
-  async append(row: AiAuditRow): Promise<AiAuditEntry> {
+  async append(unbounded: AiAuditRow): Promise<AiAuditEntry> {
+    // THE DURABLE BOUNDARY, and the bound lives here once rather than at every producer. It
+    // runs before anything reads the row, which includes the checksum: see
+    // {@link boundAuditStrings} for why `entryColumns` would be the wrong place.
+    const row = boundAuditStrings(unbounded)
     const active = this.deps.activeScopeTenantId()
     if (active !== undefined && active !== row.tenantId) {
       emitAiGuardEvent('guard.ai_scope_mismatch', {

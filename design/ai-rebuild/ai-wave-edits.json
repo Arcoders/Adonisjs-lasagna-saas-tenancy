@@ -359,6 +359,16 @@
       "node": "D4-I8",
       "why": "D4-I8. One row rewritten, from \"a parseInput returning a pollution gadget is still sanitized\" to REFUSED, for the same reason as its sibling: stripping is repairing. WORTH KNOWING BEFORE TOUCHING THIS FILE: it carries a NUL byte, so grep calls it binary and prints no lines while `grep -c` still answers, which is the trap CLAUDE.md records. The edit was made by a byte-level script and the NUL was counted before and after, one either side. The first version of that check was INERT, searching for the four characters `\\x00` rather than the byte, and it passed over both counts being zero.",
       "landedCommit": "c7d089cd73e8a5b824e808fbbebfb2650c550a7d"
+    },
+    "src/services/ai_audit_writer.ts": {
+      "node": "D4-I6",
+      "why": "D4-I6. `AI_AUDIT_STRING_COLUMNS` types `AI_AUDIT_COLUMN_BOUNDS` and a hand-written field map keyed on `keyof AiAuditRow`, so a varchar column with no bound, a bound with no column and a renamed row field are each a compile error; both directions were planted and watched. `boundAuditStrings` truncates rather than refusing, fail-open and only here, because the defect being fixed is a row that does not survive: a value past its column raises 22001 inside the transaction and `append` turns that into a fail-closed 503 on a request that had already done its work. THE ORDERING IS THE THING TO CARRY. The bound runs in `append`, BEFORE the checksum, and not in `entryColumns` where it reads more naturally: `auditChecksum` hashes the ROW and `verify` recomputes from the STORED row, so a bound applied after the hash makes every truncated row report as a chain break. Planted and watched: moving it into the column build reddens exactly the spec written for it, and a long diagnostic string would have turned a working deployment's audit verify red. `derivation` is deliberately unbounded because stub 0006 declares it `text()`, and that absence is CHECKED rather than assumed.",
+      "landedCommit": "37d519d1271909ed6c866d98b6f2d78df0afbb84"
+    },
+    "tests/helpers/fake_audit_db.ts": {
+      "node": "D4-I6",
+      "why": "D4-I6. The fake gains an opt-in `varcharWidths`, raising PG `22001` past a width exactly as a real varchar does, and the CALLER supplies the widths. That is the whole point and it is written in the option's docblock: reading them from `AI_AUDIT_COLUMN_BOUNDS` would make the fake enforce exactly what the code applies, so the witness would pass by construction. It was found by suspecting it: the end-to-end row for finding 211 was INERT at first, asserting that a row landed on a fake that accepts any length, and planting the bound out left it GREEN while only the chain row reddened. The spec parses the widths out of the migration stubs, which is the only non-circular source. Off by default, because almost no spec here is about column widths and a fake enforcing them everywhere would fail specs for a reason they are not about.",
+      "landedCommit": "37d519d1271909ed6c866d98b6f2d78df0afbb84"
     }
   }
 }
