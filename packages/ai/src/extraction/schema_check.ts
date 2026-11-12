@@ -83,7 +83,19 @@ export const EXACT_KEYWORD = 'x-exact'
  */
 export const REF_KEYWORD = 'x-ref'
 
-const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+/**
+ * The keys a prototype-pollution payload arrives under.
+ *
+ * EXPORTED since D4-I8, which needed exactly this set and would otherwise have retyped it.
+ * `admitHostParsedArgs` REFUSES a return carrying one of these where `deepSanitize` STRIPS
+ * it, and the difference is the invariant: one is a door and the other is a repair. Two
+ * copies of the list is the shape this bundle is named after, so there is one.
+ */
+export const DANGEROUS_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+])
 
 const SUPPORTED_KEYWORDS = new Set([
   'type',

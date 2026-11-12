@@ -339,6 +339,26 @@
       "node": "D4-I3",
       "why": "D4-I3, and the edit is to the GUARD'S OWN SUITE rather than to the code it guards, which is why it is worth a row of its own. `check-ai-invariant-7.mjs` rule 3 pinned the literal `if (!toolsConfig) return []`, and D4-I3 deleted that line: the resolver has one exit now so the branded mint has one call site, which is what `check-ai-invariant-18.mjs` rule 1 holds. The gate went RED over a refactor while the invariant it names stayed true, because nothing was added when the block was absent and the answer was an empty registry either way. A guard that pins a spelling reports the author's style and not the rule. The rule now holds where the tools COME FROM, every source fed to `add(` being reached off `toolsConfig`, which is strictly stronger: the old line said nothing about an ambient fallback appearing BELOW it, which is the failure its own comment describes. The fixtures move with it and the suite gains two cases, one for a resolver with no source at all, the direction the old spelling could not see, and one for `seen.add(tool.name)`, which the first spelling of the new rule matched and reported as an ambient tool set: the right alarm for the wrong fact.",
       "landedCommit": "11d0a6a24919f8856017ffbd524e04ea07a8483b"
+    },
+    "src/gateway/tool_input.ts": {
+      "node": "D4-I8",
+      "why": "D4-I8. `admitHostParsedArgs` becomes the one door a host `parseInput` return passes through, and it THROWS rather than answering a union, so the object-truthiness footgun has no call site to appear at. `deepSanitize(validated)` is gone from this path, which is the invariant: a host hook's return is admitted or refused and never REPAIRED. Both halves of what the repair stood on were reproduced by RUNNING rather than read. An async `parseInput` returns a promise, which is an object and is not an array, so it passed the shipped shape test; `deepSanitize` of a promise has no own enumerable keys, so it answered `{}` and THE HANDLER RAN WITH NO ARGUMENTS, silently, with no spec noticing. And a `Date` at any depth flattened to `{}`, so the handler saw an empty object where the host had put a date, which is the `argsHash` domain change the fix order puts this door ahead of. The rejection vocabulary is a closed `as const` array with a `Record` of messages over it, so a reason without a message does not compile. One leniency is kept and declared in the docblock: `null` is treated as `undefined`, which is today's behaviour and the one conflation of an absence with a value left on this path.",
+      "landedCommit": "c7d089cd73e8a5b824e808fbbebfb2650c550a7d"
+    },
+    "src/gateway/schema_check.ts": {
+      "node": "D4-I8",
+      "why": "D4-I8, and it is one line plus its reason. `DANGEROUS_KEYS` becomes exported, because the new door needs exactly that set and the alternative was a second copy of the list, which is the shape this bundle is named after. The docblock says what the two readers do differently, since that difference IS the invariant: `deepSanitize` strips a dangerous key and `admitHostParsedArgs` refuses the call over it, one being a repair and the other a door.",
+      "landedCommit": "c7d089cd73e8a5b824e808fbbebfb2650c550a7d"
+    },
+    "tests/@guarantees/security/unit/security_tool_input_validation.spec.ts": {
+      "node": "D4-I8",
+      "why": "D4-I8. One shipped row is rewritten visibly and its TITLE changes to say what changed: \"a host parseInput return is sanitized DEEPLY\" was true and was the defect, a repair wearing a check's clothes. Four rows are added for the shapes nothing covered, the async validator, a hand-rolled thenable literal, a `Date` at depth, and the anti-inert one that matters most: a plain nested object admitted UNCHANGED, asserted by identity rather than equality, because \"never repaired\" means the handler is handed the host's own object and not a rebuilt copy. The helper carries the narrowed signature and a second helper casts for the untyped host, which makes the cast the SUBJECT rather than a convenience.",
+      "landedCommit": "c7d089cd73e8a5b824e808fbbebfb2650c550a7d"
+    },
+    "tests/@guarantees/security/unit/security_tool_args_fuzz.spec.ts": {
+      "node": "D4-I8",
+      "why": "D4-I8. One row rewritten, from \"a parseInput returning a pollution gadget is still sanitized\" to REFUSED, for the same reason as its sibling: stripping is repairing. WORTH KNOWING BEFORE TOUCHING THIS FILE: it carries a NUL byte, so grep calls it binary and prints no lines while `grep -c` still answers, which is the trap CLAUDE.md records. The edit was made by a byte-level script and the NUL was counted before and after, one either side. The first version of that check was INERT, searching for the four characters `\\x00` rather than the byte, and it passed over both counts being zero.",
+      "landedCommit": "c7d089cd73e8a5b824e808fbbebfb2650c550a7d"
     }
   }
 }

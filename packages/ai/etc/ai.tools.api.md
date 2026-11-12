@@ -36,8 +36,7 @@ export interface AIToolDefinition {
 export interface AIToolHostDefinition extends AIToolDefinition {
     // (undocumented)
     readonly handler: (args: Record<string, unknown>, context: ToolContext) => Promise<unknown>;
-    // (undocumented)
-    readonly parseInput?: (raw: unknown) => unknown;
+    readonly parseInput?: (raw: unknown) => Record<string, unknown> | undefined;
     readonly requiresConfirmation?: true;
     readonly summarizeArgs?: (args: Record<string, unknown>) => string;
 }
@@ -98,7 +97,7 @@ export type ToolScope = {
 export function validateToolInput(rawArgs: string, tool: {
     name: string;
     inputSchema: Readonly<Record<string, unknown>>;
-    parseInput?: (raw: unknown) => unknown;
+    parseInput?: (raw: unknown) => Record<string, unknown> | undefined;
 }, opts?: {
     maxArgsChars?: number;
     tenantId?: string;

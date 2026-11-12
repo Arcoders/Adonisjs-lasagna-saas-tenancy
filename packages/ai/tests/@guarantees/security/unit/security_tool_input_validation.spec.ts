@@ -2,8 +2,24 @@ import { test } from '@japa/runner'
 import { validateToolInput } from '../../../../src/tools/tool_input.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 
-function tool(inputSchema: Record<string, unknown>, parseInput?: (raw: unknown) => unknown) {
+/**
+ * D4-I8 narrowed `parseInput` to return `Record<string, unknown> | undefined`, so this helper
+ * carries the narrowed signature. A test that needs the shape the type refuses, an async
+ * validator or a non-object return, casts at the call site, which makes the cast the SUBJECT
+ * rather than a convenience: it is what a host with no types reaches the runtime door with.
+ */
+function tool(
+  inputSchema: Record<string, unknown>,
+  parseInput?: (raw: unknown) => Record<string, unknown> | undefined
+) {
   return { name: 'read', inputSchema, ...(parseInput ? { parseInput } : {}) }
+}
+
+/** A validator the narrowed type refuses, as an untyped host would supply it. */
+function untypedValidator(
+  fn: (raw: unknown) => unknown
+): (raw: unknown) => Record<string, unknown> | undefined {
+  return fn as (raw: unknown) => Record<string, unknown> | undefined
 }
 
 const objSchema = (properties: Record<string, unknown>, required?: string[]) =>
@@ -68,16 +84,131 @@ test.group('security: tool input validation (prototype-safe, dependency-free)', 
     )
   })
 
-  test('a host parseInput return is sanitized DEEPLY, not just at the top level', ({ assert }) => {
+  test('a host parseInput return carrying a dangerous key at depth is REFUSED, not stripped', ({
+    assert,
+  }) => {
+    // REWRITTEN BY D4-I8, and the title says what changed. It asserted that the return was
+    // sanitized deeply, which was true and was the defect: a repair wearing a check's clothes.
+    // The invariant is that a host hook's return is admitted or refused and never repaired,
+    // because the same code path that silently stripped a key silently flattened a promise to
+    // `{}` and ran the handler with no arguments at all.
+    assert.throws(
+      () =>
+        validateToolInput(
+          '{"a":1}',
+          tool({}, () => ({ wrapper: JSON.parse('{"keep":1,"__proto__":{"bad":1}}') })),
+          {}
+        ),
+      /prototype-polluting key, which is refused rather than stripped/
+    )
+    assert.isUndefined(({} as Record<string, unknown>).bad)
+  })
+
+  test('an async parseInput is refused instead of running the handler with no arguments', ({
+    assert,
+  }) => {
+    // THE DEFECT D4-I8 EXISTS FOR, and it was reproduced by running before it was repaired: a
+    // promise is an object and is not an array, so it passed the shipped shape test, and the
+    // sanitizer found no own enumerable keys and answered `{}`. The handler ran with NO
+    // arguments, silently, and no spec noticed. The cast is the subject: the narrowed type
+    // makes an `async` validator a compile error, so this is a host with no types.
+    assert.throws(
+      () =>
+        validateToolInput(
+          '{"a":1}',
+          tool(
+            {},
+            untypedValidator(async () => ({ bookingId: 'BK-1' }))
+          ),
+          {}
+        ),
+      /parseInput must be synchronous/
+    )
+  })
+
+  test('a REJECTING async parseInput is refused without an unhandled rejection', async ({
+    assert,
+  }) => {
+    // The second half of finding 208, which refusing alone does NOT close: by the time the door
+    // runs, the host's promise exists with nothing attached, so a validator that rejects takes
+    // the process down through `unhandledRejection` wherever that is fatal. Observed rather
+    // than argued: the listener below is what says no rejection escaped.
+    const escaped: unknown[] = []
+    const onUnhandled = (reason: unknown): void => {
+      escaped.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      assert.throws(
+        () =>
+          validateToolInput(
+            '{"a":1}',
+            tool(
+              {},
+              untypedValidator(async () => {
+                throw new Error('the host policy backend is down')
+              })
+            ),
+            {}
+          ),
+        /parseInput must be synchronous/
+      )
+      // One macrotask is enough: an unhandled rejection is reported after the microtask queue
+      // drains, so asserting synchronously here would pass with the handler absent.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      assert.deepEqual(escaped, [], 'the refusal must not leave a rejection unhandled')
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
+  test('a hand-rolled thenable is refused too, not only a real promise', ({ assert }) => {
+    // The type half rejects `async` and nothing else: the reviewer's own tsc run recorded that
+    // a hand-rolled thenable literal still compiles, so the runtime arm has to reach it.
+    assert.throws(
+      () =>
+        validateToolInput(
+          '{"a":1}',
+          tool({}, () => ({ then: (resolve: (v: unknown) => void) => resolve({ x: 1 }) }) as never),
+          {}
+        ),
+      /parseInput must be synchronous/
+    )
+  })
+
+  test('a Date at depth is refused rather than flattened to an empty object', ({ assert }) => {
+    // Measured before the repair: `deepSanitize` answered `{"when":{}}`, so the handler saw an
+    // empty object where the host had put a date, and `argsHash` was computed over that. The
+    // fix order puts this door BEFORE any change to `canonicalizeToolArgs` for exactly that
+    // reason: repairing the hash downstream changes the hash domain and invalidates every
+    // in-flight confirmation token for no gain.
+    assert.throws(
+      () =>
+        validateToolInput(
+          '{"a":1}',
+          tool({}, () => ({ when: new Date('2026-11-12T00:00:00Z') }) as never),
+          {}
+        ),
+      /plain JSON data/
+    )
+  })
+
+  test('a plain nested object and an array of plain objects are admitted UNCHANGED', ({
+    assert,
+  }) => {
+    // The anti-inert half. Every row above is a refusal, and a door that refuses everything
+    // passes all of them while breaking every host that works today. This asserts identity
+    // rather than equality for the nested value: "never repaired" means the handler is handed
+    // the host's own object and not a rebuilt copy of it.
+    const nested = { keep: 1, deeper: { ok: true } }
+    const returned = { wrapper: nested, tags: [{ id: 1 }, { id: 2 }], when: null, n: 3 }
     const args = validateToolInput(
       '{"a":1}',
-      tool({}, () => ({ wrapper: JSON.parse('{"keep":1,"__proto__":{"bad":1}}') })),
+      tool({}, () => returned),
       {}
     )
-    const wrapper = args.wrapper as Record<string, unknown>
-    assert.isFalse(Object.hasOwn(wrapper, '__proto__'))
-    assert.deepEqual(wrapper, { keep: 1 })
-    assert.isUndefined(({} as Record<string, unknown>).bad)
+    assert.strictEqual(args, returned)
+    assert.strictEqual(args.wrapper, nested)
   })
 
   test('an oversized argument string is rejected BEFORE parse', ({ assert }) => {

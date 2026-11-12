@@ -1451,7 +1451,23 @@ export interface AIToolHostDefinition extends AIToolDefinition {
    * should not see. Bounded to {@link AI_TOOL_ARGS_SUMMARY_MAX_CHARS}.
    */
   readonly summarizeArgs?: (args: Record<string, unknown>) => string
-  readonly parseInput?: (raw: unknown) => unknown
+  /**
+   * The host's own validator for this tool's arguments, superseding the shipped
+   * JSON-Schema-subset checker. Runs over the parsed, prototype-safe arguments and returns
+   * the value the handler is given, or `undefined` to accept the input as it stands.
+   *
+   * SYNCHRONOUS, AND THE TYPE SAYS SO SINCE D4-I8. It was declared `=> unknown`, and
+   * `Promise<T>` is `unknown`, so an `async` validator typechecked, ran, and handed a promise
+   * to a runtime check that accepts any object: the promise had no own enumerable keys, so the
+   * sanitizer answered `{}` and THE HANDLER RAN WITH NO ARGUMENTS. The guide had said async was
+   * unsupported; prose was the only control. Returning `Record<string, unknown> | undefined`
+   * makes an `async` implementation a compile error, `Promise` being a declared interface with
+   * no implicit index signature, while a plain sync return still compiles.
+   *
+   * The return is admitted by `admitHostParsedArgs` and never repaired: a promise, an array, a
+   * non-plain object at any depth and a prototype-polluting key are each refused by name.
+   */
+  readonly parseInput?: (raw: unknown) => Record<string, unknown> | undefined
 }
 
 /** Resolve the tools available to THIS request (per-tenant default-deny). Absent ⇒ the static registry, or none. */
