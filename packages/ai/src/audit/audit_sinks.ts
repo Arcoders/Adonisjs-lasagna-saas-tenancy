@@ -322,8 +322,14 @@ function toRowOutcome(outcome: AiToolAuditEvent['outcome']): AiAuditRow['outcome
       return 'failed_preflight'
     case 'intent':
       return 'intent'
+    // Three event outcomes, one row value. `unknown` lands as `aborted` with its own reason
+    // word, which is the honest mapping rather than a shortcut: the row's vocabulary has no
+    // member for "we do not know" and adding one would move `canonicalAuditFields`, rebreaking
+    // every historical checksum. `aborted` is true of an indeterminate run, and the reason word
+    // the executor writes is what says which of the three it was.
     case 'failed':
     case 'error':
+    case 'unknown':
       return 'aborted'
   }
 }

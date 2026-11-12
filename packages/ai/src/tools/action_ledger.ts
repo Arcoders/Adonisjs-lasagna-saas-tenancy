@@ -287,19 +287,78 @@ export default class AiActionLedger {
     }
   }
 
-  /** Every ledger failure lands here: emit, then throw a retryable 503. Typed `never` so callers narrow. */
-  #failClosed(tenantId: string, stage: string, cause?: unknown): never {
+  /**
+   * Every ledger failure lands here: emit, then throw. Typed `never` so callers narrow.
+   *
+   * THE STAGE DECIDES WHAT IT IS, and before D4-I5 it did not. All four stages threw one
+   * retryable `tool_action_unavailable` whose message ended "Retry once the store recovers", and
+   * for three of them that is true and useful: nothing has run, the request can be replayed, the
+   * store coming back fixes it. For `settle` it is false in the most expensive way available.
+   * The effect ALREADY RAN. What failed is the record of it, so the advice invites a client to
+   * run the mutation again, and `tool_action_unavailable` being classified retryable means an
+   * automated client takes that advice without asking anybody.
+   *
+   * `settle` therefore throws `tool_action_indeterminate`, classified NON-RETRYABLE, with a
+   * message that says what is and is not known. The objection to this is recorded rather than
+   * dismissed, in `07-tools-hitl.md` section 8 item 6: it also removes the only signal a human
+   * operator had that retrying after the store recovers is sometimes correct. The judgement is
+   * that removing an invitation that runs a mutation twice is worth more than keeping a hint a
+   * person could act on, and the runbook carries the hint instead.
+   */
+  #failClosed(tenantId: string, stage: LedgerStage, cause?: unknown): never {
     emitAiGuardEvent('guard.ai_action_ledger_unavailable', {
       tenantId,
       metadata: { stage },
     })
     throw new AIException(
-      'tool_action_unavailable',
-      'Refusing the action: its at-most-once record could not be written, so the effect ' +
-        'cannot be guaranteed to happen only once. Retry once the store recovers.',
+      LEDGER_FAILURE_CODE[stage],
+      LEDGER_FAILURE_MESSAGE[stage],
       cause !== undefined ? { cause } : undefined
     )
   }
+}
+
+/**
+ * Where a ledger write can fail. Closed, so a fifth stage without a code and a message does not
+ * compile, which is the only thing standing between a new stage and the wrong advice.
+ */
+export const LEDGER_STAGES = ['claim', 'lookup_missing', 'settle', 'lookup'] as const
+
+export type LedgerStage = (typeof LEDGER_STAGES)[number]
+
+/** Which refusal each stage is. `settle` is the one that is not retryable. */
+const LEDGER_FAILURE_CODE: Record<
+  LedgerStage,
+  'tool_action_unavailable' | 'tool_action_indeterminate'
+> = {
+  claim: 'tool_action_unavailable',
+  lookup_missing: 'tool_action_unavailable',
+  settle: 'tool_action_indeterminate',
+  lookup: 'tool_action_unavailable',
+}
+
+/**
+ * The message each stage sends, and the reason this is a `Record` rather than one string with a
+ * stage interpolated into it: a POST-EFFECT stage reusing a PRE-EFFECT message is exactly the
+ * defect, and making them one entry each means the same sentence has to be typed twice before
+ * they can be shared again.
+ */
+const LEDGER_FAILURE_MESSAGE: Record<LedgerStage, string> = {
+  claim:
+    'Refusing the action: its at-most-once record could not be written, so the effect ' +
+    'cannot be guaranteed to happen only once. Nothing has run. Retry once the store recovers.',
+  lookup_missing:
+    'Refusing the action: its at-most-once record was claimed and then could not be read ' +
+    'back, so the effect cannot be guaranteed to happen only once. Nothing has run. Retry ' +
+    'once the store recovers.',
+  settle:
+    'The action ran and its at-most-once record could not be updated, so whether the effect ' +
+    'completed is UNKNOWN. Do not retry automatically: a retry may run the mutation a second ' +
+    'time. The record stays at `claimed`, which is the honest state, and a person should ' +
+    'establish what happened before anything is re-presented.',
+  lookup:
+    'Refusing the action: its at-most-once record could not be read, so the effect cannot be ' +
+    'guaranteed to happen only once. Retry once the store recovers.',
 }
 
 /** Lucid's pg driver returns `{ rows, rowCount }`; narrowed here so the service never imports it. */

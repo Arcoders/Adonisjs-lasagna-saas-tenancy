@@ -92,7 +92,7 @@ export const HARVEST = {
   takenAt: '2026-11-12',
   atSpecFiles: 303,
   sol: { tests: 796, passed: 791, failedByDeclaredFloor: 5 },
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2529 },
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2531 },
 }
 
 /**
@@ -172,6 +172,15 @@ export function declaredGuardIds(source) {
  * judges the LITERAL and not the data flow, so a response built from a variable is invisible to it
  * and a literal in a shape that never reaches a route would be counted. Both limits are one-directional
  * and the direction is safe: it under-reports rather than inventing a violation.
+ *
+ * AND THE UNDER-REPORTING HAS NOW BITTEN ONCE, measured on 2026-11-12, so read five as a FLOOR and
+ * not as progress. D4-I5 routed the tool-result failure word through a total `Record` instead of a
+ * bare literal, which is a real improvement for a different reason, and this count fell from SIX to
+ * FIVE with nothing repaired: `tool_executor.ts`'s `tool_execution_failed` stopped matching
+ * `error: '...'` because the word now arrives from a lookup. The word is still handed to the model
+ * and it is still not a declared error code. `TOOL_FAILURE_WORDS` in that module exists so a reader
+ * looking for these words finds them, and whether a tool-result turn's `error` field is this
+ * instrument's subject at all is a question item 4 never settled.
  */
 export function foreignErrorLiterals(files, codes) {
   const known = new Set(codes)

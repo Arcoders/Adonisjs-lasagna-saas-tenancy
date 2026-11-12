@@ -210,11 +210,16 @@ test.group('tool_executor: resilience', () => {
     assert.include(turn.content, 'tool_execution_failed')
   })
 
-  test('a handler that ignores its abort signal is timed out and degrades (no hang)', async ({
+  test('a handler that ignores its abort signal is timed out and reads INDETERMINATE', async ({
     assert,
   }) => {
-    // The handler never resolves and never inspects its signal; the per-tool
-    // timeout must still unblock the loop instead of hanging the single pump.
+    // REWRITTEN BY D4-I5, and its own analysis called it DOUBLY INERT: it asserted only that the
+    // turn content included `tool_execution_failed`, which was true of every degradation, and it
+    // drove a read tool with no ledger wired at all, so the arm that mattered, what gets
+    // recorded about a mutation whose fate is unknown, was never exercised. The handler never
+    // resolves and never inspects its signal; the per-tool timeout must still unblock the loop
+    // instead of hanging the single pump, AND the word on the turn must now be the honest one,
+    // because the handler is still running detached and may yet land its effect.
     const svc = makeExecutor({
       getToolsConfig: () => ({ acknowledgeUnauthorizedTools: true, toolTimeoutMs: 20 }),
     })
@@ -225,7 +230,12 @@ test.group('tool_executor: resilience', () => {
     )
     const turn = await exec.execute(call('count'), sig, 1)
     assert.equal(turn.role, 'tool')
-    assert.include(turn.content, 'tool_execution_failed')
+    assert.include(turn.content, 'tool_handler_indeterminate')
+    assert.notInclude(
+      turn.content,
+      'tool_execution_failed',
+      'a handler still running is not a handler that failed'
+    )
   })
 })
 
@@ -394,15 +404,19 @@ test.group('tool_executor: action tools (confirmation)', () => {
   ) {
     const claimed: string[] = []
     const settled: string[] = []
+    // `failed` is recorded since D4-I5: before it, `fail` was a no-op here, so a spec could not
+    // tell "the row was marked failed" from "nothing was written", which are the two arms the
+    // invariant exists to keep apart.
+    const failed: { key: string; reason: string }[] = []
     const ledger = {
       claim: async (_t: string, key: string) => {
         claimed.push(key)
         return claim()
       },
       settle: async (_t: string, key: string) => void settled.push(key),
-      fail: async () => {},
+      fail: async (_t: string, key: string, reason: string) => void failed.push({ key, reason }),
     }
-    return { ledger: ledger as unknown as AiActionLedger, claimed, settled }
+    return { ledger: ledger as unknown as AiActionLedger, claimed, settled, failed }
   }
 
   function bindingFor(args: Record<string, unknown>): ToolConfirmationBinding {
@@ -475,6 +489,81 @@ test.group('tool_executor: action tools (confirmation)', () => {
     assert.equal(events[0]?.reason, 'action_intent')
     assert.equal(events[0]?.mode, 'action')
     assert.equal(events[1]?.outcome, 'completed')
+  })
+
+  test('an ABORTED handler writes NO definite verdict: the row stays claimed', async ({
+    assert,
+  }) => {
+    // D4-I5's whole subject, and it needed a ledger wired to be visible at all. The handler
+    // ignores its signal and never resolves, so the per-tool timeout aborts the race and the
+    // handler keeps running DETACHED: it may yet write. `failed = true` covered this and the
+    // ledger recorded a definite failure, which is a durable lie in the one direction that
+    // costs money, because the human who reads it retries the mutation.
+    const { ledger, claimed, settled, failed } = fakeLedger()
+    const evs: AiToolAuditEvent[] = []
+    const minted = mintToolConfirmation(MAC_KEY, bindingFor({ id: 'BK-1' }))
+    const svc = makeExecutor({
+      getToolsConfig: () => ({ ...ACTION_CONFIG, toolTimeoutMs: 20 }),
+      confirmationMacKey: MAC_KEY,
+      actionLedger: ledger,
+      toolAudit: { append: (e: AiToolAuditEvent) => void evs.push(e) },
+    })
+    const hangs: AIToolHostDefinition = {
+      ...actionTool(),
+      handler: () => new Promise<never>(() => {}),
+    }
+    const exec = svc.forRequest(ctx, tenant, mintToolRegistry([hangs]), PRINCIPAL, [minted.token])
+    const plan = await exec.plan(call('cancel_booking', '{"id":"BK-1"}'), sig, 1)
+    assert.equal(plan.kind, 'run')
+    if (plan.kind !== 'run') return
+    await plan.run()
+
+    assert.deepEqual(claimed, [minted.effectKey], 'the fence was claimed')
+    assert.deepEqual(settled, [], 'nothing completed, so nothing settles')
+    assert.deepEqual(failed, [], 'AND NOTHING IS MARKED FAILED: that is the invariant')
+
+    // The audit row says what is known, which is that it is not known.
+    const last = evs[evs.length - 1]
+    assert.equal(last?.outcome, 'unknown')
+    assert.equal(last?.reason, 'tool_handler_indeterminate')
+  })
+
+  test('a handler that NEVER RAN writes a definite failure, because that is knowable', async ({
+    assert,
+  }) => {
+    // The other direction, and the row that stops the repair from over-correcting: an abort
+    // that arrives BEFORE the handler is called is a knowable did-not-run, so recording a
+    // definite failure is honest and is today's behaviour kept. A fix that made every abort
+    // indeterminate would pass the row above and lose this, leaving a row at `claimed` for an
+    // effect nobody attempted, which no sweep can ever resolve.
+    const { ledger, claimed, settled, failed } = fakeLedger()
+    const evs: AiToolAuditEvent[] = []
+    const minted = mintToolConfirmation(MAC_KEY, bindingFor({ id: 'BK-1' }))
+    const ran = { value: false }
+    const svc = makeExecutor({
+      getToolsConfig: () => ACTION_CONFIG,
+      confirmationMacKey: MAC_KEY,
+      actionLedger: ledger,
+      toolAudit: { append: (e: AiToolAuditEvent) => void evs.push(e) },
+    })
+    const exec = svc.forRequest(ctx, tenant, mintToolRegistry([actionTool(ran)]), PRINCIPAL, [
+      minted.token,
+    ])
+    // The signal is captured at PLAN time, so the abort goes between planning and running: the
+    // composed signal is already aborted when the run begins and the handler is never called.
+    const request = new AbortController()
+    const plan = await exec.plan(call('cancel_booking', '{"id":"BK-1"}'), request.signal, 1)
+    assert.equal(plan.kind, 'run')
+    if (plan.kind !== 'run') return
+    request.abort()
+    await plan.run()
+
+    assert.isFalse(ran.value, 'the handler must not have been called')
+    assert.deepEqual(claimed, [minted.effectKey])
+    assert.deepEqual(settled, [])
+    assert.lengthOf(failed, 1, 'a did-not-run IS definite and is recorded')
+    assert.equal(failed[0]?.reason, 'tool_handler_not_started')
+    assert.equal(evs[evs.length - 1]?.outcome, 'failed')
   })
 
   test('the direct execute shim throws on a challenge (only the loop mints a frame)', async ({

@@ -116,6 +116,12 @@ test.group('AIException', () => {
       tool_confirmation_required: false,
       tool_confirmation_invalid: false,
       tool_action_unavailable: true,
+      // NOT retryable, and the two adjacent rows are what the table exists to keep apart. Its
+      // neighbour above means the ledger could not be CLAIMED, so nothing ran and the next
+      // attempt is a second attempt at the same request. This one means the effect ALREADY RAN
+      // and only its record failed, so the next attempt is a second mutation. Expected here by
+      // hand rather than read off RETRYABILITY, which is the whole point of this table.
+      tool_action_indeterminate: false,
       // Retryable for the same reason as tool_action_unavailable: the request is
       // fine, an operator-installed seam is not answering. A preparer that timed
       // out under load succeeds on the next attempt. One that returns junk fails

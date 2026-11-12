@@ -5,7 +5,11 @@ import type { AIMessage, AIToolCall } from '../config/ai_provider_contract.js'
 import type { ToolCallPlan, ToolConfirmationChallenge, ToolLoopExecutor } from './tool_loop.js'
 import { resolveMaxToolResultChars } from './tool_loop.js'
 import type { EmitMetric } from '../stream/stream_extension.js'
-import { noopToolAuditSink, type AiToolAuditSink } from '../audit/audit_seam.js'
+import {
+  noopToolAuditSink,
+  type AiToolAuditEvent,
+  type AiToolAuditSink,
+} from '../audit/audit_seam.js'
 import { aiMessage } from '../runtime/content_parts.js'
 import AIException from '../runtime/ai_exception.js'
 import {
@@ -285,55 +289,43 @@ export default class ToolExecutorService {
       MAX_TOOL_TIMEOUT_MS
     )
 
-    // The handler runs in its OWN try so a failure degrades (never reaches the plan
-    // catch, which is exclusively for the fatal gate refusals above).
-    let failed = false
-    let result: unknown
-    try {
-      result = await this.deps.runScoped(tenant, async () => {
-        const timed = composeToolSignal(signal, timeoutMs)
-        try {
-          // Race the handler against the composed signal so a handler that IGNORES
-          // its AbortSignal cannot hang the single pump past `toolTimeoutMs` (or a
-          // client disconnect / liveness revoke): on abort the race rejects, the call
-          // degrades, and the pump / reservation / per-tenant concurrency slot are
-          // freed even though the handler keeps running detached.
-          return await runWithAbort(
-            () =>
-              tool.handler(args, {
-                tenant,
-                ctx,
-                signal: timed.signal,
-                ...(scope.kind === 'allow' && scope.filter ? { filter: scope.filter } : {}),
-                // Only a confirmed action carries one. The satellite already fences
-                // the effect; this is for a handler whose own downstream wants an
-                // idempotency key of its own.
-                ...(claimedKey ? { idempotencyKey: claimedKey } : {}),
-              }),
-            timed.signal
-          )
-        } finally {
-          timed.dispose()
-        }
-      })
-    } catch {
-      // A handler that threw, timed out, or was aborted (including a nested
-      // AIException a host handler may raise, e.g. a read-tool calling the
-      // satellite's own retrieval on a transient error): degrade to a bounded error
-      // result the model can react to; the loop continues (resilience).
-      failed = true
-    }
+    // The handler run is HOISTED out of the `runScoped` callback, which is not a tidy-up: the
+    // classifier has to read the abort's recorded cause, and `toolAbort`'s handle is declared
+    // inside that callback and is out of scope at the catch. D4-I5's first draft put the
+    // classifier at the catch and it was not callable.
+    const run = await this.#runToolHandler({
+      tenant,
+      ctx,
+      tool,
+      args,
+      scope,
+      signal,
+      timeoutMs,
+      ...(claimedKey ? { claimedKey } : {}),
+    })
+    const failed = run.outcome !== 'completed'
 
     if (failed) this.#metric(tenant.id, AI_TOOL_ERRORS_METRIC, 1)
+    // The METRIC keeps whole-call time on purpose: an operator watching tool latency wants what
+    // the request paid, gate included. The durable ROW gets the handler's own time, which is a
+    // different question, and conflating them is how the settled row came to overstate every
+    // handler by however long its preflight took.
     this.#metric(tenant.id, AI_TOOL_LATENCY_METRIC, Date.now() - startedAt)
 
     // A tool result that forged the `</tool_result>` fence is neutralized by
     // buildToolResultTurn; when it did, surface the dedicated per-tenant structural
     // counter (the guard event fired tenant-less inside the neutralizer).
     const fenceStats = { neutralized: 0 }
-    const resultTurn = failed
-      ? buildToolResultTurn(call.id, { error: 'tool_execution_failed' }, maxResultChars, fenceStats)
-      : buildToolResultTurn(call.id, result, maxResultChars, fenceStats)
+    // The word the MODEL reads, which is the same word the durable row carries, so a person
+    // reading the audit and a model reading the turn are told the same thing. The `??` that
+    // stood here was dead: `AUDIT_REASON` is total over the outcome vocabulary and `completed`
+    // is the only member with a null word, which this branch cannot reach. A fallback on a
+    // total lookup is the fallback-shaped thing this bundle punishes, so it is gone.
+    const failureWord = TOOL_FAILURE_WORD[run.outcome]
+    const resultTurn =
+      failureWord === null
+        ? buildToolResultTurn(call.id, run.value, maxResultChars, fenceStats)
+        : buildToolResultTurn(call.id, { error: failureWord }, maxResultChars, fenceStats)
     if (fenceStats.neutralized > 0) {
       this.#metric(tenant.id, AI_INJECTION_STRUCTURAL_METRIC, fenceStats.neutralized)
     }
@@ -343,14 +335,25 @@ export default class ToolExecutorService {
     // re-deriving it. `settle` is fail-closed and `fail` is best-effort: see the
     // ledger for why the two differ.
     if (claimedKey) {
-      if (failed) await this.deps.actionLedger?.fail(tenant.id, claimedKey, 'tool_execution_failed')
-      else await this.deps.actionLedger?.settle(tenant.id, claimedKey, resultTurn.content)
+      const action = LEDGER_ACTION[run.outcome]
+      if (action === 'settle') {
+        await this.deps.actionLedger?.settle(tenant.id, claimedKey, resultTurn.content)
+      } else if (action === 'fail') {
+        await this.deps.actionLedger?.fail(
+          tenant.id,
+          claimedKey,
+          AUDIT_REASON[run.outcome] ?? 'tool_execution_failed'
+        )
+      }
+      // `none` writes nothing and leaves the row at `claimed`. There is deliberately no third
+      // branch and no `else`: the action came out of a total `Record`, so this reads every
+      // member the vocabulary has.
     }
 
     await this.#auditToolSafe(tenant.id, principalHash, call.name, tool.mode ?? 'read', round, {
-      outcome: failed ? 'failed' : 'completed',
-      reason: failed ? 'tool_execution_failed' : null,
-      latencyMs: Date.now() - startedAt,
+      outcome: AUDIT_OUTCOME[run.outcome],
+      reason: AUDIT_REASON[run.outcome],
+      latencyMs: run.millis,
     })
     return resultTurn
   }
@@ -470,17 +473,97 @@ export default class ToolExecutorService {
    * intent must instead be written FAIL-CLOSED before the effect; that path lands
    * with the action-tool confirmation flow.
    */
+  /**
+   * Run one handler and say which of the four things happened.
+   *
+   * THE CLASSIFICATION IS THE POINT and the shapes it separates are not interchangeable:
+   *
+   *   - `not_started`: the signal was already aborted when the run began, so the handler was
+   *     never called. Definite, knowable, and today's behaviour kept because it is right.
+   *   - `indeterminate`: the handler WAS called and the race rejected on an abort. The effect
+   *     may have landed. Nothing here knows, and the whole of D4-I5 is that the record says so.
+   *   - `threw`: the handler itself rejected. Definite: the handler decided.
+   *   - `completed`: it returned.
+   *
+   * `threw` and `indeterminate` were ONE state before, both reached by the same bare `catch`,
+   * and the abort's cause was then reconstructed by comparing elapsed time against the
+   * configured timeout. `toolAbort` records its cause at the site that aborts, so the two are
+   * told apart by what happened rather than by arithmetic on a clock.
+   *
+   * The race against the composed signal stays exactly as it was and for the same reason: a
+   * handler that IGNORES its `AbortSignal` cannot hang the single pump past `toolTimeoutMs`, so
+   * the pump, the reservation and the per-tenant concurrency slot are freed even though the
+   * handler keeps running detached. That detachment is precisely why the outcome is
+   * `indeterminate` and not `threw`.
+   */
+  async #runToolHandler(options: {
+    readonly tenant: TenantModelContract
+    readonly ctx: HttpContext
+    readonly tool: AIToolHostDefinition
+    readonly args: Record<string, unknown>
+    readonly scope: ToolScope
+    readonly signal: AbortSignal
+    readonly timeoutMs: number
+    readonly claimedKey?: string
+  }): Promise<ToolRunResult> {
+    const { tenant, ctx, tool, args, scope, signal, timeoutMs, claimedKey } = options
+    const abort = toolAbort(signal, timeoutMs)
+    const elapsed = markHandlerStart()
+    try {
+      if (abort.alreadyAborted) {
+        return { outcome: 'not_started', value: undefined, millis: elapsed(), cause: abort.cause() }
+      }
+      try {
+        const value = await this.deps.runScoped(tenant, async () =>
+          runWithAbort(
+            () =>
+              tool.handler(args, {
+                tenant,
+                ctx,
+                signal: abort.signal,
+                ...(scope.kind === 'allow' && scope.filter ? { filter: scope.filter } : {}),
+                // Only a confirmed action carries one. The satellite already fences the effect;
+                // this is for a handler whose own downstream wants an idempotency key of its own.
+                ...(claimedKey ? { idempotencyKey: claimedKey } : {}),
+              }),
+            abort.signal
+          )
+        )
+        return { outcome: 'completed', value, millis: elapsed(), cause: null }
+      } catch {
+        // Fall through to the classification below.
+      }
+      // WHICH REJECTION THIS WAS, decided by the recorded cause and not by a clock. A cause
+      // means the composed signal fired, which means the race rejected and the handler is still
+      // running detached, so nothing here can say whether the effect landed.
+      const cause = abort.cause()
+      return {
+        outcome: cause === null ? 'threw' : 'indeterminate',
+        value: undefined,
+        millis: elapsed(),
+        cause,
+      }
+    } finally {
+      abort.dispose()
+    }
+  }
+
   async #auditToolSafe(
     tenantId: string,
     principalHash: string | null,
     toolName: string,
     mode: 'read' | 'action',
     round: number,
-    result: {
-      outcome: 'completed' | 'denied' | 'failed' | 'error'
-      reason: string | null
-      latencyMs: number | null
-    }
+    // DISCRIMINATED ON PURPOSE, which is the half of D4-I5's brand that does the work. A
+    // DENIAL never reached a handler, so gate time is the only measurement there is and a plain
+    // number is correct. A row about a RUN wants the handler's own elapsed time, and the two
+    // differ by the gate, the confirmation check and the ledger claim. The settled row was
+    // given gate time, so every one of them overstated its handler by however long the preflight
+    // took, and nothing could see it because both are numbers. Only {@link markHandlerStart}
+    // mints a `HandlerMillis`, so passing the round's elapsed time here does not compile.
+    result:
+      | { outcome: PreHandlerAuditOutcome; reason: string | null; latencyMs: number | null }
+      | { outcome: PostRunAuditOutcome; reason: string | null; latencyMs: HandlerMillis }
   ): Promise<void> {
     try {
       await (this.deps.toolAudit ?? noopToolAuditSink).append({
@@ -565,6 +648,136 @@ function neutralizeToolFence(text: string): { text: string; neutralized: boolean
  * detached; its late settlement is consumed here so it never surfaces as an
  * unhandled rejection. An already-aborted signal rejects before `work` even starts.
  */
+/**
+ * What running one tool handler turned out to be.
+ *
+ * Four members and not a boolean, and the fourth is the whole invariant. `failed = true` covered
+ * a handler that threw, a handler the timer aborted, and a handler that never started, and the
+ * ledger then recorded a DEFINITE failure for all three. For a mutation that is a lie in the one
+ * direction that costs money: the effect may have landed, the row said it did not, and the human
+ * who was told so retried it. `indeterminate` is the honest word and it buys exactly one thing,
+ * that the row is not rewritten, which is what makes the "unknown" the ledger already documents
+ * reachable.
+ *
+ * `not_started` is kept DEFINITE because it is knowable: the signal was already aborted when the
+ * run began, so the handler was never called. A timeout cannot produce it, `clamp` guaranteeing
+ * at least one millisecond against a timer that fires on a later tick.
+ */
+export const TOOL_RUN_OUTCOMES = ['completed', 'threw', 'not_started', 'indeterminate'] as const
+
+export type ToolRunOutcome = (typeof TOOL_RUN_OUTCOMES)[number]
+
+/** Why the composed signal aborted. Two causes over three sites; see {@link toolAbort}. */
+export const TOOL_ABORT_CAUSES = ['tool_timeout', 'request_aborted'] as const
+
+export type ToolAbortCause = (typeof TOOL_ABORT_CAUSES)[number]
+
+/**
+ * What each outcome does to the at-most-once row.
+ *
+ * A `Record` and NOT a `switch` with a `default:`, which is the rule this bundle states in those
+ * words: a `default` absorbs the member it exists to catch, so a fifth outcome would silently
+ * inherit whichever arm it fell into. `if (failed) ledger.fail(...)` cannot be written against
+ * this, there being no boolean and `none` being an entry rather than the absence of a branch.
+ */
+const LEDGER_ACTION: Record<ToolRunOutcome, 'settle' | 'fail' | 'none'> = {
+  completed: 'settle',
+  threw: 'fail',
+  not_started: 'fail',
+  // The row stays `claimed`, which `action_ledger.ts` already documents as meaning unknown. It
+  // does not prevent a second execution and it is not trying to: the fence does that. What it
+  // does is decline to lie about the first.
+  indeterminate: 'none',
+}
+
+/**
+ * What each outcome says on the durable audit row.
+ *
+ * Typed as the seam's union MINUS the two an already-run call cannot be: `intent` is the row
+ * written before the effect and `denied` is a gate refusal, so naming either here would be a
+ * row claiming the call never ran. Derived with `Exclude` rather than retyped, so a member added
+ * to the seam arrives here.
+ */
+/**
+ * Outcomes a call that never reached a handler can carry. `error` is here beside `denied`
+ * because a scope breach is also a gate refusal: nothing ran, so gate time is the measurement.
+ */
+type PreHandlerAuditOutcome = 'denied' | 'error'
+
+type PostRunAuditOutcome = Exclude<AiToolAuditEvent['outcome'], 'intent' | PreHandlerAuditOutcome>
+
+const AUDIT_OUTCOME: Record<ToolRunOutcome, PostRunAuditOutcome> = {
+  completed: 'completed',
+  threw: 'failed',
+  not_started: 'failed',
+  indeterminate: 'unknown',
+}
+
+/**
+ * The reason word each outcome writes, so an operator reading the row learns which of the four.
+ *
+ * ONE TABLE FOR BOTH READERS, the durable row and the tool-result turn the model receives. They
+ * were two literals before and could disagree, which would have left a model told one thing and
+ * an operator reading another about the same call.
+ *
+ * KEPT AS AN EXPORTED ARRAY TOO, AND THE REASON IS ABOUT AN INSTRUMENT. `build-wave0-census.mjs`
+ * counts failure responses whose `error` field is a string LITERAL that is not a declared error
+ * code, and its own docblock says it judges the literal and not the data flow. Routing this word
+ * through a lookup made one of its six findings INVISIBLE, and the census fell from six to five
+ * for no reason that is true of the tree: nothing was repaired. The words are listed here so a
+ * reader looking for them finds them, and the census generator's docblock records that its five
+ * is not progress.
+ */
+const AUDIT_REASON: Record<ToolRunOutcome, string | null> = {
+  completed: null,
+  threw: 'tool_execution_failed',
+  not_started: 'tool_handler_not_started',
+  indeterminate: 'tool_handler_indeterminate',
+}
+
+/** The same table, read by the turn builder. One source, so the two readers cannot disagree. */
+const TOOL_FAILURE_WORD = AUDIT_REASON
+
+/**
+ * The words this module can put in a tool result's `error` field, named so they are greppable.
+ *
+ * Not a second vocabulary: it is derived from the one table above, so it cannot drift from it.
+ */
+export const TOOL_FAILURE_WORDS = TOOL_RUN_OUTCOMES.map((outcome) => AUDIT_REASON[outcome]).filter(
+  (word): word is string => word !== null
+)
+
+/**
+ * Milliseconds the HANDLER ran for, as distinct from milliseconds the whole gated call took.
+ *
+ * The two differ by the gate, the confirmation check and the ledger claim, and the settled row
+ * wants the first. It was given the second, `Date.now() - startedAt` measured from before the
+ * gate, so every settled row overstated the handler by however long the preflight took. The
+ * brand makes passing the round's elapsed time a compile error rather than a number nobody
+ * checks, and the denial rows keep gate time deliberately: for a call that never reached a
+ * handler, gate time IS the measurement.
+ */
+declare const HANDLER_MILLIS: unique symbol
+
+export type HandlerMillis = number & { readonly [HANDLER_MILLIS]: 'markHandlerStart' }
+
+/**
+ * Start the handler clock. The returned reader is the only mint, so a value of this type is one
+ * somebody started a handler for.
+ */
+export function markHandlerStart(): () => HandlerMillis {
+  const at = Date.now()
+  return () => (Date.now() - at) as HandlerMillis
+}
+
+/** One handler run, classified, with the handler's own elapsed time. */
+export interface ToolRunResult {
+  readonly outcome: ToolRunOutcome
+  readonly value: unknown
+  readonly millis: HandlerMillis
+  readonly cause: ToolAbortCause | null
+}
+
 function runWithAbort<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     if (signal.aborted) {
@@ -594,21 +807,58 @@ function runWithAbort<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T
  * `timeoutMs`. `dispose` clears the timer and detaches the listener so a completed
  * tool leaves nothing pending.
  */
-function composeToolSignal(
+/**
+ * The composed abort for one handler run, where every abort site RECORDS ITS OWN CAUSE.
+ *
+ * WHY THE CAUSE IS CONSTRUCTED RATHER THAN INFERRED, which is the half of D4-I5 that is not a
+ * type. The caller used to decide, after the fact, whether an abort had been a timeout or a
+ * client disconnect by comparing elapsed time against the configured timeout, and that is a
+ * guess: a handler aborted by the parent at the moment the timer would also have fired reads as
+ * a timeout, and the durable record then said the operator's timeout bit when the client had
+ * gone. There are three abort sites and exactly two causes, so each one writes its answer down
+ * here and nothing downstream has to reconstruct it.
+ *
+ * `alreadyAborted` is separate from `cause` on purpose. Both say `request_aborted`, and only one
+ * of them means the handler never ran, which is the difference between a durable `failed` that
+ * is TRUE and an `indeterminate` that declines to claim anything.
+ */
+function toolAbort(
   parent: AbortSignal,
   timeoutMs: number
-): { signal: AbortSignal; dispose: () => void } {
+): {
+  signal: AbortSignal
+  alreadyAborted: boolean
+  cause: () => ToolAbortCause | null
+  dispose: () => void
+} {
   const controller = new AbortController()
+  let cause: ToolAbortCause | null = null
+
   if (parent.aborted) {
+    cause = 'request_aborted'
     controller.abort()
-    return { signal: controller.signal, dispose: () => {} }
+    return {
+      signal: controller.signal,
+      alreadyAborted: true,
+      cause: () => cause,
+      dispose: () => {},
+    }
   }
-  const onAbort = (): void => controller.abort()
+
+  const onAbort = (): void => {
+    cause = 'request_aborted'
+    controller.abort()
+  }
   parent.addEventListener('abort', onAbort, { once: true })
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const timer = setTimeout(() => {
+    cause = 'tool_timeout'
+    controller.abort()
+  }, timeoutMs)
   if (typeof timer.unref === 'function') timer.unref()
   return {
     signal: controller.signal,
+    alreadyAborted: false,
+    cause: () => cause,
     dispose: () => {
       clearTimeout(timer)
       parent.removeEventListener('abort', onAbort)

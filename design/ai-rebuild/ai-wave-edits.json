@@ -374,6 +374,26 @@
       "node": "D4-I4",
       "why": "D4-I4, and this file is the UNFILED MIRROR rather than a filed location. `renderSummary` truncated a review rule's sentence exactly as `tool_gate.ts:343` truncated a tool's argument summary, so a person deciding whether to release a held document was shown a sentence cut off mid-clause. It returns the branded `WholeHumanText` now and over the bound is a refusal. ITS REFUSAL IS A PLAIN THROW AND NOT A GUARD EVENT, which is the one place T4's two mappings are stated separately: the runner already converts any throw here into the `unavailable` verdict, and that is the honest answer, since a held extraction nobody could render a sentence for is one nobody can decide about. `ReviewDemand.summary` narrows to the brand too, so the claim travels to the reader rather than stopping at the renderer, and its docblock said \"bounded\" while the word was doing two jobs: bounded by refusal is what it is now, bounded by truncation is what it was. Watched: restoring the truncation behind a CAST, which the type cannot refuse, reddens both the spec and `check-ai-invariant-17.mjs`.",
       "landedCommit": "d8122a6d5683071aff0c44d55217c0b03b108eda"
+    },
+    "src/services/action_ledger.ts": {
+      "node": "D4-I5",
+      "why": "D4-I5's ledger arm. `#failClosed` takes a closed `LedgerStage` and picks its code and its message from two total `Record`s, where all four stages threw ONE retryable `tool_action_unavailable` whose message ends \"Retry once the store recovers\". For three stages that is true and useful: nothing ran, the request can be replayed, the store coming back fixes it. For `settle` it is false in the most expensive direction available, because THE EFFECT ALREADY RAN and only its record failed, so the advice invites a client to run the mutation again and the retryable classification means an automated client takes it without asking anybody. `settle` now throws `tool_action_indeterminate`, classified NON-RETRYABLE. The message table is a `Record` rather than one string with the stage interpolated, deliberately: a post-effect stage reusing a pre-effect message IS the defect, so sharing one again costs typing the same sentence twice. The objection is recorded and not dismissed, in section 8 item 6: this removes the only signal a human operator had that retrying after the store recovers is sometimes correct, and the judgement is that an automated client taking the old advice is worse.",
+      "landedCommit": "f113e13ab8765bc8d1a60c5a9b133c263382637e"
+    },
+    "src/gateway/audit_seam.ts": {
+      "node": "D4-I5",
+      "why": "D4-I5. `AiToolAuditEvent['outcome']` gains `unknown`, the only member that claims nothing: a handler the composed signal aborted mid-flight may have landed its effect, so `failed` would be a durable record asserting more than the code knows. ONE CORRECTION TO THE INVARIANT'S OWN TEXT: it says adding the member is \"source-compatible for a host that only reads it\" and that a host switching exhaustively gets the compile error. Measured, the goldens did not move, because `AiToolAuditEvent` is published by no entry, so no host sees this union either way and the compatibility question is inapplicable here rather than answered.",
+      "landedCommit": "f113e13ab8765bc8d1a60c5a9b133c263382637e"
+    },
+    "src/gateway/audit_sinks.ts": {
+      "node": "D4-I5",
+      "why": "D4-I5. `toRowOutcome` maps `unknown` to the row's `aborted`, which is the honest mapping rather than a shortcut: the row vocabulary has no member for \"we do not know\" and adding one would move `canonicalAuditFields`, which is a POSITIONAL array, rebreaking every historical checksum. `aborted` is true of an indeterminate run and the reason word says which of the three aborts it was. The comment moved ABOVE the three-case group rather than between two of them, because eslint's `no-fallthrough` does not recognise a comment in that position and the rule was right to complain.",
+      "landedCommit": "f113e13ab8765bc8d1a60c5a9b133c263382637e"
+    },
+    "tests/@guarantees/security/unit/security_action_ledger_at_most_once.spec.ts": {
+      "node": "D4-I5",
+      "why": "D4-I5. One shipped row rewritten visibly, and the analysis names it by line: it asserted `tool_action_unavailable` for a settle failure and therefore PINNED THE DEFECT. It now asserts the indeterminate code, that the exception is not retryable, that the pre-effect advice does not appear in a post-effect message, and that the row stays at `claimed`. The pre-effect row one test above is deliberately untouched, so the two sit together and the difference between them is whether anything ran.",
+      "landedCommit": "f113e13ab8765bc8d1a60c5a9b133c263382637e"
     }
   }
 }

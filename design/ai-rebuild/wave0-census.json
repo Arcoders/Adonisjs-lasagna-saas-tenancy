@@ -33,12 +33,12 @@
         "metrics": 11,
         "compliance": 14,
         "quotas": 37,
-        "ai": 2529
+        "ai": 2531
       }
     }
   },
   "refusalCodes": {
-    "declared": 66,
+    "declared": 67,
     "withNoProducerInSrc": [],
     "namedByNoSpec": [
       "rowscope_unsupported",
@@ -70,10 +70,6 @@
       {
         "at": "packages/ai/src/retrieval/ai_embed_controller.ts:332",
         "literal": "ingestion_job_not_found"
-      },
-      {
-        "at": "packages/ai/src/tools/tool_executor.ts:335",
-        "literal": "tool_execution_failed"
       }
     ]
   },

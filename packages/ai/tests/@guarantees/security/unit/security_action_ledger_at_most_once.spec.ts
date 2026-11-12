@@ -309,7 +309,19 @@ test.group('action ledger: fails closed', () => {
     assert.equal((caught as AIException)?.aiCode, 'tool_action_unavailable')
   })
 
-  test('settle failing leaves the row at claimed, which reads as unknown', async ({ assert }) => {
+  test('settle failing is INDETERMINATE and non-retryable, not the pre-effect refusal', async ({
+    assert,
+  }) => {
+    // THIS ROW PINNED THE DEFECT and D4-I5's analysis names it by line. It asserted
+    // `tool_action_unavailable`, which was the code the ledger threw from all four of its
+    // stages, and the message that code carries ends "Retry once the store recovers". On this
+    // stage that advice is false in the most expensive direction available: the effect ALREADY
+    // RAN, so the retry is a second mutation rather than a second attempt, and the code being
+    // classified retryable means an automated client takes the advice without asking anybody.
+    //
+    // The pre-effect stage one test above still throws the old code, deliberately, and that is
+    // the pair worth reading together: the two stages differ by whether anything ran, which is
+    // exactly what the two codes now say.
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
     await ledger.claim(TENANT, KEY, 'cancel_booking')
@@ -321,7 +333,17 @@ test.group('action ledger: fails closed', () => {
     } catch (error) {
       caught = error
     }
-    assert.equal((caught as AIException)?.aiCode, 'tool_action_unavailable')
+    assert.equal((caught as AIException)?.aiCode, 'tool_action_indeterminate')
+    assert.isFalse(
+      (caught as AIException)?.isRetryable(),
+      'a retry here is a second mutation, so nothing may retry it automatically'
+    )
+    assert.notInclude(
+      (caught as AIException)?.message ?? '',
+      'Retry once the store recovers',
+      'the pre-effect advice must not reach a post-effect failure'
+    )
+    assert.include((caught as AIException)?.message ?? '', 'UNKNOWN')
     assert.equal(db.rows.get(KEY)?.state, 'claimed', 'the effect ran; its state is unknown')
   })
 

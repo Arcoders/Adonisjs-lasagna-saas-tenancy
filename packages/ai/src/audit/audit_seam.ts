@@ -251,7 +251,15 @@ export interface AiToolAuditEvent {
    * three outcomes; now that `intent` is first-class on the row, it lands as
    * itself and the marker reason is redundant rather than load-bearing.
    */
-  readonly outcome: 'intent' | 'completed' | 'denied' | 'failed' | 'error'
+  /**
+   * `unknown` is new in D4-I5 and it is the only member that claims nothing. A handler the
+   * composed signal aborted mid-flight may have landed its effect, so `failed` would be a
+   * durable record asserting more than the code knows, in the one direction that costs money:
+   * the human who reads it retries the mutation. Adding a member is source-compatible for a
+   * host that only reads this field, and a host that switches exhaustively gets the compile
+   * error, which is the correct notification rather than a surprise at runtime.
+   */
+  readonly outcome: 'intent' | 'completed' | 'denied' | 'failed' | 'error' | 'unknown'
   /** The refusal / failure code (e.g. 'tool_denied', 'tool_execution_failed'), never a result value. */
   readonly reason: string | null
   /** The 1-based tool-loop round this call ran in. */

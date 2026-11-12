@@ -86,6 +86,13 @@ export const AI_ERROR_CODES = [
   'tool_confirmation_required',
   'tool_confirmation_invalid',
   'tool_action_unavailable',
+  // The action RAN and its at-most-once record could not be updated, so whether the effect
+  // completed is unknown. Split from tool_action_unavailable rather than reusing it, because
+  // that one means nothing has run and says "retry once the store recovers": advice that, on
+  // this state, invites a client to perform the mutation a second time. The two sit adjacent on
+  // purpose and classify OPPOSITELY, which is the same shape the two confirmation codes already
+  // have one line above.
+  'tool_action_indeterminate',
   // correction loop: the store that records which fields a human had to fix is
   // unreachable, so the correction is refused rather than dropped
   'extraction_feedback_unavailable',
@@ -264,6 +271,10 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   tool_confirmation_required: 428,
   tool_confirmation_invalid: 403,
   tool_action_unavailable: 503,
+  // 503 like its neighbour, and for a different reason worth stating: the request is fine and
+  // one of the operator's rails is not, but the next attempt may double the effect rather than
+  // succeed. The status says "us, not you"; the retryability below says "not automatically".
+  tool_action_indeterminate: 503,
   // Same family and the same reasoning: the request is fine, an operator's store is
   // not answering, and the client should try again rather than change anything.
   extraction_feedback_unavailable: 503,
@@ -407,7 +418,9 @@ export function httpStatusForAiCode(code: AIErrorCode): number {
  * `tool_confirmation_required` are `'fatal'` (a forged or missing confirmation does
  * not become valid by re-sending the identical request), while
  * `tool_action_unavailable` is `'retryable'` (the ledger is down, nothing about the
- * request is wrong, retry once it recovers). `'fatal'` also covers config /
+ * request is wrong, retry once it recovers) while its own neighbour
+ * `tool_action_indeterminate` is `'fatal'` (the effect already ran, so retrying is a second
+ * mutation rather than a second attempt). `'fatal'` also covers config /
  * allow-list / budget / BYOK-endpoint / vector-store / scope / tool refusals.
  * `'retryable'` covers provider-down, rate-limited, a transient rate-limit-backend
  * outage, and an audit-DB write blip.
@@ -509,6 +522,14 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // The opposite of the two above: the ledger is unreachable, the request is fine,
   // retrying once it recovers is exactly right.
   tool_action_unavailable: 'retryable',
+  // FATAL, and it is the sharpest entry in this table. The effect already ran, so a retry is
+  // not a second chance at the same request, it is a second mutation. `tool_action_unavailable`
+  // one line above is retryable because nothing has run, and the two differ by exactly that.
+  // The objection to this classification is recorded rather than dismissed, in
+  // `07-tools-hitl.md` section 8 item 6: it removes the only signal a human operator had that
+  // retrying after the store recovers is sometimes correct. The judgement is that an automated
+  // client taking the old advice is worse, and the runbook carries the hint instead.
+  tool_action_indeterminate: 'fatal',
   // The store is unreachable and nothing about the correction is wrong.
   extraction_feedback_unavailable: 'retryable',
   // Fatal: a handle that does not verify will not verify on a retry either, and
