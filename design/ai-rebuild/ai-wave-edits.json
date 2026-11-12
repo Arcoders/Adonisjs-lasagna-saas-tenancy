@@ -369,6 +369,11 @@
       "node": "D4-I6",
       "why": "D4-I6. The fake gains an opt-in `varcharWidths`, raising PG `22001` past a width exactly as a real varchar does, and the CALLER supplies the widths. That is the whole point and it is written in the option's docblock: reading them from `AI_AUDIT_COLUMN_BOUNDS` would make the fake enforce exactly what the code applies, so the witness would pass by construction. It was found by suspecting it: the end-to-end row for finding 211 was INERT at first, asserting that a row landed on a fake that accepts any length, and planting the bound out left it GREEN while only the chain row reddened. The spec parses the widths out of the migration stubs, which is the only non-circular source. Off by default, because almost no spec here is about column widths and a fake enforcing them everywhere would fail specs for a reason they are not about.",
       "landedCommit": "37d519d1271909ed6c866d98b6f2d78df0afbb84"
+    },
+    "src/gateway/review_gate.ts": {
+      "node": "D4-I4",
+      "why": "D4-I4, and this file is the UNFILED MIRROR rather than a filed location. `renderSummary` truncated a review rule's sentence exactly as `tool_gate.ts:343` truncated a tool's argument summary, so a person deciding whether to release a held document was shown a sentence cut off mid-clause. It returns the branded `WholeHumanText` now and over the bound is a refusal. ITS REFUSAL IS A PLAIN THROW AND NOT A GUARD EVENT, which is the one place T4's two mappings are stated separately: the runner already converts any throw here into the `unavailable` verdict, and that is the honest answer, since a held extraction nobody could render a sentence for is one nobody can decide about. `ReviewDemand.summary` narrows to the brand too, so the claim travels to the reader rather than stopping at the renderer, and its docblock said \"bounded\" while the word was doing two jobs: bounded by refusal is what it is now, bounded by truncation is what it was. Watched: restoring the truncation behind a CAST, which the type cannot refuse, reddens both the spec and `check-ai-invariant-17.mjs`.",
+      "landedCommit": "d8122a6d5683071aff0c44d55217c0b03b108eda"
     }
   }
 }

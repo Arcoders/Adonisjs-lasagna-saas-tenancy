@@ -7,6 +7,11 @@ import { assertNever, tokenizeTenantId } from '@adonisjs-lasagna/sol/sdk'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { checkToolDefinition } from '../config/tool_definition_shape.js'
 import {
+  boundedHumanText,
+  type HumanTextRefusal,
+  type WholeHumanText,
+} from '../runtime/human_text.js'
+import {
   mintToolConfirmation,
   verifyToolConfirmation,
   type MintedConfirmation,
@@ -285,7 +290,7 @@ export const STATIC_ACTION_REFUSALS = [
 ] as const
 
 /** The refusals only running the host's summarizer can discover. */
-const RENDERED_ACTION_REFUSALS = ['summary_failed', 'summary_empty'] as const
+const RENDERED_ACTION_REFUSALS = ['summary_failed', 'summary_empty', 'summary_over_bound'] as const
 
 /** One vocabulary for both, so {@link ACTION_REFUSALS} is total over every reason. */
 export const ACTION_REFUSAL_REASONS = [
@@ -326,6 +331,11 @@ const ACTION_REFUSALS: Record<ActionRefusalReason, string> = {
     'confirming',
   summary_empty:
     'Refusing the action: its summarizeArgs produced no text for a human to read before confirming',
+  summary_over_bound:
+    'Refusing the action: its summarizeArgs produced more text than the documented ' +
+    'bound, and the text a human reads before authorizing an effect is shown whole or not ' +
+    'at all. Shorten the summary; it is not truncated for you, because half a sentence ' +
+    'about a mutation is worse than a refusal.',
   // Turning `requiresConfirmation` off is refused rather than honored, a deliberate
   // narrowing, and since D4-I3 the field is typed `?: true` so a typed host cannot ask
   // for it at all. The at-most-once fence is keyed by the confirmation
@@ -473,19 +483,36 @@ export function renderActionSummary(
   tool: AIToolHostDefinition,
   args: Record<string, unknown>,
   tenantId: string
-): string {
+): WholeHumanText {
   let text: unknown
   try {
     text = tool.summarizeArgs ? tool.summarizeArgs(args) : undefined
   } catch {
     denyAction(tenantId, tool.name, 'summary_failed')
   }
-  if (typeof text !== 'string' || text.trim().length === 0) {
-    denyAction(tenantId, tool.name, 'summary_empty')
-  }
-  return text.length > AI_TOOL_ARGS_SUMMARY_MAX_CHARS
-    ? text.slice(0, AI_TOOL_ARGS_SUMMARY_MAX_CHARS)
-    : text
+  // WHOLE OR REFUSED, never shortened. The return type is branded, so restoring
+  // `text.slice(0, AI_TOOL_ARGS_SUMMARY_MAX_CHARS)` returns a plain `string` and does not
+  // compile, and identically for `substring` or any helper somebody writes: the brand is on the
+  // type and not on the spelling.
+  const verdict = boundedHumanText(text)
+  if (verdict.kind === 'whole') return verdict.text
+  denyAction(tenantId, tool.name, SUMMARY_REFUSAL[verdict.reason])
+}
+
+/**
+ * Which action refusal each human-text verdict becomes.
+ *
+ * A `Record` over the mint's closed vocabulary rather than a `switch`, and with no `default`
+ * arm, which is the rule `07-tools-hitl.md` states for T5 and applies here: a `default` absorbs
+ * the member it exists to catch, so a fourth refusal reason would silently become whichever arm
+ * it fell into. This way it does not compile. `not_a_string` and `empty` deliberately share a
+ * message, because from the host's side they are the same fact, their summarizer produced no
+ * text for a person to read.
+ */
+const SUMMARY_REFUSAL: Record<HumanTextRefusal, ActionRefusalReason> = {
+  not_a_string: 'summary_empty',
+  empty: 'summary_empty',
+  over_bound: 'summary_over_bound',
 }
 
 /**

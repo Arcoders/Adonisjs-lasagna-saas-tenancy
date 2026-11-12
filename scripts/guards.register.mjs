@@ -1191,6 +1191,20 @@ export const REGISTER = [
     why: 'I13: every gateway `JSON.parse` is schema-validated or refused. 165 AI source file(s)',
   },
   {
+    file: 'check-ai-invariant-17.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 07-tools-hitl.md, T4",
+    // NARROW ON PURPOSE, and the narrowness is the finding. The invariant is a TYPE: the two
+    // renderers return a branded `WholeHumanText`, so shortening the value and returning it does
+    // not compile, which was verified by planting three spellings (`.slice`, `.substring`, and a
+    // template-literal re-wrap) and getting the same TS2322 from each. The first draft asked for
+    // a scan over any `slice(` on a value flowing to a summary field, which is dataflow a regex
+    // cannot compute and would have had to exclude seven unrelated `.slice(0, 64)` calls in the
+    // same file. What is left is the hole every brand has, and only that.
+    why: "D4-I4's residue: no cast to `WholeHumanText` outside `runtime/human_text.ts` in any of its three spellings (`as`, double-`as`, angle bracket), with `satisfies` deliberately admitted because it checks rather than asserts, plus the mint reached and the brand declared in BOTH directions, since a mint with no caller makes every return type naming it unreachable and a brand no return type declares means the verdict is read and thrown away. Watched catching the plant that matters: restoring the review gate's truncation behind a cast, which the type cannot refuse and this does. 17 self-test cases",
+  },
+  {
     file: 'check-ai-invariant-18.mjs',
     state: ACTIVE,
     selfTest: true,

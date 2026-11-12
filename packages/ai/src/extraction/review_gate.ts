@@ -7,6 +7,7 @@ import type { AIExtractConfig } from '../config/define_config.js'
 import type { AIExtractReviewContext, AIExtractReviewRule } from '../config/review_rule.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import { boundedHumanText, type WholeHumanText } from '../runtime/human_text.js'
 
 /**
  * Decide whether a validated answer may ship, or has to wait for a person.
@@ -47,8 +48,13 @@ import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js
 export interface ReviewDemand {
   /** The rule's declared name. Host vocabulary, safe to record and to show. */
   readonly rule: string
-  /** The host-rendered line, bounded. Never model prose. */
-  readonly summary: string
+  /**
+   * The host-rendered line a person reads before releasing the document. Never model prose,
+   * and WHOLE: the brand travels from the mint to this field, so a reader of a demand holds a
+   * sentence that was never shortened. It said "bounded" before D4-I4 and the word was doing
+   * two jobs: bounded by refusal is what it is now, bounded by truncation is what it was.
+   */
+  readonly summary: WholeHumanText
 }
 
 /** What running the rules decided, as a verdict rather than a throw. */
@@ -163,23 +169,35 @@ export async function runReviewRules(options: {
 }
 
 /**
- * Render one rule's sentence, fail-closed and bounded.
+ * Render one rule's sentence, fail-closed and WHOLE OR REFUSED.
  *
  * A throw here is caught by the runner and becomes the same `unavailable` verdict a
  * hanging rule produces, because both mean the same thing to a caller: this extraction
- * could not be decided about. Bounded to the ceiling a tool's argument summary uses, so
- * one host's essay cannot become the payload of every held extraction.
+ * could not be decided about. That is why this site keeps a plain `throw` where the tool
+ * site emits `guard.ai_tool_action_disabled`: D4-I4's two refusal mappings are stated
+ * separately because a uniform claim was false here, the runner already owning the
+ * translation.
+ *
+ * IT USED TO TRUNCATE AND THIS WAS THE UNFILED MIRROR of `tool_gate.ts:343`. Bounded to the
+ * ceiling a tool's argument summary uses so one host's essay cannot become the payload of
+ * every held extraction, which is a real reason and was being served the wrong way: the
+ * person reviewing a held extraction was shown a sentence cut off mid-clause and asked to
+ * decide about it. Over the bound is now a refusal, and the return type is branded so
+ * restoring the slice does not compile.
  */
 function renderSummary(
   rule: AIExtractReviewRule,
   value: Record<string, unknown>,
   context: AIExtractReviewContext
-): string {
-  const text = rule.summarize(value, context)
-  if (typeof text !== 'string' || text.trim().length === 0) {
-    throw new Error(`the rule ${rule.name} produced no sentence for a person to read`)
+): WholeHumanText {
+  const verdict = boundedHumanText(rule.summarize(value, context))
+  if (verdict.kind === 'whole') return verdict.text
+  if (verdict.reason === 'over_bound') {
+    throw new Error(
+      `the rule ${rule.name} produced more than ${AI_TOOL_ARGS_SUMMARY_MAX_CHARS} characters, ` +
+        'and a sentence a person reads before releasing a held document is shown whole or not ' +
+        'at all'
+    )
   }
-  return text.length > AI_TOOL_ARGS_SUMMARY_MAX_CHARS
-    ? text.slice(0, AI_TOOL_ARGS_SUMMARY_MAX_CHARS)
-    : text
+  throw new Error(`the rule ${rule.name} produced no sentence for a person to read`)
 }
