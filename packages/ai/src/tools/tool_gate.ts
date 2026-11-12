@@ -3,8 +3,9 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../config/define_config.js'
 import type { AIToolDefinition } from '../config/ai_provider_contract.js'
 import AIException from '../runtime/ai_exception.js'
-import { tokenizeTenantId } from '@adonisjs-lasagna/sol/sdk'
+import { assertNever, tokenizeTenantId } from '@adonisjs-lasagna/sol/sdk'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { checkToolDefinition } from '../config/tool_definition_shape.js'
 import {
   mintToolConfirmation,
   verifyToolConfirmation,
@@ -46,9 +47,30 @@ export async function resolveToolRegistry(
   const seen = new Set<string>()
   const add = (list: readonly AIToolHostDefinition[] | undefined): void => {
     for (const tool of list ?? []) {
-      if (!isValidToolDefinition(tool) || seen.has(tool.name)) continue
-      seen.add(tool.name)
-      out.push(tool)
+      const verdict = checkToolDefinition(tool)
+      switch (verdict.kind) {
+        case 'malformed':
+          // Dropping was silent here until D4-I2, and a dynamic tool refused by the
+          // boot validator but admitted by this one was the whole of the divergence.
+          // The reason word says which field, so an operator reading the event can
+          // tell a missing handler from a `mode` the union does not have.
+          emitAiGuardEvent('guard.ai_tool_denied', {
+            tenantId: tenant.id,
+            metadata: {
+              tool: String((tool as { name?: unknown } | null)?.name ?? '').slice(0, 64),
+              reason: 'malformed_definition',
+              field: verdict.field,
+            },
+          })
+          continue
+        case 'ok':
+          if (seen.has(tool.name)) continue
+          seen.add(tool.name)
+          out.push(tool)
+          continue
+        default:
+          return assertNever(verdict, 'ai tool definition verdict')
+      }
     }
   }
   add(toolsConfig.registry)
@@ -473,19 +495,5 @@ function denyTool(tenantId: string, toolName: string, reason: string, cause?: un
     'tool_denied',
     'Refusing the tool call: not authorized',
     cause !== undefined ? { cause } : undefined
-  )
-}
-
-/** Defensive shape check: a registry entry missing a name, description, schema or handler is dropped. */
-function isValidToolDefinition(tool: unknown): tool is AIToolHostDefinition {
-  if (typeof tool !== 'object' || tool === null) return false
-  const t = tool as Partial<AIToolHostDefinition>
-  return (
-    typeof t.name === 'string' &&
-    t.name.length > 0 &&
-    typeof t.description === 'string' &&
-    typeof t.inputSchema === 'object' &&
-    t.inputSchema !== null &&
-    typeof t.handler === 'function'
   )
 }

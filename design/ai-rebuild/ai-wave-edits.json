@@ -239,6 +239,31 @@
     "tests/helpers/stream_doubles.ts": {
       "node": "B1",
       "why": "`FakeQuota`, which satisfies `StreamQuota` and is shared by the streaming specs, carries a held reservation minted through `reservationId` and answers `settled` with the cumulative total it was handed. Its injectable failures are untouched, because a settle that THROWS and a settle that answers `unavailable` are different events and this double is the one that tests the first."
+    },
+    "src/gateway/tool_gate.ts": {
+      "node": "D4-I2",
+      "why": "D4-I2. `isValidToolDefinition` is DELETED rather than edited, so the one call site at `resolveToolRegistry` fails to resolve and has to be revisited: that is what forces the revisit, because a predicate turned into an object-returning checker would have left `if (!checker(x))` compiling and always false. The drop now reads `checkToolDefinition`'s verdict through an exhaustive switch with `assertNever`, and it emits `guard.ai_tool_denied` reason `malformed_definition` carrying the field, where the drop at this site was SILENT before. Measured, and it is the reason this is not tidying: the deleted predicate checked four fields and the boot validator nine, so five shapes the boot refused arrived through `resolveTools` admitted, and the sharpest is `mode`, since a tool carrying `mode: 'write'` answered \"not an action tool\" to every predicate that asks and so reached the model advertised AND executable with no kill-switch, no human summary and no confirmation.",
+      "landedCommit": "a3cf1c8bf931ec9a2bc6d01b881d4c27491b39c5"
+    },
+    "src/validate_config.ts": {
+      "node": "D4-I2",
+      "why": "D4-I2. `assertToolDefinition` drops its nine hand-written `if`s and becomes a `fail()` wrapper over `checkToolDefinition`, the same verdict the request path reads, so the two cannot drift apart again. The boot messages are unchanged byte for byte, which is why each field's check returns the CLAUSE that follows the field name rather than a bare expectation: a required field reads `must be a non-empty string` and an optional one `, when set, must be a boolean`, and those are the sentences hosts already receive. One refusal is new and declared as a behaviour change: a non-function `summarizeArgs` now fails the boot, a field NEITHER checker looked at before.",
+      "landedCommit": "a3cf1c8bf931ec9a2bc6d01b881d4c27491b39c5"
+    },
+    "src/gateway/tool_confirmation.ts": {
+      "node": "D4-I2",
+      "why": "D4-I2, and it is prose rather than logic. The docblock on `deriveAiExtractConfirmationMacKey` argued its fourth HKDF domain by citing `isValidToolDefinition`, which this node deletes, so the sentence would have named a control that no longer exists. Re-pointed at `checkToolDefinition`, which makes the same claim truthfully: a tool name is a non-empty string and nothing more, so a host may legally register an action tool called `extract:invoice`. No behaviour changes here.",
+      "landedCommit": "a3cf1c8bf931ec9a2bc6d01b881d4c27491b39c5"
+    },
+    "tests/@guarantees/behavior/unit/behavior_tool_gate.spec.ts": {
+      "node": "D4-I2",
+      "why": "D4-I2. The malformed-entry row was INERT and the analysis said so: its only malformation was `{ name: '' }`, which the four-field predicate already caught, so the row was green over every divergence that mattered. It now drives `mode: 'write'`, an empty `description`, an array `inputSchema` and a string `summarizeArgs` through `resolveTools` and asserts all four are dropped. Watched: planting `mode: () => null` back into the shared checker reddens this row, where before the change it stayed green.",
+      "landedCommit": "a3cf1c8bf931ec9a2bc6d01b881d4c27491b39c5"
+    },
+    "tests/@guarantees/behavior/unit/behavior_ai_config.spec.ts": {
+      "node": "D4-I2",
+      "why": "D4-I2. One `assert.throws` row added for the refusal that is new at the boot, a non-function `summarizeArgs`. The seven rows already there are untouched and they are what pins the boot wording: they are the reason the shared checker returns a clause rather than an expectation, since the first spelling emitted `.mode must be 'read' or 'action' when set` and this spec fixes `.mode, when set, must be 'read' or 'action'`.",
+      "landedCommit": "a3cf1c8bf931ec9a2bc6d01b881d4c27491b39c5"
     }
   }
 }

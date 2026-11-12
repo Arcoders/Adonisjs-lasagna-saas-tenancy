@@ -41,9 +41,21 @@ test.group('tool_gate: resolveToolRegistry (default-deny)', () => {
   test('registry + resolveTools combine first-wins by name, malformed dropped', async ({
     assert,
   }) => {
+    // The malformation used to be `{ name: '' }` alone, which the four-field predicate
+    // this gate shipped before D4-I2 already caught, so the row was green over every
+    // divergence that mattered. These are the shapes the boot validator refused and
+    // this path admitted, `mode: 'write'` being the one that reached the model
+    // executable with no kill-switch and no human summary.
     const result = await resolveToolRegistry(ctx, tenant, {
       registry: [tool('a'), { name: '' } as unknown as AIToolHostDefinition, tool('b')],
-      resolveTools: async () => [tool('b'), tool('c')],
+      resolveTools: async () => [
+        tool('b'),
+        { ...tool('x'), mode: 'write' } as unknown as AIToolHostDefinition,
+        { ...tool('y'), description: '' } as unknown as AIToolHostDefinition,
+        { ...tool('z'), inputSchema: [] } as unknown as AIToolHostDefinition,
+        { ...tool('w'), summarizeArgs: 'do w' } as unknown as AIToolHostDefinition,
+        tool('c'),
+      ],
     })
     assert.deepEqual(
       result.map((t) => t.name),

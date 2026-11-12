@@ -57,7 +57,7 @@ export function deriveAiToolConfirmationMacKey(appKey: string): Buffer {
  * domain, and it exists because the alternative was a name check.
  *
  * A held extraction is recorded under `extract:<schema>`, which reads well and
- * separates nothing: `isValidToolDefinition` requires a tool name to be a non-empty
+ * separates nothing: `checkToolDefinition` requires a tool name to be a non-empty
  * string and nothing more, so a host may legally register an action tool called
  * `extract:invoice`. Under one key, that tool's confirmation and that schema's would
  * be the same value, and a token minted to approve a mutation would release a held

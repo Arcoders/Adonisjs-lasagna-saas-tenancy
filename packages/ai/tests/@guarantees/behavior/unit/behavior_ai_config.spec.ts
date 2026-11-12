@@ -483,6 +483,13 @@ test.group('assertAiConfig: the tools block', () => {
       () => assertAiConfig(withTools({ registry: [readTool({ parseInput: 3 })] })),
       /\.parseInput, when set, must be a function/
     )
+    // New at D4-I2, and neither checker looked at this field before: a non-function
+    // summarizeArgs on an action tool was the one malformation that reached the human
+    // confirmation path, where the gate then refused per call instead of at boot.
+    assert.throws(
+      () => assertAiConfig(withTools({ registry: [readTool({ summarizeArgs: 'do it' })] })),
+      /\.summarizeArgs, when set, must be a function/
+    )
   })
 
   test('rejects a bound above its ceiling or non-integer', ({ assert }) => {

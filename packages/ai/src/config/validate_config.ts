@@ -1,4 +1,5 @@
 import { isIP } from 'node:net'
+import { checkToolDefinition } from './tool_definition_shape.js'
 import { FAILURE_POLICIES } from '@adonisjs-lasagna/sol/observability'
 import { isInternalAddressLiteral, validateExternalHttpsUrl } from '@adonisjs-lasagna/sol/egress'
 import type {
@@ -22,7 +23,6 @@ import type {
   AIRetrievalConfig,
   AISelfHostedConfig,
   AIImageSignatureClause,
-  AIToolHostDefinition,
   AIToolsConfig,
   AIVisionConfig,
   AIDocumentsConfig,
@@ -1985,40 +1985,26 @@ function assertToolsConfig(tools: AIToolsConfig | undefined): void {
 }
 
 /**
- * A static `registry` tool definition: a non-empty `name`, a non-empty
- * `description`, an object `inputSchema` (the JSON Schema shipped to the model), a
- * `handler` function, and, when set, a `mode` of `'read'` or `'action'`, a
- * boolean `requiresConfirmation`, and a `parseInput` function. Dynamic
- * (`resolveTools`) tools are validated at request time by `resolveToolRegistry`,
- * which drops a malformed entry rather than aborting the boot.
+ * A static `registry` tool definition, judged by the one checker the request path also
+ * reads ({@link checkToolDefinition}), so the two cannot drift apart again. This arm
+ * turns its verdict into a `fail()`; `resolveToolRegistry` turns the same verdict into a
+ * drop plus `guard.ai_tool_denied`, because a dynamic tool arriving mid-request cannot
+ * abort a boot that already happened.
+ *
+ * Two fields are newly refused here and both were refused by neither checker before:
+ * a non-function `summarizeArgs`, which nothing looked at, and, through the shared
+ * checker, every field the gate's copy had omitted.
  */
 function assertToolDefinition(tool: unknown, index: number): void {
-  if (typeof tool !== 'object' || tool === null) {
-    fail(`[ai] config.ai.tools.registry[${index}] must be a tool definition object`)
-  }
-  const t = tool as Partial<AIToolHostDefinition>
+  const verdict = checkToolDefinition(tool)
+  if (verdict.kind === 'ok') return
   const at = `config.ai.tools.registry[${index}]`
-  if (typeof t.name !== 'string' || t.name.length === 0) {
-    fail(`[ai] ${at}.name must be a non-empty string`)
+  if (verdict.field === 'definition') {
+    fail(`[ai] ${at}${verdict.clause}`)
   }
-  if (typeof t.description !== 'string' || t.description.length === 0) {
-    fail(`[ai] ${at} (${t.name}).description must be a non-empty string`)
-  }
-  if (typeof t.inputSchema !== 'object' || t.inputSchema === null || Array.isArray(t.inputSchema)) {
-    fail(`[ai] ${at} (${t.name}).inputSchema must be an object (a JSON Schema)`)
-  }
-  if (typeof t.handler !== 'function') {
-    fail(`[ai] ${at} (${t.name}).handler must be a function (args, ctx) => Promise`)
-  }
-  if (t.mode !== undefined && t.mode !== 'read' && t.mode !== 'action') {
-    fail(`[ai] ${at} (${t.name}).mode, when set, must be 'read' or 'action'`)
-  }
-  if (t.requiresConfirmation !== undefined && typeof t.requiresConfirmation !== 'boolean') {
-    fail(`[ai] ${at} (${t.name}).requiresConfirmation, when set, must be a boolean`)
-  }
-  if (t.parseInput !== undefined && typeof t.parseInput !== 'function') {
-    fail(`[ai] ${at} (${t.name}).parseInput, when set, must be a function (raw) => args`)
-  }
+  const named = (tool as { name?: unknown } | null)?.name
+  const who = typeof named === 'string' && named.length > 0 ? ` (${named})` : ''
+  fail(`[ai] ${at}${who}.${verdict.field}${verdict.clause}`)
 }
 
 /**
