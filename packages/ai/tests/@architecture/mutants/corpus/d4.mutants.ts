@@ -147,4 +147,91 @@ export const D4_MUTANTS = {
       closedBy: '11d0a6a',
     },
   ],
+  'D4-I3': [
+    {
+      id: 'mut.ai_d4_i3_second_cap_in_the_reader',
+      pattern: 'D4-I3',
+      location: 'packages/ai/src/gateway/tool_gate.ts',
+      anchor: '    .filter((tool) => actionRefusalFor(tool, toolsConfig) === null)\n',
+      replacement:
+        '    .filter((tool) => actionRefusalFor(tool, toolsConfig) === null)\n' +
+        '    .slice(0, MAX_TOOL_DEFS)\n',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-invariant-18.mjs',
+        auditor: 'checkCappedOnce',
+      },
+      why:
+        'A cap applied by a READER as well as by the mint, which is the shape the shipped defect ' +
+        'had: before D4-I3 the only cap was here, so a tool past `MAX_TOOL_DEFS` was never named ' +
+        'to the model and `resolveKnownTool` still found it. Unadvertised and executable is the ' +
+        'worst of the two states, because the operator reads a list that says the tool is over ' +
+        'the limit while a model that learned the name any other way reaches the handler. The ' +
+        'repair is one cap inside the mint, and this mutant restores the second number that can ' +
+        'disagree with it.',
+      severity: 'high',
+      reviewed: '2026-11-12',
+      closedBy: 'e920095',
+    },
+    {
+      id: 'mut.ai_d4_i3_second_producer_of_the_brand',
+      pattern: 'D4-I3',
+      location: 'packages/ai/src/gateway/tool_gate.ts',
+      anchor: 'export function resolveKnownTool(\n',
+      replacement:
+        'export function registryOf(tools: readonly AIToolHostDefinition[]): ToolRegistry {\n' +
+        '  return mintToolRegistry(tools)\n' +
+        '}\n\n' +
+        'export function resolveKnownTool(\n',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-invariant-18.mjs',
+        auditor: 'checkOneMint',
+      },
+      why:
+        'A second place a tool set becomes a registry, which is what the brand exists to prevent ' +
+        'and what the one-caller rule holds. The mint is EXPORTED, because the specs need a ' +
+        'registry and a test-only seam would be a second producer nothing checks, so the ' +
+        'property has to be a scan rather than a visibility: a wrapper like this compiles, ' +
+        'typechecks, reads helpfully, and reintroduces exactly the state where advertise and ' +
+        'execute can be handed different sets.',
+      severity: 'high',
+      reviewed: '2026-11-12',
+      closedBy: 'e920095',
+    },
+    {
+      id: 'mut.ai_d4_i3_predicate_drops_the_confirmation_clause',
+      pattern: 'D4-I3',
+      location: 'packages/ai/src/gateway/tool_gate.ts',
+      anchor:
+        "  if ((tool.requiresConfirmation as unknown) === false) return 'auto_execute_unsupported'",
+      replacement: '  // the clause the shipped advertise filter omitted',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner refuses this and none should: which clauses the predicate carries is a ' +
+          'question about behaviour, not a pattern in a line. The oracle is ' +
+          '`tests/@guarantees/security/unit/security_tool_registry_advertise_equals_execute.spec.ts`, ' +
+          'and WHICH of its tests reddens is the thing to know. The agreement row STAYS GREEN, ' +
+          'because with the clause gone both readers admit the tool and the two sides still ' +
+          'agree: agreement is cheap once there is one function. What reddens is `the predicate ' +
+          'is what both sides read`, which carries an absolute expected answer per row, plus ' +
+          '`each refusal carries its own message`. Both were watched. That is the measured ' +
+          'argument for why `07-tools-hitl.md` asks contract specs for absolute verdicts rather ' +
+          'than agreement checks, and the spec docblock says so to stop somebody deleting the ' +
+          'absolute test as redundant.',
+      },
+      why:
+        'The advertise filter re-derived the refusal rule from two of its three clauses and ' +
+        'omitted `requiresConfirmation`, so a tool the executor refuses was advertised to the ' +
+        'model, the model proposed it, and the user was shown a failure the operator could have ' +
+        'prevented. D4-I3 makes the two sides one predicate, and this mutant removes the clause ' +
+        'from that one predicate, which is the same defect reached through the repair: the ' +
+        'omission is now a single edit in a single place rather than a divergence, and that is ' +
+        'the improvement, not an absence of risk.',
+      severity: 'high',
+      reviewed: '2026-11-12',
+      closedBy: 'e920095',
+    },
+  ],
 } as const satisfies Readonly<Record<string, readonly [Mutant, ...Mutant[]]>>

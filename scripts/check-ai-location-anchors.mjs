@@ -92,8 +92,14 @@ const TOTAL = 183
  * shapes the deleted four-field predicate admitted moved into a `Record` the compiler holds
  * total against `keyof AIToolHostDefinition`, so the check is stricter after the deletion than
  * it was before it.
+ *
+ * NINE SINCE `e920095`. D4-I3 narrows `requiresConfirmation` to `?: true`, so `tool_gate.ts:159`
+ * closes on the gap it was filed for rather than on its line disappearing: the refusal moved
+ * into `actionRefusalFor` and is still there, and what is repaired is that the field no longer
+ * DECLARES a value it refuses. That is the distinction rule 4 cannot make and the row's reason
+ * carries: an anchor matching zero times says the text went, not that the defect did.
  */
-const CLOSED_FLOOR = 8
+const CLOSED_FLOOR = 9
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

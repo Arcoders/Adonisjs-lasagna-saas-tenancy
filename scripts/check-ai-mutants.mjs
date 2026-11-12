@@ -79,6 +79,7 @@ import { stripComments } from '../design/sol-build/carry-readers.mjs'
 import { readRenames, todayPath } from '../design/ai-rebuild/ai-renames.mjs'
 import { judge as judgeBoundedReads } from './check-bounded-reads.mjs'
 import { checkNoGrownLocals } from './check-ai-wire-bound.mjs'
+import { checkCappedOnce, checkOneMint } from './check-ai-invariant-18.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -108,6 +109,13 @@ export const AUDITOR_ADAPTERS = {
   // purpose: a mutant judged against an allow-list the corpus supplied would be a mutant judged
   // against a rule nobody ships.
   'check-ai-wire-bound.mjs:checkNoGrownLocals': (files) => checkNoGrownLocals(files),
+  // D4-I3's two residue rules. Both take the planter's `{ path, source }` list unchanged, and
+  // both report `path:line`, which is what lets rule 5 tell a problem AT the planted file from
+  // one somewhere else. `checkFalseNotSpellable` and `checkNoRefusalFallback` are deliberately
+  // NOT here: no mutant in the corpus names them, and an adapter nothing drives is a row that
+  // makes the sweep look wider than it is while the `none` arm quietly gets harder to satisfy.
+  'check-ai-invariant-18.mjs:checkCappedOnce': (files) => checkCappedOnce(files),
+  'check-ai-invariant-18.mjs:checkOneMint': (files) => checkOneMint(files),
 }
 
 /** Occurrences of `needle` in `haystack`, counted with overlap. */

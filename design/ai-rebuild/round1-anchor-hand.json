@@ -109,6 +109,12 @@
       "status": "closed",
       "closedBy": "11d0a6a",
       "reason": "`function isValidToolDefinition(tool: unknown): tool is AIToolHostDefinition {`, the four-field shape check the request path used while the boot validator applied nine. D4-I2 DELETES it rather than editing it, so the declaration this location named has no successor to re-anchor to and its one call site had to be revisited: an object-returning replacement under the old name would have left `if (!checker(x))` compiling and always false. What the location was filed for, that `mode` went unchecked here, is now a compile-forced `Record` over a field list tied to `keyof AIToolHostDefinition` in both directions, and planting a `mode` arm that admits anything reddens three of the contract spec's four tests by name."
+    },
+    "packages/ai/src/gateway/tool_gate.ts:159": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "e920095",
+      "reason": "`if (tool.requiresConfirmation === false) {`, the runtime refusal of a value the field declared as legal. The finding was the gap between the two: declared `boolean`, so a host could write it, typecheck clean, boot clean and meet a 403 on the first call. D4-I3 narrows the field to `?: true` and the boot validator refuses an explicit `false` BY NAME, so the three doors agree. The line itself is gone from this site: the refusal moved into `actionRefusalFor`, the one predicate both advertise and execute read, and it carries an argued cast there because the narrowed type says the comparison cannot hold, which is true of every host that typechecks against us and false of the one this arm exists for."
     }
   }
 }
