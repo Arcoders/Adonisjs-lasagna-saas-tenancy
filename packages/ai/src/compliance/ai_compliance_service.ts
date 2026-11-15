@@ -1,6 +1,7 @@
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
 import { hashAuditPrincipal } from '../audit/audit_seam.js'
+import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import type ConversationMemoryService from '../chat/conversation_memory_service.js'
 import type VectorStoreService from '../retrieval/vector_store_service.js'
 import type AiIdempotencyService from '../async/idempotency.js'
@@ -54,14 +55,249 @@ const PURGE_LOCK_TTL_MS = 10 * 60 * 1000
 const PURGE_LOCK_KEY_PREFIX = 'ai:purge:lock'
 
 export type PurgeScope = 'tenant' | 'user' | 'source'
-export type PurgeStepName =
-  | 'epoch'
-  | 'memory'
-  | 'embeddings'
-  | 'companion'
-  | 'feedback'
-  | 'action_ledger'
+
+/**
+ * Every purge step, IN THE ORDER A PLAN RUNS THEM, which is why this is a tuple and
+ * not a set.
+ *
+ * The vocabulary is derived from the order rather than the other way round, so a new
+ * step cannot exist without a position, and `Record<PurgeStepName, …>` then refuses to
+ * compile until it also has a descriptor. Reading the order off `Object.keys` of the
+ * descriptor table instead would make a correctness-bearing sequence depend on a
+ * property-order rule nobody declared.
+ *
+ * The epoch rotation is first because its whole purpose is to make pre-purge responses
+ * unreachable before anything is deleted, and embeddings are last because they are the
+ * one tenant-schema store, so a dropped schema ends the plan rather than interrupting
+ * it.
+ */
+export const PURGE_STEP_ORDER = [
+  'epoch',
+  'memory',
+  'companion',
+  'feedback',
+  'action_ledger',
+  'embeddings',
+] as const
+
+export type PurgeStepName = (typeof PURGE_STEP_ORDER)[number]
 export type PurgeStepStatus = 'ok' | 'failed' | 'skipped'
+
+/**
+ * Where a store physically keeps its rows, which is the only thing that decides
+ * whether a dropped tenant schema already took them with it.
+ *
+ * `backoffice` is the one that matters: it is SHARED, so a row keyed by `tenant_id`
+ * there outlives the tenant exactly the way a Redis key does, and forever, unless
+ * something deletes it by name.
+ */
+export type PurgeResidency = 'redis' | 'backoffice' | 'tenant-schema'
+
+/**
+ * What a purge is keyed by, as one member per scope rather than one record with
+ * nullable fields.
+ *
+ * The three user-scoped stores identify the same person three different ways and that
+ * is not an accident to be smoothed over: memory and companion sessions key off the
+ * RAW principal, embeddings off its SHA-256 `actor` hash. One value made to feed all
+ * three is how two of the erasures silently no-op while the summary says `ok`.
+ *
+ * Carrying them as a discriminated union rather than as four nullable fields is what
+ * removes the whole class. A tenant purge has no principal to read, so there is no
+ * field to read it from; a user purge carries BOTH forms, each non-null, so a store
+ * takes the one it needs with no assertion and no precondition check. The dead
+ * `actorHash === null` arm this replaces was a branch no caller could reach, since
+ * `purgeUser` takes a non-optional principal, kept alive against the day it became
+ * reachable. It is now unrepresentable instead of merely unreached.
+ */
+export type PurgeSelector =
+  | { readonly scope: 'tenant'; readonly tenant: TenantModelContract }
+  | {
+      readonly scope: 'user'
+      readonly tenant: TenantModelContract
+      readonly rawPrincipal: string
+      readonly principalHash: string
+    }
+  | {
+      readonly scope: 'source'
+      readonly tenant: TenantModelContract
+      readonly source: string
+      readonly sourceHash: string
+    }
+
+/**
+ * One store's delete per scope, each taking exactly the selector its scope carries.
+ *
+ * Mapped over `PurgeScope`, so a fourth scope is a compile error in every descriptor
+ * rather than a silently missing arm, and `Extract` is what hands each cell the
+ * narrowed member: the `user` cell cannot be written against a tenant selector, and
+ * nothing in the table can reach a principal on a scope that has none.
+ */
+export type PurgeRuns = {
+  readonly [S in PurgeScope]:
+    | ((
+        deps: AiComplianceDeps,
+        selector: Extract<PurgeSelector, { scope: S }>
+      ) => Promise<number | void>)
+    | null
+}
+
+/**
+ * What a store declares about itself, in the one place the decision is made.
+ *
+ * `run` is total over the three scopes: a `null` cell means this store has no delete
+ * for that scope and is therefore not in that scope's plan, which is a different fact
+ * from "its delete failed" and from "nobody wrote it down". A fourth `PurgeScope`
+ * member is a compile error in every descriptor rather than a silently missing arm.
+ */
+export interface PurgeStoreDescriptor {
+  readonly residency: PurgeResidency
+  /**
+   * The steps that must have succeeded before this one is attempted. A precondition
+   * that failed produces a recorded `skipped`, never silence and never an absence.
+   */
+  readonly requires: readonly PurgeStepName[]
+  /**
+   * A CONFIGURATION precondition, kept apart from `requires` because it is a different
+   * fact with a different remedy: `requires` is "an earlier step failed in this run",
+   * this is "the host never wired this store". Both produce a recorded `skipped`, and
+   * conflating them would send an operator to look at Redis when the answer is a config
+   * block that was never filled in.
+   */
+  readonly configured: {
+    readonly test: (deps: AiComplianceDeps) => boolean
+    readonly code: string
+  } | null
+  /**
+   * The AI error codes from this store's own delete that mean "nothing to purge here"
+   * rather than "the purge failed". A refusal a host cannot act on is not a failure.
+   */
+  readonly skipOnCodes: readonly string[]
+  readonly run: PurgeRuns
+}
+
+/**
+ * Every store an erasure must reach, and what each one depends on.
+ *
+ * This table replaces four hand-written sequences whose coupling was an accident of
+ * line order. The defect it closes is that a single `if (!gateOpen) return` after the
+ * epoch rotation protected the set of stores that happened to be written below it:
+ * the two `backoffice` deletes sat there for no reason, so one Redis blip during a
+ * tenant deletion abandoned them permanently in a SHARED schema, while a destroyed
+ * schema removed the only remedy. The dependency is data now, and moving it is an
+ * edit somebody has to justify in review.
+ *
+ * **`requires: ['epoch']` is a human judgement and this is where it is argued.**
+ * `19-execution.md`'s analysis describes the rule as the epoch rotation for
+ * Redis-resident stores and empty for everything else. Taken literally that is wrong
+ * for embeddings, and the service's own `purgeSource` docblock is what refutes it: the
+ * rotation exists to make pre-purge responses unreachable, and a cached answer can
+ * quote an embedding exactly as it can quote a remembered turn. So the test is not
+ * residency, it is whether a store's content can appear inside a cached answer.
+ * Memory, companion sessions and embeddings can; the extraction corrections and the
+ * action ledger cannot, being correction and control records that no answer quotes.
+ * That keeps today's behaviour for the three that were already behind the gate and
+ * decouples exactly the two that never needed it, which is the whole finding.
+ *
+ * Nothing proves the judgement. What the table guarantees is that it is written once
+ * and enforced everywhere, instead of being re-derived from line order in four places.
+ */
+export const AI_PURGE_STORES: Record<PurgeStepName, PurgeStoreDescriptor> = {
+  epoch: {
+    residency: 'redis',
+    requires: [],
+    configured: null,
+    skipOnCodes: [],
+    run: {
+      tenant: (deps, sel) => deps.idempotency.bumpEpoch(sel.tenant.id),
+      user: (deps, sel) => deps.idempotency.bumpEpoch(sel.tenant.id),
+      source: (deps, sel) => deps.idempotency.bumpEpoch(sel.tenant.id),
+    },
+  },
+  memory: {
+    residency: 'redis',
+    requires: ['epoch'],
+    configured: null,
+    skipOnCodes: [],
+    run: {
+      tenant: (deps, sel) => deps.memory.purgeTenant(sel.tenant.id),
+      // The RAW principal: memory keys off the identifier itself.
+      user: (deps, sel) => deps.memory.purgeUser(sel.tenant.id, sel.rawPrincipal),
+      source: null,
+    },
+  },
+  companion: {
+    residency: 'redis',
+    requires: ['epoch'],
+    // Never gated on `config.ai.companion.enabled`: a host that turned the feature
+    // off still has whatever sessions were written while it was on, and every one of
+    // them is somebody's document. The cost against a tenant that never used it is
+    // three SCANs that match nothing.
+    configured: null,
+    skipOnCodes: [],
+    run: {
+      tenant: (deps, sel) => deps.companion.purgeTenant(sel.tenant.id),
+      // Also the RAW principal: the record carries both a keyed MAC of it and the
+      // hash, and the seam matches on either, so it derives what it needs itself.
+      user: (deps, sel) => deps.companion.purgeUser(sel.tenant.id, sel.rawPrincipal),
+      source: null,
+    },
+  },
+  feedback: {
+    residency: 'backoffice',
+    requires: [],
+    configured: null,
+    skipOnCodes: [],
+    run: {
+      tenant: (deps, sel) => deps.feedback.purgeTenant(sel.tenant.id),
+      user: null,
+      source: null,
+    },
+  },
+  action_ledger: {
+    residency: 'backoffice',
+    requires: [],
+    configured: null,
+    skipOnCodes: [],
+    run: {
+      tenant: (deps, sel) => deps.actionLedger.purgeTenant(sel.tenant.id),
+      // No per-user delete yet: the ledger's rows carry no principal column, so
+      // there is nothing to match a person by. That column and this cell land
+      // together with the replay hand-back, which is what makes the `result`
+      // column live and therefore makes a per-user erasure owe these rows.
+      user: null,
+      source: null,
+    },
+  },
+  embeddings: {
+    residency: 'tenant-schema',
+    requires: ['epoch'],
+    configured: { test: (deps) => deps.embeddingsEnabled, code: 'embeddings_not_configured' },
+    // A rowscope tenant physically has no embeddings table, so the vector store's
+    // refusal means "nothing to purge", not "the purge failed".
+    //
+    // **What this does not yet cover, in those words**: G5 asks that a DROPPED tenant
+    // schema also map to `skipped`, so that `includeDeleted: true` is not a documented
+    // remedy that always comes back red. Measured: no error code for an absent tenant
+    // schema exists anywhere in this package, `rowscope_unsupported` being the only
+    // member of this list, so the engine's `42P01` surfaces as a bare throw and lands
+    // `failed`. Closing it needs a new AI error code raised by the vector store, which
+    // moves the published surface, and widening `rowscope_unsupported` to carry it
+    // instead would fold two causes with different remedies into one word.
+    skipOnCodes: ['rowscope_unsupported'],
+    run: {
+      tenant: (deps, sel) =>
+        deps.runScoped(sel.tenant, () => deps.vectorStore.purgeTenant(sel.tenant)),
+      // The HASH, not the principal: the `actor` column stores the digest.
+      user: (deps, sel) =>
+        deps.runScoped(sel.tenant, () =>
+          deps.vectorStore.deleteByActor(sel.tenant, sel.principalHash)
+        ),
+      source: (deps, sel) =>
+        deps.runScoped(sel.tenant, () => deps.vectorStore.deleteBySource(sel.tenant, sel.source)),
+    },
+  },
+}
 
 /** One step of a purge, with its outcome: the honest, PII-free unit of the summary. */
 export interface PurgeStep {
@@ -191,17 +427,7 @@ export default class AiComplianceService {
       opts,
       { principalHash: null, sourceHash: null },
       async (steps) => {
-        await this.#step(steps, 'epoch', () => this.#deps.idempotency.bumpEpoch(tenant.id))
-        if (!this.#gateOpen(steps)) return
-        await this.#step(steps, 'memory', () => this.#deps.memory.purgeTenant(tenant.id))
-        await this.#step(steps, 'companion', () => this.#deps.companion.purgeTenant(tenant.id))
-        await this.#step(steps, 'feedback', () => this.#deps.feedback.purgeTenant(tenant.id))
-        await this.#step(steps, 'action_ledger', () =>
-          this.#deps.actionLedger.purgeTenant(tenant.id)
-        )
-        await this.#embeddingsStep(steps, () =>
-          this.#deps.runScoped(tenant, () => this.#deps.vectorStore.purgeTenant(tenant))
-        )
+        await this.#runPlan(steps, { scope: 'tenant', tenant })
       }
     )
   }
@@ -228,26 +454,12 @@ export default class AiComplianceService {
       opts,
       { principalHash: actorHash, sourceHash: null },
       async (steps) => {
-        await this.#step(steps, 'epoch', () => this.#deps.idempotency.bumpEpoch(tenant.id))
-        if (!this.#gateOpen(steps)) return
-        await this.#step(steps, 'memory', () =>
-          this.#deps.memory.purgeUser(tenant.id, rawPrincipal)
-        )
-        // Above the embeddings block on purpose: the `no_principal` branch below
-        // returns early, so a companion step written after it would silently stop
-        // being emitted the day that branch is reachable.
-        await this.#step(steps, 'companion', () =>
-          this.#deps.companion.purgeUser(tenant.id, rawPrincipal)
-        )
-        if (actorHash === null) {
-          steps.push({ step: 'embeddings', status: 'skipped', code: 'no_principal' })
-          return
-        }
-        await this.#embeddingsStep(steps, () =>
-          this.#deps.runScoped(tenant, () =>
-            this.#deps.vectorStore.deleteByActor(tenant, actorHash)
-          )
-        )
+        await this.#runPlan(steps, {
+          scope: 'user',
+          tenant,
+          rawPrincipal,
+          principalHash: actorHash,
+        })
       }
     )
   }
@@ -260,11 +472,7 @@ export default class AiComplianceService {
   ): Promise<PurgeSummary> {
     const sourceHash = hashAuditPrincipal(source)
     return this.#run(tenant, 'source', opts, { principalHash: null, sourceHash }, async (steps) => {
-      await this.#step(steps, 'epoch', () => this.#deps.idempotency.bumpEpoch(tenant.id))
-      if (!this.#gateOpen(steps)) return
-      await this.#embeddingsStep(steps, () =>
-        this.#deps.runScoped(tenant, () => this.#deps.vectorStore.deleteBySource(tenant, source))
-      )
+      await this.#runPlan(steps, { scope: 'source', tenant, source, sourceHash })
     })
   }
 
@@ -285,17 +493,21 @@ export default class AiComplianceService {
     tenant: TenantModelContract,
     trigger: 'tenant_deleted' | 'tenant_anonymized'
   ): Promise<void> {
+    // Hoisted ABOVE the try on purpose: the outer catch reports what actually ran, and
+    // a `steps` declared inside it was out of scope there, so an unexpected throw
+    // reported an empty run and the operator was told nothing had happened.
+    const steps: PurgeStep[] = []
     try {
-      const steps: PurgeStep[] = []
-      await this.#step(steps, 'epoch', () => this.#deps.idempotency.bumpEpoch(tenant.id))
-      if (this.#gateOpen(steps)) {
-        await this.#step(steps, 'memory', () => this.#deps.memory.purgeTenant(tenant.id))
-        await this.#step(steps, 'companion', () => this.#deps.companion.purgeTenant(tenant.id))
-        await this.#step(steps, 'feedback', () => this.#deps.feedback.purgeTenant(tenant.id))
-        await this.#step(steps, 'action_ledger', () =>
-          this.#deps.actionLedger.purgeTenant(tenant.id)
-        )
-      }
+      // The lifecycle plan is the tenant plan minus the tenant-schema stores. On
+      // `tenant_deleted` the schema is already dropped so there is nothing to call,
+      // and on `tenant_anonymized` embeddings are kept by design. Stated as the
+      // residency it is rather than by leaving the call out of a hand-written list,
+      // which is how the two backoffice deletes came to sit behind a Redis gate.
+      await this.#runPlan(
+        steps,
+        { scope: 'tenant', tenant },
+        (descriptor) => descriptor.residency !== 'tenant-schema'
+      )
       const ok = steps.every((s) => s.status !== 'failed')
       this.#metric(tenant.id, AI_PURGE_TOTAL_METRIC, 1)
       await this.#auditPurge(
@@ -312,8 +524,9 @@ export default class AiComplianceService {
       if (!ok) this.#autoPurgeFailed(tenant, trigger, steps)
     } catch {
       // A step-runner throw is already caught inside #step; this guards anything
-      // unexpected (e.g. a metric throw) so the listener never rejects.
-      this.#autoPurgeFailed(tenant, trigger, [])
+      // unexpected (e.g. a metric throw) so the listener never rejects. It reports
+      // the steps that DID run rather than an empty list.
+      this.#autoPurgeFailed(tenant, trigger, steps)
     }
   }
 
@@ -351,14 +564,82 @@ export default class AiComplianceService {
    * attempted: a clean abort (nothing half-done) that the operator retries, so
    * a purge never starts without first making pre-purge responses unreachable.
    */
-  #gateOpen(steps: PurgeStep[]): boolean {
-    return !steps.some((s) => s.step === 'epoch' && s.status === 'failed')
+  /**
+   * Run one scope's whole plan, emitting exactly ONE step per plan member.
+   *
+   * The plan is the descriptors with a delete for this scope, in declaration order,
+   * narrowed by `include` where a caller has a reason the table can state. Because the
+   * loop is over the plan, `steps.length` equals the plan's length by construction
+   * rather than by an assertion that could throw, and a store that produced no step at
+   * all is unreachable: the three non-attempts are a failed precondition, an unwired
+   * store and a refusal the store itself calls "nothing to purge", and each is a
+   * recorded `skipped` carrying which one it was.
+   *
+   * This replaces four hand-written sequences and the single `#gateOpen` that followed
+   * the epoch rotation in each. That gate protected whichever stores happened to be
+   * written below it, so the set it guarded and the set that needed guarding were
+   * related only by line order.
+   */
+  async #runPlan(
+    steps: PurgeStep[],
+    selector: PurgeSelector,
+    include: (descriptor: PurgeStoreDescriptor, name: PurgeStepName) => boolean = () => true
+  ): Promise<void> {
+    for (const name of PURGE_STEP_ORDER) {
+      const descriptor = AI_PURGE_STORES[name]
+      const run = this.#runnerFor(descriptor, selector)
+      if (run === null || !include(descriptor, name)) continue
+
+      const unmet = descriptor.requires.find(
+        (required) => !steps.some((s) => s.step === required && s.status === 'ok')
+      )
+      if (unmet !== undefined) {
+        steps.push({ step: name, status: 'skipped', code: 'precondition_failed' })
+        continue
+      }
+      if (descriptor.configured !== null && !descriptor.configured.test(this.#deps)) {
+        steps.push({ step: name, status: 'skipped', code: descriptor.configured.code })
+        continue
+      }
+      await this.#step(steps, name, descriptor, run)
+    }
+  }
+
+  /**
+   * Bind a descriptor's cell for this selector's scope, or `null` where it has none.
+   *
+   * The `switch` is what narrows: each cell is typed against its own scope's selector,
+   * so this is the one place the union is read, and `assertNever` is what stops a
+   * fourth `PurgeScope` member from inheriting an arm in silence. A switch can be
+   * non-exhaustive with no diagnostic at all when nothing stands in the default.
+   */
+  #runnerFor(
+    descriptor: PurgeStoreDescriptor,
+    selector: PurgeSelector
+  ): (() => Promise<number | void>) | null {
+    switch (selector.scope) {
+      case 'tenant': {
+        const run = descriptor.run.tenant
+        return run === null ? null : () => run(this.#deps, selector)
+      }
+      case 'user': {
+        const run = descriptor.run.user
+        return run === null ? null : () => run(this.#deps, selector)
+      }
+      case 'source': {
+        const run = descriptor.run.source
+        return run === null ? null : () => run(this.#deps, selector)
+      }
+      default:
+        return assertNever(selector, 'ai purge selector scope')
+    }
   }
 
   /** Run one delete/epoch step, recording ok/failed/skipped without ever throwing out. */
   async #step(
     steps: PurgeStep[],
     name: PurgeStepName,
+    descriptor: PurgeStoreDescriptor,
     run: () => Promise<number | void>
   ): Promise<void> {
     try {
@@ -366,32 +647,19 @@ export default class AiComplianceService {
       steps.push({ step: name, status: 'ok', count: typeof count === 'number' ? count : undefined })
     } catch (error) {
       const code = error instanceof AIException ? error.aiCode : undefined
+      // A refusal this store itself calls "nothing to purge here" is a skip, not a
+      // failure, and which codes those are is the descriptor's declaration rather
+      // than a comparison written into the runner.
+      const status: PurgeStepStatus =
+        code !== undefined && descriptor.skipOnCodes.includes(code) ? 'skipped' : 'failed'
       // Attach a partial deleted count when a mid-scan memory purge threw.
       const partial = (error as { deletedCount?: number } | null)?.deletedCount
       steps.push({
         step: name,
-        status: 'failed',
+        status,
         count: typeof partial === 'number' ? partial : undefined,
         code: code ?? 'error',
       })
-    }
-  }
-
-  /** The embeddings step: skipped when embeddings are unconfigured, or when a rowscope tenant has none. */
-  async #embeddingsStep(steps: PurgeStep[], run: () => Promise<number>): Promise<void> {
-    if (!this.#deps.embeddingsEnabled) {
-      steps.push({ step: 'embeddings', status: 'skipped', code: 'embeddings_not_configured' })
-      return
-    }
-    try {
-      const count = await run()
-      steps.push({ step: 'embeddings', status: 'ok', count })
-    } catch (error) {
-      const code = error instanceof AIException ? error.aiCode : undefined
-      // A rowscope tenant physically has no embeddings table, so a refusal
-      // there is "nothing to purge", not a failure.
-      const status: PurgeStepStatus = code === 'rowscope_unsupported' ? 'skipped' : 'failed'
-      steps.push({ step: 'embeddings', status, code: code ?? 'error' })
     }
   }
 

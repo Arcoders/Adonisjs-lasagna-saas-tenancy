@@ -115,6 +115,84 @@ const REDIS_COVERAGE = {
   },
 }
 
+/**
+ * Read `AI_PURGE_STORES` out of the compliance service's source.
+ *
+ * Returns a `Map` of step name to `{ residency, requires, runsTenant }`, or `null` when
+ * the table cannot be found at all, which callers must treat as a violation rather than
+ * as an empty answer: a guard that reports OK because it could not find its subject is
+ * the shape this repository is named after.
+ *
+ * Deliberately a parser and not a grep. It answers which cell is `null`, which a count
+ * of occurrences cannot: the defect this whole table exists to prevent is a store that
+ * is named everywhere and reached by nothing, and D4 measured a sibling guard that
+ * COUNTED sites without LOCATING them staying green over exactly that.
+ */
+function parsePurgeStores(rawSource) {
+  // Comments are BLANKED first, preserving newlines and offsets. Measured the hard way:
+  // with the comments left in, a `tenant: null` cell followed by a comment explaining
+  // WHY it is null read as a live cell, because the explanation sat between the value
+  // and the next key and the comparison ended up looking at prose. The plant survived
+  // and the guard reported OK over the exact defect it exists to catch.
+  const source = rawSource
+    .replace(/\/\*[\s\S]*?\*\//g, (hit) => hit.replace(/[^\n]/g, ' '))
+    .replace(/\/\/[^\n]*/g, '')
+
+  const open = source.indexOf('export const AI_PURGE_STORES')
+  if (open < 0) return null
+  const brace = source.indexOf('= {', open)
+  if (brace < 0) return null
+
+  // Walk to the matching close brace so a nested `run: { … }` cannot end the table
+  // early and so trailing code is never read as a descriptor.
+  let depth = 0
+  let end = -1
+  for (let i = brace + 2; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1
+    else if (source[i] === '}') {
+      depth -= 1
+      if (depth === 0) {
+        end = i
+        break
+      }
+    }
+  }
+  if (end < 0) return null
+  const table = source.slice(brace + 2, end)
+
+  const out = new Map()
+  // Each descriptor opens at exactly two spaces of indentation; `run`'s scope cells sit
+  // deeper, so this cannot mistake one for a store.
+  const heads = [...table.matchAll(/\n {2}(\w+): \{/g)]
+  heads.forEach((head, index) => {
+    const from = head.index + head[0].length
+    const to = index + 1 < heads.length ? heads[index + 1].index : table.length
+    const body = table.slice(from, to)
+
+    const residency = /residency: '([\w-]+)'/.exec(body)
+    const requires = /requires: \[([^\]]*)\]/.exec(body)
+    const runAt = body.indexOf('run: {')
+    let runsTenant = false
+    if (runAt >= 0) {
+      const runBody = body.slice(runAt)
+      // The cell runs from its key to the next scope key, so a multi-line arrow is read
+      // whole and `tenant: null` is distinguishable from a function that mentions null.
+      const cell = /\n {6}tenant:([\s\S]*?)(?=\n {6}(?:user|source):|\n {4}\},)/.exec(runBody)
+      runsTenant = cell !== null && cell[1].trim().replace(/,$/, '').trim() !== 'null'
+    }
+
+    out.set(head[1], {
+      residency: residency === null ? null : residency[1],
+      requires:
+        requires === null
+          ? []
+          : [...requires[1].matchAll(/'(\w+)'/g)].map((m) => m[1]),
+      runsTenant,
+    })
+  })
+  return out
+}
+
 function run() {
   const problems = []
 
@@ -203,18 +281,70 @@ function run() {
 
   const compliance = readFileSync(COMPLIANCE, 'utf8')
 
-  /** The body of one method on the compliance service, for "does this step actually run here". */
-  function methodBody(name, until) {
-    const from = compliance.indexOf(`async ${name}(`)
-    if (from < 0) return null
-    const to = compliance.indexOf(`async ${until}(`, from)
-    return compliance.slice(from, to < 0 ? undefined : to)
+  // The purge is a declared TABLE now, not four hand-written sequences, so "does this
+  // step actually run here" is a question about `AI_PURGE_STORES` and not about what
+  // string appears inside a method body. The previous version of this rule read the
+  // bodies, which made it a rule about the SPELLING of a call rather than about the
+  // plan: it went red on the refactor that made the plan total while every store was
+  // still reached, and it would have gone green on a table whose cell was null as long
+  // as the step name appeared somewhere in the method.
+  //
+  // Parsed by regex over the source, the technique `check-ai-invariant-12.mjs` uses for
+  // `parseDeciders`, because this guard runs under plain node and cannot import the
+  // module.
+  const stores = parsePurgeStores(compliance)
+  if (stores === null) {
+    problems.push(
+      'ai_compliance_service.ts has no AI_PURGE_STORES table this guard can read. An ' +
+        'unreadable plan is a violation, not a pass: it is what a rename or a reshaped ' +
+        'literal looks like, and it would let every claim below report OK unchecked'
+    )
+  } else if (stores.size === 0) {
+    problems.push('AI_PURGE_STORES parsed to zero descriptors, so nothing below is checked')
   }
 
-  const purgeTenantBody = methodBody('purgeTenant', 'purgeUser')
-  const autoPurgeBody = methodBody('autoPurge', '#run')
-  if (purgeTenantBody === null) problems.push('ai_compliance_service.ts has no purgeTenant method')
-  if (autoPurgeBody === null) problems.push('ai_compliance_service.ts has no autoPurge method')
+  /**
+   * The steps one plan runs, in order.
+   *
+   * `operator` is `purgeTenant`: every descriptor with a tenant cell. `lifecycle` is
+   * `autoPurge`, which drops the tenant-schema stores because by then the schema is
+   * already gone. Both are derived from the table the service itself iterates, so this
+   * cannot drift from the code the way a second hand-written list would.
+   */
+  function planFor(which) {
+    if (stores === null) return []
+    return [...stores.entries()]
+      .filter(([, d]) => d.runsTenant && (which === 'operator' || d.residency !== 'tenant-schema'))
+      .map(([name]) => name)
+  }
+
+  const PLANS = [
+    ['purgeTenant', planFor('operator')],
+    ['autoPurge', planFor('lifecycle')],
+  ]
+
+  /**
+   * Can `step` ever reach `ok` in this plan? Walks `requires` transitively and refuses
+   * a cycle, a dangling name, and a dependency that is not itself in the plan.
+   *
+   * The last one is the case no type can catch and the reason this walk exists: a
+   * backoffice delete that required the embeddings step would be in the lifecycle plan
+   * while its dependency was not, so it would record `precondition_failed` on every
+   * tenant deletion for ever, and the rows it was supposed to delete would outlive the
+   * schema with the summary naming a transient-looking cause.
+   */
+  function unreachableIn(step, plan, seen = []) {
+    if (stores === null) return null
+    if (seen.includes(step)) return `${step} depends on itself through ${seen.join(' -> ')}`
+    const descriptor = stores.get(step)
+    if (descriptor === undefined) return `${step} is not a declared purge step`
+    if (!plan.includes(step)) return `${step} is not in this plan at all`
+    for (const required of descriptor.requires) {
+      const why = unreachableIn(required, plan, [...seen, step])
+      if (why !== null) return `${step} requires ${required}, and ${why}`
+    }
+    return null
+  }
 
   // Both directions. A table with no decision is the failure this guard is for; an
   // entry naming no table is a decision about something that no longer exists, and
@@ -253,13 +383,12 @@ function run() {
       )
       continue
     }
-    for (const [label, body] of [
-      ['purgeTenant', purgeTenantBody],
-      ['autoPurge', autoPurgeBody],
-    ]) {
-      if (body !== null && !body.includes(`'${entry.step}'`)) {
+    for (const [label, plan] of PLANS) {
+      const why = unreachableIn(entry.step, plan)
+      if (why !== null) {
         problems.push(
-          `backoffice.${table} claims purge step '${entry.step}', but ${label} never runs it. ` +
+          `backoffice.${table} claims purge step '${entry.step}', but ${label} can never ` +
+            `complete it: ${why}. ` +
             `${label === 'autoPurge' ? 'The tenant schema drop does not reach backoffice, so a row here outlives the tenant unless the lifecycle path deletes it too' : 'A declared step that no path runs is exactly how the action ledger went un-purged for its whole life'}`
         )
       }
@@ -314,15 +443,13 @@ function run() {
       )
       continue
     }
-    for (const [label, body] of [
-      ['purgeTenant', purgeTenantBody],
-      ['autoPurge', autoPurgeBody],
-    ]) {
-      if (body !== null && !body.includes(`'${entry.step}'`)) {
+    for (const [label, plan] of PLANS) {
+      const why = unreachableIn(entry.step, plan)
+      if (why !== null) {
         problems.push(
-          `the Redis namespace '${prefix}' claims purge step '${entry.step}', but ${label} never ` +
-            `runs it. Redis is not carried away by the tenant schema drop, so a key here outlives ` +
-            `the tenant unless a step deletes it by name`
+          `the Redis namespace '${prefix}' claims purge step '${entry.step}', but ${label} can ` +
+            `never complete it: ${why}. Redis is not carried away by the tenant schema drop, so ` +
+            `a key here outlives the tenant unless a step deletes it by name`
         )
       }
     }

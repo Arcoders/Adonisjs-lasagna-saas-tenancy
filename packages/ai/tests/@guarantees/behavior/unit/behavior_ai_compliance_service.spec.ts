@@ -234,17 +234,44 @@ test.group('behavior: AiComplianceService', (group) => {
     assert.deepEqual(keys, [{ name: 'ai_purge_keys_deleted', value: 10 }])
   })
 
-  test('a failed bumpEpoch GATES the deletes (nothing else attempted)', async ({ assert }) => {
-    const { svc, idempotency, memory, companion, vectorStore } = build()
+  // REWRITTEN with D7-I5. Its previous title was "a failed bumpEpoch GATES the deletes
+  // (nothing else attempted)", and it asserted `steps` deep-equals `[['epoch','failed']]`,
+  // which encoded the defect as the contract: the two `backoffice` deletes sat behind the
+  // epoch gate for no reason other than the line they were written on, so one Redis blip
+  // abandoned them in a SHARED schema that no tenant-schema drop reclaims. The epoch
+  // precondition is now per store and declared, and it protects exactly the stores whose
+  // content a cached answer can quote.
+  test('a failed bumpEpoch skips only the stores that declare it, and every non-attempt is recorded', async ({
+    assert,
+  }) => {
+    const { svc, idempotency, memory, companion, vectorStore, feedback, actionLedger } = build()
     idempotency.fail = true
     const summary = await svc.purgeTenant(tenant)
     assert.isFalse(summary.ok)
-    assert.deepEqual(memory.purgeTenantCalls, []) // never called
-    assert.deepEqual(companion.purgeTenantCalls, []) // never called
-    assert.equal(vectorStore.purgeTenantCalls, 0) // never called
+
+    // The three whose content a cached answer can quote are not attempted.
+    assert.deepEqual(memory.purgeTenantCalls, [])
+    assert.deepEqual(companion.purgeTenantCalls, [])
+    assert.equal(vectorStore.purgeTenantCalls, 0)
+
+    // The two backoffice stores ARE, which is the whole finding: they outlive the
+    // tenant schema, and a Redis failure is unrelated to reaching them.
+    assert.deepEqual(feedback.calls, ['tenant-c'])
+    assert.deepEqual(actionLedger.calls, ['tenant-c'])
+
+    // Every plan member emits exactly one step: an absence is unreachable, so the
+    // operator is told which stores were skipped and why rather than being shown a
+    // one-line summary that looks like a clean abort.
     assert.deepEqual(
-      summary.steps.map((s) => [s.step, s.status]),
-      [['epoch', 'failed']]
+      summary.steps.map((s) => [s.step, s.status, s.code]),
+      [
+        ['epoch', 'failed', 'error'],
+        ['memory', 'skipped', 'precondition_failed'],
+        ['companion', 'skipped', 'precondition_failed'],
+        ['feedback', 'ok', undefined],
+        ['action_ledger', 'ok', undefined],
+        ['embeddings', 'skipped', 'precondition_failed'],
+      ]
     )
   })
 

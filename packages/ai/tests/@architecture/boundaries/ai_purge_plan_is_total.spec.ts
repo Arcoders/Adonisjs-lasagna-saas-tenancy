@@ -1,0 +1,109 @@
+import { test } from '@japa/runner'
+import {
+  AI_PURGE_STORES,
+  PURGE_STEP_ORDER,
+  type PurgeScope,
+  type PurgeStepName,
+} from '../../../src/compliance/ai_compliance_service.js'
+
+/**
+ * D7-I5's reachability proof: a purge is a TOTAL run over a declared store table.
+ *
+ * The compiler already holds most of this. `Record<PurgeStepName, PurgeStoreDescriptor>`
+ * refuses a missing descriptor, `PurgeStepName` is derived from `PURGE_STEP_ORDER` so a
+ * step cannot exist without a position, and `run` is mapped over `PurgeScope` so a
+ * fourth scope is a compile error in every descriptor. What no type can answer is
+ * whether the declared dependencies are SATISFIABLE, and that is what this file is for:
+ * a store that requires a step running after it would skip on every run, for ever,
+ * reporting `precondition_failed` while the operator reads it as a transient Redis
+ * problem.
+ *
+ * It lives here rather than in a `scripts/` guard because a plain-node guard cannot
+ * import the module; this runs under tsx and reads the table itself rather than a
+ * regex over its source.
+ */
+test.group('D7-I5 the purge plan is total and its preconditions are reachable', () => {
+  test('every step in the order has a descriptor, and every descriptor is in the order', ({
+    assert,
+  }) => {
+    const declared = Object.keys(AI_PURGE_STORES).sort()
+    const ordered = [...PURGE_STEP_ORDER].sort()
+    assert.deepEqual(declared, ordered)
+    // Anti-inert: the sets are not empty, so a table that lost every row would fail
+    // here rather than pass by agreeing with an empty order.
+    assert.isAbove(ordered.length, 0)
+  })
+
+  test('a required step always runs strictly earlier in the plan', ({ assert }) => {
+    const position = new Map<PurgeStepName, number>(
+      PURGE_STEP_ORDER.map((name, index) => [name, index])
+    )
+    const unsatisfiable: string[] = []
+    for (const name of PURGE_STEP_ORDER) {
+      const mine = position.get(name)!
+      for (const required of AI_PURGE_STORES[name].requires) {
+        const theirs = position.get(required)
+        if (theirs === undefined || theirs >= mine) {
+          unsatisfiable.push(`${name} requires ${required}`)
+        }
+      }
+    }
+    assert.deepEqual(
+      unsatisfiable,
+      [],
+      'a precondition that runs at or after its dependant can never be satisfied, so that ' +
+        'store would record precondition_failed on every run for ever'
+    )
+  })
+
+  test('at least one store declares a precondition, so the mechanism is not vacuous', ({
+    assert,
+  }) => {
+    // Without this the previous case passes over a table where nobody requires
+    // anything, which is the state the defect would be repaired INTO if someone
+    // cleared the column to make a red run green.
+    const withRequires = PURGE_STEP_ORDER.filter(
+      (name) => AI_PURGE_STORES[name].requires.length > 0
+    )
+    assert.isAbove(withRequires.length, 0)
+  })
+
+  test('every scope has a non-empty plan, and the lifecycle plan still reaches backoffice', ({
+    assert,
+  }) => {
+    const scopes: PurgeScope[] = ['tenant', 'user', 'source']
+    for (const scope of scopes) {
+      const plan = PURGE_STEP_ORDER.filter((name) => AI_PURGE_STORES[name].run[scope] !== null)
+      assert.isAbove(plan.length, 0, `scope ${scope} has an empty plan`)
+    }
+
+    // The lifecycle auto-purge drops the tenant-schema stores and nothing else. The
+    // two backoffice stores are the point: `backoffice` is shared, so a row keyed by
+    // tenant_id there survives the schema drop and the rows are unreachable after it.
+    const lifecycle = PURGE_STEP_ORDER.filter(
+      (name) =>
+        AI_PURGE_STORES[name].run.tenant !== null &&
+        AI_PURGE_STORES[name].residency !== 'tenant-schema'
+    )
+    assert.include(lifecycle, 'feedback')
+    assert.include(lifecycle, 'action_ledger')
+  })
+
+  test('no backoffice store depends on a Redis-resident step', ({ assert }) => {
+    // The finding D7-I5 exists for, stated as a rule over the table rather than as a
+    // sequence in four methods. A `backoffice` row outlives the tenant schema, so
+    // making its delete wait on the cache epoch means one Redis blip during a tenant
+    // deletion abandons it permanently, with the schema gone and no remedy left.
+    const offenders: string[] = []
+    for (const name of PURGE_STEP_ORDER) {
+      const descriptor = AI_PURGE_STORES[name]
+      if (descriptor.residency !== 'backoffice') continue
+      for (const required of descriptor.requires) {
+        if (AI_PURGE_STORES[required].residency === 'redis') {
+          offenders.push(`${name} requires ${required}`)
+        }
+      }
+    }
+    assert.deepEqual(offenders, [])
+  })
+})

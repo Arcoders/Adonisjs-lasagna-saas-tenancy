@@ -376,7 +376,17 @@ export type AiAuditReplicationSink = (
   batch: AiAuditReplicationBatch
 ) => Promise<{ readonly receipt: string }>
 
-/** One-way principal attribution: SHA-256 hex, never the raw identifier. */
+/**
+ * One-way principal attribution: SHA-256 hex, never the raw identifier.
+ *
+ * Overloaded so the nullability follows the INPUT. A caller that holds a principal
+ * gets a `string`, and callers that hold one are the majority: the per-user erasure
+ * takes a non-optional principal, so a `string | null` return left it narrowing a
+ * null that could not occur, and the arm written for that null was a branch no caller
+ * could reach kept alive against the day it became reachable.
+ */
+export function hashAuditPrincipal(principal: string): string
+export function hashAuditPrincipal(principal: string | null): string | null
 export function hashAuditPrincipal(principal: string | null): string | null {
   if (principal === null) return null
   return createHash('sha256').update(principal, 'utf8').digest('hex')
