@@ -3,7 +3,7 @@ import {
   AI_TOOL_ARGS_CANONICAL_MAX_DEPTH,
   AI_TOOL_CONFIRMATION_TOKEN_MAX_LENGTH,
   AI_TOOL_CONFIRMATION_TOKEN_PREFIX,
-  MAX_TOOL_CONFIRMATIONS_PER_REQUEST,
+  MAX_LIVE_TOOL_CONFIRMATIONS,
   TOOL_CONFIRMATION_TTL_MS,
 } from '../config/constants.js'
 
@@ -174,18 +174,98 @@ export function verifyToolConfirmation(
  * A token that is dropped simply does not authorize anything, which is the same
  * outcome as not sending it.
  */
-export function parseToolConfirmationHeader(raw: string | string[] | undefined): string[] {
-  if (raw === undefined) return []
+export const CONFIRMATION_DROP_REASONS = [
+  'malformed',
+  'oversized',
+  'expired',
+  'over_budget',
+] as const
+
+export type ConfirmationDropReason = (typeof CONFIRMATION_DROP_REASONS)[number]
+
+/**
+ * What a request actually presented: the entries that could still authorize something, and
+ * a count per reason for the ones that could not.
+ *
+ * A `Record` over {@link CONFIRMATION_DROP_REASONS} and not a number or a boolean, so a new
+ * reason without a counter is a compile error. The RETURN SHAPE is also the mechanism: this
+ * used to be a `string[]`, and `.length` on it was what every caller reached for, so T1's
+ * count could be re-read at any call site. An object has no `.length`, which is what makes
+ * the change immune to the boolean-widening trap rather than a victim of it: every call site
+ * had to be revisited rather than silently recompiling against a changed meaning.
+ */
+export interface PresentedConfirmations {
+  readonly live: readonly string[]
+  readonly dropped: Record<ConfirmationDropReason, number>
+}
+
+/**
+ * Read the confirmation header into the entries that are still LIVE, counting what was
+ * discarded and why.
+ *
+ * Malformed or oversized entries are DROPPED rather than rejected: presenting a stale token
+ * beside a good one is normal client behaviour across a multi-step conversation, and failing
+ * the whole request for it would turn a cosmetic client bug into a dead mutation path. A
+ * token that is dropped simply does not authorize anything, which is the same outcome as not
+ * sending it. What changes with T9 is that the outcome is no longer SILENT.
+ *
+ * **EXPIRY IS CHECKED HERE NOW**, which it was not, and it is checkable for free because
+ * `parseToken` already yields `exp`. Without it an expired token occupied a slot in the
+ * budget: a client holding nine dead tokens and one good one could be cut off from the one
+ * that worked, which is the defect the budget was blamed for.
+ *
+ * **THE OVER-BUDGET ARM KEEPS THE NEWEST.** It kept the oldest, by `break`ing out of the
+ * loop at the cap, and the oldest are precisely the ones most likely to be spent or about to
+ * expire. A client that accumulates tokens would therefore be refused on the strength of its
+ * own history. The surplus is counted, not hidden.
+ *
+ * Fail-open on the parse, fail-loud on the observability: see
+ * {@link noteDroppedConfirmations}, which the caller runs once it knows the tenant.
+ */
+export function parseToolConfirmationHeader(
+  raw: string | string[] | undefined,
+  now: number = Date.now()
+): PresentedConfirmations {
+  const dropped: Record<ConfirmationDropReason, number> = {
+    malformed: 0,
+    oversized: 0,
+    expired: 0,
+    over_budget: 0,
+  }
+  if (raw === undefined) return { live: [], dropped }
+
   const parts = (Array.isArray(raw) ? raw : [raw]).flatMap((value) => value.split(','))
-  const out: string[] = []
+  const kept: string[] = []
   for (const part of parts) {
     const token = part.trim()
-    if (token.length === 0 || token.length > AI_TOOL_CONFIRMATION_TOKEN_MAX_LENGTH) continue
-    if (!PRINTABLE_TOKEN.test(token)) continue
-    out.push(token)
-    if (out.length >= MAX_TOOL_CONFIRMATIONS_PER_REQUEST) break
+    // An empty entry is not a drop: a trailing comma presented nothing, and counting it
+    // would page an operator over punctuation.
+    if (token.length === 0) continue
+    if (!PRINTABLE_TOKEN.test(token)) {
+      dropped.malformed += 1
+      continue
+    }
+    if (token.length > AI_TOOL_CONFIRMATION_TOKEN_MAX_LENGTH) {
+      dropped.oversized += 1
+      continue
+    }
+    const parsed = parseToken(token)
+    if (parsed === null) {
+      dropped.malformed += 1
+      continue
+    }
+    if (parsed.expiresAt <= now) {
+      dropped.expired += 1
+      continue
+    }
+    kept.push(token)
   }
-  return out
+
+  if (kept.length > MAX_LIVE_TOOL_CONFIRMATIONS) {
+    dropped.over_budget = kept.length - MAX_LIVE_TOOL_CONFIRMATIONS
+    return { live: kept.slice(kept.length - MAX_LIVE_TOOL_CONFIRMATIONS), dropped }
+  }
+  return { live: kept, dropped }
 }
 
 /**

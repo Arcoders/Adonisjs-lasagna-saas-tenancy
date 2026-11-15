@@ -18,6 +18,7 @@ import {
 import { advertisedTools, resolveToolRegistry } from '../tools/tool_gate.js'
 import type { ToolRegistry } from '../tools/tool_gate.js'
 import { parseToolConfirmationHeader } from '../tools/tool_confirmation.js'
+import { noteDroppedConfirmations } from '../tools/tool_gate.js'
 import type ToolExecutorService from '../tools/tool_executor.js'
 import type AIProviderRegistry from '../egress/ai_provider_registry.js'
 import type ProviderCircuit from '../egress/provider_circuit.js'
@@ -381,7 +382,16 @@ export default class AiChatController {
     // retry layer does) would otherwise get a cache HIT and replay the SAME challenge
     // frame forever, never reaching the executor. No error, no metric distinguishes
     // that livelock from working, so a confirming request must not be cacheable.
-    const confirmations = parseToolConfirmationHeader(ctx.request.header('x-ai-tool-confirmation'))
+    // T9: the parse separates LIVE entries from dropped ones and says why each was
+    // dropped, and `noteDroppedConfirmations` is what makes the drop loud. `confirmations`
+    // is the live list from here on, so every reader below is asking about tokens that
+    // could still authorize something. The idempotency decision two blocks down is the one
+    // whose MEANING changes: a request carrying only dead tokens is an ordinary request and
+    // is cacheable again, where before one stale token made it permanently uncacheable.
+    const confirmations = noteDroppedConfirmations(
+      parseToolConfirmationHeader(ctx.request.header('x-ai-tool-confirmation')),
+      tenant.id
+    )
 
     // 3. Idempotency scope: only with a well-formed header AND a resolvable principal
     //    (a cached response must never be shareable across unknown callers, so

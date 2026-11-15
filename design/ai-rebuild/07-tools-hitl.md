@@ -346,6 +346,43 @@ holds the newest **by identity**; **the shipped `security_tool_confirmation_toke
 inert against it**, being an `assert.lengthOf` counting rule green under keep-oldest and keep-newest
 alike, and it is rewritten to assert identity.
 
+**THREE DIVERGENCES AND ONE FINDING, measured while building it.**
+
+1. **The emission does not live beside the parse.** T9 says the parser emits
+   `guard.ai_tool_confirmation_dropped`, and it must not: `tool_confirmation.ts` opens by declaring
+   itself pure, with no store, no container and no `HttpContext`, and an emitter is a side effect, so
+   putting one there would have made that paragraph false. It is also impossible as specified, for a
+   second reason the first did not depend on: a guard event with no `tenantId` is DROPPED by
+   `wireAiAuditAnomalyWatcher`, which filters on `typeof tenantId !== 'string'`, and the parse runs
+   before the tenant is resolved on both paths. So the parse stays total and pure,
+   `noteDroppedConfirmations` sits in `tool_gate.ts` beside the rail's other emits, and the caller
+   runs it once it knows whose request this is.
+2. **The budget's own literal is 32, and nothing proves it.** Four rounds' worth at the per-round
+   tool cap, which is roughly where a 300 second TTL and a human's decision latency overlap. The
+   number is argued in the constant's docblock rather than here, and the guard holds its SHAPE and
+   never its size.
+3. **The empty entry is not a drop.** A trailing comma presented nothing, and counting it would page
+   an operator over punctuation. Only the four reasons are counted.
+
+**THE FINDING IS WHAT THE OLD PARSER MEANT BY "MALFORMED", and it is why the whole
+`confirmation header parsing` group is rewritten rather than one case of it.** That parser checked
+printability and a length bound, and nothing else, so a structurally invalid token passed the parse
+and died later at verification: "drops malformed entries" meant "drops entries with a space in
+them". Every case in the group used placeholder strings, `'a'`, `'b'`, `'good'`, `t0..tN`, which the
+parser accepted precisely because it read nothing. With `parseToken` and the expiry check at the
+door, those fixtures all become `malformed`, which is the honest answer and makes the old cases
+unable to assert anything. They are real minted tokens now, which is the only way a case can speak
+about a parser that reads the token's shape. **One consequence worth naming**: the idempotency
+decision in the chat controller asked `confirmations.length === 0` and now asks it of the LIVE list,
+so a request carrying only dead tokens is an ordinary request and is cacheable again, where before
+one stale token made it permanently uncacheable.
+
+**Watched, both plants restored by the inverse edit.** Keep-oldest planted back reddens exactly one
+case, the identity one, and the count-based case it replaced would have stayed green. The borrowed
+number planted back reddens `check-ai-invariant-16.mjs` rule 1 naming the identifier; that edit was
+made by BYTES, because `constants.ts` carries two NULs and grep calls it binary, with the NUL count
+compared before and after.
+
 ### T2. One shape checker for a tool definition, total over the composed type
 
 `checkToolDefinition(value)` becomes the only function deciding whether a value is a usable

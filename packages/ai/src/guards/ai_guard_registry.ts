@@ -553,6 +553,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-05-15',
   },
   {
+    id: 'guard.ai_tool_confirmation_dropped',
+    pillar: 'guard',
+    bugClass: 'unguarded-mutation',
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_tool_confirmation_dropped:rejected',
+    severity: 'info',
+    evidence: {
+      kind: 'inherent-risk',
+      ref: "D4-I9 (T9): the confirmation header dropped entries SILENTLY, and that silence is what let the budget take the blame for a defect that was not the budget's. Malformed and oversized entries were skipped by a bare `continue`, the cap was a `break` that kept the OLDEST, and expiry was never checked at all, so a client holding nine dead tokens and one good one could be cut off from the one that worked with nothing anywhere saying so. Fail-OPEN on the parse, deliberately and unchanged: a dropped entry authorizes nothing, which is the same outcome as not sending it, and failing the whole request over a cosmetic client bug would turn it into a dead mutation path. What T9 adds is that the drop is loud. Severity info rather than warn, because with expiry now checked at parse time the common case is a client correctly presenting tokens that have aged out, which is the design working; the payload carries a count per reason and the live total, never a token or a fragment of one, so an operator watching by rate can tell an expiry sweep from a client spraying malformed values at the MAC",
+    },
+    guardFile: 'src/tools/tool_gate.ts',
+    reviewed: '2026-11-15',
+    nextReview: '2027-05-15',
+  },
+  {
     id: 'guard.ai_action_ledger_unavailable',
     pillar: 'guard',
     bugClass: 'unguarded-mutation',

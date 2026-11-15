@@ -1215,6 +1215,26 @@ export const REGISTER = [
     why: "D4-I1's residue, three rules over `packages/ai/src` with comments stripped. Rule 1 is a SOLE-CONSTRUCTOR rule in both directions: `verifyToolConfirmation(` has exactly one call site, that site must sit inside `verifyPresentedConfirmation`, and a declaration with NO call site fails too, because a verifier nobody calls is a gate nothing enters and a rule forbidding extra callers passes happily over zero. It names the enclosing function of an offending call rather than only its line, since D4 measured that a counter is not a locator. Rule 2 is a written CENSUS of the two places `tool_confirmation_invalid` may be thrown, each with the reason it is not an unmatched token (T10's fatal replay arms, and the held answer being gone after a confirmation MATCHED), held in both directions so a stale anchor is red and the census cannot outlive its subject. Rule 3 reads `decideActionConfirmation`'s own body and refuses both `confirmations` and `.length` in it, scoped to that function because its parameter list IS the mechanism and a `.length` elsewhere is somebody counting something else. WHAT IT CANNOT DO, in those words: it cannot see a SEMANTIC re-introduction, a caller refusing on T9's drop counts or on its own header parse, and that residue is what T9's guard event is for. 17 self-test cases, one of which I had to correct: I expected the three-rules-together case to report four problems and it reports three, because rule 2 is not exercised by that fixture at all",
   },
   {
+    file: 'check-ai-invariant-16.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 07-tools-hitl.md, T9",
+    // THE SIZING IS AN HONEST WEAK MECHANISM AND THIS GUARD DOES NOT PRETEND OTHERWISE. No type
+    // knows how many live confirmation tokens a conversation accumulates against a 300 second
+    // TTL, and T9 says so in those words. What was a DEFECT is not the value: the budget read
+    // `MAX_TOOL_CONFIRMATIONS_PER_REQUEST = MAX_TOOLS_PER_ROUND` and argued that "a round can
+    // never need more confirmations than it is allowed tool calls", which is true of a round and
+    // false of a header a client fills across a whole conversation. So a per-round tool cap was
+    // spent as a per-conversation authorization budget, and lowering the tool cap for an
+    // unrelated reason would have silently tightened it.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, restored by the inverse edit: putting
+    // `= MAX_TOOLS_PER_ROUND` back turns rule 1 red naming the identifier. The edit was made by
+    // BYTES, because `constants.ts` carries two NUL bytes and grep calls it binary, and the NUL
+    // count was compared before and after so a byte-level repair could not quietly drop one.
+    why: "D4-I9's one scannable half, three rules over `packages/ai/src` with comments stripped. Rule 1: the budget's initializer is a numeric LITERAL, not an identifier and not an expression over one, because a literal makes a change to it visible and an identifier makes it invisible. Rule 2 is anti-inert: the constant has a reader, since a budget nothing reads is a number nothing enforces and rule 1 would pass over it happily. Rule 3 is the same re-derivation with the arrow reversed, a constant in another domain defined AS the budget, which is the mistake the original made in the other direction. It reads `constants.ts` through `readFileSync` and says why in its own header: that file carries NUL bytes, so a shell grep calls it binary and `grep -c` answers while printing no lines, which is how a verification pass reads green over a file it never opened. One of its own rules exists for that trap, the owner file being absent from the scanned set reporting `examined nothing` rather than OK. 15 self-test cases, and the all-rules-together case asserts TWO rather than three, said out loud because its fixture does not exercise rule 3",
+  },
+  {
     file: 'check-ai-invariant-17.mjs',
     state: ACTIVE,
     selfTest: true,

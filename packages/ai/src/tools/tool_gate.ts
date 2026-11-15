@@ -14,7 +14,9 @@ import {
 import {
   mintToolConfirmation,
   verifyToolConfirmation,
+  CONFIRMATION_DROP_REASONS,
   type MintedConfirmation,
+  type PresentedConfirmations,
   type ToolConfirmationBinding,
 } from './tool_confirmation.js'
 import { AI_TOOL_ARGS_SUMMARY_MAX_CHARS, MAX_TOOL_DEFS } from '../config/constants.js'
@@ -556,6 +558,38 @@ const SUMMARY_REFUSAL: Record<HumanTextRefusal, ActionRefusalReason> = {
   not_a_string: 'summary_empty',
   empty: 'summary_empty',
   over_bound: 'summary_over_bound',
+}
+
+/**
+ * Emit the observability for a header parse, and nothing else. Returns the live entries so
+ * a caller reads it as one step.
+ *
+ * IT LIVES HERE AND NOT BESIDE THE PARSER, and the reason is the parser's own docblock:
+ * `tool_confirmation.ts` declares itself pure, with no store, no container and no
+ * `HttpContext`, and a guard emitter is none of those but it is a side effect, so putting
+ * it there would have made the module's first paragraph false. The parse stays total and
+ * pure and this is where the event goes, next to the rail's other emits.
+ *
+ * It is also why the parse cannot emit for itself: a guard event with no `tenantId` is
+ * DROPPED by `wireAiAuditAnomalyWatcher`, which filters on `typeof tenantId !== 'string'`,
+ * and the parse runs before the tenant is known. So the caller emits once it knows whose
+ * request this is. The payload carries counts only, never a token or a fragment of one.
+ */
+export function noteDroppedConfirmations(
+  presented: PresentedConfirmations,
+  tenantId: string
+): readonly string[] {
+  const total = CONFIRMATION_DROP_REASONS.reduce(
+    (sum, reason) => sum + presented.dropped[reason],
+    0
+  )
+  if (total > 0) {
+    emitAiGuardEvent('guard.ai_tool_confirmation_dropped', {
+      tenantId,
+      metadata: { ...presented.dropped, live: presented.live.length },
+    })
+  }
+  return presented.live
 }
 
 /**

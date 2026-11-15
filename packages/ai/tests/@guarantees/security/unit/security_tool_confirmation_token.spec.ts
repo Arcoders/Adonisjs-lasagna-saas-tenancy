@@ -12,7 +12,7 @@ import {
 import {
   AI_TOOL_ARGS_CANONICAL_MAX_DEPTH,
   AI_TOOL_CONFIRMATION_TOKEN_MAX_LENGTH,
-  MAX_TOOL_CONFIRMATIONS_PER_REQUEST,
+  MAX_LIVE_TOOL_CONFIRMATIONS,
   TOOL_CONFIRMATION_TTL_MS,
 } from '../../../../src/config/constants.js'
 import { decideActionConfirmation } from '../../../../src/tools/tool_gate.js'
@@ -179,27 +179,86 @@ test.group('confirmation token', () => {
   })
 })
 
+/**
+ * REWRITTEN WHOLE WITH T9, and the reason is not only the return shape.
+ *
+ * Every case here used PLACEHOLDER strings: `'a'`, `'b'`, `'good'`, `'ok'`, `t0..tN`. The old
+ * parser accepted them, because all it checked was printability and a length bound, so a
+ * structurally invalid token passed the parse and died later at verification. "Drops malformed
+ * entries" therefore meant "drops entries with a space in them". T9 makes the word mean what it
+ * says: an entry that `parseToken` cannot read is malformed, and an entry whose `exp` has passed
+ * is expired, both at parse time. So the fixtures are real minted tokens now, which is the only
+ * way these cases can assert anything about a parser that reads the token's shape.
+ */
 test.group('confirmation header parsing', () => {
+  /** A token minted `agoMs` before `NOW`, so a positive `agoMs` past the TTL is expired. */
+  const mintedAt = (agoMs: number) => mintToolConfirmation(KEY, BINDING, NOW - agoMs).token
+
   test('reads a comma-separated list and a repeated header alike', ({ assert }) => {
-    assert.deepEqual(parseToolConfirmationHeader('a,b'), ['a', 'b'])
-    assert.deepEqual(parseToolConfirmationHeader(['a', 'b']), ['a', 'b'])
-    assert.deepEqual(parseToolConfirmationHeader(undefined), [])
+    const one = mintedAt(0)
+    const two = mintedAt(1)
+    assert.deepEqual(parseToolConfirmationHeader(`${one},${two}`, NOW).live, [one, two])
+    assert.deepEqual(parseToolConfirmationHeader([one, two], NOW).live, [one, two])
+    assert.deepEqual(parseToolConfirmationHeader(undefined, NOW).live, [])
   })
 
-  test('drops malformed entries instead of failing the request', ({ assert }) => {
+  test('drops bad entries instead of failing the request, and COUNTS each by reason', ({
+    assert,
+  }) => {
     // A stale or mangled token beside a good one is a cosmetic client bug. Rejecting
     // the whole request for it would turn that into a dead mutation path; dropping it
-    // lands in the same place as never sending it.
+    // lands in the same place as never sending it. What T9 adds is that it is not silent.
+    const good = mintedAt(0)
     const long = 'x'.repeat(AI_TOOL_CONFIRMATION_TOKEN_MAX_LENGTH + 1)
-    assert.deepEqual(parseToolConfirmationHeader(`good,${long},  ,ok`), ['good', 'ok'])
-    assert.deepEqual(parseToolConfirmationHeader('with space'), [])
+    const expired = mintedAt(TOOL_CONFIRMATION_TTL_MS + 1)
+    const presented = parseToolConfirmationHeader(
+      `${good},${long},  ,with space,aitc1.a.b,${expired}`,
+      NOW
+    )
+
+    assert.deepEqual(presented.live, [good])
+    assert.deepEqual(presented.dropped, {
+      // `with space` fails the printable test and `aitc1.a.b` has three parts where
+      // `parseToken` needs four: two different ways of being unreadable, one word.
+      malformed: 2,
+      oversized: 1,
+      expired: 1,
+      over_budget: 0,
+    })
+    // The empty entry between the commas is NOT a drop: a trailing comma presented
+    // nothing, and counting it would page an operator over punctuation.
   })
 
-  test('accepts at most one round worth of tokens', ({ assert }) => {
-    // A round cannot need more confirmations than it is allowed calls, so anything
-    // beyond that is a client bug or someone spraying tokens at the MAC.
-    const many = Array.from({ length: MAX_TOOL_CONFIRMATIONS_PER_REQUEST + 5 }, (_, i) => `t${i}`)
-    assert.lengthOf(parseToolConfirmationHeader(many.join(',')), MAX_TOOL_CONFIRMATIONS_PER_REQUEST)
+  test('EXPIRY is checked at parse time, so a dead token cannot occupy a live slot', ({
+    assert,
+  }) => {
+    // The defect the budget took the blame for. A client holding tokens it has collected
+    // across a conversation presents them all; before T9 the parser counted the dead ones
+    // toward the cap and `break`ed, so the good one could be cut off by its own history.
+    const alive = mintedAt(0)
+    const dead = Array.from({ length: MAX_LIVE_TOOL_CONFIRMATIONS }, (_, i) =>
+      mintedAt(TOOL_CONFIRMATION_TTL_MS + 1 + i)
+    )
+    const presented = parseToolConfirmationHeader([...dead, alive].join(','), NOW)
+
+    assert.deepEqual(presented.live, [alive])
+    assert.equal(presented.dropped.expired, MAX_LIVE_TOOL_CONFIRMATIONS)
+    assert.equal(presented.dropped.over_budget, 0)
+  })
+
+  test('over budget keeps the NEWEST, by identity', ({ assert }) => {
+    // THE PREVIOUS VERSION OF THIS CASE WAS INERT and its title said "accepts at most one
+    // round worth of tokens". It asserted `assert.lengthOf(..., CAP)`, which is green under
+    // keep-oldest and keep-newest alike, so the one property worth holding was the one it
+    // could not see. The oldest entries are precisely the ones most likely to be spent or
+    // about to expire, so keeping them is the wrong half to keep.
+    const tokens = Array.from({ length: MAX_LIVE_TOOL_CONFIRMATIONS + 5 }, (_, i) => mintedAt(i))
+    const presented = parseToolConfirmationHeader(tokens.join(','), NOW)
+
+    assert.deepEqual(presented.live, tokens.slice(5))
+    assert.equal(presented.dropped.over_budget, 5)
+    // Asserted by IDENTITY and not by count: the five dropped are the five at the front.
+    for (const old of tokens.slice(0, 5)) assert.notInclude(presented.live, old)
   })
 })
 

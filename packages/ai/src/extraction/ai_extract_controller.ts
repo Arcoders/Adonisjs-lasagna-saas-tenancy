@@ -86,7 +86,7 @@ import {
   type MintedConfirmation,
   type ToolConfirmationBinding,
 } from '../tools/tool_confirmation.js'
-import { verifyPresentedConfirmation } from '../tools/tool_gate.js'
+import { noteDroppedConfirmations, verifyPresentedConfirmation } from '../tools/tool_gate.js'
 
 /**
  * What `#verifyReview` proves, carried as one value so `#release` cannot be entered
@@ -358,13 +358,18 @@ export default class AiExtractController {
     const principalHash = hashAuditPrincipal(principal)
     const settings = resolveExtractSettings(ai?.extract)
     // Tokens for a HELD extraction, on their own header. Deliberately not the one the
-    // chat path uses: a client that echoed its tool token here would present something
-    // that cannot verify, and "presented but unmatched" is a refusal rather than a
-    // fresh challenge, so one stray header would lock that client out of ever being
-    // offered a review at all.
-    const confirmations = parseToolConfirmationHeader(
-      ctx.request.header('x-ai-extract-confirmation')
-    )
+    // chat path uses, and THE REASON THIS COMMENT GAVE IS NO LONGER THE REASON: it said
+    // that "presented but unmatched" is a refusal rather than a fresh challenge, so one
+    // stray header would lock a client out of ever being offered a review. T1 removed that
+    // refusal, so a stray tool token here is simply a token that authorizes nothing. What
+    // survives is the domain argument, which is the better one anyway: a review approval
+    // and a tool approval are different authorizations over different bindings, and one
+    // header carrying both would make a client's accumulated tool tokens compete with its
+    // review token for the same live budget.
+    //
+    // T9: the counts are noted where the tenant is known, which is the `replay` stage
+    // below, because a guard event with no tenant is dropped by the anomaly watcher.
+    const presented = parseToolConfirmationHeader(ctx.request.header('x-ai-extract-confirmation'))
     // The attempts this request is allowed to make, and therefore the number of whole
     // priced calls the currency gate has to hold for.
     const totalAttempts = 1 + settings.maxRepairAttempts
@@ -460,7 +465,13 @@ export default class AiExtractController {
         // already promised, and the only way into `#release` is holding the verified
         // value.
         replay: ({ tenant, body }) => {
-          const release = this.#verifyReview(tenant, body, principal, principalHash, confirmations)
+          const release = this.#verifyReview(
+            tenant,
+            body,
+            principal,
+            principalHash,
+            noteDroppedConfirmations(presented, tenant.id)
+          )
           return release === null
             ? this.#replay(ctx, tenant.id, body.body, principal, auditEvent)
             : this.#release(ctx, tenant, body.schema, body.body, release, auditEvent)

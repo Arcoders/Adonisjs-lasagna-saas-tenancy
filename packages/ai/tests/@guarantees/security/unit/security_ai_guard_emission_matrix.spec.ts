@@ -34,6 +34,7 @@ import {
   authorizeToolScope,
   claimVerdict,
   mintToolRegistry,
+  noteDroppedConfirmations,
   noteReplayVerdict,
   resolveKnownTool,
   verifyPresentedConfirmation,
@@ -42,6 +43,7 @@ import {
   deriveAiToolConfirmationMacKey,
   hashToolArgs,
   mintToolConfirmation,
+  parseToolConfirmationHeader,
 } from '../../../../src/tools/tool_confirmation.js'
 import type { AIToolHostDefinition } from '../../../../src/config/define_config.js'
 import { validateToolInput } from '../../../../src/tools/tool_input.js'
@@ -877,6 +879,22 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         [mintToolConfirmation(CONFIRM_KEY, CONFIRM_BINDING).token],
         CONFIRM_BINDING,
         CONFIRM_TOOL.name
+      ),
+  },
+  'guard.ai_tool_confirmation_dropped': {
+    // A SIGNAL guard, like its two siblings: the parse is fail-open, so nothing throws.
+    // The trip presents one unreadable entry; the happy case presents a live token and
+    // nothing else, so there is nothing to report.
+    trip: () =>
+      noteDroppedConfirmations(parseToolConfirmationHeader('aitc1.a.b', Date.now()), tenant.id),
+    expectThrow: null,
+    happy: () =>
+      noteDroppedConfirmations(
+        parseToolConfirmationHeader(
+          mintToolConfirmation(CONFIRM_KEY, CONFIRM_BINDING).token,
+          Date.now()
+        ),
+        tenant.id
       ),
   },
   'guard.ai_tool_confirmation_replayed': {
