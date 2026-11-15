@@ -463,7 +463,71 @@ claims to prevent. The spec enumerates every stub in `stubs/migrations/` whose `
 spec notices. Additive, with an honest residue: a producer can still hand the sink a value that gets
 truncated, and what this guarantees is that the row survives.
 
-### T7. The action ledger holds no tenant content, by type, and no retained row lacks a named reclaimer
+### T7. The action ledger holds tenant content BY DECISION, so it carries a principal and joins per-user erasure, and no retained row lacks a named reclaimer
+
+**THE STATEMENT ABOVE IS THE REVERSE OF WHAT THIS INVARIANT WAS WRITTEN AS, and the reversal is the
+user's, taken on 2026-11-12 against this document's recommendation.** Section 8's decision 2 offered
+T7 and T10 as written or the real replay hand-back; the hand-back was taken. So the `result` column
+stays and becomes live, and everything the original statement promised by EMPTYING the column has to
+be delivered by RECLAIMING it instead. The text that follows the horizontal rule below is the
+original, kept because its reasoning about the zero-caller half and the inert spec survives intact,
+and because a reader comparing the two sees exactly what the decision cost.
+
+**What the decision does and does not change.** It does not ADD retention: the column has always
+stored the handler's output unredacted, and the docblock claiming otherwise was false from the day it
+was written. What it changes is that the column has a READER, so the content reaches the principal who
+approved the action, which turns a false-and-harmless docblock into a false-and-load-bearing one and
+makes the gap filed at `ai_compliance_service.ts:219` stop being inert.
+
+**Statement.** `ai_action_ledger` carries `principal_hash`, `NOT NULL`, the same one-way SHA-256 the
+audit chain and the embeddings `actor` column use; `claim` requires it, so a row that cannot be
+erased cannot be written; `AiBackofficePrincipalPurgeSeam` is the type a store holding a person's
+data is wired as, and the ledger is one; `purgeUser` reaches the table through
+`AI_PURGE_STORES.action_ledger.run.user`; and `sweepExpired` has a production caller.
+
+**Mechanism, and four of the five are types rather than checks.** `claim`'s fourth parameter is
+REQUIRED, so every call site was named by the compiler and the proof of a resolved principal travels
+with the value that needed it: `decideActionConfirmation`'s `confirmed` arm hands back a binding whose
+`principalHash` is a plain `string`, and the plan arm carries it forward, so nothing re-tests a fact
+already established and nothing asserts it away with a `!`. The review path does the same through
+`ReviewRelease`. The seam's own type is the third: a store typed principal-scoped cannot be
+constructed without `purgeUser`, which named all three fakes the day the type changed. The fourth is
+`holdsPrincipalData` on the purge descriptor, with `ai_purge_plan_is_total.spec.ts` refusing any store
+that declares it and leaves `run.user` null, which is what makes the ledger's own history
+unrepeatable. The fifth is a spec and not a type, because no type knows whether a column holds
+somebody's data.
+
+**The ordering survives the reversal and INVERTS.** The fix order says T7's settle change before
+wiring `sweepExpired`, reasoning that wiring the sweep first makes retention look solved, rows
+disappearing after fifteen minutes, while the person-based gap is untouched and harder to see. With
+the hand-back the settle signature does not change, but the argument holds unchanged about the half
+that replaces it: `purgeUser` reaching the ledger landed first, and the sweep second, in the same
+rail.
+
+**AND A FINDING THAT IS NOT T7's, found by adding the seventh command.** Every ace command this
+package publishes failed to load. `src/boot/main.ts` resolves a manifest row with
+`new URL(command.filePath, import.meta.url)`, so the path is relative to `src/boot/`, and all six
+shipped rows carried a BARE FILENAME while the modules live in `src/audit/commands/` and
+`src/compliance/commands/`. Measured by resolving each one: every one pointed at
+`build/src/boot/<name>.js`, which does not exist. Nothing could notice, because the manifest is
+hand-maintained data that no spec opened, which is an R4 in a published surface whose only reader is
+a framework at runtime. The six are corrected and
+`tests/@architecture/boundaries/ai_commands_resolve.spec.ts` holds them, with a second rule refusing
+a bare filename specifically, since the day somebody puts a module in `src/boot/` the old shape would
+resolve again and be ambiguous with five wrong neighbours.
+
+**What the hand-back makes MOOT in the text below, so nobody implements it.** The ten-anchor rewrite
+of `security_action_ledger_at_most_once.spec.ts` was for a `settle` that lost its `result`
+parameter; `settle` keeps it, so that rewrite is not owed and the spec changes only by threading the
+new argument. And the spec the original calls "the clearest inert guard in this domain",
+`a settled effect replays its recorded result instead of re-running`, is NOT deleted: its title
+asserts a system property that no production path performed when the original was written and that
+T10 now performs, through `peek` and the re-challenge. It went from inert to live without its
+assertions changing.
+
+---
+
+### T7, as originally written. The action ledger holds no tenant content, by type, and no retained row lacks a named reclaimer
 
 `settle(tenantId, effectKey)` takes no result; the `result` column is written only by `fail()`, from a
 closed union of package-authored literals aligned with T5's four members; `ActionClaim` carries no

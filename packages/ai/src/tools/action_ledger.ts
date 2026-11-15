@@ -112,7 +112,19 @@ export default class AiActionLedger {
    * mean a stale row could block a key forever, and a fence that can wedge is worse
    * than one that cleans up after itself.
    */
-  async claim(tenantId: string, effectKey: string, toolName: string): Promise<ActionClaim> {
+  async claim(
+    tenantId: string,
+    effectKey: string,
+    toolName: string,
+    /**
+     * The one-way hash of WHO approved this effect, which the row needs because the
+     * `result` column it will carry is handed back to that person. See `purgeUser`.
+     * Required rather than optional: an action with no principal is refused before any
+     * claim is taken, so there is no caller that could legitimately omit it, and an
+     * optional parameter here is a row that silently cannot be erased.
+     */
+    principalHash: string
+  ): Promise<ActionClaim> {
     this.#assertScope(tenantId)
     const client = await this.#client()
     const expiresAt = new Date(Date.now() + this.#ttlMs)
@@ -120,19 +132,20 @@ export default class AiActionLedger {
     try {
       // safe-sql: #table is qualified via qualifyBackofficeTable (validates the schema); every value is a ? bind.
       const inserted = await client.rawQuery(
-        `INSERT INTO ${this.#table} (tenant_id, effect_key, state, tool_name, expires_at)
-         VALUES (?, ?, 'claimed', ?, ?)
+        `INSERT INTO ${this.#table} (tenant_id, effect_key, state, tool_name, principal_hash, expires_at)
+         VALUES (?, ?, 'claimed', ?, ?, ?)
          ON CONFLICT (effect_key) DO UPDATE
            SET tenant_id = EXCLUDED.tenant_id,
                state = 'claimed',
                tool_name = EXCLUDED.tool_name,
+               principal_hash = EXCLUDED.principal_hash,
                result = NULL,
                settled_at = NULL,
                created_at = now(),
                expires_at = EXCLUDED.expires_at
            WHERE ${this.#table}.expires_at <= now()
          RETURNING id`,
-        [tenantId, effectKey, toolName, expiresAt]
+        [tenantId, effectKey, toolName, principalHash, expiresAt]
       )
       if (rowCount(inserted) > 0) return { kind: 'claimed' }
     } catch (error) {
@@ -216,9 +229,16 @@ export default class AiActionLedger {
    * idempotency epoch bump: a purge that silently did nothing would be a compliance
    * bug, so the caller must see the failure.
    *
-   * These rows hold no PII: no principal, no arguments, and the key is a MAC. The
-   * audit row is what records that an action happened; this only records that one
-   * token was spent.
+   * **THESE ROWS HOLD TENANT CONTENT, and this docblock used to say the opposite.** It
+   * read "these rows hold no PII: no principal, no arguments, and the key is a MAC",
+   * and the second clause was never true of the `result` column: it has always stored
+   * the handler's own output, unredacted. What made the claim survive was that nothing
+   * READ the column, so it was false and harmless at the same time. The replay
+   * hand-back, taken on 2026-11-12, supplies the reader, and a `principal_hash` column
+   * supplies the person, so the honest statement is the one below and `purgeUser` is
+   * the consequence rather than an extra.
+   *
+   * Still no arguments, and the key is still a MAC.
    */
   async purgeTenant(tenantId: string): Promise<number> {
     const client = await this.#client()
@@ -238,6 +258,34 @@ export default class AiActionLedger {
     const client = await this.#client()
     // safe-sql: #table is qualified via qualifyBackofficeTable (validates the schema); no user input is interpolated.
     const deleted = await client.rawQuery(`DELETE FROM ${this.#table} WHERE expires_at <= now()`)
+    return rowCount(deleted)
+  }
+
+  /**
+   * Drop every record one PRINCIPAL owns inside one tenant: the per-user erasure seam.
+   *
+   * It exists because the `result` column is read. A settled row carries the handler's
+   * own output and the hand-back shows it to the person who approved the action, so a
+   * per-user erasure that did not reach this table would complete, report `ok`, and
+   * leave that person's data disclosable to any request presenting the still-live token
+   * for the remainder of its 300 seconds. That gap was filed at
+   * `ai_compliance_service.ts:219` and was INERT only while nothing read the column.
+   *
+   * Fail-closed like `purgeTenant` and for the same reason: a purge that silently did
+   * nothing is a compliance bug, so the caller must see the failure. The tenant filter
+   * is present as well as the principal one, because `backoffice` is shared and a
+   * principal hash is not scoped to a tenant by itself: two tenants can have a user
+   * with the same identifier, and erasing across the boundary would be a cross-tenant
+   * write performed by a compliance tool.
+   */
+  async purgeUser(tenantId: string, principalHash: string): Promise<number> {
+    this.#assertScope(tenantId)
+    const client = await this.#client()
+    // safe-sql: #table is qualified via qualifyBackofficeTable (validates the schema); both filters are ? binds.
+    const deleted = await client.rawQuery(
+      `DELETE FROM ${this.#table} WHERE tenant_id = ? AND principal_hash = ?`,
+      [tenantId, principalHash]
+    )
     return rowCount(deleted)
   }
 

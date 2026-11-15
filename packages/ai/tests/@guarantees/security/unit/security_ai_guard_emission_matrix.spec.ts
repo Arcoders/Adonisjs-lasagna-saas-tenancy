@@ -172,6 +172,8 @@ const INVOICE_SCHEMA = compileExtractSchema({
 
 const LEDGER_TENANT = '11111111-1111-4111-8111-111111111111'
 const LEDGER_KEY = 'f'.repeat(64)
+/** T7: a claim records WHO approved it, so the row can be reached by a per-user erasure. */
+const LEDGER_PRINCIPAL = 'c'.repeat(64)
 
 /** A well-formed action tool + its confirmation binding, for the action-tool recipes. */
 const CONFIRM_KEY = deriveAiToolConfirmationMacKey('matrix-confirmation-app-key-000000!')
@@ -343,6 +345,9 @@ function complianceForMatrix(epochFails: boolean): AiComplianceService {
     },
     actionLedger: {
       async purgeTenant() {
+        return 0
+      },
+      async purgeUser() {
         return 0
       },
     },
@@ -917,9 +922,11 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
   'guard.ai_action_ledger_unavailable': {
     // The at-most-once fence cannot be written, so the action is refused. Each
     // recipe gets its own store, so the row it asserts on is its own.
-    trip: () => ledgerWithFailingStore().claim(LEDGER_TENANT, LEDGER_KEY, 'cancel_booking'),
+    trip: () =>
+      ledgerWithFailingStore().claim(LEDGER_TENANT, LEDGER_KEY, 'cancel_booking', LEDGER_PRINCIPAL),
     expectThrow: /at-most-once record could not be written/,
-    happy: () => ledgerWithHealthyStore().claim(LEDGER_TENANT, LEDGER_KEY, 'cancel_booking'),
+    happy: () =>
+      ledgerWithHealthyStore().claim(LEDGER_TENANT, LEDGER_KEY, 'cancel_booking', LEDGER_PRINCIPAL),
   },
   'guard.ai_extraction_feedback_unavailable': {
     // The correction store is unreachable, so the submission is refused rather than

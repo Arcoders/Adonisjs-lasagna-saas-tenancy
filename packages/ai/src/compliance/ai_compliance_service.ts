@@ -173,6 +173,20 @@ export interface PurgeStoreDescriptor {
    * rather than "the purge failed". A refusal a host cannot act on is not a failure.
    */
   readonly skipOnCodes: readonly string[]
+  /**
+   * Whether this store's rows belong to a PERSON, as opposed to belonging to a tenant.
+   *
+   * It is declared rather than derived because nothing can derive it: whether a column
+   * holds somebody's data is a judgement about content, not a property of a schema. What
+   * declaring it buys is that `ai_purge_plan_is_total.spec.ts` refuses a store marked
+   * `true` whose `run.user` cell is `null`, which makes the action ledger's own history
+   * unrepeatable. That store held the handler's output unredacted from the day it shipped
+   * and had no column to match a person by, so a per-user erasure completed, reported
+   * `ok`, and left the row behind: a missing MECHANISM read as an absence of subject, and
+   * a comment in a spec said so in as many words. The next store to hold a person's data
+   * cannot be wired that way without the oracle naming it.
+   */
+  readonly holdsPrincipalData: boolean
   readonly run: PurgeRuns
 }
 
@@ -208,6 +222,7 @@ export const AI_PURGE_STORES: Record<PurgeStepName, PurgeStoreDescriptor> = {
     requires: [],
     configured: null,
     skipOnCodes: [],
+    holdsPrincipalData: false,
     run: {
       tenant: (deps, sel) => deps.idempotency.bumpEpoch(sel.tenant.id),
       user: (deps, sel) => deps.idempotency.bumpEpoch(sel.tenant.id),
@@ -219,6 +234,7 @@ export const AI_PURGE_STORES: Record<PurgeStepName, PurgeStoreDescriptor> = {
     requires: ['epoch'],
     configured: null,
     skipOnCodes: [],
+    holdsPrincipalData: true,
     run: {
       tenant: (deps, sel) => deps.memory.purgeTenant(sel.tenant.id),
       // The RAW principal: memory keys off the identifier itself.
@@ -235,6 +251,7 @@ export const AI_PURGE_STORES: Record<PurgeStepName, PurgeStoreDescriptor> = {
     // three SCANs that match nothing.
     configured: null,
     skipOnCodes: [],
+    holdsPrincipalData: true,
     run: {
       tenant: (deps, sel) => deps.companion.purgeTenant(sel.tenant.id),
       // Also the RAW principal: the record carries both a keyed MAC of it and the
@@ -248,6 +265,7 @@ export const AI_PURGE_STORES: Record<PurgeStepName, PurgeStoreDescriptor> = {
     requires: [],
     configured: null,
     skipOnCodes: [],
+    holdsPrincipalData: false,
     run: {
       tenant: (deps, sel) => deps.feedback.purgeTenant(sel.tenant.id),
       user: null,
@@ -259,13 +277,15 @@ export const AI_PURGE_STORES: Record<PurgeStepName, PurgeStoreDescriptor> = {
     requires: [],
     configured: null,
     skipOnCodes: [],
+    holdsPrincipalData: true,
     run: {
       tenant: (deps, sel) => deps.actionLedger.purgeTenant(sel.tenant.id),
-      // No per-user delete yet: the ledger's rows carry no principal column, so
-      // there is nothing to match a person by. That column and this cell land
-      // together with the replay hand-back, which is what makes the `result`
-      // column live and therefore makes a per-user erasure owe these rows.
-      user: null,
+      // THE HASH, not the principal, and this cell is T7's whole point. It read `null`
+      // with a comment saying the rows carried no principal column, which was true and
+      // was the gap: a per-user erasure completed, reported `ok`, and left a row still
+      // disclosing that person's handler output to any request presenting the live
+      // token. The column exists now and this is the delete that reaches it.
+      user: (deps, sel) => deps.actionLedger.purgeUser(sel.tenant.id, sel.principalHash),
       source: null,
     },
   },
@@ -285,6 +305,7 @@ export const AI_PURGE_STORES: Record<PurgeStepName, PurgeStoreDescriptor> = {
     // moves the published surface, and widening `rowscope_unsupported` to carry it
     // instead would fold two causes with different remedies into one word.
     skipOnCodes: ['rowscope_unsupported'],
+    holdsPrincipalData: true,
     run: {
       tenant: (deps, sel) =>
         deps.runScoped(sel.tenant, () => deps.vectorStore.purgeTenant(sel.tenant)),
@@ -368,6 +389,35 @@ export interface AiBackofficePurgeSeam {
   purgeTenant(tenantId: string): Promise<number>
 }
 
+/**
+ * A backoffice store that holds rows belonging to a PERSON, and therefore owes a per-user
+ * erasure as well as a per-tenant one.
+ *
+ * The distinction is not decoration, it is which erasures the compiler can name. The
+ * action ledger became one of these on 2026-11-12, when the replay hand-back was taken:
+ * its `result` column had always held the handler's own output unredacted, and the
+ * hand-back supplies the reader, so a settled row's content is shown to the principal who
+ * approved the action. A row that holds somebody's data joins per-user erasure.
+ *
+ * REQUIRED on the descriptor rather than optional, for the reason the seam above records
+ * about itself: the ledger shipped a `purgeTenant` documented as "the purge seam" and went
+ * the whole of its life with no caller, so a tenant erasure left its rows behind and every
+ * summary said `ok`. A store typed as principal-scoped cannot be wired without the method,
+ * so the day a second store joins this list the compiler names every construction site.
+ */
+export interface AiBackofficePrincipalPurgeSeam extends AiBackofficePurgeSeam {
+  /**
+   * Erase every row one principal owns inside one tenant. Returns rows removed.
+   *
+   * Keyed by the HASH and not the raw identifier, which is the same selector the
+   * embeddings `actor` column uses and the same value `purgeUser` already derives. The
+   * three user-scoped stores identify a person three different ways and the purge
+   * selector is a discriminated union precisely so that one value cannot be made to feed
+   * all three.
+   */
+  purgeUser(tenantId: string, principalHash: string): Promise<number>
+}
+
 export interface AiComplianceDeps {
   readonly memory: ConversationMemoryService
   readonly vectorStore: VectorStoreService
@@ -375,8 +425,14 @@ export interface AiComplianceDeps {
   readonly companion: AiCompanionPurgeSeam
   /** The correction loop's store (`backoffice.ai_extraction_feedback`). */
   readonly feedback: AiBackofficePurgeSeam
-  /** The action-tool at-most-once ledger (`backoffice.ai_action_ledger`). */
-  readonly actionLedger: AiBackofficePurgeSeam
+  /**
+   * The action-tool at-most-once ledger (`backoffice.ai_action_ledger`).
+   *
+   * PRINCIPAL-scoped since T7, unlike the correction store beside it: its `result` column
+   * carries the handler's own output and the replay hand-back shows that to the person who
+   * approved the action, so the rows are somebody's data and a per-user erasure owes them.
+   */
+  readonly actionLedger: AiBackofficePrincipalPurgeSeam
   /** Run `fn` with `tenant` bound as the active tenancy scope (kernel `tenancy.run`), so the vector ContextSeal actively protects. */
   readonly runScoped: <T>(tenant: TenantModelContract, fn: () => Promise<T>) => Promise<T>
   /** Whether embeddings are configured; when false the vector step is skipped (no table to purge). */

@@ -23,6 +23,8 @@ interface Row {
   effectKey: string
   state: string
   toolName: string
+  /** T7: who approved it, because the `result` this row carries is handed back to them. */
+  principalHash: string
   result: string | null
   expiresAt: number
 }
@@ -42,7 +44,8 @@ class FakeLedgerDb implements ActionLedgerDb {
 
         if (sql.includes('INSERT INTO')) {
           if (this.failOn === 'insert') throw dropped()
-          const [tenantId, effectKey, toolName, expiresAt] = bindings as [
+          const [tenantId, effectKey, toolName, principalHash, expiresAt] = bindings as [
+            string,
             string,
             string,
             string,
@@ -57,6 +60,10 @@ class FakeLedgerDb implements ActionLedgerDb {
             effectKey,
             state: 'claimed',
             toolName,
+            // T7: the fake records it because the real table does, and a fake that
+            // dropped it would let a per-user purge spec pass over a row it never
+            // actually matched.
+            principalHash,
             result: null,
             expiresAt: expiresAt.getTime(),
           })
@@ -119,6 +126,8 @@ function dropped(): Error {
 const TENANT = '11111111-1111-4111-8111-111111111111'
 const OTHER = '22222222-2222-4222-8222-222222222222'
 const KEY = 'a'.repeat(64)
+/** T7: a claim now records WHO approved it, because the result it carries is handed back to them. */
+const PRINCIPAL_HASH = 'b'.repeat(64)
 
 function ledgerWith(db: FakeLedgerDb, activeScope: string | undefined = undefined): AiActionLedger {
   return new AiActionLedger({
@@ -134,11 +143,13 @@ test.group('action ledger: at-most-once', () => {
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
 
-    assert.deepEqual(await ledger.claim(TENANT, KEY, 'cancel_booking'), { kind: 'claimed' })
+    assert.deepEqual(await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH), {
+      kind: 'claimed',
+    })
 
     // The disconnect-after-effect case: the effect fired, the stream died, the client
     // retried with the same token. It must NOT fire again.
-    const second = await ledger.claim(TENANT, KEY, 'cancel_booking')
+    const second = await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     assert.equal(second.kind, 'replay')
   })
 
@@ -151,7 +162,7 @@ test.group('action ledger: at-most-once', () => {
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
 
-    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     assert.isTrue(await ledger.settle(TENANT, KEY, '{"ok":true}'))
     assert.isFalse(
       await ledger.settle(TENANT, KEY, '{"ok":true}'),
@@ -168,12 +179,12 @@ test.group('action ledger: at-most-once', () => {
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
 
-    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     await ledger.fail(TENANT, KEY, 'handler threw')
 
     assert.isFalse(await ledger.settle(TENANT, KEY, '{"ok":true}'))
 
-    const replay = await ledger.claim(TENANT, KEY, 'cancel_booking')
+    const replay = await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     assert.equal(replay.kind === 'replay' ? replay.state : null, 'failed')
   })
 
@@ -181,10 +192,10 @@ test.group('action ledger: at-most-once', () => {
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
 
-    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     await ledger.settle(TENANT, KEY, '{"cancelled":"BK-1"}')
 
-    const replay = await ledger.claim(TENANT, KEY, 'cancel_booking')
+    const replay = await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     assert.equal(replay.kind, 'replay')
     assert.equal(replay.kind === 'replay' ? replay.state : null, 'settled')
     assert.equal(replay.kind === 'replay' ? replay.result : null, '{"cancelled":"BK-1"}')
@@ -197,8 +208,8 @@ test.group('action ledger: at-most-once', () => {
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
 
-    await ledger.claim(TENANT, KEY, 'cancel_booking')
-    const replay = await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
+    const replay = await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
 
     assert.equal(replay.kind === 'replay' ? replay.state : null, 'claimed')
     assert.isNull(replay.kind === 'replay' ? replay.result : 'x')
@@ -213,10 +224,10 @@ test.group('action ledger: at-most-once', () => {
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
 
-    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     await ledger.fail(TENANT, KEY, 'tool_execution_failed')
 
-    const replay = await ledger.claim(TENANT, KEY, 'cancel_booking')
+    const replay = await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     assert.equal(replay.kind, 'replay', 'a failed effect must not be re-claimable')
     assert.equal(replay.kind === 'replay' ? replay.state : null, 'failed')
   })
@@ -226,7 +237,7 @@ test.group('action ledger: at-most-once', () => {
     // insert, and the loser only discovers it AFTER its handler already ran.
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
-    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
 
     assert.lengthOf(db.statements, 1)
     assert.include(db.statements[0] ?? '', 'INSERT INTO')
@@ -237,7 +248,7 @@ test.group('action ledger: at-most-once', () => {
     const ledger = ledgerWith(db)
 
     const results = await Promise.all(
-      Array.from({ length: 8 }, () => ledger.claim(TENANT, KEY, 'cancel_booking'))
+      Array.from({ length: 8 }, () => ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH))
     )
     assert.lengthOf(
       results.filter((r) => r.kind === 'claimed'),
@@ -259,7 +270,7 @@ test.group('action ledger: fails closed', () => {
 
     let caught: unknown
     try {
-      await ledger.claim(TENANT, KEY, 'cancel_booking')
+      await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     } catch (error) {
       caught = error
     }
@@ -279,7 +290,7 @@ test.group('action ledger: fails closed', () => {
 
     let caught: unknown
     try {
-      await ledger.claim(TENANT, KEY, 'cancel_booking')
+      await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     } catch (error) {
       caught = error
     }
@@ -297,12 +308,12 @@ test.group('action ledger: fails closed', () => {
     // proof is gone, so refusing is the only honest answer.
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
-    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     db.failOn = 'select'
 
     let caught: unknown
     try {
-      await ledger.claim(TENANT, KEY, 'cancel_booking')
+      await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     } catch (error) {
       caught = error
     }
@@ -324,7 +335,7 @@ test.group('action ledger: fails closed', () => {
     // exactly what the two codes now say.
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
-    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     db.failOn = 'update'
 
     let caught: unknown
@@ -355,7 +366,7 @@ test.group('action ledger: fails closed', () => {
     // act on, on top of one it already has.
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
-    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     db.failOn = 'update'
 
     await ledger.fail(TENANT, KEY, 'tool_execution_failed')
@@ -373,7 +384,7 @@ test.group('action ledger: tenant scope', () => {
 
     let caught: unknown
     try {
-      await ledger.claim(TENANT, KEY, 'cancel_booking')
+      await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     } catch (error) {
       caught = error
     }
@@ -386,19 +397,25 @@ test.group('action ledger: tenant scope', () => {
     assert,
   }) => {
     const bound = new FakeLedgerDb()
-    assert.deepEqual(await ledgerWith(bound, TENANT).claim(TENANT, KEY, 'cancel_booking'), {
-      kind: 'claimed',
-    })
+    assert.deepEqual(
+      await ledgerWith(bound, TENANT).claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH),
+      {
+        kind: 'claimed',
+      }
+    )
     // No ambient scope is the normal streaming path (the kernel seal backstops it).
     const unbound = new FakeLedgerDb()
-    assert.deepEqual(await ledgerWith(unbound, undefined).claim(TENANT, KEY, 'cancel_booking'), {
-      kind: 'claimed',
-    })
+    assert.deepEqual(
+      await ledgerWith(unbound, undefined).claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH),
+      {
+        kind: 'claimed',
+      }
+    )
   })
 
   test('one tenant cannot read another tenant record through a replay', async ({ assert }) => {
     const db = new FakeLedgerDb()
-    await ledgerWith(db).claim(TENANT, KEY, 'cancel_booking')
+    await ledgerWith(db).claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     await ledgerWith(db).settle(TENANT, KEY, '{"secret":"tenant-a-result"}')
 
     // The same effect key, asked for by another tenant. The row exists, so the
@@ -407,7 +424,7 @@ test.group('action ledger: tenant scope', () => {
     let caught: unknown
     let returned: unknown
     try {
-      returned = await ledgerWith(db).claim(OTHER, KEY, 'cancel_booking')
+      returned = await ledgerWith(db).claim(OTHER, KEY, 'cancel_booking', PRINCIPAL_HASH)
     } catch (error) {
       caught = error
     }
@@ -430,16 +447,18 @@ test.group('action ledger: lifetime', () => {
     // tidies up: without the takeover, a stale row would block its key permanently.
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
-    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
     db.rows.get(KEY)!.expiresAt = Date.now() - 1
 
-    assert.deepEqual(await ledger.claim(TENANT, KEY, 'cancel_booking'), { kind: 'claimed' })
+    assert.deepEqual(await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH), {
+      kind: 'claimed',
+    })
   })
 
   test('purgeTenant drops that tenant records', async ({ assert }) => {
     const db = new FakeLedgerDb()
     const ledger = ledgerWith(db)
-    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.claim(TENANT, KEY, 'cancel_booking', PRINCIPAL_HASH)
 
     assert.equal(await ledger.purgeTenant(TENANT), 1)
     assert.equal(db.rows.size, 0)

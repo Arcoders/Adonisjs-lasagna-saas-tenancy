@@ -37,8 +37,13 @@ function build() {
   }
   const actionLedger = {
     calls: [] as string[],
+    userCalls: [] as string[],
     async purgeTenant(id: string) {
       actionLedger.calls.push(id)
+      return 3
+    },
+    async purgeUser(tenantId: string) {
+      actionLedger.userCalls.push(tenantId)
       return 3
     },
   }

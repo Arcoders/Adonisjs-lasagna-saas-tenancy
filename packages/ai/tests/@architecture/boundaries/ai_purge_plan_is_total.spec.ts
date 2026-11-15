@@ -89,6 +89,33 @@ test.group('D7-I5 the purge plan is total and its preconditions are reachable', 
     assert.include(lifecycle, 'action_ledger')
   })
 
+  test('every store that holds a PERSON’s data has a per-user delete', ({ assert }) => {
+    // THE ACTION LEDGER'S OWN HISTORY, turned into a rule so it cannot repeat. That store
+    // held the handler's output in `result`, unredacted, from the day it shipped, and had
+    // no column to match a person by, so a per-user erasure completed, reported `ok`, and
+    // left the row behind. A spec comment recorded the gap AS THE CONTRACT: "neither table
+    // has a principal column, so per-user erasure has nothing to target in them. Neither
+    // carries a personal identifier either, which is the same fact from the other side."
+    // The second sentence was simply false, and the first described a missing mechanism as
+    // if it were an absence of subject.
+    const missing = PURGE_STEP_ORDER.filter(
+      (name) => AI_PURGE_STORES[name].holdsPrincipalData && AI_PURGE_STORES[name].run.user === null
+    )
+    assert.deepEqual(
+      missing,
+      [],
+      'a store declared as holding a person’s data with no `run.user` cell is a per-user ' +
+        'erasure that will complete and report `ok` over rows it never reached'
+    )
+
+    // Anti-inert, both ways. Without the first, the case passes over a table where nobody
+    // declares `holdsPrincipalData`; without the second, it passes over one where every
+    // store declares it and the flag has stopped distinguishing anything.
+    const holders = PURGE_STEP_ORDER.filter((name) => AI_PURGE_STORES[name].holdsPrincipalData)
+    assert.isAbove(holders.length, 0)
+    assert.isBelow(holders.length, PURGE_STEP_ORDER.length)
+  })
+
   test('no backoffice store depends on a Redis-resident step', ({ assert }) => {
     // The finding D7-I5 exists for, stated as a rule over the table rather than as a
     // sequence in four methods. A `backoffice` row outlives the tenant schema, so

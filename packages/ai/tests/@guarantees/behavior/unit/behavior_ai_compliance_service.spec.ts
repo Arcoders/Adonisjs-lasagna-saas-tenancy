@@ -96,8 +96,17 @@ function build(over: Partial<AiComplianceDeps> = {}) {
   }
   const actionLedger = {
     calls: [] as string[],
+    // T7: the per-USER calls are recorded separately, because "the tenant purge reached
+    // it" and "the per-user purge reached it" are the two facts a spec has to be able to
+    // tell apart. Folding them into one list is how a per-user gap hides behind a
+    // per-tenant pass.
+    userCalls: [] as { tenantId: string; principalHash: string }[],
     async purgeTenant(id: string) {
       actionLedger.calls.push(id)
+      return 1
+    },
+    async purgeUser(tenantId: string, principalHash: string) {
+      actionLedger.userCalls.push({ tenantId, principalHash })
       return 1
     },
   }
@@ -183,17 +192,34 @@ test.group('behavior: AiComplianceService', (group) => {
     // The embeddings branch returns early on a null actor hash. A companion step
     // written below that line would stop being emitted the day that branch is
     // reachable, and nobody would see it go: the summary would simply be shorter.
-    const { svc, companion } = build({ embeddingsEnabled: false })
+    const { svc, companion, actionLedger } = build({ embeddingsEnabled: false })
     const summary = await svc.purgeUser(tenant, 'user-123')
     assert.lengthOf(companion.purgeUserCalls, 1)
-    // No `feedback` and no `action_ledger`, and that is correct rather than a gap:
-    // neither table has a principal column, so per-user erasure has nothing to
-    // target in them. Neither carries a personal identifier either, which is the
-    // same fact from the other side.
+
+    // REWRITTEN WITH T7, and the comment it replaces had ENCODED THE GAP AS THE
+    // CONTRACT. It read: "No `feedback` and no `action_ledger`, and that is correct
+    // rather than a gap: neither table has a principal column, so per-user erasure has
+    // nothing to target in them. Neither carries a personal identifier either, which is
+    // the same fact from the other side." Both halves were false of the ledger. It
+    // always stored the handler's own output in `result`, unredacted, so it always
+    // carried personal data; what it lacked was a column to match a person BY, which is
+    // a missing mechanism and not an absence of subject. The replay hand-back supplied
+    // the reader, T7 supplied the column, and the per-user erasure reaches it now.
+    //
+    // `feedback` is still absent and that one IS correct: the correction store is keyed
+    // by the extraction, not by a person.
     assert.deepEqual(
       summary.steps.map((s) => s.step),
-      ['epoch', 'memory', 'companion', 'embeddings']
+      ['epoch', 'memory', 'companion', 'action_ledger', 'embeddings']
     )
+    // And it reached the ledger with the HASH, which is the selector the column stores.
+    // Asserted on the value and not merely on the call, because handing it the raw
+    // principal would match nothing and report `ok`, which is the failure this whole
+    // change exists to remove.
+    assert.lengthOf(actionLedger.userCalls, 1)
+    assert.equal(actionLedger.userCalls[0]?.tenantId, tenant.id)
+    assert.equal(actionLedger.userCalls[0]?.principalHash, hashAuditPrincipal('user-123'))
+    assert.deepEqual(actionLedger.calls, [])
   })
 
   test('purgeTenant runs every store in order, backoffice included, with an ok summary', async ({

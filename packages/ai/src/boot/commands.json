@@ -26,7 +26,7 @@
       "options": {
         "startApp": true
       },
-      "filePath": "ai_audit_verify.js"
+      "filePath": "../audit/commands/ai_audit_verify.js"
     },
     {
       "commandName": "tenant:ai:purge",
@@ -90,7 +90,7 @@
       "options": {
         "startApp": true
       },
-      "filePath": "tenant_ai_purge.js"
+      "filePath": "../compliance/commands/tenant_ai_purge.js"
     },
     {
       "commandName": "tenant:ai:audit:export",
@@ -139,7 +139,7 @@
       "options": {
         "startApp": true
       },
-      "filePath": "ai_audit_export.js"
+      "filePath": "../audit/commands/ai_audit_export.js"
     },
     {
       "commandName": "tenant:ai:audit:archive",
@@ -188,7 +188,7 @@
       "options": {
         "startApp": true
       },
-      "filePath": "ai_audit_archive.js"
+      "filePath": "../audit/commands/ai_audit_archive.js"
     },
     {
       "commandName": "tenant:ai:audit:replicate",
@@ -209,7 +209,7 @@
       "options": {
         "startApp": true
       },
-      "filePath": "ai_audit_replicate.js"
+      "filePath": "../audit/commands/ai_audit_replicate.js"
     },
     {
       "commandName": "tenant:ai:compliance:capabilities",
@@ -237,7 +237,28 @@
       "options": {
         "startApp": false
       },
-      "filePath": "ai_compliance_capabilities.js"
+      "filePath": "../compliance/commands/ai_compliance_capabilities.js"
+    },
+    {
+      "commandName": "tenant:ai:actions:sweep",
+      "description": "Delete expired rows from the AI action ledger (the at-most-once fence) and report the count",
+      "help": "Suggested: run in a cron. `node ace tenant:ai:actions:sweep --json`. Since the replay hand-back these rows carry a person's data until they are reclaimed.",
+      "namespace": "tenant",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "json",
+          "flagName": "json",
+          "required": false,
+          "type": "boolean",
+          "description": "Emit a JSON result"
+        }
+      ],
+      "args": [],
+      "options": {
+        "startApp": true
+      },
+      "filePath": "../tools/commands/ai_actions_sweep.js"
     }
   ]
 }

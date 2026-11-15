@@ -282,7 +282,7 @@ test.group('AI purge-completeness across real stores', (group) => {
       'the correction is recorded before the purge'
     )
     assert.deepEqual(
-      await actionLedger.claim(tenant.id, 'e'.repeat(64), 'cancel_booking'),
+      await actionLedger.claim(tenant.id, 'e'.repeat(64), 'cancel_booking', 'f'.repeat(64)),
       { kind: 'claimed' },
       'the action fence holds a row before the purge'
     )

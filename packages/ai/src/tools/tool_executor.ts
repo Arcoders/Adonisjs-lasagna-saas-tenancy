@@ -199,7 +199,7 @@ export default class ToolExecutorService {
       // An action tool needs a human to have agreed to THIS call before it runs. The
       // decision is side-effect-free: a `challenge` mints a token but claims no fence
       // and runs nothing, so the loop can scan a whole round before committing.
-      let confirmation: { effectKey: string } | null = null
+      let confirmation: { effectKey: string; principalHash: string } | null = null
       if (t.mode === 'action') {
         const decision = await this.#planAction(t, tenant, args, principalHash, confirmations, call)
         if (decision.kind === 'challenge') {
@@ -222,7 +222,7 @@ export default class ToolExecutorService {
           })
           return decision
         }
-        confirmation = { effectKey: decision.effectKey }
+        confirmation = { effectKey: decision.effectKey, principalHash: decision.principalHash }
       }
 
       const confirmed = confirmation
@@ -275,7 +275,7 @@ export default class ToolExecutorService {
     call: AIToolCall,
     args: Record<string, unknown>,
     scope: ToolScope,
-    confirmation: { effectKey: string } | null,
+    confirmation: { effectKey: string; principalHash: string } | null,
     round: number,
     principalHash: string | null,
     maxResultChars: number,
@@ -290,7 +290,7 @@ export default class ToolExecutorService {
           tool,
           confirmation.effectKey,
           round,
-          principalHash
+          confirmation.principalHash
         )
       } catch (error) {
         this.#metric(tenant.id, AI_TOOL_DENIALS_METRIC, 1)
@@ -400,7 +400,13 @@ export default class ToolExecutorService {
     confirmations: readonly string[],
     call: AIToolCall
   ): Promise<
-    { kind: 'challenge'; challenge: ToolConfirmationChallenge } | { kind: 'run'; effectKey: string }
+    | { kind: 'challenge'; challenge: ToolConfirmationChallenge }
+    // `principalHash` rides along because the ledger row needs it and because this arm
+    // is where its non-nullness was ESTABLISHED: `decideActionConfirmation` refuses an
+    // action with no principal before returning `confirmed`, and the binding it hands
+    // back types the field as a plain `string`. Re-reading the nullable parameter above
+    // and asserting it would be a cast standing in front of a proof already in hand.
+    | { kind: 'run'; effectKey: string; principalHash: string }
   > {
     // Two ways there is no binding, kept apart all the way to the refusal. A null
     // hash means the arguments cannot be canonicalized injectively, which is a
@@ -473,7 +479,7 @@ export default class ToolExecutorService {
           }
         }
       }
-      return { kind: 'run', effectKey }
+      return { kind: 'run', effectKey, principalHash: decision.binding.principalHash }
     }
     return {
       kind: 'challenge',
@@ -501,12 +507,17 @@ export default class ToolExecutorService {
     tool: AIToolHostDefinition,
     effectKey: string,
     round: number,
-    principalHash: string | null
+    principalHash: string
   ): Promise<string> {
     // `resolveActionConfirmation` refused when the ledger was absent, so reaching here
     // means it is present. The compiler cannot follow that through, and re-testing it
     // would add a second unreachable refusal path for the same fact.
-    const claim = await this.deps.actionLedger!.claim(tenant.id, effectKey, tool.name)
+    const claim = await this.deps.actionLedger!.claim(
+      tenant.id,
+      effectKey,
+      tool.name,
+      principalHash
+    )
     if (claim.kind === 'replay') this.#metric(tenant.id, AI_TOOL_ACTION_REPLAYED_METRIC, 1)
     const verdict = claimVerdict(claim)
     // A REPLAY REACHING HERE IS THE RACE AND NOT THE COMMON CASE, because the plan

@@ -102,6 +102,14 @@ interface ReviewRelease {
   readonly verified: MintedConfirmation
   readonly ledger: AiActionLedger
   readonly principal: string
+  /**
+   * The one-way hash of the approver, which the ledger row needs because the `result` it
+   * carries is handed back to that person. It travels in this bundle for the same reason
+   * everything else here does: `#verifyReview` established it was non-null in order to
+   * build the binding at all, so re-testing it inside `#release` would be a refusal for a
+   * state this type has already excluded.
+   */
+  readonly principalHash: string
 }
 import {
   resolveReviewSettings,
@@ -1542,7 +1550,7 @@ export default class AiExtractController {
       binding,
       `${AI_EXTRACT_REVIEW_NAME_PREFIX}${body.schema.name}`
     )
-    return verified === null ? null : { verified, ledger, principal }
+    return verified === null ? null : { verified, ledger, principal, principalHash }
   }
 
   async #release(
@@ -1553,7 +1561,7 @@ export default class AiExtractController {
     release: ReviewRelease,
     auditEvent: (partial: AiExtractionAuditPart) => AiExtractionAuditEvent
   ): Promise<boolean> {
-    const { verified, ledger, principal } = release
+    const { verified, ledger, principal, principalHash } = release
 
     // `lookupDurable`, not `lookup`: the miss below is FATAL, so this read is not
     // allowed to answer "not there" when what happened is "the store did not answer".
@@ -1596,7 +1604,8 @@ export default class AiExtractController {
     const claim = await ledger.claim(
       tenant.id,
       verified.effectKey,
-      `${AI_EXTRACT_REVIEW_NAME_PREFIX}${schema.name}`
+      `${AI_EXTRACT_REVIEW_NAME_PREFIX}${schema.name}`,
+      principalHash
     )
 
     // Settle BEFORE the response goes out, not after, and the order is the whole point.

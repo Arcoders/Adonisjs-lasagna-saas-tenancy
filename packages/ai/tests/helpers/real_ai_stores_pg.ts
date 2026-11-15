@@ -72,6 +72,8 @@ const CREATE_ACTION_LEDGER = `
     effect_key char(64) NOT NULL,
     state varchar(255) NOT NULL,
     tool_name varchar(255) NOT NULL,
+    principal_hash char(64) NOT NULL,
+    hash_version smallint NOT NULL DEFAULT 1,
     result text,
     expires_at timestamptz NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),

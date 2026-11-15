@@ -24,6 +24,34 @@ export default class extends BaseSchema {
       table.uuid('id').primary().defaultTo(this.db.rawQuery('gen_random_uuid()').knexQuery)
       table.uuid('tenant_id').notNullable()
 
+      // WHO the spent confirmation belonged to, as the same one-way SHA-256 the audit
+      // chain and the embeddings `actor` column use, never the raw identifier.
+      //
+      // It exists because of what the `result` column below became. The replay hand-back
+      // was taken on 2026-11-12, so a settled row's recorded output is HANDED BACK to the
+      // principal who approved it, which makes this table hold that person's data rather
+      // than merely a spent token. A per-user erasure therefore owes these rows, and
+      // without a principal column there is nothing to match a person by: `purgeUser`
+      // would keep reporting `ok` over a row still carrying their handler output, which
+      // is exactly the shape this package has already been burned by once, when the
+      // ledger's `purgeTenant` went its whole life with no caller.
+      //
+      // NOT NULL, and that is reachable rather than optimistic: `resolveActionConfirmation`
+      // refuses an action with no principal (`tool_denied`, 403) before any claim is taken,
+      // and the review path requires one to build its binding, so no row can exist without
+      // one.
+      table.specificType('principal_hash', 'char(64)').notNullable()
+
+      // WHICH derivation produced `principal_hash`. One smallint, written now rather than
+      // when it is needed, because the alternative is a silent failure rather than a
+      // migration: `09-audit-chain.md`'s A7 may move principal attribution to a keyed MAC
+      // derived from `APP_KEY`, and on the day a key rotates, rows written under the old
+      // derivation stop matching a selector that re-derives at call time. An erasure that
+      // matches nothing and reports `ok` is the failure mode this whole column set exists
+      // to prevent, so the version travels with the hash and a rotation becomes a data
+      // question somebody can answer.
+      table.smallint('hash_version').notNullable().defaultTo(1)
+
       // The confirmation token's own MAC. UNIQUE is the whole point: an INSERT
       // conflict IS an atomic set-if-absent, so two concurrent claims on one token
       // cannot both win, with no lock and no read-then-write race.
@@ -42,8 +70,16 @@ export default class extends BaseSchema {
       table.string('state').notNullable()
       table.string('tool_name').notNullable()
 
-      // The recorded result a replay returns instead of re-executing. Bounded by
+      // The recorded result a replay hands back instead of re-executing. Bounded by
       // the caller. Never the arguments.
+      //
+      // THIS COLUMN HOLDS TENANT CONTENT AND THAT IS NOW A DECISION RATHER THAN AN
+      // ACCIDENT. It always held the handler's own output, unredacted; what changed on
+      // 2026-11-12 is that the read side exists, so the content is handed back to the
+      // principal who approved the action when they are asked whether to run it again.
+      // The honest consequence is the two columns above: a row that holds somebody's
+      // data joins per-user erasure, and `purgeUser` reaches this table by
+      // `principal_hash`.
       table.text('result').nullable()
 
       // The lifetime, enforced in the query rather than by a TTL, because Postgres
@@ -58,6 +94,9 @@ export default class extends BaseSchema {
       // The sweep that reclaims expired rows, and the per-tenant purge.
       table.index(['expires_at'], 'ai_action_ledger_expires_idx')
       table.index(['tenant_id'], 'ai_action_ledger_tenant_idx')
+      // The per-USER purge, which is a different query from the per-tenant one and would
+      // otherwise be a sequential scan of a shared table on every erasure request.
+      table.index(['tenant_id', 'principal_hash'], 'ai_action_ledger_principal_idx')
     })
   }
 
