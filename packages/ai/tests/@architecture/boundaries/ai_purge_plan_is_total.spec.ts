@@ -114,6 +114,22 @@ test.group('D7-I5 the purge plan is total and its preconditions are reachable', 
     const holders = PURGE_STEP_ORDER.filter((name) => AI_PURGE_STORES[name].holdsPrincipalData)
     assert.isAbove(holders.length, 0)
     assert.isBelow(holders.length, PURGE_STEP_ORDER.length)
+
+    // AND THE STORES ARE NAMED, because the rule above is defeated by a wrong
+    // DECLARATION and that is the shape the defect shipped in. `holdsPrincipalData` is a
+    // judgement nothing can derive, so `false` with a null `run.user` cell passes the
+    // filter happily, and `false` with a null cell is exactly what the action ledger was:
+    // a store carrying the handler's output under a docblock asserting it held no PII.
+    // Naming the three closes that, at the price of a list somebody must edit on purpose,
+    // which is the price this bundle prefers paying.
+    for (const name of ['memory', 'companion', 'action_ledger'] as const) {
+      assert.isTrue(
+        AI_PURGE_STORES[name].holdsPrincipalData,
+        `${name} holds a person's data: memory and companion sessions are theirs, and the ` +
+          "ledger's `result` column is the handler's output handed back to the approver"
+      )
+      assert.isNotNull(AI_PURGE_STORES[name].run.user)
+    }
   })
 
   test('no backoffice store depends on a Redis-resident step', ({ assert }) => {
