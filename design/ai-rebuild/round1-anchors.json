@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 170,
-    "closed": 13,
-    "byHand": 20
+    "open": 169,
+    "closed": 14,
+    "byHand": 21
   },
   "rows": [
     {
@@ -1028,10 +1028,12 @@
     {
       "location": "packages/ai/src/services/ai_compliance_service.ts:291",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (this.#gateOpen(steps)) {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "dc8f26f",
+      "reason": "Findings 1007 and 1013, the epoch gate in `autoPurge` blocking the two backoffice deletes it does not protect. The line the location named was `if (this.#gateOpen(steps)) {`, and `#gateOpen` does not exist any more: D7-I5 replaced four hand-written sequences and their four gates with `AI_PURGE_STORES`, where the precondition is per store and declared, so the derivation is honestly `absent` rather than a failure to re-derive. The defect cannot be written here again without turning two oracles red: the `requires` chain is held for reachability in BOTH plans by `ai_purge_plan_is_total.spec.ts` and by rule 2 of `check-ai-purge-covers-stores.mjs`, and `security_backoffice_erasure_survives_a_redis_outage.spec.ts` asserts by absolute per-row verdict that a failed `bumpEpoch` still reaches `backoffice.ai_extraction_feedback` and `backoffice.ai_action_ledger` on the operator path AND on the lifecycle path, which is the one where the loss is permanent. Verified by planting the analysis's own mutant, `requires: ['epoch']` on both backoffice descriptors: five oracles red, all five by AssertionError. What this row does NOT close is finding 1015, `autoPurge` never taking the dedup lock, which is D7-I7's and stays open at `:284`: the fix order forbids the obvious reading of it, because `#run`'s held-lock branch returns `ok: false` without purging and would permanently abandon a non-retryable lifecycle erasure."
     },
     {
       "location": "packages/ai/src/services/ai_compliance_service.ts:466",

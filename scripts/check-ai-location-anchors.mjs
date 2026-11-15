@@ -136,7 +136,7 @@ const TOTAL = 183
  * can be moved by a repair that leaves its defect alone. Only the rows' reasons tell them apart,
  * and they are read rather than checked.
  */
-const CLOSED_FLOOR = 13
+const CLOSED_FLOOR = 14
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60
