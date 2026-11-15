@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 168,
-    "closed": 15,
-    "byHand": 22
+    "open": 167,
+    "closed": 16,
+    "byHand": 23
   },
   "rows": [
     {
@@ -668,10 +668,12 @@
     {
       "location": "packages/ai/src/gateway/tool_confirmation.ts:186",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (out.length >= MAX_TOOL_CONFIRMATIONS_PER_REQUEST) break",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "fba63d0",
+      "reason": "Findings 200, 209 and 216, the header parser that dropped entries in silence. The anchored line was `if (out.length >= MAX_TOOL_CONFIRMATIONS_PER_REQUEST) break`, the cap that kept the OLDEST, and it does not exist: T9 replaced the whole parse with one that returns `{ live, dropped }`, checks expiry at the door and keeps the newest, so the derivation is honestly `absent`. THE ROW CLOSES ON ALL THREE FINDINGS AND THE THIRD IS THE ONE THE OTHER TWO WERE BLAMED FOR: expiry was never checked at parse time, so dead tokens occupied slots in the budget and a client holding nine aged-out tokens and one good one could be cut off from the one that worked. What holds it shut: `check-ai-invariant-16.mjs` refuses a budget initializer that is not a numeric literal, refuses a budget nothing reads, and refuses another domain deriving from it; `CONFIRMATION_DROP_REASONS` keys a `Record` so a reason without a counter is a compile error; and the rewritten `over budget keeps the NEWEST, by identity` reddens on the keep-oldest plant where the `assert.lengthOf` it replaced stayed green under both arms. T1's half of these three findings closed earlier at `tool_gate.ts:302`; this row is the accumulator half."
     },
     {
       "location": "packages/ai/src/gateway/tool_gate.ts:159",
