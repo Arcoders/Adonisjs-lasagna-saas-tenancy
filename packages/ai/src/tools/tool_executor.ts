@@ -18,9 +18,10 @@ import {
   claimRefusal,
   claimVerdict,
   noteReplayVerdict,
+  verifyPresentedConfirmation,
   authorizeToolScope,
   renderActionSummary,
-  resolveActionConfirmation,
+  decideActionConfirmation,
   resolveKnownTool,
 } from './tool_gate.js'
 import type { ActionBindingAttempt, ToolRegistry } from './tool_gate.js'
@@ -414,11 +415,22 @@ export default class ToolExecutorService {
               kind: 'bound',
               binding: { tenantId: tenant.id, principalHash, toolName: tool.name, argsHash },
             }
-    const decision = resolveActionConfirmation(
+    const decision = decideActionConfirmation(
       tool,
       tenant.id,
       attempt,
-      confirmations,
+      // The verifier is handed in as a closure, so this function keeps the presented
+      // tokens and the DECISION function never sees them. T1's count cannot be read
+      // where the verdict is taken.
+      (binding) =>
+        this.deps.confirmationMacKey === undefined
+          ? null
+          : verifyPresentedConfirmation(
+              this.deps.confirmationMacKey,
+              confirmations,
+              binding,
+              tool.name
+            ),
       this.deps.confirmationMacKey,
       this.deps.actionLedger !== undefined
     )

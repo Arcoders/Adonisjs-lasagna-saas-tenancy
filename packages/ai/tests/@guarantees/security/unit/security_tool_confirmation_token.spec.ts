@@ -15,7 +15,7 @@ import {
   MAX_TOOL_CONFIRMATIONS_PER_REQUEST,
   TOOL_CONFIRMATION_TTL_MS,
 } from '../../../../src/config/constants.js'
-import { resolveActionConfirmation } from '../../../../src/tools/tool_gate.js'
+import { decideActionConfirmation } from '../../../../src/tools/tool_gate.js'
 import type AIException from '../../../../src/runtime/ai_exception.js'
 import type { AIToolHostDefinition } from '../../../../src/config/define_config.js'
 
@@ -374,7 +374,15 @@ test.group('an unbindable argument set is refused, never minted', () => {
     // The end-to-end property. If the canonicalizer ever goes back to substituting,
     // this call mints instead of throwing and the test goes red.
     try {
-      resolveActionConfirmation(TOOL, 'tenant-a', { kind: 'unbindable_args' }, [], KEY, true, NOW)
+      decideActionConfirmation(
+        TOOL,
+        'tenant-a',
+        { kind: 'unbindable_args' },
+        () => null,
+        KEY,
+        true,
+        NOW
+      )
       assert.fail('an unbindable argument set must not produce a confirmation')
     } catch (error) {
       assert.equal((error as AIException).aiCode, 'tool_input_invalid')
@@ -385,7 +393,15 @@ test.group('an unbindable argument set is refused, never minted', () => {
     // Collapsing them would send an operator to look at authentication while the real
     // answer is that no MAC could stand behind the call.
     try {
-      resolveActionConfirmation(TOOL, 'tenant-a', { kind: 'no_principal' }, [], KEY, true, NOW)
+      decideActionConfirmation(
+        TOOL,
+        'tenant-a',
+        { kind: 'no_principal' },
+        () => null,
+        KEY,
+        true,
+        NOW
+      )
       assert.fail('a principal-less action must not produce a confirmation')
     } catch (error) {
       assert.equal((error as AIException).aiCode, 'tool_denied')

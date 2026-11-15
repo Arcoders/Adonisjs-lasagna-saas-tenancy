@@ -35,8 +35,8 @@ import {
   claimVerdict,
   mintToolRegistry,
   noteReplayVerdict,
-  resolveActionConfirmation,
   resolveKnownTool,
+  verifyPresentedConfirmation,
 } from '../../../../src/tools/tool_gate.js'
 import {
   deriveAiToolConfirmationMacKey,
@@ -853,27 +853,30 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ),
   },
   'guard.ai_tool_confirmation_unmatched': {
+    // REWRITTEN WITH T1, and the rewrite is the point. This recipe used to drive
+    // `resolveActionConfirmation` and assert it THREW `does not authorize this call`,
+    // which pinned the defect T1 removes: a client was refused for presenting
+    // something rather than for presenting the wrong thing. The refusal is gone and
+    // the signal is not, so this is a SIGNAL guard now (`expectThrow: null`) over
+    // `verifyPresentedConfirmation`, the one function that still sees the array.
+    //
     // A token was presented and it authorizes a DIFFERENT action, the shape both an
     // attacker replaying a stolen token and a model re-proposing land in.
     trip: () =>
-      resolveActionConfirmation(
-        CONFIRM_TOOL,
-        tenant.id,
-        { kind: 'bound', binding: CONFIRM_BINDING },
-        [mintToolConfirmation(CONFIRM_KEY, { ...CONFIRM_BINDING, toolName: 'other_tool' }).token],
+      verifyPresentedConfirmation(
         CONFIRM_KEY,
-        true
+        [mintToolConfirmation(CONFIRM_KEY, { ...CONFIRM_BINDING, toolName: 'other_tool' }).token],
+        CONFIRM_BINDING,
+        CONFIRM_TOOL.name
       ),
-    expectThrow: /does not authorize this call/,
+    expectThrow: null,
     // The matching token: nothing to warn about.
     happy: () =>
-      resolveActionConfirmation(
-        CONFIRM_TOOL,
-        tenant.id,
-        { kind: 'bound', binding: CONFIRM_BINDING },
-        [mintToolConfirmation(CONFIRM_KEY, CONFIRM_BINDING).token],
+      verifyPresentedConfirmation(
         CONFIRM_KEY,
-        true
+        [mintToolConfirmation(CONFIRM_KEY, CONFIRM_BINDING).token],
+        CONFIRM_BINDING,
+        CONFIRM_TOOL.name
       ),
   },
   'guard.ai_tool_confirmation_replayed': {

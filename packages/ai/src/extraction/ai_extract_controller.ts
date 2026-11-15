@@ -83,9 +83,26 @@ import {
   hashToolArgs,
   mintToolConfirmation,
   parseToolConfirmationHeader,
-  verifyToolConfirmation,
+  type MintedConfirmation,
   type ToolConfirmationBinding,
 } from '../tools/tool_confirmation.js'
+import { verifyPresentedConfirmation } from '../tools/tool_gate.js'
+
+/**
+ * What `#verifyReview` proves, carried as one value so `#release` cannot be entered
+ * without it.
+ *
+ * Four preconditions were checked in `#release` and three of them became unreachable
+ * once T1 made the route a verdict rather than a count. Handing the proofs forward is
+ * what lets those refusals be DELETED instead of left standing where nothing can reach
+ * them: a verified confirmation exists, so a key existed; a ledger exists, so the
+ * release can be recorded; and a principal resolved, so the hold can be addressed.
+ */
+interface ReviewRelease {
+  readonly verified: MintedConfirmation
+  readonly ledger: AiActionLedger
+  readonly principal: string
+}
 import {
   resolveReviewSettings,
   runReviewRules,
@@ -434,19 +451,20 @@ export default class AiExtractController {
         // so it is served here for the same reason a replay is: no selection, no
         // pricing, no provider. It also suppresses the cache entirely, which is the
         // livelock the chat path already paid for.
-        replay: ({ tenant, body }) =>
-          confirmations.length > 0
-            ? this.#release(
-                ctx,
-                tenant,
-                body.schema,
-                body.body,
-                principal,
-                principalHash,
-                confirmations,
-                auditEvent
-              )
-            : this.#replay(ctx, tenant.id, body.body, principal, auditEvent),
+        // T1: THE ROUTE IS THE VERDICT AND NOT THE COUNT. This read
+        // `confirmations.length > 0`, so a request carrying one spent review token was
+        // sent down the release path and refused there, which killed the READ path
+        // rather than a mutation: the same stale token that only delays a tool call
+        // made an extraction impossible. A token that authorizes nothing now means the
+        // same thing as no token, which is what this package's own header docblock
+        // already promised, and the only way into `#release` is holding the verified
+        // value.
+        replay: ({ tenant, body }) => {
+          const release = this.#verifyReview(tenant, body, principal, principalHash, confirmations)
+          return release === null
+            ? this.#replay(ctx, tenant.id, body.body, principal, auditEvent)
+            : this.#release(ctx, tenant, body.schema, body.body, release, auditEvent)
+        },
         select: async ({ tenant, policy, body }) => {
           const routed = await this.#route(tenant, policy, body.body)
           const provider = routed.provider
@@ -1471,52 +1489,60 @@ export default class AiExtractController {
    * would be served its own challenge forever, and no error or metric would tell it
    * apart from working.
    */
+  /**
+   * Does anything the client presented authorize releasing THIS held extraction?
+   *
+   * Returns a bundle that proves its own preconditions, or null, and null is never a
+   * refusal: it routes to the ordinary service path. T1's rule is that the count decides
+   * nothing, and the three states that used to be separate refusals collapse into it,
+   * because all three mean the same thing, no token in hand authorizes this release:
+   *
+   * - The machinery is not wired. Nothing could have minted a review token on this host,
+   *   so there is no hold to release and a fresh extraction is the right answer. The
+   *   `tool_action_unavailable` refusal that stood here is DELETED rather than kept,
+   *   because past this function it is unreachable, and an unreachable refusal is the
+   *   control this repository punishes hardest.
+   * - No principal resolved. A review binds to a person, so without one no token can
+   *   verify at all: the `tool_denied` refusal was reachable only by reading the count.
+   * - Nothing matched. The warn still fires, from `verifyPresentedConfirmation`.
+   *
+   * **This is a declared behaviour change.** A client presenting a stale or unusable
+   * review token now gets an ordinary, charged extraction where it used to get a 403 or
+   * a 503. What is NOT given away is the held answer: reaching `#release` requires the
+   * verified value, so a release still needs a real approval, by construction rather
+   * than by a check.
+   */
+  #verifyReview(
+    tenant: TenantModelContract,
+    body: { schema: CompiledExtractSchema; body: ExtractBody },
+    principal: string | null,
+    principalHash: string | null,
+    confirmations: readonly string[]
+  ): ReviewRelease | null {
+    const macKey = this.deps.confirmationMacKey
+    const ledger = this.deps.actionLedger
+    if (!macKey || ledger === undefined) return null
+    if (principal === null || principalHash === null) return null
+
+    const binding = this.#reviewBinding(tenant.id, principalHash, body.schema, body.body)
+    const verified = verifyPresentedConfirmation(
+      macKey,
+      confirmations,
+      binding,
+      `${AI_EXTRACT_REVIEW_NAME_PREFIX}${body.schema.name}`
+    )
+    return verified === null ? null : { verified, ledger, principal }
+  }
+
   async #release(
     ctx: HttpContext,
     tenant: TenantModelContract,
     schema: CompiledExtractSchema,
     body: ExtractBody,
-    principal: string | null,
-    principalHash: string | null,
-    confirmations: readonly string[],
+    release: ReviewRelease,
     auditEvent: (partial: AiExtractionAuditPart) => AiExtractionAuditEvent
   ): Promise<boolean> {
-    const macKey = this.deps.confirmationMacKey
-    const ledger = this.deps.actionLedger
-    if (!macKey || ledger === undefined) {
-      throw new AIException(
-        'tool_action_unavailable',
-        'Refusing to release the extraction: the confirmation and record-keeping machinery ' +
-          'is not wired, so an approval could be neither verified nor recorded'
-      )
-    }
-    if (principalHash === null || principal === null) {
-      throw new AIException(
-        'tool_denied',
-        'Refusing to release the extraction: a review has to be attributable to a principal, ' +
-          'and none resolved'
-      )
-    }
-
-    const binding = this.#reviewBinding(tenant.id, principalHash, schema, body)
-    const verified = verifyToolConfirmation(macKey, confirmations, binding)
-    if (!verified) {
-      // Refused rather than re-challenged, the same posture the tool path takes and for
-      // the same reason: minting a fresh challenge for every token that does not match
-      // would let a client loop a person forever. The counter is where the drift shows.
-      emitAiGuardEvent('guard.ai_tool_confirmation_unmatched', {
-        tenantId: tenant.id,
-        metadata: {
-          tool: `${AI_EXTRACT_REVIEW_NAME_PREFIX}${schema.name}`.slice(0, 64),
-          presented: confirmations.length,
-        },
-      })
-      throw new AIException(
-        'tool_confirmation_invalid',
-        'Refusing to release the extraction: the confirmation presented does not authorize ' +
-          'this request'
-      )
-    }
+    const { verified, ledger, principal } = release
 
     // `lookupDurable`, not `lookup`: the miss below is FATAL, so this read is not
     // allowed to answer "not there" when what happened is "the store did not answer".

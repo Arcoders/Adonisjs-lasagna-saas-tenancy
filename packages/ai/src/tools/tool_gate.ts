@@ -436,11 +436,18 @@ export type ActionBindingAttempt =
  * watched by rate not per event). Without it, "our redaction ate the token" and "the
  * model rephrased a number" would be the same non-signal forever.
  */
-export function resolveActionConfirmation(
+export function decideActionConfirmation(
   tool: AIToolHostDefinition,
   tenantId: string,
   attempt: ActionBindingAttempt,
-  confirmations: readonly string[],
+  /**
+   * Answers "does anything the caller holds authorize THIS binding". A FUNCTION and not
+   * a token array, which is the whole of T1's mechanism at this site: there is no
+   * `length` in scope, so `presented.length > 0` cannot be written here as a refusal,
+   * and the binding is still built inside this function after the two attempt refusals
+   * have been taken. {@link verifyPresentedConfirmation} is what a caller passes.
+   */
+  verify: (binding: ToolConfirmationBinding) => MintedConfirmation | null,
   macKey: Buffer | undefined,
   ledgerReady: boolean,
   now: number = Date.now()
@@ -475,7 +482,7 @@ export function resolveActionConfirmation(
   }
   const binding = attempt.binding
 
-  const confirmed = verifyToolConfirmation(macKey, confirmations, binding, now)
+  const confirmed = verify(binding)
   if (confirmed) {
     return {
       kind: 'confirmed',
@@ -485,18 +492,21 @@ export function resolveActionConfirmation(
     }
   }
 
-  if (confirmations.length > 0) {
-    emitAiGuardEvent('guard.ai_tool_confirmation_unmatched', {
-      tenantId,
-      metadata: { tool: tool.name.slice(0, 64), presented: confirmations.length },
-    })
-    throw new AIException(
-      'tool_confirmation_invalid',
-      'Refusing the action: the confirmation presented does not authorize this call'
-    )
-  }
-  // No token at all: the genuine first turn. Mint the challenge the loop shows the
-  // human; nothing runs until they agree and re-present it.
+  // NOTHING AUTHORIZED THIS CALL, AND THAT IS A QUESTION AND NOT A REFUSAL. The branch
+  // deleted here read `if (confirmations.length > 0) throw`, which refused a client for
+  // presenting SOMETHING rather than for presenting the wrong thing: one spent token
+  // echoed beside a good one, which this package documents as normal client behaviour,
+  // killed the request and every later action in the conversation with it. The two
+  // outcomes it separated are now one, because they are one fact: no token in hand
+  // authorizes this binding, so a human is asked. The observability for the
+  // presented-and-unmatched case did not disappear with the refusal; it moved into
+  // {@link verifyPresentedConfirmation}, which is where the array still exists.
+  //
+  // This is safe only WITH T10 landed, and the ordering is not a preference: a
+  // challenge ends the stream, no tool turn survives in conversation memory, so the
+  // model re-proposes the settled action on the re-submission and the still-live token
+  // verifies. Without T10's re-challenge the ledger would refuse it one round earlier
+  // and the 403 would have relocated rather than gone.
   return { kind: 'challenge', minted: mintToolConfirmation(macKey, binding, now) }
 }
 
@@ -546,6 +556,43 @@ const SUMMARY_REFUSAL: Record<HumanTextRefusal, ActionRefusalReason> = {
   not_a_string: 'summary_empty',
   empty: 'summary_empty',
   over_bound: 'summary_over_bound',
+}
+
+/**
+ * THE ONE CALLER OF {@link verifyToolConfirmation} IN `packages/ai/src`, and the only
+ * place a presented-but-unmatched token is observed.
+ *
+ * T1's subject is that the package decided an authorization question by COUNTING. The
+ * docblock at `tool_confirmation.ts` stated the intent: a caller distinguishes "no
+ * confirmation" from "a bad one" by how many tokens were presented. A client echoing one
+ * spent token was therefore refused for presenting SOMETHING rather than for presenting
+ * the wrong thing, and every later action in that conversation was refused with it.
+ *
+ * The repair is a verdict with no array behind it. This function answers one question,
+ * "does anything presented authorize THIS binding", emits the observability itself when
+ * something was presented and nothing matched, and hands back a value. Its callers get
+ * `MintedConfirmation | null` and cannot reach a count, so `presented.length > 0` has
+ * nowhere left to be written as a refusal.
+ *
+ * The emission stays because the signal is real: it is what distinguishes a redaction
+ * layer eating every token from a model rephrasing a number. What changes is that it is
+ * a WARN and no longer a refusal.
+ */
+export function verifyPresentedConfirmation(
+  macKey: Buffer,
+  presented: readonly string[],
+  binding: ToolConfirmationBinding,
+  subject: string,
+  now: number = Date.now()
+): MintedConfirmation | null {
+  const confirmed = verifyToolConfirmation(macKey, presented, binding, now)
+  if (confirmed === null && presented.length > 0) {
+    emitAiGuardEvent('guard.ai_tool_confirmation_unmatched', {
+      tenantId: binding.tenantId,
+      metadata: { tool: subject.slice(0, 64), presented: presented.length },
+    })
+  }
+  return confirmed
 }
 
 /**

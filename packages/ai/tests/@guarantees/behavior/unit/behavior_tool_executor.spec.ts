@@ -611,31 +611,57 @@ test.group('tool_executor: action tools (confirmation)', () => {
     assert.equal((err as AIException).aiCode, 'tool_confirmation_required')
   })
 
-  test('a presented-but-unmatched token is refused invalid and audits denied', async ({
+  // REWRITTEN WITH T1, and the previous version PINNED THE DEFECT. It was titled "a
+  // presented-but-unmatched token is refused invalid and audits denied" and asserted
+  // `tool_confirmation_invalid` plus a `denied` audit row, so the contract it held was
+  // that a client is refused for presenting SOMETHING rather than for presenting the
+  // wrong thing. One spent token echoed beside a good one, which this package's own
+  // docblock calls normal client behaviour across a multi-step conversation, killed the
+  // request and every later action in the conversation with it.
+  test('a presented-but-unmatched token CHALLENGES rather than refusing, and still warns', async ({
     assert,
   }) => {
     const { toolAudit, events } = (() => {
       const evs: AiToolAuditEvent[] = []
       return { toolAudit: { append: (e: AiToolAuditEvent) => void evs.push(e) }, events: evs }
     })()
-    const { ledger } = fakeLedger()
+    const { ledger, claimed } = fakeLedger()
     // A token minted for DIFFERENT args does not authorize this call.
     const stale = mintToolConfirmation(MAC_KEY, bindingFor({ id: 'OTHER' }))
+    const ran = { value: false }
     const svc = makeExecutor({
       getToolsConfig: () => ACTION_CONFIG,
       confirmationMacKey: MAC_KEY,
       actionLedger: ledger,
       toolAudit,
     })
-    const exec = svc.forRequest(ctx, tenant, mintToolRegistry([actionTool()]), PRINCIPAL, [
+    const exec = svc.forRequest(ctx, tenant, mintToolRegistry([actionTool(ran)]), PRINCIPAL, [
       stale.token,
     ])
-    const err = await reject(exec.plan(call('cancel_booking', '{"id":"BK-1"}'), sig, 1))
-    assert.instanceOf(err, AIException)
-    assert.equal((err as AIException).aiCode, 'tool_confirmation_invalid')
+    const outcome = await planned(exec.plan(call('cancel_booking', '{"id":"BK-1"}'), sig, 1))
+    assert.isTrue(
+      outcome.ok,
+      `an unmatched token must ask the human, and plan refused it: ${
+        outcome.ok ? '' : String(outcome.error)
+      }`
+    )
+    if (!outcome.ok) return
+    assert.equal(outcome.plan.kind, 'challenge')
+    if (outcome.plan.kind !== 'challenge') return
+
+    // A FIRST-TURN challenge, not a re-challenge: nothing in the ledger settled, so
+    // there is no previous attempt to show. The two must not be confused, because one
+    // of them says "this already happened" to a person.
+    assert.isUndefined(outcome.plan.challenge.previous)
+    // Nothing ran and no fence was taken.
+    assert.isFalse(ran.value)
+    assert.deepEqual(claimed, [])
+    // The SIGNAL survives the refusal's removal, which is the half worth keeping: it is
+    // what distinguishes a redaction layer eating every token from a model rephrasing a
+    // number. It is a warn now and the durable row is the challenge, not a denial.
     assert.include(events[0], {
-      outcome: 'denied',
-      reason: 'tool_confirmation_invalid',
+      outcome: 'challenged',
+      reason: 'action_challenge',
       mode: 'action',
     })
   })

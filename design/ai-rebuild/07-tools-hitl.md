@@ -116,6 +116,42 @@ defect** and is rewritten to assert a challenge plus the warn. **Additive**: the
 touches return zero golden hits, against a control returning `requiresConfirmation` at
 `etc/ai.api.md:693` and `etc/ai.tools.api.md:41`.
 
+**FOUR DIVERGENCES FROM THIS TEXT, EACH MEASURED WHILE BUILDING IT.**
+
+1. **The decision function takes a VERIFIER CALLBACK, not a verified value.** The statement says it
+   "receives that value", and it cannot: the binding is built inside `decideActionConfirmation`,
+   after the two attempt refusals, so a caller holding a verified value would have had to build the
+   binding first and the `no_principal` and `unbindable_args` refusals would have moved out with it.
+   A callback keeps the ordering and delivers the property the statement is for, which is that the
+   decision site has no array and therefore no `length`. Rule 3 of the scan holds exactly that.
+2. **Three refusals on the extraction path are DELETED as unreachable rather than kept.** Once the
+   route is a verdict, the machinery-absent `tool_action_unavailable` and the `tool_denied` for a
+   missing principal cannot be reached with a verified confirmation in hand, and an unreachable
+   refusal is the control this bundle punishes hardest. `#verifyReview` returns a bundle proving its
+   own preconditions, so `#release` is enterable only with them. **The declared behaviour change**:
+   a client presenting a stale or unusable review token now gets an ordinary, charged extraction
+   where it used to get a 403 or a 503. What is not given away is the held answer.
+3. **Coverage is two end-to-end specs rather than one table over both flows.** The acceptance list
+   asks for `security_confirmation_unmatched_never_refuses.spec.ts` driving both from one table; the
+   two harnesses are per-file fixtures, not shared helpers, so one table would mean duplicating a
+   controller fixture to get a weaker assertion. Instead the tool flow is asserted in
+   `behavior_tool_executor.spec.ts` and the extraction flow in `behavior_extract_controller.spec.ts`,
+   both end to end, which is stronger than a table over the shared function. The cross-flow claim
+   the table was for is held by the scan, which reaches both files.
+4. **Rule 2 of the scan is anchored on the TEXT its admitted throw carries, not on the file.** The
+   first version allowlisted paths, and the plant this document names walks straight through it: the
+   extraction controller is an admitted path, so `if (presented.length > 0) throw` could come back
+   INSIDE it with the census still reporting two anchors. Found by writing the plant rather than by
+   reading the rule, which is the same lesson D4 recorded as "a counter is not a locator", one level
+   up.
+
+**One shipped spec beyond the two this text names was rewritten**, and its new assertion is the
+stronger one: `behavior_extract_controller.spec.ts`'s "a token from one document does not release
+another" asserted a 403 status, which T1 removes. The property its title names is unchanged, so it
+now asserts on the bytes, that document one's figure appears nowhere in what document two's request
+received, and that the token it got back is its own. The old assertion would have passed on a 403
+from any cause at all.
+
 ### T10. A replay of a settled claim goes back to the human with what the first attempt returned; only an in-doubt or failed claim aborts the stream
 
 **THIS INVARIANT WAS REWRITTEN ON 2026-11-15 AND THE FIRST VERSION WAS WRONG.** It said a settled

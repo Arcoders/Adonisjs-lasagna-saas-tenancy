@@ -1386,8 +1386,28 @@ test.group('AiExtractController: human review', () => {
       headers: { 'x-ai-extract-confirmation': token },
     })
     await held.controller.extract(other.ctx)
-    assert.equal(other.responseFacade.sentStatus, 403)
-    assert.deepEqual(other.responseFacade.sentBody, { error: 'tool_confirmation_invalid' })
+
+    // REWRITTEN WITH T1, and the new assertion is the stronger one. This used to assert
+    // a 403 `tool_confirmation_invalid`, which T1 removes: a token that authorizes
+    // nothing now means the same as no token, so the request is served down the
+    // ordinary path. The property the title names is unchanged and is what is checked
+    // here instead, directly: document ONE's data is not handed back. The old
+    // assertion would have passed on a 403 from any cause at all, including one that
+    // had nothing to do with the binding, while this one fails if the leak happens.
+    // 428 and not 200: the ordinary path runs, document two's own total trips the same
+    // review rule, and a FRESH challenge is issued for it. That is the behaviour the
+    // review gate is for, reached here rather than short-circuited by a refusal.
+    assert.equal(other.responseFacade.sentStatus, 428)
+    const served = JSON.stringify(other.responseFacade.sentBody)
+    // THE PROPERTY THE TITLE NAMES, asserted on the bytes: document one's figure is
+    // nowhere in what document two's request received. The old assertion was a status
+    // code, which would have passed on a 403 from any cause at all.
+    assert.notInclude(served, '14500.00')
+    // And the token it got back is its own, not the one it presented.
+    assert.notInclude(served, token)
+    // The declared price of the change: a real extraction ran rather than being
+    // refused, so the provider was called twice.
+    assert.lengthOf(held.requests, 2)
   })
 
   test('a rule that does not fire changes nothing at all', async ({ assert }) => {

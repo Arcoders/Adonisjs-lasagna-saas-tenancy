@@ -1191,6 +1191,30 @@ export const REGISTER = [
     why: 'I13: every gateway `JSON.parse` is schema-validated or refused. 165 AI source file(s)',
   },
   {
+    file: 'check-ai-invariant-15.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 07-tools-hitl.md, T1",
+    // THE TYPE CLOSES THE DECISION SITE AND NOTHING MORE, which is why this exists. T1's defect is
+    // that the package answered an authorization question by COUNTING: a client echoing one spent
+    // token was refused for presenting SOMETHING rather than the wrong thing, and every later
+    // action in that conversation went with it. `decideActionConfirmation` takes a verifier
+    // CALLBACK now, so `confirmations.length > 0` does not typecheck where it stood. But the array
+    // still exists in the two callers and a count can be re-read anywhere else, so three things
+    // are held by scan instead.
+    //
+    // THE SHAPE SHIPPED TWICE AND THE COPY NOBODY FILED WAS WORSE. On the extraction path the
+    // count ROUTED the whole request, so a stale review token killed the READ path rather than
+    // delaying a mutation. A `tool_gate.ts`-only spec, which the first draft of this invariant
+    // asked for, could not have seen it; this scans all of `packages/ai/src`.
+    //
+    // WATCHED FAILING, both arms, each restored by the inverse edit: putting the
+    // `if (presented.length > 0) throw` back into the extraction path turns rule 2 red at the
+    // un-whitelisted throw, and adding a second `verifyToolConfirmation(` caller turns rule 1 red
+    // naming the enclosing function it was written inside.
+    why: "D4-I1's residue, three rules over `packages/ai/src` with comments stripped. Rule 1 is a SOLE-CONSTRUCTOR rule in both directions: `verifyToolConfirmation(` has exactly one call site, that site must sit inside `verifyPresentedConfirmation`, and a declaration with NO call site fails too, because a verifier nobody calls is a gate nothing enters and a rule forbidding extra callers passes happily over zero. It names the enclosing function of an offending call rather than only its line, since D4 measured that a counter is not a locator. Rule 2 is a written CENSUS of the two places `tool_confirmation_invalid` may be thrown, each with the reason it is not an unmatched token (T10's fatal replay arms, and the held answer being gone after a confirmation MATCHED), held in both directions so a stale anchor is red and the census cannot outlive its subject. Rule 3 reads `decideActionConfirmation`'s own body and refuses both `confirmations` and `.length` in it, scoped to that function because its parameter list IS the mechanism and a `.length` elsewhere is somebody counting something else. WHAT IT CANNOT DO, in those words: it cannot see a SEMANTIC re-introduction, a caller refusing on T9's drop counts or on its own header parse, and that residue is what T9's guard event is for. 17 self-test cases, one of which I had to correct: I expected the three-rules-together case to report four problems and it reports three, because rule 2 is not exercised by that fixture at all",
+  },
+  {
     file: 'check-ai-invariant-17.mjs',
     state: ACTIVE,
     selfTest: true,
