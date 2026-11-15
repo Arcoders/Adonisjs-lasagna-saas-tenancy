@@ -116,6 +116,7 @@ export interface NullMutant {
 import { D1_MUTANTS } from './corpus/d1.mutants.js'
 import { D4_MUTANTS } from './corpus/d4.mutants.js'
 import { D5_MUTANTS } from './corpus/d5.mutants.js'
+import { D4_I1_MUTANTS } from './corpus/d4_i1.mutants.js'
 import { D7_MUTANTS } from './corpus/d7.mutants.js'
 import { AI_NULL_MUTANTS } from './corpus/nulls.js'
 
@@ -132,6 +133,7 @@ import { AI_NULL_MUTANTS } from './corpus/nulls.js'
 export const MUTANTS = {
   ...D1_MUTANTS,
   ...D4_MUTANTS,
+  ...D4_I1_MUTANTS,
   ...D5_MUTANTS,
   ...D7_MUTANTS,
 } as const satisfies Readonly<Record<PatternId, readonly [Mutant, ...Mutant[]]>>

@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 169,
-    "closed": 14,
-    "byHand": 21
+    "open": 168,
+    "closed": 15,
+    "byHand": 22
   },
   "rows": [
     {
@@ -686,10 +686,12 @@
     {
       "location": "packages/ai/src/gateway/tool_gate.ts:302",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (confirmations.length > 0) {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "b484bf9",
+      "reason": "Finding 196, the branch that refused an action because a token had been PRESENTED rather than because it was the wrong token: `if (confirmations.length > 0) throw new AIException('tool_confirmation_invalid', ...)`. T1 deleted it, so the derivation is honestly `absent` rather than a failure to re-derive, and a client echoing one spent token now gets a challenge instead of losing that action and every later one in the conversation. The defect cannot be written back without turning three things red: rule 3 of `check-ai-invariant-15.mjs` refuses `confirmations` or `.length` inside `decideActionConfirmation`'s body, rule 2 refuses a `tool_confirmation_invalid` throw that is not one of the two declared anchors AND, since the first version of that rule allowlisted whole files, refuses a second throw inside an admitted one; and `behavior_tool_executor.spec.ts`'s rewritten case asserts a first-turn challenge with no fence taken. The sibling at `tool_confirmation.ts:186` stays OPEN: findings 200, 209 and 216 are the header accumulator, which is T9's, and only their correctness half was T1's. The unfiled copy on the extraction path is repaired in the same commit and the census can never name it, because no round filed it."
     },
     {
       "location": "packages/ai/src/gateway/tool_gate.ts:343",

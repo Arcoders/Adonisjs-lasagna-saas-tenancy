@@ -81,6 +81,7 @@ import { judge as judgeBoundedReads } from './check-bounded-reads.mjs'
 import { checkNoGrownLocals } from './check-ai-wire-bound.mjs'
 import { checkCappedOnce, checkOneMint } from './check-ai-invariant-18.mjs'
 import { checkNoForeignCast } from './check-ai-invariant-17.mjs'
+import { checkRefusalAnchors } from './check-ai-invariant-15.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -121,6 +122,14 @@ export const AUDITOR_ADAPTERS = {
   // refuses, written through a cast the brand cannot refuse. `checkMintIsReached` is not here
   // for the reason the comment above gives, no mutant drives it.
   'check-ai-invariant-17.mjs:checkNoForeignCast': (files) => checkNoForeignCast(files),
+  // T1's refusal census. It is the rule that caught the plant `07-tools-hitl.md` names once
+  // it stopped allowlisting whole FILES and started anchoring on the text its one admitted
+  // throw carries: the extraction controller is an admitted path, so a path-level rule let
+  // the deleted refusal come back inside it. `checkSoleVerifierCaller` and
+  // `checkDecisionReadsNoCount` are deliberately NOT here, for the reason the comments above
+  // give: no mutant in the corpus drives them, and an adapter nothing drives makes the sweep
+  // look wider than it is while the `none` arm quietly gets harder to satisfy.
+  'check-ai-invariant-15.mjs:checkRefusalAnchors': (files) => checkRefusalAnchors(files),
 }
 
 /** Occurrences of `needle` in `haystack`, counted with overlap. */
