@@ -537,6 +537,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-17',
   },
   {
+    id: 'guard.ai_tool_confirmation_replayed',
+    pillar: 'guard',
+    bugClass: 'unguarded-mutation',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_tool_confirmation_replayed:rejected',
+    severity: 'info',
+    evidence: {
+      kind: 'inherent-risk',
+      ref: "D4-I10 (T10): a spent confirmation whose effect the ledger recorded as SETTLED was presented again, so the action went back to the human with a fresh token and the recorded result in front of them instead of being refused. It is a separate id from guard.ai_tool_confirmation_unmatched on the measurement an adversarial lens took on 2026-11-15, and the measurement is the whole reason this row exists: with the settled arm emitting `unmatched`, twenty benign replays inside sixty seconds (one client retry loop) page an operator through wireAiAuditAnomalyWatcher, because that id carries a tenantId and reaches the watcher. Those twenty events are correct alarms TODAY, when each is a refused mutation, and would be false ones after T10, when each is a round that completed. Dropping the emission instead was the other option and it is worse: the unmatched row argues at length that this signal is what distinguishes 'our redaction ate the token' from 'the model rephrased a number', and that argument survives for the claimed and failed arms. So the signal is kept and moved, at severity info, because a re-challenge is the design working rather than a posture being violated",
+    },
+    guardFile: 'src/tools/tool_gate.ts',
+    reviewed: '2026-11-15',
+    nextReview: '2027-05-15',
+  },
+  {
     id: 'guard.ai_action_ledger_unavailable',
     pillar: 'guard',
     bugClass: 'unguarded-mutation',

@@ -13,6 +13,8 @@ import {
   type ToolConfirmationBinding,
 } from '../../../../src/tools/tool_confirmation.js'
 import type AiActionLedger from '../../../../src/tools/action_ledger.js'
+import { AI_TOOL_ARGS_SUMMARY_MAX_CHARS } from '../../../../src/config/constants.js'
+import type { ToolCallPlan } from '../../../../src/tools/tool_loop.js'
 import type {
   AIToolHostDefinition,
   AIToolsConfig,
@@ -408,15 +410,43 @@ test.group('tool_executor: action tools (confirmation)', () => {
     // tell "the row was marked failed" from "nothing was written", which are the two arms the
     // invariant exists to keep apart.
     const failed: { key: string; reason: string }[] = []
+    // STATEFUL since T10, and the reason is the lesson rather than the feature. The plan
+    // phase now `peek`s before it claims, and a fake with a `peek` that answers out of
+    // its own air could disagree with its `claim`: it would report no row while the
+    // claim returned a replay, so a spec could assert a routing decision the real table
+    // can never produce. Rows live here, both methods read them, and `peeked` records
+    // the reads so a spec can assert the plan phase looked BEFORE any effect ran.
+    const rows = new Map<
+      string,
+      { state: 'claimed' | 'settled' | 'failed'; result: string | null }
+    >()
+    const peeked: string[] = []
     const ledger = {
+      peek: async (_t: string, key: string) => {
+        peeked.push(key)
+        return rows.get(key) ?? null
+      },
       claim: async (_t: string, key: string) => {
         claimed.push(key)
-        return claim()
+        const verdict = await claim()
+        rows.set(
+          key,
+          verdict.kind === 'claimed'
+            ? { state: 'claimed', result: null }
+            : { state: verdict.state, result: null }
+        )
+        return verdict
       },
-      settle: async (_t: string, key: string) => void settled.push(key),
-      fail: async (_t: string, key: string, reason: string) => void failed.push({ key, reason }),
+      settle: async (_t: string, key: string, result: string | null = null) => {
+        settled.push(key)
+        rows.set(key, { state: 'settled', result })
+      },
+      fail: async (_t: string, key: string, reason: string) => {
+        failed.push({ key, reason })
+        rows.set(key, { state: 'failed', result: reason })
+      },
     }
-    return { ledger: ledger as unknown as AiActionLedger, claimed, settled, failed }
+    return { ledger: ledger as unknown as AiActionLedger, claimed, settled, failed, rows, peeked }
   }
 
   function bindingFor(args: Record<string, unknown>): ToolConfirmationBinding {
@@ -626,7 +656,15 @@ test.group('tool_executor: action tools (confirmation)', () => {
     assert.equal((err as AIException).aiCode, 'tool_action_unavailable')
   })
 
-  test('a replayed confirmation is refused before the effect (run throws, handler never runs)', async ({
+  // RETITLED with T10. It used to read "a replayed confirmation is refused before the
+  // effect", which stopped being the common case: the plan phase peeks now, so a settled
+  // replay is routed to a re-challenge and never reaches `run`. What this spec drives is
+  // the RACE that remains, and the fake makes it precisely: `peek` finds no row because
+  // `claim` has not been called yet, and `claim` then reports the key settled, which is
+  // another request settling it in between. From inside `run` there is nothing to do but
+  // refuse: the round is past its scan, a result turn is owed, and a challenge here would
+  // end a stream that has already run whatever preceded this call.
+  test('the race where a key settles between the peek and the claim is refused inside run', async ({
     assert,
   }) => {
     const ran = { value: false }
@@ -648,6 +686,235 @@ test.group('tool_executor: action tools (confirmation)', () => {
     assert.instanceOf(err, AIException)
     assert.equal((err as AIException).aiCode, 'tool_confirmation_invalid')
     assert.isFalse(ran.value)
+  })
+
+  // --- T10: a settled replay asks the human again ---------------------------------
+  //
+  // THE DEFECT THESE SPECS EXIST FOR WAS FOUND BY PLANTING T10 AS FIRST WRITTEN, on
+  // 2026-11-15, and it is not the one the invariant was written against. T10 proposed
+  // that a settled replay COMPLETE the round with the recorded result. Measured, that
+  // silently swallows a DELIBERATE REPEAT: the model re-proposes identical arguments, so
+  // `hashToolArgs` gives the same `argsHash` and the binding is the same value, the
+  // client still presents the token it holds (which this package documents as normal
+  // client behaviour and gives it no way to know is spent), `verifyToolConfirmation`
+  // consults no ledger so it verifies for its whole 300 second life, and the round hands
+  // the model the FIRST attempt's receipt as this round's answer. The human is never
+  // asked, the second effect never happens, and the model reports a success that did not
+  // occur. So the settled arm re-challenges.
+
+  /** A ledger holding one settled row for `key`, with `result` as its recorded output. */
+  function settledLedger(key: string, result: string | null) {
+    const made = fakeLedger()
+    made.rows.set(key, { state: 'settled', result })
+    return made
+  }
+
+  /**
+   * Settle a plan into a value either way, so a spec that expects a CHALLENGE reports a
+   * refusal as an assertion naming it rather than as an unhandled rejection.
+   *
+   * It exists because of what the mutant looks like: mapping `settled` to `fatal` makes
+   * `plan` throw, and a spec awaiting it bare goes red with the production exception and
+   * no statement of what it wanted. D4 measured the cost of a red whose reason you have
+   * not checked, so the reason is made explicit here.
+   */
+  async function planned(run: Promise<ToolCallPlan>) {
+    return run.then(
+      (plan) => ({ ok: true as const, plan }),
+      (error: unknown) => ({ ok: false as const, error })
+    )
+  }
+
+  test('a settled replay RE-CHALLENGES with the recorded result, runs nothing and refuses nothing', async ({
+    assert,
+  }) => {
+    const ran = { value: false }
+    const minted = mintToolConfirmation(MAC_KEY, bindingFor({ id: 'BK-1' }))
+    const { ledger, claimed, peeked } = settledLedger(minted.effectKey, '{"cancelled":"BK-1"}')
+    const svc = makeExecutor({
+      getToolsConfig: () => ACTION_CONFIG,
+      confirmationMacKey: MAC_KEY,
+      actionLedger: ledger,
+    })
+    const exec = svc.forRequest(ctx, tenant, mintToolRegistry([actionTool(ran)]), PRINCIPAL, [
+      minted.token,
+    ])
+    const outcome = await planned(exec.plan(call('cancel_booking', '{"id":"BK-1"}'), sig, 1))
+    assert.isTrue(
+      outcome.ok,
+      `a settled replay must go back to the human, and plan threw instead: ${
+        outcome.ok ? '' : String(outcome.error)
+      }`
+    )
+    if (!outcome.ok) return
+    const plan = outcome.plan
+
+    assert.equal(plan.kind, 'challenge')
+    if (plan.kind !== 'challenge') return
+    assert.deepEqual(plan.challenge.previous, {
+      kind: 'shown',
+      result: '{"cancelled":"BK-1"}',
+    })
+    // A FRESH token, because the presented one is spent. Agreeing therefore runs the
+    // action again rather than being fenced out, which is the point of asking.
+    assert.notEqual(plan.challenge.token, minted.token)
+    // The human still gets the host's summary: the question is "run it again?", so the
+    // thing being authorized has to be in front of them too.
+    assert.isNotEmpty(plan.challenge.summary)
+
+    assert.isFalse(ran.value)
+    // The plan phase LOOKED and did not CLAIM: `peek` is a read, so the scan stays free
+    // of effects and a round proposing two actions cannot half-apply around this.
+    assert.deepEqual(peeked, [minted.effectKey])
+    assert.deepEqual(claimed, [])
+  })
+
+  test("the deliberate repeat: identical arguments and the same spent token ask the human rather than reporting the first effect's result", async ({
+    assert,
+  }) => {
+    const ran = { value: false }
+    const args = '{"id":"BK-1"}'
+    const minted = mintToolConfirmation(MAC_KEY, bindingFor({ id: 'BK-1' }))
+    const { ledger } = settledLedger(minted.effectKey, '{"transferred":500,"ref":"TX-1"}')
+    const svc = makeExecutor({
+      getToolsConfig: () => ACTION_CONFIG,
+      confirmationMacKey: MAC_KEY,
+      actionLedger: ledger,
+    })
+    const exec = svc.forRequest(ctx, tenant, mintToolRegistry([actionTool(ran)]), PRINCIPAL, [
+      minted.token,
+    ])
+    const outcome = await planned(exec.plan(call('cancel_booking', args), sig, 1))
+
+    // NOT a run, so the first attempt's receipt is never handed back as this round's
+    // answer, and NOT a refusal, so the conversation is not wedged either.
+    assert.isTrue(
+      outcome.ok,
+      `a deliberate repeat must be put to the human, and plan refused it: ${
+        outcome.ok ? '' : String(outcome.error)
+      }`
+    )
+    if (!outcome.ok) return
+    assert.equal(outcome.plan.kind, 'challenge')
+    if (outcome.plan.kind !== 'challenge') return
+    assert.equal(outcome.plan.challenge.previous?.kind, 'shown')
+    assert.isFalse(ran.value)
+  })
+
+  test('a recorded result too long to show whole is WITHHELD with its reason, and the challenge still goes out', async ({
+    assert,
+  }) => {
+    const ran = { value: false }
+    const minted = mintToolConfirmation(MAC_KEY, bindingFor({ id: 'BK-1' }))
+    // Over the one documented human-text bound. Trimming it would hand a person a
+    // fragment to authorize on, which T4 refuses; refusing the challenge would wedge
+    // the conversation this exists to unwedge. So it is absent WITH a reason.
+    const { ledger } = settledLedger(
+      minted.effectKey,
+      'x'.repeat(AI_TOOL_ARGS_SUMMARY_MAX_CHARS + 1)
+    )
+    const svc = makeExecutor({
+      getToolsConfig: () => ACTION_CONFIG,
+      confirmationMacKey: MAC_KEY,
+      actionLedger: ledger,
+    })
+    const exec = svc.forRequest(ctx, tenant, mintToolRegistry([actionTool(ran)]), PRINCIPAL, [
+      minted.token,
+    ])
+    const plan = await exec.plan(call('cancel_booking', '{"id":"BK-1"}'), sig, 1)
+    assert.equal(plan.kind, 'challenge')
+    if (plan.kind !== 'challenge') return
+    assert.deepEqual(plan.challenge.previous, { kind: 'withheld', reason: 'over_bound' })
+    assert.isFalse(ran.value)
+  })
+
+  test('a NULL recorded result is withheld as `absent`, never shown as an empty success', async ({
+    assert,
+  }) => {
+    const ran = { value: false }
+    const minted = mintToolConfirmation(MAC_KEY, bindingFor({ id: 'BK-1' }))
+    const { ledger } = settledLedger(minted.effectKey, null)
+    const svc = makeExecutor({
+      getToolsConfig: () => ACTION_CONFIG,
+      confirmationMacKey: MAC_KEY,
+      actionLedger: ledger,
+    })
+    const exec = svc.forRequest(ctx, tenant, mintToolRegistry([actionTool(ran)]), PRINCIPAL, [
+      minted.token,
+    ])
+    const plan = await exec.plan(call('cancel_booking', '{"id":"BK-1"}'), sig, 1)
+    assert.equal(plan.kind, 'challenge')
+    if (plan.kind !== 'challenge') return
+    assert.deepEqual(plan.challenge.previous, { kind: 'withheld', reason: 'absent' })
+  })
+
+  for (const state of ['claimed', 'failed'] as const) {
+    test(`a ${state} replay stays FATAL in the plan phase, and the human is not told it already ran`, async ({
+      assert,
+    }) => {
+      const ran = { value: false }
+      const minted = mintToolConfirmation(MAC_KEY, bindingFor({ id: 'BK-1' }))
+      // `claimed` is the honest unknown: a previous attempt never finished, so saying
+      // "this already ran and returned X" would be the lie the refusal prevents. The
+      // row carries a result on purpose, so the spec shows the refusal is the STATE's
+      // doing and not an absence of something to show.
+      const made = fakeLedger()
+      made.rows.set(minted.effectKey, { state, result: 'ignored' })
+      const svc = makeExecutor({
+        getToolsConfig: () => ACTION_CONFIG,
+        confirmationMacKey: MAC_KEY,
+        actionLedger: made.ledger,
+      })
+      const exec = svc.forRequest(ctx, tenant, mintToolRegistry([actionTool(ran)]), PRINCIPAL, [
+        minted.token,
+      ])
+      const err = await reject(exec.plan(call('cancel_booking', '{"id":"BK-1"}'), sig, 1))
+      assert.instanceOf(err, AIException)
+      assert.equal((err as AIException).aiCode, 'tool_confirmation_invalid')
+      assert.isFalse(ran.value)
+      assert.deepEqual(made.claimed, [])
+    })
+  }
+
+  test('both challenge kinds write a durable audit row, and the reason tells them apart', async ({
+    assert,
+  }) => {
+    const ran = { value: false }
+    const rows: { outcome: string; reason: string | null; latencyMs: number | null }[] = []
+    const sink = {
+      append: async (e: { outcome: string; reason: string | null; latencyMs: number | null }) =>
+        void rows.push({ outcome: e.outcome, reason: e.reason, latencyMs: e.latencyMs }),
+    }
+
+    // The first turn: no token at all.
+    const fresh = fakeLedger()
+    const svc1 = makeExecutor({
+      getToolsConfig: () => ACTION_CONFIG,
+      confirmationMacKey: MAC_KEY,
+      actionLedger: fresh.ledger,
+      toolAudit: sink as never,
+    })
+    await svc1
+      .forRequest(ctx, tenant, mintToolRegistry([actionTool(ran)]), PRINCIPAL, [])
+      .plan(call('cancel_booking', '{"id":"BK-1"}'), sig, 1)
+
+    // The re-challenge: a spent token over a settled row.
+    const minted = mintToolConfirmation(MAC_KEY, bindingFor({ id: 'BK-1' }))
+    const replayed = settledLedger(minted.effectKey, '{"ok":true}')
+    const svc2 = makeExecutor({
+      getToolsConfig: () => ACTION_CONFIG,
+      confirmationMacKey: MAC_KEY,
+      actionLedger: replayed.ledger,
+      toolAudit: sink as never,
+    })
+    await svc2
+      .forRequest(ctx, tenant, mintToolRegistry([actionTool(ran)]), PRINCIPAL, [minted.token])
+      .plan(call('cancel_booking', '{"id":"BK-1"}'), sig, 1)
+
+    assert.deepEqual(rows, [
+      { outcome: 'challenged', reason: 'action_challenge', latencyMs: null },
+      { outcome: 'challenged', reason: 'action_rechallenge_settled', latencyMs: null },
+    ])
   })
 })
 

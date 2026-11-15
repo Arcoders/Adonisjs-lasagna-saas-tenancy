@@ -23,6 +23,7 @@ import {
   MAX_TOOL_RESULT_CHARS,
 } from '../config/constants.js'
 import { TOOL_CONFIRMATION_EVENT } from '../runtime/sse_constants.js'
+import type { PreviousAttempt } from './tool_gate.js'
 
 /**
  * A human-in-the-loop confirmation challenge for one proposed action call.
@@ -42,6 +43,22 @@ export interface ToolConfirmationChallenge {
   readonly token: string
   /** Absolute expiry, ms since epoch. */
   readonly expiresAt: number
+  /**
+   * What an earlier attempt on the SPENT token recorded, present only when this
+   * challenge is a re-challenge of a settled claim (T10).
+   *
+   * It is the difference between asking a human "approve this" and asking them "this
+   * already ran and returned X, run it again?". Carrying it is what stops a deliberate
+   * repeat from being answered with the first attempt's receipt, and what stops the
+   * same repeat from being refused outright. The result is WHOLE or WITHHELD with a
+   * reason, never trimmed, because a person authorizes an effect on the strength of
+   * what they are shown.
+   *
+   * It carries no tenant, principal or arguments, for the same reason the rest of this
+   * interface does not: a handler's own recorded output is the one thing here that is
+   * the tenant's, and it reaches only the principal the spent token was bound to.
+   */
+  readonly previous?: PreviousAttempt
 }
 
 /**

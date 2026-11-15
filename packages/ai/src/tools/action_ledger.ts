@@ -241,6 +241,30 @@ export default class AiActionLedger {
     return rowCount(deleted)
   }
 
+  /**
+   * Read an effect's recorded state WITHOUT taking the fence. Null when no live row
+   * owns the key.
+   *
+   * It exists so the plan phase can route a replay, and the reason that matters is
+   * that `claim` WRITES: it is an upsert, so calling it to find out whether an effect
+   * already happened takes the fence as a side effect. The loop's whole
+   * no-half-applied-round guarantee rests on the plan phase being free of those, and
+   * today the replay refusal is thrown from `run` instead, which is precisely why a
+   * round proposing two actions can apply the first and then die refusing the second.
+   *
+   * THIS READ IS NOT THE FENCE AND NOTHING HERE PRETENDS IT IS. Between this answer
+   * and `claim`'s statement another request can settle the same key, so the verdict
+   * taken from it is a ROUTING decision and `claim`'s own return stays authoritative.
+   * What it buys is that the common replay is decided before any effect runs.
+   */
+  async peek(
+    tenantId: string,
+    effectKey: string
+  ): Promise<{ state: 'claimed' | 'settled' | 'failed'; result: string | null } | null> {
+    this.#assertScope(tenantId)
+    return this.#lookup(tenantId, effectKey)
+  }
+
   async #lookup(
     tenantId: string,
     effectKey: string

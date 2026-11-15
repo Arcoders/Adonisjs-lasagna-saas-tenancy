@@ -259,7 +259,26 @@ export interface AiToolAuditEvent {
    * host that only reads this field, and a host that switches exhaustively gets the compile
    * error, which is the correct notification rather than a surprise at runtime.
    */
-  readonly outcome: 'intent' | 'completed' | 'denied' | 'failed' | 'error' | 'unknown'
+  /**
+   * `challenged` is new in T10 and it closes a hole wider than T10. A challenge is the
+   * moment a human is ASKED to authorize an effect, and until now the durable chain
+   * recorded nothing about it: `plan` returned the challenge and the loop emitted the
+   * frame with no row written, so the one question an auditor most wants to ask of a
+   * human-in-the-loop system, how many times was a person asked and about what, had no
+   * answer. It also carries the arm T10 adds, a re-challenge of a settled claim, which
+   * discloses a recorded result to the principal and so must leave a trace; without it
+   * the alternative arms were silence, or an `intent` row with no `completed` after it,
+   * which is bit-for-bit the signature this package defines as "the process died
+   * mid-effect, the effect state is UNKNOWN". `reason` is what tells the two apart.
+   */
+  readonly outcome:
+    | 'intent'
+    | 'completed'
+    | 'denied'
+    | 'failed'
+    | 'error'
+    | 'unknown'
+    | 'challenged'
   /** The refusal / failure code (e.g. 'tool_denied', 'tool_execution_failed'), never a result value. */
   readonly reason: string | null
   /** The 1-based tool-loop round this call ran in. */

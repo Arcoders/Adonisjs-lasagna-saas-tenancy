@@ -360,7 +360,33 @@ const ACTION_REFUSALS: Record<ActionRefusalReason, string> = {
  * thrown, not returned.
  */
 export type ActionConfirmation =
-  | { readonly kind: 'confirmed'; readonly confirmation: MintedConfirmation }
+  | {
+      readonly kind: 'confirmed'
+      readonly confirmation: MintedConfirmation
+      /**
+       * The binding the token verified against, handed back so a caller that has to
+       * mint a REPLACEMENT token for the same call does not rebuild it.
+       *
+       * T10's re-challenge needs one: a settled replay sends the human back a fresh
+       * token, and rebuilding the binding at that call site would mean re-testing
+       * `attempt.kind === 'bound'`, a fact this function already established by not
+       * throwing, and writing an arm for a state that cannot occur.
+       */
+      readonly binding: ToolConfirmationBinding
+      /**
+       * Mint a REPLACEMENT token for this same call, for the one caller that needs one:
+       * T10's re-challenge of a settled replay, where the presented token is spent.
+       *
+       * It is a closure and not a key because the key is the thing worth not handing
+       * out. This arm has already proved `macKey` is present by not throwing
+       * `tool_action_unavailable`, so a caller minting from `deps.confirmationMacKey`
+       * would either re-test that fact, adding a second unreachable refusal for it, or
+       * assert it away with a `!`. The capability is obtainable only from the arm that
+       * established the precondition, which is the arrangement sol's platform session
+       * uses for the same reason.
+       */
+      readonly remint: (now?: number) => MintedConfirmation
+    }
   | { readonly kind: 'challenge'; readonly minted: MintedConfirmation }
 
 /**
@@ -450,7 +476,14 @@ export function resolveActionConfirmation(
   const binding = attempt.binding
 
   const confirmed = verifyToolConfirmation(macKey, confirmations, binding, now)
-  if (confirmed) return { kind: 'confirmed', confirmation: confirmed }
+  if (confirmed) {
+    return {
+      kind: 'confirmed',
+      confirmation: confirmed,
+      binding,
+      remint: (at = Date.now()) => mintToolConfirmation(macKey, binding, at),
+    }
+  }
 
   if (confirmations.length > 0) {
     emitAiGuardEvent('guard.ai_tool_confirmation_unmatched', {
@@ -516,33 +549,160 @@ const SUMMARY_REFUSAL: Record<HumanTextRefusal, ActionRefusalReason> = {
 }
 
 /**
- * Turn an action-ledger claim into a go / no-go. A `replay` means this exact
- * confirmation already fired, so the effect must not happen again.
- *
- * The two replay messages differ because the states differ in kind. A settled or
- * failed record is a clean "already used". A record still reading `claimed` means a
- * previous attempt never finished, so whether it took effect is genuinely unknown:
- * saying "already done" could be a lie and saying "it failed" would invite a retry
- * that doubles it. The honest answer is to tell the human to decide again, which
- * mints a fresh token and a fresh effect.
+ * Every state a ledger replay can report, as a tuple, so the verdict table below is a
+ * `Record` over it and a fourth state without a verdict does not compile.
  */
-export function assertClaimUsable(
-  claim: { kind: 'claimed' } | { kind: 'replay'; state: 'claimed' | 'settled' | 'failed' },
+export const CLAIM_REPLAY_STATES = ['claimed', 'settled', 'failed'] as const
+
+export type ClaimReplayState = (typeof CLAIM_REPLAY_STATES)[number]
+
+/**
+ * What the human is told about the attempt that already ran, when they are asked
+ * whether to run it again.
+ *
+ * WHOLE OR WITHHELD, NEVER CUT, which is T4's rule applied to a second kind of
+ * human-facing text rather than a second rule invented for it. The recorded result goes
+ * through {@link boundedHumanText}, the one mint, so a result too long to show is
+ * `withheld` with its reason instead of a trimmed string a person would read as the
+ * whole answer. Withholding does not refuse the challenge: a human who cannot be shown
+ * the previous output can still be told that there was one, and refusing here would
+ * wedge the conversation the challenge exists to unwedge.
+ */
+export type PreviousAttempt =
+  | { readonly kind: 'shown'; readonly result: WholeHumanText }
+  | { readonly kind: 'withheld'; readonly reason: HumanTextRefusal | 'absent' }
+
+/**
+ * The verdict on an action-ledger claim or peek. It never throws, so the caller decides
+ * what a `fatal` becomes, and the two non-proceed arms are different facts.
+ */
+export type ClaimVerdict =
+  | { readonly kind: 'proceed' }
+  | { readonly kind: 'rechallenge'; readonly previous: PreviousAttempt }
+  | { readonly kind: 'fatal'; readonly state: ClaimReplayState }
+
+/**
+ * Which replay state is fatal and which goes back to the human.
+ *
+ * A `Record` over {@link CLAIM_REPLAY_STATES} with NO `default` and deliberately no
+ * `switch`, the device T5 uses, because a `default` arm absorbs the member it exists to
+ * catch and a fourth ledger state would silently inherit whichever arm it fell into.
+ *
+ * `claimed` STAYS FATAL ON PURPOSE. It is the honest unknown: a previous attempt never
+ * finished, so whether it took effect cannot be known from here, and telling a human
+ * "this already ran and returned X" about it would be the lie the refusal prevents.
+ * `failed` stays fatal for the opposite reason, that the token is spent on a decision
+ * the system did observe.
+ *
+ * `settled` RE-CHALLENGES RATHER THAN COMPLETING THE ROUND, and that is the correction
+ * an adversarial lens forced on 2026-11-15, measured by planting the invariant as it was
+ * first written. Completing the round silently swallows a DELIBERATE REPEAT: the model
+ * re-proposes identical arguments, so the binding and therefore the token are the same
+ * value, `verifyToolConfirmation` consults no ledger and the token verifies for its
+ * whole 300 second life, and the round would hand back the FIRST attempt's receipt as
+ * this round's answer. The human is never asked, the second effect never happens, and
+ * the model reports a success that did not occur. That is the swallowing
+ * `MintedConfirmation.effectKey`'s own docblock says the MAC keying exists to prevent,
+ * re-introduced one layer up. Re-challenging keeps the token spent, puts the repeat to a
+ * person with the recorded result in front of them, and lets them decide.
+ */
+const REPLAY_VERDICT = {
+  claimed: 'fatal',
+  settled: 'rechallenge',
+  failed: 'fatal',
+} as const satisfies Record<ClaimReplayState, 'fatal' | 'rechallenge'>
+
+/**
+ * Turn a claim or a peek into a verdict. A `replay` means this exact confirmation
+ * already fired, so the effect never happens again on this token in any arm.
+ */
+export function claimVerdict(
+  claim: { kind: 'claimed' } | { kind: 'replay'; state: ClaimReplayState; result?: string | null }
+): ClaimVerdict {
+  if (claim.kind === 'claimed') return { kind: 'proceed' }
+  const verdict = REPLAY_VERDICT[claim.state]
+  // The fatal arm carries the state it WAS, not a guess at which of two it must have
+  // been. The first version narrowed with `claim.state === 'failed' ? 'failed' :
+  // 'claimed'`, which is correct only while the table maps exactly `settled` to
+  // `rechallenge`: planting `settled: 'fatal'` made it refuse a settled row with the
+  // words "an earlier attempt did not finish", a message that lies about a row the
+  // system watched settle. A latent wrong message found by reading a mutant's output
+  // rather than only its colour.
+  if (verdict === 'fatal') return { kind: 'fatal', state: claim.state }
+  return { kind: 'rechallenge', previous: previousAttemptOf(claim.result ?? null) }
+}
+
+/**
+ * Emit the observability for a verdict, and nothing else. Returns the verdict so a
+ * caller reads it as one step.
+ *
+ * It takes the VERDICT rather than a state so that the thing a witness drives is
+ * {@link REPLAY_VERDICT} itself: mapping `settled` to `fatal` stops this emitting, which
+ * is what makes the emission matrix's row a real oracle rather than a test of an
+ * emitter. Only the re-challenge arm emits here; `fatal` emits from
+ * {@link claimRefusal}, because a refusal and a question put back to a human are
+ * different events and an operator watching one by rate must not be paged by the other.
+ */
+export function noteReplayVerdict(
+  verdict: ClaimVerdict,
   tenantId: string,
   toolName: string
-): void {
-  if (claim.kind === 'claimed') return
+): ClaimVerdict {
+  if (verdict.kind === 'rechallenge') {
+    emitAiGuardEvent('guard.ai_tool_confirmation_replayed', {
+      tenantId,
+      metadata: { tool: toolName.slice(0, 64), shown: verdict.previous.kind },
+    })
+  }
+  return verdict
+}
+
+/** The recorded result as something a human may be shown, or a named withholding. */
+export function previousAttemptOf(result: string | null): PreviousAttempt {
+  if (result === null) return { kind: 'withheld', reason: 'absent' }
+  const verdict = boundedHumanText(result)
+  return verdict.kind === 'whole'
+    ? { kind: 'shown', result: verdict.text }
+    : { kind: 'withheld', reason: verdict.reason }
+}
+
+/**
+ * The refusal a `fatal` verdict becomes, with the message each state earns.
+ *
+ * A record still reading `claimed` means a previous attempt never finished, so whether
+ * it took effect is genuinely unknown: saying "already done" could be a lie and saying
+ * "it failed" would invite a retry that doubles it. The honest answer is to tell the
+ * human to decide again, which mints a fresh token and a fresh effect.
+ */
+export function claimRefusal(
+  state: ClaimReplayState,
+  tenantId: string,
+  toolName: string
+): AIException {
   emitAiGuardEvent('guard.ai_tool_confirmation_unmatched', {
     tenantId,
-    metadata: { tool: toolName.slice(0, 64), reason: `replay_${claim.state}` },
+    metadata: { tool: toolName.slice(0, 64), reason: `replay_${state}` },
   })
-  throw new AIException(
-    'tool_confirmation_invalid',
-    claim.state === 'claimed'
-      ? 'Refusing the action: an earlier attempt with this confirmation did not finish, so ' +
-          'whether it took effect is unknown. Start again to make a fresh decision.'
-      : 'Refusing the action: this confirmation has already been used'
-  )
+  return new AIException('tool_confirmation_invalid', CLAIM_REFUSAL_MESSAGE[state])
+}
+
+/**
+ * One message per replay state, as a `Record` over the closed vocabulary rather than a
+ * ternary over two of them.
+ *
+ * `settled` has a message even though the table routes it to a re-challenge, and that is
+ * the point: the state and the policy are different facts, so a later change of policy
+ * cannot make a message describe the wrong state. The first version chose between two
+ * strings by testing for `failed`, and a planted `settled: 'fatal'` immediately produced
+ * a refusal telling a human "an earlier attempt did not finish" about an effect the
+ * system had watched complete.
+ */
+const CLAIM_REFUSAL_MESSAGE: Record<ClaimReplayState, string> = {
+  claimed:
+    'Refusing the action: an earlier attempt with this confirmation did not finish, so ' +
+    'whether it took effect is unknown. Start again to make a fresh decision.',
+  settled: 'Refusing the action: this confirmation has already been used',
+  failed: 'Refusing the action: this confirmation has already been used',
 }
 
 /**

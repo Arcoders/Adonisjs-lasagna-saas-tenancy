@@ -15,7 +15,9 @@ import AIException from '../runtime/ai_exception.js'
 import {
   assertActionAllowed,
   assertActiveToolScope,
-  assertClaimUsable,
+  claimRefusal,
+  claimVerdict,
+  noteReplayVerdict,
   authorizeToolScope,
   renderActionSummary,
   resolveActionConfirmation,
@@ -198,8 +200,27 @@ export default class ToolExecutorService {
       // and runs nothing, so the loop can scan a whole round before committing.
       let confirmation: { effectKey: string } | null = null
       if (t.mode === 'action') {
-        const decision = this.#planAction(t, tenant, args, principalHash, confirmations, call)
-        if (decision.kind === 'challenge') return decision
+        const decision = await this.#planAction(t, tenant, args, principalHash, confirmations, call)
+        if (decision.kind === 'challenge') {
+          // A CHALLENGE IS A DURABLE EVENT AND IT USED TO BE WRITTEN NOWHERE. The frame
+          // went out and the round ended with nothing in the chain, so "how many times
+          // was a person asked to authorize this, and about what" had no answer. The
+          // re-challenge arm makes that worse rather than introducing it, because that
+          // one also discloses a recorded result to the principal.
+          //
+          // `latencyMs` is null for the same reason the intent row's is: no handler has
+          // run, so there is nothing to time, and a number here would be the gate's own
+          // cost wearing the handler's name.
+          await this.#auditToolSafe(tenant.id, principalHash, call.name, 'action', round, {
+            outcome: 'challenged',
+            reason:
+              decision.challenge.previous === undefined
+                ? 'action_challenge'
+                : 'action_rechallenge_settled',
+            latencyMs: null,
+          })
+          return decision
+        }
         confirmation = { effectKey: decision.effectKey }
       }
 
@@ -370,16 +391,16 @@ export default class ToolExecutorService {
    * claimed or audited here: the fence and the intent write live in `#runCall`, so a
    * challenged round mutates nothing.
    */
-  #planAction(
+  async #planAction(
     tool: AIToolHostDefinition,
     tenant: TenantModelContract,
     args: Record<string, unknown>,
     principalHash: string | null,
     confirmations: readonly string[],
     call: AIToolCall
-  ):
-    | { kind: 'challenge'; challenge: ToolConfirmationChallenge }
-    | { kind: 'run'; effectKey: string } {
+  ): Promise<
+    { kind: 'challenge'; challenge: ToolConfirmationChallenge } | { kind: 'run'; effectKey: string }
+  > {
     // Two ways there is no binding, kept apart all the way to the refusal. A null
     // hash means the arguments cannot be canonicalized injectively, which is a
     // different fact from an unauthenticated caller and has a different remedy.
@@ -401,8 +422,47 @@ export default class ToolExecutorService {
       this.deps.confirmationMacKey,
       this.deps.actionLedger !== undefined
     )
-    if (decision.kind === 'confirmed')
-      return { kind: 'run', effectKey: decision.confirmation.effectKey }
+    if (decision.kind === 'confirmed') {
+      const effectKey = decision.confirmation.effectKey
+      // THE REPLAY IS DECIDED HERE, IN THE PLAN PHASE, AND THAT IS A CHANGE OF PLACE
+      // AS MUCH AS OF ANSWER. The refusal used to be thrown from `run`, inside
+      // `#claimAndAuditIntent`, which broke the one property the plan scan exists for:
+      // a round proposing two actions could run the first and then die refusing the
+      // second, half-applied, which `tool_loop.ts`'s scan is written to prevent and
+      // says so. `peek` is a READ, so the plan phase stays free of effects: it takes
+      // no fence, and `claim`'s own return in `run` remains the authority for the
+      // narrow race where another request settles the key in between.
+      const peeked = this.deps.actionLedger
+        ? await this.deps.actionLedger.peek(tenant.id, effectKey)
+        : null
+      if (peeked !== null) {
+        const verdict = noteReplayVerdict(
+          claimVerdict({ kind: 'replay', state: peeked.state, result: peeked.result }),
+          tenant.id,
+          tool.name
+        )
+        if (verdict.kind === 'fatal') throw claimRefusal(verdict.state, tenant.id, tool.name)
+        if (verdict.kind === 'rechallenge') {
+          // A FRESH token, because the presented one is spent. Its nonce makes a new
+          // effect key, so agreeing runs the action again rather than being fenced
+          // out: that is the point. The human is the one who decides, and they decide
+          // with the recorded result in front of them.
+          const minted = decision.remint()
+          return {
+            kind: 'challenge',
+            challenge: {
+              id: call.id,
+              name: tool.name,
+              summary: renderActionSummary(tool, args, tenant.id),
+              token: minted.token,
+              expiresAt: minted.expiresAt,
+              previous: verdict.previous,
+            },
+          }
+        }
+      }
+      return { kind: 'run', effectKey }
+    }
     return {
       kind: 'challenge',
       challenge: {
@@ -436,7 +496,17 @@ export default class ToolExecutorService {
     // would add a second unreachable refusal path for the same fact.
     const claim = await this.deps.actionLedger!.claim(tenant.id, effectKey, tool.name)
     if (claim.kind === 'replay') this.#metric(tenant.id, AI_TOOL_ACTION_REPLAYED_METRIC, 1)
-    assertClaimUsable(claim, tenant.id, tool.name)
+    const verdict = claimVerdict(claim)
+    // A REPLAY REACHING HERE IS THE RACE AND NOT THE COMMON CASE, because the plan
+    // phase peeked and routed. `settled` therefore cannot go back to the human from
+    // here: we owe the caller a result turn, the round is past its scan, and a
+    // re-challenge at this point would end a stream that has already run whatever
+    // preceded this call. Refusing is the honest answer, and it is the same refusal
+    // the token has always earned once it is spent.
+    if (verdict.kind === 'rechallenge') {
+      throw claimRefusal('settled', tenant.id, tool.name)
+    }
+    if (verdict.kind === 'fatal') throw claimRefusal(verdict.state, tenant.id, tool.name)
 
     await (this.deps.toolAudit ?? noopToolAuditSink).append({
       tenantId: tenant.id,
@@ -702,7 +772,14 @@ const LEDGER_ACTION: Record<ToolRunOutcome, 'settle' | 'fail' | 'none'> = {
  * Outcomes a call that never reached a handler can carry. `error` is here beside `denied`
  * because a scope breach is also a gate refusal: nothing ran, so gate time is the measurement.
  */
-type PreHandlerAuditOutcome = 'denied' | 'error'
+/**
+ * `challenged` joins the pre-handler side, which is the half of this partition that
+ * carries the meaning: a challenge happens with no handler run, so its `latencyMs` is
+ * the gate's own time or null, and it must not be assignable to the `HandlerMillis` the
+ * post-run arm requires. The partition is what makes that a compile error rather than a
+ * row whose duration silently describes the wrong thing.
+ */
+type PreHandlerAuditOutcome = 'denied' | 'error' | 'challenged'
 
 type PostRunAuditOutcome = Exclude<AiToolAuditEvent['outcome'], 'intent' | PreHandlerAuditOutcome>
 

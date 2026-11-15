@@ -116,12 +116,28 @@ defect** and is rewritten to assert a challenge plus the warn. **Additive**: the
 touches return zero golden hits, against a control returning `requiresConfirmation` at
 `etc/ai.api.md:693` and `etc/ai.tools.api.md:41`.
 
-### T10. A replay of a settled claim completes the round; only an in-doubt or failed claim aborts the stream
+### T10. A replay of a settled claim goes back to the human with what the first attempt returned; only an in-doubt or failed claim aborts the stream
+
+**THIS INVARIANT WAS REWRITTEN ON 2026-11-15 AND THE FIRST VERSION WAS WRONG.** It said a settled
+replay should COMPLETE the round with the recorded result. An adversarial lens, given a side and run
+over a faithful plant of it, measured that this silently swallows a deliberate repeat, and the
+finding is blocking: the model re-proposes identical arguments, so `hashToolArgs` yields the same
+`argsHash` and the binding is the same value; the client still presents the token it holds, which
+`parseToolConfirmationHeader`'s own docblock calls normal client behaviour and which the package
+gives it no way to know is spent; `verifyToolConfirmation` consults no ledger, so the token verifies
+for its whole 300 second life; and the round hands the model the FIRST attempt's receipt as this
+round's answer. The human is never asked, the second effect never happens, and the model reports a
+success that did not occur. That is exactly the swallowing `MintedConfirmation.effectKey`'s docblock
+says the MAC keying exists to prevent, re-introduced one layer up, and it is true of the
+package-authored variant too, which merely withholds the receipt's contents. The user took the
+re-challenge on the same day. The report is `C:\lasagna-ai\REPORT-T10-lens.md`.
 
 **Statement.** `claimVerdict(claim)` maps every ledger replay state through a total `Record` to
-proceed, already-completed, in-doubt or already-failed. Already-completed returns a package-authored
-tool-result turn holding no tenant content and the loop continues; the other two keep today's fatal
-refusal; the effect never re-runs in any arm.
+proceed, re-challenge or fatal. A settled claim RE-CHALLENGES: it mints a fresh token, puts the
+action back to the human with what the first attempt recorded in front of them, and runs nothing.
+The other two keep today's fatal refusal. The effect never re-runs on the presented token in any
+arm, and what the human agrees to is a new effect under a new token, which is what a deliberate
+repeat is.
 
 **Altitude.** The half without which T1's promise is false. It is filed against no location because
 the defect is the interaction between `tool_gate.ts:369-375`, `tool_loop.ts:270-274` and
@@ -132,23 +148,86 @@ to low is booked against a fix that did not deliver it.
 `CLAIM_REPLAY_STATES = ['claimed', 'settled', 'failed'] as const` keys `REPLAY_VERDICT`, so a fourth
 ledger state without a verdict does not compile, and `assertClaimUsable` is renamed `claimVerdict` and
 stops throwing, so every call site and spec naming it fails to resolve until revisited.
+`CLAIM_REFUSAL_MESSAGE` is a `Record` over the same vocabulary rather than a ternary over two of its
+members, which a plant found: with `settled` mapped to fatal, the two-way choice refused a settled row
+with the words "an earlier attempt did not finish", a message that lies about a row the system watched
+complete.
+
+**AND THE DECISION MOVES INTO THE PLAN PHASE, WHICH IS AS MUCH OF THE REPAIR AS THE ANSWER IS.**
+`AiActionLedger.peek` is a read, and `#planAction` uses it to route before any effect runs. The
+refusal used to be thrown from `run`, inside `#claimAndAuditIntent`, which broke the one property
+`tool_loop.ts`'s whole-round scan exists for and documents: a round proposing two actions could run
+the first and then die refusing the second, half-applied. The lens reported that as an argument FOR
+T10 rather than against it, having found it while trying to break the invariant. `claim`'s own return
+stays authoritative for the narrow race where another request settles the key between the peek and
+the claim, and from inside `run` that race can only refuse, because a result turn is owed and the
+round is past its scan.
+
+**WHAT THE HUMAN IS SHOWN IS WHOLE OR WITHHELD, NEVER CUT.** The recorded result goes through
+`boundedHumanText`, T4's one mint, so the challenge carries
+`previous: { kind: 'shown', result } | { kind: 'withheld', reason }` and a result too long to show
+whole is absent WITH its reason rather than trimmed. Withholding does not refuse the challenge:
+refusing would wedge the conversation the re-challenge exists to unwedge, and a person who cannot be
+shown the previous output can still be told there was one. Reusing T4's bound rather than inventing a
+second number is deliberate; what it costs is that a long handler result is never displayable, which
+is stated here rather than discovered.
+
+**AND A CHALLENGE IS NOW A DURABLE EVENT, which closes a hole wider than T10.** `AiToolAuditEvent`
+gains `challenged`, and `plan` writes one row for BOTH challenge kinds with `action_challenge` or
+`action_rechallenge_settled` in `reason`. Before this, a challenge wrote nothing at all: the frame
+went out and the round ended with the chain silent, so "how many times was a person asked to
+authorize this, and about what" had no answer, and the re-challenge arm would have disclosed a
+recorded result with no trace. The lens filed the T10 half as blocking and measured the alternative:
+writing the intent row and returning early produces an `intent` with no `completed` after it, which is
+bit-for-bit the signature this package defines as a process that died mid-effect. On the shared audit
+ROW the new outcome maps to `intent`, which is an honest weak mapping and says so in the code: of the
+row's four members it is the only one not false of a challenge, and only the reason word distinguishes
+"about to run it" from "waiting for somebody to agree". A fifth row member would move
+`canonicalAuditFields` and rebreak every historical checksum, the same reason `unknown` was mapped
+rather than added.
+
+**THE OBSERVABILITY MOVES TO ITS OWN ID.** `guard.ai_tool_confirmation_replayed`, at severity `info`,
+rather than the `unmatched` warn the refusal emits. Measured by the lens against the real
+`wireAiAuditAnomalyWatcher`: twenty benign replays inside sixty seconds, which is one client retry
+loop, page an operator through that id because it carries a `tenantId`. Those twenty pages are correct
+today, when each event is a refused mutation, and would be false after T10, when each is a round that
+completed. Dropping the emission was the other option and is worse, because the `unmatched` row argues
+that this signal is what distinguishes a redaction layer eating every token from a model rephrasing a
+number, and that argument survives for the `claimed` and `failed` arms.
 
 **Why the pattern becomes inexpressible.** "A new state silently inherits the fatal arm" stops being
 writable: the `Record` has no default and there is deliberately no `switch` with a `default:` arm,
-which would absorb the member it exists to catch. **Not closed by type: whether `settled` should be
-non-fatal is a judgement**, argued from the fence being untouched, the disclosed information being
-identical to today's refusal message, and the alternative being a conversation that cannot progress.
+which would absorb the member it exists to catch. **Not closed by type: whether `settled` should
+re-challenge rather than refuse is a judgement**, argued from the fence being untouched, from a
+deliberate repeat being a thing a human may legitimately want, and from the alternative being a
+conversation that cannot progress. What the first version of this invariant argued, that the
+disclosed information is identical to today's refusal message, was FALSE and is the correction above:
+completing the round discloses the first attempt's output as this round's answer, which no refusal
+message carries.
 
-**Fail posture.** Fail-closed on the effect, unchanged: already-completed mutates nothing and writes
-no row, and only the stream's fate changes. `claimed` stays fatal on purpose, being the honest
-unknown; telling the model "already done" about it is the lie `tool_gate.ts:348-357` prevents.
+**Fail posture.** Fail-closed on the effect, unchanged: a re-challenge mutates nothing, writes no
+ledger row and takes no fence, and only the stream's fate changes. `claimed` stays fatal on purpose,
+being the honest unknown; telling a human "this already ran and returned X" about it is the lie
+`tool_gate.ts`'s posture prevents, and `failed` stays fatal because the token is spent on a decision
+the system did observe.
 
-**Mutant.** Map `settled` to in-doubt and
-`behavior_second_action_completes_after_challenge.spec.ts` reddens, end to end: submit, challenge
-BK-1, approve and re-submit, run BK-1 and challenge BK-2, approve and re-submit with both tokens, then
-assert BK-1's handler ran exactly once across all three requests. **Null mutant:** rename the verdict,
-reorder the keys, comment the arm. **Guard**: that spec, driven through the loop rather than the
-ledger, plus `AI_TOOL_REASON_ALREADY_SETTLED` through the guard act. **Additive** behind the surface.
+**Mutant, and all of these were planted and watched rather than read.** Map `settled` to `fatal` and
+six oracles redden, every one by assertion and none by a crash: the four re-challenge specs in
+`behavior_tool_executor.spec.ts`, the challenge-audit spec, and
+`guard.ai_tool_confirmation_replayed`'s row in `security_ai_guard_emission_matrix.spec.ts`, whose
+recipe drives `REPLAY_VERDICT` itself so that the row is an oracle over the table rather than a test
+that one function calls another. Remove the plan-phase `peek` so the replay reaches `run` again and
+SEVEN redden, the two extra being the `claimed` and `failed` cases, which assert the PLACE and not
+only the answer. Truncate the recorded result instead of withholding it and exactly one reddens, the
+over-bound case; no scan catches that one, because `.slice` into `boundedHumanText` passes the bound
+legitimately and `check-ai-invariant-17.mjs` only refuses a CAST. **Null mutants, all three silent:**
+reorder `REPLAY_VERDICT`'s keys, rename the executor's local, and add a comment naming the retired
+`assertClaimUsable`. **Guard**: the specs above plus the emission-matrix row. **Additive** behind the
+published surface, and measured: `check-api-report` reports 32 goldens unmoved with the build run
+first, because `ToolConfirmationChallenge`, `PreviousAttempt`, `ClaimVerdict` and `AiToolAuditEvent`
+are published by no entry. **One thing that measurement exposes and T10 does not fix:**
+`ToolConfirmationChallenge` is the shape the SSE frame carries to clients and a host cannot type its
+client against it, which is a surface gap older than this rail.
 
 ### T5. A durable record states only what the system observed
 
@@ -447,15 +526,33 @@ name" while the unknown-tool arm writes model-authored text, which needs a secon
 audit-row migration. A third abort site, above. A client that keeps echoing a spent token forever,
 which the package cannot stop. And the budget number itself.
 
-**The fork this document declines is the user's to reverse.** T7 rejects the replay hand-back rather
-than implementing it, and T10 recovers most of its product value by letting the stream survive a
-settled replay without the stored result, though it does not hand the user the original result.
-Implementing the real hand-back means keeping tenant content in the ledger, which means joining
-per-user erasure, which means a principal column this design deliberately omits. **Where confidence is
-lowest**: T1's judgement that re-challenging on argument drift is safe, and T10's that a settled
-replay should be non-fatal. Both overturn postures the author wrote down deliberately
-(`tool_gate.ts:253-258` and `:348-357`), both are argued from reasoning rather than measurement, and
-**T10 is new in the repaired pass and has had no adversarial review at all.**
+**The fork this document declined has been REVERSED BY THE USER, on 2026-11-12.** T7 rejected the
+replay hand-back rather than implementing it; the user took the hand-back. So T7's statement, "the
+action ledger holds no tenant content, by type", is false of what is being built: the `result` column
+stays and becomes live. It does not ADD retention, since the column already stores unredacted handler
+output, and what it changes is that a dead column becomes a read one, which makes the filed gap at
+`ai_compliance_service.ts:219` stop being inert. Closing that needs a principal column and `purgeUser`
+reaching the ledger, which is `10-compliance-erasure.md`'s territory, and the user opened it on
+2026-11-15: its G5 landed in `dc8f26f` and `94d26f9` as the root the column sits on.
+
+**T10 HAS NOW HAD ITS ADVERSARIAL PASS AND IT FAILED IT.** A lens with a side assigned, run on a
+frozen worktree over a faithful plant, raised seven findings, three blocking, and the first rewrote
+the invariant: see the correction at the head of T10's block. The report is
+`C:\lasagna-ai\REPORT-T10-lens.md`, it retracted seven of its own arguments, and two of its three
+blocking findings are closed in T10 as rebuilt, the third being the per-user erasure gap above.
+**Two of its non-blocking findings are closed by the re-challenge rather than by work**, and that is
+worth stating because it is why the re-challenge is cheaper than it looks: the double-fencing of a
+stored turn and the result bound being spent twice both existed only because the recorded result was
+re-rendered toward the MODEL, and nothing re-renders it now.
+
+**Where confidence is lowest, after that pass**: T1's judgement that re-challenging on argument drift
+is safe, which the lens did not reach; and T10's coverage, which finding 7 measured as narrower than
+the severity revision booked against it. T10's non-fatal arm requires the first attempt's `settle` to
+have COMPLETED, and the two commonest deaths of a streaming mutation do not produce that row: a client
+disconnect or a tool timeout classifies `indeterminate`, whose ledger action is `none`, so the row
+stays `claimed` and stays fatal; and a second request arriving inside the first's claim-to-settle
+window reads `claimed` too. So the window T10 opens is "the effect completed cleanly, the row was
+written, and only then did the stream end", which is real and is not what a retry storm produces.
 
 **And the bound that binds the whole bundle.** Every claim here that a guard goes red, that a spec
 stays green, or that a shipped spec is inert was read from spec source during the design pass. **None
@@ -470,15 +567,21 @@ and line numbers attached.
 1. **T4's over-bound summary.** Refuse by default with no escape hatch, the bound being documented at
    `define_config.ts:1447` and the host's fix deterministic (recommended), or ship the softer landing,
    an `acknowledgeTruncatedActionSummary` flag with an `ai_tools_summary_over_bound` doctor check.
-2. **The replay hand-back fork.** Take T7 and T10 as written (recommended, the half that needs no
-   retention delivers most of the value), or implement the hand-back and accept a ledger that holds
-   tenant content and therefore joins per-user erasure.
+2. **The replay hand-back fork. ANSWERED 2026-11-12: the user took the HAND-BACK**, against the
+   recommendation. So the ledger keeps tenant content, T7's statement is reversed, and per-user
+   erasure is joined rather than avoided: the principal column and `purgeUser` reaching the ledger
+   are in scope, which opened `10-compliance-erasure.md`. The original options are kept for the
+   record: take T7 and T10 as written, or implement the hand-back and accept the retention.
 3. **T3's cap behaviour change.** Make tools past `MAX_TOOL_DEFS` unexecutable immediately
    (recommended, a tightening toward the default-deny posture the gate already publishes), or ship one
    release where the drop only emits its guard event, so a host with more than 64 tools sees the count
    before it feels the refusal.
-4. **A third opinion on T10 before it lands.** Recommended yes, since it is the prerequisite for T1 and
-   the only invariant in this rail no adversarial pass has read.
+4. **A third opinion on T10 before it lands. ANSWERED 2026-11-15: the user took the lens**, and it
+   paid for itself on the first finding. T10 as written completed the round on a settled replay, and
+   that swallows a deliberate repeat while reporting the first effect's result as this round's answer.
+   The invariant is rewritten, the user chose the re-challenge the same day, and the
+   recommendation that produced this is the one to copy: the only invariant no pass had read was the
+   one that was wrong.
 5. **When the repo-wide guard-metadata constant is scheduled.** Recommended as its own item after this
    rail, never partially inside T6, since a partial conversion is strictly worse than none.
 6. **One objection recorded rather than acted on.** T5 classifies `tool_action_indeterminate` as

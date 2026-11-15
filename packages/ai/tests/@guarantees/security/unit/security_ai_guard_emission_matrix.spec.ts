@@ -32,7 +32,9 @@ import {
   assertActionAllowed,
   assertActiveToolScope,
   authorizeToolScope,
+  claimVerdict,
   mintToolRegistry,
+  noteReplayVerdict,
   resolveActionConfirmation,
   resolveKnownTool,
 } from '../../../../src/tools/tool_gate.js'
@@ -873,6 +875,23 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         CONFIRM_KEY,
         true
       ),
+  },
+  'guard.ai_tool_confirmation_replayed': {
+    // A SIGNAL guard: the re-challenge emits and does NOT throw, which is the whole
+    // difference from `unmatched` beside it. `expectThrow: null` says so.
+    //
+    // What the recipe drives is `REPLAY_VERDICT` itself and not the emitter: map
+    // `settled` to `fatal` and this trip stops emitting, so the row is an oracle over
+    // the table T10 turns on rather than a test that a function calls another function.
+    trip: () =>
+      noteReplayVerdict(
+        claimVerdict({ kind: 'replay', state: 'settled', result: '{"cancelled":"BK-1"}' }),
+        tenant.id,
+        'cancel_booking'
+      ),
+    expectThrow: null,
+    // A first claim: the fence was taken here, nothing was replayed, nothing to say.
+    happy: () => noteReplayVerdict(claimVerdict({ kind: 'claimed' }), tenant.id, 'cancel_booking'),
   },
   'guard.ai_action_ledger_unavailable': {
     // The at-most-once fence cannot be written, so the action is refused. Each

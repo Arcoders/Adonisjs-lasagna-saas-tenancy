@@ -331,5 +331,17 @@ function toRowOutcome(outcome: AiToolAuditEvent['outcome']): AiAuditRow['outcome
     case 'error':
     case 'unknown':
       return 'aborted'
+    // A CHALLENGE MAPS TO `intent` AND THAT IS AN HONEST WEAK MAPPING, in those words.
+    // The row's vocabulary has four members and none of them means "a human was asked
+    // and we are waiting", so of the four `intent` is the only one that is not FALSE of
+    // a challenge: nothing completed, nothing failed in preflight, nothing was aborted,
+    // and the row is written before the effect. What is lost is the difference between
+    // "about to run it" and "not running it until somebody agrees", and only the reason
+    // word, `action_challenge` or `action_rechallenge_settled`, carries that. Closing it
+    // properly needs a fifth row member, which moves `canonicalAuditFields` and rebreaks
+    // every historical checksum, which is the same reason `unknown` was mapped rather
+    // than added above.
+    case 'challenged':
+      return 'intent'
   }
 }
