@@ -78,30 +78,55 @@ because what they measured is still the best argument in this file for how to wo
    and `src/sdk/` of its own, and a first scan charged 303 rows of the kernel's own frozen carry
    census to the AI move.
 
-**CADENCE AT `99535c4`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
-over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2531**,
-`npm run check` at **65 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
-`gate -- ai`, **21 campaigns**, **32 goldens**, all **19** design gates, and the three commands that need
-the frozen corpus. Anchors **170 open / 13 closed**; mutant ceiling **88** over 22 mutants and nine
-patterns.
+**CADENCE AT `a32770b`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
+over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2555**,
+`npm run check` at **67 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
+`gate -- ai`, **32 goldens**, all **19** design gates, and the three commands that need the frozen
+corpus. Anchors **167 open / 16 closed**; mutant ceiling **84** over 29 mutants and thirteen patterns.
 
-**SIX OF D4'S TEN INVARIANTS ARE LANDED, in twelve commits of 2026-11-12 from `11d0a6a` to
-`99535c4`**, and the four that are not are held by a decision of yours rather than by work. Read
-`project_ai_d4_tools_rail_started` before touching the rail. Done: I2 (one tool-definition checker),
-I3 (one registry capped once), I8 (one door for a host hook's return), I6 (a column width and its
-bound as one fact), I4 (human text whole or refused) and I5 (a durable record stating only what was
-observed). Open: **T10, T1, T9 and T7**, which are the replay-and-challenge chain and the ledger's
-content.
+**ALL TEN OF D4 ARE LANDED, and so is D7's root.** The four that were held by your hand-back decision
+are done, in ten commits of 2026-11-15 from `dc8f26f` to `a32770b`, each rail in the two commits the
+`closedBy` rule forces. Read `project_ai_d4_rail_complete` first. The order was the fix order's and
+not a preference: **D7-I5** (the purge is a total run over a declared store table, the root the
+principal column sits on), then **T10**, **T1**, **T9** and **T7**.
 
-**THE DECISION THAT HOLDS THEM, AND IT IS NOT THE RECOMMENDED ONE.** `07-tools-hitl.md`'s open
-decision 2 offered T7 and T10 as written or the real replay hand-back, and the user took the
-HAND-BACK on 2026-11-12. That reverses T7: its statement is "the action ledger holds no tenant
-content, by type", and the hand-back requires the opposite. It does not ADD retention, since the
-column already stores unredacted handler output; what it does is make a dead column LIVE, and with
-that the already-filed gap at `ai_compliance_service.ts:219`, a per-user erasure completing over a
-row holding that user's data, stops being inert. Closing it needs a principal column and `purgeUser`
-reaching the ledger, which is **D7**, the layer-4 rail kept out of the parallel because its error does
-not undo. That is why the six landed first and the four did not.
+**THE LENS YOU ASKED FOR BROKE T10, AND THAT IS THE SINGLE MOST USEFUL THING IN THE PASS.** Section
+8's decision 4 recommended a third opinion on T10 before it landed, being the one invariant in the
+rail no adversarial pass had read. You took it, and its first finding rewrote the invariant: T10 as
+written COMPLETED the round on a settled replay, and that silently swallows a DELIBERATE REPEAT. The
+model re-proposes identical arguments, so the binding and therefore the token are the same value,
+`verifyToolConfirmation` consults no ledger so the token verifies for its whole 300 seconds, and the
+round hands the model the FIRST attempt's receipt as this round's answer: the human is never asked,
+the second effect never happens, and a success that did not occur is reported. That is the swallowing
+`MintedConfirmation.effectKey`'s own docblock says the MAC keying exists to prevent, one layer up, and
+it was true of the package-authored variant too. **The settled arm RE-CHALLENGES now**, with what the
+first attempt recorded in front of the human. The report is `C:\lasagna-ai\REPORT-T10-lens.md`: seven
+findings, three blocking, seven arguments retracted.
+
+**AND IT FOUND A HOLE WHILE TRYING TO BREAK T10 RATHER THAN BY LOOKING FOR IT.** The replay refusal
+was thrown from `run`, so a round proposing two actions could run the first and die refusing the
+second, half-applied, which is precisely what `tool_loop.ts`'s whole-round scan exists to prevent and
+documents. The decision moved into the plan phase behind a READ, `AiActionLedger.peek`, so the scan
+stays free of effects. The lens reported that as an argument FOR T10.
+
+**THE HAND-BACK IS IMPLEMENTED AND T7'S STATEMENT IS REVERSED IN PLACE.** It never added retention:
+the `result` column always stored unredacted handler output and the docblock denying it was false from
+the day it was written. What the hand-back supplies is the READER, which turned a false-and-harmless
+docblock into a false-and-load-bearing one. So `ai_action_ledger` carries `principal_hash NOT NULL`
+and `hash_version`, `claim` requires the hash so a row that cannot be erased cannot be written,
+`AI_PURGE_STORES.action_ledger.run.user` reaches it, and `tenant:ai:actions:sweep` is the production
+caller `sweepExpired` never had. **NO ANCHOR CLOSED FOR T7 and that is not an omission**:
+`tool_executor.ts:346` and `:351` are unchanged, because the repair makes the claim they sit under
+true instead of moving them. It is this file's floor-in-both-directions met from the direction nobody
+had hit, a repair that leaves its line quiet, and only the rows' reasons record it.
+
+**FOUR DEFECTS FOUND IN PASSING, none of them the rail's.** Every ace command this package publishes
+failed to load: `filePath` is resolved against `src/boot/` and all six rows carried a bare filename
+while the modules live two directories away, so each resolved to a file that does not exist. Nothing
+could notice, because the manifest is hand-maintained data no spec opened. The other three are
+instruments and are in the commit messages: a guard parser of mine that read a comment and reported OK
+over the exact defect it exists to catch, a fatal-arm message chosen by a ternary that lied about a
+settled row, and an oracle of mine that the shipped shape of its own defect walked straight past.
 
 **WHAT D4 MEASURED ABOUT THE INSTRUMENTS, which is most of what it is worth reading for.** Four
 findings, none of them about tools:
@@ -807,7 +832,14 @@ defects on its first run because nothing here had ever compiled a stub,
 `check-config-has-reader.mjs` 21, which holds every published config block against a reader and
 knows that VALIDATING a block is not reading it, `check-ai-mutants.mjs` **39**, the AI rebuild's
 mutant corpus, `check-rename-only.mjs` **27**, which proves wave 1's move commits carry no logic change and whose
-range is closed at `bc03576..d9fb2ca`, `check-ai-module-collisions.mjs` **10**, whose second rule is the ONE thing no module graph can
+range is closed at `bc03576..d9fb2ca`, `check-ai-invariant-15.mjs` **18**, D4-I1's residue, a
+sole-constructor rule over `verifyToolConfirmation` held in BOTH directions plus a written census of
+the two places `tool_confirmation_invalid` may be thrown, each anchored on the TEXT its admitted throw
+carries rather than on its file, because a path allowlist was its first version and the plant the
+invariant names walked straight through it, `check-ai-invariant-16.mjs` **15**, D4-I9's, which holds
+that the live-confirmation budget is a numeric LITERAL and that nothing in another domain derives from
+it, and which reads `constants.ts` through `readFileSync` because that file carries NULs and a shell
+grep calls it binary, `check-ai-module-collisions.mjs` **10**, whose second rule is the ONE thing no module graph can
 answer, that `boot/` imports every doctor check, because that is the ABSENCE of an edge, `check-ai-location-anchors.mjs` **25**, which holds
 the AI rebuild's 183-location work list against the tree by CODE TEXT with comments stripped and makes
 the closed count a ratchet in its own source, and `check-api-report.mjs` 198, whose count the register
