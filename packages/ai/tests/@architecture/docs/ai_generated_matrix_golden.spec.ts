@@ -38,7 +38,12 @@ const FIXTURE: RegulatoryProfile = {
       framework: 'zzlaw',
       citation: 'art2',
       title: 'Output inspection',
-      requires: [{ capability: 'output.dlp', params: { detectors: ['pan-luhn'] } }],
+      // `jwt` and not `pan-luhn`, so the deployment this fixture is judged against is
+      // NOT a superset of what the obligation requires. It used to require `pan-luhn`
+      // while every case configured `['pan-luhn', 'jwt']`, which is a strict superset, so
+      // a report that ignored `requirement.params` entirely gave the same answer as one
+      // that read them and params-blindness could not be exhibited at all.
+      requires: [{ capability: 'output.dlp', params: { detectors: ['jwt'] } }],
     },
     {
       id: 'zz.art3.classification',
@@ -156,6 +161,24 @@ test.group('docs: the compliance matrix is generated from host profiles', () => 
     )
     assert.equal(detected.status, 'satisfied')
     assert.include(detected.evidence, 'pan-luhn')
+  })
+
+  test('a report reads the detectors an obligation actually asked for', async ({ assert }) => {
+    // The defect this exhibits: the report used to check that SOME detector was enabled
+    // and never which. A deployment running `pan-luhn` against an obligation requiring
+    // `jwt` was reported satisfied, so the matrix claimed a control that the gate itself
+    // refuses on every request. The report physically could not see `requirement.params`
+    // before, which is why no additive change could have fixed it.
+    const controls = generateComplianceControls({
+      compliance: complianceOf([FIXTURE]),
+      offsiteReplication: async () => false,
+    })
+    const inspection = controls.find((c) => c.id === 'ai-policy:zz.art2.inspection')!
+    const detected = await inspection.detect(contextFor({ outputDlp: { detectors: ['pan-luhn'] } }))
+    assert.equal(detected.status, 'action-needed')
+    // The sentence names what is missing rather than only what is on, because an
+    // operator reading the matrix has to know which detector to turn on.
+    assert.include(detected.evidence, 'jwt')
   })
 
   test('an obligation not yet in force reports info, and enforces nothing', async ({ assert }) => {

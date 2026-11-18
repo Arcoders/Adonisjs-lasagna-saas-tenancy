@@ -81,34 +81,84 @@ export interface CapabilityParam {
 /** The parameter shape an obligation may pass. An empty record means the capability takes none. */
 export type CapabilityParamSpec = Readonly<Record<string, CapabilityParam>>
 
-export interface CapabilityDescriptor {
-  readonly id: CapabilityId
-  /**
-   * `enforce` gates a request: a failing requirement refuses the egress before any
-   * spend. `attest` reports posture into the generated compliance matrix and never
-   * gates, because the fact it depends on is not one this library can decide.
-   *
-   * The distinction is load-bearing rather than cosmetic. A capability advertised as
-   * `enforce` that nothing actually checks is worse than no capability at all: an
-   * operator would read the matrix and believe a control was live.
-   * `check-ai-invariant-12` exists to make that impossible.
-   */
-  readonly kind: 'enforce' | 'attest'
+/**
+ * What every descriptor carries, whoever decides it.
+ *
+ * `kind` and `decidedBy` live on the arms below rather than here, because the two
+ * fields constrain each other and an interface cannot say so.
+ */
+export interface CapabilityDescriptorBase {
   /** The module that decides this capability. Scanned by `check-ai-invariant-12`. */
   readonly boundAt: string
   readonly params: CapabilityParamSpec
   /** Human-readable, dumped by the capabilities command so a profile author never reads source. */
   readonly describe: string
-  /**
-   * For an `attest` capability, what the OPERATOR still has to do. This is the field
-   * that keeps the generated matrix honest: an obligation the library cannot decide
-   * becomes a line item that names whose job it is, instead of quietly disappearing.
-   */
-  readonly hostResponsibility?: string
   readonly since: number
   /** Set when superseded. Deployed profiles keep working through the alias. */
   readonly deprecated?: { readonly since: number; readonly supersededBy: CapabilityId }
 }
+
+/**
+ * One capability, as a union over who decides it rather than as a flat record with two
+ * independent flags.
+ *
+ * `kind` says what a verdict DOES. `enforce` gates a request: a failing requirement
+ * refuses the egress before any spend. `attest` reports posture into the generated
+ * compliance matrix and never gates. The distinction is load-bearing rather than
+ * cosmetic: a capability advertised as `enforce` that nothing actually checks is worse
+ * than no capability at all, because an operator reads the matrix and believes a
+ * control is live. `check-ai-invariant-12` exists to make that impossible.
+ *
+ * `decidedBy` says WHO reaches the verdict, and it is the field that stops one
+ * requirement having two judges. `library` means an entry in
+ * {@link import('./deciders.js').CAPABILITY_DECIDERS} answers it from config and
+ * request facts, and that table is this descriptor's `boundAt`. `host` means the
+ * evidence lives outside this pipeline entirely, so the report says so and names whose
+ * job it is.
+ *
+ * Three arms and not four, which is the whole point of writing it this way:
+ *
+ *  - An `enforce` capability is always `library`. A gate that refuses traffic on a fact
+ *    only the operator can establish is a gate that cannot run, so `decidedBy: 'host'`
+ *    on an `enforce` descriptor has NO SPELLING. That is the reviewer's one-line bypass
+ *    made inexpressible rather than forbidden in prose: there is no declared complement
+ *    to append an id to, and the field that would absorb it is constrained by the
+ *    `kind` the descriptor already carries.
+ *  - An `attest` capability the library decides carries an optional responsibility
+ *    line, since the verdict already rests on config this library read.
+ *  - An `attest` capability the HOST decides must carry `hostResponsibility`, because a
+ *    line item that names no owner is the quiet disappearance this field exists to
+ *    prevent.
+ *
+ * The honest limit, stated here rather than in a document: an `attest` capability the
+ * library COULD decide can still be filed `decidedBy: 'host'`. Nothing types that shut.
+ * What it costs is a `hostResponsibility` sentence naming whose job it is, which is a
+ * reviewable false statement rather than a silent list append;
+ * `10-compliance-erasure.md` section 7 carries it as known-uncaught.
+ */
+export type CapabilityDescriptor =
+  | (CapabilityDescriptorBase & {
+      readonly id: EnforceCapabilityId
+      readonly kind: 'enforce'
+      readonly decidedBy: 'library'
+      readonly hostResponsibility?: string
+    })
+  | (CapabilityDescriptorBase & {
+      readonly id: AttestedLibraryCapabilityId
+      readonly kind: 'attest'
+      readonly decidedBy: 'library'
+      readonly hostResponsibility?: string
+    })
+  | (CapabilityDescriptorBase & {
+      readonly id: HostEvidencedCapabilityId
+      readonly kind: 'attest'
+      readonly decidedBy: 'host'
+      /**
+       * What the OPERATOR still has to do. Required on this arm, because this is the
+       * arm where the library reaches no verdict at all.
+       */
+      readonly hostResponsibility: string
+    })
 
 /** No parameters. Named so the manifest reads as data rather than as punctuation. */
 const NONE: CapabilityParamSpec = {}
@@ -136,7 +186,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'egress.provider.allowlist',
     kind: 'enforce',
-    boundAt: 'src/compliance/evaluate.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: {
       providers: {
         type: 'string-list',
@@ -150,7 +201,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'egress.provider.local_only',
     kind: 'enforce',
-    boundAt: 'src/compliance/evaluate.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: NONE,
     describe: 'The effective endpoint must be loopback, so no prompt or document leaves the host.',
     since: 1,
@@ -158,6 +210,7 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'egress.classification.max',
     kind: 'attest',
+    decidedBy: 'host',
     boundAt: 'src/compliance/attest.ts',
     params: {
       level: {
@@ -175,6 +228,7 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'egress.model.tier',
     kind: 'attest',
+    decidedBy: 'host',
     boundAt: 'src/compliance/attest.ts',
     params: {
       tiers: {
@@ -192,7 +246,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'egress.model.pinned',
     kind: 'enforce',
-    boundAt: 'src/compliance/evaluate.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: {
       models: {
         type: 'string-list',
@@ -206,6 +261,7 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'egress.model.capability',
     kind: 'attest',
+    decidedBy: 'host',
     boundAt: 'src/compliance/attest.ts',
     params: {
       capabilities: {
@@ -223,6 +279,7 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'egress.industry.restricted',
     kind: 'attest',
+    decidedBy: 'host',
     boundAt: 'src/compliance/attest.ts',
     params: {
       industries: {
@@ -240,6 +297,7 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'egress.algorithm.registered',
     kind: 'attest',
+    decidedBy: 'host',
     boundAt: 'src/compliance/attest.ts',
     params: {
       registry: {
@@ -258,6 +316,7 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'retention.max_age',
     kind: 'attest',
+    decidedBy: 'host',
     boundAt: 'src/compliance/attest.ts',
     params: {
       days: {
@@ -275,7 +334,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'erasure.principal',
     kind: 'attest',
-    boundAt: 'src/compliance/attest.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: NONE,
     describe: "A single end user's AI data can be erased on request.",
     since: 1,
@@ -283,7 +343,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'erasure.tenant',
     kind: 'attest',
-    boundAt: 'src/compliance/attest.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: NONE,
     describe: "An entire tenant's AI data can be erased on request.",
     since: 1,
@@ -291,7 +352,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'erasure.source',
     kind: 'attest',
-    boundAt: 'src/compliance/attest.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: NONE,
     describe: 'A single ingested document can be erased on request.',
     since: 1,
@@ -299,7 +361,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'audit.chain',
     kind: 'enforce',
-    boundAt: 'src/compliance/evaluate.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: NONE,
     describe: 'Every AI operation is recorded on a hash-linked append-only chain.',
     since: 1,
@@ -307,7 +370,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'audit.replication.offsite',
     kind: 'attest',
-    boundAt: 'src/compliance/attest.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: NONE,
     describe: 'Committed audit rows are fanned out to an operator-owned destination.',
     hostResponsibility:
@@ -318,7 +382,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'telemetry.content_free',
     kind: 'attest',
-    boundAt: 'src/compliance/attest.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: NONE,
     describe:
       'No prompt, completion, retrieved document or tool argument reaches a metric, label or span attribute.',
@@ -327,7 +392,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'output.dlp',
     kind: 'enforce',
-    boundAt: 'src/compliance/evaluate.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: {
       detectors: {
         type: 'string-list',
@@ -342,7 +408,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'extraction.body.dlp',
     kind: 'enforce',
-    boundAt: 'src/compliance/evaluate.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: {
       mode: {
         type: 'string',
@@ -361,7 +428,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'input.classifier',
     kind: 'enforce',
-    boundAt: 'src/compliance/evaluate.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: NONE,
     describe: 'A semantic classifier inspects request input before any spend.',
     since: 1,
@@ -369,7 +437,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'training.optout',
     kind: 'attest',
-    boundAt: 'src/compliance/attest.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: NONE,
     describe: "A residency posture is wired, pinning where a tenant's prompts may egress.",
     hostResponsibility:
@@ -380,6 +449,7 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'disclosure.ai_interaction',
     kind: 'attest',
+    decidedBy: 'host',
     boundAt: 'src/compliance/attest.ts',
     params: NONE,
     describe: 'The end user is told they are interacting with an AI system.',
@@ -390,6 +460,7 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'disclosure.watermark',
     kind: 'attest',
+    decidedBy: 'host',
     boundAt: 'src/compliance/attest.ts',
     params: NONE,
     describe: 'Generated content carries a machine-detectable marker.',
@@ -401,7 +472,8 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'provenance.sources',
     kind: 'attest',
-    boundAt: 'src/compliance/attest.ts',
+    decidedBy: 'library',
+    boundAt: 'src/compliance/deciders.ts',
     params: NONE,
     describe: 'A retrieval-grounded answer reports which sources it drew on.',
     since: 1,
@@ -409,6 +481,7 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
   {
     id: 'explicability.required',
     kind: 'attest',
+    decidedBy: 'host',
     boundAt: 'src/compliance/attest.ts',
     params: NONE,
     describe: 'A decision reached with AI assistance can be explained to its subject.',
@@ -442,6 +515,58 @@ export type EnforceCapabilityId = Extract<
 >
 
 /**
+ * The `attest` capabilities this library decides from config it can read.
+ *
+ * Written out by hand in the same shape as {@link EnforceCapabilityId}, rather than
+ * derived from the manifest, for the reason that shape exists at all:
+ * `AI_CAPABILITY_MANIFEST` is `readonly CapabilityDescriptor[]` and not `as const`, so
+ * no type can be projected out of its data. The union between the manifest and the
+ * decider table is therefore closed by a source scan rather than by the compiler, which
+ * `check-ai-invariant-12` rule 3 is, and which `10-compliance-erasure.md` section 7
+ * names as the type change least certain to land cleanly.
+ */
+export type AttestedLibraryCapabilityId = Extract<
+  CapabilityId,
+  | 'audit.replication.offsite'
+  | 'training.optout'
+  | 'telemetry.content_free'
+  | 'erasure.tenant'
+  | 'erasure.principal'
+  | 'erasure.source'
+  | 'provenance.sources'
+>
+
+/**
+ * Every id with an entry in {@link import('./deciders.js').CAPABILITY_DECIDERS}.
+ *
+ * One table keyed by this union is what makes "one requirement, one judge" structural:
+ * adding an id here without writing its decider is a missing-key compile error, and
+ * writing a decider for an id absent from here is an excess-property one.
+ */
+export type DecidedCapabilityId = EnforceCapabilityId | AttestedLibraryCapabilityId
+
+/**
+ * Every id whose evidence lives outside this pipeline.
+ *
+ * Derived rather than listed, so the three arms of {@link CapabilityDescriptor}
+ * PARTITION the published ids instead of overlapping. That is what makes the reviewer's
+ * escape a compile error rather than a scan finding: filing a decided id as
+ * `decidedBy: 'host'` puts it on an arm whose `id` this type excludes, and filing a
+ * host-evidenced id as `decidedBy: 'library'` puts it on an arm whose `id` is one of the
+ * two unions above.
+ *
+ * `10-compliance-erasure.md` G3 assigns that job to `check-ai-invariant-12` rule 3,
+ * on the measurement that `AI_CAPABILITY_MANIFEST` is not `as const` so no type can be
+ * projected out of its data. That measurement is right and the conclusion was too weak:
+ * the union does not have to be projected OUT of the manifest, it can constrain the
+ * manifest instead, and then the compiler refuses what the design expected a source scan
+ * to find. The scan is kept and generalised anyway, for the residue the compiler cannot
+ * see: a cast or a suppression comment in the manifest, which a plain-node guard reading
+ * the shipped data still catches.
+ */
+export type HostEvidencedCapabilityId = Exclude<CapabilityId, DecidedCapabilityId>
+
+/**
  * Resolve a possibly-deprecated id to the one that is decided today, following the
  * `supersededBy` alias.
  *
@@ -449,14 +574,24 @@ export type EnforceCapabilityId = Extract<
  * otherwise hang boot instead of failing it, and boot hanging is the one failure mode
  * an operator cannot diagnose from a log line.
  */
-export function resolveCapabilityId(
-  id: string
-): { readonly id: CapabilityId; readonly viaAlias: boolean } | undefined {
+export function resolveCapabilityId(id: string):
+  | {
+      readonly id: CapabilityId
+      readonly viaAlias: boolean
+      /**
+       * The descriptor the id resolved to. Returned because this function already holds
+       * it: a caller that dispatches on `kind` would otherwise look the same id up a
+       * second time and get a `| undefined` it has to branch on, where the branch cannot
+       * be taken and so cannot be tested.
+       */
+      readonly descriptor: CapabilityDescriptor
+    }
+  | undefined {
   let current = capabilityById(id)
   if (!current) return undefined
   let viaAlias = false
   for (let hops = 0; hops < AI_CAPABILITY_MANIFEST.length; hops++) {
-    if (!current.deprecated) return { id: current.id, viaAlias }
+    if (!current.deprecated) return { id: current.id, viaAlias, descriptor: current }
     const next = capabilityById(current.deprecated.supersededBy)
     if (!next) return undefined
     current = next

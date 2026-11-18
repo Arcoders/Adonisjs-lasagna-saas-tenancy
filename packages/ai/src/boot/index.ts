@@ -188,6 +188,22 @@ export {
   AI_CAPABILITY_MANIFEST_VERSION,
 } from '../compliance/capabilities.js'
 export type { CapabilityDescriptor, CapabilityId } from '../compliance/capabilities.js'
+// The three id unions `CapabilityDescriptor`'s arms are keyed by. They are published for
+// the reason stated at the `export type` block further down this file and for no other: a
+// published signature may name a type only if the host that has to read it can name the
+// type too, and api-extractor reports exactly that as `ae-forgotten-export`. Narrowing
+// each arm's `id` is what makes `decidedBy: 'host'` on a decided capability a compile
+// error rather than a scan finding, so the surface is the price of the mechanism.
+// `CapabilityDescriptorBase` joins them for the same reason and not because a host has
+// any use for the name: the alternative is spelling the six shared fields out in all
+// three arms, and three copies of a documented field is how the copies stop agreeing.
+export type {
+  AttestedLibraryCapabilityId,
+  CapabilityDescriptorBase,
+  DecidedCapabilityId,
+  EnforceCapabilityId,
+  HostEvidencedCapabilityId,
+} from '../compliance/capabilities.js'
 export { DEFAULT_AI_PROVIDER, DEFAULT_HEARTBEAT_MS } from '../config/constants.js'
 
 export { AI_CONTRACT_VERSION } from '../runtime/contract_version.js'

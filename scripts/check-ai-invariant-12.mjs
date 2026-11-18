@@ -16,19 +16,58 @@
 // Adding the first without the second reads as progress in a diff, passes every test
 // that does not know the id exists, and ships a control that is pure decoration.
 //
-// Four rules, each closing a different way in:
+// WHAT CHANGED WITH G3, AND WHAT THIS GUARD IS NOW WORTH. Until the decider tables were
+// merged, this guard's subject was the seven `enforce` ids and the evaluator's own
+// `DECIDERS` table, while sixteen `attest` descriptors all named `attest.ts` as their
+// `boundAt` and ten of them were decided by a switch in it that no rule here read. So
+// rules 1 and 2 were checking that `evaluate.ts` mentions the ids `evaluate.ts` decides,
+// which is nearly a tautology, and the report half was unguarded. The subject is now
+// every descriptor carrying `decidedBy: 'library'`, all fourteen, against the one table
+// in `deciders.ts` that both the gate and the report call.
 //
-//   1. Every `enforce` descriptor names a `boundAt` file that exists. A capability
-//      pointing at a moved or deleted module is unenforced from the next refactor on.
-//   2. Every `enforce` descriptor's id appears in that file. The dispatch table is
-//      keyed by literal id, so absence means nothing decides it.
-//   3. The decided set and the advertised `enforce` set are EQUAL. One direction
-//      catches an advertised-but-unenforced capability; the other catches a decider
-//      for an id the manifest never published, which would be enforcement an operator
-//      cannot see, discover, or write a profile against.
+// AND THE COMPILER NOW REFUSES MOST OF WHAT RULE 3 LOOKS FOR, which is worth saying out
+// loud so nobody reads a green run here as the only thing standing. `CapabilityDescriptor`
+// is a union whose three arms partition the published ids: the `enforce` arm's `id` is an
+// `EnforceCapabilityId`, the library-decided `attest` arm's is an
+// `AttestedLibraryCapabilityId`, and the host arm's is `Exclude<CapabilityId,
+// DecidedCapabilityId>`. Filing a decided id as `decidedBy: 'host'` therefore does not
+// compile, and `CAPABILITY_DECIDERS` being a `Record` over the union means a missing
+// decider does not compile either. `10-compliance-erasure.md` G3 expected a source scan
+// to carry that whole job, on the correct measurement that `AI_CAPABILITY_MANIFEST` is
+// not `as const`; the conclusion was too weak, because the union can constrain the
+// manifest instead of being projected out of it.
+//
+// What is left for this guard is the residue a type cannot see, and it is real:
+//
+//   - A cast or a suppression comment in the manifest. `as CapabilityDescriptor[]`, a
+//     single `as never`, or a `@ts-expect-error` over one descriptor buys back every
+//     shape the union forbids, and the build stays green. This guard reads the shipped
+//     TEXT, so it still sees the data as written.
+//   - `npm run check` runs guards as plain node (`check.mjs:85`), so this runs where no
+//     typechecker does, including on a tree somebody has not built.
+//   - The boundAt half, which no type expresses at all: that the module a descriptor
+//     names is the module that actually carries its id.
+//
+// FIVE RULES, each closing a different way in:
+//
+//   1. Every descriptor names a `boundAt` file that exists. A capability pointing at a
+//      moved or deleted module is unenforced from the next refactor on.
+//   2. Every LIBRARY-DECIDED descriptor's id appears in the file it names. The table is
+//      keyed by literal id, so absence means nothing decides it. Host-evidenced
+//      descriptors are exempt BY CONSTRUCTION and the exemption is stated rather than
+//      quiet: their `boundAt` names the module that renders their `info` line, not one
+//      that decides them, so there is no id for it to carry. Rule 5 holds that path.
+//   3. The decided set and the advertised library-decided set are EQUAL. One direction
+//      catches an advertised-but-unjudged capability; the other catches a decider for an
+//      id the manifest does not file as library-decided, which would be enforcement an
+//      operator cannot see, discover, or write a profile against.
 //   4. The deciding module is imported by the single guard emission site, directly or
 //      through the request-path module that is. A decision that never reaches a refusal
 //      is an opinion.
+//   5. Every host-evidenced descriptor carries a non-empty `hostResponsibility`. The
+//      type requires the field on that arm; what the type cannot require is that it says
+//      anything, and an empty string is a line item naming no owner, which is the quiet
+//      disappearance the field exists to prevent.
 //
 // Pure auditor exported for a focused unit test; the runner reads the real files.
 
@@ -40,12 +79,13 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 const PKG = 'packages/ai'
 const MANIFEST = 'src/compliance/capabilities.ts'
-const EVALUATOR = 'src/compliance/evaluate.ts'
+const DECIDERS = 'src/compliance/deciders.ts'
+const ATTESTER = 'src/compliance/attest.ts'
 /** The single `guard.ai_residency_denied` emission site: where a refusal actually happens. */
 const GATE = 'src/egress/residency_gate.ts'
 
 /** Files that must exist for this guard to mean anything. A move must be loud, not silent. */
-const PINNED = [MANIFEST, EVALUATOR, GATE]
+const PINNED = [MANIFEST, DECIDERS, ATTESTER, GATE]
 
 /**
  * Parse the manifest's descriptors without importing TypeScript.
@@ -67,29 +107,58 @@ export function parseManifest(source) {
   const publishedIds = [...idListMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1])
 
   const body = source.slice(source.indexOf('export const AI_CAPABILITY_MANIFEST'))
-  // Each entry opens with `id:` and carries `kind:` and `boundAt:` before the next one.
+  // Each entry opens with `id:` and carries `kind:`, `decidedBy:` and `boundAt:` before
+  // the next one.
   const entries = [...body.matchAll(/\n\s{4}id:\s*'([^']+)',([\s\S]*?)(?=\n\s{4}id:\s*'|\n\]\n)/g)]
   if (entries.length === 0) {
     problems.push(`${MANIFEST}: AI_CAPABILITY_MANIFEST parsed to zero descriptors`)
   }
   for (const [, id, rest] of entries) {
     const kind = rest.match(/\n\s+kind:\s*'(enforce|attest)'/)
+    const decidedBy = rest.match(/\n\s+decidedBy:\s*'(library|host)'/)
     const boundAt = rest.match(/\n\s+boundAt:\s*'([^']+)'/)
-    if (!kind || !boundAt) {
+    if (!kind || !decidedBy || !boundAt) {
       problems.push(
-        `${MANIFEST}: descriptor "${id}" is missing a parseable kind or boundAt; this guard cannot ` +
-          `verify it, which it treats as a failure rather than as a pass`
+        `${MANIFEST}: descriptor "${id}" is missing a parseable kind, decidedBy or boundAt; this ` +
+          `guard cannot verify it, which it treats as a failure rather than as a pass`
       )
       continue
     }
-    descriptors.push({ id, kind: kind[1], boundAt: boundAt[1] })
+    // A `hostResponsibility` may be absent, and its absence is only a violation on the
+    // host arm, which rule 5 decides. Captured here so the rule has something to read.
+    //
+    // `\s*` crosses the newline on purpose: most of these values are multi-line string
+    // concatenations whose first chunk sits on the line below the key. Capturing that
+    // first chunk is enough for rule 5, which asks whether the sentence says anything,
+    // not what the whole of it says.
+    //
+    // BOTH quote styles, and the first run of this rule is why. Two of the nine
+    // host-evidenced descriptors open their sentence with a double-quoted chunk, because
+    // the sentence contains an apostrophe, and a single-quote-only pattern reported them
+    // as naming no owner while they name one in the line directly below the key. A guard
+    // that reads one spelling of a string is a guard that reports on its own parser.
+    const responsibility = rest.match(/\n\s+hostResponsibility:\s*(?:'([^']*)'|"([^"]*)")/)
+    descriptors.push({
+      id,
+      kind: kind[1],
+      decidedBy: decidedBy[1],
+      boundAt: boundAt[1],
+      responsibility: responsibility === null ? null : (responsibility[1] ?? responsibility[2]),
+    })
   }
   return { descriptors, publishedIds, problems }
 }
 
-/** The enforce ids the evaluator's dispatch table actually decides. */
+/**
+ * The ids the shared decider table actually judges.
+ *
+ * Returns null rather than an empty list when the table is not in the expected shape,
+ * because "I could not find the table" and "the table is empty" are different facts and
+ * the caller reports them differently. That distinction is the R6 shape this bundle is
+ * named after, in a guard.
+ */
 export function parseDeciders(source) {
-  const table = source.match(/const DECIDERS: Record<[\s\S]*?\n\}\n/)
+  const table = source.match(/export const CAPABILITY_DECIDERS: Record<[\s\S]*?\n\}\n/)
   if (!table) return null
   // Keys at the table's own indentation level, quoted, followed by a colon.
   return [...table[0].matchAll(/\n {2}'([^']+)':/g)].map((m) => m[1])
@@ -112,7 +181,7 @@ export function auditCapabilityBinding(files) {
   if (problems.length > 0) return problems
 
   const manifestSource = files[`${PKG}/${MANIFEST}`]
-  const evaluatorSource = files[`${PKG}/${EVALUATOR}`]
+  const decidersSource = files[`${PKG}/${DECIDERS}`]
   const gateSource = files[`${PKG}/${GATE}`]
 
   const { descriptors, publishedIds, problems: parseProblems } = parseManifest(manifestSource)
@@ -131,47 +200,67 @@ export function auditCapabilityBinding(files) {
     }
   }
 
-  const enforce = descriptors.filter((d) => d.kind === 'enforce')
-
-  // Rules 1 and 2.
-  for (const descriptor of enforce) {
-    const boundPath = `${PKG}/${descriptor.boundAt}`
-    const source = files[boundPath]
-    if (typeof source !== 'string') {
+  // An `enforce` capability decided by anyone but this library is a gate that cannot
+  // run. The type has no spelling for it; this is the same statement over the shipped
+  // text, for the cast that buys the spelling back.
+  for (const descriptor of descriptors) {
+    if (descriptor.kind === 'enforce' && descriptor.decidedBy !== 'library') {
       problems.push(
-        `${MANIFEST}: capability "${descriptor.id}" is advertised as enforce and names boundAt ` +
-          `"${descriptor.boundAt}", which does not exist`
-      )
-      continue
-    }
-    if (!source.includes(`'${descriptor.id}'`)) {
-      problems.push(
-        `${boundPath} does not mention "${descriptor.id}", which the manifest advertises as ENFORCED ` +
-          `and bound here; an advertised-but-unenforced capability reads as a live control in the ` +
-          `generated matrix and refuses nothing`
+        `${MANIFEST}: "${descriptor.id}" is advertised as enforce and filed decidedBy ` +
+          `"${descriptor.decidedBy}"; a gate that refuses traffic on a fact only the operator can ` +
+          `establish is a gate that cannot run, and the descriptor union has no spelling for this, ` +
+          `so reaching it means a cast or a suppression`
       )
     }
   }
 
-  // Rule 3.
-  const decided = parseDeciders(evaluatorSource)
+  const library = descriptors.filter((d) => d.decidedBy === 'library')
+  const hosted = descriptors.filter((d) => d.decidedBy === 'host')
+
+  // Rules 1 and 2.
+  for (const descriptor of descriptors) {
+    const boundPath = `${PKG}/${descriptor.boundAt}`
+    const source = files[boundPath]
+    if (typeof source !== 'string') {
+      problems.push(
+        `${MANIFEST}: capability "${descriptor.id}" names boundAt "${descriptor.boundAt}", which ` +
+          `does not exist`
+      )
+      continue
+    }
+    if (descriptor.decidedBy === 'library' && !source.includes(`'${descriptor.id}'`)) {
+      problems.push(
+        `${boundPath} does not mention "${descriptor.id}", which the manifest files as decided by ` +
+          `this library and bound here; a capability nothing judges reads as a live control in the ` +
+          `generated matrix and decides nothing`
+      )
+    }
+  }
+
+  // Rule 3, in both directions, over the library-decided set rather than the enforce set.
+  const decided = parseDeciders(decidersSource)
   if (decided === null) {
-    problems.push(`${PKG}/${EVALUATOR}: the DECIDERS dispatch table is not in the expected shape`)
+    problems.push(
+      `${PKG}/${DECIDERS}: the CAPABILITY_DECIDERS table is not in the expected shape; this guard ` +
+        `reads it as text, so a reshape must update the guard rather than silently empty it`
+    )
   } else {
     const decidedSet = new Set(decided)
-    for (const descriptor of enforce) {
+    for (const descriptor of library) {
       if (!decidedSet.has(descriptor.id)) {
         problems.push(
-          `${PKG}/${EVALUATOR}: no decider for "${descriptor.id}", which the manifest advertises as enforce`
+          `${PKG}/${DECIDERS}: no decider for "${descriptor.id}", which the manifest files as ` +
+            `decidedBy: 'library'`
         )
       }
     }
-    const advertised = new Set(enforce.map((d) => d.id))
+    const advertised = new Set(library.map((d) => d.id))
     for (const id of decided) {
       if (!advertised.has(id)) {
         problems.push(
-          `${PKG}/${EVALUATOR}: decides "${id}", which the manifest does not advertise as enforce; ` +
-            `enforcement an operator cannot discover is enforcement they cannot write a profile against`
+          `${PKG}/${DECIDERS}: decides "${id}", which the manifest does not file as decidedBy: ` +
+            `'library'; a verdict an operator cannot discover is one they cannot write a profile ` +
+            `against`
         )
       }
     }
@@ -183,6 +272,16 @@ export function auditCapabilityBinding(files) {
       `${PKG}/${GATE} does not import the compliance modules; the enforced capabilities are decided ` +
         `somewhere that never emits guard.ai_residency_denied, so a refusal is an opinion`
     )
+  }
+
+  // Rule 5.
+  for (const descriptor of hosted) {
+    if (descriptor.responsibility === null || descriptor.responsibility.trim() === '') {
+      problems.push(
+        `${MANIFEST}: "${descriptor.id}" is filed decidedBy: 'host' with no hostResponsibility; a ` +
+          `line item that names no owner is the quiet disappearance that field exists to prevent`
+      )
+    }
   }
 
   return problems
@@ -213,9 +312,10 @@ function run() {
   }
   const { descriptors } = parseManifest(files[`${PKG}/${MANIFEST}`])
   const enforced = descriptors.filter((d) => d.kind === 'enforce').length
+  const library = descriptors.filter((d) => d.decidedBy === 'library').length
   console.log(
-    `check-ai-invariant-12: OK (${descriptors.length} capabilities published, ${enforced} advertised as ` +
-      `enforce and every one of them decided at the seam its descriptor names).`
+    `check-ai-invariant-12: OK (${descriptors.length} capabilities published, ${enforced} advertised ` +
+      `as enforce, ${library} decided by one shared table at the seam its descriptors name).`
   )
 }
 

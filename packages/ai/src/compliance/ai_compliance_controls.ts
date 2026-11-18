@@ -54,8 +54,12 @@ function attestationControl(
     title,
     frameworks: [],
     detect({ config }) {
+      // No params: these three controls cite no obligation, so there is no requirement
+      // to carry parameters. An empty record is the honest argument rather than a
+      // default hidden in the callee.
       const attestation = attestCapability(
         capability,
+        {},
         reportPosture(ai(config), { offsiteReplication: false })
       )
       return {
@@ -138,6 +142,7 @@ export function aiAuditReplicationControl(
       }
       const attestation = attestCapability(
         'audit.replication.offsite',
+        {},
         reportPosture(ai(config), { offsiteReplication: false, replicationLag: lag })
       )
       return {

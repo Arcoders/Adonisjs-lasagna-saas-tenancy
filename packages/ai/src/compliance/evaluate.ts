@@ -1,4 +1,5 @@
-import { capabilityById, type EnforceCapabilityId } from './capabilities.js'
+import { resolveCapabilityId } from './capabilities.js'
+import { CAPABILITY_DECIDERS } from './deciders.js'
 import type {
   ComplianceDecision,
   ComplianceRefusal,
@@ -23,66 +24,6 @@ import type {
  * whose entire job is to refuse cleanly, so every arm reads its parameters
  * defensively and a requirement it cannot make sense of REFUSES rather than passes.
  */
-
-/** A refusal reason, or null when the requirement holds. */
-type Decider = (
-  params: Readonly<Record<string, unknown>>,
-  input: EgressEvaluationInput
-) => string | null
-
-/** Read a string list parameter, or undefined when it is absent or malformed. */
-function stringList(params: Readonly<Record<string, unknown>>, key: string): string[] | undefined {
-  const raw = params[key]
-  if (!Array.isArray(raw)) return undefined
-  if (!raw.every((v) => typeof v === 'string')) return undefined
-  return raw as string[]
-}
-
-/**
- * The dispatch table. A `Record` keyed by the enforce-capability union rather than a
- * switch, so adding an `enforce` capability to the manifest without deciding it is a
- * compile error rather than a silently unenforced control.
- */
-const DECIDERS: Record<EnforceCapabilityId, Decider> = {
-  'egress.provider.allowlist': (params, input) => {
-    const providers = stringList(params, 'providers')
-    if (!providers) return 'malformed_providers'
-    return providers.includes(input.facts.provider) ? null : 'provider_not_permitted'
-  },
-  'egress.provider.local_only': (_params, input) =>
-    input.facts.endpointIsLoopback ? null : 'remote_endpoint',
-  'egress.model.pinned': (params, input) => {
-    const models = stringList(params, 'models')
-    if (!models) return 'malformed_models'
-    // An embedding egress carries no model, and a rule about which model may be used
-    // cannot be satisfied by a request that names none. Refusing is the honest read:
-    // the alternative is a profile that silently stops applying to half the traffic.
-    if (input.facts.model === null) return 'model_unknown'
-    return models.includes(input.facts.model) ? null : 'model_not_permitted'
-  },
-  'audit.chain': (_params, input) => (input.posture.auditChain ? null : 'audit_chain_off'),
-  'output.dlp': (params, input) => {
-    const enabled = input.posture.outputDlpDetectors
-    if (enabled.length === 0) return 'output_dlp_off'
-    const required = params.detectors === undefined ? [] : stringList(params, 'detectors')
-    if (!required) return 'malformed_detectors'
-    return required.every((d) => enabled.includes(d)) ? null : 'output_dlp_detector_missing'
-  },
-  // The one capability whose two directions are both legitimate, so its parameter
-  // says which. A profile requiring 'inspected' refuses every egress on a deployment
-  // that exempts extraction bodies, exactly as requiring `audit.chain` refuses every
-  // egress on a deployment with the chain off: the posture is a property of the
-  // deployment, so it is non-compliant while it is up, not while it is extracting.
-  'extraction.body.dlp': (params, input) => {
-    const mode = typeof params.mode === 'string' ? params.mode : undefined
-    if (mode !== 'exempt' && mode !== 'inspected') return 'malformed_mode'
-    const inspected = input.posture.extractionBodyInspected
-    if (mode === 'inspected') return inspected ? null : 'extraction_body_not_inspected'
-    return inspected ? 'extraction_body_inspected' : null
-  },
-  'input.classifier': (_params, input) =>
-    input.posture.inputClassifier ? null : 'input_classifier_off',
-}
 
 /** Is an obligation in force at `now`? The window is half-open: `[from, until)`. */
 export function isInForce(obligation: Obligation, now: Date): boolean {
@@ -124,11 +65,17 @@ export function evaluateEgress(
     // rule with a future date gets rehearsed against real traffic before it bites.
     if (obligation.severity === 'advisory') continue
     for (const requirement of obligation.requires) {
-      const descriptor = capabilityById(requirement.capability)
+      // Resolve the deprecation alias BEFORE dispatch, which makes this the fourth and
+      // last consumer of `resolveCapabilityId`. A profile citing a superseded id used to
+      // be looked up directly, so it found the deprecated descriptor and was decided
+      // under the old id, or found nothing where the alias chain was the only route.
+      // Resolving first means a deployed profile keeps being enforced through the alias,
+      // which is the promise `deprecated.supersededBy` makes.
+      const resolved = resolveCapabilityId(requirement.capability)
       // An unknown capability cannot be satisfied, and boot refuses profiles that
       // contain one. Refusing here too means a bypassed boot check degrades to a
       // denial rather than to an unenforced rule.
-      if (!descriptor) {
+      if (!resolved) {
         refusedBy.push({
           obligationId: obligation.id,
           capability: requirement.capability,
@@ -136,14 +83,19 @@ export function evaluateEgress(
         })
         continue
       }
+      const descriptor = resolved.descriptor
       if (descriptor.kind !== 'enforce') continue
-      const decide = DECIDERS[descriptor.id as EnforceCapabilityId]
-      const reason = decide(requirement.params ?? {}, input)
-      if (reason !== null) {
+      // No cast and no fallback. Narrowing on `kind` narrows the descriptor to the arm
+      // whose `id` is an `EnforceCapabilityId`, and the table is keyed by a union that
+      // contains it, so the lookup is total by the type rather than by an assertion
+      // somebody has to be trusted about.
+      const decide = CAPABILITY_DECIDERS[descriptor.id]
+      const verdict = decide(requirement.params ?? {}, input.posture, input.facts, null)
+      if (verdict.kind === 'refused') {
         refusedBy.push({
           obligationId: obligation.id,
           capability: descriptor.id,
-          reason,
+          reason: verdict.reason,
         })
       }
     }
@@ -167,7 +119,10 @@ function dedupe(sorted: readonly string[]): string[] {
   return out
 }
 
-/** The enforce ids this module decides. Read by `check-ai-invariant-12`, and by its spec. */
-export const DECIDED_CAPABILITIES: readonly EnforceCapabilityId[] = Object.keys(
-  DECIDERS
-) as EnforceCapabilityId[]
+/**
+ * The enforce ids this module decides: none, now.
+ *
+ * `DECIDED_CAPABILITIES` moved to `deciders.ts` with the table it is derived from. It is
+ * named here only so that a reader following an old import lands on the reason rather
+ * than on an absence.
+ */

@@ -162,7 +162,16 @@ export interface DeployPosture {
  * false because the thing is missing. Separating the two shapes means no enforced
  * capability can ever be decided against a fact the gate did not actually check.
  */
-export interface ReportPosture extends DeployPosture {
+/**
+ * The half of a report posture that is NOT available on the request path.
+ *
+ * Named and factored out rather than inlined, because a decider is reached from both
+ * paths and has to be handed what each one actually knows. The gate passes `null` here
+ * and the capability that reads it answers `undecidable`, which is the whole reason
+ * these two fields are not simply filled with `false` at request time. See
+ * {@link ReportPosture} for why that distinction is load-bearing.
+ */
+export interface ReportOnlyPosture {
   /**
    * Whether at least one host audit DESTINATION is registered: the best-effort,
    * fire-and-forget fan-out that runs after each row commits.
@@ -181,6 +190,8 @@ export interface ReportPosture extends DeployPosture {
    */
   readonly replicationLag: number | null
 }
+
+export interface ReportPosture extends DeployPosture, ReportOnlyPosture {}
 
 /** Everything {@link import('./evaluate.js').evaluateEgress} judges. */
 export interface EgressEvaluationInput {

@@ -112,11 +112,34 @@ function buildControl(obligation: Obligation, deps: GeneratedControlDeps): Compl
       })
       const parts = obligation.requires.map((requirement) => {
         const resolved = resolveCapabilityId(requirement.capability)
-        const attestation = attestCapability(resolved?.id ?? requirement.capability, posture)
-        const alias =
-          resolved && resolved.viaAlias
-            ? ` (cited as ${requirement.capability}, now decided as ${resolved.id})`
-            : ''
+        // An id this library does not publish is a finding and not a verdict. It used to
+        // be forwarded to `attestCapability` as a bare string via
+        // `resolved?.id ?? requirement.capability`, which answered with an `info` line
+        // reading "nothing is attested for it" in the same voice the report uses for a
+        // capability it deliberately leaves to the operator. Those are different facts:
+        // one is a division of labour, the other is a profile citing something that does
+        // not exist. Boot refuses such a profile, so reaching this means boot was
+        // bypassed, and the honest render is action-needed naming the id.
+        if (!resolved) {
+          return {
+            requirement,
+            attestation: {
+              status: 'action-needed' as const,
+              evidence:
+                `This obligation cites ${requirement.capability}, which this library does not ` +
+                `publish, so nothing enforces or evidences it. Boot refuses a profile containing ` +
+                `an unknown capability id, so this profile reached the report another way.`,
+              hostResponsibility:
+                'Correct the capability id in the profile against tenant:ai:compliance:capabilities, ' +
+                'which dumps every id this library publishes.',
+            },
+            alias: '',
+          }
+        }
+        const attestation = attestCapability(resolved.id, requirement.params ?? {}, posture)
+        const alias = resolved.viaAlias
+          ? ` (cited as ${requirement.capability}, now decided as ${resolved.id})`
+          : ''
         return { requirement, attestation, alias }
       })
 

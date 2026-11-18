@@ -826,6 +826,9 @@ export type ApplicableProfilesResolver = (tenant: TenantModelContract, ctx: Http
 export function assertAiConfig(config: AiConfig | undefined): void;
 
 // @public
+export type AttestedLibraryCapabilityId = Extract<CapabilityId, 'audit.replication.offsite' | 'training.optout' | 'telemetry.content_free' | 'erasure.tenant' | 'erasure.principal' | 'erasure.source' | 'provenance.sources'>;
+
+// @public
 export type BudgetedByteSource = AsyncIterable<Uint8Array> & {
     readonly [WIRE_BUDGET]: WireMint;
 };
@@ -836,18 +839,32 @@ export function buildRetrievalContext(matches: readonly VectorMatch[], opts: {
     maxChars: number;
 }, stats?: FenceNeutralizationStats): AIMessage | null;
 
-// @public (undocumented)
-export interface CapabilityDescriptor {
+// @public
+export type CapabilityDescriptor = (CapabilityDescriptorBase & {
+    readonly id: EnforceCapabilityId;
+    readonly kind: 'enforce';
+    readonly decidedBy: 'library';
+    readonly hostResponsibility?: string;
+}) | (CapabilityDescriptorBase & {
+    readonly id: AttestedLibraryCapabilityId;
+    readonly kind: 'attest';
+    readonly decidedBy: 'library';
+    readonly hostResponsibility?: string;
+}) | (CapabilityDescriptorBase & {
+    readonly id: HostEvidencedCapabilityId;
+    readonly kind: 'attest';
+    readonly decidedBy: 'host';
+    readonly hostResponsibility: string;
+});
+
+// @public
+export interface CapabilityDescriptorBase {
     readonly boundAt: string;
     readonly deprecated?: {
         readonly since: number;
         readonly supersededBy: CapabilityId;
     };
     readonly describe: string;
-    readonly hostResponsibility?: string;
-    // (undocumented)
-    readonly id: CapabilityId;
-    readonly kind: 'enforce' | 'attest';
     // (undocumented)
     readonly params: CapabilityParamSpec;
     // (undocumented)
@@ -917,6 +934,9 @@ export interface CompiledExtractSchema {
 export function compileExtractSchema(declaration: ExtractSchema): CompiledExtractSchema;
 
 // @public
+export type DecidedCapabilityId = EnforceCapabilityId | AttestedLibraryCapabilityId;
+
+// @public
 export class DeepSeekProvider extends OpenAICompatibleProvider {
     constructor(cfg: AIProviderConfig, deps?: AIProviderDeps);
 }
@@ -982,6 +1002,9 @@ export class EmbeddingProviderRegistry {
 }
 
 // @public
+export type EnforceCapabilityId = Extract<CapabilityId, 'egress.provider.allowlist' | 'egress.provider.local_only' | 'egress.model.pinned' | 'audit.chain' | 'output.dlp' | 'extraction.body.dlp' | 'input.classifier'>;
+
+// @public
 export const EXTRACT_REVIEW_CONTRACT_VERSION = 1;
 
 // @public
@@ -1006,6 +1029,9 @@ export interface FenceNeutralizationStats {
 
 // @public
 export const FIELD_PREDICATE_CONTRACT_VERSION = 1;
+
+// @public
+export type HostEvidencedCapabilityId = Exclude<CapabilityId, DecidedCapabilityId>;
 
 // @public
 export abstract class HttpAiProvider implements AIProviderContract {
