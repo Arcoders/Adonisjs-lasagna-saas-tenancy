@@ -3,7 +3,8 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { AI_FRAGMENT_MAX_CHARS, DEFAULT_AI_OUTPUT_OVERLAP_CHARS } from '../config/constants.js'
 import type { AIOutputDlpConfig, RedactOutput } from '../config/define_config.js'
 import type { StreamFragment } from '../config/ai_provider_contract.js'
-import { createDlpInspector, resolveDlpAction, type DlpStats } from './output_dlp.js'
+import { resolveDlpAction } from '../runtime/dlp_action.js'
+import { createDlpInspector, type DlpStats } from './output_dlp.js'
 import {
   chainOutputInspectors,
   createOutputWindow,

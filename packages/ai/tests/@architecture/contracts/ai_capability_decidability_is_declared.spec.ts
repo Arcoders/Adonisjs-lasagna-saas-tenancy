@@ -89,7 +89,7 @@ test.group('contract: a capability declares who decides it', () => {
     // report or to refuse cleanly, which would surface as a 500.
     const posture = {
       auditChain: true,
-      outputDlpDetectors: ['pan-luhn'],
+      outputDlp: { kind: 'on' as const, detectors: ['pan-luhn'], action: 'block' as const },
       inputClassifier: true,
       residencyPinned: true,
       embeddingsConfigured: true,
@@ -135,7 +135,7 @@ test.group('contract: a capability declares who decides it', () => {
     // live path depends on it.
     const posture = {
       auditChain: true,
-      outputDlpDetectors: ['pan-luhn'],
+      outputDlp: { kind: 'on' as const, detectors: ['pan-luhn'], action: 'block' as const },
       inputClassifier: true,
       residencyPinned: true,
       embeddingsConfigured: true,
@@ -161,7 +161,7 @@ test.group('contract: a capability declares who decides it', () => {
     // attester itself and not only three modules downstream.
     const posture = {
       auditChain: true,
-      outputDlpDetectors: ['pan-luhn'],
+      outputDlp: { kind: 'on' as const, detectors: ['pan-luhn'], action: 'block' as const },
       inputClassifier: true,
       residencyPinned: true,
       embeddingsConfigured: true,
@@ -185,7 +185,7 @@ test.group('contract: a capability declares who decides it', () => {
     // stops a report rendering an `undecidable` as though something had been decided.
     const posture = {
       auditChain: false,
-      outputDlpDetectors: [],
+      outputDlp: { kind: 'off' as const },
       inputClassifier: false,
       residencyPinned: false,
       embeddingsConfigured: false,

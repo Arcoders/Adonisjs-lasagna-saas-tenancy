@@ -15,7 +15,7 @@ import type { DeployPosture, EgressFacts, Obligation } from '../../../../src/com
 
 const POSTURE: DeployPosture = {
   auditChain: true,
-  outputDlpDetectors: [],
+  outputDlp: { kind: 'off' },
   inputClassifier: false,
   residencyPinned: false,
   embeddingsConfigured: false,

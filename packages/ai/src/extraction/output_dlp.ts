@@ -1,7 +1,6 @@
 import {
   AI_DLP_MASK,
   AI_DLP_DETECTORS,
-  DEFAULT_AI_DLP_ACTION,
   type AiDlpAction,
   type AiDlpDetector,
 } from '../config/constants.js'
@@ -147,14 +146,6 @@ const DETECTORS: Record<AiDlpDetector, (text: string) => Span[]> = {
 
 /** Every detector name, for the config validator and the specs. */
 export const DLP_DETECTOR_NAMES: readonly AiDlpDetector[] = AI_DLP_DETECTORS
-
-/**
- * The action to take, resolved once so the inspector never reads config.
- * `undefined` in, the pinned default out.
- */
-export function resolveDlpAction(onMatch: AiDlpAction | undefined): AiDlpAction {
-  return onMatch ?? DEFAULT_AI_DLP_ACTION
-}
 
 // --- pan-luhn ---
 

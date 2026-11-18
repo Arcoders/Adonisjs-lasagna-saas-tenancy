@@ -147,7 +147,7 @@ test.group('behaviour: an advisory obligation is rehearsed, not skipped', (group
         facts: { egress: 'chat', provider: 'claude', model: 'model-b', endpointIsLoopback: false },
         posture: {
           auditChain: true,
-          outputDlpDetectors: [],
+          outputDlp: { kind: 'off' },
           inputClassifier: false,
           residencyPinned: false,
           embeddingsConfigured: false,

@@ -60,12 +60,23 @@ export const AI_CAPABILITY_IDS = [
 export type CapabilityId = (typeof AI_CAPABILITY_IDS)[number]
 
 /**
- * The manifest version a profile is authored against. Bumped when a capability is
- * added or deprecated, never when one changes meaning (which is forbidden).
+ * The manifest version a profile is authored against. Bumped when what a profile may
+ * AUTHOR changes, never when a capability changes meaning (which is forbidden).
  *
- * v2 adds `extraction.body.dlp`.
+ * v2 adds `extraction.body.dlp`. v3 adds the `action` parameter to `output.dlp`.
+ *
+ * The rule used to read "when a capability is added or deprecated", and v3 is why it is
+ * stated the other way round. A new parameter adds no capability and is still a bump:
+ * a profile authored against v3 can require that a DLP match be blocked, and a library
+ * publishing v2 would read that profile, ignore the parameter it does not know, and
+ * enforce the weaker requirement while reporting the obligation satisfied. That is
+ * exactly the skew `validate_config.ts:438` refuses a forward-authored profile over, and
+ * the refusal is only available if the number moves. The complement held on the same
+ * test and did not move it: D7-I3 added a required `decidedBy` to every descriptor and
+ * left the version at 2, because that field is read by this library deciding who judges
+ * a capability and a profile cannot write it.
  */
-export const AI_CAPABILITY_MANIFEST_VERSION = 2
+export const AI_CAPABILITY_MANIFEST_VERSION = 3
 
 /** The parameter types an obligation may pass to a capability. Deliberately few. */
 export type CapabilityParamType = 'string' | 'string-list' | 'positive-int'
@@ -401,8 +412,20 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
         describe:
           'Detector names that must be enabled. Omit to require only that output inspection is on.',
       },
+      action: {
+        type: 'string',
+        required: false,
+        describe:
+          "What a match must do: 'mask', 'block' or 'observe'. Compared for equality with " +
+          "the deployment's effective `config.ai.outputDlp.onMatch`, because masking and " +
+          'blocking are different promises rather than two degrees of one, so an obligation ' +
+          'that would accept either has to name one. Omit to require only that inspection ' +
+          'is on, which is what every v2 profile requiring this capability already means.',
+      },
     },
-    describe: 'Model output is inspected by the named built-in detectors before it ships.',
+    describe:
+      'Model output is inspected by the named built-in detectors before it ships, and a ' +
+      'match takes the named action.',
     since: 1,
   },
   {

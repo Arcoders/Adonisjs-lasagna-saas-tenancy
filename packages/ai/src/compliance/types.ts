@@ -1,5 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
+import type { AiDlpAction } from '../config/constants.js'
 import type { CapabilityId } from './capabilities.js'
 
 /**
@@ -164,6 +165,46 @@ export interface EgressFacts {
 }
 
 /**
+ * What output inspection is doing on this deployment: whether it runs, and what a match
+ * does when it fires.
+ *
+ * It was `readonly string[]`, the configured detector names, and a list answers one of
+ * those two questions. `onMatch: 'observe'` counts matches and ships every one of them
+ * to the client, and against a detector list it is indistinguishable from `'block'`: a
+ * profile could require that output be inspected and could not require that a match be
+ * stopped, so the strongest obligation expressible was satisfied by a deployment that
+ * enforces nothing. That is the collapse toward the flattering answer this invariant is
+ * about, and no additive change reaches it, because the fact that was missing is not a
+ * stricter reading of the list.
+ *
+ * ## TWO MEMBERS, WHERE `10-compliance-erasure.md` G2 WRITES ONE PAIR
+ *
+ * G2 spells this `{ detectors: readonly string[]; action: AiDlpAction | 'off' }`, and
+ * the divergence is a measurement rather than a preference. That pair admits
+ * `{ detectors: [], action: 'block' }`: a posture claiming matches are blocked on a
+ * deployment that inspects nothing, written in one line by anybody tidying up
+ * `posture.ts`, and a decider reading the action before the list answers `holds` to an
+ * obligation requiring `'block'` over it. Spelling it as two members makes that state
+ * unrepresentable instead of merely wrong, which is what the invariant asks for one
+ * level up, and it drops `'off'` from a vocabulary of actions where it is not an action:
+ * nothing is deciding what a match does when there is nothing matching.
+ *
+ * Derived from `config.ai` and from the same resolver the gate applies
+ * (`runtime/dlp_action.ts`), so the action attested here is the action enforced.
+ */
+export type OutputDlpPosture =
+  /** No detector is configured. Output is bounded in size and is not inspected. */
+  | { readonly kind: 'off' }
+  /** At least one detector runs, and `action` is what a match does. */
+  | {
+      readonly kind: 'on'
+      /** The configured detector names, never empty on this arm. */
+      readonly detectors: readonly string[]
+      /** The effective action, with the host's absent `onMatch` already resolved. */
+      readonly action: AiDlpAction
+    }
+
+/**
  * The deploy posture an egress is judged against, derived from `config.ai` alone.
  *
  * Posture facts are enforced at REQUEST time rather than only asserted at boot. A
@@ -173,7 +214,11 @@ export interface EgressFacts {
  */
 export interface DeployPosture {
   readonly auditChain: boolean
-  readonly outputDlpDetectors: readonly string[]
+  /**
+   * What output inspection is doing here, which is two questions and used to be one
+   * list. See {@link OutputDlpPosture}.
+   */
+  readonly outputDlp: OutputDlpPosture
   readonly inputClassifier: boolean
   readonly residencyPinned: boolean
   readonly embeddingsConfigured: boolean

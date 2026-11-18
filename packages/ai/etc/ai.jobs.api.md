@@ -723,8 +723,7 @@ export interface DeployPosture {
     readonly extractionBodyInspected: boolean;
     // (undocumented)
     readonly inputClassifier: boolean;
-    // (undocumented)
-    readonly outputDlpDetectors: readonly string[];
+    readonly outputDlp: OutputDlpPosture;
     // (undocumented)
     readonly residencyPinned: boolean;
 }
@@ -964,6 +963,19 @@ export interface OffloadRunRequest {
     // (undocumented)
     readonly sourceUrl: string;
 }
+
+// @public
+export type OutputDlpPosture =
+/** No detector is configured. Output is bounded in size and is not inspected. */
+    {
+    readonly kind: 'off';
+}
+/** At least one detector runs, and `action` is what a match does. */
+| {
+    readonly kind: 'on';
+    readonly detectors: readonly string[];
+    readonly action: AiDlpAction;
+};
 
 // @public
 export interface OutputParser {

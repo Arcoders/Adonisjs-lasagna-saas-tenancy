@@ -79,8 +79,15 @@ test.group('config preset | hardened writes the blocks it names', () => {
     const plain = deployPosture(defineAiConfig(bare()))
     const hard = deployPosture(defineAiConfig({ ...bare(), preset: 'hardened' }))
     assert.notDeepEqual(hard, plain)
-    assert.lengthOf(plain.outputDlpDetectors, 0)
-    assert.lengthOf(hard.outputDlpDetectors, AI_DLP_DETECTORS.length)
+    assert.deepEqual(plain.outputDlp, { kind: 'off' })
+    // Read whole rather than by length, because the posture now carries what a match
+    // DOES and a count cannot see it: a preset that enabled every detector under
+    // `observe` would pass a length check and enforce nothing.
+    assert.deepEqual(hard.outputDlp, {
+      kind: 'on',
+      detectors: AI_DLP_DETECTORS,
+      action: 'block',
+    })
   })
 })
 

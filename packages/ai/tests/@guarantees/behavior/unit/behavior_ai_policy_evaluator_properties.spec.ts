@@ -21,7 +21,7 @@ import type { DeployPosture, EgressFacts, Obligation } from '../../../../src/com
 
 const POSTURE: DeployPosture = {
   auditChain: true,
-  outputDlpDetectors: ['pan-luhn'],
+  outputDlp: { kind: 'on', detectors: ['pan-luhn'], action: 'block' },
   inputClassifier: false,
   residencyPinned: true,
   embeddingsConfigured: true,

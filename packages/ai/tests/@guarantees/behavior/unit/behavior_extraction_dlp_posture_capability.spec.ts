@@ -27,7 +27,7 @@ const NOW = new Date('2026-08-04T00:00:00.000Z')
 function posture(over: Partial<DeployPosture> = {}): DeployPosture {
   return {
     auditChain: true,
-    outputDlpDetectors: ['pan-luhn'],
+    outputDlp: { kind: 'on', detectors: ['pan-luhn'], action: 'block' },
     inputClassifier: true,
     residencyPinned: true,
     embeddingsConfigured: true,

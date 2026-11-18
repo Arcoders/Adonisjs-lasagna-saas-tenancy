@@ -28,7 +28,7 @@ export const AI_CAPABILITY_IDS: readonly ["egress.provider.allowlist", "egress.p
 export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[];
 
 // @public
-export const AI_CAPABILITY_MANIFEST_VERSION = 2;
+export const AI_CAPABILITY_MANIFEST_VERSION = 3;
 
 // @public
 export const AI_CONTRACT_VERSION = 2;

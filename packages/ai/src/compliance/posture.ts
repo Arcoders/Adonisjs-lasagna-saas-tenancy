@@ -1,5 +1,25 @@
 import type { AiConfig } from '../config/define_config.js'
-import type { DeployPosture, ReportPosture } from './types.js'
+import { resolveDlpAction } from '../runtime/dlp_action.js'
+import type { DeployPosture, OutputDlpPosture, ReportPosture } from './types.js'
+
+/**
+ * Read what output inspection is doing off `config.ai.outputDlp`.
+ *
+ * The detector list decides which arm, because an empty list is what the gate itself
+ * reads as "no inspector at all" (`extraction/output_gate.ts` composes nothing when
+ * `detectors.length === 0`), so `kind: 'off'` here and an uninspected stream there are
+ * the same condition rather than two readings of it. `onMatch` is then resolved by the
+ * gate's own resolver, which is why that function lives in `runtime/`: an action
+ * attested from a second copy of the default would be true by coincidence.
+ *
+ * A host who writes `onMatch` and no detector gets `'off'`, and that is the honest
+ * answer rather than a lost field: nothing inspects, so nothing acts.
+ */
+function outputDlpPosture(ai: AiConfig | undefined): OutputDlpPosture {
+  const detectors = ai?.outputDlp?.detectors ?? []
+  if (detectors.length === 0) return { kind: 'off' }
+  return { kind: 'on', detectors, action: resolveDlpAction(ai?.outputDlp?.onMatch) }
+}
 
 /**
  * Read the deploy posture off `config.ai`.
@@ -17,7 +37,7 @@ import type { DeployPosture, ReportPosture } from './types.js'
 export function deployPosture(ai: AiConfig | undefined): DeployPosture {
   return {
     auditChain: ai?.audit?.enabled !== false,
-    outputDlpDetectors: ai?.outputDlp?.detectors ?? [],
+    outputDlp: outputDlpPosture(ai),
     inputClassifier: typeof ai?.injection?.classifier === 'function',
     residencyPinned: typeof ai?.residency === 'function',
     embeddingsConfigured: ai?.embedding !== undefined,

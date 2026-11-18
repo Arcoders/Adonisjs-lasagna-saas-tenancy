@@ -1,3 +1,4 @@
+import type { AiDlpAction } from '../config/constants.js'
 import type { DecidedCapabilityId } from './capabilities.js'
 import type { DeployPosture, EgressFacts, ReportOnlyPosture } from './types.js'
 
@@ -70,6 +71,32 @@ function stringList(params: Readonly<Record<string, unknown>>, key: string): str
   if (!Array.isArray(raw)) return undefined
   if (!raw.every((v) => typeof v === 'string')) return undefined
   return raw as string[]
+}
+
+/**
+ * What each DLP action actually promises, as the clause a verdict prints.
+ *
+ * A `Record` over the action vocabulary and not three inline strings, which is what G2
+ * asks for when it keys the sentences on the closed array: a fourth member of
+ * `AI_DLP_ACTIONS` is a missing-key compile error here, so it cannot arrive carrying a
+ * sentence written for one of the other three. The keys are also the vocabulary AS A
+ * VALUE, which is the one way this file can have it: `compliance/` may not import
+ * `config/` for a value, and the compiler holds `Object.keys` of this table equal to
+ * `AiDlpAction` in both directions, totally by the index signature and exclusively by
+ * the excess-property check on the literal.
+ *
+ * The clauses say what the client receives, because that is what an obligation about
+ * output is written about, and `observe` is the one worth spelling out: it is the member
+ * a detector list could not distinguish from enforcement.
+ */
+const DLP_ACTION_EVIDENCE: Record<AiDlpAction, string> = {
+  block: 'a match aborts the stream, so the matched text never reaches the client',
+  mask:
+    'a match is replaced with a fixed marker before the bytes ship, so the answer is ' +
+    'delivered and the match is not',
+  observe:
+    'a match is counted and DELIVERED: nothing is withheld from the client, which is the ' +
+    'documented rollout mode for measuring false positives before anything is enforced',
 }
 
 /** The sentence a decider gives when the request facts it needs are not on this path. */
@@ -174,8 +201,8 @@ export const CAPABILITY_DECIDERS: Record<DecidedCapabilityId, Decider> = {
         },
 
   'output.dlp': (params, posture) => {
-    const enabled = posture.outputDlpDetectors
-    if (enabled.length === 0) {
+    const dlp = posture.outputDlp
+    if (dlp.kind === 'off') {
       return {
         kind: 'refused',
         reason: 'output_dlp_off',
@@ -191,19 +218,50 @@ export const CAPABILITY_DECIDERS: Record<DecidedCapabilityId, Decider> = {
         evidence: 'The obligation names no readable detector list, so no posture can satisfy it.',
       }
     }
-    const missing = required.filter((d) => !enabled.includes(d))
-    return missing.length === 0
-      ? {
-          kind: 'holds',
-          evidence: `Output inspection runs across the fragment seam with detectors: ${enabled.join(', ')}.`,
-        }
-      : {
+    const missing = required.filter((d) => !dlp.detectors.includes(d))
+    if (missing.length > 0) {
+      return {
+        kind: 'refused',
+        reason: 'output_dlp_detector_missing',
+        evidence:
+          `Output inspection runs with detectors: ${dlp.detectors.join(', ')}, but this obligation ` +
+          `requires ${missing.join(', ')}, which ${missing.length === 1 ? 'is' : 'are'} not enabled.`,
+      }
+    }
+    const action = params.action
+    if (action !== undefined) {
+      if (typeof action !== 'string' || !Object.hasOwn(DLP_ACTION_EVIDENCE, action)) {
+        return {
           kind: 'refused',
-          reason: 'output_dlp_detector_missing',
+          reason: 'malformed_action',
           evidence:
-            `Output inspection runs with detectors: ${enabled.join(', ')}, but this obligation ` +
-            `requires ${missing.join(', ')}, which ${missing.length === 1 ? 'is' : 'are'} not enabled.`,
+            `The obligation's action parameter is not one of ` +
+            `${Object.keys(DLP_ACTION_EVIDENCE).join(', ')}, so no posture can satisfy it.`,
         }
+      }
+      // Equality, not a ranking, and the limit is real rather than an oversight. `mask`
+      // and `block` are different promises and not two degrees of one: masking delivers
+      // the answer without the match, blocking delivers no answer at all, so a rule
+      // written for one is not satisfied by the other. An obligation that would accept
+      // either has to name one today, which `capabilities.ts` says in the parameter's
+      // own description. What this refuses is the case the parameter exists for:
+      // `observe` reads as inspecting and ships every match to the client.
+      if (action !== dlp.action) {
+        return {
+          kind: 'refused',
+          reason: 'output_dlp_action_not_taken',
+          evidence:
+            `This obligation requires a match to ${action}, and config.ai.outputDlp.onMatch ` +
+            `resolves to ${dlp.action}, where ${DLP_ACTION_EVIDENCE[dlp.action]}.`,
+        }
+      }
+    }
+    return {
+      kind: 'holds',
+      evidence:
+        `Output inspection runs across the fragment seam with detectors: ` +
+        `${dlp.detectors.join(', ')}, and ${DLP_ACTION_EVIDENCE[dlp.action]}.`,
+    }
   },
 
   // The one capability whose two directions are both legitimate, so its parameter

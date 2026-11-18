@@ -188,6 +188,7 @@ export type {
   EgressFacts,
   Obligation,
   ObligationRequirement,
+  OutputDlpPosture,
   RegulatoryProfile,
 } from '../compliance/types.js'
 export type {
