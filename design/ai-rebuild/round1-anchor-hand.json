@@ -181,6 +181,18 @@
       "status": "closed",
       "closedBy": "dd6a2da",
       "reason": "`capabilityById(requirement.capability)` at the head of the evaluator's requirement loop, which looked the cited id up DIRECTLY and so never followed a deprecation alias: a profile citing a superseded id was decided under the old id, or refused as unknown where the alias chain was the only route, neither of which is the promise `deprecated.supersededBy` makes. It is `resolveCapabilityId` now, which makes `evaluateEgress` the fourth and last consumer of that function, and the resolver returns the descriptor it already holds so the dispatch needs no second lookup and no branch on a `| undefined` that cannot be taken."
+    },
+    "packages/ai/src/compliance/evaluate.ts:125": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "e601b93",
+      "reason": "`if (obligation.severity === 'advisory') continue`, one line after the id was pushed onto `evaluated`, which is how an advisory obligation came to be reported as evaluated with not one decider having run for it. The line cannot come back quietly: the verdicts now go to a sink chosen by severity, `wouldRefuseBy` has a production consumer in `rehearsePolicy`, and restoring the `continue` reddens three cases of `behavior_advisory_rehearsal_records_what_would_refuse.spec.ts` plus the emission matrix's row for `guard.ai_advisory_would_refuse`, which was watched."
+    },
+    "packages/ai/src/services/residency_gate.ts:134": {
+      "derivation": "absent",
+      "status": "open",
+      "anchor": "const reason = judgeChatEgress(posture, ai, policy, providerName, model ?? null, (decision) =>",
+      "reason": "RE-ANCHORED AND STILL OPEN. This row is D1-I4's, from `05-egress.md`, and its subject is that the residency posture is resolved three times per request with up to eight wasted price-book probes. G4 did not repair that and must not close it. What G4 did was add an `onDecision` argument to the `judgeChatEgress` call the anchor's second line carried, so the text stopped matching. The anchor cannot simply be the first line again: `const posture = await resolveResidencyPosture(tenant, ai)` occurs TWICE, once per enforcement path, and rule 1 needs exactly one match. It cannot be the old pair either, because the comment G4 added between the two lines becomes a blank line under the gate's own `normalise`, so they are no longer adjacent. So the handle is the judge call itself, which is the half of the original anchor that survived and is the construct D1-I4 will have to move."
     }
   }
 }

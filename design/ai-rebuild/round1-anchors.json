@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 164,
-    "closed": 19,
-    "byHand": 26
+    "open": 163,
+    "closed": 20,
+    "byHand": 28
   },
   "rows": [
     {
@@ -62,10 +62,12 @@
     {
       "location": "packages/ai/src/compliance/evaluate.ts:125",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (obligation.severity === 'advisory') continue",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "e601b93",
+      "reason": "`if (obligation.severity === 'advisory') continue`, one line after the id was pushed onto `evaluated`, which is how an advisory obligation came to be reported as evaluated with not one decider having run for it. The line cannot come back quietly: the verdicts now go to a sink chosen by severity, `wouldRefuseBy` has a production consumer in `rehearsePolicy`, and restoring the `continue` reddens three cases of `behavior_advisory_rehearsal_records_what_would_refuse.spec.ts` plus the emission matrix's row for `guard.ai_advisory_would_refuse`, which was watched."
     },
     {
       "location": "packages/ai/src/compliance/evaluate.ts:127",
@@ -1247,9 +1249,10 @@
       "location": "packages/ai/src/services/residency_gate.ts:134",
       "severity": "low",
       "status": "open",
-      "anchorSource": "derived",
-      "anchor": "const posture = await resolveResidencyPosture(tenant, ai)\n  const reason = judgeChatEgress(posture, ai, policy, providerName, model ?? null)",
-      "lines": 2
+      "anchorSource": "hand",
+      "anchor": "const reason = judgeChatEgress(posture, ai, policy, providerName, model ?? null, (decision) =>",
+      "lines": 1,
+      "reason": "RE-ANCHORED AND STILL OPEN. This row is D1-I4's, from `05-egress.md`, and its subject is that the residency posture is resolved three times per request with up to eight wasted price-book probes. G4 did not repair that and must not close it. What G4 did was add an `onDecision` argument to the `judgeChatEgress` call the anchor's second line carried, so the text stopped matching. The anchor cannot simply be the first line again: `const posture = await resolveResidencyPosture(tenant, ai)` occurs TWICE, once per enforcement path, and rule 1 needs exactly one match. It cannot be the old pair either, because the comment G4 added between the two lines becomes a blank line under the gate's own `normalise`, so they are no longer adjacent. So the handle is the judge call itself, which is the half of the original anchor that survived and is the construct D1-I4 will have to move."
     },
     {
       "location": "packages/ai/src/services/residency_gate.ts:85",

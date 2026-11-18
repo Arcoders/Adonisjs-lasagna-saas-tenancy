@@ -1,8 +1,9 @@
 import type { Mutant } from '../closed_patterns.js'
 
 /**
- * D7, the compliance and erasure rail. Two patterns: D7-I5, the rail's own root, and D7-I3,
- * the one judge per requirement.
+ * D7, the compliance and erasure rail. Three patterns: D7-I5, the rail's own root, D7-I3, the
+ * one judge per requirement, and D7-I4, the advisory obligation that is rehearsed rather than
+ * skipped.
  *
  * The repair is `dc8f26f`: four hand-written purge sequences and the four `#gateOpen` calls that
  * followed the epoch rotation become one declared table, `AI_PURGE_STORES`, which the runner
@@ -113,6 +114,46 @@ export const D7_MUTANTS = {
         'repair it, which is why the signature moved rather than gaining a branch. The plant is the ' +
         'residue of that shape: the parameters now arrive and are dropped one line before the judge ' +
         'reads them, which is the smallest edit that restores the old answer.',
+    },
+  ],
+  'D7-I4': [
+    {
+      id: 'mut.ai_d7_i4_the_advisory_continue_comes_back',
+      pattern: 'D7-I4',
+      location: 'packages/ai/src/compliance/evaluate.ts',
+      // The sink line, which is what replaced the `continue`. Anchored on the whole
+      // expression because `refusedBy` and `wouldRefuseBy` both appear elsewhere in the
+      // function and only this line chooses between them.
+      anchor: "const sink = obligation.severity === 'advisory' ? wouldRefuseBy : refusedBy",
+      replacement:
+        "if (obligation.severity === 'advisory') continue\n    const sink = refusedBy",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The oracle is four specs and not a scanner, measured with this planted ALONE: no guard ' +
+          'reads the evaluator at all, and the four that redden do it by assertion rather than by ' +
+          'crash. Three are cases of behavior_advisory_rehearsal_records_what_would_refuse.spec.ts, ' +
+          'the emission, the allowed-anyway reading of the decision, and the one-event-per-request ' +
+          'case; the fourth is the emission matrix row for guard.ai_advisory_would_refuse, which ' +
+          'goes red because its trip stops emitting. A scanner forbidding the word `continue` in ' +
+          'this loop would pin a spelling rather than a rule, which is the mistake two of D4s ' +
+          'guards already made and paid for.',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-18',
+      closedBy: 'e601b93',
+      why:
+        'THIS IS THE SHIPPED LINE, restored verbatim, and the defect is an absence rather than a ' +
+        'wrong answer. The evaluator pushed an advisory obligation onto `evaluated` and then ' +
+        '`continue`d past it before a single decider ran, so the engine reported the rule as ' +
+        'evaluated and computed nothing about it. An advisory severity exists precisely so a rule ' +
+        'with a future date can be rehearsed against real traffic before it bites, and the one ' +
+        'fact that requires, what the rule WOULD refuse, was the one fact nothing produced: an ' +
+        'operator learned it on the day the rule started refusing. The plant is cheap to write by ' +
+        'accident, which is the point of carrying it: the invariant is an honest weak mechanism in ' +
+        "its own words, since nothing type-level makes 'skip the deciders' unwritable, and what " +
+        'stands in the way is these four oracles plus a registry-declared guard with a production ' +
+        'consumer on day one.',
     },
   ],
   'D7-I5': [
