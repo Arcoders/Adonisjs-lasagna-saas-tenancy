@@ -116,6 +116,54 @@ export const D7_MUTANTS = {
         'reads them, which is the smallest edit that restores the old answer.',
     },
   ],
+  'D7-I7': [
+    {
+      id: 'mut.ai_d7_i7_the_lease_gates_the_erasure_again',
+      pattern: 'D7-I7',
+      location: 'packages/ai/src/services/ai_compliance_service.ts',
+      // The emission decision, which is the ONE place the lease is read. Putting a return
+      // in front of it is the shipped branch rebuilt in the smallest possible edit.
+      anchor: "const emission = acquisition.kind === 'held' ? 'deduped' : 'recorded'",
+      replacement:
+        "if (acquisition.kind === 'held') {\n" +
+        '        return {\n' +
+        '          tenantId: tenant.id,\n' +
+        '          scope,\n' +
+        "          steps: [{ step: 'epoch', status: 'skipped', code: 'purge_in_progress' }],\n" +
+        '          ok: false,\n' +
+        "          emission: 'deduped',\n" +
+        '        }\n' +
+        '      }\n' +
+        "      const emission = acquisition.kind === 'held' ? 'deduped' : 'recorded'",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The oracle is TWO specs and not a scanner, measured with this planted ALONE and corrected ' +
+          'after the first measurement: check-ai-purge-covers-stores stays GREEN, because every store ' +
+          'is still in both plans and still reachable and its walk has nothing to report, and the two ' +
+          'that redden do so by assertion. They are the rewritten concurrency case in ' +
+          'behavior_ai_compliance_service.spec.ts and "a HELD lease does not stop either path from ' +
+          'erasing" in security_backoffice_erasure_survives_a_redis_outage.spec.ts. THE FIRST VERSION ' +
+          'OF THIS TICKET CLAIMED THREE AND NAMED THE WRONG ONES: every pre-existing case in that ' +
+          'outage spec runs with an always-acquiring lease, so none of them reaches the `held` branch ' +
+          'at all, and the plant left every one of them green. The second oracle exists because that ' +
+          'measurement showed the lifecycle path, where the loss is permanent, had no witness under a ' +
+          'held lease.',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-18',
+      closedBy: 'fcdefdb',
+      why:
+        'THE SHIPPED BRANCH, rebuilt as the smallest edit that restores it. A held lease returned ' +
+        'early with a FABRICATED step and purged nothing, which on the operator path is a confusing ' +
+        'no-op and on the lifecycle path is permanent: by the time autoPurge runs the tenant schema ' +
+        'is already dropped, so a per-tenant re-run has nothing to run against, and the rows in the ' +
+        'SHARED backoffice schema outlive the tenant for ever. The plant is worth carrying because ' +
+        'the repair is subtractive, and subtractive repairs are the easiest to undo by accident: ' +
+        'somebody reading `emission` and wanting to "save the work" of a duplicate erasure writes ' +
+        'exactly this. Two concurrent sweeps are the DECLARED cost of not writing it.',
+    },
+  ],
   'D7-I6': [
     {
       id: 'mut.ai_d7_i6_the_resolver_drops_include_deleted',

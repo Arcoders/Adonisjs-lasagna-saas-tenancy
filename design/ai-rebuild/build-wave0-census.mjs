@@ -104,7 +104,7 @@ export const HARVEST = {
   // was an amendment to a spec in the `docs` tier that `bin/test.ts` does not run, so the
   // plant for that defect survived the whole suite. sol is unchanged at its declared floor
   // of five, re-measured rather than carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2594 },
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2595 },
 }
 
 /**

@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { leaseAlwaysAcquires } from '../../../helpers/purge_lease_doubles.js'
+import { leaseAlwaysAcquires, leaseAlwaysHeld } from '../../../helpers/purge_lease_doubles.js'
 import { tenantIntent } from '../../../helpers/purge_intents.js'
 import AiComplianceService, {
   type AiComplianceDeps,
@@ -28,7 +28,7 @@ import AiComplianceService, {
 
 const tenant = { id: 'tenant-c' } as never
 
-function build() {
+function build(over: Partial<AiComplianceDeps> = {}) {
   const calls: string[] = []
   const feedback = {
     calls: [] as string[],
@@ -91,6 +91,7 @@ function build() {
       }) as never,
     warn: (message: string) => guards.push(message),
     purgeLease: leaseAlwaysAcquires(),
+    ...over,
   }
   return { svc: new AiComplianceService(deps), feedback, actionLedger, calls }
 }
@@ -135,6 +136,37 @@ test.group('D7-I5 a Redis outage does not abandon the backoffice stores', () => 
     // lifecycle plan excludes the tenant-schema stores by residency rather than by
     // a call somebody left out of a hand-written list.
     assert.deepEqual(calls, [])
+  })
+
+  test('a HELD lease does not stop either path from erasing', async ({ assert }) => {
+    // G7's property, and the one the shipped code got wrong in the most expensive place.
+    // A lease that is held used to return early and purge nothing, so a concurrent purge
+    // abandoned the backoffice rows: on the lifecycle path permanently, because the tenant
+    // schema is already dropped by then and a re-run has nothing left to run against.
+    //
+    // The lease is off the path to every delete now. It decides one thing, whether THIS
+    // run records the erasure, so a held lease costs an audit row and never a delete.
+    const operator = build({ purgeLease: leaseAlwaysHeld() })
+    const summary = await operator.svc.purge(tenant, tenantIntent())
+    assert.deepEqual(operator.feedback.calls, ['tenant-c'])
+    assert.deepEqual(operator.actionLedger.calls, ['tenant-c'])
+    assert.equal(summary.emission, 'deduped')
+    // NOT `ok`, and that is this fixture rather than the lease: the whole group runs with
+    // the idempotency store failing, so the epoch step fails by design and the summary is
+    // honestly not ok. What matters here is that the two backoffice deletes HAPPENED under
+    // a held lease, which the assertions above state. The held-lease-does-not-fail-the-run
+    // property is asserted where the fixture is healthy, in
+    // `behavior_ai_compliance_service.spec.ts`.
+    assert.notInclude(
+      summary.steps.map((step) => step.code),
+      'purge_in_progress'
+    )
+
+    // And the lifecycle path, which never consulted the lease and must stay that way.
+    const lifecycle = build({ purgeLease: leaseAlwaysHeld() })
+    await lifecycle.svc.autoPurge(tenant, 'tenant_deleted')
+    assert.deepEqual(lifecycle.feedback.calls, ['tenant-c'])
+    assert.deepEqual(lifecycle.actionLedger.calls, ['tenant-c'])
   })
 
   test('the counts the stores report reach the summary, so an `ok` is not assumed', async ({

@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 161,
-    "closed": 22,
-    "byHand": 30
+    "open": 160,
+    "closed": 23,
+    "byHand": 31
   },
   "rows": [
     {
@@ -1062,10 +1062,12 @@
     {
       "location": "packages/ai/src/services/ai_compliance_service.ts:507",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "await redis.del(`${PURGE_LOCK_KEY_PREFIX}:${tenantId}`)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "fcdefdb",
+      "reason": "`await redis.del(`${PURGE_LOCK_KEY_PREFIX}:${tenantId}`)` inside `#releaseLock`, release by NAME. The stored value was the constant `'1'`, so it identified no holder, and a purge whose lease had already lapsed deleted whichever lease had replaced it: A acquires, A outlives the fixed ten minutes, the key expires, B acquires legitimately, A finishes and destroys B's lease. The method is gone and there is no release-by-name anywhere: release is a method on a handle closing over its own per-acquisition token and runs a compare-and-delete, so `redis.del(leaseKey)` by a non-holder has nothing to call. D7-I7's OTHER location, `:284`, STAYS OPEN and must not be closed: its anchor is `async autoPurge(`, a method declaration this repair deliberately leaves alone, because the fix was removing the gate from BOTH paths rather than adding one to that method, which is the patch the panel refuted. The defect there is repaired and the census cannot see it, which is the third row in this pass with that shape."
     },
     {
       "location": "packages/ai/src/services/ai_endpoint_check.ts:157",
