@@ -1328,6 +1328,24 @@ export const REGISTER = [
     why: "G6's residue, and what it closes is two SPELLINGS rather than two shapes, which is why it is a scan and not a type. Rule 1: the `PurgeIntent` brand and the one cast that writes it live in `purge_intent.ts` and nowhere else, because a brand is a type-level claim the compiler accepts from anybody who asserts it. Rule 2: the purge command resolves its tenant in one place, `#resolveErasureTarget`, and that place passes `findByIdOrFail(id, true)`, because `includeDeleted` is OPTIONAL in core's own contract so nothing types this call site into passing it, and an erasure for an account already soft-deleted could not find its target. Rule 3: the compliance service's `purgeTenant`, `purgeUser` and `purgeSource` are gone, collapsed into `purge(tenant, intent)`, so no caller can reach a wider erasure by picking the wrong entry point. RULE 3 WAS SCOPED TO ONE FILE AFTER ITS FIRST RUN: written over every source file it reported `vector_store_service.ts`, whose `purgeTenant` is a STORE seam the plan calls rather than an entry point, and a rule that cannot tell those apart would have made a store rename itself to satisfy a guard about a command. Every rule asserts it had a subject, including the mint, which reports a failure when it asserts nothing at all. 19 self-test cases, and the comment stripper is tested in both directions because a parser of mine in D4 read the comment explaining a defect and reported OK over the defect",
   },
   {
+    file: 'check-ai-guard-metadata-bound.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 07-tools-hitl.md, the guard-metadata bound",
+    // WATCHED FAILING AGAINST THE REAL TREE, each arm restored by the inverse edit: putting
+    // `slice(0, 64)` back at one metadata site turns rule 3 red naming the file and the numeral;
+    // bounding one with `MAX_TOOL_DEFS`, which is in scope and is also 64, turns rule 4 red; and
+    // declaring the value as `MAX_TOOL_DEFS` turns rule 1 red on the literal.
+    //
+    // WHAT THE RENAME MEASURED THAT THE DOCUMENT DID NOT. `07-tools-hitl.md` counts 27 sites of
+    // one fact. There are 29 of that fact and THREE of another: two `async` payload-rejection
+    // reasons and one catalog-name clip in `model_router.ts` bound a string that reaches a
+    // MESSAGE, never a guard payload. Renaming those three would have asserted they are one
+    // quantity, which is the defect this item undoes one level in, so the collision is between
+    // three facts and not two.
+    why: "the guard-metadata bound has ONE name, four rules over `packages/ai/src` with comments stripped. Rule 1: `AI_GUARD_METADATA_MAX_CHARS` is declared exactly once, in `guards/ai_guard_audit.ts` beside the emitter whose payload it bounds, as a plain numeric literal, because a value read off another name is the same collision wearing a name. Rule 2 is the reverse arrow: nothing defines a second quantity FROM it, which is the mistake `MAX_LIVE_TOOL_CONFIRMATIONS` shipped in the other direction until D4-I9 gave it its own literal. Rule 3 holds every bare `slice(0, <numeral>)` against a declared set in BOTH directions, so the two message-bound sites are visible with their reason and a row that stops being needed is as red as an undeclared site. Rule 4 reads inside each `emitAiGuardEvent(` call and refuses any name but this one, because `MAX_TOOL_DEFS` is in scope and is also 64. WHAT IT CANNOT DO, in those words: it cannot tell a bounded metadata value from a short one, so a site that passes an unbounded string is invisible to every rule here, and no scan can decide that. The bound ITSELF is held by behaviour in one place and one only, `security_ai_guard_emission_matrix.spec.ts`, which drives every id in the registry and asserts each string value is at most the bound: that assertion carried the numeral too, in the one file a sweep over `src/` would have missed, and it reads the constant now. The first draft of the gate's own docblock cited `check-ai-invariant-11.mjs` for that and was WRONG, since that guard's subject is telemetry, span attributes and metric labels, and it never opens a guard payload. 28 self-test cases, one of which was mine going red first: rule 2's regex flagged an ordinary `slice(0, NAME)` as a derivation, so reading the constant counted as deriving from it",
+  },
+  {
     file: 'check-ai-location-anchors.mjs',
     state: ACTIVE,
     selfTest: true,

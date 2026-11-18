@@ -1,5 +1,5 @@
 import AIException from '../runtime/ai_exception.js'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
   AI_RESILIENCE_DEPENDENCY_REDIS,
   AI_RESILIENCE_OP_RATE_LIMIT,
@@ -128,7 +128,7 @@ export default class AiRateLimiter {
     if (count > policy.limit) {
       emitAiGuardEvent('guard.ai_rate_limited', {
         tenantId: params.tenantId,
-        metadata: { op: params.op.slice(0, 64) },
+        metadata: { op: params.op.slice(0, AI_GUARD_METADATA_MAX_CHARS) },
       })
       throw new AIException(
         'rate_limited',

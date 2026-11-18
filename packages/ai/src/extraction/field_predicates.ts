@@ -4,7 +4,11 @@ import {
 } from '../config/constants.js'
 import type { AIExtractConfig } from '../config/define_config.js'
 import type { AIFieldPredicate } from '../config/field_predicate.js'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import {
+  AI_GUARD_METADATA_LIST_MAX_CHARS,
+  AI_GUARD_METADATA_MAX_CHARS,
+  emitAiGuardEvent,
+} from '../guards/ai_guard_audit.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 
 /**
@@ -161,8 +165,8 @@ export async function runFieldPredicates(options: {
     emitAiGuardEvent('guard.ai_predicate_failed', {
       tenantId,
       metadata: {
-        schema: schemaName.slice(0, 64),
-        rules: failed.join(',').slice(0, 256),
+        schema: schemaName.slice(0, AI_GUARD_METADATA_MAX_CHARS),
+        rules: failed.join(',').slice(0, AI_GUARD_METADATA_LIST_MAX_CHARS),
         blocked: failed.length,
         ran: applied.length,
       },

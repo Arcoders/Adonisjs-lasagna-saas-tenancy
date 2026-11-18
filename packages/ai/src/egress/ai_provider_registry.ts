@@ -4,7 +4,7 @@ import type { AIProviderContract } from '../config/ai_provider_contract.js'
 import type { AiConfig } from '../config/define_config.js'
 import { AI_CONTRACT_VERSION } from '../runtime/contract_version.js'
 import AIException from '../runtime/ai_exception.js'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { resolveTenantProviderSelection } from './tenant_provider_selection.js'
 
 /**
@@ -35,7 +35,7 @@ export default class AIProviderRegistry {
     // it can never degrade a streaming call at runtime, regardless of version.
     if (provider.capabilities?.streaming !== true) {
       emitAiGuardEvent('guard.ai_streaming_capability', {
-        metadata: { provider: String(provider.name).slice(0, 64) },
+        metadata: { provider: String(provider.name).slice(0, AI_GUARD_METADATA_MAX_CHARS) },
       })
       throw new Error(
         `ai provider "${provider.name}" does not declare capabilities.streaming; ` +

@@ -1,4 +1,4 @@
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
 import { deployPosture } from '../compliance/posture.js'
 import type { PolicyResolution } from '../compliance/policy_engine.js'
@@ -50,7 +50,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 function denyResidency(tenant: TenantModelContract, reason: string): never {
   emitAiGuardEvent('guard.ai_residency_denied', {
     tenantId: tenant.id,
-    metadata: { reason: reason.slice(0, 64) },
+    metadata: { reason: reason.slice(0, AI_GUARD_METADATA_MAX_CHARS) },
   })
   throw new AIException(
     'residency_denied',
@@ -263,9 +263,9 @@ function rehearsePolicy(decision: ComplianceDecision, tenant: TenantModelContrac
     emitAiGuardEvent('guard.ai_advisory_would_refuse', {
       tenantId: tenant.id,
       metadata: {
-        obligation: would.obligationId.slice(0, 64),
-        capability: would.capability.slice(0, 64),
-        reason: would.reason.slice(0, 64),
+        obligation: would.obligationId.slice(0, AI_GUARD_METADATA_MAX_CHARS),
+        capability: would.capability.slice(0, AI_GUARD_METADATA_MAX_CHARS),
+        reason: would.reason.slice(0, AI_GUARD_METADATA_MAX_CHARS),
       },
     })
   }

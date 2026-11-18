@@ -36,10 +36,18 @@ export const D4_I1_MUTANTS = {
       id: 'mut.ai_d4_i1_unmatched_token_refuses',
       pattern: 'D4-I1',
       location: 'packages/ai/src/gateway/tool_gate.ts',
+      // RE-ANCHORED BY THE 64 RENAME, which is the ratchet working rather than a nuisance. Naming
+      // the guard-metadata bound made this line longer than the print width, so prettier split the
+      // metadata object across four lines, and rule 1 went red at zero matches. The anchor is the
+      // reflowed block, still exactly one match raw and stripped; the plant and its oracle are
+      // untouched.
       anchor:
         "    emitAiGuardEvent('guard.ai_tool_confirmation_unmatched', {\n" +
         '      tenantId: binding.tenantId,\n' +
-        '      metadata: { tool: subject.slice(0, 64), presented: presented.length },\n' +
+        '      metadata: {\n' +
+        '        tool: subject.slice(0, AI_GUARD_METADATA_MAX_CHARS),\n' +
+        '        presented: presented.length,\n' +
+        '      },\n' +
         '    })',
       replacement:
         "    throw new AIException(\n      'tool_confirmation_invalid',\n" +

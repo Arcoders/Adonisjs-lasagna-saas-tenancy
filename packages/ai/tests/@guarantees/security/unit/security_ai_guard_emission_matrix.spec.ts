@@ -5,6 +5,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
 import { ISTHMUS_BUDGETS } from '@adonisjs-lasagna/sol/sdk'
 import {
+  AI_GUARD_METADATA_MAX_CHARS,
   AI_GUARD_REJECTIONS_METRIC,
   emitAiGuardEvent,
   setAiGuardMetricSink,
@@ -1506,10 +1507,16 @@ test.group('AI guard emission matrix: trip + happy', (group) => {
         assert.equal(captured[0]!.event, entry.event)
         assert.equal(captured[0]!.pillar, 'guard')
 
-        // Metadata values stay short (the guards truncate to <= 64 chars).
+        // Metadata values stay short: every emitting site truncates to the bound.
+        //
+        // THIS IS THE ONLY PLACE THE BOUND IS HELD BY BEHAVIOUR, which is worth saying because
+        // `check-ai-guard-metadata-bound.mjs` holds the NAME and cannot tell a bounded value from a
+        // short one. A site that drops its `slice` is red here, over every id in the registry, and
+        // nowhere else. The number was written out here too until the rename, in the one file a
+        // sweep over `src/` would have missed.
         for (const value of Object.values(captured[0]!.metadata)) {
           if (typeof value === 'string') {
-            assert.isAtMost(value.length, 64, `${id}: metadata too long`)
+            assert.isAtMost(value.length, AI_GUARD_METADATA_MAX_CHARS, `${id}: metadata too long`)
           }
         }
       }

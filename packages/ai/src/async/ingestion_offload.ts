@@ -162,6 +162,8 @@ export function parseIngestionJobPayload(raw: unknown): PayloadAcceptance | Payl
   const allowed = new Set<string>(AI_INGESTION_PAYLOAD_FIELDS)
   const unknown = Object.keys(body).filter((key) => !allowed.has(key))
   if (unknown.length > 0) {
+    // 64 here is the message bound and not `AI_GUARD_METADATA_MAX_CHARS`: this reason reaches an
+    // AIException message and no guard payload. Two facts, one numeral, and they retune separately.
     return { ok: false, reason: `payload_unknown_field:${unknown.sort().join(',').slice(0, 64)}` }
   }
 

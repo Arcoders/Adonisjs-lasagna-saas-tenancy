@@ -2,7 +2,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { AIProviderConfig, AiConfig } from '../config/define_config.js'
 import { DEFAULT_AI_PROVIDER } from '../config/constants.js'
 import AIException from '../runtime/ai_exception.js'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 
 /** The provider (and optional model) resolved for a tenant. */
 export interface TenantProviderSelection {
@@ -63,7 +63,7 @@ export function providerAllowedModels(
  * status, one sentence, whichever way the request got here.
  */
 export function denyProviderNotAllowed(tenant: TenantModelContract, provider: string): never {
-  const named = String(provider).slice(0, 64)
+  const named = String(provider).slice(0, AI_GUARD_METADATA_MAX_CHARS)
   emitAiGuardEvent('guard.ai_provider_allowlist', {
     tenantId: tenant.id,
     metadata: { provider: named },

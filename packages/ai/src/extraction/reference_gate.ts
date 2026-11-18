@@ -10,7 +10,7 @@ import {
 import type { AIExtractConfig } from '../config/define_config.js'
 import type { CompiledExtractSchema, ExtractPathStep, ReferenceField } from './extract_schema.js'
 import type { AIReference, AIReferenceResolver } from '../config/reference_resolver.js'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 
 /**
@@ -227,7 +227,7 @@ export async function resolveReferences(options: {
       emitRejection(tenantId, schemaName, {
         rejection: 'unresolved',
         path: entry.reference.path,
-        kind: entry.reference.kind.slice(0, 64),
+        kind: entry.reference.kind.slice(0, AI_GUARD_METADATA_MAX_CHARS),
       })
       return {
         ok: false,
@@ -270,6 +270,6 @@ function emitRejection(
 ): void {
   emitAiGuardEvent('guard.ai_reference_unresolved', {
     tenantId,
-    metadata: { schema: schemaName.slice(0, 64), ...metadata },
+    metadata: { schema: schemaName.slice(0, AI_GUARD_METADATA_MAX_CHARS), ...metadata },
   })
 }

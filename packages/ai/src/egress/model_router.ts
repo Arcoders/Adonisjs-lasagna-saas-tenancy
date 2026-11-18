@@ -782,7 +782,18 @@ function refusalDetail(
   }
 }
 
+/**
+ * The bound on a catalog- or caller-supplied name before it reaches a message somebody reads.
+ *
+ * NOT `AI_GUARD_METADATA_MAX_CHARS`, and the equal value is a coincidence this constant exists to
+ * keep visible. That one bounds what a guard payload carries; this one bounds a sentence, and the
+ * day a message gets wider there is no reason for an event payload to follow.
+ */
+const MESSAGE_NAME_MAX_CHARS = 64
+
 /** A catalog- or caller-supplied name, bounded before it reaches a message somebody reads. */
 function clip(value: string): string {
-  return value.length > 64 ? `${value.slice(0, 64)}…` : value
+  return value.length > MESSAGE_NAME_MAX_CHARS
+    ? `${value.slice(0, MESSAGE_NAME_MAX_CHARS)}…`
+    : value
 }

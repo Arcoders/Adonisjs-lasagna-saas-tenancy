@@ -105,7 +105,7 @@ import { EXTRACT_REVIEW_CONTRACT_VERSION } from './review_rule.js'
 import type { AIExtractReviewRule } from './review_rule.js'
 import type { AIFieldPredicate } from './field_predicate.js'
 import { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './model_catalog.js'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
   AI_CAPABILITY_MANIFEST_VERSION,
   capabilityById,
@@ -161,7 +161,7 @@ const MAX_OBLIGATIONS_PER_PROFILE = 512
  */
 function fail(message: string): never {
   emitAiGuardEvent('guard.ai_config_invalid', {
-    metadata: { reason: message.slice(0, 64) },
+    metadata: { reason: message.slice(0, AI_GUARD_METADATA_MAX_CHARS) },
   })
   throw new Error(message)
 }

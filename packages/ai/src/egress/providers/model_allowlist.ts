@@ -1,5 +1,5 @@
 import AIException from '../../runtime/ai_exception.js'
-import { emitAiGuardEvent } from '../../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../../guards/ai_guard_audit.js'
 import type { AIProviderName } from '../../config/define_config.js'
 
 /**
@@ -20,7 +20,7 @@ export function assertModelAllowed(
     // Providers are tenant-agnostic by design, so this trip carries no tenant
     // id; the gateway's span/metrics already attribute the request.
     emitAiGuardEvent('guard.ai_model_allowlist', {
-      metadata: { provider, model: model.slice(0, 64) },
+      metadata: { provider, model: model.slice(0, AI_GUARD_METADATA_MAX_CHARS) },
     })
     throw new AIException(
       'provider_not_allowed',

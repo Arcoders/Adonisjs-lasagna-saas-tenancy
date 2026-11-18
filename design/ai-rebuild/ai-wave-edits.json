@@ -522,6 +522,56 @@
       "node": "D7-I2 (G2, the dlp slice)",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
       "why": "D7-I2. The /jobs entry publishes `DeployPosture`, which now names `OutputDlpPosture`, so the entry publishes that type too: one line in the type-only export block. The golden gate is what asked rather than a decision anybody took, with `ae-forgotten-export` on the first run after the posture changed shape. It is a type with no implementation to construct, and this entry already publishes `AiDlpAction`, which the `on` arm names, so nothing crosses an entry boundary."
+    },
+    "src/gateway/field_predicates.ts": {
+      "node": "07-tools-hitl.md's guard-metadata bound",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "The guard-metadata bound stops being a bare numeral: `slice(0, 64)` becomes `slice(0, AI_GUARD_METADATA_MAX_CHARS)`, with the name imported from the emitter it bounds. The repair is a NAME and not a value: `MAX_TOOL_DEFS` is also 64 and is an unrelated fact, how many tool definitions a round may advertise, so retuning either by searching for the numeral retuned both. `07-tools-hitl.md` carries this as the first of the five things it closes nothing about, and asks for all the sites in one change plus a scan, which is `check-ai-guard-metadata-bound.mjs`. One site here, the schema name on `guard.ai_predicate_failed`."
+    },
+    "src/gateway/reference_gate.ts": {
+      "node": "07-tools-hitl.md's guard-metadata bound",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "The guard-metadata bound stops being a bare numeral: `slice(0, 64)` becomes `slice(0, AI_GUARD_METADATA_MAX_CHARS)`, with the name imported from the emitter it bounds. The repair is a NAME and not a value: `MAX_TOOL_DEFS` is also 64 and is an unrelated fact, how many tool definitions a round may advertise, so retuning either by searching for the numeral retuned both. `07-tools-hitl.md` carries this as the first of the five things it closes nothing about, and asks for all the sites in one change plus a scan, which is `check-ai-guard-metadata-bound.mjs`. Two sites here, the reference kind on the rejection helper and the schema name on `guard.ai_reference_unresolved`."
+    },
+    "src/gateway/structured_output.ts": {
+      "node": "07-tools-hitl.md's guard-metadata bound",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "The guard-metadata bound stops being a bare numeral: `slice(0, 64)` becomes `slice(0, AI_GUARD_METADATA_MAX_CHARS)`, with the name imported from the emitter it bounds. The repair is a NAME and not a value: `MAX_TOOL_DEFS` is also 64 and is an unrelated fact, how many tool definitions a round may advertise, so retuning either by searching for the numeral retuned both. `07-tools-hitl.md` carries this as the first of the five things it closes nothing about, and asks for all the sites in one change plus a scan, which is `check-ai-guard-metadata-bound.mjs`. One site here, the schema name on the rejection emission."
+    },
+    "src/isthmus/ai_guard_audit.ts": {
+      "node": "07-tools-hitl.md's guard-metadata bound",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "The DECLARATION, which is why this file is in the list and carries no call site of its own. `AI_GUARD_METADATA_MAX_CHARS` is declared here, beside `emitAiGuardEvent`, because this is the sink the bound exists for and `guards/` is the one module every call site may import: the sites sit in six modules and `AI_MODULE_GRAPH` gives `compliance` no `config` edge and `config` no `runtime` edge, so neither of those is a home all of them can reach. Its docblock states what the bound is NOT: a bounded prefix of model-authored text is still model-authored text, so this is not a privacy control."
+    },
+    "src/providers/model_allowlist.ts": {
+      "node": "07-tools-hitl.md's guard-metadata bound",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "The guard-metadata bound stops being a bare numeral: `slice(0, 64)` becomes `slice(0, AI_GUARD_METADATA_MAX_CHARS)`, with the name imported from the emitter it bounds. The repair is a NAME and not a value: `MAX_TOOL_DEFS` is also 64 and is an unrelated fact, how many tool definitions a round may advertise, so retuning either by searching for the numeral retuned both. `07-tools-hitl.md` carries this as the first of the five things it closes nothing about, and asks for all the sites in one change plus a scan, which is `check-ai-guard-metadata-bound.mjs`. One site here, the model name on `guard.ai_model_not_allowed`."
+    },
+    "src/services/ai_provider_registry.ts": {
+      "node": "07-tools-hitl.md's guard-metadata bound",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "The guard-metadata bound stops being a bare numeral: `slice(0, 64)` becomes `slice(0, AI_GUARD_METADATA_MAX_CHARS)`, with the name imported from the emitter it bounds. The repair is a NAME and not a value: `MAX_TOOL_DEFS` is also 64 and is an unrelated fact, how many tool definitions a round may advertise, so retuning either by searching for the numeral retuned both. `07-tools-hitl.md` carries this as the first of the five things it closes nothing about, and asks for all the sites in one change plus a scan, which is `check-ai-guard-metadata-bound.mjs`. One site here, the provider name on the registry's refusal."
+    },
+    "src/services/ai_rate_limiter.ts": {
+      "node": "07-tools-hitl.md's guard-metadata bound",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "The guard-metadata bound stops being a bare numeral: `slice(0, 64)` becomes `slice(0, AI_GUARD_METADATA_MAX_CHARS)`, with the name imported from the emitter it bounds. The repair is a NAME and not a value: `MAX_TOOL_DEFS` is also 64 and is an unrelated fact, how many tool definitions a round may advertise, so retuning either by searching for the numeral retuned both. `07-tools-hitl.md` carries this as the first of the five things it closes nothing about, and asks for all the sites in one change plus a scan, which is `check-ai-guard-metadata-bound.mjs`. One site here, the op name on `guard.ai_rate_limited`."
+    },
+    "src/services/model_router.ts": {
+      "node": "07-tools-hitl.md's guard-metadata bound",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "NO guard-metadata site here, and that is the measurement rather than an omission. This file bounds a catalog or caller-supplied name before it reaches a sentence somebody reads, in `clip`, and that is a DIFFERENT fact that happens to share the numeral. Renaming it to the guard constant would have asserted the two are one quantity, which is the defect the rename undoes one level in. So it gets its own `MESSAGE_NAME_MAX_CHARS`, local and unexported, with a docblock saying the equal value is a coincidence. It is named rather than declared as an exception because the bound is read TWICE in one expression, the comparison and the slice, so the two halves could drift inside one function. The two `async` payload-reason sites use theirs once each and are declared in the scan instead, since a constant with one reader is the surface-with-no-demand shape this bundle withdraws elsewhere."
+    },
+    "src/services/provider_circuit.ts": {
+      "node": "07-tools-hitl.md's guard-metadata bound",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "The guard-metadata bound stops being a bare numeral: `slice(0, 64)` becomes `slice(0, AI_GUARD_METADATA_MAX_CHARS)`, with the name imported from the emitter it bounds. The repair is a NAME and not a value: `MAX_TOOL_DEFS` is also 64 and is an unrelated fact, how many tool definitions a round may advertise, so retuning either by searching for the numeral retuned both. `07-tools-hitl.md` carries this as the first of the five things it closes nothing about, and asks for all the sites in one change plus a scan, which is `check-ai-guard-metadata-bound.mjs`. One site here, the provider name on the circuit's refusal."
+    },
+    "src/services/tenant_provider_selection.ts": {
+      "node": "07-tools-hitl.md's guard-metadata bound",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "The guard-metadata bound stops being a bare numeral: `slice(0, 64)` becomes `slice(0, AI_GUARD_METADATA_MAX_CHARS)`, with the name imported from the emitter it bounds. The repair is a NAME and not a value: `MAX_TOOL_DEFS` is also 64 and is an unrelated fact, how many tool definitions a round may advertise, so retuning either by searching for the numeral retuned both. `07-tools-hitl.md` carries this as the first of the five things it closes nothing about, and asks for all the sites in one change plus a scan, which is `check-ai-guard-metadata-bound.mjs`. One site here, and it is the value the exception message reads as well as the metadata, so one bound serves both and the message cannot disagree with the payload."
     }
   }
 }

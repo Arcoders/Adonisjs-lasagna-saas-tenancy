@@ -1,5 +1,5 @@
 import AIException from '../runtime/ai_exception.js'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { DEFAULT_MAX_TOOL_ARGS_CHARS, MAX_TOOL_ARGS_CHARS } from '../config/constants.js'
 import {
   DANGEROUS_KEYS,
@@ -228,7 +228,7 @@ export function validateToolInput(
       error instanceof SchemaCheckError ? error.message : 'the tool arguments are invalid'
     emitAiGuardEvent('guard.ai_tool_input_invalid', {
       ...(opts.tenantId !== undefined ? { tenantId: opts.tenantId } : {}),
-      metadata: { tool: tool.name.slice(0, 64) },
+      metadata: { tool: tool.name.slice(0, AI_GUARD_METADATA_MAX_CHARS) },
     })
     throw new AIException('tool_input_invalid', `Refusing the tool call: ${message}`)
   }

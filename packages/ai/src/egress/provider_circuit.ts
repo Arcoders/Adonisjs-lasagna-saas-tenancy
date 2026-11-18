@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
   AI_PROVIDER_CIRCUIT_OPEN_METRIC,
   DEFAULT_AI_PROVIDER_CIRCUIT_ERROR_RATE,
@@ -416,7 +416,10 @@ export default class ProviderCircuit {
     const retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1000))
     emitAiGuardEvent('guard.ai_provider_circuit_open', {
       tenantId,
-      metadata: { provider: key.provider.slice(0, 64), circuit: circuitToken(key) },
+      metadata: {
+        provider: key.provider.slice(0, AI_GUARD_METADATA_MAX_CHARS),
+        circuit: circuitToken(key),
+      },
     })
     try {
       this.#emitMetric(tenantId, AI_PROVIDER_CIRCUIT_OPEN_METRIC, 1)

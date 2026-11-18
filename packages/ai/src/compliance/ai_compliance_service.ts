@@ -1,4 +1,4 @@
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
 import { hashAuditPrincipal } from '../audit/audit_seam.js'
 import type { PurgeIntent } from './commands/purge_intent.js'
@@ -879,7 +879,10 @@ export default class AiComplianceService {
       .join(',')
     emitAiGuardEvent('guard.ai_auto_purge_failed', {
       tenantId: tenant.id,
-      metadata: { trigger: trigger.slice(0, 64), failed: failed.slice(0, 64) || 'unknown' },
+      metadata: {
+        trigger: trigger.slice(0, AI_GUARD_METADATA_MAX_CHARS),
+        failed: failed.slice(0, AI_GUARD_METADATA_MAX_CHARS) || 'unknown',
+      },
     })
     this.#metric(tenant.id, AI_AUTO_PURGE_FAILURES_METRIC, 1)
     this.#deps.warn?.(

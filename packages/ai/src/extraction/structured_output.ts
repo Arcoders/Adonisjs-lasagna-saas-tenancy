@@ -45,7 +45,7 @@ import {
   MAX_AI_MAX_EXTRACT_CHARS,
   MAX_AI_OUTPUT_PARSE_TIMEOUT_MS,
 } from '../config/constants.js'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import type { CompiledExtractSchema } from './extract_schema.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 import {
@@ -439,7 +439,7 @@ function emitRejection(
 ): void {
   emitAiGuardEvent('guard.ai_output_schema_invalid', {
     ...(tenantId !== undefined ? { tenantId } : {}),
-    metadata: { schema: schema.name.slice(0, 64), rejection, attempt },
+    metadata: { schema: schema.name.slice(0, AI_GUARD_METADATA_MAX_CHARS), rejection, attempt },
   })
 }
 

@@ -4,7 +4,7 @@ import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../config/d
 import type { AIToolDefinition } from '../config/ai_provider_contract.js'
 import AIException from '../runtime/ai_exception.js'
 import { assertNever, tokenizeTenantId } from '@adonisjs-lasagna/sol/sdk'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { checkToolDefinition } from '../config/tool_definition_shape.js'
 import {
   boundedHumanText,
@@ -101,7 +101,10 @@ export async function resolveToolRegistry(
           emitAiGuardEvent('guard.ai_tool_denied', {
             tenantId: tenant.id,
             metadata: {
-              tool: String((tool as { name?: unknown } | null)?.name ?? '').slice(0, 64),
+              tool: String((tool as { name?: unknown } | null)?.name ?? '').slice(
+                0,
+                AI_GUARD_METADATA_MAX_CHARS
+              ),
               reason: 'malformed_definition',
               field: verdict.field,
             },
@@ -217,7 +220,7 @@ export function resolveKnownTool(
   if (!tool) {
     emitAiGuardEvent('guard.ai_tool_unknown', {
       tenantId,
-      metadata: { tool: String(name).slice(0, 64) },
+      metadata: { tool: String(name).slice(0, AI_GUARD_METADATA_MAX_CHARS) },
     })
     throw new AIException('tool_unknown', 'Refusing the tool call: unknown tool')
   }
@@ -307,7 +310,7 @@ export type ActionRefusalReason = (typeof ACTION_REFUSAL_REASONS)[number]
 function denyAction(tenantId: string, toolName: string, reason: ActionRefusalReason): never {
   emitAiGuardEvent('guard.ai_tool_action_disabled', {
     tenantId,
-    metadata: { tool: toolName.slice(0, 64), reason },
+    metadata: { tool: toolName.slice(0, AI_GUARD_METADATA_MAX_CHARS), reason },
   })
   throw new AIException('tool_action_disabled', ACTION_REFUSALS[reason])
 }
@@ -464,7 +467,10 @@ export function decideActionConfirmation(
   if (attempt.kind === 'no_principal') {
     emitAiGuardEvent('guard.ai_tool_denied', {
       tenantId,
-      metadata: { tool: tool.name.slice(0, 64), reason: 'action_requires_principal' },
+      metadata: {
+        tool: tool.name.slice(0, AI_GUARD_METADATA_MAX_CHARS),
+        reason: 'action_requires_principal',
+      },
     })
     throw new AIException(
       'tool_denied',
@@ -474,7 +480,10 @@ export function decideActionConfirmation(
   if (attempt.kind === 'unbindable_args') {
     emitAiGuardEvent('guard.ai_tool_input_invalid', {
       tenantId,
-      metadata: { tool: tool.name.slice(0, 64), reason: 'args_not_canonicalizable' },
+      metadata: {
+        tool: tool.name.slice(0, AI_GUARD_METADATA_MAX_CHARS),
+        reason: 'args_not_canonicalizable',
+      },
     })
     throw new AIException(
       'tool_input_invalid',
@@ -623,7 +632,10 @@ export function verifyPresentedConfirmation(
   if (confirmed === null && presented.length > 0) {
     emitAiGuardEvent('guard.ai_tool_confirmation_unmatched', {
       tenantId: binding.tenantId,
-      metadata: { tool: subject.slice(0, 64), presented: presented.length },
+      metadata: {
+        tool: subject.slice(0, AI_GUARD_METADATA_MAX_CHARS),
+        presented: presented.length,
+      },
     })
   }
   return confirmed
@@ -732,7 +744,10 @@ export function noteReplayVerdict(
   if (verdict.kind === 'rechallenge') {
     emitAiGuardEvent('guard.ai_tool_confirmation_replayed', {
       tenantId,
-      metadata: { tool: toolName.slice(0, 64), shown: verdict.previous.kind },
+      metadata: {
+        tool: toolName.slice(0, AI_GUARD_METADATA_MAX_CHARS),
+        shown: verdict.previous.kind,
+      },
     })
   }
   return verdict
@@ -762,7 +777,7 @@ export function claimRefusal(
 ): AIException {
   emitAiGuardEvent('guard.ai_tool_confirmation_unmatched', {
     tenantId,
-    metadata: { tool: toolName.slice(0, 64), reason: `replay_${state}` },
+    metadata: { tool: toolName.slice(0, AI_GUARD_METADATA_MAX_CHARS), reason: `replay_${state}` },
   })
   return new AIException('tool_confirmation_invalid', CLAIM_REFUSAL_MESSAGE[state])
 }
@@ -878,7 +893,7 @@ export function isToolScope(value: unknown): value is ToolScope {
 function denyTool(tenantId: string, toolName: string, reason: string, cause?: unknown): never {
   emitAiGuardEvent('guard.ai_tool_denied', {
     tenantId,
-    metadata: { tool: String(toolName).slice(0, 64), reason },
+    metadata: { tool: String(toolName).slice(0, AI_GUARD_METADATA_MAX_CHARS), reason },
   })
   throw new AIException(
     'tool_denied',

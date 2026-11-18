@@ -5,7 +5,11 @@ import {
 } from '../config/constants.js'
 import type { AIExtractConfig } from '../config/define_config.js'
 import type { AIExtractReviewContext, AIExtractReviewRule } from '../config/review_rule.js'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import {
+  AI_GUARD_METADATA_LIST_MAX_CHARS,
+  AI_GUARD_METADATA_MAX_CHARS,
+  emitAiGuardEvent,
+} from '../guards/ai_guard_audit.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 import { boundedHumanText, type WholeHumanText } from '../runtime/human_text.js'
 
@@ -155,11 +159,11 @@ export async function runReviewRules(options: {
   emitAiGuardEvent('guard.ai_extraction_review_required', {
     tenantId,
     metadata: {
-      schema: schemaName.slice(0, 64),
+      schema: schemaName.slice(0, AI_GUARD_METADATA_MAX_CHARS),
       rules: demands
         .map((demand) => demand.rule)
         .join(',')
-        .slice(0, 256),
+        .slice(0, AI_GUARD_METADATA_LIST_MAX_CHARS),
       held: demands.length,
       ran: rules.length,
     },

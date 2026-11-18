@@ -1,4 +1,4 @@
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
 import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,
@@ -464,7 +464,7 @@ function isPriceComponent(value: unknown): boolean {
 function denyUnpriced(tenant: TenantModelContract, reason: string, message: string): never {
   emitAiGuardEvent('guard.ai_cost_price_unknown', {
     tenantId: tenant.id,
-    metadata: { reason: reason.slice(0, 64) },
+    metadata: { reason: reason.slice(0, AI_GUARD_METADATA_MAX_CHARS) },
   })
   throw new AIException('cost_price_unknown', message)
 }
@@ -473,7 +473,7 @@ function denyUnpriced(tenant: TenantModelContract, reason: string, message: stri
 function denyOverCap(tenant: TenantModelContract, reason: string, message: string): never {
   emitAiGuardEvent('guard.ai_cost_cap_exceeded', {
     tenantId: tenant.id,
-    metadata: { reason: reason.slice(0, 64) },
+    metadata: { reason: reason.slice(0, AI_GUARD_METADATA_MAX_CHARS) },
   })
   throw new AIException('cost_cap_exceeded', message)
 }
