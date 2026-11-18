@@ -79,6 +79,10 @@ export const NOT_THE_ENGINE = [
     why: 'the service that runs purges and assembles reports, not the evaluator. It calls Redis with `NX` and `PX` and compares the reply to `OK`, which rule 2 reads as three jurisdictions',
   },
   {
+    path: 'packages/ai/src/compliance/purge_lease.ts',
+    why: "G7 moved the lease out of the service and into its own module, so the three literals the row above describes moved with it: `redis.set(key, token, 'NX', 'PX', ttl)` reports two jurisdictions and `res !== 'OK'` reports a third. Same false positive, same reason, one file further along. Rule 3 still judges it",
+  },
+  {
     path: 'packages/ai/src/compliance/ai_compliance_controls.ts',
     why: 'the control renderer, which reads what the engine decided rather than deciding it',
   },

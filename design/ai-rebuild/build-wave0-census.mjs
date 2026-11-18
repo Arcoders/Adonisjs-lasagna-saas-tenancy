@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-18',
-  atSpecFiles: 310,
+  atSpecFiles: 311,
   sol: { tests: 796, passed: 791, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -104,7 +104,7 @@ export const HARVEST = {
   // was an amendment to a spec in the `docs` tier that `bin/test.ts` does not run, so the
   // plant for that defect survived the whole suite. sol is unchanged at its declared floor
   // of five, re-measured rather than carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2588 },
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2594 },
 }
 
 /**

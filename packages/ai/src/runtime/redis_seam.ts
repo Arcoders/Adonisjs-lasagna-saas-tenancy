@@ -114,10 +114,25 @@ export interface AiRedisCompanion extends RedisKeyspaceReader {
   unsubscribe(channel: string, handler?: (message: string) => void): Promise<unknown>
 }
 
-/** The `SET NX PX` / `DEL` slice the per-tenant purge dedup lock uses. */
+/**
+ * The `SET NX PX` / `EVAL` / `DEL` slice the per-tenant purge LEASE uses.
+ *
+ * `eval` arrived with G7 and it is what makes release safe. The lease used to be released
+ * with `del(key)`, by NAME, so a holder whose lease had already expired deleted whichever
+ * lease had replaced it: A acquires, A's TTL lapses, B acquires, A finishes and deletes
+ * B's. `eval` carries a compare-and-delete, so a release only removes a key whose value
+ * is still the releaser's own token.
+ */
 export interface AiRedisLock {
   set(key: string, value: string, ...args: Array<string | number>): Promise<'OK' | null>
-  /** The lock ignores the removed count, so the return is left unconstrained. */
+  /**
+   * Lua, for the compare-and-delete and the compare-and-renew. Typed loosely because
+   * every client spells the numkeys/keys/argv split differently and this seam is the slice
+   * a HOST satisfies: narrowing it would be this package inventing a signature for
+   * somebody else's client.
+   */
+  eval(script: string, numkeys: number, ...args: Array<string | number>): Promise<unknown>
+  /** The lease ignores the removed count, so the return is left unconstrained. */
   del(key: string): Promise<unknown>
 }
 

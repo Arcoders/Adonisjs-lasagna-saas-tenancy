@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { leaseAlwaysAcquires } from '../../../helpers/purge_lease_doubles.js'
 import { tenantIntent } from '../../../helpers/purge_intents.js'
 import AiComplianceService, {
   type AiComplianceDeps,
@@ -89,6 +90,7 @@ function build() {
         async del() {},
       }) as never,
     warn: (message: string) => guards.push(message),
+    purgeLease: leaseAlwaysAcquires(),
   }
   return { svc: new AiComplianceService(deps), feedback, actionLedger, calls }
 }

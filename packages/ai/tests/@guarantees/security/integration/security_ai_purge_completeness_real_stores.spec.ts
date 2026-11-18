@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { createAiPurgeLeaseSeam } from '../../../../src/compliance/purge_lease.js'
 import { tenantIntent } from '../../../helpers/purge_intents.js'
 import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
@@ -6,7 +7,9 @@ import { randomUUID } from 'node:crypto'
 import { getConfig } from '@adonisjs-lasagna/sol'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import AiProvider from '../../../../src/boot/ai_provider.js'
-import AiComplianceService from '../../../../src/compliance/ai_compliance_service.js'
+import AiComplianceService, {
+  PURGE_LOCK_KEY_PREFIX,
+} from '../../../../src/compliance/ai_compliance_service.js'
 import AiExtractionFeedback from '../../../../src/extraction/extraction_feedback.js'
 import AiActionLedger from '../../../../src/tools/action_ledger.js'
 import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
@@ -225,6 +228,14 @@ test.group('AI purge-completeness across real stores', (group) => {
       runScoped: (_t, fn) => fn(),
       embeddingsEnabled: true,
       getRedis: () => app.container.make('redis'),
+      // The REAL lease against the real Redis, because this spec is the one that runs
+      // against live stores and a double here would prove only that the seam was called.
+      purgeLease: createAiPurgeLeaseSeam({
+        getRedis: () => app.container.make('redis'),
+        keyPrefix: PURGE_LOCK_KEY_PREFIX,
+        ttlMs: 60_000,
+        renewIntervalMs: 30_000,
+      }),
     })
 
     return async () => {

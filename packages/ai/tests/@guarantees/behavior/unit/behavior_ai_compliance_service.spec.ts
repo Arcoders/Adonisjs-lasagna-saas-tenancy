@@ -4,6 +4,11 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import AiComplianceService, {
   type AiComplianceDeps,
 } from '../../../../src/compliance/ai_compliance_service.js'
+import {
+  leaseAlwaysAcquires,
+  leaseAlwaysHeld,
+  leaseUnavailable,
+} from '../../../helpers/purge_lease_doubles.js'
 import { hashAuditPrincipal } from '../../../../src/audit/audit_seam.js'
 import {
   snapshotAiGuardCounters,
@@ -129,10 +134,21 @@ function build(over: Partial<AiComplianceDeps> = {}) {
         lockStore.add(key)
         return 'OK'
       },
+      async eval(_script: string, _numkeys: number, ...args: Array<string | number>) {
+        lockStore.delete(String(args[0]))
+        return 1
+      },
       async del(key: string) {
         lockStore.delete(key)
       },
     }),
+    // The lease is a SEAM here, not this Redis fake. That fake ignores `PX` and deletes
+    // unconditionally from a `Set`, so it is structurally incapable of exhibiting either
+    // defect G7 repairs, which is exactly why the lock spec it used to back was green over
+    // both. The lease's own behaviour is tested against a virtual clock in
+    // `security_purge_lease_is_owner_scoped.spec.ts`; what these specs vary is what the
+    // seam ANSWERS.
+    purgeLease: leaseAlwaysAcquires(),
     auditLog: async (o) => {
       audits.push(o)
     },
@@ -362,12 +378,39 @@ test.group('behavior: AiComplianceService', (group) => {
     )
   })
 
-  test('a concurrent purge is skipped by the per-tenant lock', async ({ assert }) => {
-    const { svc, lockStore } = build()
-    lockStore.add('ai:purge:lock:tenant-c') // a purge is already holding the lock
+  test('a concurrent purge ERASES anyway and records itself once', async ({ assert }) => {
+    // THIS TEST WENT RED AS PART OF G7 AND IS REWRITTEN IN PLACE, which the PR description
+    // announces. It used to assert `summary.steps[0].code === 'purge_in_progress'`, which
+    // encoded the deleted branch as the contract: the service returned a single fabricated
+    // step and purged NOTHING. On the operator path that is a confusing no-op; on the
+    // lifecycle path it is permanent, because the tenant schema is already dropped by then
+    // and the backoffice rows outlive the tenant for ever.
+    //
+    // The contract now is the opposite one. A run that finds the lease held still erases
+    // every store, and the only thing it skips is writing a SECOND audit row.
+    const { svc, companion, vectorStore, audits } = build({ purgeLease: leaseAlwaysHeld() })
     const summary = await svc.purge(tenant, tenantIntent())
-    assert.isFalse(summary.ok)
-    assert.equal(summary.steps[0]!.code, 'purge_in_progress')
+    assert.isTrue(summary.ok, 'a held lease must not fail the erasure')
+    assert.equal(summary.emission, 'deduped')
+    assert.deepEqual(companion.purgeTenantCalls, ['tenant-c'])
+    assert.equal(vectorStore.purgeTenantCalls, 1)
+    assert.isEmpty(audits, 'the other run records it; this one must not write a second row')
+    assert.notInclude(
+      summary.steps.map((step) => step.code),
+      'purge_in_progress'
+    )
+  })
+
+  test('an unreachable lease records the erasure rather than assuming a duplicate', async ({
+    assert,
+  }) => {
+    // `unavailable` is not `held`. Nobody can say whether another run is recording this
+    // erasure, and an unrecorded erasure is worse than a duplicated record, so it records.
+    const { svc, audits } = build({ purgeLease: leaseUnavailable() })
+    const summary = await svc.purge(tenant, tenantIntent())
+    assert.isTrue(summary.ok)
+    assert.equal(summary.emission, 'recorded')
+    assert.lengthOf(audits, 1)
   })
 
   test('a best-effort kernel-audit failure never flips the purge', async ({ assert }) => {

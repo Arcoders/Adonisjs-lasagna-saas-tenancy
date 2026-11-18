@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { leaseAlwaysAcquires } from '../../../helpers/purge_lease_doubles.js'
 import { heldReservation } from '../../../helpers/quota_holds.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
@@ -405,8 +406,12 @@ function complianceForMatrix(epochFails: boolean): AiComplianceService {
       async set() {
         return 'OK'
       },
+      async eval() {
+        return 1
+      },
       async del() {},
     }),
+    purgeLease: leaseAlwaysAcquires(),
   })
 }
 

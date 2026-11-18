@@ -111,7 +111,7 @@ const REDIS_COVERAGE = {
   },
   'ai:purge:lock': {
     kind: 'survives',
-    why: "the purge's own per-tenant dedup lock, written and released by the purge itself and carrying no tenant data beyond the id. Erasing it mid-run is how a second purge would start on top of the first",
+    why: "the purge's own per-tenant LEASE, written and released by the purge itself and carrying no tenant data beyond the id and an acquisition token. Erasing it mid-run makes a concurrent run write a SECOND `ai.purge` audit row, which is the only thing the lease still decides. THIS REASON WAS CORRECTED BY G7 and the previous wording is why: it said erasing it mid-run 'is how a second purge would start on top of the first', which was the claim of a lease that gated every delete. It no longer gates one. Two concurrent sweeps are now a declared and deliberate limit, because every delete is idempotent and abandoning a non-retryable lifecycle erasure to avoid redundant SCAN load is the trade this rail refused, so a second purge starting is not the harm here and a duplicated record is",
   },
 }
 

@@ -42,6 +42,8 @@ import { assertAiConfig, failAiConfig } from '../config/validate_config.js'
 import type { AiConfig, MultitenancyConfigWithAi } from '../config/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import {
+  AI_PURGE_LEASE_RENEW_INTERVAL_MS,
+  AI_PURGE_LEASE_TTL_MS,
   AI_EMBEDDINGS_DEK_CATEGORY,
   AI_MEMORY_DEK_CATEGORY,
   AI_MEMORY_DEK_UNAVAILABLE_METRIC,
@@ -95,7 +97,8 @@ import ConversationMemoryService, {
   deriveMemoryMacKey,
   type ConversationMemoryDeps,
 } from '../chat/conversation_memory_service.js'
-import AiComplianceService from '../compliance/ai_compliance_service.js'
+import AiComplianceService, { PURGE_LOCK_KEY_PREFIX } from '../compliance/ai_compliance_service.js'
+import { createAiPurgeLeaseSeam } from '../compliance/purge_lease.js'
 import AiCompanionBus from '../companion/companion_bus.js'
 import AiCompanionLimiter from '../companion/companion_limiter.js'
 import AiCompanionSessionStore from '../companion/companion_session.js'
@@ -734,6 +737,18 @@ export default definePlugin({
           ),
         embeddingsEnabled: ai?.embedding !== undefined,
         getRedis: () => app.container.make('redis'),
+        // The purge lease, built here so the service is handed a seam rather than making
+        // its own Redis calls. It gates ONE thing, whether this run records the erasure,
+        // and sits off the path to every delete.
+        purgeLease: createAiPurgeLeaseSeam({
+          getRedis: () => app.container.make('redis'),
+          keyPrefix: PURGE_LOCK_KEY_PREFIX,
+          // The bounds are read HERE and not inside the lease, because the module graph
+          // declares `config -> compliance` and not the reverse. `boot/` imports both.
+          ttlMs: AI_PURGE_LEASE_TTL_MS,
+          renewIntervalMs: AI_PURGE_LEASE_RENEW_INTERVAL_MS,
+          warn: (message) => logger.warn(message),
+        }),
         // Best-effort kernel audit of the purge, alongside gdpr.anonymize / destroy.
         auditLog: async (options) => (await app.container.make(AuditLogService)).log(options),
         // Full AI-audit-chain verify only under --verify-chain, and only when audit is on.

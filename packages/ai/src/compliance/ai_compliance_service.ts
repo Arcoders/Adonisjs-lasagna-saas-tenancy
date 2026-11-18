@@ -7,6 +7,7 @@ import type ConversationMemoryService from '../chat/conversation_memory_service.
 import type VectorStoreService from '../retrieval/vector_store_service.js'
 import type AiIdempotencyService from '../async/idempotency.js'
 import type { AiRedisLock } from '../runtime/redis_seam.js'
+import type { AiPurgeLeaseSeam } from './purge_lease.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /**
@@ -41,11 +42,8 @@ export const AI_PURGE_KEYS_DELETED_METRIC = 'ai_purge_keys_deleted'
 export const AI_DELETE_BY_ACTOR_COUNT_METRIC = 'ai_delete_by_actor_count'
 export const AI_AUTO_PURGE_FAILURES_METRIC = 'ai_auto_purge_failures'
 
-/** How long the per-tenant purge dedup lock lives (long enough to cover a big batched erasure). */
-const PURGE_LOCK_TTL_MS = 10 * 60 * 1000
-
 /**
- * The purge's own dedup lock namespace.
+ * The purge's own lease namespace.
  *
  * A named constant rather than a literal spelled twice, because every Redis namespace
  * this package writes has to be declarable: `check-ai-purge-covers-stores` discovers
@@ -53,7 +51,7 @@ const PURGE_LOCK_TTL_MS = 10 * 60 * 1000
  * a key assembled inline is one the guard cannot see and nobody has decided about. This
  * one survives an erasure, which is recorded there with its reason.
  */
-const PURGE_LOCK_KEY_PREFIX = 'ai:purge:lock'
+export const PURGE_LOCK_KEY_PREFIX = 'ai:purge:lock'
 
 export type PurgeScope = 'tenant' | 'user' | 'source'
 
@@ -337,6 +335,18 @@ export interface PurgeSummary {
   readonly steps: readonly PurgeStep[]
   /** True iff no step failed. The command exits non-zero when false. */
   readonly ok: boolean
+  /**
+   * Whether THIS run wrote the `ai.purge` audit row and the purge counter, or found
+   * another run already recording the same erasure.
+   *
+   * `deduped` does NOT mean nothing was erased. Every run erases: the lease sits off the
+   * path to every delete, which is the repair G7 made. It means the record was written
+   * once, which is the one thing a lease is still good for here. An operator reading
+   * `deduped` should expect one audit row and two sets of DELETEs, and that is deliberate:
+   * every delete is idempotent, and abandoning a non-retryable lifecycle erasure to avoid
+   * redundant SCAN load is the trade this rail refused.
+   */
+  readonly emission: 'recorded' | 'deduped'
 }
 
 export interface AiCompliancePurgeOptions {
@@ -440,6 +450,17 @@ export interface AiComplianceDeps {
   readonly embeddingsEnabled: boolean
   /** Raw Redis accessor (the `'redis'` binding) for the per-tenant purge dedup lock. */
   readonly getRedis: () => Promise<AiRedisLock>
+  /**
+   * The purge lease, as a seam rather than a Redis call this service makes itself.
+   *
+   * Injected because the thing worth testing is WHERE it is consulted, and a service that
+   * builds its own lease from a Redis handle cannot be handed one that says `held`
+   * without a fake Redis that understands `SET NX PX`. The shipped double did not: it
+   * ignored `PX` and deleted unconditionally from a `Set`, which is structurally
+   * incapable of exhibiting either defect this rail repairs, and is why the lock spec was
+   * green over both.
+   */
+  readonly purgeLease: AiPurgeLeaseSeam
   /** Best-effort kernel audit of the admin action; absent ⇒ no audit row. */
   readonly auditLog?: (options: {
     tenantId: string
@@ -633,22 +654,35 @@ export default class AiComplianceService {
     hashes: { principalHash: string | null; sourceHash: string | null },
     body: (steps: PurgeStep[]) => Promise<void>
   ): Promise<PurgeSummary> {
-    const lock = await this.#acquireLock(tenant.id)
-    if (lock === 'held') {
-      this.#deps.warn?.('[ai] a purge for this tenant is already running; skipping the duplicate')
-      return {
-        tenantId: tenant.id,
-        scope,
-        steps: [{ step: 'epoch', status: 'skipped', code: 'purge_in_progress' }],
-        ok: false,
-      }
-    }
+    // THE LEASE IS NOT ON THE PATH TO A DELETE, and that is the whole of G7.
+    //
+    // It used to be: `lock === 'held'` returned early with a fabricated
+    // `{ step: 'epoch', status: 'skipped', code: 'purge_in_progress' }` and purged
+    // nothing. On the operator path that is a confusing no-op. On the LIFECYCLE path it is
+    // permanent, because by the time `autoPurge` runs the tenant schema is already dropped
+    // and the rows left in the shared backoffice schema outlive the tenant for ever.
+    //
+    // So the erasure runs unconditionally and the lease decides ONE thing, below: whether
+    // this run is the one that writes the `ai.purge` audit row and increments the counter.
+    // Erasure fail-open, emission fail-closed, which are opposite postures and were
+    // carried by one boolean.
+    const acquisition = await this.#deps.purgeLease.acquire(tenant.id)
     try {
       const steps: PurgeStep[] = []
       await body(steps)
-      return this.#finish(tenant, scope, steps, opts, hashes)
+      // `held` means another run of this erasure is already recording it. `unavailable`
+      // means nobody can say, and an unrecorded erasure is worse than a duplicated record,
+      // so it records.
+      const emission = acquisition.kind === 'held' ? 'deduped' : 'recorded'
+      if (emission === 'deduped') {
+        this.#deps.warn?.(
+          '[ai] another purge for this tenant is recording this erasure; this run erased and did ' +
+            'not write a second audit row'
+        )
+      }
+      return this.#finish(tenant, scope, steps, opts, hashes, emission)
     } finally {
-      if (lock === 'acquired') await this.#releaseLock(tenant.id)
+      if (acquisition.kind === 'acquired') await acquisition.lease.release()
     }
   }
 
@@ -762,10 +796,18 @@ export default class AiComplianceService {
     scope: PurgeScope,
     steps: PurgeStep[],
     opts: AiCompliancePurgeOptions,
-    hashes: { principalHash: string | null; sourceHash: string | null }
+    hashes: { principalHash: string | null; sourceHash: string | null },
+    emission: 'recorded' | 'deduped'
   ): Promise<PurgeSummary> {
     const ok = steps.every((s) => s.status !== 'failed')
-    this.#metric(tenant.id, AI_PURGE_TOTAL_METRIC, 1)
+    // THE ONE PLACE THE LEASE IS CONSULTED. Everything above this line erased, whatever
+    // the lease said. What it gates is the record: one audit row and one increment per
+    // erasure, rather than one per run of it.
+    const recording = emission === 'recorded'
+    if (recording) this.#metric(tenant.id, AI_PURGE_TOTAL_METRIC, 1)
+    // NOT gated by the lease, deliberately: a failed erasure failed on every run of it,
+    // and an operator alerting on this counter has to see the second one too. The lease
+    // deduplicates the RECORD of a successful erasure, not the fact that one went wrong.
     if (!ok) this.#metric(tenant.id, AI_PURGE_FAILURES_METRIC, 1)
     // Memory and companion keys land on ONE counter rather than two, because the
     // counter answers "how much did this erasure actually remove from Redis" and
@@ -779,8 +821,8 @@ export default class AiComplianceService {
     if (scope === 'user' && embDeleted > 0) {
       this.#metric(tenant.id, AI_DELETE_BY_ACTOR_COUNT_METRIC, embDeleted)
     }
-    await this.#auditPurge(tenant, scope, steps, ok, opts, hashes)
-    return { tenantId: tenant.id, scope, steps, ok }
+    if (recording) await this.#auditPurge(tenant, scope, steps, ok, opts, hashes)
+    return { tenantId: tenant.id, scope, steps, ok, emission }
   }
 
   /** Best-effort kernel audit of the purge action. A write failure warns + counts, never flips the purge. */
@@ -843,33 +885,6 @@ export default class AiComplianceService {
     this.#deps.warn?.(
       `[ai] auto-purge (${trigger}) failed for a tenant; see guard.ai_auto_purge_failed`
     )
-  }
-
-  async #acquireLock(tenantId: string): Promise<'acquired' | 'held' | 'unavailable'> {
-    try {
-      const redis = await this.#deps.getRedis()
-      const res = await redis.set(
-        `${PURGE_LOCK_KEY_PREFIX}:${tenantId}`,
-        '1',
-        'NX',
-        'PX',
-        PURGE_LOCK_TTL_MS
-      )
-      return res === 'OK' ? 'acquired' : 'held'
-    } catch {
-      // Redis down: proceed WITHOUT the lock rather than block a lawful erasure.
-      this.#deps.warn?.('[ai] purge dedup lock unavailable; proceeding without it')
-      return 'unavailable'
-    }
-  }
-
-  async #releaseLock(tenantId: string): Promise<void> {
-    try {
-      const redis = await this.#deps.getRedis()
-      await redis.del(`${PURGE_LOCK_KEY_PREFIX}:${tenantId}`)
-    } catch {
-      // Best-effort: a stale lock self-expires at PURGE_LOCK_TTL_MS.
-    }
   }
 
   #metric(tenantId: string, name: string, value: number): void {
