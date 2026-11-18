@@ -2,7 +2,7 @@ import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
 import { deployPosture } from '../compliance/posture.js'
 import type { PolicyResolution } from '../compliance/policy_engine.js'
-import type { EgressFacts } from '../compliance/types.js'
+import type { ComplianceDecision, EgressFacts } from '../compliance/types.js'
 import type { AiConfig, AIProviderConfig, ResidencyPosture } from '../config/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
@@ -132,7 +132,11 @@ export async function enforceChatResidency(
   model?: string | null
 ): Promise<void> {
   const posture = await resolveResidencyPosture(tenant, ai)
-  const reason = judgeChatEgress(posture, ai, policy, providerName, model ?? null)
+  // The sink is passed HERE and nowhere else on the chat path: this is the one call that
+  // represents a request rather than a candidate being considered.
+  const reason = judgeChatEgress(posture, ai, policy, providerName, model ?? null, (decision) =>
+    rehearsePolicy(decision, tenant)
+  )
   if (reason !== undefined) denyResidency(tenant, reason)
 }
 
@@ -157,7 +161,8 @@ export function judgeChatEgress(
   ai: AiConfig | undefined,
   policy: PolicyResolution | undefined,
   providerName: string,
-  model: string | null
+  model: string | null,
+  onDecision?: (decision: ComplianceDecision) => void
 ): string | undefined {
   const endpointIsLoopback = isLoopbackEndpoint(providerBaseUrl(providerName, ai))
   if (posture !== undefined) {
@@ -167,12 +172,17 @@ export function judgeChatEgress(
       return 'provider_not_in_residency'
     }
   }
-  return judgePolicy(ai, policy, {
-    egress: 'chat',
-    provider: providerName,
-    model,
-    endpointIsLoopback,
-  })
+  return judgePolicy(
+    ai,
+    policy,
+    {
+      egress: 'chat',
+      provider: providerName,
+      model,
+      endpointIsLoopback,
+    },
+    onDecision
+  )
 }
 
 /**
@@ -223,19 +233,64 @@ function enforcePolicy(
   policy: PolicyResolution | undefined,
   facts: EgressFacts
 ): void {
-  const reason = judgePolicy(ai, policy, facts)
+  const reason = judgePolicy(ai, policy, facts, (decision) => rehearsePolicy(decision, tenant))
   if (reason !== undefined) denyResidency(tenant, reason)
 }
 
-/** The policy pass as a verdict. See {@link judgeChatEgress} for why the two halves are split. */
+/**
+ * Report what an ADVISORY obligation would have refused, one event per would-be refusal.
+ *
+ * This is the production consumer of `wouldRefuseBy`, and it is the whole reason that
+ * field is worth having: a field nothing reads is the R4 shape this rebuild is named
+ * after, and the reviewer's finding against the first design was exactly that.
+ *
+ * FAIL-OPEN BY CONSTRUCTION. It is handed a decision that has already been reached and it
+ * returns nothing, so there is no expressible way for a rehearsal to refuse a request.
+ *
+ * Bounded metadata, the same 64-character slice `denyResidency` applies, because an
+ * obligation id and a capability id are host-authored strings and an operator's log line
+ * is not a place to paste one of unknown length.
+ *
+ * **This is an honest weak mechanism, in those words.** Nothing type-level makes "skip
+ * the deciders" unwritable, and a future author can put the `continue` back into
+ * `evaluateEgress` and leave this function with an empty list to iterate. What it buys is
+ * a registry-declared guard with a production caller on day one, pinned by
+ * `no_silent_ai_guard.spec.ts` and the emission matrix, plus a counter an operator can
+ * alert on, which is the harm the finding actually names.
+ */
+function rehearsePolicy(decision: ComplianceDecision, tenant: TenantModelContract): void {
+  for (const would of decision.wouldRefuseBy) {
+    emitAiGuardEvent('guard.ai_advisory_would_refuse', {
+      tenantId: tenant.id,
+      metadata: {
+        obligation: would.obligationId.slice(0, 64),
+        capability: would.capability.slice(0, 64),
+        reason: would.reason.slice(0, 64),
+      },
+    })
+  }
+}
+
+/**
+ * The policy pass as a verdict. See {@link judgeChatEgress} for why the two halves are split.
+ *
+ * `onDecision` is how the rehearsal reaches the enforcement path WITHOUT reaching the
+ * router. The router asks this question about every candidate in a catalog, so emitting
+ * from inside here would turn one refused request into a dozen guard events, which is the
+ * defect the judge/gate split exists to prevent and which `guard.ai_residency_denied`
+ * already pays a docblock to avoid. A caller that passes no sink cannot emit, so the
+ * property is structural rather than a rule somebody remembers.
+ */
 function judgePolicy(
   ai: AiConfig | undefined,
   policy: PolicyResolution | undefined,
-  facts: EgressFacts
+  facts: EgressFacts,
+  onDecision?: (decision: ComplianceDecision) => void
 ): string | undefined {
   if (ai?.compliance === undefined || policy === undefined) return undefined
   if (!policy.ok) return policy.reason
   const decision = policy.policy.evaluate(facts, deployPosture(ai))
+  onDecision?.(decision)
   if (decision.allowed) return undefined
   // Report the FIRST refusal in sorted order, not all of them. The evaluator sorts, so
   // "first" is deterministic and two audits of the same request name the same

@@ -157,11 +157,34 @@ test.group('architectural: AI guard registry contract', () => {
     const seen = new Set<string>()
     for (const entry of AI_GUARD_REGISTRY) {
       assert.match(entry.id, /^guard\.ai_[a-z_]+$/, `${entry.id}: id outside the ai_ namespace`)
+      // TWO VERBS SINCE G4, by the user's decision of 2026-11-18, and the second one is
+      // not a relaxation. `rejected` was the only verb while every row rejected
+      // something, and `guard.ai_advisory_would_refuse` is the first that RECORDS: it
+      // reports what an advisory obligation would have refused and denies nothing, so
+      // naming its event `:rejected` would have put a false word in an operator's event
+      // stream to satisfy a regex. The kernel already admits the shape this package's
+      // narrowing did not: sol types the payload's `event` as a plain `string` and
+      // defines `IsthmusFailMode`'s `'open'` as a guard that "degrades/records".
+      //
+      // The alternative was spelled out and declined: keep one verb and lie in it. A
+      // third verb is another decision, which is why both are listed rather than the
+      // position being relaxed to `[a-z]+`.
       assert.match(
         entry.event,
-        /^isthmus:guard:ai_[a-z_]+:rejected$/,
+        /^isthmus:guard:ai_[a-z_]+:(rejected|rehearsed)$/,
         `${entry.id}: event outside the documented taxonomy`
       )
+      // And the verb has to MATCH the posture, which is the half a widened pattern would
+      // otherwise drop: a fail-closed guard rejects, and only a fail-open one may
+      // rehearse. Without this, the widening would let any row claim either word.
+      const verb = entry.event.endsWith(':rehearsed') ? 'rehearsed' : 'rejected'
+      if (verb === 'rehearsed') {
+        assert.equal(
+          entry.failMode,
+          'open',
+          `${entry.id}: an event that rehearses cannot come from a fail-closed guard`
+        )
+      }
       assert.isFalse(seen.has(entry.id), `duplicate id: ${entry.id}`)
       seen.add(entry.id)
     }

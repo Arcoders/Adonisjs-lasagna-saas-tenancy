@@ -104,6 +104,20 @@ export interface ComplianceRefusal {
 export interface ComplianceDecision {
   readonly allowed: boolean
   readonly refusedBy: readonly ComplianceRefusal[]
+  /**
+   * What an ADVISORY obligation would have refused, had it been mandatory. Empty for
+   * mandatory obligations, whose refusals are in {@link refusedBy}.
+   *
+   * `allowed` is computed from `refusedBy` alone, so this field cannot change an
+   * enforcement outcome by any route: an advisory obligation that must never refuse
+   * still never refuses. What it buys is the thing an advisory severity exists for and
+   * did not deliver. A rule with a future date is supposed to be rehearsed against real
+   * traffic before it bites, and the evaluator used to `continue` past advisory
+   * obligations without running a single decider, so "rehearsed" meant "listed in
+   * `evaluated` and judged by nothing". An operator could not learn what the rule would
+   * do until the day it started doing it.
+   */
+  readonly wouldRefuseBy: readonly ComplianceRefusal[]
   /** Every obligation evaluated, for the explanation and the audit trail. */
   readonly evaluated: readonly string[]
 }

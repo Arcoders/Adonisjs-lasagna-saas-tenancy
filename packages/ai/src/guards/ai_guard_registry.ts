@@ -46,7 +46,26 @@ interface AiGuardRegistryEntryShape {
   readonly failMode: IsthmusFailMode
   /** 'config' = trips at boot/registration and aborts the deploy; 'runtime' = per request. */
   readonly phase: IsthmusPhase
-  readonly event: `isthmus:guard:ai_${string}:rejected`
+  /**
+   * The isthmus event a trip dispatches.
+   *
+   * THE VERB IS A TWO-MEMBER UNION AND WAS `rejected` ALONE UNTIL G4. Fifty-three of the
+   * fifty-four rows here reject something, which is why the first version of this type
+   * asserted it, and the line above still says "every AI guard gates (rejects)" for the
+   * `pillar` field because that remains true: every row is a `guard` row. What was not
+   * true is the verb. `guard.ai_advisory_would_refuse` RECORDS what an advisory
+   * obligation would have refused and denies nothing, and naming its event `:rejected`
+   * would have put a false word in an operator's event stream to satisfy a template.
+   *
+   * The kernel already admits this shape and this package's local narrowing did not:
+   * sol types `IsthmusGuardTrippedPayload.event` as a plain `string`, and
+   * `IsthmusFailMode`'s own docblock defines `'open'` as a guard that "degrades/records"
+   * rather than rejects. So the widening brings this type back in line with the
+   * vocabulary it narrows instead of inventing one. A third verb is a decision somebody
+   * takes here, which is the point of spelling the union out rather than relaxing it to
+   * `${string}`.
+   */
+  readonly event: `isthmus:guard:ai_${string}:${'rejected' | 'rehearsed'}`
   readonly severity: IsthmusSeverity
   /**
    * How a trip reaches the outside world. Omit it (the default, `'broadcast'`) for a
@@ -391,6 +410,32 @@ export const AI_GUARD_REGISTRY = [
     guardFile: 'src/egress/residency_gate.ts',
     reviewed: '2026-07-27',
     nextReview: '2027-01-27',
+  },
+  {
+    id: 'guard.ai_advisory_would_refuse',
+    pillar: 'guard',
+    bugClass: 'data-residency-egress',
+    // FAIL-OPEN BY CONSTRUCTION AND BY DESIGN, which is rare enough here to say why. An
+    // advisory obligation must never refuse: that is what the severity MEANS, so the
+    // relaxation is the definition rather than a default somebody chose. `allowed` is
+    // computed from `refusedBy` alone and this event is emitted off `wouldRefuseBy`, so
+    // nothing on the path from this guard to a request can refuse one.
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_advisory_policy:rehearsed',
+    // `info` and not `high`: nothing is denied and no egress changes. What it carries is
+    // the one thing an operator could not previously learn about a rule before it started
+    // biting, so it is worth a dashboard and not worth a page. `low` was the first
+    // spelling and `IsthmusSeverity` is the kernel's closed four, which is the same
+    // correction sol's own registry records against LIF-04 asking for `medium`.
+    severity: 'info',
+    evidence: {
+      kind: 'invariant',
+      ref: "G4 of 10-compliance-erasure.md: an advisory obligation is EVALUATED and what it would have refused reaches an operator. Until this guard existed the evaluator skipped advisory obligations before running a single decider, so a rule with a future date was 'rehearsed' only in the sense that its id appeared in the evaluated list, and the one fact the severity exists to produce, what the rule would do to real traffic, was the one fact nothing computed. One event per would-be refusal, carrying the obligation, the capability and the reason in bounded metadata exactly as guard.ai_residency_denied does for a real one. It is emitted on the ENFORCEMENT path only and never from judgeChatEgress, because the router asks that function about every candidate in a catalog and emitting there would turn one request into a dozen events, which is the same reasoning that split the judge from the gate in the first place",
+    },
+    guardFile: 'src/egress/residency_gate.ts',
+    reviewed: '2026-11-18',
+    nextReview: '2027-05-18',
   },
   {
     id: 'guard.ai_auto_purge_failed',

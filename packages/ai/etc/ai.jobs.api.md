@@ -700,6 +700,7 @@ export interface ComplianceDecision {
     readonly evaluated: readonly string[];
     // (undocumented)
     readonly refusedBy: readonly ComplianceRefusal[];
+    readonly wouldRefuseBy: readonly ComplianceRefusal[];
 }
 
 // @public

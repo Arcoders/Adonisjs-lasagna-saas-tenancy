@@ -80,6 +80,8 @@ import VectorStoreService from '../../../../src/retrieval/vector_store_service.j
 import AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
 import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
 import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'
+import { evaluateEgress } from '../../../../src/compliance/evaluate.js'
+import type { PolicyResolution } from '../../../../src/compliance/policy_engine.js'
 import { buildRetrievalContext } from '../../../../src/retrieval/context_builder.js'
 import { enforceInjectionClassifier } from '../../../../src/access/injection_gate.js'
 import { enforceCostGate } from '../../../../src/cost/cost_gate.js'
@@ -148,6 +150,43 @@ const memoryForMatrix = () =>
  */
 
 const tenant = { id: 'tenant-1' } as unknown as TenantModelContract
+
+/** A config with compliance wired, which is what makes the policy pass reachable at all. */
+const ADVISORY_AI = {
+  allowedProviders: ['claude'],
+  compliance: {},
+} as unknown as AiConfig
+
+/**
+ * One in-force ADVISORY obligation pinning the permitted models, resolved.
+ *
+ * Built by hand rather than through `AiPolicyEngine` so the recipe is about the rehearsal
+ * and not about resolution, but `evaluate` delegates to the REAL `evaluateEgress`: the
+ * advisory arm this guard exists for is the thing under test, so stubbing it would make
+ * the recipe pass against a decision nothing computed.
+ */
+function advisoryPolicy(models: readonly string[]): PolicyResolution {
+  const obligations = [
+    {
+      id: 'zz.advisory.models',
+      framework: 'zzlaw',
+      citation: 'art9',
+      title: 'Model pinning, rehearsed',
+      severity: 'advisory' as const,
+      requires: [{ capability: 'egress.model.pinned' as const, params: { models } }],
+    },
+  ]
+  const evaluatedAt = new Date('2026-06-01T00:00:00.000Z')
+  return {
+    ok: true,
+    policy: {
+      obligations,
+      digest: null,
+      evaluatedAt,
+      evaluate: (facts, posture) => evaluateEgress({ facts, posture }, obligations, evaluatedAt),
+    },
+  }
+}
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
 /** A priced lookup for the cost-gate recipes: one model, one modest prompt, one output cap. */
 const COST_LOOKUP = {
@@ -791,6 +830,18 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         allowedProviders: ['claude'],
         residency: () => ({ allowedProviders: ['claude'] }),
       } as AiConfig),
+  },
+  'guard.ai_advisory_would_refuse': {
+    // A SIGNAL guard, and the only one here that signals something NOT going wrong: an
+    // advisory obligation must never refuse, so the rehearsal records and returns and the
+    // trip must not throw. `expectThrow: null` is therefore the honest arm rather than a
+    // concession, and the `happy` case is the same advisory obligation holding, which
+    // proves the emission tracks the verdict and not merely the presence of a profile.
+    trip: () =>
+      enforceChatResidency(tenant, 'claude', ADVISORY_AI, advisoryPolicy(['model-a']), 'model-b'),
+    expectThrow: null,
+    happy: () =>
+      enforceChatResidency(tenant, 'claude', ADVISORY_AI, advisoryPolicy(['model-b']), 'model-b'),
   },
   'guard.ai_auto_purge_failed': {
     // A SIGNAL guard: the lifecycle auto-purge is non-throwing, so a failed gate

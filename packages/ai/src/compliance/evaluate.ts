@@ -56,6 +56,7 @@ export function evaluateEgress(
   now: Date
 ): ComplianceDecision {
   const refusedBy: ComplianceRefusal[] = []
+  const wouldRefuseBy: ComplianceRefusal[] = []
   const evaluated: string[] = []
 
   for (const obligation of obligations) {
@@ -63,7 +64,15 @@ export function evaluateEgress(
     evaluated.push(obligation.id)
     // An advisory obligation is evaluated and reported, never enforced. It is how a
     // rule with a future date gets rehearsed against real traffic before it bites.
-    if (obligation.severity === 'advisory') continue
+    //
+    // THE DECIDERS RUN FOR IT NOW, and the `continue` that used to sit here is why they
+    // did not. "Rehearsed" meant the id landed in `evaluated` and nothing was judged, so
+    // the one thing an operator wanted from an advisory rule, what it WOULD refuse, was
+    // the one thing the engine never computed. Its verdicts go to `wouldRefuseBy`, which
+    // nothing on the enforcement path reads: `allowed` is computed from `refusedBy`
+    // alone, so an advisory obligation still cannot refuse anything by any route, and
+    // the enforcement outcome is byte-identical to what it was.
+    const sink = obligation.severity === 'advisory' ? wouldRefuseBy : refusedBy
     for (const requirement of obligation.requires) {
       // Resolve the deprecation alias BEFORE dispatch, which makes this the fourth and
       // last consumer of `resolveCapabilityId`. A profile citing a superseded id used to
@@ -76,7 +85,7 @@ export function evaluateEgress(
       // contain one. Refusing here too means a bypassed boot check degrades to a
       // denial rather than to an unenforced rule.
       if (!resolved) {
-        refusedBy.push({
+        sink.push({
           obligationId: obligation.id,
           capability: requirement.capability,
           reason: 'unknown_capability',
@@ -92,7 +101,7 @@ export function evaluateEgress(
       const decide = CAPABILITY_DECIDERS[descriptor.id]
       const verdict = decide(requirement.params ?? {}, input.posture, input.facts, null)
       if (verdict.kind === 'refused') {
-        refusedBy.push({
+        sink.push({
           obligationId: obligation.id,
           capability: descriptor.id,
           reason: verdict.reason,
@@ -101,13 +110,24 @@ export function evaluateEgress(
     }
   }
 
-  refusedBy.sort(
-    (a, b) =>
-      a.obligationId.localeCompare(b.obligationId) || a.capability.localeCompare(b.capability)
-  )
+  // Both lists are sorted by the same comparator, for the same reason: the result has to
+  // be stable under reordering of `obligations` so two audits of one request agree, and
+  // the rehearsal emits one event per entry, so an unstable order would also reorder what
+  // an operator sees between two identical requests.
+  const byObligationThenCapability = (a: ComplianceRefusal, b: ComplianceRefusal) =>
+    a.obligationId.localeCompare(b.obligationId) || a.capability.localeCompare(b.capability)
+  refusedBy.sort(byObligationThenCapability)
+  wouldRefuseBy.sort(byObligationThenCapability)
   evaluated.sort()
 
-  return { allowed: refusedBy.length === 0, refusedBy, evaluated: dedupe(evaluated) }
+  // `allowed` reads `refusedBy` and nothing else. That is the whole safety argument for
+  // running the advisory deciders at all.
+  return {
+    allowed: refusedBy.length === 0,
+    refusedBy,
+    wouldRefuseBy,
+    evaluated: dedupe(evaluated),
+  }
 }
 
 /** Sorted input, so a duplicate id can only sit next to its twin. */
