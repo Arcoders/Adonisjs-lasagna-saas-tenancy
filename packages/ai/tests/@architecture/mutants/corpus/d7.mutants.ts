@@ -77,7 +77,101 @@ import type { Mutant } from '../closed_patterns.js'
  * plant of this defect, at the `generated_controls.ts` call site, SURVIVED the whole suite for that
  * reason, and a surviving plant means suspect the witness before the fix.
  */
+/**
+ * ## D7-I2, THE DLP SLICE, AND WHY ITS TWO SITES ARE BOTH IN `posture.ts`
+ *
+ * The repair is `1990cfd`: `DeployPosture.outputDlp` becomes `{ kind: 'off' }` or `{ kind: 'on' }`
+ * carrying the detectors and the EFFECTIVE action, resolved through the same
+ * `runtime/dlp_action.ts` the output gate applies, and the `output.dlp` descriptor takes an
+ * optional `action` a profile can require.
+ *
+ * Rule 4's two-sites floor is met rather than declared away, and the second site is the more
+ * interesting of the two because it witnesses what the new type does NOT buy. The pattern's other
+ * three filed locations can carry nothing: `ai_compliance_controls.ts:141` and `:149` are the
+ * `ReplicationReading` half, which `06-extraction.md`'s D3-I1 still blocks, so their defect is
+ * present and rule 1 has no repaired anchor to plant against; and `tenant_ai_purge.ts:186` is the
+ * actor half, repaired in `4b1ce26` against an anchor that still matches.
+ *
+ * ## THE SECOND PLANT IS WHY THE FIRST DOCBLOCK OF THIS CHANGE WAS TOO FLATTERING
+ *
+ * `types.ts` claimed, in its first version, that two members make a posture asserting an action
+ * over an empty detector list unrepresentable. They do not. `{ kind: 'off', action: 'block' }` has
+ * no spelling, and `{ kind: 'on', detectors: [], action: 'block' }` typechecks: the `detectors`
+ * comment says never empty on that arm and the compiler does not. So one bad state is removed by
+ * the type and the second is held by a witness, which is what the `off`-arm mutant is for. Found by
+ * asking what mutant the pattern's second site would be, which is the same question that found
+ * D4's self-declared-flag hole.
+ */
 export const D7_MUTANTS = {
+  'D7-I2': [
+    {
+      id: 'mut.ai_d7_i2_the_posture_attests_the_action_it_prefers',
+      pattern: 'D7-I2',
+      location: 'packages/ai/src/compliance/posture.ts',
+      // The resolver call, which is the one place the posture learns what a match does.
+      anchor: "return { kind: 'on', detectors, action: resolveDlpAction(ai?.outputDlp?.onMatch) }",
+      replacement: "return { kind: 'on', detectors, action: 'block' }",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The oracle is three cases of one spec and not a scanner, measured with this planted ' +
+          'ALONE: check-ai-location-anchors.mjs stays GREEN, because the closed row for this ' +
+          'location matches nothing either way and this plant does not write its old line back, ' +
+          'and the typecheck is silent, because a literal action is a legal `AiDlpAction`. What ' +
+          'reddens, all three by assertion in ' +
+          'security_output_dlp_action_is_attested.spec.ts, is "an obligation requiring a block ' +
+          'refuses a deployment that only observes", "the report says action-needed where it used ' +
+          'to say satisfied" and "the attested action is the one the gate applies, for every ' +
+          'member". The third is the one that matters: the first two compare the posture with an ' +
+          'obligation, and only the parity case drives the real composeOutputGate, so it is the ' +
+          'one that can tell an attested action from an applied one.',
+      },
+      severity: 'high',
+      reviewed: '2026-11-18',
+      closedBy: '1990cfd',
+      why:
+        'THE SHIPPED COLLAPSE, restored in the smallest edit that compiles. The posture carried the ' +
+        'configured detector NAMES and nothing else, so `onMatch: observe`, which counts every match ' +
+        'and ships it to the client, was indistinguishable from `block` to every reader: a profile ' +
+        'could require that output be inspected and could not require that a match be stopped, and ' +
+        'the strongest obligation expressible was satisfied by a deployment that enforces nothing. ' +
+        '`observe` is the documented rollout mode, so a deployment sits in it legitimately for ' +
+        'weeks, which is exactly when a compliance report is read. This plant is that state with ' +
+        'the new type kept: the field has the right shape and the value is a constant, which is how ' +
+        'a second read of the same default would fail silently, and why the resolver has one home.',
+    },
+    {
+      id: 'mut.ai_d7_i2_an_unconfigured_deployment_reports_an_action',
+      pattern: 'D7-I2',
+      location: 'packages/ai/src/compliance/posture.ts',
+      // The `off` arm, which is the other half of the two-member decision.
+      anchor: "if (detectors.length === 0) return { kind: 'off' }",
+      replacement: "if (detectors.length < 0) return { kind: 'off' }",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'TWO oracles, measured with this planted ALONE, and the typecheck is silent because this ' +
+          'is the state the two-member type does not forbid: "a deployment with no detector refuses ' +
+          'whatever action is asked for" in security_output_dlp_action_is_attested.spec.ts, and ' +
+          '"hardened changes the observable deploy posture" in ' +
+          'behavior_ai_preset_expands_into_real_blocks.spec.ts, which reddens only because that ' +
+          'assertion stopped counting detectors and reads the posture whole. The length check it ' +
+          'replaced would have stayed green over this plant, which is the second time in this rail ' +
+          'that a counter turned out not to be a locator.',
+      },
+      severity: 'high',
+      reviewed: '2026-11-18',
+      closedBy: '1990cfd',
+      why:
+        'THE RESIDUE THE TYPE DOES NOT HOLD, which is why this site exists rather than a declared ' +
+        'floor exception. With the `off` arm unreachable, a deployment that configures no detector ' +
+        'reports `kind: on` with an empty list and the pinned action, so the decider answers `holds` ' +
+        'to an obligation requiring `block` on a deployment that inspects nothing: the flattering ' +
+        'collapse again, one layer in from the one the first mutant restores. It is the smallest ' +
+        'edit that compiles and the only one of this pattern that the gate cannot see at all, since ' +
+        'the output gate composes no inspector for an empty list whatever the posture says.',
+    },
+  ],
   'D7-I3': [
     {
       id: 'mut.ai_d7_i3_the_attester_decides_without_the_obligation_params',

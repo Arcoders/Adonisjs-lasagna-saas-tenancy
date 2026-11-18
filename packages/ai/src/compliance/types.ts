@@ -180,14 +180,22 @@ export interface EgressFacts {
  * ## TWO MEMBERS, WHERE `10-compliance-erasure.md` G2 WRITES ONE PAIR
  *
  * G2 spells this `{ detectors: readonly string[]; action: AiDlpAction | 'off' }`, and
- * the divergence is a measurement rather than a preference. That pair admits
- * `{ detectors: [], action: 'block' }`: a posture claiming matches are blocked on a
- * deployment that inspects nothing, written in one line by anybody tidying up
- * `posture.ts`, and a decider reading the action before the list answers `holds` to an
- * obligation requiring `'block'` over it. Spelling it as two members makes that state
- * unrepresentable instead of merely wrong, which is what the invariant asks for one
- * level up, and it drops `'off'` from a vocabulary of actions where it is not an action:
- * nothing is deciding what a match does when there is nothing matching.
+ * the divergence is a measurement rather than a preference. That pair makes every value
+ * carry an action, including the ones where nothing is inspected and there is no action
+ * to carry, which is why G2 has to put `'off'` inside a vocabulary of actions where it
+ * is not one. Two members mean a reader branches on ONE discriminant instead of
+ * correlating two fields, and `{ kind: 'off', action: 'block' }`, a posture claiming
+ * matches are blocked where nothing is inspected, has no spelling.
+ *
+ * **WHAT IT DOES NOT BUY, measured by planting it rather than reasoned about.** An empty
+ * detector list under `kind: 'on'` is still writable: the comment on `detectors` below
+ * says never empty and the compiler does not. So the gain here is one bad state removed
+ * and a second one left, and what holds the second is a witness rather than a type,
+ * `security_output_dlp_action_is_attested.spec.ts`'s no-detector case together with the
+ * posture the hardened preset is read whole against. The corpus carries that plant as
+ * this pattern's second mutant for exactly that reason. An earlier version of this
+ * docblock claimed the state was unrepresentable, which was the flattering reading of
+ * its own change.
  *
  * Derived from `config.ai` and from the same resolver the gate applies
  * (`runtime/dlp_action.ts`), so the action attested here is the action enforced.

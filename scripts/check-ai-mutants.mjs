@@ -455,6 +455,35 @@ export function auditCoverage(mutants, nulls, debt, patternsInCoverage) {
     }
   }
 
+  // Rule 7's severity map, held to the ceiling in both directions.
+  //
+  // IT WAS READ BY NOTHING UNTIL D7-I2, which is the shape this bundle is named after sitting in
+  // the bundle's own instrument: `severityOfOwed` records how bad each owed pattern is, and no rule
+  // opened it, so it kept rows for ELEVEN patterns that had already got their mutants. It never
+  // claimed coverage, so nothing was reported as closed that was open; what it misdescribed is how
+  // much is left and where to look next, which is the number criterion 2 is read by. Equality is
+  // the cheap repair and it is purely subtractive: every owed pattern had a severity, so the
+  // eleven stale rows went and the map cannot drift again.
+  const severity = debt.severityOfOwed ?? {}
+  for (const pattern of owed) {
+    if (!Object.hasOwn(severity, pattern)) {
+      problems.push(
+        `rule 7, ${pattern} owes a mutant and \`severityOfOwed\` does not say how bad it is. The ` +
+          'ceiling is read to decide what to repair next, so a row with no severity is a row ' +
+          'nobody can rank.'
+      )
+    }
+  }
+  for (const pattern of Object.keys(severity)) {
+    if (!owed.has(pattern)) {
+      problems.push(
+        `rule 7, \`severityOfOwed\` carries ${pattern} and the ceiling does not owe it. Delete the ` +
+          'row: a severity for a pattern that already has its mutant is a reader being told there ' +
+          'is work left where there is none.'
+      )
+    }
+  }
+
   return { problems, counts, owed: owed.size }
 }
 
@@ -870,6 +899,47 @@ function selfTest() {
     check(
       'r7 the floors fire under the subject',
       only(auditCoverage(one, [], floorless, ['D1-I1']).problems, 'rule 7').length >= 1
+    )
+
+    // The severity map, held both ways. `floorless` carries no `severityOfOwed` at all, which is
+    // the first of these three: a ledger that owes a pattern and ranks nothing.
+    check(
+      'r7 an owed pattern with no severity fails',
+      only(
+        auditCoverage(twoSites, nulls, { ...floorless, patternsWithNoMutant: ['D9-I9'] }, [
+          'D1-I1',
+          'D9-I9',
+        ]).problems,
+        'does not say how bad it is'
+      ).length === 1
+    )
+    check(
+      'r7 a severity for a pattern nobody owes fails',
+      only(
+        auditCoverage(
+          twoSites,
+          nulls,
+          { ...floorless, severityOfOwed: { 'D1-I1': 'high' } },
+          ['D1-I1']
+        ).problems,
+        'does not owe it'
+      ).length === 1
+    )
+    check(
+      'r7 a severity for every owed pattern and nothing else clears both',
+      only(
+        auditCoverage(
+          twoSites,
+          nulls,
+          {
+            ...floorless,
+            patternsWithNoMutant: ['D9-I9'],
+            severityOfOwed: { 'D9-I9': 'high' },
+          },
+          ['D1-I1', 'D9-I9']
+        ).problems,
+        'severityOfOwed'
+      ).length === 0
     )
   }
 

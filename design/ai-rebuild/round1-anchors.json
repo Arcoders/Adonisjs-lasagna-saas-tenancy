@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 160,
-    "closed": 23,
-    "byHand": 31
+    "open": 159,
+    "closed": 24,
+    "byHand": 32
   },
   "rows": [
     {
@@ -86,10 +86,12 @@
     {
       "location": "packages/ai/src/compliance/posture.ts:20",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "outputDlpDetectors: ai?.outputDlp?.detectors ?? [],",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "1990cfd",
+      "reason": "`outputDlpDetectors: ai?.outputDlp?.detectors ?? [],` the whole of what the deploy posture knew about output inspection: which detectors are configured, and nothing about what a match does. `onMatch: observe` counts every match and ships it to the client, and against a detector list it was indistinguishable from `block`, so a profile could require that output be inspected and could not require that a match be stopped. The line is gone: the field is a two-member `OutputDlpPosture`, off or on with the effective `AiDlpAction`, resolved through the same `runtime/dlp_action.ts` the gate applies, so the attested action is the applied one by construction rather than by a second read of the same default. This is a CLEAN closure of the kind rule 1 is good at: the old line cannot be written back under any spelling, because `readonly string[]` is no longer the field type. What the two members do NOT buy is measured rather than claimed, by planting it: an empty detector list under `kind: on` still typechecks, so one bad state is removed by the type and a second is held by a witness, which is this pattern's second mutant. The slice also leaves `ai_compliance_controls.ts:149`, `ai_compliance_service.ts:466` and `tenant_ai_purge.ts:186`, D7-I2 and D7-I6 rows all three, untouched and open: they are the ReplicationReading and counter-split halves of G2, which `06-extraction.md`'s D3-I1 still blocks, and the actor half, which closed its defect in `4b1ce26` against an anchor that still matches."
     },
     {
       "location": "packages/ai/src/compliance/posture.ts:28",

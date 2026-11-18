@@ -135,8 +135,16 @@ const TOTAL = 183
  * So this count is a floor twice over: it cannot see a repair that leaves its line alone, and it
  * can be moved by a repair that leaves its defect alone. Only the rows' reasons tell them apart,
  * and they are read rather than checked.
+ *
+ * TWENTY-FOUR SINCE `1990cfd`. D7-I2's dlp slice closes `compliance/posture.ts:20`, the posture
+ * field that knew which detectors are configured and nothing about what a match does. It is a
+ * clean closure of the kind rule 1 is good at, the old line being unwritable now that the field is
+ * not a `readonly string[]`, and the row's reason also records what the new type does NOT buy,
+ * because the second plant measured it: an empty detector list under `kind: 'on'` still typechecks.
+ * The slice leaves D7-I2's other three rows open and says so, two of them blocked by D3-I1 and one
+ * repaired against an anchor that still matches.
  */
-const CLOSED_FLOOR = 23
+const CLOSED_FLOOR = 24
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60
