@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 167,
-    "closed": 16,
-    "byHand": 23
+    "open": 164,
+    "closed": 19,
+    "byHand": 26
   },
   "rows": [
     {
@@ -42,18 +42,22 @@
     {
       "location": "packages/ai/src/compliance/attest.ts:195",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "default:",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "dd6a2da",
+      "reason": "The `default: return undefined` arm of `attest.ts`'s `decide` switch, which is how a capability with no arm became an `info` line. It cannot be written here again because there is no switch left: every verdict comes from `CAPABILITY_DECIDERS` in `src/compliance/deciders.ts`, a `Record` over a closed union, and the question the default answered is now answered by which arm of the `CapabilityDescriptor` union a descriptor is on. A capability this library does not decide is `decidedBy: 'host'` and reaches the report through a narrowing predicate rather than through a switch falling off its end."
     },
     {
       "location": "packages/ai/src/compliance/attest.ts:217",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "export const ATTESTED_CAPABILITIES: readonly CapabilityId[] = AI_CAPABILITY_MANIFEST.filter(",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "dd6a2da",
+      "reason": "`ATTESTED_CAPABILITIES`, the exported list produced by calling `decide` with a `PROBE` posture whose values were irrelevant, read by nothing but a guard and its own spec. Both it and `PROBE` are deleted. The set of decided ids is `Object.keys(CAPABILITY_DECIDERS)` now, so there is nothing left to discover by probing, and `check-ai-invariant-12` rule 3 reads the table's keys against the manifest's `decidedBy` field in both directions instead of reading a list the module computed about itself."
     },
     {
       "location": "packages/ai/src/compliance/evaluate.ts:125",
@@ -66,10 +70,12 @@
     {
       "location": "packages/ai/src/compliance/evaluate.ts:127",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const descriptor = capabilityById(requirement.capability)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "dd6a2da",
+      "reason": "`capabilityById(requirement.capability)` at the head of the evaluator's requirement loop, which looked the cited id up DIRECTLY and so never followed a deprecation alias: a profile citing a superseded id was decided under the old id, or refused as unknown where the alias chain was the only route, neither of which is the promise `deprecated.supersededBy` makes. It is `resolveCapabilityId` now, which makes `evaluateEgress` the fourth and last consumer of that function, and the resolver returns the descriptor it already holds so the dispatch needs no second lookup and no branch on a `| undefined` that cannot be taken."
     },
     {
       "location": "packages/ai/src/compliance/posture.ts:20",

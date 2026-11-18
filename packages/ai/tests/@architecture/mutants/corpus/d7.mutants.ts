@@ -1,7 +1,8 @@
 import type { Mutant } from '../closed_patterns.js'
 
 /**
- * D7, the compliance and erasure rail. One pattern, D7-I5, and it is the rail's own root.
+ * D7, the compliance and erasure rail. Two patterns: D7-I5, the rail's own root, and D7-I3,
+ * the one judge per requirement.
  *
  * The repair is `dc8f26f`: four hand-written purge sequences and the four `#gateOpen` calls that
  * followed the epoch rotation become one declared table, `AI_PURGE_STORES`, which the runner
@@ -40,7 +41,80 @@ import type { Mutant } from '../closed_patterns.js'
  * reading prose instead of the value. The plant SURVIVED, and a surviving plant means suspect the
  * witness before the fix. Comments are blanked before parsing now.
  */
+/**
+ * ## D7-I3, AND WHY ITS MUTANT SITS IN `attest.ts` RATHER THAN WHERE THE REPAIR LIVES
+ *
+ * The repair is `dd6a2da`: one `CAPABILITY_DECIDERS` table in a new `src/compliance/deciders.ts`
+ * answers both the gate and the report, where `audit.chain`, `output.dlp` and `input.classifier`
+ * each had two judges that could disagree.
+ *
+ * Rule 6 wants a mutant in a file the anchor census NAMES, and the census names neither
+ * `src/compliance/deciders.ts`, which did not exist when the round was taken, nor
+ * `src/compliance/generated_controls.ts`, which the round never filed. This is the same rule-6
+ * squeeze D4 hit three times: a repair that EXTRACTS a control lands it in a file the census can
+ * never name. What the census does name is `src/compliance/attest.ts`, and the attester is a
+ * legitimate home for this pattern's mutant rather than a convenient one, because forwarding the
+ * obligation's parameters to the judge is precisely the half of G3 the attester owns.
+ *
+ * ## THE ORACLE IS TWO SPECS, MEASURED WITH THIS PLANTED ALONE
+ *
+ * `check-ai-invariant-12.mjs` stays GREEN, and that was measured rather than assumed: its subject
+ * is which module decides each capability, and the plant changes what is HANDED to the judge, not
+ * who the judge is. `check-ai-location-anchors.mjs` stays green too, since the anchor text is
+ * untouched. What reddens is `the attester forwards the parameters it was given to the judge`, in
+ * `ai_capability_decidability_is_declared.spec.ts`, and `a detector the obligation requires and the
+ * deployment lacks is action-needed`, in `behavior_ai_generated_control_reads_params.spec.ts`. Two
+ * oracles in two tiers, both by AssertionError and neither by crash, which is the check D4 learned
+ * to make after a mutant reddened by TypeError.
+ *
+ * ## THE SPEC `10-compliance-erasure.md` NAMES FOR THIS CANNOT BE AN ORACLE AT ALL
+ *
+ * G3 asks for the witness in `ai_generated_matrix_golden.spec.ts`, whose fixture it says should stop
+ * being a strict superset of the requirement "so params-blindness is exhibitable at all". That
+ * amendment is made and it is INERT: the spec sits in the `docs` architecture tier, which
+ * `bin/test.ts` does not run while the documentation tree its siblings read is uncarried. The first
+ * plant of this defect, at the `generated_controls.ts` call site, SURVIVED the whole suite for that
+ * reason, and a surviving plant means suspect the witness before the fix.
+ */
 export const D7_MUTANTS = {
+  'D7-I3': [
+    {
+      id: 'mut.ai_d7_i3_the_attester_decides_without_the_obligation_params',
+      pattern: 'D7-I3',
+      location: 'packages/ai/src/compliance/attest.ts',
+      // The whole call, because `(params, posture, null, posture)` is the one place the
+      // attester hands its arguments to the judge and the shape is unique in the file.
+      anchor: 'CAPABILITY_DECIDERS[descriptor.id](params, posture, null, posture)',
+      replacement: 'CAPABILITY_DECIDERS[descriptor.id]({}, posture, null, posture)',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The oracle is two specs and not a scanner, measured with this planted ALONE: ' +
+          'check-ai-invariant-12.mjs stays GREEN, because its subject is WHO decides a capability ' +
+          'and this plant changes what the judge is handed; check-ai-location-anchors.mjs stays ' +
+          'green because no anchor text moves; and two oracles redden by assertion, "the attester ' +
+          'forwards the parameters it was given to the judge" in ' +
+          'ai_capability_decidability_is_declared.spec.ts and "a detector the obligation requires ' +
+          'and the deployment lacks is action-needed" in ' +
+          'behavior_ai_generated_control_reads_params.spec.ts. A scanner rule holding what those ' +
+          'two hold would be the redundant device this bundle punishes.',
+      },
+      severity: 'high',
+      reviewed: '2026-11-18',
+      closedBy: 'dd6a2da',
+      why:
+        'This is the SHIPPED defect and not an invented one. `attestCapability` took `(id, posture)` ' +
+        'with no parameters at all, so the report could not see `requirement.params` even in ' +
+        'principle: the arm for `output.dlp` checked that SOME detector was enabled and never which ' +
+        'one. A deployment running `pan-luhn` against an obligation requiring `jwt` was therefore ' +
+        'reported `satisfied` in the generated compliance matrix while the gate refused every ' +
+        'single request for that same obligation, which hands an operator two documents that cannot ' +
+        'both be true and makes the matrix the more flattering of the two. No additive change could ' +
+        'repair it, which is why the signature moved rather than gaining a branch. The plant is the ' +
+        'residue of that shape: the parameters now arrive and are dropped one line before the judge ' +
+        'reads them, which is the smallest edit that restores the old answer.',
+    },
+  ],
   'D7-I5': [
     {
       id: 'mut.ai_d7_i5_backoffice_delete_behind_the_epoch_gate',

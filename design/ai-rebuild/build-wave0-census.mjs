@@ -89,14 +89,22 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
  */
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
-  takenAt: '2026-11-15',
-  atSpecFiles: 306,
+  takenAt: '2026-11-18',
+  atSpecFiles: 308,
   sol: { tests: 796, passed: 791, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
   // for could not have reported this one: a harvest can fall behind the suite without
   // falling behind the file count, which is worth knowing before trusting a green run.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2555 },
+  //
+  // 2570 after G3, and this time the file count DID move, by the two spec files that rail
+  // added: `ai_capability_decidability_is_declared.spec.ts` in the contracts tier and
+  // `behavior_ai_generated_control_reads_params.spec.ts` in the behaviour tier. The second
+  // of those exists because G3's own witness, as `10-compliance-erasure.md` specifies it,
+  // was an amendment to a spec in the `docs` tier that `bin/test.ts` does not run, so the
+  // plant for that defect survived the whole suite. sol is unchanged at its declared floor
+  // of five, re-measured rather than carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2570 },
 }
 
 /**

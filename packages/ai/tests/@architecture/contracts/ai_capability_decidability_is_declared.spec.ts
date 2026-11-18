@@ -4,6 +4,7 @@ import {
   AI_CAPABILITY_MANIFEST,
   type CapabilityDescriptor,
 } from '../../../src/compliance/capabilities.js'
+import { attestCapability } from '../../../src/compliance/attest.js'
 import { CAPABILITY_DECIDERS, DECIDED_CAPABILITIES } from '../../../src/compliance/deciders.js'
 
 /**
@@ -150,6 +151,32 @@ test.group('contract: a capability declares who decides it', () => {
       replicationLag: 0,
     })
     assert.equal(measured.kind, 'holds')
+  })
+
+  test('the attester forwards the parameters it was given to the judge', ({ assert }) => {
+    // The oracle at the SEAM, independent of any caller. `attestCapability` gaining a
+    // `params` argument is worth nothing if it does not pass it on, and the mutant for
+    // this pattern is exactly that: `CAPABILITY_DECIDERS[descriptor.id]({}, ...)`. Held
+    // here as well as through a generated control so the pattern is falsifiable at the
+    // attester itself and not only three modules downstream.
+    const posture = {
+      auditChain: true,
+      outputDlpDetectors: ['pan-luhn'],
+      inputClassifier: true,
+      residencyPinned: true,
+      embeddingsConfigured: true,
+      extractionBodyInspected: false,
+      offsiteReplication: false,
+      replicationLag: null,
+    }
+    const asked = attestCapability('output.dlp', { detectors: ['jwt'] }, posture)
+    assert.equal(asked.status, 'action-needed')
+    assert.include(asked.evidence, 'jwt')
+
+    // The same posture with nothing asked for is satisfied, which is what makes the
+    // assertion above about the parameters rather than about the posture.
+    const unasked = attestCapability('output.dlp', {}, posture)
+    assert.equal(unasked.status, 'satisfied')
   })
 
   test('a refused verdict always carries a reason, and the other two never do', ({ assert }) => {
