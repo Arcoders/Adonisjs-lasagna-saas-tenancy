@@ -6,7 +6,7 @@ The clean ABI redesign renames or relocates every symbol in `CROSSWALK.md`. Both
 satellite bundles are written against the current names. This is every document that would have
 to be re-pointed, ranked by how much of it is affected.
 
-71 documents across 3 bundles name at least one moved symbol.
+72 documents across 3 bundles name at least one moved symbol.
 
 ## Documents to re-point
 
@@ -71,6 +71,7 @@ to be re-pointed, ranked by how much of it is affected.
 | `design/ai-rebuild/analysis/D7-compliance-erasure-refutation.md` | 1 | 1 | `TenantRepositoryContract` (1) |
 | `design/ai-rebuild/HANDOFF-2.md` | 1 | 1 | `isInternalAddressLiteral` (1) |
 | `design/ai-rebuild/HANDOFF.md` | 1 | 1 | `executeExtension` (1) |
+| `design/ai-rebuild/rounds/t10-2026-11-15/REPORT.md` | 1 | 1 | `qualifyBackofficeTable` (1) |
 | `design/conto-universal-monetization/00-foundation.md` | 1 | 1 | `definePlugin` (1) |
 | `design/conto-universal-monetization/02-money-and-parties.md` | 1 | 1 | `assertNever` (1) |
 | `design/conto-universal-monetization/05-integrity-gaps.md` | 1 | 1 | `ReadReplicaService` (1) |
@@ -89,7 +90,7 @@ to be re-pointed, ranked by how much of it is affected.
 | Symbol | Lands in | Mentions | Documents |
 |---|---|---|---|
 | `QuotaReservation` | sol | 36 | 7 |
-| `qualifyBackofficeTable` | sol | 33 | 15 |
+| `qualifyBackofficeTable` | sol | 34 | 16 |
 | `executeExtension` | sol | 21 | 10 |
 | `cacheFor` | sol | 20 | 3 |
 | `DoctorCheck` | sol | 17 | 7 |

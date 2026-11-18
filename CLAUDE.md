@@ -100,8 +100,12 @@ round hands the model the FIRST attempt's receipt as this round's answer: the hu
 the second effect never happens, and a success that did not occur is reported. That is the swallowing
 `MintedConfirmation.effectKey`'s own docblock says the MAC keying exists to prevent, one layer up, and
 it was true of the package-authored variant too. **The settled arm RE-CHALLENGES now**, with what the
-first attempt recorded in front of the human. The report is `C:\lasagna-ai\REPORT-T10-lens.md`: seven
-findings, three blocking, seven arguments retracted.
+first attempt recorded in front of the human. The report was written outside the repository and was
+moved in on 2026-11-18, with its briefing and its baseline log, to
+`design/ai-rebuild/rounds/t10-2026-11-15/REPORT.md`: seven findings, three blocking, seven arguments
+retracted. **No gate resolves that citation**, because `check-crossrefs.mjs` is scoped to
+`design/sol-build` by construction and says so in its own rule 2, so what the move buys is a file
+that cannot vanish and not a reference anybody checks.
 
 **AND IT FOUND A HOLE WHILE TRYING TO BREAK T10 RATHER THAN BY LOOKING FOR IT.** The replay refusal
 was thrown from `run`, so a round proposing two actions could run the first and die refusing the

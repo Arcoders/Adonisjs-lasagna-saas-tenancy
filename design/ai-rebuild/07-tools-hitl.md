@@ -166,7 +166,8 @@ round's answer. The human is never asked, the second effect never happens, and t
 success that did not occur. That is exactly the swallowing `MintedConfirmation.effectKey`'s docblock
 says the MAC keying exists to prevent, re-introduced one layer up, and it is true of the
 package-authored variant too, which merely withholds the receipt's contents. The user took the
-re-challenge on the same day. The report is `C:\lasagna-ai\REPORT-T10-lens.md`.
+re-challenge on the same day. The report is `design/ai-rebuild/rounds/t10-2026-11-15/REPORT.md`,
+with the briefing it was given and the baseline log beside it.
 
 **Statement.** `claimVerdict(claim)` maps every ledger replay state through a total `Record` to
 proceed, re-challenge or fatal. A settled claim RE-CHALLENGES: it mints a fresh token, puts the
@@ -675,8 +676,9 @@ reaching the ledger, which is `10-compliance-erasure.md`'s territory, and the us
 **T10 HAS NOW HAD ITS ADVERSARIAL PASS AND IT FAILED IT.** A lens with a side assigned, run on a
 frozen worktree over a faithful plant, raised seven findings, three blocking, and the first rewrote
 the invariant: see the correction at the head of T10's block. The report is
-`C:\lasagna-ai\REPORT-T10-lens.md`, it retracted seven of its own arguments, and two of its three
-blocking findings are closed in T10 as rebuilt, the third being the per-user erasure gap above.
+`design/ai-rebuild/rounds/t10-2026-11-15/REPORT.md`, it retracted seven of its own arguments, and
+two of its three blocking findings are closed in T10 as rebuilt, the third being the per-user
+erasure gap above.
 **Two of its non-blocking findings are closed by the re-challenge rather than by work**, and that is
 worth stating because it is why the re-challenge is cheaper than it looks: the double-fencing of a
 stored turn and the result bound being spent twice both existed only because the recorded result was
