@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { tenantIntent, userIntent } from '../../../helpers/purge_intents.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import AiComplianceService, {
   type AiComplianceDeps,
@@ -168,7 +169,7 @@ test.group('behavior: AiComplianceService', (group) => {
     assert,
   }) => {
     const { svc, memory, vectorStore } = build()
-    const summary = await svc.purgeUser(tenant, 'user-123')
+    const summary = await svc.purge(tenant, userIntent('user-123'))
     assert.isTrue(summary.ok)
     assert.deepEqual(memory.purgeUserCalls, [{ tenantId: 'tenant-c', principal: 'user-123' }])
     assert.deepEqual(vectorStore.deleteByActorArgs, [hashAuditPrincipal('user-123')])
@@ -182,7 +183,7 @@ test.group('behavior: AiComplianceService', (group) => {
     // and matches on either, so this seam is the one place that needs the raw value
     // to derive from. Handing it the hash instead would silently halve the match.
     const { svc, companion } = build()
-    await svc.purgeUser(tenant, 'user-123')
+    await svc.purge(tenant, userIntent('user-123'))
     assert.deepEqual(companion.purgeUserCalls, [{ tenantId: 'tenant-c', principal: 'user-123' }])
   })
 
@@ -193,7 +194,7 @@ test.group('behavior: AiComplianceService', (group) => {
     // written below that line would stop being emitted the day that branch is
     // reachable, and nobody would see it go: the summary would simply be shorter.
     const { svc, companion, actionLedger } = build({ embeddingsEnabled: false })
-    const summary = await svc.purgeUser(tenant, 'user-123')
+    const summary = await svc.purge(tenant, userIntent('user-123'))
     assert.lengthOf(companion.purgeUserCalls, 1)
 
     // REWRITTEN WITH T7, and the comment it replaces had ENCODED THE GAP AS THE
@@ -226,7 +227,7 @@ test.group('behavior: AiComplianceService', (group) => {
     assert,
   }) => {
     const { svc, idempotency, memory, companion, feedback, actionLedger, vectorStore } = build()
-    const summary = await svc.purgeTenant(tenant)
+    const summary = await svc.purge(tenant, tenantIntent())
     assert.isTrue(summary.ok)
     assert.deepEqual(idempotency.bumpCalls, ['tenant-c'])
     assert.deepEqual(memory.purgeTenantCalls, ['tenant-c'])
@@ -255,7 +256,7 @@ test.group('behavior: AiComplianceService', (group) => {
     // actually took out of Redis should read 10 from one series rather than having
     // to know there are two.
     const { svc, metrics } = build()
-    await svc.purgeTenant(tenant)
+    await svc.purge(tenant, tenantIntent())
     const keys = metrics.filter((m) => m.name === 'ai_purge_keys_deleted')
     assert.deepEqual(keys, [{ name: 'ai_purge_keys_deleted', value: 10 }])
   })
@@ -272,7 +273,7 @@ test.group('behavior: AiComplianceService', (group) => {
   }) => {
     const { svc, idempotency, memory, companion, vectorStore, feedback, actionLedger } = build()
     idempotency.fail = true
-    const summary = await svc.purgeTenant(tenant)
+    const summary = await svc.purge(tenant, tenantIntent())
     assert.isFalse(summary.ok)
 
     // The three whose content a cached answer can quote are not attempted.
@@ -306,7 +307,7 @@ test.group('behavior: AiComplianceService', (group) => {
   }) => {
     const { svc, memory, companion, vectorStore } = build()
     memory.throwOnTenant = true
-    const summary = await svc.purgeTenant(tenant)
+    const summary = await svc.purge(tenant, tenantIntent())
     assert.isFalse(summary.ok)
     assert.deepEqual(companion.purgeTenantCalls, ['tenant-c']) // companion still purged
     assert.equal(vectorStore.purgeTenantCalls, 1) // embeddings still purged
@@ -331,7 +332,7 @@ test.group('behavior: AiComplianceService', (group) => {
     // nothing else asserts on what still runs when this one fails.
     const { svc, companion, vectorStore } = build()
     companion.throwOnTenant = true
-    const summary = await svc.purgeTenant(tenant)
+    const summary = await svc.purge(tenant, tenantIntent())
     assert.isFalse(summary.ok)
     assert.equal(vectorStore.purgeTenantCalls, 1)
     assert.deepEqual(
@@ -349,7 +350,7 @@ test.group('behavior: AiComplianceService', (group) => {
 
   test('embeddings are skipped when not configured', async ({ assert }) => {
     const { svc, vectorStore } = build({ embeddingsEnabled: false })
-    const summary = await svc.purgeTenant(tenant)
+    const summary = await svc.purge(tenant, tenantIntent())
     assert.equal(vectorStore.purgeTenantCalls, 0)
     assert.deepEqual(
       summary.steps.find((s) => s.step === 'embeddings'),
@@ -364,7 +365,7 @@ test.group('behavior: AiComplianceService', (group) => {
   test('a concurrent purge is skipped by the per-tenant lock', async ({ assert }) => {
     const { svc, lockStore } = build()
     lockStore.add('ai:purge:lock:tenant-c') // a purge is already holding the lock
-    const summary = await svc.purgeTenant(tenant)
+    const summary = await svc.purge(tenant, tenantIntent())
     assert.isFalse(summary.ok)
     assert.equal(summary.steps[0]!.code, 'purge_in_progress')
   })
@@ -375,7 +376,7 @@ test.group('behavior: AiComplianceService', (group) => {
         throw new Error('audit db down')
       },
     })
-    const summary = await svc.purgeTenant(tenant)
+    const summary = await svc.purge(tenant, tenantIntent())
     assert.isTrue(summary.ok) // the data ops succeeded; the audit is best-effort
   })
 

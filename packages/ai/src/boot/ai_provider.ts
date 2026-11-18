@@ -113,6 +113,7 @@ import { aiCompliancePolicyCheck } from '../diagnostics/ai_compliance_policy_che
 import AiPolicyEngine, { policyDigestOf } from '../compliance/policy_engine.js'
 import { generateComplianceControls } from '../compliance/generated_controls.js'
 import { aiMembershipGateCheck } from '../diagnostics/ai_membership_gate_check.js'
+import { aiPurgeAttributionCheck } from '../diagnostics/ai_purge_attribution_check.js'
 import { aiCompanionCheck } from '../diagnostics/ai_companion_check.js'
 import { aiBudgetCheck, assertAiTokensBudgetOrAbort } from '../diagnostics/ai_budget_check.js'
 import {
@@ -763,6 +764,13 @@ export default definePlugin({
     // when the feature is off.
     doctor.register(
       aiCompanionCheck(() => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai)
+    )
+    // Whether an erasure run on this deployment can be attributed to anybody. The purge
+    // WARNS and proceeds when no operator can be named, by the user's decision, so the
+    // posture has to be discoverable before somebody runs one rather than afterwards in
+    // an audit. Registered unconditionally; it returns nothing when the OS user reads.
+    doctor.register(
+      aiPurgeAttributionCheck(() => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai)
     )
     // Keep the cost-metering posture visible too: an unbudgeted aiTokens quota
     // leaves the endpoint unmetered (denial of wallet). The check reports the

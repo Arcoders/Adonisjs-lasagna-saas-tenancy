@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { tenantIntent } from '../../../helpers/purge_intents.js'
 import AiComplianceService, {
   type AiComplianceDeps,
 } from '../../../../src/compliance/ai_compliance_service.js'
@@ -97,7 +98,7 @@ test.group('D7-I5 a Redis outage does not abandon the backoffice stores', () => 
     assert,
   }) => {
     const { svc, feedback, actionLedger, calls } = build()
-    const summary = await svc.purgeTenant(tenant)
+    const summary = await svc.purge(tenant, tenantIntent())
 
     assert.deepEqual(feedback.calls, ['tenant-c'])
     assert.deepEqual(actionLedger.calls, ['tenant-c'])
@@ -140,7 +141,7 @@ test.group('D7-I5 a Redis outage does not abandon the backoffice stores', () => 
     // Anti-inert: without this, a step pushed as `ok` with no count would satisfy the
     // cases above while nothing had actually been deleted.
     const { svc } = build()
-    const summary = await svc.purgeTenant(tenant)
+    const summary = await svc.purge(tenant, tenantIntent())
     const byStep = new Map(summary.steps.map((s) => [s.step, s.count]))
     assert.equal(byStep.get('feedback'), 2)
     assert.equal(byStep.get('action_ledger'), 3)

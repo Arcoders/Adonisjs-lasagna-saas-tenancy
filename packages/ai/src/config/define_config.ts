@@ -1664,6 +1664,22 @@ export interface AiConfig {
    * authorization, which is the host's job.
    */
   acknowledgeUnscopedRetrieval?: boolean
+
+  /**
+   * Accept that `tenant:ai:purge` may record an erasure with NO operator attribution.
+   *
+   * The command attributes an erasure to `--actor`, falling back to the OS username. When
+   * neither is available, which is an ordinary container with no passwd entry, the purge
+   * **warns and proceeds**: refusing a lawful Article 17 erasure because nobody can be
+   * named is worse than recording one without a name. Setting this to `true` says that is
+   * simply true of this deployment and silences the warning; the
+   * `guard.ai_purge_unattributed` guard and its counter fire either way, so the posture is
+   * never invisible, and the `ai_purge_attribution` doctor check reports the accepted
+   * posture (info) rather than the unacknowledged one (warn).
+   *
+   * It does not change WHAT is erased, only what the audit row can say about who asked.
+   */
+  acknowledgeUnattributedPurge?: boolean
   /** The append-only audit block. On by default; set `enabled: false` to opt out. */
   audit?: AIAuditConfig
   /**

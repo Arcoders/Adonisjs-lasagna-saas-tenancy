@@ -211,6 +211,7 @@ export const AI_CONFIG_KEYS: readonly string[] = [
   'rateLimit',
   'acknowledgeUnbudgetedAiTokens',
   'acknowledgeUnscopedRetrieval',
+  'acknowledgeUnattributedPurge',
   'audit',
   'resilience',
   'providerCircuit',
@@ -324,6 +325,12 @@ export function assertAiConfig(config: AiConfig | undefined): void {
     typeof config.acknowledgeNoMembershipGate !== 'boolean'
   ) {
     fail('[ai] config.ai.acknowledgeNoMembershipGate, when set, must be a boolean')
+  }
+  if (
+    config.acknowledgeUnattributedPurge !== undefined &&
+    typeof config.acknowledgeUnattributedPurge !== 'boolean'
+  ) {
+    fail('[ai] config.ai.acknowledgeUnattributedPurge, when set, must be a boolean')
   }
   if (config.resolvePrincipal !== undefined && typeof config.resolvePrincipal !== 'function') {
     fail('[ai] config.ai.resolvePrincipal, when set, must be a function (ctx) => principal')

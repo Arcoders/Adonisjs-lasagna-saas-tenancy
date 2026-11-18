@@ -125,8 +125,7 @@ export const D7_MUTANTS = {
       // expression because `refusedBy` and `wouldRefuseBy` both appear elsewhere in the
       // function and only this line chooses between them.
       anchor: "const sink = obligation.severity === 'advisory' ? wouldRefuseBy : refusedBy",
-      replacement:
-        "if (obligation.severity === 'advisory') continue\n    const sink = refusedBy",
+      replacement: "if (obligation.severity === 'advisory') continue\n    const sink = refusedBy",
       caughtBy: {
         kind: 'none',
         ticket:

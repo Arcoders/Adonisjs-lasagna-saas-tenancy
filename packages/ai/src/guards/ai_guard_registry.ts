@@ -412,6 +412,26 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-27',
   },
   {
+    id: 'guard.ai_purge_unattributed',
+    pillar: 'guard',
+    bugClass: 'compliance-erasure-attribution',
+    // FAIL-OPEN, and it is a decision rather than a default. The erasure proceeds with no
+    // operator name, because refusing a lawful Article 17 request because a container has
+    // no passwd entry is worse than a row that cannot say who asked. The user took this
+    // on 2026-11-18 against the first recommendation, which was to demand `--actor`.
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_purge_attribution:rehearsed',
+    severity: 'warn',
+    evidence: {
+      kind: 'invariant',
+      ref: "G6 of 10-compliance-erasure.md, with the vocabulary from G2: an erasure is attributed to --actor or to the OS user, and when neither can be read the attribution is the `unavailable` member of ActorAttribution rather than a null. The shipped `safeOsUser()` returned `string | null` out of an empty catch, so 'the operator named themselves', 'nobody did and the OS says alice' and 'nobody did and nothing can be read' were one nullable string, which is the R6 shape sitting in the provenance of a right-to-erasure. This guard is what makes the third case visible: it fires on every unattributed purge, the warning is silenced only by config.ai.acknowledgeUnattributedPurge, and the counter is the half an operator can alert on. It cannot refuse, by design",
+    },
+    guardFile: 'src/compliance/ai_compliance_service.ts',
+    reviewed: '2026-11-18',
+    nextReview: '2027-05-18',
+  },
+  {
     id: 'guard.ai_advisory_would_refuse',
     pillar: 'guard',
     bugClass: 'data-residency-egress',

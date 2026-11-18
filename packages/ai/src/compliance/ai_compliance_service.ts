@@ -1,6 +1,7 @@
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
 import { hashAuditPrincipal } from '../audit/audit_seam.js'
+import type { PurgeIntent } from './commands/purge_intent.js'
 import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import type ConversationMemoryService from '../chat/conversation_memory_service.js'
 import type VectorStoreService from '../retrieval/vector_store_service.js'
@@ -473,63 +474,100 @@ export default class AiComplianceService {
    * hash-chained audit log is the one store that deliberately survives: it is
    * non-PII evidence that something happened, and the docs say so.
    */
-  async purgeTenant(
-    tenant: TenantModelContract,
-    opts: AiCompliancePurgeOptions = {}
-  ): Promise<PurgeSummary> {
-    return this.#run(
-      tenant,
-      'tenant',
-      opts,
-      { principalHash: null, sourceHash: null },
-      async (steps) => {
-        await this.#runPlan(steps, { scope: 'tenant', tenant })
-      }
-    )
-  }
-
   /**
-   * Per-user right-to-erasure, across three stores that identify the same person
-   * three different ways.
+   * Erase a tenant's AI data at the scope the MINTED intent names.
    *
-   * Memory keys off the RAW principal. Embeddings key off its SHA-256 `actor` hash.
-   * Companion sessions carry BOTH a keyed MAC of the principal and that same hash
-   * inside the record, and match on either. One value must not be made to feed all
-   * three, or two of the erasures silently no-op while the summary says `ok`. The
-   * caller passes the raw principal and each seam derives what it needs.
+   * ONE METHOD WHERE THERE WERE THREE, and the collapse is the mechanism rather than a
+   * tidy-up. `purgeTenant`, `purgeUser` and `purgeSource` each took a different second
+   * argument, so the command had to decide the scope itself and then pick the matching
+   * call, which is where the ternary that fell through to a full-tenant purge lived. With
+   * one method taking a `PurgeIntent`, there is no call to pick: an empty `--principal`
+   * cannot reach a wider erasure than the one it names, because the only way to obtain an
+   * intent is `parsePurgeIntent`, and the widening it used to produce is now a refusal
+   * before this method is reached.
+   *
+   * The three stores of a user-scoped erasure still identify the same person three
+   * different ways, memory and companion sessions off the RAW principal and embeddings
+   * off its SHA-256 hash, and the selector still carries both so no store takes a value
+   * made to feed all three. What changed is where that selector comes from: it is derived
+   * from the intent here, once, instead of at three call sites.
+   *
+   * The hash-chained audit log is the one store that deliberately survives: it is non-PII
+   * evidence that something happened, and the docs say so.
    */
-  async purgeUser(
+  async purge(
     tenant: TenantModelContract,
-    rawPrincipal: string,
+    intent: PurgeIntent,
     opts: AiCompliancePurgeOptions = {}
   ): Promise<PurgeSummary> {
-    const actorHash = hashAuditPrincipal(rawPrincipal)
-    return this.#run(
-      tenant,
-      'user',
-      opts,
-      { principalHash: actorHash, sourceHash: null },
-      async (steps) => {
-        await this.#runPlan(steps, {
-          scope: 'user',
+    // `actorId` comes off the intent, so an erasure cannot be recorded with an
+    // attribution nobody supplied. An explicit `--actor` and a read OS user are
+    // different provenance and the audit row keeps the distinction; `unavailable`
+    // records no name, which is the honest row rather than an empty string.
+    const withActor: AiCompliancePurgeOptions = {
+      ...opts,
+      actorId: intent.actor.kind === 'unavailable' ? null : intent.actor.id,
+    }
+    // THE GUARD FIRES HERE RATHER THAN IN THE COMMAND, and the reason is that this is
+    // where the attribution reaches the audit row: the fact being reported is "a
+    // right-to-erasure was recorded with no operator name", which is a property of the
+    // record and not of the parsing. It also makes the guard reachable, since this
+    // service is constructible with fakes while the command needs a booted ace app, and
+    // a guard whose trip nothing can drive is the inert kind this package already refuses
+    // elsewhere. The command keeps the OPERATOR-FACING warning, which is config-gated
+    // and needs a logger; this keeps the counter, which is never silenced.
+    if (intent.actor.kind === 'unavailable') {
+      emitAiGuardEvent('guard.ai_purge_unattributed', {
+        tenantId: tenant.id,
+        metadata: { reason: intent.actor.code, scope: intent.scope },
+      })
+    }
+    switch (intent.scope) {
+      case 'tenant':
+        return this.#run(
           tenant,
-          rawPrincipal,
-          principalHash: actorHash,
-        })
+          'tenant',
+          withActor,
+          { principalHash: null, sourceHash: null },
+          async (steps) => {
+            await this.#runPlan(steps, { scope: 'tenant', tenant })
+          }
+        )
+      case 'user': {
+        const actorHash = hashAuditPrincipal(intent.rawPrincipal)
+        return this.#run(
+          tenant,
+          'user',
+          withActor,
+          { principalHash: actorHash, sourceHash: null },
+          async (steps) => {
+            await this.#runPlan(steps, {
+              scope: 'user',
+              tenant,
+              rawPrincipal: intent.rawPrincipal,
+              principalHash: actorHash,
+            })
+          }
+        )
       }
-    )
-  }
-
-  /** Erase one document's embeddings (per-source erasure); bumps the cache epoch too, since a cached answer may quote it. */
-  async purgeSource(
-    tenant: TenantModelContract,
-    source: string,
-    opts: AiCompliancePurgeOptions = {}
-  ): Promise<PurgeSummary> {
-    const sourceHash = hashAuditPrincipal(source)
-    return this.#run(tenant, 'source', opts, { principalHash: null, sourceHash }, async (steps) => {
-      await this.#runPlan(steps, { scope: 'source', tenant, source, sourceHash })
-    })
+      case 'source': {
+        const sourceHash = hashAuditPrincipal(intent.source)
+        return this.#run(
+          tenant,
+          'source',
+          withActor,
+          { principalHash: null, sourceHash },
+          async (steps) => {
+            await this.#runPlan(steps, {
+              scope: 'source',
+              tenant,
+              source: intent.source,
+              sourceHash,
+            })
+          }
+        )
+      }
+    }
   }
 
   /**

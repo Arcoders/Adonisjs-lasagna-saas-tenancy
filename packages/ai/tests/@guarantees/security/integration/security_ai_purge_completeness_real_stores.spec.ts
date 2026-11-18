@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { tenantIntent } from '../../../helpers/purge_intents.js'
 import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
@@ -308,7 +309,7 @@ test.group('AI purge-completeness across real stores', (group) => {
     assert.equal(before.checked, 2)
 
     // Erase.
-    const summary = await compliance.purgeTenant(tenant)
+    const summary = await compliance.purge(tenant, tenantIntent())
     assert.isTrue(summary.ok, 'no purge step failed')
 
     // Completeness: every PII store is empty.

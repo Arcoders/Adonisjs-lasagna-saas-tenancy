@@ -81,6 +81,7 @@ import AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
 import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
 import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'
 import { evaluateEgress } from '../../../../src/compliance/evaluate.js'
+import { tenantIntent, UNATTRIBUTED } from '../../../helpers/purge_intents.js'
 import type { PolicyResolution } from '../../../../src/compliance/policy_engine.js'
 import { buildRetrievalContext } from '../../../../src/retrieval/context_builder.js'
 import { enforceInjectionClassifier } from '../../../../src/access/injection_gate.js'
@@ -842,6 +843,15 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     expectThrow: null,
     happy: () =>
       enforceChatResidency(tenant, 'claude', ADVISORY_AI, advisoryPolicy(['model-b']), 'model-b'),
+  },
+  'guard.ai_purge_unattributed': {
+    // A SIGNAL guard, and a fail-OPEN one: the erasure runs and the row is written with
+    // no operator name, which is the user's decision of 2026-11-18. So the trip must not
+    // throw, and the `happy` arm is the same purge attributed to a named operator, which
+    // is what proves the guard tracks the attribution rather than the purge.
+    trip: () => complianceForMatrix(false).purge(tenant, tenantIntent(UNATTRIBUTED)),
+    expectThrow: null,
+    happy: () => complianceForMatrix(false).purge(tenant, tenantIntent()),
   },
   'guard.ai_auto_purge_failed': {
     // A SIGNAL guard: the lifecycle auto-purge is non-throwing, so a failed gate

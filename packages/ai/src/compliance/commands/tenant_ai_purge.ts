@@ -1,10 +1,11 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
-import { userInfo } from 'node:os'
 import { getConfig } from '@adonisjs-lasagna/sol'
 import { resolveTenantRepository } from '@adonisjs-lasagna/sol/sdk'
 import { tenancy } from '@adonisjs-lasagna/sol'
+import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { hashAuditPrincipal } from '../../audit/audit_seam.js'
+import { parseActorAttribution, parsePurgeIntent, type PurgeIntent } from './purge_intent.js'
 import AiComplianceService, { type PurgeSummary } from '../ai_compliance_service.js'
 import VectorStoreService from '../../retrieval/vector_store_service.js'
 
@@ -82,36 +83,69 @@ export default class TenantAiPurge extends BaseCommand {
       this.exitCode = 1
       return
     }
-    if (this.principal && this.source) {
-      this.logger.error('Pass at most one of --principal or --source.')
+
+    // THE INPUTS ARE PARSED ONCE, HERE, and every refusal names the flag to fix. The
+    // ternary this replaces read `this.principal ? 'user' : this.source ? 'source' :
+    // 'tenant'`, so an empty `--principal` was present and falsy and widened a per-user
+    // erasure into a FULL TENANT purge.
+    const attribution = parseActorAttribution(this.actor)
+    if (!attribution.ok) {
+      this.logger.error(attribution.reason)
       this.exitCode = 1
       return
     }
-
-    const repo = await resolveTenantRepository()
-    let tenant
-    try {
-      tenant = await repo.findByIdOrFail(this.tenant)
-    } catch (error: any) {
-      this.logger.error(`Tenant not found: ${error.message}`)
+    const parsed = parsePurgeIntent(
+      { principal: this.principal, source: this.source },
+      attribution.actor
+    )
+    if (!parsed.ok) {
+      this.logger.error(parsed.reason)
       this.exitCode = 1
       return
     }
+    const intent = parsed.intent
 
-    const scope: 'tenant' | 'user' | 'source' = this.principal
-      ? 'user'
-      : this.source
-        ? 'source'
-        : 'tenant'
+    // WARN AND PROCEED, by the user's decision of 2026-11-18 and against the first
+    // recommendation. Refusing a lawful Article 17 erasure because a container has no OS
+    // username is worse than recording one with no name, so the guard fires either way,
+    // the warning prints unless the deployment has acknowledged the posture, and the
+    // erasure runs.
+    // The GUARD is emitted by the service, where the attribution reaches the audit row
+    // and where a spec can reach it without booting ace. What belongs here is the
+    // operator-facing half: the advice, which needs the logger and the config.
+    if (intent.actor.kind === 'unavailable') {
+      if (ai.acknowledgeUnattributedPurge !== true) {
+        this.logger.warning(
+          `Recording this erasure with NO operator attribution (${intent.actor.code}). ` +
+            'Pass --actor <id> to name yourself, or set config.ai.acknowledgeUnattributedPurge ' +
+            'to true if this deployment has no OS user and you accept unattributed rows.'
+        )
+      }
+    }
+
+    const target = await this.#resolveErasureTarget(this.tenant)
+    if (target.kind === 'absent') {
+      this.logger.error(`Tenant not found: ${this.tenant}`)
+      this.exitCode = 1
+      return
+    }
+    // A SOFT-DELETED TARGET PROCEEDS, and the report says which it was. The population
+    // this command serves is by construction already deleted or suspended: an erasure
+    // request arrives after the account is gone far more often than before it. Saying
+    // which one it found is what keeps that from being a silent assumption.
+    if (target.kind === 'soft-deleted') {
+      this.logger.info(`Tenant ${this.tenant} is soft-deleted; proceeding with the erasure.`)
+    }
+    const tenant = target.tenant
 
     if (this.dryRun) {
-      await this.#preview(tenant, scope, ai.embedding !== undefined)
+      await this.#preview(tenant, intent, ai.embedding !== undefined)
       return
     }
 
     // A full-tenant erasure is the destructive one; per-user / per-source are the
     // routine DSAR path and do not require --force.
-    if (scope === 'tenant' && !this.force) {
+    if (intent.scope === 'tenant' && !this.force) {
       const ok = await this.prompt.confirm(
         `Purge ALL AI data (memory + cache + companion sessions + embeddings) for tenant ${tenant.id}? ` +
           `This cannot be undone.`
@@ -123,27 +157,21 @@ export default class TenantAiPurge extends BaseCommand {
     }
 
     const compliance = await this.app.container.make(AiComplianceService)
-    const opts = {
-      actorId: this.actor ?? safeOsUser(),
-      verifyChain: this.verifyChain,
-    }
-    let summary: PurgeSummary
-    if (scope === 'user') {
-      summary = await compliance.purgeUser(tenant, this.principal!, opts)
-    } else if (scope === 'source') {
-      summary = await compliance.purgeSource(tenant, this.source!, opts)
-    } else {
-      summary = await compliance.purgeTenant(tenant, opts)
-    }
+    const summary = await compliance.purge(tenant, intent, { verifyChain: this.verifyChain })
 
     this.#report(summary)
     this.exitCode = summary.ok ? 0 : 1
   }
 
-  /** Read-only preview: report the embedding count that would be erased, writing nothing. */
+  /**
+   * Read-only preview: report the embedding count that would be erased, writing nothing.
+   *
+   * Takes the SAME intent the real run does, so a dry run cannot report a different scope
+   * from the thing it previews. It used to take a `scope` the caller had re-derived.
+   */
   async #preview(
-    tenant: { id: string },
-    scope: 'tenant' | 'user' | 'source',
+    tenant: TenantModelContract,
+    intent: PurgeIntent,
     embeddingsEnabled: boolean
   ): Promise<void> {
     let embeddings = 0
@@ -167,19 +195,57 @@ export default class TenantAiPurge extends BaseCommand {
           ],
         },
         async () => {
-          if (scope === 'user')
-            return store.countByActor(tenant as never, hashAuditPrincipal(this.principal!)!)
-          if (scope === 'source') return store.countBySource(tenant as never, this.source!)
+          // No assertions: each arm reads the value its own scope carries, which is what
+          // the union bought. `this.principal!` and `this.source!` are gone.
+          if (intent.scope === 'user')
+            return store.countByActor(tenant as never, hashAuditPrincipal(intent.rawPrincipal)!)
+          if (intent.scope === 'source') return store.countBySource(tenant as never, intent.source)
           return store.count(tenant as never)
         }
       )
     }
     this.logger.info(
-      `[dry-run] scope=${scope} tenant=${tenant.id}: would delete ${embeddings} embedding(s); ` +
+      `[dry-run] scope=${intent.scope} tenant=${tenant.id}: would delete ${embeddings} embedding(s); ` +
         `conversation memory, companion device sessions and the response cache would also be ` +
         `cleared (Redis-resident, not counted here: a preview must not SCAN the keyspace). ` +
         `No changes were made.`
     )
+  }
+
+  /**
+   * Resolve the tenant an erasure names, INCLUDING one already soft-deleted.
+   *
+   * One home for the resolution, three members, consumed by a caller with no `default`.
+   * The shipped code called `repo.findByIdOrFail(this.tenant)` in a `try/catch` that
+   * printed `error.message`, which conflates "no such tenant" with any other repository
+   * failure and, more to the point, passes no `includeDeleted`, so an erasure for an
+   * account that had already been deleted failed to find its target.
+   *
+   * **Honest weak mechanism, in those words:** core's
+   * `findByIdOrFail(id, includeDeleted?)` leaves the argument optional and the type
+   * belongs to core, so nothing types this call site into passing `true`. What the clause
+   * buys is one home for the resolution, a three-member return a caller must branch on,
+   * and a scan that makes a bare `findByIdOrFail` in this file a red build.
+   * `includeDeleted` appears zero times in `packages/ai/{src,providers}` before this
+   * change and once after.
+   */
+  async #resolveErasureTarget(
+    id: string
+  ): Promise<
+    | { readonly kind: 'live'; readonly tenant: TenantModelContract }
+    | { readonly kind: 'soft-deleted'; readonly tenant: TenantModelContract }
+    | { readonly kind: 'absent' }
+  > {
+    const repo = await resolveTenantRepository()
+    try {
+      const tenant = await repo.findByIdOrFail(id, true)
+      const deletedAt = (tenant as { deletedAt?: unknown }).deletedAt
+      return deletedAt === null || deletedAt === undefined
+        ? { kind: 'live', tenant }
+        : { kind: 'soft-deleted', tenant }
+    } catch {
+      return { kind: 'absent' }
+    }
   }
 
   /** Print the honest per-step summary; a `failed` step means a non-zero exit and a retry. */
@@ -194,14 +260,5 @@ export default class TenantAiPurge extends BaseCommand {
     }
     const head = `${summary.scope} purge for ${summary.tenantId}: ${summary.ok ? 'OK' : 'INCOMPLETE (retry)'}`
     this.logger.log(summary.ok ? this.colors.green(head) : this.colors.red(head))
-  }
-}
-
-/** The OS username for audit attribution, or null if it cannot be read (a sandbox). */
-function safeOsUser(): string | null {
-  try {
-    return userInfo().username || null
-  } catch {
-    return null
   }
 }

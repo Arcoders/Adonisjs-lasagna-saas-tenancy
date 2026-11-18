@@ -173,6 +173,7 @@ export interface AIComplianceConfig {
 // @public
 export interface AiConfig {
     acknowledgeNoMembershipGate?: boolean;
+    acknowledgeUnattributedPurge?: boolean;
     acknowledgeUnbudgetedAiTokens?: boolean;
     acknowledgeUnscopedRetrieval?: boolean;
     allowedProviders: AIProviderName[];

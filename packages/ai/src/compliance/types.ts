@@ -94,6 +94,34 @@ export interface AIComplianceConfig {
   readonly resolverTimeoutMs?: number
 }
 
+/**
+ * Who an operator-driven erasure is attributed to.
+ *
+ * Three members, because the question has three answers and the shipped code had two.
+ * `safeOsUser()` returned `string | null` out of an empty `catch`, so "the operator
+ * passed `--actor alice`", "nobody passed one and the OS says `alice`" and "nobody
+ * passed one and the OS user cannot be read" collapsed into one nullable string. The
+ * first two are different provenance for an audit row and the third is not a name at
+ * all, which is the R6 shape this rebuild is named after, sitting in the attribution of
+ * a right-to-erasure.
+ *
+ * The `unavailable` arm WARNS, emits `guard.ai_purge_unattributed` and PROCEEDS, by the
+ * user's decision of 2026-11-18 and against the first recommendation of refusing: a
+ * lawful Article 17 erasure must not be blocked because a container has no OS username.
+ * `config.ai.acknowledgeUnattributedPurge` silences the warning for a deployment where
+ * that is simply true, and the guard fires either way so the posture is never invisible.
+ *
+ * It is a VALUE and not an interface with optional fields, so a store cannot read a name
+ * off the arm that has none.
+ */
+export type ActorAttribution =
+  /** `--actor` was passed. The operator named themselves. */
+  | { readonly kind: 'explicit'; readonly id: string }
+  /** No `--actor`, and the OS user is readable. Weaker provenance, and distinguishable. */
+  | { readonly kind: 'os-user'; readonly id: string }
+  /** No `--actor` and the OS user cannot be read. Carries WHY, never a name. */
+  | { readonly kind: 'unavailable'; readonly code: 'os_user_unreadable' | 'os_user_empty' }
+
 /** Why one requirement of one obligation refused. */
 export interface ComplianceRefusal {
   readonly obligationId: string

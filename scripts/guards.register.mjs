@@ -1321,6 +1321,13 @@ export const REGISTER = [
     why: 'every backoffice table a stub creates is purged by both erasure paths. 5 table(s) created, 2 purged in both paths, 3 declared exempt',
   },
   {
+    file: 'check-ai-purge-intent-minted.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 10-compliance-erasure.md, G6",
+    why: "G6's residue, and what it closes is two SPELLINGS rather than two shapes, which is why it is a scan and not a type. Rule 1: the `PurgeIntent` brand and the one cast that writes it live in `purge_intent.ts` and nowhere else, because a brand is a type-level claim the compiler accepts from anybody who asserts it. Rule 2: the purge command resolves its tenant in one place, `#resolveErasureTarget`, and that place passes `findByIdOrFail(id, true)`, because `includeDeleted` is OPTIONAL in core's own contract so nothing types this call site into passing it, and an erasure for an account already soft-deleted could not find its target. Rule 3: the compliance service's `purgeTenant`, `purgeUser` and `purgeSource` are gone, collapsed into `purge(tenant, intent)`, so no caller can reach a wider erasure by picking the wrong entry point. RULE 3 WAS SCOPED TO ONE FILE AFTER ITS FIRST RUN: written over every source file it reported `vector_store_service.ts`, whose `purgeTenant` is a STORE seam the plan calls rather than an entry point, and a rule that cannot tell those apart would have made a store rename itself to satisfy a guard about a command. Every rule asserts it had a subject, including the mint, which reports a failure when it asserts nothing at all. 19 self-test cases, and the comment stripper is tested in both directions because a parser of mine in D4 read the comment explaining a defect and reported OK over the defect",
+  },
+  {
     file: 'check-ai-location-anchors.mjs',
     state: ACTIVE,
     selfTest: true,
