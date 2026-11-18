@@ -82,6 +82,7 @@ import { checkNoGrownLocals } from './check-ai-wire-bound.mjs'
 import { checkCappedOnce, checkOneMint } from './check-ai-invariant-18.mjs'
 import { checkNoForeignCast } from './check-ai-invariant-17.mjs'
 import { checkRefusalAnchors } from './check-ai-invariant-15.mjs'
+import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -130,6 +131,26 @@ export const AUDITOR_ADAPTERS = {
   // give: no mutant in the corpus drives them, and an adapter nothing drives makes the sweep
   // look wider than it is while the `none` arm quietly gets harder to satisfy.
   'check-ai-invariant-15.mjs:checkRefusalAnchors': (files) => checkRefusalAnchors(files),
+  // G6's scan, and the only adapter here that has to OVERLAY rather than forward. The
+  // others judge whatever files they are handed; `auditPurgeIntent` judges a PACKAGE: it
+  // pins three paths and returns early when one is missing, because a scan that cannot
+  // see the mint has nothing to say about where the brand is written. Handed the planted
+  // file alone it would report the two absent pins, the filter would drop them for naming
+  // the wrong path, and rule 5 would conclude the guard had stopped catching the defect.
+  // So the three pinned files are read from disk and the planted one replaces its own.
+  'check-ai-purge-intent-minted.mjs:auditPurgeIntent': (files) => {
+    const map = {}
+    for (const rel of [
+      'src/compliance/commands/purge_intent.ts',
+      'src/compliance/commands/tenant_ai_purge.ts',
+      'src/compliance/ai_compliance_service.ts',
+    ]) {
+      const abs = join(ROOT, 'packages', 'ai', rel)
+      if (existsSync(abs)) map[rel] = readFileSync(abs, 'utf8')
+    }
+    for (const file of files) map[file.path.replace(/^packages\/ai\//, '')] = file.source
+    return auditPurgeIntent(map)
+  },
 }
 
 /** Occurrences of `needle` in `haystack`, counted with overlap. */

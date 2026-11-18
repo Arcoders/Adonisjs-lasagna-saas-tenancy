@@ -10,18 +10,20 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 163,
-    "closed": 20,
-    "byHand": 28
+    "open": 161,
+    "closed": 22,
+    "byHand": 30
   },
   "rows": [
     {
       "location": "packages/ai/src/commands/tenant_ai_purge.ts:101",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const scope: 'tenant' | 'user' | 'source' = this.principal",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "4b1ce26",
+      "reason": "The scope ternary, `this.principal ? 'user' : this.source ? 'source' : 'tenant'`, which widened a per-user erasure into a full-tenant one whenever `--principal` arrived empty but present, as a shell produces from an unset variable. The scope is minted once by `parsePurgeIntent` now and an empty flag is a refusal naming it. Reinstating the ternary does not compile, watched: it yields a `string` and `purge` takes a `PurgeIntent`, with no `purgeUser` left to pass a bare principal to. D7-I6 HAS A THIRD FILED LOCATION, `tenant_ai_purge.ts:186`, AND IT STAYS OPEN WHILE ITS DEFECT IS REPAIRED. That row was derived with the anchor `} catch {`, two tokens that are not a handle on anything, and it still matches exactly once: in the catch of the NEW `#resolveErasureTarget`. The construct it was filed against, the empty `catch { return null }` inside `safeOsUser`, is deleted, and attribution is `ActorAttribution` with a code on the unreadable arm. So the census reads that row as open against a construct the round never measured. It is not forced shut: rule 2 requires a closed row to match nothing, and a generic anchor cannot be re-derived into a specific one because the derivation is clean and the generator refuses a hand row for a clean derivation. Recorded on the same footing as `tool_executor.ts:346` and `:351`."
     },
     {
       "location": "packages/ai/src/commands/tenant_ai_purge.ts:186",
@@ -34,10 +36,12 @@
     {
       "location": "packages/ai/src/commands/tenant_ai_purge.ts:94",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "tenant = await repo.findByIdOrFail(this.tenant)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "4b1ce26",
+      "reason": "`tenant = await repo.findByIdOrFail(this.tenant)`, inside a catch that printed `error.message`, so 'no such tenant' and any other repository failure were one message and `includeDeleted` was never passed: an erasure for an account already soft-deleted could not find its target, which is most of the population this command serves. The resolution has one home, `#resolveErasureTarget`, returning live, soft-deleted or absent, and `check-ai-purge-intent-minted.mjs` makes a bare call here a red build, watched by planting the dropped argument. D7-I6 HAS A THIRD FILED LOCATION, `tenant_ai_purge.ts:186`, AND IT STAYS OPEN WHILE ITS DEFECT IS REPAIRED. That row was derived with the anchor `} catch {`, two tokens that are not a handle on anything, and it still matches exactly once: in the catch of the NEW `#resolveErasureTarget`. The construct it was filed against, the empty `catch { return null }` inside `safeOsUser`, is deleted, and attribution is `ActorAttribution` with a code on the unreadable arm. So the census reads that row as open against a construct the round never measured. It is not forced shut: rule 2 requires a closed row to match nothing, and a generic anchor cannot be re-derived into a specific one because the derivation is clean and the generator refuses a hand row for a clean derivation. Recorded on the same footing as `tool_executor.ts:346` and `:351`."
     },
     {
       "location": "packages/ai/src/compliance/attest.ts:195",

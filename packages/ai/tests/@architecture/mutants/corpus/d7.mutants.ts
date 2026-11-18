@@ -116,6 +116,60 @@ export const D7_MUTANTS = {
         'reads them, which is the smallest edit that restores the old answer.',
     },
   ],
+  'D7-I6': [
+    {
+      id: 'mut.ai_d7_i6_the_resolver_drops_include_deleted',
+      pattern: 'D7-I6',
+      location: 'packages/ai/src/commands/tenant_ai_purge.ts',
+      // The argument, not the call: `findByIdOrFail` appears once in the file now and the
+      // whole point is the second parameter.
+      anchor: 'const tenant = await repo.findByIdOrFail(id, true)',
+      replacement: 'const tenant = await repo.findByIdOrFail(id)',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-purge-intent-minted.mjs',
+        auditor: 'auditPurgeIntent',
+      },
+      severity: 'high',
+      reviewed: '2026-11-18',
+      closedBy: '4b1ce26',
+      why:
+        'An erasure whose target has already been soft-deleted cannot find it, which is most of the ' +
+        'population this command serves: a right-to-erasure request arrives after the account is ' +
+        'gone far more often than before it. The shipped call passed no `includeDeleted` at all and ' +
+        'sat in a catch that printed `error.message`, so the operator was told "Tenant not found" ' +
+        'and the data stayed. This is the one G6 mutant a SCANNER catches rather than a spec, and ' +
+        'that is the honest division: `includeDeleted` is OPTIONAL in core own contract, so no type ' +
+        'can force this call site, and the guard reads the argument as text. Watched going red by ' +
+        'planting exactly this.',
+    },
+    {
+      id: 'mut.ai_d7_i6_a_cast_fabricates_the_intent',
+      pattern: 'D7-I6',
+      location: 'packages/ai/src/commands/tenant_ai_purge.ts',
+      anchor: 'const summary = await compliance.purge(tenant, intent, {',
+      replacement:
+        "const widened = { scope: 'tenant', actor: intent.actor } as unknown as PurgeIntent\n" +
+        '    const summary = await compliance.purge(tenant, widened, {',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-purge-intent-minted.mjs',
+        auditor: 'auditPurgeIntent',
+      },
+      severity: 'high',
+      reviewed: '2026-11-18',
+      closedBy: '4b1ce26',
+      why:
+        'THE SECOND SITE, and it is the one the brand cannot defend. A brand is a type-level claim ' +
+        'the compiler accepts from anybody who asserts it, so a cast rebuilds the exact defect G6 ' +
+        'repaired: an intent nobody parsed, carrying a scope nobody asked for, reaching the service ' +
+        'through the one method that now accepts only minted intents. MEASURED: with this planted ' +
+        'the TYPECHECK IS SILENT, which is precisely why the scan exists and is not the redundant ' +
+        'device this bundle punishes. Two sites rather than a declared floor exception because the ' +
+        'two are genuinely different holes, one in an argument and one in the type system, and ' +
+        'repairing either while leaving the other is a state the corpus can express.',
+    },
+  ],
   'D7-I4': [
     {
       id: 'mut.ai_d7_i4_the_advisory_continue_comes_back',
