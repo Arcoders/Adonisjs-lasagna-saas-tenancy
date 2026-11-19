@@ -223,6 +223,7 @@ export interface AICostConfig {
     currency: string;
     maxRequestMicros?: number;
     priceBook: ModelPriceResolver;
+    priceBookTimeoutMs?: number;
     softThresholdRatio?: number;
 }
 
@@ -788,7 +789,7 @@ export class EmbeddingIngestionService {
     ingest(tenant: TenantModelContract, request: IngestionRequest, signal: AbortSignal): Promise<IngestionResult>;
     get providerFingerprint(): string;
     releaseOffloadHolds(holds: OffloadHolds): Promise<void>;
-    reserveForOffload(tenant: TenantModelContract, request: OffloadReserveRequest): Promise<OffloadHolds>;
+    reserveForOffload(tenant: TenantModelContract, request: OffloadReserveRequest, signal: AbortSignal): Promise<OffloadHolds>;
     runOffloaded(tenant: TenantModelContract, request: OffloadRunRequest, holds: OffloadHolds, signal: AbortSignal): Promise<IngestionResult>;
 }
 
@@ -912,6 +913,9 @@ export interface ModelPrice {
 export type ModelPriceResolver = (tenant: TenantModelContract, lookup: {
     readonly provider: string;
     readonly model: string;
+},
+deadline: {
+    readonly signal: AbortSignal;
 }) => ModelPrice | null | Promise<ModelPrice | null>;
 
 // @public

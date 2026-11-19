@@ -268,6 +268,7 @@ export interface AICostConfig {
     currency: string;
     maxRequestMicros?: number;
     priceBook: ModelPriceResolver;
+    priceBookTimeoutMs?: number;
     softThresholdRatio?: number;
 }
 
@@ -1171,6 +1172,9 @@ export interface ModelPrice {
 export type ModelPriceResolver = (tenant: TenantModelContract, lookup: {
     readonly provider: string;
     readonly model: string;
+},
+deadline: {
+    readonly signal: AbortSignal;
 }) => ModelPrice | null | Promise<ModelPrice | null>;
 
 // @public (undocumented)

@@ -1059,7 +1059,27 @@ export interface AiSemanticCacheConfig {
  */
 export type ModelPriceResolver = (
   tenant: TenantModelContract,
-  lookup: { readonly provider: string; readonly model: string }
+  lookup: { readonly provider: string; readonly model: string },
+  /**
+   * The deadline this lookup is being raced against.
+   *
+   * REQUIRED, and that is Q6's whole compile-time half. A field required at construction, applied
+   * to a function parameter: a call site must supply non-optional arguments, so both
+   * `cost.priceBook(` sites in `cost_gate.ts` stopped compiling until a signal was in scope, which
+   * is what threaded it through `resolveModelPriceVerdict`, the router's `priceVerdict` seam and
+   * `reserveForOffload`. Racing was opt-in before this, by remembering to add a `*TimeoutMs` field,
+   * and three separate findings each claimed to be the only unraced host seam in the package.
+   *
+   * Adding a parameter to a function TYPE is backward compatible: a host's existing two-argument
+   * implementation still satisfies this signature, so nothing a host wrote stops compiling. What a
+   * host gains is the ability to abandon its own work when the deadline fires.
+   *
+   * **Honest limit, stated where a host reads it**: racing frees the request, the connection and
+   * the liveness handle. It cannot stop code already running, so a price book that ignores this
+   * signal and blocks still occupies whatever it occupies inside the host's own process.
+   * `host_deadline.ts`'s docblock says the same thing one layer in.
+   */
+  deadline: { readonly signal: AbortSignal }
 ) => ModelPrice | null | Promise<ModelPrice | null>
 
 /**
@@ -1092,6 +1112,17 @@ export interface AICostConfig {
    * them.
    */
   maxRequestMicros?: number
+  /**
+   * How long the price book has to answer, in milliseconds. Defaults to
+   * {@link DEFAULT_AI_PRICE_BOOK_TIMEOUT_MS} and is capped at
+   * {@link MAX_AI_PRICE_BOOK_TIMEOUT_MS}.
+   *
+   * The wait is raced rather than delegated, so a price book that ignores its `AbortSignal` still
+   * cannot hold the request open. This number is what a request pays before anything has been
+   * chosen, reserved or dialled, and it is paid again for each candidate the router's budget filter
+   * probes.
+   */
+  priceBookTimeoutMs?: number
   /**
    * Fraction of the tenant's budget past which responses carry a warning header and the
    * soft-threshold counter increments. Default 0.8. It refuses nothing, ever: it exists so

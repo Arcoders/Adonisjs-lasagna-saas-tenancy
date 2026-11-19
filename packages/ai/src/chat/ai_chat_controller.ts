@@ -865,6 +865,10 @@ export default class AiChatController {
                 provider: provider.name,
                 model: chosenModel ?? provider.defaultModel ?? '',
                 promptChars: assembledPromptChars(messages),
+                // The request's own deadline, which the price-book race composes on top of. The
+                // liveness handle is the right parent here: when the client is gone there is
+                // nothing left to price.
+                signal: liveness.signal,
                 // Images are priced by area, so they travel as geometry rather than
                 // being folded into the character count. Empty for a text-only
                 // request, which prices exactly as it did before vision existed.
@@ -1357,11 +1361,18 @@ export default class AiChatController {
     // decision that is not going to be made.
     const posture = await resolveResidencyPosture(tenant, ai)
 
+    // ONE signal for the whole routing phase, named rather than minted twice. It never aborts,
+    // which is what the catalog read has always passed and is the honest state of this path: the
+    // request's own signal is not threaded into routing, so a client hanging up does not stop a
+    // catalog read or a price-book probe, and each is bounded by its own deadline instead. Q6
+    // bounds the price book; the catalog has had `resolverTimeoutMs` since it was written. Naming
+    // the signal is what makes threading the real one later a one-line change rather than a hunt.
+    const routingSignal = new AbortController().signal
     const catalog = await resolveModelCatalog({
       tenant,
       models,
       settings: resolveModelCatalogSettings(models),
-      signal: new AbortController().signal,
+      signal: routingSignal,
     })
     if (!catalog.ok) return undefined
 
@@ -1393,7 +1404,12 @@ export default class AiChatController {
         ...(ai?.cost !== undefined
           ? {
               priceVerdict: (name, candidateModel) =>
-                resolveModelPriceVerdict(tenant, { provider: name, model: candidateModel }, ai),
+                resolveModelPriceVerdict(
+                  tenant,
+                  { provider: name, model: candidateModel },
+                  ai,
+                  routingSignal
+                ),
             }
           : {}),
       },

@@ -7,12 +7,15 @@ import {
   AI_COST_RESERVE_ORPHANED_METRIC,
   AI_COST_TOKENS_PER_PRICE_UNIT,
   DEFAULT_AI_CHARS_PER_TOKEN,
+  DEFAULT_AI_PRICE_BOOK_TIMEOUT_MS,
   DEFAULT_AI_COST_SOFT_THRESHOLD,
   MAX_AI_CHARS_PER_TOKEN,
   MAX_AI_COST_CALLS_PER_REQUEST,
   MAX_AI_IMAGE_PIXELS_PER_TOKEN,
+  MAX_AI_PRICE_BOOK_TIMEOUT_MS,
 } from '../config/constants.js'
 import type { AICostConfig, AiConfig, ModelPrice } from '../config/define_config.js'
+import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 import {
   settleCostMicros,
   wholeMicros,
@@ -70,6 +73,8 @@ export interface CostSettings {
   readonly softThresholdRatio: number
   readonly charsPerTokenEstimate: number
   readonly acknowledgeUnbudgeted: boolean
+  /** How long the host's price book has to answer. See `AICostConfig.priceBookTimeoutMs`. */
+  readonly priceBookTimeoutMs: number
 }
 
 /**
@@ -288,6 +293,14 @@ export function resolveCostSettings(cost: AICostConfig | undefined): CostSetting
       MAX_AI_CHARS_PER_TOKEN
     ),
     acknowledgeUnbudgeted: cost?.acknowledgeUnbudgeted === true,
+    // Clamped DOWNWARD only, like the divisor above and for the same shape of reason: a host that
+    // asks for a longer wait is asking to hold a request open before anything has been chosen,
+    // reserved or dialled. Boot already refused a value over the ceiling, and this is what holds
+    // if it ever does not.
+    priceBookTimeoutMs: Math.min(
+      cost?.priceBookTimeoutMs ?? DEFAULT_AI_PRICE_BOOK_TIMEOUT_MS,
+      MAX_AI_PRICE_BOOK_TIMEOUT_MS
+    ),
   }
 }
 
@@ -529,6 +542,15 @@ export interface CostGateInput {
   readonly calls?: number
   /** What each call leaves in the next one's prompt. See {@link CostEstimateInput.carryPerCall}. */
   readonly carryPerCall?: CostEstimateInput['carryPerCall']
+  /**
+   * The caller's own deadline, which this gate composes its price-book race on top of.
+   *
+   * REQUIRED, and Q6 is why: the race needs a parent, and a parent nobody passes is a race that
+   * only ever fires on the timeout. Every caller has one, because every caller of this gate is on a
+   * request path. What a caller supplies here is the signal that says the REQUEST is over; the
+   * price book's own deadline comes from `cost.priceBookTimeoutMs` and is composed with it.
+   */
+  readonly signal: AbortSignal
 }
 
 /**
@@ -591,20 +613,31 @@ export type AiPriceVerdict = (typeof AI_PRICE_VERDICTS)[number]
 export async function resolveModelPriceVerdict(
   tenant: TenantModelContract,
   lookup: { readonly provider: string; readonly model: string },
-  ai: AiConfig | undefined
+  ai: AiConfig | undefined,
+  signal: AbortSignal
 ): Promise<AiPriceVerdict> {
   const cost = ai?.cost
   if (cost === undefined) return 'priced'
   if (lookup.model.length === 0) return 'unpriced'
+  const settings = resolveCostSettings(cost)
+  // Q6: raced, not delegated. The router probes this once per candidate, so an unbounded price book
+  // multiplied the wait by the candidate count before anything was chosen.
+  const { signal: deadline, dispose } = composeDeadlineSignal(signal, settings.priceBookTimeoutMs)
   let resolved: unknown
   try {
-    resolved = await cost.priceBook(tenant, lookup)
+    resolved = await raceDeadline(
+      () => Promise.resolve(cost.priceBook(tenant, lookup, { signal: deadline })),
+      deadline,
+      'ai price book'
+    )
   } catch {
-    // A price book that throws for one model has told us nothing about that model. It is not
-    // evidence about the others, so the walk continues rather than failing the whole route: if
-    // every candidate lands here, the cost gate refuses the request with the 402 and the guard it
-    // already owns.
+    // A price book that throws, or runs out of time, for one model has told us nothing about that
+    // model. It is not evidence about the others, so the walk continues rather than failing the
+    // whole route: if every candidate lands here, the cost gate refuses the request with the 402
+    // and the guard it already owns.
     return 'unavailable'
+  } finally {
+    dispose()
   }
   if (resolved === null) return 'unpriced'
   return isModelPrice(resolved) ? 'priced' : 'unavailable'
@@ -642,18 +675,44 @@ export async function enforceCostGate(
     )
   }
 
+  // Q6: the race sits OUTSIDE nothing, because there is no enclosing `try` to be absorbed by any
+  // more; what the invariant asks for is that a blown deadline reads as its own reason rather than
+  // as a failure, and `deadline.aborted` is what tells them apart. It is read INSIDE the catch,
+  // before the `finally` disposes the signal, which is the same ordering every other raced seam in
+  // this package relies on.
+  const { signal: deadline, dispose } = composeDeadlineSignal(
+    input.signal,
+    settings.priceBookTimeoutMs
+  )
   let resolved: unknown
   try {
-    resolved = await cost.priceBook(input.tenant, {
-      provider: input.provider,
-      model: input.model,
-    })
+    resolved = await raceDeadline(
+      () =>
+        Promise.resolve(
+          cost.priceBook(
+            input.tenant,
+            { provider: input.provider, model: input.model },
+            { signal: deadline }
+          )
+        ),
+      deadline,
+      'ai price book'
+    )
   } catch {
+    // The caller's own abort is checked first, so an operator is not sent after a price book that
+    // was answering fine for a client that hung up.
+    const reason = input.signal.aborted
+      ? 'request_aborted'
+      : deadline.aborted
+        ? 'price_book_timeout'
+        : 'price_book_error'
     denyUnpriced(
       input.tenant,
-      'price_book_error',
-      'Refusing the request: the price book failed, so this call cannot be metered.'
+      reason,
+      'Refusing the request: the price book did not answer, so this call cannot be metered.'
     )
+  } finally {
+    dispose()
   }
   if (!isModelPrice(resolved)) {
     denyUnpriced(

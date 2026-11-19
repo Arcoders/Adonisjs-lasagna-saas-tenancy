@@ -144,6 +144,9 @@ const MAX_TOOL_RESULT_CHARS = 1_000
 /** The assistant's visible text each round: the round's whole output allowance, in characters. */
 const ANSWER = 'y'.repeat(PER_ROUND_MAX_TOKENS * CHARS_PER_TOKEN)
 /** The user's turn, priced before anything runs. */
+/** A parent that never aborts, so the price book is bounded by its own deadline alone. */
+const NEVER = new AbortController().signal
+
 const PROMPT = 'z'.repeat(8_000)
 /** Output tokens each round reports: its whole allowance, so the loop runs at its ceiling. */
 const ROUND_TOKENS = PER_ROUND_MAX_TOKENS
@@ -192,6 +195,7 @@ async function runToolChat(rounds: number): Promise<{
       model: 'test-model',
       promptChars: PROMPT.length,
       maxOutputTokens: PER_ROUND_MAX_TOKENS,
+      signal: NEVER,
       calls: MAX_ROUNDS,
       carryPerCall: {
         outputTokens: PER_ROUND_MAX_TOKENS,
@@ -339,6 +343,7 @@ test.group('security: a tool loop is billed for every round it dialed', () => {
         model: 'test-model',
         promptChars: PROMPT.length,
         maxOutputTokens: PER_ROUND_MAX_TOKENS,
+        signal: NEVER,
       },
       costConfig()
     )
@@ -368,6 +373,7 @@ test.group('security: a tool loop is billed for every round it dialed', () => {
         model: 'test-model',
         promptChars: PROMPT.length,
         maxOutputTokens: PER_ROUND_MAX_TOKENS,
+        signal: NEVER,
         calls: MAX_ROUNDS,
       },
       costConfig()

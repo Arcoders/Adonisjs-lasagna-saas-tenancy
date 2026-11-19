@@ -69,6 +69,7 @@ import {
   MAX_AI_TASK_NAME_CHARS,
   MAX_AI_COST_CURRENCY_CHARS,
   MAX_AI_COST_REQUEST_MICROS,
+  MAX_AI_PRICE_BOOK_TIMEOUT_MS,
   MAX_AI_PROVIDER_CIRCUIT_OPEN_MS,
   MAX_AI_PROVIDER_CIRCUIT_WINDOW_MS,
   MAX_AI_SELF_HOSTED_ORIGINS,
@@ -1907,6 +1908,11 @@ function assertCostConfig(cost: AICostConfig | undefined): void {
     )
   }
   assertBoundedInteger('cost.maxRequestMicros', cost.maxRequestMicros, MAX_AI_COST_REQUEST_MICROS)
+  assertBoundedInteger(
+    'cost.priceBookTimeoutMs',
+    cost.priceBookTimeoutMs,
+    MAX_AI_PRICE_BOOK_TIMEOUT_MS
+  )
   assertFraction('cost.softThresholdRatio', cost.softThresholdRatio)
   if (cost.charsPerTokenEstimate !== undefined) {
     if (

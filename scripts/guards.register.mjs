@@ -1503,6 +1503,41 @@ export const REGISTER = [
     why: "Q2's choke and Q9's settle rule, six rules over `packages/ai/src` with comments stripped. Rule 1: a rail `.reserve(` lives only in a declared owner and each owner names its rail, held in BOTH directions, so an undeclared file that reserves is red and a declared owner that stopped reserving is red too. Rule 2: the currency owner reserves exactly once AND that one call sits inside `reserveCostPlan`'s own brace span, because a count is not a locator, which is the lesson `check-ai-invariant-18.mjs` paid for in D4 when it counted sites without locating them and a plant kept the count at one. Rule 3: a token owner's reserve names `AI_TOKENS_QUOTA` or the spine's narrowed `options.quota` as its SECOND argument, which closes the one escape the file rule leaves, a currency reserve written inside a token owner; a call whose arguments are reflowed off the line is REPORTED rather than skipped, since a silent skip is how an argument rule becomes decoration. Rule 4: no cast to `PlacedCostReservation` outside the mint module. Rule 5: every mint is reached from outside its own module, so a choke nothing goes through cannot forbid a shape nothing produces. Rule 6: a metering `.settle(` lives only in `cost/money.ts`, and the hard part is not the allowlist but that `.settle(` is not one subject: `AiActionLedger.settle` is a different method on a different rail with two production sites, a receiver-name pattern cannot tell them apart and is evaded by a rename, so those two are DECLARED by file and receiver and held in both directions. WHAT IT CANNOT DO, in those words: it cannot see a caller that obtained a rail some other way, which no source rule reaches; it says nothing about whether a token reserve's AMOUNT is right, which is Q3's subject in wave 10; and rule 3 reads one line, so a quota name computed into a local is invisible to it. `08-cost-quota.md`'s honesty bound says the choke scans leave the mint modules as their own blind spot, and rules 2 and 6 are stronger than that: a second bare reserve in the cost gate is caught by the count, and a second settle in `money.ts` is the only residue left. 30 self-test cases, one of which was mine written wrong first: it asserted zero findings over a file set that did not contain the declared rows, so it was measuring the both-directions half rather than the claim it named",
   },
   {
+    file: 'check-ai-host-seams-raced.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 08-cost-quota.md, Q6",
+    // THE DEFECT WAS A CONVENTION. Racing a host callback was opt-in by remembering to add a
+    // `*TimeoutMs` field beside it, and three separate findings in the audit each claimed to be
+    // "the only unraced host seam", which is what a per-claim panel looks like from the outside.
+    // The invariant is not "wrap the price book": it is that the enumeration stops being something
+    // somebody holds in their head. The compile-forced half is a required third argument on
+    // `ModelPriceResolver`, which made both `.priceBook(` call sites stop compiling and threaded a
+    // signal through `resolveModelPriceVerdict`, the router's seam and `reserveForOffload` across
+    // eight gate call sites in five files.
+    //
+    // MY FIRST TABLE WAS WRITTEN FROM THE DOCUMENT AND THE DERIVATION REFUSED EIGHT OF ITS ROWS,
+    // which is the best argument for the rule existing at all. Eight named fields that do not
+    // exist under those names, and one real field, `audit.replication.sink`, had no row. A table
+    // maintained by hand against prose is the thing this scan replaces, and it failed in exactly
+    // that way before it shipped.
+    //
+    // AND THE DERIVATION HAD TO BE WIDENED BEFORE IT SAW ITS SUBJECT. Written as the invariant
+    // words it, "every function-typed field", it found sixteen and silently dropped four raced
+    // ones: `models.catalog`, `vision.preparer`, `documents.paginator` and `extract.parseOutput`
+    // are INTERFACES carrying a method beside a `contractVersion`, this package's own shape for a
+    // versioned seam, so the field is an object rather than a function. A rule blind to one of
+    // those would have let the next object seam ship unclassified. With a call signature or a
+    // method member reading as a callback, the corpus is TWENTY, which is the count
+    // `11-host-seams.md`'s own table carries, arrived at independently.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, every rule, each restored by the inverse edit: an
+    // `onSpend?: (micros: number) => void` added to `AICostConfig` turns rule 1 red naming the
+    // field; awaiting the price book bare turns rule 3 red naming the line; and a row for a seam
+    // that does not exist turns rule 1 red in the other direction.
+    why: "Q6's derived corpus, three rules over `define_config.ts` and the one file I10 proves is the only `.priceBook(` caller. Rule 1: every function-typed or method-bearing field of a host-config interface has a row in `HOST_CALLBACKS`, held in BOTH directions, so a callback the config grows tomorrow is a red build until somebody classifies it and a row whose field is gone is red too. The corpus is DERIVED, and the derivation declares its reach: a field whose type is a name imported from another module is resolved ONE hop through the relative import map, which covers every such field in the tree, and a name that resolves no further is reported UNDECIDABLE rather than assumed to be data, because \"not a callback\" is the answer that would make this scan decorative. Rule 2: a row declares its mechanism from a closed four, `raceDeadline`, `own-race`, `not-awaited` or `none`; a raced row says WHERE so a reader can check rather than believe, and an unbounded one carries a ticket naming the rail that closes it. SIX rows are unbounded today and that is the scan doing its job: three of them are this rail's by the fold decision of 2026-11-18 and three belong to the egress, config and companion rails. Rule 3 is DECLARED CRUDE: a proximity read that every `.priceBook(` sits inside a `raceDeadline(` and that the file composes a deadline at all. WHAT IT CANNOT DO, in those words: it cannot tell whether a host honours the signal, which nothing in this process can, since racing frees the request, the connection and the liveness handle but cannot stop code already running; it cannot see a callback a host passes other than through `config.ai`; and rule 3 is one file deep because I10 is what makes that file the only one worth reading. The measurement also corrected the invariant: the split is seven raced by deadline, two by their own race, five not awaited and six unbounded, where the document says nine and four. 31 self-test cases, six of which failed first because the reverse direction read a module-level constant, so a fixture could never be judged alone; the table is an argument with the shipped one as its default now, which is the arrangement `check-ai-wire-bound.mjs` already uses for its ledger",
+  },
+  {
     file: 'check-rename-only.mjs',
     state: ACTIVE,
     selfTest: true,

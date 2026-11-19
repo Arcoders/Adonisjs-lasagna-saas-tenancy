@@ -118,7 +118,11 @@ function costConfig(overrides: Partial<NonNullable<AiConfig['cost']>> = {}): AiC
   } as AiConfig
 }
 
+/** A parent that never aborts, so the price book is bounded by its own deadline alone. */
+const NEVER = new AbortController().signal
+
 const LOOKUP = {
+  signal: NEVER,
   tenant,
   provider: 'claude',
   model: 'test-model',

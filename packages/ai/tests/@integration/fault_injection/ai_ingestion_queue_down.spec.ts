@@ -43,6 +43,9 @@ import { failLoudIfFaultInfraRequired } from '../../../../sol/tests/helpers/faul
  */
 
 const suffix = randomUUID().replace(/-/g, '').slice(0, 12)
+/** A parent that never aborts, so the price book is bounded by its own deadline alone. */
+const NEVER = new AbortController().signal
+
 const tenant = { id: randomUUID(), plan: 'pro' } as unknown as TenantModelContract
 const JOB_ID = randomUUID()
 
@@ -180,7 +183,7 @@ test.group('the ingestion offload pins the document fetch at RUN time', (group) 
     // Submit resolves nothing, so the URL is accepted here. A design that pinned at
     // submit would refuse on this line, and one that carried the resolution forward
     // would let the job connect to it.
-    const holds = await service.reserveForOffload(tenant, {})
+    const holds = await service.reserveForOffload(tenant, {}, NEVER)
     assert.isString(heldId(holds.tokenReservation))
 
     const before = await tokensReserved()

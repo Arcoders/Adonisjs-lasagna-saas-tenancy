@@ -30,6 +30,9 @@ import { testCircuit } from '../../../helpers/stream_doubles.js'
  * than embedding something nobody agreed to pay for.
  */
 
+/** A parent that never aborts, so the price book is bounded by its own deadline alone. */
+const NEVER = new AbortController().signal
+
 const tenant = { id: 'tenant-a' } as unknown as TenantModelContract
 const signal = () => new AbortController().signal
 
@@ -172,7 +175,7 @@ test.group('security: a zero-priced model is admitted rather than refused for ev
       aiConfig: costConfig({ priceBook: () => FREE_PRICE }),
     })
 
-    const holds = await svc.reserveForOffload(tenant, { model: 'embed-1' })
+    const holds = await svc.reserveForOffload(tenant, { model: 'embed-1' }, NEVER)
 
     assert.isNull(holds.costReservation, 'a plan with no money to hold places no hold')
     assert.isNotNull(holds.tokenReservation, 'the token hold is still placed')
@@ -188,7 +191,7 @@ test.group('security: a zero-priced model is admitted rather than refused for ev
     const h = harness()
     const svc = new EmbeddingIngestionService({ ...h.deps, aiConfig: costConfig() })
 
-    const holds = await svc.reserveForOffload(tenant, { model: 'embed-1' })
+    const holds = await svc.reserveForOffload(tenant, { model: 'embed-1' }, NEVER)
 
     assert.isNotNull(holds.costReservation)
     assert.deepEqual(
@@ -204,7 +207,7 @@ test.group('security: the offload reserves at submit, against the configured cei
     assert,
   }) => {
     const h = harness({ aiConfig: costConfig() })
-    const holds = await new EmbeddingIngestionService(h.deps).reserveForOffload(tenant, {})
+    const holds = await new EmbeddingIngestionService(h.deps).reserveForOffload(tenant, {}, NEVER)
 
     // 40_000 chars / 4 chars-per-token = 10_000 tokens, at 8 micros per 1000.
     assert.equal(holds.costReservation?.worstCase, 80)
@@ -219,7 +222,7 @@ test.group('security: the offload reserves at submit, against the configured cei
 
   test('nothing is fetched or embedded at submit time', async ({ assert }) => {
     const h = harness()
-    await new EmbeddingIngestionService(h.deps).reserveForOffload(tenant, {})
+    await new EmbeddingIngestionService(h.deps).reserveForOffload(tenant, {}, NEVER)
     assert.deepEqual(h.fetched, [])
   })
 
@@ -232,14 +235,21 @@ test.group('security: the offload reserves at submit, against the configured cei
       return original(t, q, worst)
     }
 
-    await assert.rejects(() => new EmbeddingIngestionService(h.deps).reserveForOffload(tenant, {}))
+    await assert.rejects(() =>
+      new EmbeddingIngestionService(h.deps).reserveForOffload(tenant, {}, NEVER)
+    )
     assert.include(h.events, 'release:aiCostMicros')
   })
 
   test('an unpriced model refuses the submit before either hold is placed', async ({ assert }) => {
     const h = harness({ aiConfig: costConfig({ priceBook: () => null }) })
     await assert.rejects(
-      () => new EmbeddingIngestionService(h.deps).reserveForOffload(tenant, { model: 'unpriced' }),
+      () =>
+        new EmbeddingIngestionService(h.deps).reserveForOffload(
+          tenant,
+          { model: 'unpriced' },
+          NEVER
+        ),
       /cannot be metered/
     )
     assert.deepEqual(h.events, [])
@@ -252,7 +262,7 @@ test.group('security: the offload fetches and settles in the job', () => {
   }) => {
     const h = harness({ aiConfig: costConfig() })
     const service = new EmbeddingIngestionService(h.deps)
-    const holds = await service.reserveForOffload(tenant, {})
+    const holds = await service.reserveForOffload(tenant, {}, NEVER)
     h.events.length = 0
 
     const result = await service.runOffloaded(tenant, runRequest, holds, signal())
@@ -295,7 +305,7 @@ test.group('security: the offload fetches and settles in the job', () => {
       }),
     })
     const service = new EmbeddingIngestionService(h.deps)
-    const holds = await service.reserveForOffload(tenant, {})
+    const holds = await service.reserveForOffload(tenant, {}, NEVER)
     h.events.length = 0
 
     await assert.rejects(
@@ -312,7 +322,7 @@ test.group('security: the offload fetches and settles in the job', () => {
       fetch: async () => new Response('nope', { status: 403 }),
     })
     const service = new EmbeddingIngestionService(h.deps)
-    const holds = await service.reserveForOffload(tenant, {})
+    const holds = await service.reserveForOffload(tenant, {}, NEVER)
     h.events.length = 0
 
     await assert.rejects(
@@ -328,7 +338,7 @@ test.group('security: the offload fetches and settles in the job', () => {
   }) => {
     const h = harness({ aiConfig: costConfig() })
     const service = new EmbeddingIngestionService(h.deps)
-    const holds = await service.reserveForOffload(tenant, {})
+    const holds = await service.reserveForOffload(tenant, {}, NEVER)
     h.events.length = 0
 
     await service.releaseOffloadHolds(holds)

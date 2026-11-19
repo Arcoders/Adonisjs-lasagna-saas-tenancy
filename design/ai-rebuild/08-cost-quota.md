@@ -464,6 +464,40 @@ W4, the injection classifier's config half under `13-config-boot.md`'s B4), and 
 deferrals U1 through U4 with tickets and no owner. Q6's scan names all of them the day it lands,
 which is the point, and four of them go red with nobody assigned.
 
+**THREE OF THOSE FOUR ARE THIS RAIL'S NOW, BY THE DECISION OF 2026-11-18, AND THE ARGUMENT IS HERE
+RATHER THAN IN THE ENUMERATION DOCUMENT.** `retrievalFilter`, `authorizeTool` and
+`tools.resolveTools` fold into Q6. The reason is the one structural fact that separates them from
+`authorizeAIAccess`, and it is a fact about this invariant rather than a preference: they are
+members of NESTED host-config interfaces, and Q6's corpus is the only mechanism in the bundle that
+reaches a nested interface at all, because it is derived from the config types rather than from a
+list somebody maintains. `authorizeAIAccess` is a member of `AiConfig` itself and belongs to
+`05-egress.md`'s W4, which already owns the posture resolver beside it.
+
+What taking them costs is stated rather than hidden, because it is a real cost. It reverses this
+rail's known-uncaught row, so three seams this document previously called somebody else's are now
+red with this rail's name on them and no repair in this wave. That is strictly better than the
+alternative, which is three rows red with nobody's name on them: a ticket with an owner is work
+somebody has scheduled, and a ticket with no owner is a sentence. It also means Q6 cannot be read as
+closed when its scan is green, and the scan's own output says so by counting the unbounded rows
+separately from the raced ones.
+
+**WHAT THE SCAN MEASURED THAT THIS DOCUMENT HAD WRONG, and it is two things.** The derived corpus is
+**twenty** fields, which is the count `11-host-seams.md`'s table carries and is the only number
+here that survived contact with the tree. The split did not: this document says nine seams are raced
+through mechanism A and four through B, and the measurement is **seven** through A, **two** through
+B, **five** not awaited at all and **six** awaited with nothing bounding them. The two through B are
+the tool handler, which has to be cancellable by the round as well as by a clock, and the audit
+replication sink, which runs off the request path against its own constant.
+
+And the derivation had to be widened before it saw the subject at all. Written as this document
+words it, "every function-typed field", it found sixteen fields and silently dropped four raced
+ones: `models.catalog`, `vision.preparer`, `documents.paginator` and `extract.parseOutput` are
+declared as INTERFACES carrying a method beside a `contractVersion`, which is this package's own
+shape for a versioned seam, so the FIELD is an object and not a function. A rule that cannot see one
+of those would have let the next object seam ship unclassified, which is precisely the failure this
+invariant exists to prevent, so the scan reads a call signature or a method member as a callback
+too.
+
 **Q3's two arms are a boot `fail()` and a scan, not a type.** The divisor agreement is a runtime
 refusal at boot and nothing in the type system stops a fourth reserve site being written tomorrow
 with a literal. What the scan buys is that such a site is a red build; what the boot check buys is
@@ -484,11 +518,12 @@ them one.
 3. **Whether core's `reserve()` precondition becomes a typed exception** rather than a bare `Error`.
    Recommended, since the AI package currently restates the precondition precisely because it cannot
    catch the untyped one meaningfully.
-4. **Do `retrievalFilter`, `authorizeTool` and `tools.resolveTools` fold into Q6?**
-   `11-host-seams.md`'s open decision 6 recommends it on the one structural fact that separates them
-   from `authorizeAIAccess`: they are members of nested host-config interfaces, which only Q6's
-   wider corpus reaches, while `authorizeAIAccess` is a member of `AiConfig` itself and belongs to
-   `05-egress.md`'s W4. The cost is stated rather than hidden. Taking it reverses this rail's
-   known-uncaught row, which puts those seams inside this rail's scope, and that reversal has to be
-   argued here and regenerated, never asserted from the enumeration document. Doing nothing is also
-   an answer, and its price is four red scan rows in wave 10 carrying tickets and no owner.
+4. **ANSWERED 2026-11-18: yes, they fold into Q6.** `retrievalFilter`, `authorizeTool` and
+   `tools.resolveTools` are this rail's, on the one structural fact that separates them from
+   `authorizeAIAccess`: they are members of nested host-config interfaces, which only Q6's wider
+   corpus reaches, while `authorizeAIAccess` is a member of `AiConfig` itself and belongs to
+   `05-egress.md`'s W4. The argument is in section 7 above, where the reversal of this rail's
+   known-uncaught row is stated with its cost, and not in the enumeration document, which is the
+   condition the decision carried. The three rows are red in
+   `scripts/check-ai-host-seams-raced.mjs` with this rail's name on them, which is the point of
+   taking them.

@@ -537,6 +537,9 @@ export default class AiExtractController {
               provider: selection.provider.name,
               model: selection.model,
               promptChars: assembledChars(body, ai),
+              // The signal this stage was handed, which is the one the comment above explains
+              // only exists from the liveness handle onward.
+              signal,
               images: images.map((image) => ({ width: image.width, height: image.height })),
               // One attempt's output cap, and the attempt COUNT beside it. The two
               // together are the aggregate; multiplying the output cap by the count
@@ -749,11 +752,15 @@ export default class AiExtractController {
     // choice and there is nothing to judge until one is made, and moving the handle
     // earlier would mean holding it across a host call that has its own bound
     // anyway. The bound is what keeps it honest (2s by default, 30s ceiling).
+    // ONE signal for the whole routing phase, for the reason the chat controller states where it
+    // does the same: it never aborts, which is what this read has always passed, and naming it is
+    // what makes threading the request own signal later a one-line change rather than a hunt.
+    const routingSignal = new AbortController().signal
     const catalog = await resolveModelCatalog({
       tenant,
       models,
       settings: resolveModelCatalogSettings(models),
-      signal: new AbortController().signal,
+      signal: routingSignal,
     })
     if (!catalog.ok) {
       // The two reject groups never merge. A resolver that did not answer is a page
@@ -809,7 +816,7 @@ export default class AiExtractController {
         ...(ai?.cost !== undefined
           ? {
               priceVerdict: (name, model) =>
-                resolveModelPriceVerdict(tenant, { provider: name, model }, ai),
+                resolveModelPriceVerdict(tenant, { provider: name, model }, ai, routingSignal),
             }
           : {}),
       },

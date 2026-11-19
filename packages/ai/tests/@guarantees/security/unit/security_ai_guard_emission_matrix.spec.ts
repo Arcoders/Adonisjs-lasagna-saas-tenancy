@@ -198,6 +198,7 @@ const COST_LOOKUP = {
   model: 'test-model',
   promptChars: 4_000,
   maxOutputTokens: 1_024,
+  signal: new AbortController().signal,
 }
 /** A price the host might plausibly write. Test data, never a real vendor number. */
 const SAMPLE_PRICE = { inputMicrosPerKToken: 3, outputMicrosPerKToken: 15 }

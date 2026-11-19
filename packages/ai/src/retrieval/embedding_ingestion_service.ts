@@ -158,6 +158,7 @@ export default class EmbeddingIngestionService {
         promptChars: texts.reduce((total, text) => total + text.length, 0),
         // An embedding produces a vector, not tokens: the whole estimate is the input side.
         maxOutputTokens: 0,
+        signal,
       },
       this.deps.aiConfig
     )
@@ -240,7 +241,8 @@ export default class EmbeddingIngestionService {
    */
   async reserveForOffload(
     tenant: TenantModelContract,
-    request: OffloadReserveRequest
+    request: OffloadReserveRequest,
+    signal: AbortSignal
   ): Promise<OffloadHolds> {
     // Same order as `ingest`: the health gate first, so a refused submit holds
     // nothing and queues nothing.
@@ -253,6 +255,10 @@ export default class EmbeddingIngestionService {
         model: request.model ?? this.deps.config?.defaultModel ?? '',
         promptChars: this.deps.config?.ingestionMaxBytes ?? DEFAULT_INGESTION_MAX_BYTES,
         maxOutputTokens: 0,
+        // Q6: threaded from the controller, which is the submit's own request. A submit that the
+        // client abandoned should not still be waiting on a price book, and the deadline bounds it
+        // either way.
+        signal,
       },
       this.deps.aiConfig
     )
@@ -351,6 +357,7 @@ export default class EmbeddingIngestionService {
           provider: this.deps.provider.name,
           model: request.model ?? this.deps.config?.defaultModel ?? '',
           promptChars: text.length,
+          signal,
           maxOutputTokens: 0,
         },
         this.deps.aiConfig

@@ -1,5 +1,7 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
+import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
+import { __setAiGuardDispatcherForTests } from '../../../../src/guards/ai_guard_audit.js'
 import { enforceCostGate, resolveModelPriceVerdict } from '../../../../src/cost/cost_gate.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
@@ -20,7 +22,12 @@ import type { AiConfig } from '../../../../src/config/define_config.js'
 
 const tenant = { id: 't1' } as unknown as TenantModelContract
 
+/** A parent that never aborts, so the price book is bounded by its own deadline alone. */
+const NEVER = new AbortController().signal
+
 const LOOKUP = {
+  // Q6: the gate composes the price-book race on top of this.
+  signal: NEVER,
   tenant,
   provider: 'claude',
   model: 'test-model',
@@ -29,8 +36,18 @@ const LOOKUP = {
 }
 
 /** Build an `ai` config whose price book behaves however a spec needs. */
-function withPriceBook(priceBook: NonNullable<AiConfig['cost']>['priceBook']): AiConfig {
-  return { allowedProviders: ['claude'], cost: { priceBook, currency: 'TEST' } } as AiConfig
+function withPriceBook(
+  priceBook: NonNullable<AiConfig['cost']>['priceBook'],
+  priceBookTimeoutMs?: number
+): AiConfig {
+  return {
+    allowedProviders: ['claude'],
+    cost: {
+      priceBook,
+      currency: 'TEST',
+      ...(priceBookTimeoutMs === undefined ? {} : { priceBookTimeoutMs }),
+    },
+  } as AiConfig
 }
 
 async function refusal(config: AiConfig): Promise<AIException> {
@@ -42,6 +59,90 @@ async function refusal(config: AiConfig): Promise<AIException> {
   throw new Error('the cost gate admitted a call it could not price')
 }
 
+test.group(
+  'security: a price book that does not answer in time is refused, by its own name',
+  (group) => {
+    // Q6's mutant (a), and the second assertion is the one that matters. A race placed INSIDE the
+    // existing `try` would make this case pass for the wrong reason: the deadline's rejection would
+    // be caught by the arm that reports `price_book_error`, the request would still refuse, and the
+    // operator would be sent after a price book that was answering fine. So the reason is asserted,
+    // not just the refusal.
+    let captured: IsthmusGuardTrippedPayload[] = []
+
+    group.each.setup(() => {
+      captured = []
+      __setAiGuardDispatcherForTests(async (payload) => {
+        captured.push(payload)
+      })
+    })
+
+    group.each.teardown(() => {
+      __setAiGuardDispatcherForTests(undefined)
+    })
+
+    const reasons = (): unknown[] =>
+      captured
+        .filter((payload) => payload.id === 'guard.ai_cost_price_unknown')
+        .map((payload) => (payload.metadata as { reason?: unknown } | undefined)?.reason)
+
+    test('a price book that never settles refuses inside its deadline', async ({ assert }) => {
+      const started = Date.now()
+      const error = await refusal(
+        withPriceBook(
+          () => new Promise<never>(() => {}),
+          // Short enough that the test is not waiting on the two-second default, and long enough
+          // that a machine under load does not read it as an instant refusal.
+          50
+        )
+      )
+      const elapsed = Date.now() - started
+
+      assert.equal(error.aiCode, 'cost_price_unknown')
+      assert.equal(error.httpStatus, 402)
+      assert.isBelow(elapsed, 2_000, 'the request was not held for the default deadline')
+      assert.deepEqual(
+        reasons(),
+        ['price_book_timeout'],
+        'a blown deadline is its own reason: reported as price_book_error it sends an operator ' +
+          'after a price book that was answering fine'
+      )
+    })
+
+    test('a price book that throws still reports price_book_error', async ({ assert }) => {
+      // The other side of the line, so the case above cannot be satisfied by calling everything a
+      // timeout. Same refusal, different reason, and the metadata is the only place they differ.
+      const error = await refusal(
+        withPriceBook(() => {
+          throw new Error('the pricing service is down')
+        })
+      )
+      assert.equal(error.aiCode, 'cost_price_unknown')
+      assert.deepEqual(reasons(), ['price_book_error'])
+    })
+
+    test('the deadline is passed to the host, so a host can abandon its own work', async ({
+      assert,
+    }) => {
+      // The compile-forced half, observed. The third argument is required, so a host receives a
+      // signal whether or not it reads one; this asserts it is a LIVE signal that fires, which is
+      // what makes the parameter worth more than a shape.
+      let aborted = false
+      await refusal(
+        withPriceBook(
+          (_tenant, _lookup, deadline) =>
+            new Promise<never>(() => {
+              deadline.signal.addEventListener('abort', () => {
+                aborted = true
+              })
+            }),
+          30
+        )
+      )
+      assert.isTrue(aborted, 'the host was told the deadline had passed')
+    })
+  }
+)
+
 test.group('security: the price verdict separates a no from a silence', () => {
   // Q5's vocabulary, where it is minted. `isModelPriced` folded three outcomes into a boolean and
   // the router read the fold as the middle member, so a price-book outage was recorded as a pricing
@@ -52,7 +153,8 @@ test.group('security: the price verdict separates a no from a silence', () => {
     const verdict = await resolveModelPriceVerdict(
       tenant,
       { provider: 'claude', model: 'test-model' },
-      withPriceBook(() => ({ inputMicrosPerKToken: 2, outputMicrosPerKToken: 10 }))
+      withPriceBook(() => ({ inputMicrosPerKToken: 2, outputMicrosPerKToken: 10 })),
+      NEVER
     )
     assert.equal(verdict, 'priced')
   })
@@ -63,7 +165,8 @@ test.group('security: the price verdict separates a no from a silence', () => {
     const verdict = await resolveModelPriceVerdict(
       tenant,
       { provider: 'claude', model: 'test-model' },
-      withPriceBook(() => null)
+      withPriceBook(() => null),
+      NEVER
     )
     assert.equal(verdict, 'unpriced')
   })
@@ -74,7 +177,8 @@ test.group('security: the price verdict separates a no from a silence', () => {
       { provider: 'claude', model: 'test-model' },
       withPriceBook(() => {
         throw new Error('the pricing service is down')
-      })
+      }),
+      NEVER
     )
     assert.equal(verdict, 'unavailable', 'an outage is not a pricing decision')
   })
@@ -92,7 +196,8 @@ test.group('security: the price verdict separates a no from a silence', () => {
       const verdict = await resolveModelPriceVerdict(
         tenant,
         { provider: 'claude', model: 'test-model' },
-        withPriceBook(() => bad as never)
+        withPriceBook(() => bad as never),
+        NEVER
       )
       assert.equal(verdict, 'unavailable', `${JSON.stringify(bad)} is not an answer`)
     }
@@ -105,7 +210,8 @@ test.group('security: the price verdict separates a no from a silence', () => {
     const verdict = await resolveModelPriceVerdict(
       tenant,
       { provider: 'claude', model: 'test-model' },
-      { allowedProviders: ['claude'] } as AiConfig
+      { allowedProviders: ['claude'] } as AiConfig,
+      NEVER
     )
     assert.equal(verdict, 'priced')
   })
@@ -118,7 +224,8 @@ test.group('security: the price verdict separates a no from a silence', () => {
       withPriceBook(() => {
         consulted = true
         return { inputMicrosPerKToken: 2, outputMicrosPerKToken: 10 }
-      })
+      }),
+      NEVER
     )
     assert.equal(verdict, 'unpriced')
     assert.isFalse(consulted, 'asking the price book about "" would resolve a fallback price')

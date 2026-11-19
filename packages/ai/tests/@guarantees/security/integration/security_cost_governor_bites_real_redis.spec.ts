@@ -201,7 +201,14 @@ test.group('AI currency governor bites on real Redis (integration)', (group) => 
 
   async function planFor(promptChars: number, maxOutputTokens: number) {
     return enforceCostGate(
-      { tenant, provider: 'mock', model: 'mock-small', promptChars, maxOutputTokens },
+      {
+        tenant,
+        provider: 'mock',
+        model: 'mock-small',
+        promptChars,
+        maxOutputTokens,
+        signal: new AbortController().signal,
+      },
       { allowedProviders: ['mock'], cost: COST_CONFIG } as never
     )
   }

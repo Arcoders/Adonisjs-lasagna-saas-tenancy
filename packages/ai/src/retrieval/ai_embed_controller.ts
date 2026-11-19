@@ -202,7 +202,7 @@ export default class AiEmbedController {
           // retryable 503 rather than a quiet decision to do it anyway.
           if (body.items.length > 0) {
             const queue = requireIngestionQueue(this.deps.ingestionQueue, tenant.id)
-            const jobId = await this.#submitBatch(queue, tenant, body, principalHash)
+            const jobId = await this.#submitBatch(queue, tenant, body, principalHash, signal)
             ctx.response.status(202).send({ jobId, state: 'queued', total: body.items.length })
             return
           }
@@ -215,7 +215,7 @@ export default class AiEmbedController {
           // running inline after promising a job id would re-impose the very
           // request deadline the offload exists to remove.
           if (shouldOffload(body, this.#offload()) && this.deps.ingestionQueue) {
-            const jobId = await this.#submitOffloaded(tenant, body, principalHash)
+            const jobId = await this.#submitOffloaded(tenant, body, principalHash, signal)
             ctx.response.status(202).send({ jobId, state: 'queued' })
             return
           }
@@ -344,9 +344,10 @@ export default class AiEmbedController {
   async #submitOffloaded(
     tenant: TenantModelContract,
     body: EmbedBody,
-    principalHash: string | null
+    principalHash: string | null,
+    signal: AbortSignal
   ): Promise<string> {
-    const holds = await this.deps.ingestion.reserveForOffload(tenant, { model: body.model })
+    const holds = await this.deps.ingestion.reserveForOffload(tenant, { model: body.model }, signal)
     const jobId = (this.deps.newJobId ?? randomUUID)()
     try {
       await this.deps.ingestionQueue!.submit(
@@ -391,12 +392,17 @@ export default class AiEmbedController {
     queue: AiIngestionQueue,
     tenant: TenantModelContract,
     body: EmbedBody,
-    principalHash: string | null
+    principalHash: string | null,
+    signal: AbortSignal
   ): Promise<string> {
     const items: AiBatchJobItem[] = []
     try {
       for (const item of body.items) {
-        const holds = await this.deps.ingestion.reserveForOffload(tenant, { model: body.model })
+        const holds = await this.deps.ingestion.reserveForOffload(
+          tenant,
+          { model: body.model },
+          signal
+        )
         items.push({
           source: item.source,
           sourceUrl: item.sourceUrl,

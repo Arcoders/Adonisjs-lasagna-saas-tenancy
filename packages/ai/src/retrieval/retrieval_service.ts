@@ -191,6 +191,7 @@ export default class RetrievalService {
         promptChars: request.query.length,
         // An embedding has no output side at all, so the whole estimate is the input.
         maxOutputTokens: 0,
+        signal,
       },
       this.deps.aiConfig
     )

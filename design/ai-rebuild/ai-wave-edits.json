@@ -191,36 +191,36 @@
       "why": "Its reservation arrow built an untyped object literal that was checked only where it was assigned, and it now returns the held member from the factory. The scope re-assertion this file pins reads nothing off the reservation, so what changed is the shape of the fixture and not the subject."
     },
     "tests/@guarantees/security/integration/security_cost_governor_bites_real_redis.spec.ts": {
-      "node": "B1",
-      "why": "The assertion that a stream was charged now establishes that the counter was READ before it asserts what it said. This is the one place in the suite that reads a live Redis through the real engine, so it is the one where MTR-07's defect was reachable in production terms: a store this spec had failed to reach answered `0`, and the two assertions bracketing the charge would have run against that zero rather than reporting it."
+      "node": "B1, 08-cost-quota.md's Q6",
+      "why": "The assertion that a stream was charged now establishes that the counter was READ before it asserts what it said. This is the one place in the suite that reads a live Redis through the real engine, so it is the one where MTR-07's defect was reachable in production terms: a store this spec had failed to reach answered `0`, and the two assertions bracketing the charge would have run against that zero rather than reporting it.\n\nQ6: the `planFor` helper carries the parent signal. No assertion changed, and the tier still needs a real Redis."
     },
     "tests/@guarantees/security/unit/security_ai_cost_reserve_ordering.spec.ts": {
-      "node": "B1",
-      "why": "`OrderingQuota`, the double that records the ORDER of every rail call, mints its ids through `reservationId` and answers `settled`. The property this file exists for is untouched: money held before tokens, and the money returned the moment the token reserve refuses, which is silent for a whole reservation TTL if it regresses."
+      "node": "B1, 08-cost-quota.md's Q6",
+      "why": "`OrderingQuota`, the double that records the ORDER of every rail call, mints its ids through `reservationId` and answers `settled`. The property this file exists for is untouched: money held before tokens, and the money returned the moment the token reserve refuses, which is silent for a whole reservation TTL if it regresses.\n\nQ6: one line, the shared `LOOKUP` carrying the parent signal `CostGateInput` now requires. No assertion changed."
     },
     "tests/@guarantees/security/unit/security_ai_cost_tool_loop_billing.spec.ts": {
-      "node": "B1",
-      "why": "The billing double's reserve returns the held member through the factory and its settle answers `settled` carrying the micros it recorded, which is the same number the file already asserted on."
+      "node": "B1, 08-cost-quota.md's Q6",
+      "why": "The billing double's reserve returns the held member through the factory and its settle answers `settled` carrying the micros it recorded, which is the same number the file already asserted on.\n\nQ6: three gate inputs carry the parent signal. No assertion changed."
     },
     "tests/@guarantees/security/unit/security_ai_guard_emission_matrix.spec.ts": {
-      "node": "B1, D7-I4 (G4), D7-I6 (G6), D7-I7 (G7)",
-      "why": "Its offload reservation arrow returns the held member. The matrix this file holds is over guard events and reads no reservation field, so only the fixture moved. D7-I4 then adds the trip recipe the closed `Record<AiGuardId, TripRecipe>` demanded for `guard.ai_advisory_would_refuse`, with `expectThrow: null`: it is the only SIGNAL guard here that signals something not going wrong, since an advisory obligation must never refuse. Its `happy` arm is the same obligation holding, so the recipe proves the emission tracks the verdict rather than the presence of a profile. D7-I6 then adds the recipe for `guard.ai_purge_unattributed`, another `expectThrow: null` signal guard whose `happy` arm is the same purge attributed to a named operator, which is what proves the guard tracks the attribution rather than the purge. D7-I7 then adds `eval` to its Redis double and the lease seam to its deps."
+      "node": "B1, D7-I4 (G4), D7-I6 (G6), D7-I7 (G7), 08-cost-quota.md's Q6",
+      "why": "Its offload reservation arrow returns the held member. The matrix this file holds is over guard events and reads no reservation field, so only the fixture moved. D7-I4 then adds the trip recipe the closed `Record<AiGuardId, TripRecipe>` demanded for `guard.ai_advisory_would_refuse`, with `expectThrow: null`: it is the only SIGNAL guard here that signals something not going wrong, since an advisory obligation must never refuse. Its `happy` arm is the same obligation holding, so the recipe proves the emission tracks the verdict rather than the presence of a profile. D7-I6 then adds the recipe for `guard.ai_purge_unattributed`, another `expectThrow: null` signal guard whose `happy` arm is the same purge attributed to a named operator, which is what proves the guard tracks the attribution rather than the purge. D7-I7 then adds `eval` to its Redis double and the lease seam to its deps.\n\nQ6: one line, the shared cost lookup carrying the parent signal. This file drives every guard id in the registry, so a missing required field here is a compile error across the whole emission table rather than in one case."
     },
     "tests/@guarantees/security/unit/security_embedding_reserve_failclosed.spec.ts": {
       "node": "B1",
       "why": "This file's reserve double returned `{} as QuotaReservation`, declaring NONE of the seven fields while typechecking, which is the clearest instance in the suite of what the cast was hiding. Its four settle doubles answer `inert`, which is the honest verdict for a double that held nothing, and its four `getLimit` doubles answer `unlimited`. The fail-closed postures it pins, 503 on an unavailable rail and 402 over budget, are unchanged."
     },
     "tests/@guarantees/security/unit/security_ingestion_offload_reserve_and_regate.spec.ts": {
-      "node": "B1",
-      "why": "Its reserve double built a literal cast to the type and now returns the held member, its settle answers `settled` with the delta it records, and its `getLimit` answers `unlimited`. The re-gating this file pins happens on the job side and reads no reservation field."
+      "node": "B1, 08-cost-quota.md's Q6",
+      "why": "Its reserve double built a literal cast to the type and now returns the held member, its settle answers `settled` with the delta it records, and its `getLimit` answers `unlimited`. The re-gating this file pins happens on the job side and reads no reservation field.\n\nQ6: ten call sites, because `reserveForOffload` takes the request’s signal as its third argument so a submit the client abandoned stops waiting on a host price book. No assertion changed."
     },
     "tests/@guarantees/security/unit/security_ingestion_payload_no_document_text.spec.ts": {
       "node": "B1",
       "why": "The module-level `RESERVATION` constant becomes the held member. This file asserts that the job payload's closed field set names no text-bearing and no address field, and the reservation is one of the fields it walks, so the shape mattering here is the shape the payload really carries."
     },
     "tests/@integration/fault_injection/ai_ingestion_queue_down.spec.ts": {
-      "node": "B1",
-      "why": "One assertion. `assert.isString(holds.tokenReservation.id)` reads a field the inert member does not have, so it goes through `heldId`, which makes the assertion say what it always meant: a hold was really placed before the queue was asked to take the work."
+      "node": "B1, 08-cost-quota.md's Q6",
+      "why": "One assertion. `assert.isString(holds.tokenReservation.id)` reads a field the inert member does not have, so it goes through `heldId`, which makes the assertion say what it always meant: a hold was really placed before the queue was asked to take the work.\n\nQ6: one `reserveForOffload` call site gains the signal. No assertion changed."
     },
     "tests/@integration/fault_injection/provider_aborts_mid_tool_use.spec.ts": {
       "node": "D1-I1",
@@ -579,9 +579,9 @@
       "why": "Q1 brands every micros and token figure, so this file’s thirty-odd assertions read a branded number now and two of them changed their SUBJECT rather than their arithmetic: the image side answered `Number.POSITIVE_INFINITY` for \"this image cannot be measured\" and answers `null`, because a whole-number brand cannot carry infinity and the sentinel was the R6 shape inside the function that prices pictures. The assertions that pin a value are untouched; what they go through is `mustEstimate`, a local that asserts the input is measurable before reading the number, so a `null` arriving where a number was expected fails by name instead of being compared against a number and quietly passing. Three cases are new and each is one of Q1’s mutants: a fractional `requestMicros` charged as a whole micro, a fractional divisor used at the precision the price book declared it, and the mints’ own direction, which is the half the brand does not carry. The row pins its own `landedCommit` because this edit started from `0c0acd8` and not from the carry’s end, which is the correction D1-I1 measured: one name cannot serve declarations made at different times."
     },
     "tests/@guarantees/security/unit/security_ai_cost_price_unknown.spec.ts": {
-      "node": "08-cost-quota.md's Q1",
+      "node": "08-cost-quota.md's Q1, 08-cost-quota.md's Q6",
       "landedCommit": "0c0acd8f6eedc340838ee0516671dc1a1887711f",
-      "why": "Two cases, both about the arm this file never had. Its existing image case is the price book declaring no `imagePixelsPerToken`, which the gate refuses before the arithmetic; the new one is a well-formed price and an image whose own dimensions cannot be read, which the gate admitted. The spec sets no `maxRequestMicros` on purpose, because that is what makes the old behaviour a defect rather than a curiosity: the cap defaults to Infinity, `Infinity > Infinity` is false, and the plan carried a worst case of Infinity into a reserve that the engine’s `Math.floor(worst) > 0` precondition accepts. The second case is the other direction, so the first cannot be satisfied by refusing every image. The row pins its own `landedCommit` for the reason D1-I1 measured: one name cannot serve declarations made at different times."
+      "why": "Two cases, both about the arm this file never had. Its existing image case is the price book declaring no `imagePixelsPerToken`, which the gate refuses before the arithmetic; the new one is a well-formed price and an image whose own dimensions cannot be read, which the gate admitted. The spec sets no `maxRequestMicros` on purpose, because that is what makes the old behaviour a defect rather than a curiosity: the cap defaults to Infinity, `Infinity > Infinity` is false, and the plan carried a worst case of Infinity into a reserve that the engine’s `Math.floor(worst) > 0` precondition accepts. The second case is the other direction, so the first cannot be satisfied by refusing every image. The row pins its own `landedCommit` for the reason D1-I1 measured: one name cannot serve declarations made at different times.\n\nQ6 THEN MADE THE DEADLINE REQUIRED, so the shared `LOOKUP` carries a never-aborting parent and every `resolveModelPriceVerdict` call takes one. Three cases are new and they are Q6’s mutant (a): a price book that never settles refuses INSIDE its deadline and the guard metadata reads `price_book_timeout` rather than `price_book_error`. The second assertion is the one that matters, and the invariant says so: a race placed inside the existing `try` would make the case pass for the wrong reason, with the deadline’s rejection caught by the arm that reports a failure and the operator sent after a price book that was answering fine. A fourth case asserts the signal the host receives actually FIRES, which is what makes a required parameter worth more than a shape, and the harness gained a `priceBookTimeoutMs` knob so no case waits on the two-second default."
     },
     "tests/@guarantees/behavior/unit/behavior_observability.spec.ts": {
       "node": "08-cost-quota.md's Q2",
@@ -642,6 +642,11 @@
       "node": "08-cost-quota.md's Q5",
       "landedCommit": "c558c6bfc9b4891adfd75f1f4a34b413f5dc100a",
       "why": "Q5 renames the router seam from `isPriced` to `priceVerdict` and widens it to a three-member verdict, so seven fakes here stop returning a boolean. Four cases are new. Three are the vocabulary: an `unavailable` home arms the consent gate and reports `price_unavailable`, an `unpriced` home does not arm it because nothing is down, and with consent given the crossing still happens. The first of those was written WRONG first and the mistake is worth the row: it made the SEAM throw, so it would have passed on an exception propagating rather than on the new member being read, and mapping a throwing price book onto `unavailable` is `resolveModelPriceVerdict`’s job, tested where it lives. THE FOURTH CASE EXISTS BECAUSE A PLANT SURVIVED: setting the member to `refuses` in the new disposition table left the entire suite green, so nothing held the classification this rail chose, and a price-book outage would have come back as this module refusing over a catalog that is perfectly fine instead of as the cost gate’s 402 naming the model it was going to dial."
+    },
+    "src/gateway/ai_embed_controller.ts": {
+      "node": "08-cost-quota.md's Q6",
+      "landedCommit": "7200767a491b2e50332071845e1d802bb1825684",
+      "why": "Q6 threads the request’s signal from the controller into `reserveForOffload`, which is what the invariant asks for in those words, so `#submitOffloaded` and `#submitBatch` each take it and pass it on. Nothing new is minted: the signal is the one the stage harness already hands every perform block, and the inline ingest path next door has always passed it. What changes is that a submit the client abandoned stops waiting on a host price book, and the deadline bounds it either way. The row pins its own `landedCommit` because this edit started from `7200767`."
     }
   }
 }
