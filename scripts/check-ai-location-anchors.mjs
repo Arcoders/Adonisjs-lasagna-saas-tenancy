@@ -231,8 +231,27 @@ const TOTAL = 183
  * `COVERAGE.md`'s row for it already said "NOT covered: a sourceUrl field-length bound as such".
  * That is this count's floor met four times in one pass, and the fourth time the generated table
  * had written it down in advance.
+ *
+ * THIRTY-THREE SINCE `d35b7a5`, AND D6'S FIRST TWO RAILS CLOSED NOTHING. A1 closes all three of its
+ * locations at once, `ai_audit_controller.ts:59`, `:80` and `:89`, which is the first clean set this
+ * bundle has had: every query-parameter read left the controller for one parser, so the early return
+ * that dropped an array-shaped filter, the unexamined read of a time bound and the conditional
+ * spread that decided whether a bound applied are all three gone rather than moved. What keeps them
+ * closed is not the deletion: the controller has no vocabulary and no reader of its own, the scan
+ * bans `request.input(` outside the parser with NO allowlist, and the time bounds are branded so
+ * re-widening the field does not typecheck.
+ *
+ * The two rails before it are the other half of this count's floor, and they are worth reading
+ * together with the four above. A4 is the first row in the census to carry `repairedBy`, which is a
+ * field this gate did not have until that commit: its repair ADDS a `WHERE EXCLUDED` line and leaves
+ * the anchored `ON CONFLICT ... DO UPDATE SET` line exactly as it was, so the row cannot be closed
+ * and now says so instead of reading like one nobody had touched. A8 closed nothing either, and for
+ * a different reason: its three sites are not pack locations at all, which the invariant states in
+ * those words, because the review found them unassigned. It did MOVE two rows it does not own,
+ * `ai_compliance_controls.ts:141` and `:149`, and both are re-anchored OPEN on the footing G4 set
+ * for `residency_gate.ts:134`.
  */
-const CLOSED_FLOOR = 30
+const CLOSED_FLOOR = 33
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

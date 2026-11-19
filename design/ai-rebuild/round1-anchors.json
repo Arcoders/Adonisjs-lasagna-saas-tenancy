@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 153,
-    "closed": 30,
-    "byHand": 41,
+    "open": 150,
+    "closed": 33,
+    "byHand": 44,
     "repaired": 1
   },
   "rows": [
@@ -113,26 +113,32 @@
     {
       "location": "packages/ai/src/gateway/ai_audit_controller.ts:59",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (typeof raw !== 'string' || raw.length === 0) return undefined",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "d35b7a5",
+      "reason": "A1 moved every query-parameter read out of the controller into `audit/audit_query.ts`, the one producer of an audit query, and nothing in the controller reads a parameter any more. THIS ROW IS THE DEFECT ITSELF AND IT IS DELETED. The anchor is `if (typeof raw !== 'string' || raw.length === 0) return undefined`, the first line of `narrow()`, which read as a courtesy and was the finding: an array-shaped `?op[]=` is \"not a string\", so the filter was dropped, the query ran UNFILTERED, and the caller got a 200 carrying every row in the tenant trail with a count that looked like an answer. `narrowToVocabulary` has no such arm: a parameter that is PRESENT and unusable throws `invalid_request`, and absent stays absent because the caller decides that by not sending it. What makes this a clean closure rather than a moved line is that the construct cannot be written back anywhere: the controller has no vocabulary, no Set and no reader of its own, and `check-ai-audit-query-parser.mjs` rule 1 bans `request.input(` outside the parser with NO allowlist. The plant was watched: restoring the early return turns the new array-shape case red on `calls.length === 0`, where the shipped refusal case drives a plain string and stays green, which is the inert guard A1 says it replaces."
     },
     {
       "location": "packages/ai/src/gateway/ai_audit_controller.ts:80",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const from = ctx.request.input('from')",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "d35b7a5",
+      "reason": "A1 moved every query-parameter read out of the controller into `audit/audit_query.ts`, the one producer of an audit query, and nothing in the controller reads a parameter any more. The anchor is `const from = ctx.request.input('from')`, the unexamined read of a time bound. Nothing looked at that value at all: it was bound straight into `occurred_at >= ?`, so `?from=nonsense` reached PostgreSQL as a 22007, which is a 500 on an admin endpoint, and `?from=now` reached it as a value the engine ACCEPTS and resolves at query time, so two identical audit queries answered differently and neither was wrong. The read is `parseIsoInstant` now, which refuses what it cannot parse, refuses the timestamptz special literals by the user decision of 2026-11-18, and normalises to UTC so two spellings of one instant cannot produce two binds."
     },
     {
       "location": "packages/ai/src/gateway/ai_audit_controller.ts:89",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "...(typeof from === 'string' && from.length > 0 ? { from } : {}),",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "d35b7a5",
+      "reason": "A1 moved every query-parameter read out of the controller into `audit/audit_query.ts`, the one producer of an audit query, and nothing in the controller reads a parameter any more. The anchor is the conditional spread that decided whether a bound applied, `...(typeof from === 'string' && from.length > 0 ? { from } : {})`, which is the same drop-instead-of-refuse shape as `:59` one field over: a bound that was present and unusable simply did not apply, and the answer came back 200. The filter is assembled once, in the parser, where presence decides whether to PARSE and the parse decides whether to refuse. The brand is what keeps it closed: `AiAuditQueryFilter.from` is `IsoInstant`, so re-widening the field to `string` does not typecheck, and the cast that would rescue it is banned outside the parser by rule 2 of the scan. That half also reached two call sites the first scoping of this invariant missed entirely, since both audit commands bind `@flags.string` values into the same SQL and both stopped compiling."
     },
     {
       "location": "packages/ai/src/gateway/ai_chat_controller.ts:1142",

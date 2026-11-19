@@ -49,6 +49,28 @@ import type { Mutant } from '../closed_patterns.js'
  * That row is the first in the census to carry `repairedBy`, a field added for exactly this and
  * owed nine times before it.
  *
+ * ## D6-I1 IS RULE 6'S OTHER PROBLEM, THE ONE D4-I2 MEASURED FIRST
+ *
+ * A1 repaired three locations by EXTRACTING every query-parameter read into a new module,
+ * `audit/audit_query.ts`, and a mutant's location must be a file the anchor census names. The new
+ * module did not exist when the round was taken, so no location can ever name it: the repaired code
+ * is unreachable to this corpus by construction. That is the case D4-I2 hit first and recorded in
+ * its own docblock, and the answer taken then was to plant at the FILED site instead.
+ *
+ * Here that is strictly better rather than a compromise. The defect was the controller deciding for
+ * itself what a parameter means, and the filed site is the controller, so the plant restores the
+ * general form of the finding at the address the finding was measured at: a hand-built filter
+ * reading `ctx.request.input('op')` in the controller, exactly what all nine sites used to do.
+ * `check-ai-audit-query-parser.mjs` rule 1 catches it, with no allowlist to add the controller to,
+ * which is the property A1 says the invariant does not exist without.
+ *
+ * ONE MUTANT AND NOT TWO, DELIBERATELY. The pattern is medium, so rule 4's two-site floor does not
+ * apply to it, and the second plant worth having cannot be one: the brand's re-widening is a COMPILE
+ * error, and a compile error cannot be a mutant in a corpus that plants text into a source the gate
+ * reads. That half is the gate mutant `09-audit-chain.md` section 6 names, run by hand against
+ * `npm run gate -- ai`, and it was watched: branding `AiAuditQueryFilter.from` turned both audit
+ * commands red in the same run, which is how this invariant reached them at all.
+ *
  * Implementing rule 6's own docblock sentence, "a mutant on a closed location must carry that row's
  * `closedBy`", turned TEN of the 48 existing mutants red and proved the sentence false in two ways:
  * eight are anchored in files whose census rows are all open, because a repair's SITE and a filed
@@ -57,6 +79,31 @@ import type { Mutant } from '../closed_patterns.js'
  * with `git cat-file` instead, which is what it can honestly check.
  */
 export const D6_MUTANTS = {
+  'D6-I1': [
+    {
+      id: 'mut.ai_d6_i1_the_controller_reads_a_parameter_of_its_own',
+      pattern: 'D6-I1',
+      location: 'packages/ai/src/gateway/ai_audit_controller.ts',
+      anchor: '    const result = await this.deps.reader.query(parseAuditQuery(ctx, tenant.id))',
+      replacement:
+        "    const op = ctx.request.input('op')\n" +
+        '    const result = await this.deps.reader.query({ tenantId: tenant.id, op })',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-audit-query-parser.mjs',
+        auditor: 'checkInputIsCornered',
+      },
+      why:
+        'The general form of the finding at the address it was measured at: the controller deciding ' +
+        'for itself what a parameter means. All nine reads used to live here, and the one this ' +
+        'restores is the one whose value was DROPPED when it arrived as an array, so the query ran ' +
+        'unfiltered and answered 200 with every row in the tenant trail. There is no allowlist to ' +
+        'add the controller to, which is the property A1 says the invariant does not exist without.',
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: 'd35b7a5',
+    },
+  ],
   'D6-I4': [
     {
       id: 'mut.ai_d6_i4_the_guard_compares_against_a_constant',

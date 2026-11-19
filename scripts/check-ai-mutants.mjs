@@ -107,6 +107,7 @@ import {
 } from './check-ai-queue-dispatch-choke.mjs'
 import { checkRefusalAnchors } from './check-ai-invariant-15.mjs'
 import { checkUpsertsAreGuarded } from './check-ai-checkpoint-monotonic.mjs'
+import { checkInputIsCornered } from './check-ai-audit-query-parser.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -210,6 +211,16 @@ export const AUDITOR_ADAPTERS = {
   // quietly gets harder to satisfy.
   'check-ai-checkpoint-monotonic.mjs:checkUpsertsAreGuarded': (files) =>
     checkUpsertsAreGuarded(files),
+  // A1's cornering rule, and the one adapter here whose subject is a file the planted one is NOT:
+  // the repair extracted every parameter read into a NEW module the anchor census can never name,
+  // so the mutant plants the general form at the FILED site, the controller. The rule reports the
+  // controller's own path, which is what lets rule 5 tell a problem AT the planted file from one
+  // somewhere else, and its parser-missing arm is silent for a one-file set because that arm
+  // names the parser's path and the filter drops it. `checkBrandIsMinted` and
+  // `checkProducersAreReached` are deliberately NOT here: no mutant drives either, and the second
+  // would report two absent producers over any one-file set, which rule 5 would read as the guard
+  // having started catching something it never claimed.
+  'check-ai-audit-query-parser.mjs:checkInputIsCornered': (files) => checkInputIsCornered(files),
   // G6's scan, and the only adapter here that has to OVERLAY rather than forward. The
   // others judge whatever files they are handed; `auditPurgeIntent` judges a PACKAGE: it
   // pins three paths and returns early when one is missing, because a scan that cannot
