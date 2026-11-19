@@ -295,8 +295,18 @@ const TOTAL = 183
  * THE PLANT FOR THE FIRST ONE SURVIVED THE WHOLE SUITE before its witness existed, over 2703
  * tests, with the classifier and both total records already in place. A closed row is not the same
  * claim as a watched one, and this count cannot tell them apart: only the rows' reasons can.
+ *
+ * FORTY-THREE SINCE cfed1e8. W3 closes provider_circuit.ts:357, where THREE findings sat on one
+ * line because they were one field with one reader: a call admitted before the circuit opened was
+ * credited as the half-open probe and closed the window on a success that proved nothing. And :415,
+ * a refusal advertising Retry-After 1 while the breaker held for up to a whole window, whose cause
+ * was a fallback that fired only for a CLOSED circuit, which never refuses.
+ *
+ * The first of those is the one to read twice: its witness did not exist and COULD NOT, because
+ * record took a key, so the recording side had no way to tell a stale verdict from the probe. The
+ * invariant said so and the pass confirmed it.
  */
-const CLOSED_FLOOR = 41
+const CLOSED_FLOOR = 43
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

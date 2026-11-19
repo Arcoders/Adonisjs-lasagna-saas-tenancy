@@ -81,6 +81,69 @@ export const D1_MUTANTS = {
       closedBy: '1616dcf',
     },
   ],
+  'D1-I3': [
+    {
+      id: 'mut.ai_d1_i3_half_open_folds_in_a_stale_verdict',
+      pattern: 'D1-I3',
+      location: 'packages/ai/src/services/provider_circuit.ts',
+      anchor:
+        '        if (!admission.holdsProbe) {' +
+        String.fromCharCode(10) +
+        '          entry.lastTouchedAt = now' +
+        String.fromCharCode(10) +
+        '          return' +
+        String.fromCharCode(10) +
+        '        }',
+      replacement: '        void admission',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner, and this one could not have one: whether the half-open arm READS the field ' +
+          'is a property of the state machine rather than of its text, and a scan requiring the ' +
+          'identifier would be satisfied by a void of it. The oracle is ' +
+          'resilience_provider_circuit_state_machine.spec.ts, the case W3 names: a verdict from a ' +
+          'call that does NOT hold the probe leaves half-open alone. That case did not exist before ' +
+          'this rail and could not: deleting the old spec call to admit left it green, because ' +
+          'record took a key and the recording side never knew the difference.',
+      },
+      severity: 'high',
+      reviewed: '2026-11-19',
+      closedBy: 'cfed1e8',
+      why:
+        'THE DEFECT WAS THE ABSENCE OF THIS TEST, so the mutant is its deletion: three findings ' +
+        'sat on one line, and a call admitted before the circuit opened was credited as the ' +
+        'half-open probe and closed the window on a success that proved nothing about recovery. ' +
+        'The replacement keeps the parameter used, so the plant is not a lint failure wearing a ' +
+        'mutant name: what it removes is the DECISION.',
+    },
+    {
+      id: 'mut.ai_d1_i3_the_refusal_widens_its_own_retry_after',
+      pattern: 'D1-I3',
+      location: 'packages/ai/src/services/provider_circuit.ts',
+      anchor: '    const retryAfterMs = this.#nextAdmitAtMs(entry, now) ?? 0',
+      replacement:
+        '    const retryAfterMs = this.#nextAdmitAtMs(entry, now) ?? this.#settings.openMs',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The oracle is ai_circuit_admission_is_single_sourced.spec.ts, the case that requires ' +
+          'the refusal not to re-derive the window. No scanner, because the subject is one ' +
+          'expression in one method and the spec reads that method by name, which a corpus-wide ' +
+          'scan cannot do without re-implementing a parser.',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: 'cfed1e8',
+      why:
+        'THE SECOND FILED LOCATION OF THIS PATTERN AND A DIFFERENT DEFECT: finding 144, a ' +
+        'half-open refusal advertising Retry-After 1 while the breaker holds for up to a full ' +
+        'window. The plant restores the fallback, and what makes it worth a mutant rather than a ' +
+        'note is that the arm it restores is UNREACHABLE: it fired only for an entry with no ' +
+        'openedAt, which is a closed circuit, and nothing refuses from one. So the mutant is a ' +
+        'second computation of a quantity that has one reader, which is exactly the shape the ' +
+        'rule exists to refuse, and its value was wrong in the bargain.',
+    },
+  ],
   'D1-I2': [
     {
       id: 'mut.ai_d1_i2_the_ternary_is_back_at_the_chat_adapter',

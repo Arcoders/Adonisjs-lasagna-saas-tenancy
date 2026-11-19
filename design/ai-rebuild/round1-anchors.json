@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 142,
-    "closed": 41,
-    "byHand": 52,
+    "open": 140,
+    "closed": 43,
+    "byHand": 54,
     "repaired": 3
   },
   "rows": [
@@ -1266,18 +1266,22 @@
     {
       "location": "packages/ai/src/services/provider_circuit.ts:357",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (state === 'half_open') {\n        if (outcome.kind === 'success') {",
-      "lines": 2
+      "lines": 2,
+      "closedBy": "cfed1e8",
+      "reason": "THREE FINDINGS ON ONE LINE, 125, 143 AND 148, AND THEY ARE ONE FIELD WITH ONE READER. In half_open, record accepted an outcome from a call that predated the trip and closed the circuit with no probe ever having run, crediting that call as the probe. The open arm immediately above already discarded such a verdict and said why in a comment; this arm had nothing in its argument to tell one apart, because record took a KEY.  What closes it is admission.holdsProbe, read exactly once, where the admission is what admit handed back. The brand is what makes it a mechanism rather than a field: a plain interface was the first design and anybody could write holdsProbe: true into it, which 00-foundation.md calls its fourth trap, so the brand key is a module-local unique symbol exported nowhere and record(KEY, outcome) no longer compiles.  THE WITNESS DID NOT EXIST AND COULD NOT, which the invariant states and this pass confirmed: deleting the old spec call to circuit.admit left it green, because the recording side never knew the difference. The stale admission is a VALUE now, so the case is writable, and the plant that drops the holdsProbe test reddens exactly it."
     },
     {
       "location": "packages/ai/src/services/provider_circuit.ts:415",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const retryAfterMs = this.#retryAfterMs(entry, now) ?? this.#settings.openMs",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "cfed1e8",
+      "reason": "FINDING 144: a half-open refusal advertised Retry-After: 1 while the breaker would hold for up to a full open window. The cause was the ?? this.#settings.openMs on this line, and the honest reading is sharper than the finding: that fallback fired exactly when the entry had no openedAt, which means the circuit is CLOSED, and nothing refuses from a closed circuit. So the arm was unreachable AND its value was a whole window regardless of where the real one stood, while the refusal that does happen computed its own answer.  One function answers it now, #nextAdmitAtMs, read by #refuse, retryAfterSeconds and snapshot, where three places computed it. The residue is declared rather than claimed closed: a second computation of the same quantity is still writable, and ai_circuit_admission_is_single_sourced.spec.ts permits openedAt + only inside that function and no window re-derivation inside #refuse, which leaves an author writing entry.openedAt on one line and + openMs on the next unseen. W3 says so in those words."
     },
     {
       "location": "packages/ai/src/services/provider_circuit.ts:485",
