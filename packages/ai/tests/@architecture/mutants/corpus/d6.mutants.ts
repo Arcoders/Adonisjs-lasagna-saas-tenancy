@@ -49,6 +49,18 @@ import type { Mutant } from '../closed_patterns.js'
  * That row is the first in the census to carry `repairedBy`, a field added for exactly this and
  * owed nine times before it.
  *
+ * ## D6-I2 AND D6-I3 PLANT AT THE FILED SITE TOO, AND BOTH SHOW WHAT A PLANT CANNOT REACH
+ *
+ * Their repairs extracted the fold into `audit_chain_verify.ts` and the paged reads into
+ * `audit_chain_read.ts`, neither of which existed when the round was taken, so no location can ever
+ * name them: the same rule 6 problem as D6-I1 below, for the third time in this rail. Planting at
+ * the writer is better than a compromise here, because the defect WAS the writer doing these two
+ * things, and each plant also makes the compile force's own boundary visible. The writer still
+ * holds a client, so an unbounded SELECT there is expressible and only the SCAN refuses it; the
+ * same read inside the fold's module does not compile at all, which is a property no mutant in this
+ * corpus can demonstrate, since a compile error cannot be planted into a source the gate reads as
+ * text.
+ *
  * ## D6-I1 IS RULE 6'S OTHER PROBLEM, THE ONE D4-I2 MEASURED FIRST
  *
  * A1 repaired three locations by EXTRACTING every query-parameter read into a new module,
@@ -79,6 +91,69 @@ import type { Mutant } from '../closed_patterns.js'
  * with `git cat-file` instead, which is what it can honestly check.
  */
 export const D6_MUTANTS = {
+  'D6-I2': [
+    {
+      id: 'mut.ai_d6_i2_the_writer_mints_its_own_verdict',
+      pattern: 'D6-I2',
+      location: 'packages/ai/src/services/ai_audit_writer.ts',
+      anchor: '  async append(unbounded: AiAuditRow): Promise<AiAuditEntry> {',
+      replacement:
+        '  async verify(): Promise<{ verdict: string }> {\n' +
+        '    const forged = { anchoredTenants: 1, sources: [], reachedThrough: new Map() } as AnchorReconciliation\n' +
+        "    return { verdict: 'intact', reconciliation: forged }\n" +
+        '  }\n' +
+        '\n' +
+        '  async append(unbounded: AiAuditRow): Promise<AiAuditEntry> {',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-chain-verify.mjs',
+        auditor: 'checkAnchorBrandsAreMinted',
+      },
+      why:
+        'THE REVIEW’S FATAL FINDING, restored through the only spelling the brand leaves. The ' +
+        'first design specified the anchor as a plain structural interface, and this very class ' +
+        'held the fold with its own `prevTenant`, `prevSeq` and `prevChecksum`, so it could ' +
+        'synthesize its own evidence, typecheck, and reproduce the exact false green with the named ' +
+        'boundary guard still passing because the member was PRESENT and merely a lie. With the ' +
+        'brand the only way back is a cast, which is what this plants and what the scan refuses ' +
+        'outside the one minting module.',
+      severity: 'high',
+      reviewed: '2026-11-19',
+      closedBy: '5ed2ee9',
+    },
+  ],
+  'D6-I3': [
+    {
+      id: 'mut.ai_d6_i3_the_unbounded_chain_read_comes_back',
+      pattern: 'D6-I3',
+      location: 'packages/ai/src/services/ai_audit_writer.ts',
+      anchor:
+        '  async #appendChained(client: AuditQueryClient, row: AiAuditRow): Promise<AiAuditEntry> {',
+      replacement:
+        '  async readEverything(client: AuditQueryClient): Promise<unknown> {\n' +
+        '    return client.rawQuery(\n' +
+        '      `SELECT ${AI_AUDIT_COLUMNS.join(", ")} FROM ${this.#table} ORDER BY tenant_id ASC, seq ASC`\n' +
+        '    )\n' +
+        '  }\n' +
+        '\n' +
+        '  async #appendChained(client: AuditQueryClient, row: AiAuditRow): Promise<AiAuditEntry> {',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-chain-verify.mjs',
+        auditor: 'checkChainReadsDeclareKinds',
+      },
+      why:
+        'The verbatim shape of the read this rail is filed against, re-added to the file it was ' +
+        'filed in: a 26-column SELECT over the whole chain with no bound at all. A3 calls this the ' +
+        'scan’s known-bad fixture and says to copy it from the file it guards, which is what ' +
+        'this is. It also shows what the compile force does NOT reach: the writer still holds a ' +
+        'client, so a read HERE is expressible and only the scan refuses it, where the same read in ' +
+        'the fold’s module does not compile at all.',
+      severity: 'high',
+      reviewed: '2026-11-19',
+      closedBy: '5ed2ee9',
+    },
+  ],
   'D6-I1': [
     {
       id: 'mut.ai_d6_i1_the_controller_reads_a_parameter_of_its_own',

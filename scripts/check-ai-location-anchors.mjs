@@ -250,8 +250,17 @@ const TOTAL = 183
  * those words, because the review found them unassigned. It did MOVE two rows it does not own,
  * `ai_compliance_controls.ts:141` and `:149`, and both are re-anchored OPEN on the footing G4 set
  * for `residency_gate.ts:134`.
+ *
+ * THIRTY-FIVE SINCE `5ed2ee9`, AND THEY ARE THE RAIL'S TWO HIGHEST. A2 closes
+ * `ai_audit_writer.ts:549`, where the anchor IS the defect: `return { ok: true, checked }`, the exit
+ * of a fold that only ever visits rows that exist. A3 closes `:506`, the unbounded 26-column SELECT
+ * three commands reached. Neither is closed by a deletion, which is what the rows' reasons carry:
+ * the verdict is a union whose `intact` arm needs branded evidence the fold cannot construct, and
+ * the fold now lives in a module with no database client, where writing a SELECT is a compile error
+ * rather than a lint failure. Both plants were watched, including the forged reconciliation the
+ * review demonstrated.
  */
-const CLOSED_FLOOR = 33
+const CLOSED_FLOOR = 35
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

@@ -108,6 +108,10 @@ import {
 import { checkRefusalAnchors } from './check-ai-invariant-15.mjs'
 import { checkUpsertsAreGuarded } from './check-ai-checkpoint-monotonic.mjs'
 import { checkInputIsCornered } from './check-ai-audit-query-parser.mjs'
+import {
+  checkAnchorBrandsAreMinted,
+  checkChainReadsDeclareKinds,
+} from './check-ai-chain-verify.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -221,6 +225,19 @@ export const AUDITOR_ADAPTERS = {
   // would report two absent producers over any one-file set, which rule 5 would read as the guard
   // having started catching something it never claimed.
   'check-ai-audit-query-parser.mjs:checkInputIsCornered': (files) => checkInputIsCornered(files),
+  // A2's and A3's rules, and both are driven by a plant at the FILED site rather than at the
+  // repaired one: those repairs extracted their code into modules the anchor census can never
+  // name. The read rule is given a floor of ZERO here, deliberately: its real floor of eight is a
+  // statement about the PACKAGE and the planter hands over one file, so keeping it would make the
+  // adapter report a shortfall for every plant and the message names no path, which the filter
+  // drops silently. Passing 0 keeps the rule answering only about what it was handed.
+  // `checkFoldHoldsNoClient` is deliberately NOT here: it judges one module no mutant plants in,
+  // and over a one-file set it reports that module absent, which rule 5 would read as a guard
+  // having started to catch something it never claimed.
+  'check-ai-chain-verify.mjs:checkChainReadsDeclareKinds': (files) =>
+    checkChainReadsDeclareKinds(files, 0),
+  'check-ai-chain-verify.mjs:checkAnchorBrandsAreMinted': (files) =>
+    checkAnchorBrandsAreMinted(files),
   // G6's scan, and the only adapter here that has to OVERLAY rather than forward. The
   // others judge whatever files they are handed; `auditPurgeIntent` judges a PACKAGE: it
   // pins three paths and returns early when one is missing, because a scan that cannot
