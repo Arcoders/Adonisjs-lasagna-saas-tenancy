@@ -86,10 +86,16 @@ export interface ProviderCircuitSample {
  * was passed, so the posture is always visible in config and in the doctor report.
  */
 export interface ProviderCircuitSeam {
-  /** Throws `provider_circuit_open` when the credential's circuit refuses. */
-  admit(key: ProviderCircuitKey, tenantId: string): void
-  /** Total, never throws. Called exactly once per logical call. */
-  record(key: ProviderCircuitKey, outcome: ProviderOutcome): void
+  /**
+   * Throws `provider_circuit_open` when the credential's circuit refuses, and otherwise hands
+   * back the admission {@link ProviderCircuitSeam.record} requires.
+   */
+  admit(key: ProviderCircuitKey, tenantId: string): ProviderAdmission
+  /**
+   * Total, never throws. Called exactly once per logical call, with the admission THAT call was
+   * let through on: an outcome with no admission is an outcome nobody can place in a state.
+   */
+  record(admission: ProviderAdmission, outcome: ProviderOutcome): void
 }
 
 /**
@@ -152,6 +158,61 @@ interface CircuitEntry {
   lastTouchedAt: number
 }
 
+/**
+ * The proof that a call was admitted, and the only thing `record` accepts.
+ *
+ * ## The defect, and it is one field with one reader
+ *
+ * `record(key, outcome)` took a KEY, so any outcome could be folded into any state. In
+ * `half_open` that is the whole bug: a call admitted BEFORE the window opened, whose verdict
+ * predates the open decision, closed the circuit on success exactly as a probe would. The `open`
+ * arm already discards such a verdict and says why; the half-open arm could not, because
+ * nothing in its argument said whether this caller held the probe.
+ *
+ * ## Why a brand rather than a field
+ *
+ * A plain `{ admittedAt, holdsProbe }` interface is constructible by anybody, which the first
+ * design did and `00-foundation.md` calls its fourth trap: a double or a later call site writes
+ * the object it needs, `holdsProbe: true` included, and the compiler agrees. The brand key is a
+ * module-local `unique symbol` exported NOWHERE, so the type has exactly one inhabitant
+ * outside this file, which is whatever `admit` or {@link admissionFor} returned.
+ */
+declare const PROVIDER_ADMISSION: unique symbol
+
+export interface ProviderAdmission {
+  readonly [PROVIDER_ADMISSION]: true
+  /** The credential this admission is about. `record` reads it instead of taking a key. */
+  readonly key: ProviderCircuitKey
+  /** When the gate let this call through, for the lease the half-open arm reads. */
+  readonly admittedAt: number
+  /**
+   * True only for the ONE caller the half-open window let through as its probe.
+   *
+   * Every other admission is false, including one from a closed circuit, and that is not a
+   * default: a closed circuit holds no probe, so a verdict arriving after it opened and reached
+   * half-open must not be the thing that closes it again.
+   */
+  readonly holdsProbe: boolean
+}
+
+/**
+ * Mint an admission without going through the gate: the seam a test double needs.
+ *
+ * It is exported because the alternative is worse. Doubles have to produce the type somehow, and
+ * the two ways that do not involve a named function are a cast, which the scan refuses, or making
+ * the brand nameable, which removes the invariant. A named mint is a thing a reader can grep for,
+ * and `check-ai-invariant-9.mjs` holds that the brand symbol is declared in exactly one file.
+ */
+export function admissionFor(
+  key: ProviderCircuitKey,
+  options: { readonly holdsProbe: boolean; readonly admittedAt?: number }
+): ProviderAdmission {
+  return {
+    key,
+    admittedAt: options.admittedAt ?? Date.now(),
+    holdsProbe: options.holdsProbe,
+  } as ProviderAdmission
+}
 const TOKEN_PREFIX = 'ctok_'
 const TOKEN_HEX_CHARS = 12
 
@@ -292,7 +353,7 @@ export default class ProviderCircuit {
    * long as the breaker will actually hold rather than guessing.
    */
   retryAfterSeconds(key: ProviderCircuitKey): number | undefined {
-    const ms = this.#retryAfterMs(this.#circuits.get(mapKey(key)), this.#now())
+    const ms = this.#nextAdmitAtMs(this.#circuits.get(mapKey(key)), this.#now())
     return ms === null ? undefined : Math.max(1, Math.ceil(ms / 1000))
   }
 
@@ -306,14 +367,17 @@ export default class ProviderCircuit {
    * recovering provider gets knocked over again. The probe carries a lease of one open
    * window, so a probe whose process died mid-call cannot wedge the circuit forever.
    */
-  admit(key: ProviderCircuitKey, tenantId: string): void {
-    if (!this.#settings.enabled) return
+  admit(key: ProviderCircuitKey, tenantId: string): ProviderAdmission {
     const now = this.#now()
+    // A DISABLED CIRCUIT STILL HANDS BACK AN ADMISSION, and `holdsProbe` is false: there is no
+    // window, so nothing holds a probe. Returning something unbranded here, or nothing at all,
+    // would make every call site that records carry a branch for a posture the config owns.
+    if (!this.#settings.enabled) return admissionFor(key, { holdsProbe: false, admittedAt: now })
     const entry = this.#circuits.get(mapKey(key))
-    if (!entry) return
+    if (!entry) return admissionFor(key, { holdsProbe: false, admittedAt: now })
 
     const state = this.#stateOf(entry, now)
-    if (state === 'closed') return
+    if (state === 'closed') return admissionFor(key, { holdsProbe: false, admittedAt: now })
 
     if (state === 'half_open') {
       const probeFree =
@@ -321,7 +385,10 @@ export default class ProviderCircuit {
       if (probeFree) {
         entry.probeStartedAt = now
         entry.lastTouchedAt = now
-        return
+        // THE ONE ADMISSION THAT HOLDS THE PROBE. Its verdict is the only one the half-open arm
+        // may fold in, which is what makes "exactly one probe" a property of the recording side
+        // too and not just of the gate.
+        return admissionFor(key, { holdsProbe: true, admittedAt: now })
       }
     }
 
@@ -339,10 +406,11 @@ export default class ProviderCircuit {
    * the provider's health. The plug points enforce this structurally by recording once per
    * `stream()` / `embed()` call rather than inside the loops.
    */
-  record(key: ProviderCircuitKey, outcome: ProviderOutcome): void {
+  record(admission: ProviderAdmission, outcome: ProviderOutcome): void {
     if (!this.#settings.enabled) return
     try {
       const now = this.#now()
+      const key = admission.key
       const entry = this.#ensure(key, now)
       const state = this.#stateOf(entry, now)
 
@@ -355,6 +423,14 @@ export default class ProviderCircuit {
       }
 
       if (state === 'half_open') {
+        // THE FIELD WITH ONE READER, AND THIS IS IT. A verdict from a call that does not hold
+        // the probe predates the open decision exactly as the `open` arm above says, and
+        // folding it in closed the circuit on a success that proved nothing about recovery.
+        // Discarded here the same way, with the lease in `admit` stopping a wedge.
+        if (!admission.holdsProbe) {
+          entry.lastTouchedAt = now
+          return
+        }
         if (outcome.kind === 'success') {
           entry.openedAt = undefined
           entry.probeStartedAt = undefined
@@ -399,7 +475,7 @@ export default class ProviderCircuit {
         observations: entry.observations.length,
         failures: entry.observations.filter((o) => !o.ok).length,
         slow: entry.observations.filter((o) => o.ttfbMs > this.#settings.slowTtfbMs).length,
-        retryAfterMs: this.#retryAfterMs(entry, now),
+        retryAfterMs: this.#nextAdmitAtMs(entry, now),
       })
     }
     return samples
@@ -412,7 +488,10 @@ export default class ProviderCircuit {
   }
 
   #refuse(key: ProviderCircuitKey, entry: CircuitEntry, tenantId: string, now: number): never {
-    const retryAfterMs = this.#retryAfterMs(entry, now) ?? this.#settings.openMs
+    // No `??` here, and the deletion is the point: the fallback fired only for an entry with no
+    // `openedAt`, which is a CLOSED circuit, and nothing refuses from one. The arm was
+    // unreachable and its value was a whole window regardless of where the real one stood.
+    const retryAfterMs = this.#nextAdmitAtMs(entry, now) ?? 0
     const retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1000))
     emitAiGuardEvent('guard.ai_provider_circuit_open', {
       tenantId,
@@ -483,7 +562,23 @@ export default class ProviderCircuit {
     return now - entry.openedAt < this.#settings.openMs ? 'open' : 'half_open'
   }
 
-  #retryAfterMs(entry: CircuitEntry | undefined, now: number): number | null {
+  /**
+   * When this circuit next admits, in milliseconds from `now`, or null when it already does.
+   *
+   * ONE READER FOR ONE QUANTITY, which is the second half of W3. Three places answered this
+   * question: `#refuse` computed it and then widened it with `?? this.#settings.openMs`,
+   * `retryAfterSeconds` computed it, and `snapshot` computed it. The `??` is the one worth
+   * naming: it fired exactly when the entry had no `openedAt`, which means the circuit is CLOSED,
+   * so a refusal that could not say when it would clear told the client to wait a whole open
+   * window. Nothing refuses from a closed circuit, so that arm was unreachable and its value was
+   * wrong anyway.
+   *
+   * The honest residue, in W3's own words: a second computation of the same quantity is still
+   * writable. `ai_circuit_admission_is_single_sourced.spec.ts` permits `openedAt +` only inside
+   * this function and no `??` inside `#refuse`, and an author writing `entry.openedAt` on one
+   * line and `+ openMs` on the next is not seen.
+   */
+  #nextAdmitAtMs(entry: CircuitEntry | undefined, now: number): number | null {
     if (!entry || entry.openedAt === undefined) return null
     const remaining = entry.openedAt + this.#settings.openMs - now
     return remaining > 0 ? remaining : 0

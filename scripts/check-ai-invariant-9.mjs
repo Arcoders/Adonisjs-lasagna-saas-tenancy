@@ -84,6 +84,9 @@ const DIAL = /\bprovider\.(?:stream|embed)\s*\(/
 // pattern that cannot tell a call from a property read is the same mistake
 // `ai_egress_verdict_is_single_sourced.spec.ts` made in the other direction on its own first
 // run, where `ctx.response.status(403)` looked like a foreign status being classified.
+/** W3's brand declaration, which exactly one module may carry. */
+const ADMISSION_BRAND = 'declare const PROVIDER_ADMISSION'
+
 const PROBE = new RegExp(String.raw`\.probe\s*\(`)
 // A probe runs somebody else code, so it is bounded by a raced deadline rather than by
 // asking an AbortSignal nicely. See gateway/host_deadline.ts.
@@ -274,6 +277,32 @@ export function auditEgressAdmission(files) {
         }
       })
     }
+  }
+
+  // 6. W3: THE ADMISSION BRAND IS DECLARED ONCE, over the corpus rather than per file, because
+  //    its subject is a count. A second `declare const PROVIDER_ADMISSION` is a second brand,
+  //    and a value carrying it satisfies `record` while proving nothing about admission: the
+  //    whole invariant is that an outcome cannot be recorded without the admission that
+  //    produced it, and two brands means two kinds of proof, one of which nothing issued.
+  //
+  //    THE CAST AND THE RETRY-AFTER HALVES ARE NOT HERE and that is deliberate. They live in
+  //    `ai_circuit_admission_is_single_sourced.spec.ts` beside each other, because they are one
+  //    subject read three ways, and splitting a subject between a guard and a spec is how the
+  //    two drift. What belongs here is the count, which this guard already walks the corpus for.
+  //    IT REPORTS A SECOND DECLARATION AND NOT A MISSING ONE, which its own first run taught:
+  //    the I9 spec drives this auditor with FIXTURE file sets, and a fixture carries no brand,
+  //    so a rule asking for exactly one reported sixteen violations about file sets that were
+  //    never the package. Zero is somebody else's rule: the boundary spec asks for exactly one
+  //    over the real corpus, and the compiler asks a sharper version of the same question,
+  //    since a brand that does not exist is a type nothing can name.
+  const declaring = files.filter((file) => file.source.includes(ADMISSION_BRAND))
+  if (declaring.length > 1) {
+    problems.push(
+      `the admission brand ${ADMISSION_BRAND} is declared in ${declaring.length} module(s) ` +
+        `(${declaring.map((file) => file.path).join(", ")}); exactly one may, and that one is ` +
+        `the circuit. A second declaration is a second kind of proof nothing issues, and a ` +
+        `value carrying it satisfies record() while proving nothing about admission`
+    )
   }
 
   return problems

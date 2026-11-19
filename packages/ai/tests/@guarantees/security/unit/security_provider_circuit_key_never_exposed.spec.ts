@@ -1,3 +1,4 @@
+import { admissionFor } from '../../../../src/egress/provider_circuit.js'
 import { test } from '@japa/runner'
 import ProviderCircuit, {
   circuitToken,
@@ -43,8 +44,16 @@ function circuit(): ProviderCircuit {
 }
 
 function trip(c: ProviderCircuit, key: ProviderCircuitKey): void {
-  c.record(key, { kind: 'failure', ttfbMs: 5, code: 'provider_unavailable' })
-  c.record(key, { kind: 'failure', ttfbMs: 5, code: 'provider_unavailable' })
+  c.record(admissionFor(key, { holdsProbe: false }), {
+    kind: 'failure',
+    ttfbMs: 5,
+    code: 'provider_unavailable',
+  })
+  c.record(admissionFor(key, { holdsProbe: false }), {
+    kind: 'failure',
+    ttfbMs: 5,
+    code: 'provider_unavailable',
+  })
 }
 
 test.group('security: the provider circuit never discloses a credential', (group) => {

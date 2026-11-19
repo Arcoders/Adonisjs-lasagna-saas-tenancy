@@ -5,6 +5,7 @@ import { AI_TOKENS_QUOTA, DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK } from '../conf
 import type VectorStoreService from './vector_store_service.js'
 import type { VectorMatch } from './vector_store_service.js'
 import { providerHealthCode } from '../egress/provider_circuit.js'
+import type { ProviderAdmission } from '../egress/provider_circuit.js'
 import { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
 import { enforceCostGate, holdCost, type CostHold } from '../cost/cost_gate.js'
@@ -178,7 +179,10 @@ export default class RetrievalService {
   ): Promise<T> {
     // The health gate before the reservation, so a refused read holds no budget. It
     // throws `provider_circuit_open` (503, retryable, with a Retry-After).
-    this.deps.circuit.admit(this.circuitKey, tenant.id)
+    //
+    // W3: what it HANDS BACK is what the observation is recorded on, and the two are fifty lines
+    // apart, so the admission travels rather than being re-derived at the end.
+    const admission = this.deps.circuit.admit(this.circuitKey, tenant.id)
 
     const worstCase = this.deps.config?.maxEmbeddingTokens ?? DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK
 
@@ -227,7 +231,8 @@ export default class RetrievalService {
     try {
       const embedded = await this.#embedObserved(
         { input: [request.query], model: request.model },
-        signal
+        signal,
+        admission
       )
       const used = await use(embedded)
       embeddedTokens = embedded.tokens
@@ -263,12 +268,13 @@ export default class RetrievalService {
    */
   async #embedObserved(
     request: { input: string[]; model?: string | undefined },
-    signal: AbortSignal
+    signal: AbortSignal,
+    admission: ProviderAdmission
   ): Promise<Awaited<ReturnType<AIEmbeddingProviderContract['embed']>>> {
     const dialedAt = Date.now()
     try {
       const embedded = await this.deps.provider.embed(request, signal)
-      this.deps.circuit.record(this.circuitKey, { kind: 'success', ttfbMs: Date.now() - dialedAt })
+      this.deps.circuit.record(admission, { kind: 'success', ttfbMs: Date.now() - dialedAt })
       return embedded
     } catch (error) {
       // An untyped throw goes to the ONE classifier rather than to a literal, which is the
@@ -281,7 +287,7 @@ export default class RetrievalService {
         error instanceof AIException ? error.aiCode : classifyThrownEgressFailure(error).code
       )
       if (code !== undefined) {
-        this.deps.circuit.record(this.circuitKey, {
+        this.deps.circuit.record(admission, {
           kind: 'failure',
           ttfbMs: Date.now() - dialedAt,
           code,

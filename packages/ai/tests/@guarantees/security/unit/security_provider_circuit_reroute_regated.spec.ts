@@ -1,3 +1,4 @@
+import { admissionFor } from '../../../../src/egress/provider_circuit.js'
 import { test } from '@japa/runner'
 import AiChatController from '../../../../src/chat/ai_chat_controller.js'
 import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
@@ -60,8 +61,16 @@ function circuitOpenOnPrimary(options: {
       rerouteResolver: options.rerouteResolver,
     },
   })
-  circuit.record(KEY_A, { kind: 'failure', ttfbMs: 5, code: 'provider_unavailable' })
-  circuit.record(KEY_A, { kind: 'failure', ttfbMs: 5, code: 'provider_unavailable' })
+  circuit.record(admissionFor(KEY_A, { holdsProbe: false }), {
+    kind: 'failure',
+    ttfbMs: 5,
+    code: 'provider_unavailable',
+  })
+  circuit.record(admissionFor(KEY_A, { holdsProbe: false }), {
+    kind: 'failure',
+    ttfbMs: 5,
+    code: 'provider_unavailable',
+  })
   return circuit
 }
 

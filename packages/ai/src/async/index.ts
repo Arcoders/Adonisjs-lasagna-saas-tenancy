@@ -307,10 +307,19 @@ export type {
   OffloadRunRequest,
 } from '../retrieval/embedding_ingestion_service.js'
 export type {
+  // W3's admission. Published because `ProviderCircuitSeam` names it in both of its methods: a
+  // host wiring its own circuit has to be able to name what `admit` returns and what `record`
+  // takes. The BRAND KEY is still unnameable, so this type has no inhabitants a host can build,
+  // which is the invariant: the only way to hold one is to have been admitted.
+  ProviderAdmission,
   ProviderCircuitKey,
   ProviderCircuitSeam,
   ProviderOutcome,
 } from '../egress/provider_circuit.js'
+// The mint, for a host's own double or a reroute that admits elsewhere. Exported as a VALUE and
+// named rather than left to a cast, which is the trade W3 makes explicit: a double needs the type,
+// and the alternatives were a cast the scan refuses or a nameable brand, which is no brand at all.
+export { admissionFor } from '../egress/provider_circuit.js'
 export type {
   EmbeddingInput,
   VectorDb,

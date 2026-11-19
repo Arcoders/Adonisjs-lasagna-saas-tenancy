@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
 import ProviderCircuit, {
+  admissionFor,
   resolveProviderCircuitSettings,
+  type ProviderAdmission,
   type ProviderCircuitKey,
   type ProviderCircuitSettings,
 } from '../../../../src/egress/provider_circuit.js'
@@ -36,15 +38,22 @@ function circuitAt(overrides: Partial<ProviderCircuitSettings> = {}) {
   }
 }
 
+// A verdict from a call that does NOT hold the probe, which is what every ordinary
+// observation is: the window is closed, so there is no probe to hold. The helpers mint one
+// rather than taking a key, because `record` no longer accepts a key at all.
 function fail(circuit: ProviderCircuit, times: number, key = KEY): void {
   for (let i = 0; i < times; i++) {
-    circuit.record(key, { kind: 'failure', ttfbMs: 5, code: 'provider_unavailable' })
+    circuit.record(admissionFor(key, { holdsProbe: false }), {
+      kind: 'failure',
+      ttfbMs: 5,
+      code: 'provider_unavailable',
+    })
   }
 }
 
 function succeed(circuit: ProviderCircuit, times: number, ttfbMs = 5, key = KEY): void {
   for (let i = 0; i < times; i++) {
-    circuit.record(key, { kind: 'success', ttfbMs })
+    circuit.record(admissionFor(key, { holdsProbe: false }), { kind: 'success', ttfbMs })
   }
 }
 
@@ -156,15 +165,16 @@ test.group('resilience: the provider circuit state machine', () => {
 
     fail(circuit, 4)
     advance(1_001)
-    circuit.admit(KEY, TENANT)
-    circuit.record(KEY, { kind: 'success', ttfbMs: 5 })
+    // THE PROBE, named, because its verdict is the only one the half-open arm folds in.
+    const probe = circuit.admit(KEY, TENANT)
+    circuit.record(probe, { kind: 'success', ttfbMs: 5 })
     assert.equal(circuit.state(KEY), 'closed')
     assert.doesNotThrow(() => circuit.admit(KEY, TENANT))
 
     fail(circuit, 4)
     advance(1_001)
-    circuit.admit(KEY, TENANT)
-    circuit.record(KEY, { kind: 'failure', ttfbMs: 5, code: 'provider_unavailable' })
+    const reprobe = circuit.admit(KEY, TENANT)
+    circuit.record(reprobe, { kind: 'failure', ttfbMs: 5, code: 'provider_unavailable' })
     assert.equal(circuit.state(KEY), 'open', 'a failed probe buys another full open window')
   })
 
@@ -214,6 +224,46 @@ test.group('resilience: the provider circuit state machine', () => {
     assert.isUndefined(circuit.retryAfterSeconds(KEY))
   })
 
+  test('W3: a verdict from a call that does NOT hold the probe leaves half-open alone', ({
+    assert,
+  }) => {
+    // THE DEFECT, AND IT NEEDED THE ADMISSION TO BE EXPRESSIBLE AT ALL. The sequence is the one
+    // W3 names: admit while closed, trip the circuit, advance past `openMs` so the window is
+    // half-open, then record a SUCCESS on that first admission. It closed the circuit, because
+    // `record` took a key and had no way to know the caller was not the probe, so a verdict that
+    // predated the open decision was accepted as proof of recovery. The `open` arm already
+    // discarded such a verdict and said why; this arm could not.
+    //
+    // Today's spec cannot express this, which W3 says in those words: deleting its
+    // `circuit.admit(...)` line leaves it green, because the recording side never knew the
+    // difference. Here the stale admission is a VALUE, so the case is writable.
+    const { circuit, advance } = circuitAt({
+      volumeThreshold: 4,
+      errorRateThreshold: 0.5,
+      openMs: 1_000,
+    })
+
+    const stale = circuit.admit(KEY, TENANT)
+    assert.isFalse(stale.holdsProbe, 'a closed circuit holds no probe')
+    fail(circuit, 4)
+    assert.equal(circuit.state(KEY), 'open')
+    advance(1_001)
+    assert.equal(circuit.state(KEY), 'half_open')
+
+    circuit.record(stale, { kind: 'success', ttfbMs: 5 })
+    assert.equal(
+      circuit.state(KEY),
+      'half_open',
+      'a success from a call admitted before the window must not close the circuit'
+    )
+
+    // And the probe still works, so the discard is not a wedge: the lease in `admit` is what
+    // keeps a probe that never reports from holding the window for ever.
+    const probe = circuit.admit(KEY, TENANT)
+    assert.isTrue(probe.holdsProbe)
+    circuit.record(probe, { kind: 'success', ttfbMs: 5 })
+    assert.equal(circuit.state(KEY), 'closed')
+  })
   test('disabled means inert: it never refuses and never accumulates', ({ assert }) => {
     const { circuit } = circuitAt({ enabled: false, volumeThreshold: 2 })
     fail(circuit, 50)
@@ -227,7 +277,11 @@ test.group('resilience: the provider circuit state machine', () => {
     // no breaker at all.
     const { circuit } = circuitAt()
     assert.doesNotThrow(() =>
-      circuit.record(undefined as unknown as ProviderCircuitKey, {
+      // The cast is the POINT of this case rather than a shortcut: `record` is total by
+      // contract, so it has to survive an argument no caller could legally construct, and the
+      // only way to hand it one is to lie to the compiler on purpose. W3's scan permits the
+      // cast in a spec and refuses it in `src`.
+      circuit.record(undefined as unknown as ProviderAdmission, {
         kind: 'success',
         ttfbMs: Number.NaN,
       })

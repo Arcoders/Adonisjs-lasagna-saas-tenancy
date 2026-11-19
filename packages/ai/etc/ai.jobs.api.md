@@ -15,6 +15,12 @@ import type { TenantAccessAuthorizer } from '@adonisjs-lasagna/sol/types';
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
 
 // @public
+export function admissionFor(key: ProviderCircuitKey, options: {
+    readonly holdsProbe: boolean;
+    readonly admittedAt?: number;
+}): ProviderAdmission;
+
+// @public
 export const AI_ANCHOR_SOURCES: readonly ["retention", "replication", "verify"];
 
 // @public
@@ -1125,6 +1131,15 @@ export function processAiBatchJob(job: AiBatchJobHandle): Promise<AiBatchJobResu
 // @public
 export function processAiIngestionJob(payload: unknown): Promise<AiIngestionJobResult>;
 
+// @public (undocumented)
+export interface ProviderAdmission {
+    // (undocumented)
+    readonly [PROVIDER_ADMISSION]: true;
+    readonly admittedAt: number;
+    readonly holdsProbe: boolean;
+    readonly key: ProviderCircuitKey;
+}
+
 // @public
 export interface ProviderCircuitKey {
     readonly keyFingerprint: string;
@@ -1134,8 +1149,8 @@ export interface ProviderCircuitKey {
 
 // @public
 export interface ProviderCircuitSeam {
-    admit(key: ProviderCircuitKey, tenantId: string): void;
-    record(key: ProviderCircuitKey, outcome: ProviderOutcome): void;
+    admit(key: ProviderCircuitKey, tenantId: string): ProviderAdmission;
+    record(admission: ProviderAdmission, outcome: ProviderOutcome): void;
 }
 
 // @public

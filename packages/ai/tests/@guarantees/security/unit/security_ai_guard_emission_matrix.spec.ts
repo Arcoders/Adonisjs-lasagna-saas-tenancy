@@ -1,3 +1,4 @@
+import { admissionFor } from '../../../../src/egress/provider_circuit.js'
 import { classifyEgressFailure } from '../../../../src/egress/egress_outcome.js'
 import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
@@ -615,7 +616,11 @@ const CIRCUIT_KEY = { provider: 'claude', keyFingerprint: 'matrix-fingerprint' }
 function openedCircuit(): ProviderCircuit {
   const circuit = testCircuit({ volumeThreshold: 4, errorRateThreshold: 0.5 })
   for (let i = 0; i < 4; i++) {
-    circuit.record(CIRCUIT_KEY, { kind: 'failure', ttfbMs: 10, code: 'provider_unavailable' })
+    circuit.record(admissionFor(CIRCUIT_KEY, { holdsProbe: false }), {
+      kind: 'failure',
+      ttfbMs: 10,
+      code: 'provider_unavailable',
+    })
   }
   return circuit
 }

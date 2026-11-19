@@ -12,6 +12,8 @@ import {
 } from '../config/constants.js'
 import type VectorStoreService from './vector_store_service.js'
 import { providerHealthCode } from '../egress/provider_circuit.js'
+import type { ProviderAdmission } from '../egress/provider_circuit.js'
+import { classifyThrownEgressFailure } from '../egress/egress_outcome.js'
 import { settleTokens } from '../cost/money.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
 import {
@@ -136,7 +138,10 @@ export default class EmbeddingIngestionService {
     // The health gate first, before the document fetch and before the reservation, so a
     // refused ingest neither downloads anything nor holds budget. It throws
     // `provider_circuit_open` (503, retryable, with a Retry-After).
-    this.deps.circuit.admit(this.circuitKey, tenant.id)
+    //
+    // W3: the admission it hands back is what the observation is recorded on, and it travels
+    // into `#embedStoreSettle` rather than being re-derived at the dial.
+    const admission = this.deps.circuit.admit(this.circuitKey, tenant.id)
 
     const texts = [...request.input]
     if (request.sourceUrl) texts.push(await this.#fetchDocument(request.sourceUrl, signal))
@@ -195,6 +200,7 @@ export default class EmbeddingIngestionService {
     try {
       return await this.#embedStoreSettle(
         tenant,
+        admission,
         texts,
         {
           metadata: request.metadata,
@@ -245,8 +251,9 @@ export default class EmbeddingIngestionService {
     signal: AbortSignal
   ): Promise<OffloadHolds> {
     // Same order as `ingest`: the health gate first, so a refused submit holds
-    // nothing and queues nothing.
-    this.deps.circuit.admit(this.circuitKey, tenant.id)
+    // nothing and queues nothing. Its admission is DISCARDED here on purpose: this path
+    // queues a job and dials nothing, so it records no outcome and holds no probe.
+    void this.deps.circuit.admit(this.circuitKey, tenant.id)
 
     const plan = await enforceCostGate(
       {
@@ -348,7 +355,7 @@ export default class EmbeddingIngestionService {
     let embeddedTokens = 0
     let cost: CostHold | null = null
     try {
-      this.deps.circuit.admit(this.circuitKey, tenant.id)
+      const admission = this.deps.circuit.admit(this.circuitKey, tenant.id)
 
       const text = await this.#fetchDocument(request.sourceUrl, signal)
       const plan = await enforceCostGate(
@@ -375,6 +382,7 @@ export default class EmbeddingIngestionService {
 
       return await this.#embedStoreSettle(
         tenant,
+        admission,
         [text],
         {
           metadata: request.metadata,
@@ -412,6 +420,7 @@ export default class EmbeddingIngestionService {
    */
   async #embedStoreSettle(
     tenant: TenantModelContract,
+    admission: ProviderAdmission,
     texts: string[],
     request: {
       metadata: Record<string, unknown>
@@ -423,7 +432,11 @@ export default class EmbeddingIngestionService {
     signal: AbortSignal,
     reportTokens: (tokens: number) => void
   ): Promise<IngestionResult> {
-    const result = await this.#embedObserved({ input: texts, model: request.model }, signal)
+    const result = await this.#embedObserved(
+      { input: texts, model: request.model },
+      signal,
+      admission
+    )
     const chunks = texts.map((content, i) => ({
       content,
       // The dedup identity folds the model in (not just the content), so a
@@ -483,21 +496,25 @@ export default class EmbeddingIngestionService {
    */
   async #embedObserved(
     request: { input: string[]; model?: string | undefined },
-    signal: AbortSignal
+    signal: AbortSignal,
+    admission: ProviderAdmission
   ): Promise<Awaited<ReturnType<AIEmbeddingProviderContract['embed']>>> {
     const dialedAt = Date.now()
     try {
       const embedded = await this.deps.provider.embed(request, signal)
-      this.deps.circuit.record(this.circuitKey, { kind: 'success', ttfbMs: Date.now() - dialedAt })
+      this.deps.circuit.record(admission, { kind: 'success', ttfbMs: Date.now() - dialedAt })
       return embedded
     } catch (error) {
-      // An untyped throw is the transport dying, so it maps to an outage the same way
-      // the streaming spine maps one. A config-shaped refusal records nothing.
+      // W2 RESIDUE, FOUND WHILE THREADING W3. This was the fourth copy of the literal that
+      // commit removed from three places: an untyped `SafeFetchError` recorded an OUTAGE here
+      // even when it was an abort or a pin refusal. The classifier answers `request_aborted`
+      // and `byok_endpoint_blocked`, neither of which is a health code, so neither reaches the
+      // circuit. A config-shaped refusal still records nothing.
       const code = providerHealthCode(
-        error instanceof AIException ? error.aiCode : 'provider_unavailable'
+        error instanceof AIException ? error.aiCode : classifyThrownEgressFailure(error).code
       )
       if (code !== undefined) {
-        this.deps.circuit.record(this.circuitKey, {
+        this.deps.circuit.record(admission, {
           kind: 'failure',
           ttfbMs: Date.now() - dialedAt,
           code,

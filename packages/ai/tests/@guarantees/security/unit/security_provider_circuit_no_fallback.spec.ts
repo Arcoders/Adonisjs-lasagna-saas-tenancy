@@ -1,3 +1,4 @@
+import { admissionFor } from '../../../../src/egress/provider_circuit.js'
 import { test } from '@japa/runner'
 import type { StreamExtensionOptions } from '../../../../src/stream/stream_extension.js'
 import type { ProviderCircuitKey } from '../../../../src/egress/provider_circuit.js'
@@ -59,7 +60,11 @@ function countingProducer(fragments: StreamFragment[]) {
 function openCircuit() {
   const circuit = testCircuit({ volumeThreshold: 4, errorRateThreshold: 0.5, openMs: 30_000 })
   for (let i = 0; i < 4; i++) {
-    circuit.record(KEY, { kind: 'failure', ttfbMs: 5, code: 'provider_unavailable' })
+    circuit.record(admissionFor(KEY, { holdsProbe: false }), {
+      kind: 'failure',
+      ttfbMs: 5,
+      code: 'provider_unavailable',
+    })
   }
   return circuit
 }

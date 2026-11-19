@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
 import type { StreamExtensionOptions } from '../../../../src/stream/stream_extension.js'
+import { admissionFor } from '../../../../src/egress/provider_circuit.js'
 import type {
+  ProviderAdmission,
   ProviderCircuitKey,
   ProviderCircuitSeam,
   ProviderOutcome,
@@ -45,10 +47,16 @@ function recordingCircuit(): {
   const outcomes: ProviderOutcome[] = []
   const state = { admits: 0 }
   const circuit: ProviderCircuitSeam = {
-    admit(_key: ProviderCircuitKey) {
+    // W3: the double has to HAND BACK an admission, and it mints one through the exported seam
+    // rather than building the object, because the brand key is unnameable outside the circuit's
+    // own module. That is the point of the mint existing: a double needs the type, and the two
+    // ways to get it without a named function are a cast, which the scan refuses, or making the
+    // brand nameable, which removes the invariant.
+    admit(key: ProviderCircuitKey) {
       state.admits += 1
+      return admissionFor(key, { holdsProbe: false })
     },
-    record(_key: ProviderCircuitKey, outcome: ProviderOutcome) {
+    record(_admission: ProviderAdmission, outcome: ProviderOutcome) {
       outcomes.push(outcome)
     },
   }
@@ -223,8 +231,9 @@ test.group('resilience: exactly one circuit observation per logical call', () =>
       return originalReserve()
     }
     const circuit: ProviderCircuitSeam = {
-      admit: () => {
+      admit: (key) => {
         order.push('admit')
+        return admissionFor(key, { holdsProbe: false })
       },
       record: () => {},
     }

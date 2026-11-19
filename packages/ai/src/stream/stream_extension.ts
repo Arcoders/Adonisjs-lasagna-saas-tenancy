@@ -31,7 +31,11 @@ import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
 import { classifyThrownEgressFailure } from '../egress/egress_outcome.js'
 import type { StreamFragment } from '../config/ai_provider_contract.js'
 import { providerHealthCode } from '../egress/provider_circuit.js'
-import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
+import type {
+  ProviderAdmission,
+  ProviderCircuitKey,
+  ProviderCircuitSeam,
+} from '../egress/provider_circuit.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { STOP_EVENT, isFatalStop, sanitizeModelVersion } from '../egress/wire/stop_reason.js'
 import type { AiStopDisposition } from '../egress/wire/stop_reason.js'
@@ -527,7 +531,7 @@ export default class StreamExtensionService {
       //     retry still count once. Recording per attempt would let one flaky call inflate
       //     the failure count by the retry factor, and the breaker would then be tripping
       //     on our own retry policy instead of on the provider's health.
-      this.#observe(run, options.circuitKey)
+      this.#observe(run, pre.admission)
     }
 
     // 3. Assemble the result from what the run recorded.
@@ -566,18 +570,28 @@ export default class StreamExtensionService {
    * request that was never going to be paid for. The cost of that choice is the one edge
    * this method has to get right, and it is the next paragraph.
    */
-  async #preflight(
-    options: StreamExtensionOptions
-  ): Promise<
-    { reservation: QuotaReservation; cost: HeldCost | undefined } | { failed: StreamPreflightError }
+  async #preflight(options: StreamExtensionOptions): Promise<
+    | {
+        reservation: QuotaReservation
+        cost: HeldCost | undefined
+        /**
+         * The gate's own answer, carried to `#observe`. W3: an outcome cannot be recorded
+         * without the admission that produced it, and the two are forty lines apart here, so
+         * the admission rides the preflight result rather than being re-derived at the end of
+         * a stream that may have been running for a minute.
+         */
+        admission: ProviderAdmission
+      }
+    | { failed: StreamPreflightError }
   > {
     // The provider-health gate goes FIRST, before the tenant-DB breaker and before the
     // reservation, so a call we already know will fail costs nothing at all: no budget
     // held, no database probe, no provider socket. Its refusal keeps its own code rather
     // than collapsing into provider_unavailable, so "we refused" reads differently from
     // "they failed" in the logs.
+    let admission: ProviderAdmission
     try {
-      this.#circuit.admit(options.circuitKey, options.tenant.id)
+      admission = this.#circuit.admit(options.circuitKey, options.tenant.id)
     } catch (error) {
       return { failed: error instanceof AIException ? error.aiCode : 'provider_circuit_open' }
     }
@@ -615,6 +629,7 @@ export default class StreamExtensionService {
       return {
         reservation: await this.#quota.reserve(options.tenant, options.quota, options.worstCase),
         cost,
+        admission,
       }
     } catch (error) {
       // The money is already held and the request is not happening. Give it back HERE
@@ -731,10 +746,10 @@ export default class StreamExtensionService {
    * NOTHING, because none of those say anything about provider health and counting them
    * would let a flaky network or a chatty tenant open a circuit on a healthy provider.
    */
-  #observe(run: StreamRun, key: ProviderCircuitKey): void {
+  #observe(run: StreamRun, admission: ProviderAdmission): void {
     const elapsed = Date.now() - run.dialedAt
     if (run.failureCode !== undefined) {
-      this.#circuit.record(key, {
+      this.#circuit.record(admission, {
         kind: 'failure',
         ttfbMs: run.ttfbMs ?? elapsed,
         code: run.failureCode,
@@ -742,11 +757,11 @@ export default class StreamExtensionService {
       return
     }
     if (run.ttfbMs !== undefined) {
-      this.#circuit.record(key, { kind: 'success', ttfbMs: run.ttfbMs })
+      this.#circuit.record(admission, { kind: 'success', ttfbMs: run.ttfbMs })
       return
     }
     if (run.reason === 'timeout') {
-      this.#circuit.record(key, {
+      this.#circuit.record(admission, {
         kind: 'failure',
         ttfbMs: elapsed,
         code: 'provider_unavailable',
@@ -755,7 +770,7 @@ export default class StreamExtensionService {
     }
     if (run.committed && run.reason === undefined) {
       // A clean end with zero fragments. Useless, but the provider did answer.
-      this.#circuit.record(key, { kind: 'success', ttfbMs: elapsed })
+      this.#circuit.record(admission, { kind: 'success', ttfbMs: elapsed })
     }
   }
 

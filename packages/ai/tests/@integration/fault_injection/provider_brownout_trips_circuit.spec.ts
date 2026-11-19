@@ -1,3 +1,4 @@
+import { admissionFor } from '../../../src/egress/provider_circuit.js'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
@@ -274,7 +275,11 @@ test.group('AI provider brownout: the circuit opens and stops the spend', (group
   test('the refusal is the typed 503 a client can act on', async ({ assert }) => {
     const c = circuit()
     for (let i = 0; i < 4; i++) {
-      c.record(KEY, { kind: 'failure', ttfbMs: DEADLINE_MS, code: 'provider_unavailable' })
+      c.record(admissionFor(KEY, { holdsProbe: false }), {
+        kind: 'failure',
+        ttfbMs: DEADLINE_MS,
+        code: 'provider_unavailable',
+      })
     }
 
     try {

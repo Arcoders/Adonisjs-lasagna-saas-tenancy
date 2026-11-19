@@ -1,3 +1,5 @@
+import { admissionFor } from '../../../../src/egress/provider_circuit.js'
+import type { ProviderAdmission } from '../../../../src/egress/provider_circuit.js'
 import { test } from '@japa/runner'
 import StreamExtensionService from '../../../../src/stream/stream_extension.js'
 import type { StreamExtensionOptions } from '../../../../src/stream/stream_extension.js'
@@ -34,8 +36,10 @@ function recordingCircuit(): { circuit: ProviderCircuitSeam; outcomes: ProviderO
   const outcomes: ProviderOutcome[] = []
   return {
     circuit: {
-      admit(_key: ProviderCircuitKey) {},
-      record(_key: ProviderCircuitKey, outcome: ProviderOutcome) {
+      admit(key: ProviderCircuitKey) {
+        return admissionFor(key, { holdsProbe: false })
+      },
+      record(_admission: ProviderAdmission, outcome: ProviderOutcome) {
         outcomes.push(outcome)
       },
     },
