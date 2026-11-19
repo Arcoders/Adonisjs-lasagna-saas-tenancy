@@ -32,12 +32,80 @@ import type { Mutant } from '../closed_patterns.js'
  * is declared in `mutant-coverage.debt.json` rather than papered over, and it is not a property of
  * this rail: 17 of the 47 critical-or-high patterns have a single location.
  *
- * The three below are the defect's three faces and the finding named all three: a hand-rolled check
- * that was wrong in BOTH directions at once, rejecting the documented inert handle while accepting a
- * reservation that settles nothing, plus the tenant-pairing half that belongs to this package rather
- * than to sol.
+ * The three `D5-I4` rows below are the defect's three faces and the finding named all three: a
+ * hand-rolled check that was wrong in BOTH directions at once, rejecting the documented inert
+ * handle while accepting a reservation that settles nothing, plus the tenant-pairing half that
+ * belongs to this package rather than to sol.
+ *
+ * ## `D5-I2`'S TWO ARE BOTH AT THE CRITICAL'S OWN SITE, AND ONLY ONE IS SCANNABLE
+ *
+ * `reserveForOffload` is where the currency reserve had no precondition, and rule 4's floor is met
+ * from two anchors in that one file rather than from two files, which is the second pattern in this
+ * corpus to do that. The two are not the same defect twice: the first restores the bare reserve,
+ * which the new scan refuses by file, and the second keeps the mint and throws its ANSWER away,
+ * which no scan can see because the call is still there and still the only one.
+ *
+ * The second is the sharper of the two, and it is the risk Q2's own `null` member creates: `null`
+ * means "this plan has no money to hold", so a path that reaches it for a PRICED plan passes the
+ * budget gate holding nothing, and the worker then settles against a reservation that was never
+ * placed. The type cannot tell those two `null`s apart, which is why the oracle is a case asserting
+ * that a priced model places both holds in order.
  */
 export const D5_MUTANTS = {
+  'D5-I2': [
+    {
+      id: 'mut.ai_d5_i2_bare_reserve_without_the_precondition',
+      pattern: 'D5-I2',
+      location: 'packages/ai/src/services/embedding_ingestion_service.ts',
+      anchor: 'const placed = await reserveCostPlan(this.deps.quota, tenant, plan)',
+      replacement:
+        'const placed = plan === null ? null : { reservation: await this.deps.quota.reserve(tenant, plan.quota, plan.worstCaseMicros), plan }',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-reserve-choke.mjs',
+        auditor: 'checkReserveOwners',
+      },
+      why:
+        'Framing 1045 restored exactly: the offload submit reserves currency with none of the ' +
+        'precondition its two siblings restated. The engine demands `Math.floor(worstCase) > 0` and ' +
+        'refuses with an UNTYPED `Error`, which this service classifies as `rate_limit_unavailable`, ' +
+        'so a host pricing a self-hosted model at nothing had every async ingest to it answer a ' +
+        'retryable 503 for ever, naming the rate limiter while the cause sat in the price book. The ' +
+        'scan catches it by rule 3 rather than by rule 1: the file IS a declared reserve owner, for ' +
+        'its two token reserves, so what gives the plant away is the quota argument being a plan\u2019s ' +
+        'rather than the token quota, which is the one escape a file rule leaves open.',
+      severity: 'high',
+      reviewed: '2026-11-19',
+      closedBy: '581ac50',
+    },
+    {
+      id: 'mut.ai_d5_i2_the_mint_answer_is_thrown_away',
+      pattern: 'D5-I2',
+      location: 'packages/ai/src/services/embedding_ingestion_service.ts',
+      anchor: 'costReservation = placed === null ? null : placed.reservation',
+      replacement: 'costReservation = null',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scan reaches this one and none can: the mint is called, it is the only call, and its ' +
+          'answer is discarded one line later. A rule about who may reserve says nothing about who ' +
+          'reads the reservation. The oracle is `a priced model still places both holds, money ' +
+          'first` in `security_ingestion_offload_reserve_and_regate.spec.ts`, which asserts the ' +
+          'ORDER of the two reserves that reached the engine, so a dropped currency hold shows up ' +
+          'as a one-element list.',
+      },
+      why:
+        'The risk Q2\u2019s `null` member creates, which is worth a mutant precisely because the type ' +
+        'cannot see it. `null` from the mint means "this plan has no money to hold", a supported ' +
+        'posture for a zero-priced model. A path that reaches the same `null` for a PRICED plan ' +
+        'passes the budget gate holding nothing, answers 202, and leaves the worker settling against ' +
+        'a reservation that was never placed, which is the opposite failure from the one the ' +
+        'critical had and just as quiet: no refusal, no 503, and a budget that never moves.',
+      severity: 'high',
+      reviewed: '2026-11-19',
+      closedBy: '581ac50',
+    },
+  ],
   'D5-I1': [
     {
       id: 'mut.ai_d5_i1_fractional_micros_through_a_cast',

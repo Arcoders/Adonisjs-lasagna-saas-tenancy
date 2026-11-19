@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 157,
-    "closed": 26,
-    "byHand": 34
+    "open": 156,
+    "closed": 27,
+    "byHand": 36
   },
   "rows": [
     {
@@ -323,9 +323,10 @@
       "location": "packages/ai/src/gateway/ai_extract_controller.ts:920",
       "severity": "high",
       "status": "open",
-      "anchorSource": "derived",
-      "anchor": "worstCaseMicros: plan.cost.worstCaseMicros,",
-      "lines": 1
+      "anchorSource": "hand",
+      "anchor": "plan: plan.cost,",
+      "lines": 1,
+      "reason": "RE-ANCHORED AND STILL OPEN, AND IT MUST NOT BE CLOSED. The old anchor, `worstCaseMicros: plan.cost.worstCaseMicros,`, stopped matching because Q2 made `StreamCostReservation` carry the resolved plan whole instead of copying three of its fields out here and three more at the chat controller. That is a real improvement and it is not this row’s defect. Framing 19 is that every repair attempt reserves the whole N-call aggregate, so a wallet that can afford the request is denied, and that is exactly as true after Q2 as before: the same plan, with the same `worstCaseMicros`, is still handed to each attempt in turn. Closing the row would have been the easy read and a false one, so the anchor is now the construct that carries the aggregate, `plan: plan.cost,`, which matches once. This is the shape D4-I5 measured twice at `tool_executor.ts:346` and `:351`: the text moved and the defect did not, and only this reason tells the two apart."
     },
     {
       "location": "packages/ai/src/gateway/ai_extract_controller.ts:952",
@@ -1118,10 +1119,12 @@
     {
       "location": "packages/ai/src/services/embedding_ingestion_service.ts:265",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "costReservation = await this.deps.quota.reserve(tenant, plan.quota, plan.worstCaseMicros)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "581ac50",
+      "reason": "`costReservation = await this.deps.quota.reserve(tenant, plan.quota, plan.worstCaseMicros)`, framing 1045 and one of this rail’s two criticals: the offload submit reserved currency with none of the precondition its two siblings restated. The engine demands `Math.floor(worstCase) > 0` and refuses with an UNTYPED `Error`, which this service classifies as `rate_limit_unavailable`, so a host pricing a self-hosted model at nothing had every async ingest to it answer a retryable 503 for ever, naming the rate limiter while the cause sat in the price book. A zero price is a PRICE and not the absence of one, which `hasCostToHold`’s docblock has always said. The line is gone: the call is `reserveCostPlan`, the package’s one currency mint, which applies the precondition and answers `null` for a plan with no money to hold, so this is not \"the test was added here\" but \"there is no second place it can be missing from\", which is Q2’s whole subject. The suite could not have caught it either: the harness’s reserve fake accepted any `worstCase` including zero and always answered a populated handle, so it PINNED the defect, and it refuses a zero hold the way the engine does now."
     },
     {
       "location": "packages/ai/src/services/embedding_ingestion_service.ts:280",

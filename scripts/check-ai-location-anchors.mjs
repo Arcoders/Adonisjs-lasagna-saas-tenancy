@@ -170,8 +170,23 @@ const TOTAL = 183
  * met for the third time. Worse than for `tool_input.ts:71`: a cleanly-derived open row cannot
  * carry a `reason` at all, because `reason` is a hand row's field and a hand row over a location
  * that derives cleanly is refused, so the only record of this one is a commit message.
+ *
+ * TWENTY-SEVEN SINCE `581ac50`, AND THAT PASS MOVED TWO ANCHORS WHILE CLOSING ONE. Q2 closes
+ * `embedding_ingestion_service.ts:265`, framing 1045, the offload submit reserving currency with
+ * none of the precondition its two siblings restated: the engine refuses a hold of zero with an
+ * untyped `Error`, so a host pricing a model at nothing got `rate_limit_unavailable` on every
+ * async ingest to it for ever. The line is gone, replaced by the package's one currency mint.
+ *
+ * `ai_extract_controller.ts:920` ALSO stopped matching and is RE-ANCHORED, still open. Its old
+ * anchor was `worstCaseMicros: plan.cost.worstCaseMicros,`, and what removed that text is Q2
+ * making the spine carry the resolved plan whole instead of copying three of its fields out at two
+ * controllers. Its defect is framing 19, every repair attempt reserving the whole N-call aggregate
+ * so a wallet that can afford the request is denied, and that is exactly as true afterwards: the
+ * same plan with the same `worstCaseMicros` is handed to each attempt in turn. Closing it would
+ * have been the easy read and a false one. That is the second half of the floor above, met for the
+ * third time, and it is the same shape D4-I5 measured at `tool_executor.ts:346` and `:351`.
  */
-const CLOSED_FLOOR = 26
+const CLOSED_FLOOR = 27
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

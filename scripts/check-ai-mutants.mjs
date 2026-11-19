@@ -82,6 +82,7 @@ import { checkNoGrownLocals } from './check-ai-wire-bound.mjs'
 import { checkCappedOnce, checkOneMint } from './check-ai-invariant-18.mjs'
 import { checkNoForeignCast } from './check-ai-invariant-17.mjs'
 import { checkNoForeignCast as checkNoMoneyCast } from './check-ai-money-mint.mjs'
+import { checkReserveOwners } from './check-ai-reserve-choke.mjs'
 import { checkRefusalAnchors } from './check-ai-invariant-15.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 
@@ -132,6 +133,14 @@ export const AUDITOR_ADAPTERS = {
   // adapter nothing drives makes the sweep look wider than it is while the `none` arm quietly
   // gets harder to satisfy.
   'check-ai-money-mint.mjs:checkNoForeignCast': (files) => checkNoMoneyCast(files),
+  // Q2's reserve rule. It is the one adapter here whose finding for a planted file comes from its
+  // THIRD rule rather than its first, because the ingestion service is a declared reserve owner
+  // for its two token reserves: a currency reserve written inside it is caught by the quota
+  // argument and not by the file. `checkNoForeignCast`, `checkMintsAreReached` and
+  // `checkSettleOwner` are deliberately NOT here, for the reason the comments above give: no
+  // mutant in the corpus drives them, and an adapter nothing drives makes the sweep look wider
+  // than it is while the `none` arm quietly gets harder to satisfy.
+  'check-ai-reserve-choke.mjs:checkReserveOwners': (files) => checkReserveOwners(files),
   // T1's refusal census. It is the rule that caught the plant `07-tools-hitl.md` names once
   // it stopped allowlisting whole FILES and started anchoring on the text its one admitted
   // throw carries: the extraction controller is an admitted path, so a path-level rule let
