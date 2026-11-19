@@ -87,6 +87,10 @@ import {
   checkPriceBookIsRaced,
   PRICE_BOOK_CALLER,
 } from './check-ai-host-seams-raced.mjs'
+import {
+  checkDispatchIsCornered,
+  checkMintBounds,
+} from './check-ai-queue-dispatch-choke.mjs'
 import { checkRefusalAnchors } from './check-ai-invariant-15.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 
@@ -160,6 +164,19 @@ export const AUDITOR_ADAPTERS = {
     files
       .filter((file) => file.path === PRICE_BOOK_CALLER)
       .flatMap((file) => checkPriceBookIsRaced(file.source)),
+  // Q7's two rules. Both take the planter's `{ path, source }` list unchanged and both report
+  // `path:line` or a path, which is what lets rule 5 tell a problem AT the planted file from one
+  // somewhere else. `checkMintIsReached` is deliberately not here: no mutant in the corpus deletes
+  // a caller of the mint, and an adapter nothing drives makes the sweep look wider than it is.
+  //
+  // `checkMintBounds` and `checkDispatchIsCornered` both need the OWNER module in the file list to
+  // say anything, and the planter hands over one file. That is right for the escaped-dispatch
+  // mutant, whose finding is about the planted file, and it means `checkMintBounds` reports its
+  // "not in the scanned set" nothing rather than a false pass: it returns no problems when the
+  // owner is absent, which the ceiling mutant satisfies because the owner IS the planted file.
+  'check-ai-queue-dispatch-choke.mjs:checkDispatchIsCornered': (files) =>
+    checkDispatchIsCornered(files),
+  'check-ai-queue-dispatch-choke.mjs:checkMintBounds': (files) => checkMintBounds(files),
   // T1's refusal census. It is the rule that caught the plant `07-tools-hitl.md` names once
   // it stopped allowlisting whole FILES and started anchoring on the text its one admitted
   // throw carries: the extraction controller is an admitted path, so a path-level rule let

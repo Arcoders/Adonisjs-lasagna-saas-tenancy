@@ -52,6 +52,63 @@ import type { Mutant } from '../closed_patterns.js'
  * that a priced model places both holds in order.
  */
 export const D5_MUTANTS = {
+  'D5-I7': [
+    {
+      id: 'mut.ai_d5_i7_the_sole_dispatch_bounds_nothing',
+      pattern: 'D5-I7',
+      location: 'packages/ai/src/services/ingestion_queue.ts',
+      anchor: '    if (bytes > AI_QUEUE_PAYLOAD_MAX_BYTES) {',
+      replacement: '    if (bytes > Number.POSITIVE_INFINITY) {',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-queue-dispatch-choke.mjs',
+        auditor: 'checkMintBounds',
+      },
+      why:
+        'THIS PLANT SURVIVED THE GUARD ONCE, which is why its rule reads a comparison rather than a ' +
+        'mention. Every other rule is true of a sole dispatch that bounds nothing: the mint exists, ' +
+        'it is the only dispatch, it has two callers, and it measures the payload. The first version ' +
+        'of rule 4 asked only whether the ceiling was NAMED inside the body, and the name still ' +
+        'appeared two lines down in the refusal message, so the defect wore the choke\u2019s name and ' +
+        'the gate agreed. The behaviour it restores is the shipped one for the single-ingest path: a ' +
+        'payload of any size reaches Redis, which accepts a multi-megabyte entry without ' +
+        'complaining once.',
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: '86e6562',
+    },
+    {
+      id: 'mut.ai_d5_i7_the_dispatch_escapes_its_module',
+      pattern: 'D5-I7',
+      location: 'packages/ai/src/gateway/ai_embed_controller.ts',
+      // Widened by one line, because `const jobId = ...` is two sites in this controller, the
+      // single submit's and the batch's, and rule 1 refuses an anchor that matches either: a
+      // mutation applied to an arbitrary one of several sites tests something nobody chose. This
+      // one is the batch's, which is the method Q7 just took a bound away from.
+      anchor:
+        '    const jobId = (this.deps.newJobId ?? randomUUID)()\n' +
+        '    try {\n      await queue.submitBatch(payload, jobId)',
+      replacement:
+        '    await (queue as never as { q: { dispatch: (a: 1) => void } }).q.dispatch(1)\n' +
+        '    const jobId = (this.deps.newJobId ?? randomUUID)()\n' +
+        '    try {\n      await queue.submitBatch(payload, jobId)',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-queue-dispatch-choke.mjs',
+        auditor: 'checkDispatchIsCornered',
+      },
+      why:
+        'A second place a payload reaches Redis, written through a receiver the obvious pattern ' +
+        'would miss: the review\u2019s correction to this invariant is that a rule keyed on ' +
+        '`.queue.dispatch(` is evaded by `this.#queue` or `deps.rail` on the first attempt, so the ' +
+        'rule is about WHERE and this plant spells the receiver differently on purpose. It is also ' +
+        'the controller this rail just took a bound away from, which is the file a later author is ' +
+        'most likely to put one back in.',
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: '86e6562',
+    },
+  ],
   'D5-I6': [
     {
       id: 'mut.ai_d5_i6_the_deadline_is_absorbed_by_the_error_arm',
