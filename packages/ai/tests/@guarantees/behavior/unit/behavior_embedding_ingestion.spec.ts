@@ -87,6 +87,86 @@ const req = (over: Partial<IngestionRequest> = {}): IngestionRequest => ({
   ...over,
 })
 
+/**
+ * Q8: an empty document body is a typed refusal, and the second case is the one that matters.
+ *
+ * `#drainBounded` returned the empty string for two different facts, "the response carried no body
+ * object" and "the response carried a body that drained to nothing", so an ingest of nothing
+ * succeeded as a one-chunk ingest. Both reachable outcomes of that were wrong: on a permissive
+ * backend an empty row was stored and reported `{ count: 1, inserted: 1 }`, and on a strict
+ * OpenAI-compatible backend the provider answered 400, which maps to `provider_unavailable`, so an
+ * empty document recorded a FAILURE against a perfectly healthy provider's circuit and could trip a
+ * breaker.
+ *
+ * The result union closes the first case. It does NOT close the second, which is the review's own
+ * correction: it separates "a body object exists" from "no body object", never "empty text" from
+ * "non-empty text", and a zero-byte 200 drains to `Buffer.concat([])`, which is the empty string
+ * and is perfectly assignable to a `text: string`. What closes that one is the brand on the
+ * success arm, mintable only through a function that returns `null` for it.
+ */
+test.group('behavior: an empty document is refused before the provider is dialled', () => {
+  test('a 204 with no body at all is a typed refusal', async ({ assert }) => {
+    const h = harness({ fetch: async () => new Response(null, { status: 204 }) })
+    const svc = new EmbeddingIngestionService(h.deps)
+
+    await assert.rejects(
+      () =>
+        svc.ingest(tenant, req({ input: [], sourceUrl: 'https://public.example/none' }), signal()),
+      /empty body/
+    )
+    assert.notInclude(h.events, 'embed', 'the provider was never dialled')
+    assert.isFalse(
+      h.events.some((event) => event.startsWith('insert:')),
+      'and nothing was stored'
+    )
+  })
+
+  test('a 200 with ZERO BYTES is a typed refusal too, which the union alone does not close', async ({
+    assert,
+  }) => {
+    // THE CASE THE BRAND EXISTS FOR. A body object is present and drains to nothing, so every
+    // `ok: true` shape is still satisfiable without it.
+    const h = harness({ fetch: async () => new Response('', { status: 200 }) })
+    const svc = new EmbeddingIngestionService(h.deps)
+
+    await assert.rejects(
+      () =>
+        svc.ingest(tenant, req({ input: [], sourceUrl: 'https://public.example/zero' }), signal()),
+      /empty body/
+    )
+    assert.notInclude(h.events, 'embed')
+  })
+
+  test('a body of nothing but whitespace is refused on the same reading', async ({ assert }) => {
+    // A judgement, and the conservative one: a document of spaces embeds to a vector nobody can
+    // retrieve against and stores a row whose content hash is a space.
+    const h = harness({ fetch: async () => new Response('   \n\t  ', { status: 200 }) })
+    const svc = new EmbeddingIngestionService(h.deps)
+
+    await assert.rejects(
+      () =>
+        svc.ingest(tenant, req({ input: [], sourceUrl: 'https://public.example/blank' }), signal()),
+      /empty body/
+    )
+    assert.notInclude(h.events, 'embed')
+  })
+
+  test('a document with something in it still embeds, so the refusal is not a blanket one', async ({
+    assert,
+  }) => {
+    const h = harness({ fetch: async () => new Response('REAL-BODY', { status: 200 }) })
+    const svc = new EmbeddingIngestionService(h.deps)
+
+    const result = await svc.ingest(
+      tenant,
+      req({ input: [], sourceUrl: 'https://public.example/doc' }),
+      signal()
+    )
+    assert.equal(result.count, 1)
+    assert.include(h.events, 'embed')
+  })
+})
+
 test.group('EmbeddingIngestionService', () => {
   test('runs reserve -> embed -> insert -> settle -> release, in that order', async ({
     assert,

@@ -561,7 +561,19 @@ export default class EmbeddingIngestionService {
         `the document fetch returned HTTP ${response.status}`
       )
     }
-    return this.#drainBounded(response, maxBytes)
+    const drained = await this.#drainBounded(response, maxBytes)
+    if (!drained.ok) {
+      // The same typed class every other failure of this fetch already uses, which is the point of
+      // the invariant rather than a detail: a blocked URL, a non-2xx, a mid-transfer read failure
+      // and an over-cap body are all `doc_fetch_blocked`, and an empty body was the one failure
+      // mode of this fetch that SUCCEEDED. It is the odd one out that the `string` return type made
+      // expressible.
+      throw new AIException(
+        'doc_fetch_blocked',
+        'the document fetch returned an empty body, so there is nothing to embed'
+      )
+    }
+    return drained.text
   }
 
   /**
@@ -569,10 +581,31 @@ export default class EmbeddingIngestionService {
    * destroys the pinned socket) the moment the accumulated bytes exceed
    * `maxBytes`. Bounding DURING transfer, not after a full buffer, is what makes
    * `ingestionMaxBytes` a real memory bound rather than a post-mortem rejection.
+   *
+   * ## Q8: THE RESULT IS A UNION AND "EMPTY" HAS NO SPELLING IN ITS SUCCESS ARM
+   *
+   * This returned `string`, and it returned the EMPTY string for two different facts: the response
+   * carried no body object at all, and the response carried a body that drained to nothing. An
+   * ingest of nothing then succeeded as a one-chunk ingest, which is this domain's second instance
+   * of an absence conflated with a value.
+   *
+   * Both reachable outcomes of that were wrong and both are closed here. On a permissive backend an
+   * empty row was stored and reported `{ count: 1, inserted: 1 }`. On a strict OpenAI-compatible
+   * backend the provider answered 400, which maps to `provider_unavailable`, so `#embedObserved`
+   * recorded a FAILURE against a perfectly healthy provider's circuit: an empty document could trip
+   * a breaker. Refusing before the dial takes the provider out of the story entirely.
+   *
+   * **The union alone would not have been enough and the review said so.** It separates "a body
+   * object exists" from "no body object", never "empty text" from "non-empty text", and
+   * `{ ok: true, text: Buffer.concat([]).toString('utf8') }` type-checks perfectly. So the success
+   * arm carries a brand minted only by {@link nonEmptyText}, and the only way to build that arm is
+   * to run the mint and handle its `null`. The brand is file-local and unexported, so no call site
+   * outside this module can forge one, and `return ''` stops compiling in both places.
    */
-  async #drainBounded(response: Response, maxBytes: number): Promise<string> {
+  async #drainBounded(response: Response, maxBytes: number): Promise<DrainedDocument> {
     const body = response.body
-    if (!body) return ''
+    // Not `return ''`: no body object is not an empty document, and the two had one spelling.
+    if (!body) return { ok: false, reason: 'empty_body' }
     const reader = body.getReader()
     const chunks: Uint8Array[] = []
     let total = 0
@@ -606,10 +639,50 @@ export default class EmbeddingIngestionService {
       // socket; after a clean end it is a no-op on the drained stream.
       await reader.cancel().catch(() => {})
     }
-    return Buffer.concat(
-      chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))
-    ).toString('utf8')
+    const text = nonEmptyText(
+      Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).toString(
+        'utf8'
+      )
+    )
+    // The zero-chunk path, which the union alone does not close: a 200 with zero bytes drains to
+    // `Buffer.concat([])` and that is the empty string, perfectly assignable to a `text: string`.
+    // Reading the mint's `null` is what makes it a refusal instead.
+    if (text === null) return { ok: false, reason: 'empty_body' }
+    return { ok: true, text }
   }
+}
+
+/**
+ * A document body that reached its reader with something in it.
+ *
+ * `declare const` rather than a real `Symbol`, which is the choice `runtime/human_text.ts` argues
+ * for `WholeHumanText`: the brand carries nothing at runtime and the value is a plain string that
+ * gets chunked, hashed and embedded, so a symbol key would mean a wrapper object and an unwrap at
+ * every one of those sites for a claim the type already makes.
+ *
+ * Unexported on purpose. Nothing outside this module needs to name it, and a brand nobody else can
+ * name is one nobody else can cast to, which is the hole `check-ai-invariant-17.mjs` exists to
+ * close for the one brand in this package that IS exported.
+ */
+declare const NON_EMPTY_TEXT: unique symbol
+
+type NonEmptyText = string & { readonly [NON_EMPTY_TEXT]: 'nonEmptyText' }
+
+/** What a drained body is: text that exists, or the one reason it does not. */
+type DrainedDocument =
+  | { readonly ok: true; readonly text: NonEmptyText }
+  | { readonly ok: false; readonly reason: 'empty_body' }
+
+/**
+ * The ONE mint. It admits text that has something in it and refuses the rest; it never substitutes,
+ * which is the invariant rather than an implementation note.
+ *
+ * `trim()` decides emptiness, because a document of nothing but whitespace embeds to a vector
+ * nobody can retrieve against and stores a row whose content hash is a space. That is a judgement
+ * and it is the conservative one: the alternative admits a document the ingest cannot use.
+ */
+function nonEmptyText(value: string): NonEmptyText | null {
+  return value.trim().length === 0 ? null : (value as NonEmptyText)
 }
 
 /**
