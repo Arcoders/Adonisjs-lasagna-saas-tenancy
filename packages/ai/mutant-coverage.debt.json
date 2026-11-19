@@ -40,7 +40,7 @@
   ],
   "derivedBy": "design/ai-rebuild/COVERAGE.md, minus the patterns in the corpus",
   "patternsInCoverage": 97,
-  "patternsWithMutant": 18,
+  "patternsWithMutant": 19,
   "floorExceptions": {
     "D7-I3": "One call site, and a second would be one nobody chose. D7-I3's three filed locations collapsed into a single seam: the attester hands the obligation parameters to the shared judge in exactly one place, and that place is the mutant. Of the other two, `attest.ts:217` named `ATTESTED_CAPABILITIES`, which is DELETED, and code that no longer exists cannot carry a mutant without inventing a site the repair removed. `evaluate.ts:127` named the direct `capabilityById` lookup that skipped the deprecation alias, and reverting it is a NULL mutant wearing a mutant name: MEASURED, zero descriptors in `AI_CAPABILITY_MANIFEST` carry `deprecated`, so `resolveCapabilityId` returns on its first branch for every published id and the two spellings are behaviourally identical today. `ai_capability_negotiation.spec.ts:178` already says v1 ships nothing deprecated, and its alias loop iterates an empty list. So the alias half of this repair is correct and UNOBSERVABLE in this tree, which is the honest reading and is why it gets no mutant rather than a decorative one."
   },
@@ -94,7 +94,6 @@
     "D3-I6",
     "D3-I7",
     "D3-I8",
-    "D5-I1",
     "D5-I2",
     "D5-I3",
     "D5-I5",
@@ -175,7 +174,6 @@
     "D3-I6": "medium",
     "D3-I7": "high",
     "D3-I8": "high",
-    "D5-I1": "high",
     "D5-I2": "high",
     "D5-I3": "critical",
     "D5-I5": "medium",

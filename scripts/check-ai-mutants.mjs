@@ -81,6 +81,7 @@ import { judge as judgeBoundedReads } from './check-bounded-reads.mjs'
 import { checkNoGrownLocals } from './check-ai-wire-bound.mjs'
 import { checkCappedOnce, checkOneMint } from './check-ai-invariant-18.mjs'
 import { checkNoForeignCast } from './check-ai-invariant-17.mjs'
+import { checkNoForeignCast as checkNoMoneyCast } from './check-ai-money-mint.mjs'
 import { checkRefusalAnchors } from './check-ai-invariant-15.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 
@@ -123,6 +124,14 @@ export const AUDITOR_ADAPTERS = {
   // refuses, written through a cast the brand cannot refuse. `checkMintIsReached` is not here
   // for the reason the comment above gives, no mutant drives it.
   'check-ai-invariant-17.mjs:checkNoForeignCast': (files) => checkNoForeignCast(files),
+  // Q1's cast rule, and it is here for the same one plant shape D4-I4's is: the defect the brand
+  // refuses, written through the cast the brand cannot. `checkMintsAreReached` and
+  // `checkMintRoundsUp` are deliberately NOT here. Handed the planted file alone the first would
+  // report that the mint module is missing from the scanned set, which names another path and the
+  // filter drops, and the second judges only the mint module, which no mutant plants in. An
+  // adapter nothing drives makes the sweep look wider than it is while the `none` arm quietly
+  // gets harder to satisfy.
+  'check-ai-money-mint.mjs:checkNoForeignCast': (files) => checkNoMoneyCast(files),
   // T1's refusal census. It is the rule that caught the plant `07-tools-hitl.md` names once
   // it stopped allowlisting whole FILES and started anchoring on the text its one admitted
   // throw carries: the extraction controller is an admitted path, so a path-level rule let

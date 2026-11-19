@@ -124,9 +124,32 @@ export function countOf(haystack, needle) {
  * `kind` is the derivation's own verdict and not the row's status: `unique` is the only one that
  * becomes a row without a hand. `absent` means the text is gone, `prose` that the span carries no
  * code at all, `ambiguous` that no widening is ever unique.
+ *
+ * ## A CANDIDATE HAS TO IDENTIFY THE FROZEN CONSTRUCT BEFORE IT IS JUDGED AGAINST TODAY
+ *
+ * This loop used to widen only until the candidate was unique in TODAY'S file, and that is a
+ * different question from "does this text name the construct the finding was measured on".
+ * `08-cost-quota.md`'s Q1 is what measured the difference, and it is the same class this
+ * instrument was built to close, arriving through a door nobody had tried: not a stale anchor, but
+ * a derivation that NARROWS.
+ *
+ * `cost_gate.ts:359` is the worked case. Its frozen line is `return (`, which appears three times
+ * in the frozen file, so the loop widened to two lines, took
+ * `return (\n    perCall * calls +`, and that was right. Q1 then repaired that return into a
+ * `wholeMicros(...)` call, which removed one of today's three matches; the next run found `return
+ * (` unique in today's file at extra 0, accepted it, and pointed a high-severity row about
+ * fractional micros at the `return (` inside `isModelPrice`, an unrelated predicate forty lines
+ * away. Unique in today's tree, correct by construction, wrong in fact, and silent: the row would
+ * have read `open` and MATCHING for ever, which is worse than red.
+ *
+ * So a candidate must occur exactly once in the FROZEN file as well. That is what makes it a name
+ * for the construct rather than a string that happens to be rare right now, and it is the reason
+ * the frozen side is counted at all: an ambiguous candidate carries no information about which of
+ * its occurrences the line number meant.
  */
 export function deriveAnchor(frozenSource, todaySource, line) {
-  const frozen = normalise(frozenSource).split('\n')
+  const frozenText = normalise(frozenSource)
+  const frozen = frozenText.split('\n')
   const today = normalise(todaySource)
 
   // The location's OWN line decides whether there is anything to anchor. Widening exists for a line
@@ -139,6 +162,8 @@ export function deriveAnchor(frozenSource, todaySource, line) {
       .slice(line - 1, line + extra)
       .join('\n')
       .trim()
+    // Ambiguous where it came from is no anchor, whatever today's tree happens to hold.
+    if (countOf(frozenText, candidate) !== 1) continue
     const hits = countOf(today, candidate)
     if (hits === 1) return { kind: 'unique', anchor: candidate, lines: extra + 1 }
     if (hits === 0) return { kind: 'absent', anchor: candidate, lines: extra + 1 }
@@ -493,6 +518,44 @@ function selfTest() {
     const { rows, problems } = derive([loc('a.ts', 1)], reader(frozen), reader(today), {})
     check('8 widens to become unique', problems.length === 0 && rows[0]?.lines === 2)
     check('8 the anchor spans two lines', rows[0]?.anchor === 'if (x) {\n  doTheThing()')
+  }
+
+  // 12. A candidate ambiguous in the FROZEN file is no anchor, however rare it is today.
+  {
+    // Q1's measured case, reduced. `return (` appears three times in the frozen file and the line
+    // number cannot say which, so it names no construct; a tree that happens to hold one of them
+    // must not make it an anchor, because the one it holds may be a different construct entirely,
+    // which is what happened: a row about fractional micros derived onto `isModelPrice`.
+    const frozen = { 'a.ts': 'return (\n  perCall * calls\n)\nreturn (\n  other\n)\n' }
+    const today = { 'a.ts': 'return (\n  something + else\n)\n' }
+    const { rows, problems } = derive([loc('a.ts', 1)], reader(frozen), reader(today), {})
+    check('12 the ambiguous first line is skipped', rows.length === 0 && problems.length === 1)
+    check('12 the verdict is absent, not unique', problems[0]?.includes('"absent"') === true)
+  }
+
+  // 13. The same shape, with the repair landing: once widened past the ambiguity it anchors.
+  {
+    const frozen = { 'a.ts': 'return (\n  perCall * calls\n)\nreturn (\n  other\n)\n' }
+    const today = { 'a.ts': 'x\nreturn (\n  perCall * calls\n)\nreturn (\n  other\n)\n' }
+    const { rows, problems } = derive([loc('a.ts', 1)], reader(frozen), reader(today), {})
+    check('13 widening past the ambiguity anchors', problems.length === 0 && rows.length === 1)
+    check('13 the anchor carries both lines', rows[0]?.anchor === 'return (\n  perCall * calls')
+    check('13 and records its width', rows[0]?.lines === 2)
+  }
+
+  // 14. A line unique in the frozen file and gone from today is still `absent` at width one, which
+  // is the arm the frozen count must not break: most closures are this shape.
+  {
+    const frozen = { 'a.ts': 'const divisor = Math.floor(p)\nconst b = 2\n' }
+    const today = { 'a.ts': 'const divisor = Math.min(p)\nconst b = 2\n' }
+    const { rows, problems } = derive([loc('a.ts', 1)], reader(frozen), reader(today), {})
+    check('14 a repaired unique line is absent at width one', rows.length === 0 && problems.length === 1)
+    check(
+      '14 and a hand row closes it',
+      derive([loc('a.ts', 1)], reader(frozen), reader(today), {
+        'a.ts:1': { derivation: 'absent', status: 'closed', closedBy: 'abc1234', reason: 'r' },
+      }).rows[0]?.status === 'closed'
+    )
   }
 
   // 9. normalise: a trailing comment does not change the code, and a comment line empties.

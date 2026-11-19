@@ -143,8 +143,35 @@ const TOTAL = 183
  * because the second plant measured it: an empty detector list under `kind: 'on'` still typechecks.
  * The slice leaves D7-I2's other three rows open and says so, two of them blocked by D3-I1 and one
  * repaired against an anchor that still matches.
+ *
+ * TWENTY-SIX SINCE `28b4ca9`, AND ONE OF THE TWO CHANGED THE INSTRUMENT THAT CLOSED IT. Q1 closes
+ * `cost_gate.ts:323`, the divisor floor and the clamp beside it, and `:359`, the estimator's exit,
+ * where a fractional micros figure left a function whose docblock promised whole ones. Both are
+ * clean closures: the first text is gone and the second is a `wholeMicros(...)` call whose branded
+ * return type refuses the bare arithmetic with TS2322.
+ *
+ * `:359` is the one to read, because deriving its anchor against today's tree STOPPED NAMING ITS
+ * CONSTRUCT. The frozen line is `return (`, which occurs three times in the frozen file, so the
+ * derivation widened to two lines and was right. Q1's repair removed one of today's three matches,
+ * and the next derivation found `return (` unique at width one and pointed a high-severity row
+ * about fractional micros at the `return (` inside `isModelPrice`, an unrelated predicate forty
+ * lines away. Unique in today's tree, correct by construction, wrong in fact, and SILENT: the row
+ * would have read open and matching for ever, which is worse than red. So
+ * `build-location-anchors.mjs` now requires a candidate to occur exactly once in the FROZEN file
+ * before judging it against today, which is what makes it a name for a construct rather than a
+ * string that happens to be rare right now. Re-deriving all 183 rows after that change moved no
+ * committed anchor, so the hole was real and this rail is the first to have stepped in it.
+ *
+ * Q1'S THIRD LOCATION, `:353`, STAYS OPEN AND MUST NOT BE CLOSED. Its anchor is
+ * `priceFloor(input.price.requestMicros) +`, the fractional fee term, and the repair deliberately
+ * leaves that line exactly where it is: the rounding happens once at the exit, so the interior
+ * terms stay ordinary numbers and a host may keep declaring `requestMicros: 0.4`. The defect is
+ * repaired and its line is quiet, which is the first half of the floor-in-both-directions above,
+ * met for the third time. Worse than for `tool_input.ts:71`: a cleanly-derived open row cannot
+ * carry a `reason` at all, because `reason` is a hand row's field and a hand row over a location
+ * that derives cleanly is refused, so the only record of this one is a commit message.
  */
-const CLOSED_FLOOR = 24
+const CLOSED_FLOOR = 26
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

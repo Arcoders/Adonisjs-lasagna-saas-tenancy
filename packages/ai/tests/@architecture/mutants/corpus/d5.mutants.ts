@@ -1,9 +1,28 @@
 import type { Mutant } from '../closed_patterns.js'
 
 /**
- * D5, the cost and quota rail. One pattern has mutants today, `D5-I4`, and it has three because
- * three of its four locations are closed: MTR-02 retired `isCarriedReservation` in `ec2cc0f` and
- * `carriedReservation` over sol's `parseQuotaReservation` is what stands there now.
+ * D5, the cost and quota rail. Two patterns have mutants today. `D5-I4` has three because three of
+ * its four locations are closed: MTR-02 retired `isCarriedReservation` in `ec2cc0f` and
+ * `carriedReservation` over sol's `parseQuotaReservation` is what stands there now. `D5-I1` has
+ * two, from `28b4ca9`, and they are the two faces of one promise nothing kept: a docblock saying
+ * the estimator "rounds UP to whole micros" over a body that never rounded the total, and a divisor
+ * floored to zero inside the function that prices pictures.
+ *
+ * ## ONE OF THE TWO IS CAUGHT BY A SCANNER AND THE OTHER CANNOT BE, WHICH IS THE PAIR'S POINT
+ *
+ * Q1's mechanism is a brand, so the arithmetic defect is a compile error: `perCall * calls + ...`
+ * is a `number` and does not satisfy `WholeMicros`, measured by planting it for TS2322. A mutant
+ * has to get PAST the compiler to be a mutant at all, so the only way to re-plant that defect is
+ * through the cast the brand cannot refuse, and that is exactly the hole
+ * `check-ai-money-mint.mjs` was written for. So the first mutant is caught by a named guard, and
+ * what it proves is not that the brand works but that its residue is guarded.
+ *
+ * The second cannot be caught by anything at scan level and says so. A divisor used at the wrong
+ * precision is arithmetic, in a line whose shape is identical either way, and the only thing that
+ * can tell `Math.floor(0.5)` from `0.5` is a case that seeds a divisor between zero and one.
+ * Nothing in the suite did: the estimator spec iterated `[undefined, 0, -1, NaN, Infinity]` and
+ * the price-unknown spec `[0, -1, NaN]`, so the "clamped down" assertion stayed green over the
+ * shipped defect for the life of the package.
  *
  * `D5-I4` is also the pattern that makes rule 4's floor measurable rather than assumed. The floor
  * asks for at least two mutants from different call sites for a critical or high pattern, and this
@@ -19,6 +38,61 @@ import type { Mutant } from '../closed_patterns.js'
  * than to sol.
  */
 export const D5_MUTANTS = {
+  'D5-I1': [
+    {
+      id: 'mut.ai_d5_i1_fractional_micros_through_a_cast',
+      pattern: 'D5-I1',
+      location: 'packages/ai/src/gateway/cost_gate.ts',
+      anchor: 'return wholeMicros(\n    perCall * calls +',
+      replacement: 'return <WholeMicros>(\n    perCall * calls +',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-money-mint.mjs',
+        auditor: 'checkNoForeignCast',
+      },
+      why:
+        'Framing 1040, re-planted the only way it can still be written. The estimator promised whole ' +
+        'micros in its own docblock and never rounded the total, because `priceFloor` hands back a ' +
+        'price component exactly as the host declared it, so a `requestMicros` of 0.4 multiplied by ' +
+        'the call count left this function fractional and reached the reserve amount, ' +
+        '`estimatedCostMicros` on an append-only audit row, and an integer column whose checksum then ' +
+        'reads a truncation of what the row stores. The brand makes the bare arithmetic a compile ' +
+        'error, so the defect can only come back through a cast, which is what this plants and what ' +
+        'rule 1 of the new scan refuses by file.',
+      severity: 'high',
+      reviewed: '2026-11-19',
+      closedBy: '28b4ca9',
+    },
+    {
+      id: 'mut.ai_d5_i1_divisor_floored_to_a_free_image',
+      pattern: 'D5-I1',
+      location: 'packages/ai/src/gateway/cost_gate.ts',
+      anchor: 'const divisor = Math.min(pixelsPerToken, MAX_AI_IMAGE_PIXELS_PER_TOKEN)',
+      replacement:
+        'const divisor = Math.max(1, Math.min(Math.floor(pixelsPerToken), MAX_AI_IMAGE_PIXELS_PER_TOKEN))',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scan can tell `Math.floor(0.5)` from `0.5`: the line has the same shape either way and ' +
+          'the difference is arithmetic. The oracle is a case that seeds a divisor in the open ' +
+          'interval, `a fractional divisor is used at the precision the price book declared it` in ' +
+          '`behavior_ai_cost_estimator.spec.ts`, which is Q1\u2019s first mutant spec and the one the ' +
+          'suite never had.',
+      },
+      why:
+        'The shipped defect at the census\u2019s own `cost_gate.ts:323`, which is the most expensive ' +
+        'divisor a host can declare being priced as if it were the cheapest. `Math.floor(0.5)` is 0 ' +
+        'and the `Math.max(1, ...)` beside it raised that to 1, so a 1000x1000 image at half a pixel ' +
+        'per token was charged 1,000,000 tokens instead of 2,000,000: an under-estimate, which is the ' +
+        'one direction this module calls unrecoverable, because `settle` clamps to the reservation ' +
+        'and an unreserved micro stops being RECORDED rather than being refused. The clamp was also ' +
+        'guarding a state that cannot arrive, since the gate refuses a non-positive divisor before ' +
+        'the arithmetic runs.',
+      severity: 'low',
+      reviewed: '2026-11-19',
+      closedBy: '28b4ca9',
+    },
+  ],
   'D5-I4': [
     {
       id: 'mut.ai_d5_i4_hand_rolled_shape_check',

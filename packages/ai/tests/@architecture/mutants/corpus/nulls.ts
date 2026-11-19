@@ -5,7 +5,8 @@ import type { NullMutant } from '../closed_patterns.js'
  *
  * Without these the whole corpus passes against an auditor that returns a problem for every input,
  * which is the empty-grep rule turned on the protocol itself. One per mechanism the corpus names,
- * which today is one, `check-bounded-reads.mjs`'s `judge`, plus two that apply to every auditor.
+ * which today is two, `check-bounded-reads.mjs`'s `judge` and `check-ai-money-mint.mjs`'s
+ * `checkNoForeignCast`, plus two that apply to every auditor.
  *
  * **EACH EDIT IS AS WIDE AS ITS SENTENCE.** An arm claiming to rename a local and renaming one of its
  * occurrences is a `ReferenceError` measuring the negation of its own claim. That has happened three
@@ -26,6 +27,21 @@ export const AI_NULL_MUTANTS: readonly NullMutant[] = [
       'because its own docblock and `safe_fetch.ts`’s both name all three buffering methods in ' +
       'prose. An auditor that flagged this comment would be a grep reporting its own explanation, ' +
       'which is the defect `check-mutant-campaigns.mjs` rule 2 was written for.',
+  },
+  {
+    id: 'nul.ai_comment_names_the_forbidden_cast',
+    location: 'packages/ai/src/gateway/cost_gate.ts',
+    anchor: '  const calls = resolveCalls(input.calls)',
+    replacement:
+      '  // never write `as WholeMicros` here, and `<WholeTokens>x` is no better\n' +
+      '  const calls = resolveCalls(input.calls)',
+    why:
+      'Q1\u2019s own null arm, and it is the sharpest one available against a cast rule, because the ' +
+      'module it edits is the one the rule exists to watch: a scan that flagged a comment naming the ' +
+      'forbidden cast would be a grep reporting its own explanation, which is the exact failure a ' +
+      'guard of mine shipped in D4 when it read the comment describing a defect and reported OK over ' +
+      'the defect. `check-ai-money-mint.mjs` blanks comments through the same `stripComments` helper ' +
+      'the family uses, and this arm is what holds that it still does.',
   },
   {
     id: 'nul.ai_whitespace_reflow',
