@@ -589,7 +589,7 @@ function auditReplicator({ healthy }: { healthy: boolean }): AiAuditReplicator {
   }
   const reader = {
     readReplicationCheckpoint: async () => undefined,
-    writeReplicationCheckpoint: async () => {},
+    advanceReplicationCheckpoint: async () => 'written' as const,
     readReplicationPositions: async () => [],
     async *exportStream() {
       yield [entry]

@@ -8,6 +8,7 @@ import {
   __setAiGuardDispatcherForTests,
 } from '../../../../src/guards/ai_guard_audit.js'
 import { MAX_AI_AUDIT_PAGE, MAX_AI_AUDIT_PAGE_SIZE } from '../../../../src/config/constants.js'
+import { planCheckpointAdvance, writeOutcomeOf } from '../../../../src/audit/checkpoint_advance.js'
 
 /**
  * The audit reader stays tenant-isolated: it re-asserts scope before any raw read,
@@ -211,7 +212,7 @@ test.group('AiAuditReader: keyset export + checkpoints', () => {
     assert.match(queries[0]!.sql, /order by tenant_id asc, seq asc/i)
   })
 
-  test('readCheckpoint returns a tenant seed; writeCheckpoint upserts additively (never a chain row)', async ({
+  test('readCheckpoint returns a tenant seed; advanceCheckpoint binds the PLANNED advance and never a chain row', async ({
     assert,
   }) => {
     const { reader } = fakeReader({
@@ -220,12 +221,42 @@ test.group('AiAuditReader: keyset export + checkpoints', () => {
     assert.deepEqual(await reader.readCheckpoint('t1'), { seq: 5, checksum: 'abc' })
     assert.isUndefined(await reader.readCheckpoint('nope'))
 
+    // The payload cannot be hand-built: `planCheckpointAdvance` is the only producer, and it
+    // yields an `advance` arm only for a candidate strictly above what is stored. That is the
+    // mechanism, so the spec obtains the payload the way production does.
+    const plan = planCheckpointAdvance({ seq: 5 }, { seq: 9, checksum: 'def' })
+    assert.equal(plan.kind, 'advance')
+    if (plan.kind !== 'advance') return
+
     const { reader: w, queries } = fakeReader()
-    await w.writeCheckpoint('t1', 9, 'def')
+    await w.advanceCheckpoint('t1', plan.advance)
     const insert = queries.find((q) => /insert into/i.test(q.sql))!
     assert.include(insert.sql.toLowerCase(), 'ai_audit_checkpoints')
     assert.include(insert.sql.toLowerCase(), 'on conflict')
     assert.notInclude(insert.sql.toLowerCase(), 'ai_audit_logs')
     assert.deepEqual(insert.bindings, ['t1', 9, 'def'])
+  })
+
+  test('a driver that reports no row count is UNREADABLE, never a successful advance', async ({
+    assert,
+  }) => {
+    // THE CASE THE FIRST DESIGN ASKED FOR AND THIS ONE DELETED, replaced by what a unit can
+    // honestly hold. An SQL-substring assertion on `WHERE EXCLUDED.last_seq` stays green against
+    // `WHERE EXCLUDED.last_seq > 0`, which rewinds every mark above zero, so the clause is held
+    // by `check-ai-checkpoint-monotonic.mjs` (which reads the comparison's right-hand side) and
+    // by the real-PG trigger spec. What belongs here is the outcome: this fake answers
+    // `{ rows: [] }` like every double in this package, there is no `rowCount` in it, and the
+    // reader must say so rather than inherit "it worked" from a resolved promise. That is the
+    // same absence-as-a-value shape the command's own operator line was built around.
+    const { reader } = fakeReader()
+    const plan = planCheckpointAdvance(undefined, { seq: 1, checksum: 'a' })
+    if (plan.kind !== 'advance') return assert.fail('an advance from nothing is an advance')
+    assert.equal(await reader.advanceCheckpoint('t1', plan.advance), 'unreadable')
+
+    // And the three readings of a count, which is the whole of the vocabulary.
+    assert.equal(writeOutcomeOf({ rowCount: 1 }), 'written')
+    assert.equal(writeOutcomeOf({ rowCount: 0 }), 'refused')
+    assert.equal(writeOutcomeOf([]), 'unreadable')
+    assert.equal(writeOutcomeOf(null), 'unreadable')
   })
 })

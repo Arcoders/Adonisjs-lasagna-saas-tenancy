@@ -7,6 +7,12 @@ import type { Writable } from 'node:stream'
 import AiAuditReader from '../ai_audit_reader.js'
 import AiAuditWriter from '../ai_audit_writer.js'
 import { auditEntryToRecord, csvHeader, toCsvRow, toNdjsonLine } from '../ai_audit_export.js'
+import {
+  planCheckpointAdvance,
+  type CheckpointPlanKind,
+  type CheckpointStandoff,
+  type CheckpointWriteOutcome,
+} from '../checkpoint_advance.js'
 
 /**
  * Archive a tenant's AI audit segment, the DEFAULT retention path that
@@ -139,11 +145,70 @@ export default class AiAuditArchive extends BaseCommand {
       return
     }
 
-    // 3. Advance the signed checkpoint (additive; never a chain row).
-    await reader.writeCheckpoint(this.tenant, lastSeq, lastChecksum)
-    this.logger.success(
-      `Archived ${count} row(s) for tenant ${this.tenant} to ${this.out} (${format}); ` +
-        `checkpoint advanced to seq ${lastSeq}. No rows were pruned.`
-    )
+    // 3. Advance the signed checkpoint (additive; never a chain row), through the plan.
+    //
+    // THE EXPORT IS THE OPERATOR'S DELIVERABLE AND IT IS ALREADY WRITTEN, which is why a
+    // backdated run still gets its file and then reads a line saying the mark did not move. The
+    // alternative, refusing the whole command, would mean an operator cannot export an old window
+    // at all, and the export is not what the attack rewinds.
+    const archived = `Archived ${count} row(s) for tenant ${this.tenant} to ${this.out} (${format}). No rows were pruned.`
+    const plan = planCheckpointAdvance(await reader.readCheckpoint(this.tenant), {
+      seq: lastSeq,
+      checksum: lastChecksum,
+    })
+
+    if (plan.kind === 'advance') {
+      const wrote = await reader.advanceCheckpoint(this.tenant, plan.advance)
+      this.logger.log(`${archived} ${CHECKPOINT_WRITE_LINES[wrote](plan.from, plan.advance.seq)}`)
+      if (wrote !== 'written') this.exitCode = 1
+      return
+    }
+
+    this.logger.log(`${archived} ${CHECKPOINT_REFUSAL_LINES[plan.kind](plan)}`)
+    if (plan.kind === 'rewind') this.exitCode = 1
   }
 }
+
+/**
+ * One operator line per outcome that is NOT an advance, as a `Record` over the closed vocabulary
+ * minus the arm the command narrows itself.
+ *
+ * The point is what does NOT compile. A fourth plan kind fails the build here, because `Exclude`
+ * is taken over the same closed array the planner returns, and so does a kind whose line somebody
+ * forgot. A `switch` would have absorbed either in a `default:` arm and printed whatever that arm
+ * says, which on this subject is "checkpoint advanced" over a checkpoint that did not move. That
+ * was the shipped defect: `writeCheckpoint` resolved to `void`, the success line was
+ * unconditional, and the one case an operator most needs to see, a backdated archive whose mark
+ * went nowhere, read exactly like the normal one.
+ *
+ * There is no `advance` entry on purpose. Its line is the write outcome's, below, and an entry
+ * here would be prose no run can reach, which is the dead control this rail exists to remove
+ * rather than add.
+ */
+const CHECKPOINT_REFUSAL_LINES: Record<
+  Exclude<CheckpointPlanKind, 'advance'>,
+  (standoff: CheckpointStandoff) => string
+> = {
+  noop: (standoff) =>
+    `The checkpoint already stands at seq ${standoff.at}, so it was left alone: this segment ends ` +
+    `where the last archive did, which is an idempotent re-run and not a fault.`,
+  rewind: (standoff) =>
+    `THE CHECKPOINT WAS NOT ADVANCED. It stands at seq ${standoff.at} and this segment ends at ` +
+    `seq ${standoff.proposed}, which is BEHIND it, so advancing would lower the mark an ` +
+    `incremental verify anchors to. The export above is complete; re-run without a backdated ` +
+    `--to to move the mark.`,
+}
+
+/** The same discipline for what the database said, so an unreadable row count is not a success. */
+const CHECKPOINT_WRITE_LINES: Record<CheckpointWriteOutcome, (from: number, to: number) => string> =
+  {
+    written: (from, to) => `Checkpoint advanced from seq ${from} to seq ${to}.`,
+    refused: (from, to) =>
+      `The checkpoint was NOT advanced to seq ${to}: the database refused the write, which means ` +
+      `another run moved the mark past seq ${from} while this one was exporting. The export above ` +
+      `is complete and nothing is lost; re-run to pick up from the new mark.`,
+    unreadable: (_from, to) =>
+      `The checkpoint write to seq ${to} was issued and the driver reported no row count, so ` +
+      `whether the mark moved is UNKNOWN. Read ai_audit_checkpoints before relying on it: this ` +
+      `command will not report an advance it cannot see.`,
+  }

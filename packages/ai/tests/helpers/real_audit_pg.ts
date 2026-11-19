@@ -97,6 +97,58 @@ const CREATE_REPLICATION_TABLE = `
     replicated_at timestamptz NOT NULL DEFAULT now()
   )`
 
+/**
+ * The RETENTION checkpoint table (the archive mark), mirroring
+ * `0003_create_ai_audit_checkpoints_table.stub`. Provisioned from D6-I4 onward because the
+ * monotonic guarantee is a property of BOTH checkpoint tables and a spec cannot assert on a table
+ * the harness does not own.
+ */
+const CREATE_CHECKPOINT_TABLE = `
+  CREATE TABLE backoffice.ai_audit_checkpoints (
+    tenant_id uuid PRIMARY KEY,
+    last_seq bigint NOT NULL,
+    last_checksum char(64) NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`
+
+/**
+ * The no-rewind triggers, mirroring `0008_ai_audit_checkpoints_monotonic.stub`.
+ *
+ * Kept apart from {@link TRIGGERS} because they are a different claim: those make the chain
+ * append-only, these make a mark monotonic. A checkpoint is still UPSERTED, so the chain's own
+ * immutability rules would make the second archive run fail, which is why the stubs say in their
+ * own words that no immutability trigger guards these tables.
+ */
+const CHECKPOINT_TRIGGERS = [
+  `CREATE OR REPLACE FUNCTION backoffice.ai_audit_checkpoint_no_rewind()
+   RETURNS TRIGGER AS $$
+   BEGIN
+     IF NEW.last_seq < OLD.last_seq THEN
+       RAISE EXCEPTION 'ai_audit_checkpoints.last_seq may only move forward (% -> %)',
+         OLD.last_seq, NEW.last_seq
+         USING ERRCODE = 'check_violation';
+     END IF;
+     RETURN NEW;
+   END;
+   $$ LANGUAGE plpgsql`,
+  `CREATE TRIGGER ai_audit_checkpoints_no_rewind BEFORE UPDATE ON backoffice.ai_audit_checkpoints
+   FOR EACH ROW EXECUTE FUNCTION backoffice.ai_audit_checkpoint_no_rewind()`,
+  `CREATE OR REPLACE FUNCTION backoffice.ai_audit_replication_no_rewind()
+   RETURNS TRIGGER AS $$
+   BEGIN
+     IF NEW.last_replicated_seq < OLD.last_replicated_seq THEN
+       RAISE EXCEPTION 'ai_audit_replication_checkpoints.last_replicated_seq may only move forward (% -> %)',
+         OLD.last_replicated_seq, NEW.last_replicated_seq
+         USING ERRCODE = 'check_violation';
+     END IF;
+     RETURN NEW;
+   END;
+   $$ LANGUAGE plpgsql`,
+  `CREATE TRIGGER ai_audit_replication_no_rewind
+   BEFORE UPDATE ON backoffice.ai_audit_replication_checkpoints
+   FOR EACH ROW EXECUTE FUNCTION backoffice.ai_audit_replication_no_rewind()`,
+]
+
 const TRIGGERS = [
   `CREATE OR REPLACE FUNCTION backoffice.ai_audit_logs_no_mutate()
    RETURNS TRIGGER AS $$
@@ -121,7 +173,16 @@ export async function dropAiAuditTable(client: Client): Promise<void> {
     .rawQuery('DROP TABLE IF EXISTS backoffice.ai_audit_replication_checkpoints CASCADE')
     .catch(() => {})
   await client
+    .rawQuery('DROP TABLE IF EXISTS backoffice.ai_audit_checkpoints CASCADE')
+    .catch(() => {})
+  await client
     .rawQuery('DROP FUNCTION IF EXISTS backoffice.ai_audit_logs_no_mutate() CASCADE')
+    .catch(() => {})
+  await client
+    .rawQuery('DROP FUNCTION IF EXISTS backoffice.ai_audit_checkpoint_no_rewind() CASCADE')
+    .catch(() => {})
+  await client
+    .rawQuery('DROP FUNCTION IF EXISTS backoffice.ai_audit_replication_no_rewind() CASCADE')
     .catch(() => {})
 }
 
@@ -129,7 +190,9 @@ export async function createAiAuditTable(client: Client): Promise<void> {
   await dropAiAuditTable(client)
   await client.rawQuery(CREATE_TABLE)
   await client.rawQuery(CREATE_REPLICATION_TABLE)
+  await client.rawQuery(CREATE_CHECKPOINT_TABLE)
   for (const sql of TRIGGERS) await client.rawQuery(sql)
+  for (const sql of CHECKPOINT_TRIGGERS) await client.rawQuery(sql)
 }
 
 /** Whether the chain table is there right now. `to_regclass` is null when it is not. */
@@ -143,6 +206,12 @@ export async function aiAuditReplicationTableExists(client: Client): Promise<boo
   const res = await client.rawQuery(
     `SELECT to_regclass('backoffice.ai_audit_replication_checkpoints') AS tbl`
   )
+  return rowsOfResult(res)[0]?.tbl != null
+}
+
+/** Whether the RETENTION checkpoint table is there right now. */
+export async function aiAuditCheckpointTableExists(client: Client): Promise<boolean> {
+  const res = await client.rawQuery(`SELECT to_regclass('backoffice.ai_audit_checkpoints') AS tbl`)
   return rowsOfResult(res)[0]?.tbl != null
 }
 
@@ -161,12 +230,15 @@ export type AiAuditSnapshot = {
   columns: string[] | null
   /** Whether the host owned the replication high-water table. */
   replication: boolean
+  /** Whether the host owned the retention checkpoint table. A third, separate loan. */
+  checkpoints: boolean
 }
 
 export async function snapshotAiAudit(client: Client): Promise<AiAuditSnapshot> {
   return {
     columns: await aiAuditColumns(client),
     replication: await aiAuditReplicationTableExists(client),
+    checkpoints: await aiAuditCheckpointTableExists(client),
   }
 }
 
@@ -198,6 +270,16 @@ export async function restoreAiAudit(client: Client, snapshot: AiAuditSnapshot):
   } else {
     await client.rawQuery('DROP TABLE IF EXISTS backoffice.ai_audit_replication_checkpoints')
   }
+
+  // And the retention mark, which is its own loan for the same reason: a host can own the chain
+  // table from a migration and have never archived anything.
+  if (snapshot.checkpoints) {
+    if (!(await aiAuditCheckpointTableExists(client))) {
+      await client.rawQuery(CREATE_CHECKPOINT_TABLE)
+    }
+  } else {
+    await client.rawQuery('DROP TABLE IF EXISTS backoffice.ai_audit_checkpoints')
+  }
 }
 
 /**
@@ -213,7 +295,7 @@ export async function restoreAiAudit(client: Client, snapshot: AiAuditSnapshot):
  */
 export async function setupRealAudit(): Promise<{ ready: boolean; cleanup: () => Promise<void> }> {
   const client = db.connection(centralConn())
-  let snapshot: AiAuditSnapshot = { columns: null, replication: false }
+  let snapshot: AiAuditSnapshot = { columns: null, replication: false, checkpoints: false }
   try {
     await client.rawQuery('SELECT 1')
     snapshot = await snapshotAiAudit(client)

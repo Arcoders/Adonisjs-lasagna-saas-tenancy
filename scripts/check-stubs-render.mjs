@@ -54,6 +54,153 @@ const STUBS_ROOT = 'stubs'
  */
 const SUBJECT_FLOOR = 13
 
+/**
+ * Every package whose `stubs/` directory this gate judges, with its own floor.
+ *
+ * IT JUDGED ONE PACKAGE UNTIL 2026-11-19 AND THE REGISTER SPAWNS IT WITH NO ARGUMENTS, so
+ * `--package` existed and nothing ever passed it: the AI satellite's eight migration stubs, which
+ * are the ones that create the audit chain and its checkpoint tables, were rendered and compiled
+ * by nothing. That is this gate's own subject turned on itself, a control that is resolved,
+ * documented and reachable while the thing it was built for goes unread, and it was found by D6-I4
+ * looking for somewhere to put a migration-ordinal rule.
+ *
+ * A package joins this map in the commit that gives it a `stubs/` directory, and rule 0 holds the
+ * map against the disk in BOTH directions: a package with stubs and no row is red, and a row whose
+ * package has no stubs is red too. So the walk cannot quietly stop matching and the map cannot
+ * quietly outlive its subject.
+ */
+export const PACKAGE_FLOORS = {
+  sol: SUBJECT_FLOOR,
+  // Eight migrations, the regulatory-profile config and the model-catalog model.
+  ai: 10,
+}
+
+/** Rule 0's subject: the workspace packages that have a `stubs/` directory at all. */
+export function packagesWithStubs(packagesDir) {
+  if (!existsSync(packagesDir)) return []
+  return readdirSync(packagesDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .filter((name) => existsSync(join(packagesDir, name, STUBS_ROOT)))
+    .sort()
+}
+
+/**
+ * Rule 0: the floor map and the disk agree, in both directions.
+ *
+ * Pure over an injected list so the self-test can plant both halves without a filesystem.
+ */
+export function checkFloorMapCovers(names, floors = PACKAGE_FLOORS) {
+  const problems = []
+  for (const name of names) {
+    if (!(name in floors)) {
+      problems.push(
+        `packages/${name} has a ${STUBS_ROOT}/ directory and no row in PACKAGE_FLOORS, so its ` +
+          `stubs are rendered by nothing. Add it with the count it ships today`
+      )
+    }
+  }
+  for (const name of Object.keys(floors)) {
+    if (!names.includes(name)) {
+      problems.push(
+        `PACKAGE_FLOORS names packages/${name} and it has no ${STUBS_ROOT}/ directory, so that ` +
+          `row judges nothing. A floor whose subject left is the shape this gate exists to refuse`
+      )
+    }
+  }
+  return problems
+}
+
+/**
+ * Where a package's built root types land, read from its own `exports` map rather than assumed.
+ *
+ * It was `build/src/index.d.ts`, which is sol's layout and only sol's: the AI satellite's root
+ * entry is `./build/src/boot/index.js`, so a hardcoded path would have reported rule 4's
+ * precondition missing on a package that had been built, and the gate would have printed that it
+ * could not resolve what the migrations import on every run.
+ */
+export function rootTypesEntry(packageDir) {
+  let entry = './build/src/index.js'
+  try {
+    const manifest = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'))
+    const root = manifest?.exports?.['.']
+    const candidate = typeof root === 'string' ? root : (root?.types ?? root?.import ?? root?.default)
+    if (typeof candidate === 'string') entry = candidate
+  } catch {
+    // An unreadable manifest is not this rule's subject: the fallback is sol's layout, and rule 4
+    // then reports the missing precondition by path, which is a readable failure either way.
+  }
+  return join(packageDir, entry.replace(/\.js$/, '.d.ts'))
+}
+
+/**
+ * The directory a package publishes migrations from by SORT, or null when it has no such path.
+ *
+ * `publishSatellite` (`packages/sol/src/sdk/configure_kit.ts:546`) reads the directory named by
+ * `lasagnaSatellite.migrations` and publishes `(await readdir(dir)).sort()`. That is the only
+ * publish path in this workspace whose order is a property of the file NAMES, and scoping rule 5
+ * to it is not politeness: sol is not a satellite, its own `src/configure.ts` publishes its stubs
+ * by explicit name, and nine of its thirteen are spelled `create_tenants_table.stub` with no
+ * ordinal at all. A package-wide prefix rule reported all nine on its first run, which is a rule
+ * pinning a convention one package happens to have rather than the property that makes it matter.
+ */
+export function satelliteMigrationsDir(packageDir) {
+  try {
+    const manifest = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'))
+    const dir = manifest?.lasagnaSatellite?.migrations
+    return typeof dir === 'string' && dir.length > 0 ? norm(dir) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Rule 5: no two migration stubs of one package claim the same ordinal.
+ *
+ * WHY A GATE RATHER THAN A CONVENTION, and the measurement is D6-I4's own. Satellite stubs are
+ * published by `readdir().sort()`, so the four-digit prefix IS the order a host's database gets
+ * them in, and nothing in this repository held it. `09-audit-chain.md` specifies this assertion on
+ * `scripts/check-migration-order.mjs`, "which already reads that directory": that script exists
+ * only in the frozen monorepo at `C:\multitenancy-package`, and in THIS repository the only gate
+ * that reads a stubs directory is this one. So the rule landed here instead, which is also where
+ * its subject is.
+ *
+ * A duplicate is the whole subject and a GAP deliberately is not. A gap is what deleting a stub
+ * leaves, it changes no relative order, and refusing one would turn a legitimate removal into a
+ * renumbering of every later file, which is the edit most likely to break a host mid-upgrade. Two
+ * stubs on one number is different: the author believed they were at different positions, and the
+ * order between them is then whatever the sort of the rest of the filename happens to be.
+ *
+ * Pure over an injected list of base names.
+ */
+export function duplicateMigrationOrdinals(names) {
+  const problems = []
+  const byOrdinal = new Map()
+  for (const name of [...names].sort()) {
+    const match = /^(\d+)_/.exec(name)
+    if (!match) {
+      problems.push(
+        `${name} does not begin with an ordinal and a number prefix, and satellite stubs publish ` +
+          `by readdir().sort(), so this file's position among the migrations is whatever its ` +
+          `first character sorts as`
+      )
+      continue
+    }
+    const ordinal = match[1]
+    const seen = byOrdinal.get(ordinal)
+    if (seen) {
+      problems.push(
+        `${name} and ${seen} both claim migration ordinal ${ordinal}. The prefix is the order a ` +
+          `host's database receives them in, so two files on one number means the order between ` +
+          `them is whatever the rest of the filename sorts as rather than what either author chose`
+      )
+      continue
+    }
+    byOrdinal.set(ordinal, name)
+  }
+  return problems
+}
+
 /** One path spelling, so a discovered path and a reported one compare. */
 const norm = (p) => String(p).split(sep).join('/').replace(/^\.\//, '')
 
@@ -248,6 +395,20 @@ export async function judge(packageDir) {
   const files = stubFiles(root)
   const violations = []
   const emitted = []
+  // RULE 5, which needs no render and so is asked before the scratch host exists. Its subject is
+  // the directory the package's OWN manifest points `lasagnaSatellite.migrations` at, because that
+  // is the one publish path whose order is a sort of the file names.
+  const migrationsRel = satelliteMigrationsDir(packageDir)
+  if (migrationsRel) {
+    const prefix = `${norm(relative(root, join(packageDir, migrationsRel)))}/`
+    const migrations = files
+      .map((abs) => norm(relative(root, abs)))
+      .filter((rel) => rel.startsWith(prefix))
+      .map((rel) => rel.slice(prefix.length))
+    for (const says of duplicateMigrationOrdinals(migrations)) {
+      violations.push({ rel: migrationsRel, says })
+    }
+  }
   // THE SCRATCH HOST LIVES INSIDE THIS REPOSITORY, which rule 4 needs and the other three do not
   // care about: Node resolves bare specifiers by walking UP, so a host under the workspace root
   // reaches its `node_modules`, where `@adonisjs-lasagna/sol` links to `packages/sol`. Under the OS
@@ -317,7 +478,7 @@ export async function judge(packageDir) {
     }
 
     // RULE 4. The build is a precondition, so an absent one is said rather than passed over.
-    const typesEntry = join(packageDir, 'build', 'src', 'index.d.ts')
+    const typesEntry = rootTypesEntry(packageDir)
     if (!existsSync(typesEntry)) {
       violations.push({
         rel: norm(relative(packageDir, typesEntry)),
@@ -348,33 +509,60 @@ export async function judge(packageDir) {
 async function main(argv) {
   if (argv.includes('--self-test')) return selfTest()
   const at = argv.indexOf('--package')
-  const packageDir = at >= 0 ? resolve(argv[at + 1]) : PACKAGE_DEFAULT
-  const { violations, counted } = await judge(packageDir)
+  const only = at >= 0 ? resolve(argv[at + 1]) : undefined
+  const packagesDir = join(ROOT, 'packages')
+
+  let problems = 0
+  if (!only) {
+    // RULE 0 runs once and before any render: it is the question of whether the walk below has
+    // the subject it thinks it has.
+    for (const says of checkFloorMapCovers(packagesWithStubs(packagesDir))) {
+      console.log(`VIOLATION  packages/  ${says}`)
+      problems += 1
+    }
+  }
+
+  const targets = only
+    ? [{ dir: only, floor: PACKAGE_FLOORS[basename(only)] ?? 0 }]
+    : packagesWithStubs(packagesDir).map((name) => ({
+        dir: join(packagesDir, name),
+        floor: PACKAGE_FLOORS[name] ?? 0,
+      }))
+
+  for (const target of targets) {
+    const rel = norm(relative(ROOT, target.dir)) || target.dir
+    const { violations, counted } = await judge(target.dir)
+    console.log(
+      `${rel}: ${counted} stub(s) rendered through the real stubs manager with the state ` +
+        `configure.ts passes`
+    )
+    if (counted < target.floor) {
+      console.log(
+        `check-stubs-render: ${rel}'s subject is ${counted} stub(s) and its floor is ` +
+          `${target.floor}. A gate that discovered almost nothing reports that rather than ` +
+          `passing: either stubs left this package, in which case lower the floor in the same ` +
+          `commit, or the walk stopped matching`
+      )
+      problems += 1
+    }
+    for (const violation of violations) {
+      console.log(`VIOLATION  ${rel}/${violation.rel}  ${violation.says}`)
+    }
+    problems += violations.length
+  }
+
+  if (problems > 0) {
+    console.log(
+      `check-stubs-render: ${problems} violation(s). A stub reaches a host's database and nothing ` +
+        `in this repository executes one first, which is why rendering it is a gate rather than a ` +
+        `review step.`
+    )
+    process.exitCode = 1
+    return
+  }
   console.log(
-    `${norm(relative(ROOT, packageDir)) || packageDir}: ${counted} stub(s) rendered through the ` +
-      `real stubs manager with the state configure.ts passes`
+    `check-stubs-render: every stub of ${targets.length} package(s) renders, and renders what it says`
   )
-  if (counted < SUBJECT_FLOOR) {
-    console.log(
-      `check-stubs-render: the subject is ${counted} stub(s) and the floor is ${SUBJECT_FLOOR}. A ` +
-        `gate that discovered almost nothing reports that rather than passing: either stubs left ` +
-        `this package, in which case lower the floor in the same commit, or the walk stopped ` +
-        `matching`
-    )
-    process.exitCode = 1
-    return
-  }
-  for (const violation of violations) console.log(`VIOLATION  ${violation.rel}  ${violation.says}`)
-  if (violations.length > 0) {
-    console.log(
-      `check-stubs-render: ${violations.length} violation(s). A stub reaches a host's database and ` +
-        `nothing in this repository executes one first, which is why rendering it is a gate rather ` +
-        `than a review step.`
-    )
-    process.exitCode = 1
-    return
-  }
-  console.log("check-stubs-render: every stub renders, and renders what it says")
 }
 
 async function selfTest() {
@@ -474,6 +662,64 @@ async function selfTest() {
   // nothing judged it: sixteen reader-level cases claiming a seventeenth that did not exist. That
   // is the same shape as the two self-tests finding 16 of the round of 2026-11-05 caught, in the
   // file whose own subject is stubs nobody executes.
+  // ---- Rule 0 and rule 5, both pure over an injected list --------------------------------------
+  say('0 the floor map and a matching disk agree', checkFloorMapCovers(['ai', 'sol']).length === 0)
+  say(
+    '0 a package with stubs and no row is a finding naming it',
+    (() => {
+      const problems = checkFloorMapCovers(['ai', 'quotas', 'sol'])
+      return problems.length === 1 && problems[0].includes('packages/quotas')
+    })()
+  )
+  say(
+    '0 a row whose package lost its stubs is a finding too, so the map only shrinks deliberately',
+    (() => {
+      const problems = checkFloorMapCovers(['sol'])
+      return problems.length === 1 && problems[0].includes('judges nothing')
+    })()
+  )
+  say(
+    '5 eight distinct ordinals pass',
+    duplicateMigrationOrdinals([
+      '0001_a.stub',
+      '0002_b.stub',
+      '0003_c.stub',
+      '0004_d.stub',
+      '0005_e.stub',
+      '0006_f.stub',
+      '0007_g.stub',
+      '0008_h.stub',
+    ]).length === 0
+  )
+  say(
+    '5 two stubs on one ordinal is a finding naming both',
+    (() => {
+      const problems = duplicateMigrationOrdinals(['0007_feedback.stub', '0007_monotonic.stub'])
+      return (
+        problems.length === 1 &&
+        problems[0].includes('0007_feedback.stub') &&
+        problems[0].includes('0007_monotonic.stub')
+      )
+    })()
+  )
+  say(
+    '5 a GAP is admitted, because deleting a stub must not renumber every later file',
+    duplicateMigrationOrdinals(['0001_a.stub', '0004_d.stub', '0009_i.stub']).length === 0
+  )
+  say(
+    '5 a file with no ordinal prefix is a finding',
+    (() => {
+      const problems = duplicateMigrationOrdinals(['create_thing.stub'])
+      return problems.length === 1 && problems[0].includes('does not begin with an ordinal')
+    })()
+  )
+  say(
+    'the types entry is read off the package exports map, not assumed to be sol-shaped',
+    norm(rootTypesEntry(join(ROOT, 'packages', 'ai'))).endsWith('build/src/boot/index.d.ts'),
+    norm(rootTypesEntry(join(ROOT, 'packages', 'ai')))
+  )
+
+  // ---- The real packages, which are the cases that find things ---------------------------------
   const real = await judge(PACKAGE_DEFAULT)
   say(
     'real: every stub of packages/sol renders, says what it renders, and compiles',
@@ -484,6 +730,23 @@ async function selfTest() {
     'real: and the subject is not empty, so a glob that stopped matching is red',
     real.counted >= SUBJECT_FLOOR && real.emitted > 0,
     `${real.counted} stub(s), ${real.emitted} emitted .ts`
+  )
+  // THE SECOND REAL PACKAGE, which is the one this gate had never looked at. Its eight migration
+  // stubs are what create the audit chain and both checkpoint tables on a host.
+  const realAi = await judge(join(ROOT, 'packages', 'ai'))
+  say(
+    'real: every stub of packages/ai renders, says what it renders, and compiles',
+    realAi.violations.length === 0,
+    realAi.violations.map((v) => `${v.rel}: ${v.says.slice(0, 60)}`).join(' | ') || 'clean'
+  )
+  say(
+    'real: and the AI subject meets its own floor',
+    realAi.counted >= PACKAGE_FLOORS.ai && realAi.emitted > 0,
+    `${realAi.counted} stub(s), ${realAi.emitted} emitted .ts`
+  )
+  say(
+    'real: the disk and the floor map agree, which rule 0 asks of every run',
+    checkFloorMapCovers(packagesWithStubs(join(ROOT, 'packages'))).length === 0
   )
 
   console.log(`check-stubs-render --self-test: ${cases} case(s), ${failures} failure(s)`)

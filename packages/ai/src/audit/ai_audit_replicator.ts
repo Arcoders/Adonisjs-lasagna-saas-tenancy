@@ -4,6 +4,7 @@ import {
   DEFAULT_AI_AUDIT_REPLICATION_BATCH_SIZE,
 } from '../config/constants.js'
 import { buildReplicationBatch, replicationLag, validateReceipt } from './audit_replication.js'
+import { planCheckpointAdvance } from './checkpoint_advance.js'
 import type AiAuditReader from './ai_audit_reader.js'
 import type { ReplicationPosition } from './audit_replication.js'
 import type { AiAuditReplicationSink } from './audit_seam.js'
@@ -160,13 +161,49 @@ export default class AiAuditReplicator {
         )
       }
 
-      // Confirmed. Only now does the mark move.
-      await this.deps.reader.writeReplicationCheckpoint(
+      // Confirmed. Only now does the mark move, and only forward: the plan is what carries the
+      // payload, so a batch whose `toSeq` is not above the stored mark cannot be written at all.
+      // That is not hypothetical here even though the stream resumes from the mark: two
+      // concurrent runs of this command both resume from the same number, and the second one to
+      // finish would otherwise reset the mark to its own smaller `toSeq`.
+      const plan = planCheckpointAdvance(
+        { seq: replicatedSeq },
+        { seq: built.batch.toSeq, checksum: built.batch.headChecksum }
+      )
+      if (plan.kind !== 'advance') {
+        return this.#failed(
+          tenantId,
+          batches,
+          rows,
+          replicatedSeq,
+          receipt,
+          `the sink confirmed seq ${built.batch.fromSeq}-${built.batch.toSeq} under a usable ` +
+            `receipt, and the replication mark already stands at seq ${plan.at}, so it was left ` +
+            `alone: advancing would have moved it to ${plan.proposed}. The batch is off-site and ` +
+            `nothing is lost; the next run resumes from the mark.`
+        )
+      }
+      const wrote = await this.deps.reader.advanceReplicationCheckpoint(
         tenantId,
-        built.batch.toSeq,
-        built.batch.headChecksum,
+        plan.advance,
         verdict.receipt
       )
+      if (wrote !== 'written') {
+        // The batch IS off-site, so this is not a sink failure, and reporting it as success would
+        // be the lie the retention mark's own defect was: the next run re-sends the same range,
+        // which is harmless, and an operator reading `failure` learns the mark is behind the copy.
+        return this.#failed(
+          tenantId,
+          batches,
+          rows,
+          replicatedSeq,
+          receipt,
+          `the sink confirmed seq ${built.batch.fromSeq}-${built.batch.toSeq} under receipt ` +
+            `${verdict.receipt} but the replication mark was ${wrote} rather than written, so ` +
+            `this run cannot claim those rows are recorded off-site. The batch landed; re-run to ` +
+            `advance the mark.`
+        )
+      }
       replicatedSeq = built.batch.toSeq
       receipt = verdict.receipt
       batches++

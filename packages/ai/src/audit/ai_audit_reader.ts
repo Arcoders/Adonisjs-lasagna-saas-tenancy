@@ -12,6 +12,11 @@ import {
 } from '../config/constants.js'
 import type { ReplicationPosition } from './audit_replication.js'
 import {
+  writeOutcomeOf,
+  type CheckpointAdvance,
+  type CheckpointWriteOutcome,
+} from './checkpoint_advance.js'
+import {
   AI_AUDIT_COLUMNS,
   AI_AUDIT_OPS,
   AI_AUDIT_OUTCOMES,
@@ -29,8 +34,12 @@ import {
  * qualified-table discipline (never a `'backoffice'` literal) and the
  * re-assert-before-raw-SQL ContextSeal backstop for free. It NEVER emits
  * INSERT/UPDATE/DELETE against the chain table `ai_audit_logs`; it reads rows,
- * streams exports in chain order, and reads/writes the ADDITIVE
+ * streams exports in chain order, and advances the ADDITIVE
  * `ai_audit_checkpoints` table (a consumption artifact, never a chained row).
+ *
+ * Both checkpoint writes take a {@link CheckpointAdvance}, so neither can be called with a bare
+ * seq a caller happens to hold: see `checkpoint_advance.ts` for why the plan carries the payload
+ * and why the SQL repeats the comparison anyway.
  *
  * The one invariant this pillar holds above all: no consumption path ever rewrites a
  * `seq`, `checksum`, or `prev_checksum`. Rewriting a chained row is exactly the
@@ -292,21 +301,37 @@ export default class AiAuditReader {
 
   /**
    * Advance a tenant's retention checkpoint, on the ADDITIVE checkpoint
-   * table, never a chain row. Upsert-forward: a later archive run overwrites the
-   * high-water mark. This is the ONLY write this reader performs, and it touches no
-   * `ai_audit_logs` row, so the chain-mutation invariant holds.
+   * table, never a chain row. This is one of the two writes this reader performs, and it
+   * touches no `ai_audit_logs` row, so the chain-mutation invariant holds.
+   *
+   * THE PAYLOAD IS THE WHOLE MECHANISM. It takes a {@link CheckpointAdvance}, which only
+   * {@link planCheckpointAdvance} can produce and only for a candidate strictly above what is
+   * stored, so "upsert the mark forward" stops being the docblock claim it was and becomes the
+   * only call this method HAS. The 0003 stub's own line said "a checkpoint is UPSERTED forward"
+   * while an `--to <old date>` archive run lowered it, which is the defect this closes.
+   *
+   * The SQL repeats the comparison rather than trusting the caller, and the two are not
+   * redundant: the clause is what holds under a concurrent run that advanced past this one
+   * between the plan and the write, where the planner's answer is simply stale. The returned
+   * outcome is what the clause decided, so the operator line reports the write rather than the
+   * intention.
    */
-  async writeCheckpoint(tenantId: string, seq: number, checksum: string): Promise<void> {
+  async advanceCheckpoint(
+    tenantId: string,
+    advance: CheckpointAdvance
+  ): Promise<CheckpointWriteOutcome> {
     const db = await this.deps.getDb()
     const client = db.connection(this.deps.connectionName)
     // safe-sql: #checkpointTable is qualified via qualifyBackofficeTable; every value is a ? bind.
-    await client.rawQuery(
-      `INSERT INTO ${this.#checkpointTable} (tenant_id, last_seq, last_checksum, updated_at) ` +
+    const res = await client.rawQuery(
+      `INSERT INTO ${this.#checkpointTable} AS cp (tenant_id, last_seq, last_checksum, updated_at) ` +
         `VALUES (?, ?, ?, now()) ` +
         `ON CONFLICT (tenant_id) DO UPDATE SET last_seq = EXCLUDED.last_seq, ` +
-        `last_checksum = EXCLUDED.last_checksum, updated_at = now()`,
-      [tenantId, seq, checksum]
+        `last_checksum = EXCLUDED.last_checksum, updated_at = now() ` +
+        `WHERE EXCLUDED.last_seq > cp.last_seq`,
+      [tenantId, advance.seq, advance.checksum]
     )
+    return writeOutcomeOf(res)
   }
 
   /**
@@ -348,25 +373,26 @@ export default class AiAuditReader {
    * may never have left, and a gap created that way is invisible forever after, since
    * the next run resumes from the number this row holds.
    */
-  async writeReplicationCheckpoint(
+  async advanceReplicationCheckpoint(
     tenantId: string,
-    seq: number,
-    headChecksum: string,
+    advance: CheckpointAdvance,
     receipt: string
-  ): Promise<void> {
+  ): Promise<CheckpointWriteOutcome> {
     const db = await this.deps.getDb()
     const client = db.connection(this.deps.connectionName)
     // safe-sql: #replicationTable is qualified via qualifyBackofficeTable; every value is a ? bind.
-    await client.rawQuery(
-      `INSERT INTO ${this.#replicationTable} ` +
+    const res = await client.rawQuery(
+      `INSERT INTO ${this.#replicationTable} AS cp ` +
         `(tenant_id, last_replicated_seq, head_checksum, receipt, replicated_at) ` +
         `VALUES (?, ?, ?, ?, now()) ` +
         `ON CONFLICT (tenant_id) DO UPDATE SET ` +
         `last_replicated_seq = EXCLUDED.last_replicated_seq, ` +
         `head_checksum = EXCLUDED.head_checksum, receipt = EXCLUDED.receipt, ` +
-        `replicated_at = now()`,
-      [tenantId, seq, headChecksum, receipt]
+        `replicated_at = now() ` +
+        `WHERE EXCLUDED.last_replicated_seq > cp.last_replicated_seq`,
+      [tenantId, advance.seq, advance.checksum, receipt]
     )
+    return writeOutcomeOf(res)
   }
 
   /**

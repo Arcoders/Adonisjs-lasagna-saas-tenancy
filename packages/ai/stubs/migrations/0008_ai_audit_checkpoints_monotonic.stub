@@ -1,0 +1,89 @@
+{{{
+  exports({ to: app.migrationsPath(`${Date.now()}_ai_audit_checkpoints_monotonic.ts`) })
+}}}
+import { BaseSchema } from '@adonisjs/lucid/schema'
+
+export default class extends BaseSchema {
+  async up() {
+    // A checkpoint may only move FORWARD, enforced at the database.
+    //
+    // The 0003 stub's own comment said "a checkpoint is UPSERTED forward as the chain
+    // advances", and nothing enforced the word forward: the upsert was an unconditional
+    // DO UPDATE SET last_seq = EXCLUDED.last_seq, and \`tenant:ai:audit:archive --to <an
+    // old date>\` is an ordinary documented operator action that reaches it with an old
+    // tail. Lowering this mark is the cheap half of a two-step erasure, because the
+    // incremental verify seeds FROM it: drop the mark to seq 1200, truncate everything
+    // above 1200, and the chain verifies green against its own anchor.
+    //
+    // The application closes the same hole twice over, in the plan type that carries the
+    // write payload and in the WHERE EXCLUDED clause on both upserts. This trigger is for
+    // the SQL that does not come from the application: a hand-written UPDATE at a psql
+    // prompt, a migration somebody writes later, a tool. It is a BEFORE UPDATE trigger
+    // and not a CHECK constraint because a CHECK cannot see the old row.
+    //
+    // THE RESIDUAL, PLAINLY: a superuser can drop this trigger exactly as they can drop
+    // the append-only triggers on ai_audit_logs. So this is impossible from inside the
+    // package and loud from outside, not impossible. That is the same honest bound the
+    // chain itself carries, and the reason off-site replication exists beside it.
+    this.defer(async (db) => {
+      await db.rawQuery(\`
+        CREATE OR REPLACE FUNCTION backoffice.ai_audit_checkpoint_no_rewind()
+        RETURNS TRIGGER AS $$
+        BEGIN
+          IF NEW.last_seq < OLD.last_seq THEN
+            RAISE EXCEPTION
+              'ai_audit_checkpoints.last_seq may only move forward (% -> %)',
+              OLD.last_seq, NEW.last_seq
+              USING ERRCODE = 'check_violation';
+          END IF;
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+      \`)
+      await db.rawQuery(\`
+        DROP TRIGGER IF EXISTS ai_audit_checkpoints_no_rewind ON backoffice.ai_audit_checkpoints;
+        CREATE TRIGGER ai_audit_checkpoints_no_rewind
+        BEFORE UPDATE ON backoffice.ai_audit_checkpoints
+        FOR EACH ROW EXECUTE FUNCTION backoffice.ai_audit_checkpoint_no_rewind();
+      \`)
+      // The replication mark gets its own function rather than a shared one, because the
+      // two tables name their column differently and a trigger function in plpgsql cannot
+      // read a column whose name it is handed as an argument without EXECUTE and a format
+      // string. Two small functions beat one clever one on a table that holds evidence.
+      await db.rawQuery(\`
+        CREATE OR REPLACE FUNCTION backoffice.ai_audit_replication_no_rewind()
+        RETURNS TRIGGER AS $$
+        BEGIN
+          IF NEW.last_replicated_seq < OLD.last_replicated_seq THEN
+            RAISE EXCEPTION
+              'ai_audit_replication_checkpoints.last_replicated_seq may only move forward (% -> %)',
+              OLD.last_replicated_seq, NEW.last_replicated_seq
+              USING ERRCODE = 'check_violation';
+          END IF;
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+      \`)
+      await db.rawQuery(\`
+        DROP TRIGGER IF EXISTS ai_audit_replication_no_rewind
+          ON backoffice.ai_audit_replication_checkpoints;
+        CREATE TRIGGER ai_audit_replication_no_rewind
+        BEFORE UPDATE ON backoffice.ai_audit_replication_checkpoints
+        FOR EACH ROW EXECUTE FUNCTION backoffice.ai_audit_replication_no_rewind();
+      \`)
+    })
+  }
+
+  async down() {
+    this.defer(async (db) => {
+      await db.rawQuery(
+        'DROP TRIGGER IF EXISTS ai_audit_checkpoints_no_rewind ON backoffice.ai_audit_checkpoints'
+      )
+      await db.rawQuery(
+        'DROP TRIGGER IF EXISTS ai_audit_replication_no_rewind ON backoffice.ai_audit_replication_checkpoints'
+      )
+      await db.rawQuery('DROP FUNCTION IF EXISTS backoffice.ai_audit_checkpoint_no_rewind()')
+      await db.rawQuery('DROP FUNCTION IF EXISTS backoffice.ai_audit_replication_no_rewind()')
+    })
+  }
+}

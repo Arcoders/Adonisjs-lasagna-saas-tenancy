@@ -98,9 +98,17 @@ function harness(options: {
             replicatedAt: '',
           }
         : undefined,
-    writeReplicationCheckpoint: async (_t: string, seq: number, _c: string, receipt: string) => {
-      timeline.push(`checkpoint:${seq}`)
-      stored = { seq, receipt }
+    advanceReplicationCheckpoint: async (
+      _t: string,
+      advance: { seq: number; checksum: string },
+      receipt: string
+    ) => {
+      // The real method takes a planned advance, so the fake does too: a fake that still
+      // accepted a bare seq would keep the shape the rail removed, which is how a double
+      // outlives the production change it doubles.
+      timeline.push(`checkpoint:${advance.seq}`)
+      stored = { seq: advance.seq, receipt }
+      return 'written' as const
     },
     readReplicationPositions: async () => [
       { tenantId: TENANT, headSeq: options.rows, replicatedSeq: stored?.seq ?? 0 },
@@ -203,7 +211,7 @@ test.group('security: off-site replication never advances an unconfirmed checkpo
     // replicating while every gauge still reads healthy.
     const reader = {
       readReplicationCheckpoint: async () => undefined,
-      writeReplicationCheckpoint: async () => assert.fail('an unanswered batch must not advance'),
+      advanceReplicationCheckpoint: async () => assert.fail('an unanswered batch must not advance'),
       readReplicationPositions: async () => [],
       async *exportStream() {
         yield [entry(1)]
@@ -251,7 +259,8 @@ test.group('security: off-site replication never advances an unconfirmed checkpo
   test('with no sink configured nothing is claimed and nothing is written', async ({ assert }) => {
     const reader = {
       readReplicationCheckpoint: async () => undefined,
-      writeReplicationCheckpoint: async () => assert.fail('there is nowhere for rows to have gone'),
+      advanceReplicationCheckpoint: async () =>
+        assert.fail('there is nowhere for rows to have gone'),
       readReplicationPositions: async () => [],
       async *exportStream() {
         yield [entry(1)]

@@ -7,6 +7,7 @@ import {
   dropAiAuditTable,
   aiAuditTableExists,
   aiAuditReplicationTableExists,
+  aiAuditCheckpointTableExists,
   aiAuditColumns,
   snapshotAiAudit,
   restoreAiAudit,
@@ -34,7 +35,7 @@ import {
  * all of that, which is why these are written separately rather than folded in.
  */
 let ready = false
-let found: AiAuditSnapshot = { columns: null, replication: false }
+let found: AiAuditSnapshot = { columns: null, replication: false, checkpoints: false }
 
 test.group('the AI audit harness gives back the database it borrowed', (group) => {
   group.setup(async () => {
@@ -127,6 +128,31 @@ test.group('the AI audit harness gives back the database it borrowed', (group) =
       await aiAuditReplicationTableExists(client),
       'the two tables are two separate loans. Deciding both from one flag leaves a host ' +
         'owning a table no migration of its own can ever drop'
+    )
+  }).skip(() => !ready, 'postgres not available; runs in CI')
+
+  test('and the RETENTION checkpoint table is a third loan, settled on its own', async ({
+    assert,
+  }) => {
+    // D6-I4 gave the harness a third table, because the monotonic guarantee is a property of
+    // both checkpoint tables and a spec cannot assert on one the harness does not own. A loan
+    // with no case is how the second one broke a demo database, so it gets its own.
+    const client = db.connection(centralConn())
+    await createAiAuditTable(client)
+    await client.rawQuery('DROP TABLE IF EXISTS backoffice.ai_audit_checkpoints')
+
+    const s = await setupRealAudit()
+    assert.isTrue(s.ready, 'the harness provisioned')
+    assert.isTrue(
+      await aiAuditCheckpointTableExists(client),
+      'the harness provisions it, which is what lets the monotonic spec exist at all'
+    )
+    await s.cleanup()
+
+    assert.isFalse(
+      await aiAuditCheckpointTableExists(client),
+      'and gives it back: a host that has never archived owns no retention mark, and being ' +
+        'handed one leaves a table no migration of its own can ever drop'
     )
   }).skip(() => !ready, 'postgres not available; runs in CI')
 })
