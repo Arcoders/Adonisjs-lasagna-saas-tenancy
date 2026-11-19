@@ -63,7 +63,7 @@ export const AI_PRESETS: Readonly<{
 }>;
 
 // @public
-export const AI_PRINCIPAL_HASH_VERSIONS: readonly [1];
+export const AI_PRINCIPAL_HASH_VERSIONS: readonly [1, 2];
 
 // @public
 export const AI_ROUTE_CRITERIA: readonly ["preference", "status", "context", "capabilities"];
@@ -563,6 +563,9 @@ export type AiPreset = keyof typeof AI_PRESETS;
 
 // @public (undocumented)
 export type AiPrincipalHashVersion = (typeof AI_PRINCIPAL_HASH_VERSIONS)[number];
+
+// @public
+export type AiPrincipalMacKeyring = Partial<Record<AiPrincipalHashVersion, string>>;
 
 // @public
 export type AIProbeReason =
@@ -1122,6 +1125,9 @@ export interface InjectionVerdict {
     // (undocumented)
     readonly reason?: string;
 }
+
+// @public
+export function installAiPrincipalMacKeyring(next: AiPrincipalMacKeyring): void;
 
 // @public
 export function isAbsentAiMiddleware(middleware: unknown): boolean;

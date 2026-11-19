@@ -1,4 +1,5 @@
 import { runUnitSuite } from '../../sol/tests/helpers/runner_entries.js'
+import { installTestPrincipalMacKey } from '../tests/helpers/principal_mac_key.js'
 
 // Unit specs (no-DB, source harness). The globs and the Japa config come from sol's carried harness
 // so every satellite's unit runner is one line; see runUnitSuite.
@@ -15,4 +16,9 @@ import { runUnitSuite } from '../../sol/tests/helpers/runner_entries.js'
 // It is named rather than deleted on purpose. A glob that quietly matches nothing is the failure this
 // harness already refuses elsewhere, and the twelve specs are carried, typecheck and come back the
 // day the tree does: delete this one option and they run.
+// A7. The principal MAC derives under material a deployment stores, and the derivation throws
+// rather than falling back to an unkeyed digest, so the runner installs material the way `boot`
+// does. A spec that wants the refusal clears the keyring itself.
+installTestPrincipalMacKey()
+
 runUnitSuite({ withArchitecture: true, architectureTiers: ['boundaries', 'contracts'] })

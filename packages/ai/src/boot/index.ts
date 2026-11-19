@@ -341,6 +341,16 @@ export type {
   ResidencyPosture,
   ResidencyResolver,
 } from '../config/define_config.js'
+/**
+ * A7's key seam. The provider installs the material from `AI_AUDIT_PRINCIPAL_MAC_KEY` at boot, and
+ * this is the door for a host whose secret lives somewhere an environment variable cannot reach: a
+ * vault client, a KMS, a file read at startup. Installing replaces the keyring and clears the
+ * derived-key cache, so a host that calls it in its own provider cannot end up MACing under
+ * material it has since rotated away from.
+ */
+export { installAiPrincipalMacKeyring } from '../audit/audit_seam.js'
+export type { AiPrincipalMacKeyring } from '../audit/audit_seam.js'
+
 export type {
   AiAuditReplicationBatch,
   AiAuditReplicationSink,

@@ -828,6 +828,10 @@
     "tests/@guarantees/security/unit/security_embedding_binding_misroute.spec.ts": {
       "node": "09-audit-chain.md's A7 (the scheme half)",
       "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: the two actor calls pass a one-member list, because the selector is a set."
+    },
+    "bin/test.ts": {
+      "node": "09-audit-chain.md's A7",
+      "why": "A7's algorithm half reaches the RUNNER, which is the one place a reader would not look for an invariant. Version 2 is an HMAC under material a deployment stores and the derivation THROWS rather than falling back to an unkeyed digest, so a process with no material installed cannot derive a digest at all. Two hundred specs went red on the commit that introduced it, every one of them deriving a digest in a process where no provider had booted, which is exactly what a misconfigured deployment looks like. So the runner installs material the way `boot` does, through `installTestPrincipalMacKey`, and the spec that wants the REFUSAL clears the keyring itself and puts it back in a `finally`. The alternative was a fallback in the derivation, which is the thing A7 forbids in those words."
     }
   }
 }

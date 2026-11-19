@@ -101,9 +101,20 @@ export function linesOf(source, needle) {
   return found
 }
 
-/** The registry rule 3 locates, and the one minter allowed a digest of its own. */
+/** The spans rule 3 admits a digest primitive inside, and the primitives it looks for. */
 export const DERIVATION_REGISTRY = 'AI_PRINCIPAL_DERIVATIONS'
 export const LABEL_MINTER = 'export function auditLabelDigest'
+export const KEY_DERIVATION = 'function requirePrincipalMacKey'
+
+/**
+ * The two spellings a derivation can have here.
+ *
+ * `createHmac` joined this list with version 2, and the reason is the rule rather than symmetry:
+ * a minter that keys its own HMAC is as much a derivation no version names as one that hashes.
+ * `hkdfSync` is deliberately absent: it expands key MATERIAL into a key and produces no digest a
+ * row could carry, and the one function that calls it is an admitted span.
+ */
+export const DIGEST_PRIMITIVES = ["createHash('sha256')", "createHmac('sha256'"]
 /**
  * The 1-indexed line span of the braced body that follows `needle`, or null when there is none.
  *
@@ -267,11 +278,12 @@ export function checkRegistryIsTotal(files) {
         `digest no row can be interpreted by`
     )
   }
-  const inlineHash = linesOf(seam.source, "createHash('sha256')")
+  const inlineHash = DIGEST_PRIMITIVES.flatMap((primitive) => linesOf(seam.source, primitive))
   const registry = bracedSpan(seam.source, DERIVATION_REGISTRY)
   const label = bracedSpan(seam.source, LABEL_MINTER)
+  const keyDerivation = bracedSpan(seam.source, KEY_DERIVATION)
   for (const line of inlineHash) {
-    if (inSpan(line, registry) || inSpan(line, label)) continue
+    if (inSpan(line, registry) || inSpan(line, label) || inSpan(line, keyDerivation)) continue
     problems.push(
       `${SEAM_MODULE}:${line} spells a digest outside \`AI_PRINCIPAL_DERIVATIONS\` and outside ` +
         `\`auditLabelDigest\`. A minter that hashes for itself is a derivation no version names, ` +
@@ -399,6 +411,66 @@ export function checkSelectorIsTheSet(files) {
   return problems
 }
 
+/** The provider, which is the one place that may install key material. */
+export const PROVIDER_MODULE = 'packages/ai/src/boot/ai_provider.ts'
+
+/** The call rule 6 looks for inside the boot body. */
+export const INSTALLER_CALL = 'installPrincipalMacKey('
+
+/**
+ * Rule 6: the material is installed at BOOT and its absence REFUSES, which is A7's fail-closed
+ * edge and the one place in the rail where additive was not available.
+ *
+ * Three things a type cannot see. The installer is CALLED from `boot`, because a keyring nothing
+ * installs leaves every digest throwing on a correctly configured host. The absence routes
+ * through `failAiConfig`, because a `console.warn` and a continue is how a deployment ends up
+ * writing rows under a version whose key it does not have. And the installer is the SEAM
+ * function rather than a second one, since `audit_seam.ts`'s keyring is module state and a
+ * second writer of it is a second answer to which key this process MACs under.
+ */
+export function checkBootInstallsTheKey(files) {
+  const problems = []
+  const provider = files.find((file) => file.path === PROVIDER_MODULE)
+  if (provider === undefined) {
+    problems.push(
+      `${PROVIDER_MODULE} is not among the scanned files, so rule 6 has no subject and reports ` +
+        `nothing rather than nothing being wrong`
+    )
+    return problems
+  }
+  const source = stripComments(provider.source)
+  if (!source.includes('installAiPrincipalMacKeyring(')) {
+    problems.push(
+      `${PROVIDER_MODULE} never calls \`installAiPrincipalMacKeyring\`, so no process installs ` +
+        `key material and every keyed derivation throws on a correctly configured host. The ` +
+        `keyring is module state in the seam and the provider is the one writer of it`
+    )
+  }
+  if (!source.includes('failAiConfig(')) {
+    problems.push(
+      `${PROVIDER_MODULE} does not refuse through \`failAiConfig\`, so an absent key is a ` +
+        `warning at most. A7 calls this the one place in the rail where additive is not ` +
+        `available: a host that boots without material writes rows nobody can erase under a ` +
+        `version whose key it does not have`
+    )
+  }
+  // INSIDE THE BOOT BODY, which is the correction this arm needed: its first version compared
+  // line numbers, so `function installPrincipalMacKey(` matched before `async boot(app)` and the
+  // installer's own DEFINITION was reported as a call made too early. That is the same
+  // declaration-versus-use confusion rule 4 met, in the same gate, which is why both say so.
+  const boot = bracedSpan(provider.source, 'async boot(app)')
+  const calls = linesOf(provider.source, INSTALLER_CALL).filter((line) => inSpan(line, boot))
+  if (boot === null) {
+    problems.push(
+      `${PROVIDER_MODULE} has no \`async boot(app)\` body this rule can read, so where the key material is installed is not a question it can answer`
+    )
+  } else if (calls.length === 0) {
+    problems.push(
+      `${PROVIDER_MODULE} does not call \`${INSTALLER_CALL}\` inside \`boot\`. Installing it anywhere else means a process that resolved a service before boot derives under no material, and the first row written that way is the one nobody can erase later`
+    )
+  }
+  return problems
+}
 /** Every rule, over one file set. */
 export function auditPrincipalMacScheme(files) {
   return [
@@ -407,6 +479,7 @@ export function auditPrincipalMacScheme(files) {
     ...checkRegistryIsTotal(files),
     ...checkStampComesFromTheConstant(files),
     ...checkSelectorIsTheSet(files),
+    ...checkBootInstallsTheKey(files),
   ]
 }
 
@@ -695,6 +768,76 @@ function selfTest() {
     one(checkSelectorIsTheSet([seam(), sink(), controller()]))
   )
 
+  // ---- Rule 6 ----------------------------------------------------------------------------------
+  const providerFile = (body) => ({
+    path: PROVIDER_MODULE,
+    source:
+      body ??
+      [
+        "function installPrincipalMacKey(config) {",
+        "  const material = process.env[AI_AUDIT_PRINCIPAL_MAC_KEY_ENV]",
+        "  if (typeof material === 'string' && material.length > 0) {",
+        "    installAiPrincipalMacKeyring({ [AI_PRINCIPAL_HASH_VERSION]: material })",
+        "    return",
+        "  }",
+        "  if (config === undefined || config === null) return",
+        "  failAiConfig(`[ai] the key is not set`)",
+        "}",
+        "  async boot(app) {",
+        "    installPrincipalMacKey(config?.ai)",
+      ].join(String.fromCharCode(10)),
+  })
+  const cleanWithProvider = [...clean, providerFile()]
+  check('6 the clean tree passes', checkBootInstallsTheKey(cleanWithProvider).length === 0)
+  check(
+    '6 a provider that installs nothing is a finding, since every digest would then throw',
+    (() => {
+      const problems = checkBootInstallsTheKey([
+        ...clean,
+        providerFile(["  async boot(app) {", "    failAiConfig(`x`)"].join(String.fromCharCode(10))),
+      ])
+      // TWO findings, not one, and the case says so rather than asserting a count the rule does
+      // not promise: a provider with no installer at all fails the writer arm AND the boot arm.
+      return problems.length === 2 && problems.some((p) => p.includes('one writer of it'))
+    })()
+  )
+  check(
+    '6 a provider that warns instead of refusing is a finding',
+    (() => {
+      const problems = checkBootInstallsTheKey([
+        ...clean,
+        providerFile(
+          [
+            "  async boot(app) {",
+            "    installAiPrincipalMacKeyring({ 2: material })",
+            "    logger.warn(`no key`)",
+          ].join(String.fromCharCode(10))
+        ),
+      ])
+      return problems.some((p) => p.includes('additive is not'))
+    })()
+  )
+  check(
+    '6 an ABSENT provider is a finding, not a clean run',
+    one(checkBootInstallsTheKey(clean))
+  )
+  check(
+    '3 a minter that keys its OWN hmac is a finding too, which version 2 made possible',
+    (() => {
+      const problems = checkRegistryIsTotal([
+        seam(
+          SEAM_BODY.replace(
+            "  return AI_PRINCIPAL_DERIVATIONS[AI_PRINCIPAL_HASH_VERSION](tenantId, principal) as PrincipalMac",
+            "  return createHmac('sha256', key).update(principal).digest('hex') as PrincipalMac"
+          )
+        ),
+        purge(),
+        sink(),
+        controller(),
+      ])
+      return one(problems) && problems[0].includes('no version names')
+    })()
+  )
   // ---- The real package ------------------------------------------------------------------------
   check('real: packages/ai/src passes every rule', (() => {
     const problems = auditPrincipalMacScheme(readTracked())

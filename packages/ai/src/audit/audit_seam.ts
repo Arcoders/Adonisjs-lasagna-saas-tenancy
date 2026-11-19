@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, createHmac, hkdfSync } from 'node:crypto'
 
 /**
  * The gateway's audit seam: the ONE attribution point every choke point routes
@@ -412,7 +412,7 @@ export type AiAuditReplicationSink = (
  * than resigned is {@link principalMacSelectors}, which derives one selector per LIVE version, so an
  * erasure reaches a row whichever derivation wrote it.
  */
-export const AI_PRINCIPAL_HASH_VERSIONS = [1] as const
+export const AI_PRINCIPAL_HASH_VERSIONS = [1, 2] as const
 
 export type AiPrincipalHashVersion = (typeof AI_PRINCIPAL_HASH_VERSIONS)[number]
 
@@ -429,15 +429,123 @@ export type AiPrincipalHashVersion = (typeof AI_PRINCIPAL_HASH_VERSIONS)[number]
  * algorithm change a body swap rather than a rename across fifteen call sites, which is the whole
  * point of landing the scheme first.
  */
+/**
+ * The key material behind each KEYED derivation, installed once at boot.
+ *
+ * ## Why a stored handle rather than a derivation from APP_KEY
+ *
+ * This is the user's decision of 2026-11-18 and it diverges from A7's own text, which proposed
+ * `deriveAiAuditPrincipalMacKey(appKey)`. The measurement that settled it: `APP_KEY` rotates, and
+ * two of the three tables holding these digests are ERASURE SELECTORS that re-derive at call
+ * time, so a derivation keyed on the app key leaves a right-to-erasure request for a
+ * pre-rotation row selecting NOTHING, in silence. A stored per-deployment handle survives an
+ * `APP_KEY` rotation, and a rotation of the handle itself is a new VERSION rather than a new key
+ * for the same version, so the old rows stay reachable through `principalMacSelectors`.
+ *
+ * ## Why it is module state and not a constructor argument
+ *
+ * Fifteen call sites across eleven files derive a digest, and they are controllers, jobs and
+ * commands rather than one service, so there is no constructor to thread a key through. What
+ * keeps that honest is the shape: ONE installer, called from the provider at boot, and a
+ * derivation that THROWS rather than falling back when the material is absent. A fallback to an
+ * unkeyed hash would reintroduce A7's defect on exactly the deployments least likely to notice,
+ * which the invariant says in those words.
+ *
+ * The material is never the key: it is HKDF-expanded under a frozen label, so the stored secret
+ * and the MAC key are not the same bytes and a second use of the same secret cannot collide with
+ * this one. That is the `async/idempotency.ts` pattern, which is this repository's own.
+ */
+export type AiPrincipalMacKeyring = Partial<Record<AiPrincipalHashVersion, string>>
+
+/** Frozen HKDF domain separation: changing either label means a new VERSION, never an edit. */
+const PRINCIPAL_MAC_SALT = Buffer.from('lasagna-ai:audit:principal:v2:key')
+const PRINCIPAL_MAC_INFO = Buffer.from('principal-mac-key')
+
+/** Installed once, at boot. Empty until then, which is why an uninstalled v2 derivation throws. */
+let keyring: AiPrincipalMacKeyring = {}
+
+/** Derived keys, cached by version so a per-request digest is not a per-request HKDF. */
+const derivedKeys = new Map<AiPrincipalHashVersion, Buffer>()
+
+/**
+ * Install the key material for every keyed derivation. The provider calls this at boot, and
+ * boot REFUSES when the material for the current version is absent.
+ *
+ * Replacing the keyring clears the derived-key cache, so a host that installs twice cannot end
+ * up MACing under the first material it ever supplied.
+ */
+export function installAiPrincipalMacKeyring(next: AiPrincipalMacKeyring): void {
+  keyring = { ...next }
+  derivedKeys.clear()
+}
+
+/** What the keyring holds, for the boot check and the doctor. Never the material itself. */
+export function installedPrincipalMacVersions(): readonly AiPrincipalHashVersion[] {
+  return AI_PRINCIPAL_HASH_VERSIONS.filter((version) => {
+    const material = keyring[version]
+    return typeof material === 'string' && material.length > 0
+  })
+}
+
+/**
+ * The 32-byte MAC key for one keyed version, or a REFUSAL.
+ *
+ * Fail-closed, and the throw is the mechanism rather than a check somebody remembered: there is
+ * no arm of this function that returns an unkeyed digest, so a deployment with no material
+ * cannot write a correlatable digest by accident. Boot refuses first, so reaching this throw
+ * means the keyring was cleared after boot.
+ */
+function requirePrincipalMacKey(version: AiPrincipalHashVersion): Buffer {
+  const cached = derivedKeys.get(version)
+  if (cached !== undefined) return cached
+  const material = keyring[version]
+  if (typeof material !== 'string' || material.length === 0) {
+    throw new Error(
+      `[ai] no key material is installed for principal hash version ${version}, so a ` +
+        `tenant-scoped MAC cannot be derived. Set AI_AUDIT_PRINCIPAL_MAC_KEY and let the ` +
+        `provider install it at boot: there is deliberately no unkeyed fallback, because one ` +
+        `would reintroduce the cross-tenant correlation A7 closes on exactly the deployments ` +
+        `least likely to notice.`
+    )
+  }
+  const key = Buffer.from(
+    hkdfSync('sha256', Buffer.from(material, 'utf8'), PRINCIPAL_MAC_SALT, PRINCIPAL_MAC_INFO, 32)
+  )
+  derivedKeys.set(version, key)
+  return key
+}
+
+/**
+ * The derivation behind each version, total over the vocabulary.
+ *
+ * A `Record` over the closed list rather than a switch, for the reason this package states
+ * everywhere it does this: adding a member is then a compile error at the one place that has to
+ * answer for it, instead of a `default:` arm that absorbs it.
+ *
+ * VERSION 1 IGNORES THE TENANT AND THAT IS THE DEFECT, kept because the bytes are already in
+ * three tables and two of them are erasure selectors. It is never used for a NEW digest once the
+ * current version moves past it; what it is used for is deriving the selector that reaches a row
+ * written under it, which is the whole reason `principalMacSelectors` exists.
+ *
+ * VERSION 2 IS THE INVARIANT. HMAC-SHA256 under the installed key, over the tenant id and the
+ * value with a separator that cannot appear in either half of the pair it separates: a newline
+ * is not a legal character in a tenant id, which is a UUID at every call site in this package,
+ * so `(t, "a\nb")` and `(t + "\na", "b")` cannot collide. Length-prefixing was the alternative
+ * and buys nothing here beyond what the UUID already guarantees.
+ */
 export const AI_PRINCIPAL_DERIVATIONS: Record<
   AiPrincipalHashVersion,
   (tenantId: string, value: string) => string
 > = {
   1: (_tenantId, value) => createHash('sha256').update(value, 'utf8').digest('hex'),
+  2: (tenantId, value) =>
+    createHmac('sha256', requirePrincipalMacKey(2))
+      .update(`${tenantId}\n${value}`, 'utf8')
+      .digest('hex'),
 }
 
 /** The version every NEW digest is derived under. */
-export const AI_PRINCIPAL_HASH_VERSION: AiPrincipalHashVersion = 1
+export const AI_PRINCIPAL_HASH_VERSION: AiPrincipalHashVersion = 2
 
 /**
  * A principal attribution digest that came out of a declared derivation, and the only value

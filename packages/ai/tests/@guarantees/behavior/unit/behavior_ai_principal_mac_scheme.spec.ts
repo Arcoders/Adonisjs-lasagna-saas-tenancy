@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import {
   AI_PRINCIPAL_DERIVATIONS,
   AI_PRINCIPAL_HASH_VERSION,
+  installAiPrincipalMacKeyring,
   AI_PRINCIPAL_HASH_VERSIONS,
   auditLabelDigest,
   auditPrincipalMac,
@@ -10,6 +11,7 @@ import {
   principalMacSelectors,
   storedPrincipalMac,
 } from '../../../../src/audit/audit_seam.js'
+import { installTestPrincipalMacKey } from '../../../helpers/principal_mac_key.js'
 
 /**
  * A7's scheme half: the version travels with every digest, and the erasure asks with every live
@@ -25,34 +27,65 @@ import {
  * makes every erasure request match zero rows and report success.
  */
 test.group('behavior: A7 the principal MAC scheme', () => {
-  test('version 1 is still the bytes already in three tables, which is the whole constraint', ({
+  test('version 1 still produces the bytes already in three tables, which is the constraint', ({
     assert,
   }) => {
-    // The one assertion that must NEVER be relaxed in this commit. `principal_hash` is in the
-    // audit chain, the action ledger and the embeddings `actor` column, and two of those are
-    // erasure selectors. A v1 digest that is not byte-identical to the shipped one makes every
-    // pre-A7 row unreachable by the erasure that owes it.
+    // The one assertion that must NEVER be relaxed. `principal_hash` is in the audit chain, the
+    // action ledger and the embeddings `actor` column, and two of those are erasure selectors, so
+    // a v1 digest that is not byte-identical to the shipped one makes every pre-A7 row
+    // unreachable by the erasure that owes it. It is read off the REGISTRY rather than through
+    // `auditPrincipalMac`, which this commit moved to version 2: the version that must not drift
+    // is the one the old rows were written under, not the one new rows get.
     const shipped = createHash('sha256').update('user-123', 'utf8').digest('hex')
     assert.equal(AI_PRINCIPAL_DERIVATIONS[1]('tenant-a', 'user-123'), shipped)
-    assert.equal(auditPrincipalMac('tenant-a', 'user-123'), shipped)
-    assert.equal(auditSourceMac('tenant-a', 'user-123'), shipped)
   })
 
-  test('version 1 IGNORES the tenant, and that is recorded rather than asserted as a property', ({
+  test('version 1 ignores the tenant, which is the defect kept reachable rather than a property', ({
     assert,
   }) => {
-    // Written as it is BECAUSE it is temporary. The signature takes the tenant so the algorithm
-    // change is a body swap rather than a rename across fifteen call sites, and until that swap
-    // lands the same person carries the same digest in every tenant on the box, which is the
-    // defect A7 exists to close. `isolation_principal_hash_differs_across_tenants.spec.ts` is the
-    // spec that inverts this, and it arrives with version 2.
+    // Recorded rather than asserted as a guarantee, and kept BECAUSE it is the defect: a row
+    // written under v1 carries a digest of the principal alone, so one person has one value
+    // across every tenant on the box. What this case pins is that the old derivation is still
+    // REACHABLE, because an erasure for a pre-A7 row has to be able to derive its selector.
     assert.equal(
-      auditPrincipalMac('tenant-a', 'user-123'),
-      auditPrincipalMac('tenant-b', 'user-123'),
-      'v1 is unkeyed and tenant-blind: this is the shipped defect, not a guarantee'
+      AI_PRINCIPAL_DERIVATIONS[1]('tenant-a', 'user-123'),
+      AI_PRINCIPAL_DERIVATIONS[1]('tenant-b', 'user-123')
     )
   })
 
+  test('the CURRENT derivation is keyed, so the digest is no longer the bare hash', ({
+    assert,
+  }) => {
+    // The defect closed, stated where a reader of this file meets the version constant. A bare
+    // digest of the identifier is computable by anybody holding the identifier, so it is a
+    // one-way function that answers "is this that person?" to any guesser; an HMAC under
+    // material only the deployment holds does not.
+    assert.equal(AI_PRINCIPAL_HASH_VERSION, 2)
+    const bare = createHash('sha256').update('user-123', 'utf8').digest('hex')
+    assert.notEqual(auditPrincipalMac('tenant-a', 'user-123'), bare)
+    assert.match(auditPrincipalMac('tenant-a', 'user-123'), /^[0-9a-f]{64}$/)
+  })
+
+  test('the keyed derivation REFUSES when no material is installed, and never falls back', ({
+    assert,
+  }) => {
+    // The fail-closed edge, and the one case in this file that has to put the keyring back by
+    // hand. A7 calls an unkeyed fallback the thing that would reintroduce the defect on exactly
+    // the deployments least likely to notice, so there is no arm of the derivation that returns
+    // one: with no material it throws, and boot refuses before any row is written.
+    installAiPrincipalMacKeyring({})
+    try {
+      assert.throws(() => auditPrincipalMac('tenant-a', 'user-123'), /no key material/)
+      assert.throws(
+        () => principalMacSelectors('tenant-a', 'user-123'),
+        /no key material/,
+        'the selector set derives the keyed version too, so it refuses for the same reason'
+      )
+    } finally {
+      installTestPrincipalMacKey()
+    }
+    assert.isString(auditPrincipalMac('tenant-a', 'user-123'))
+  })
   test('the registry answers for every declared version, and the current one is declared', ({
     assert,
   }) => {

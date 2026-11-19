@@ -127,11 +127,16 @@ test.group('security: AI audit chain checksum', () => {
     ) as unknown[]
 
     assert.deepEqual(v4, [4, ...v3, 1])
-    // THE OTHER HALF CANNOT BE ASSERTED YET AND THE COMPILER IS WHAT SAYS SO. Folding two rows
-    // that differ only in `hashVersion` would show that a re-labelled derivation breaks the row,
-    // and `hashVersion: 2` does not typecheck: `AI_PRINCIPAL_HASH_VERSIONS` has one member,
-    // because this commit lands the scheme and not the algorithm. The assertion arrives with
-    // version 2, in the commit that can write it honestly.
+    // THE OTHER HALF, which the commit before this one could not write: `hashVersion: 2` did not
+    // typecheck while the vocabulary had one member, and the comment here said so rather than
+    // asserting something weaker. A row whose version could be re-labelled without breaking its
+    // checksum is a row whose attribution can be moved to another derivation, and an erasure
+    // selector derived under the claimed version then matches nothing.
+    assert.notEqual(
+      canonicalAuditFields(sampleAuditRow({ ...over, fieldsVersion: 4, hashVersion: 1 }), 1),
+      canonicalAuditFields(sampleAuditRow({ ...over, fieldsVersion: 4, hashVersion: 2 }), 1),
+      'a re-labelled derivation must break the row'
+    )
   })
 
   test('A5: a fractional cost is TRUNCATED on both sides, where it used to be bound raw', async ({

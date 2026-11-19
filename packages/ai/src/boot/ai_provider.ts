@@ -44,6 +44,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import {
   AI_PURGE_LEASE_RENEW_INTERVAL_MS,
   AI_AUDIT_VERIFY_JITTER_MS,
+  AI_AUDIT_PRINCIPAL_MAC_KEY_ENV,
   AI_AUDIT_VERIFY_JOB_NAME,
   AI_PURGE_LEASE_TTL_MS,
   AI_EMBEDDINGS_DEK_CATEGORY,
@@ -110,7 +111,11 @@ import AiCompanionBus from '../companion/companion_bus.js'
 import AiCompanionLimiter from '../companion/companion_limiter.js'
 import AiCompanionSessionStore from '../companion/companion_session.js'
 import { companionUserMac, deriveAiCompanionMacKey } from '../companion/companion_token.js'
-import { auditPrincipalMac } from '../audit/audit_seam.js'
+import {
+  AI_PRINCIPAL_HASH_VERSION,
+  auditPrincipalMac,
+  installAiPrincipalMacKeyring,
+} from '../audit/audit_seam.js'
 import ToolExecutorService from '../tools/tool_executor.js'
 import {
   aiAuditReplicationControl,
@@ -805,6 +810,9 @@ export default definePlugin({
   async boot(app) {
     const config = app.config.get<MultitenancyConfigWithAi>('multitenancy')
     assertAiConfig(config?.ai)
+    // BEFORE anything that can write an audit row, because the first row written under a
+    // version whose key is absent is the one nobody can erase later.
+    installPrincipalMacKey(config?.ai)
     await registerBuiltinProviders(app, config?.ai)
 
     // Keep the AI authorization posture visible: the same wording as the
@@ -1320,6 +1328,39 @@ function readPolicyDigest(): string | null {
   return policyDigestOf(HttpContext.get())
 }
 
+/**
+ * Install the principal MAC key material, or REFUSE the boot. A7's fail-closed edge.
+ *
+ * This is the one place in the rail where additive is not available, and the invariant says so
+ * in those words. The alternatives were both worse than a refused boot: a fallback to the
+ * unkeyed digest leaves the cross-tenant correlation in place on exactly the deployments least
+ * likely to notice, and writing keyed digests on some processes and unkeyed ones on others
+ * splits one tenant's rows across two derivations with one version stamp.
+ *
+ * A host with NO `config.ai` block is not refused: the package is unconfigured, no choke point
+ * runs, and no row is written. What is refused is a configured deployment with no material,
+ * because the next audit row it writes would be the one that cannot be derived.
+ *
+ * The refusal routes through `failAiConfig`, so it emits the same `guard.ai_config_invalid` as
+ * every other boot refusal here rather than a parallel one that could drift.
+ */
+function installPrincipalMacKey(config: AiConfig | undefined): void {
+  const material = process.env[AI_AUDIT_PRINCIPAL_MAC_KEY_ENV]
+  if (typeof material === 'string' && material.length > 0) {
+    installAiPrincipalMacKeyring({ [AI_PRINCIPAL_HASH_VERSION]: material })
+    return
+  }
+  if (config === undefined || config === null) return
+  failAiConfig(
+    `[ai] ${AI_AUDIT_PRINCIPAL_MAC_KEY_ENV} is not set, and principal attribution version ` +
+      `${AI_PRINCIPAL_HASH_VERSION} is a tenant-scoped keyed MAC. Set it to a per-deployment ` +
+      `secret, from the secret store this deployment already has, and keep it: rotating it is ` +
+      `a new hash version rather than a new value for this one, because the rows already ` +
+      `written are selected by what was derived under the old material. There is deliberately ` +
+      `no unkeyed fallback: one would leave the same digest for one person in every tenant on ` +
+      `this box, which is the defect this version closes.`
+  )
+}
 /** The kernel's own APP_KEY source (utils/crypto.ts requireAppKey pattern). */
 function requireAppKey(): string {
   const appKey = process.env.APP_KEY
