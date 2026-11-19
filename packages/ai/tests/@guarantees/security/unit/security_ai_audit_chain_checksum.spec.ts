@@ -1,3 +1,4 @@
+import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
 import {
   auditChecksum,
@@ -32,7 +33,7 @@ test.group('security: AI audit chain checksum', () => {
       { embeddingsCount: 2 },
       { dimension: 1536 },
       { idempotentReplay: true },
-      { principalHash: 'b'.repeat(64) },
+      { principalHash: storedPrincipalMac('b'.repeat(64)) },
       { sourceHash: 'c'.repeat(64) },
       { occurredAt: '2026-07-03T12:00:01.000Z' },
     ]
@@ -60,14 +61,24 @@ test.group('security: AI audit chain checksum', () => {
     )
   })
 
-  test('THE CANONICAL STRING IS UNCHANGED BY A5, which is the property that had to hold', ({
+  test('THE CANONICAL STRING OF A v3 ROW IS UNCHANGED, which is the property that had to hold', ({
     assert,
   }) => {
     // The minters reproduce the fold's own expressions exactly, and that is not tidiness: a change
     // to the canonical string would recompute every stored row's checksum differently, so every
     // row ever written would report as tampered on the next walk. The literal below is what v3 of
     // the field set produced before the brand existed.
-    const row = sampleAuditRow({ tenantId: 't1', occurredAt: '2026-07-03T12:00:00.000Z' })
+    //
+    // `fieldsVersion` IS PINNED IN THE FIXTURE NOW, and that is A7 rather than a workaround. The
+    // sample row stamps whatever version is current, so this assertion silently became a test of
+    // v4 the moment the principal derivation's version joined the fold, and what it exists to
+    // prove is that a row written under v3 still folds to the same bytes. The v4 string gets its
+    // own pin below.
+    const row = sampleAuditRow({
+      tenantId: 't1',
+      occurredAt: '2026-07-03T12:00:00.000Z',
+      fieldsVersion: 3,
+    })
     assert.equal(
       canonicalAuditFields(row, 1),
       JSON.stringify([
@@ -97,6 +108,30 @@ test.group('security: AI audit chain checksum', () => {
         null,
       ])
     )
+  })
+
+  test('A7: the v4 string is the v3 one with its marker and the derivation version around it', ({
+    assert,
+  }) => {
+    // What v4 adds and where. It LEADS with its own marker like v2 and v3, so flipping a row's
+    // `fields_version` breaks its checksum instead of re-reading it under a set it was never
+    // written with, and it ENDS with `hashVersion`, so a stored digest cannot be re-labelled as
+    // another derivation's without breaking the row. The middle is byte-identical to v3, which is
+    // what makes this a version rather than an edit.
+    const over = { tenantId: 't1', occurredAt: '2026-07-03T12:00:00.000Z' } as const
+    const v3 = JSON.parse(
+      canonicalAuditFields(sampleAuditRow({ ...over, fieldsVersion: 3 }), 1)
+    ) as unknown[]
+    const v4 = JSON.parse(
+      canonicalAuditFields(sampleAuditRow({ ...over, fieldsVersion: 4, hashVersion: 1 }), 1)
+    ) as unknown[]
+
+    assert.deepEqual(v4, [4, ...v3, 1])
+    // THE OTHER HALF CANNOT BE ASSERTED YET AND THE COMPILER IS WHAT SAYS SO. Folding two rows
+    // that differ only in `hashVersion` would show that a re-labelled derivation breaks the row,
+    // and `hashVersion: 2` does not typecheck: `AI_PRINCIPAL_HASH_VERSIONS` has one member,
+    // because this commit lands the scheme and not the algorithm. The assertion arrives with
+    // version 2, in the commit that can write it honestly.
   })
 
   test('A5: a fractional cost is TRUNCATED on both sides, where it used to be bound raw', async ({

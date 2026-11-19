@@ -109,7 +109,7 @@ interface ReviewRelease {
    * build the binding at all, so re-testing it inside `#release` would be a refusal for a
    * state this type has already excluded.
    */
-  readonly principalHash: string
+  readonly principalHash: PrincipalMac
 }
 import {
   resolveReviewSettings,
@@ -152,7 +152,9 @@ import { createDlpStats } from './output_dlp.js'
 import type { OutputWindowStats } from '../stream/output_window.js'
 import type { RedactionStats } from './output_gate.js'
 import {
-  hashAuditPrincipal,
+  auditLabelDigest,
+  auditPrincipalMac,
+  type PrincipalMac,
   noopExtractionAuditSink,
   type AiExtractionAuditEvent,
   type AiExtractionAuditSink,
@@ -363,7 +365,6 @@ export default class AiExtractController {
   async extract(ctx: HttpContext): Promise<void> {
     const ai = this.deps.config
     const principal = resolvePrincipal(ctx, ai)
-    const principalHash = hashAuditPrincipal(principal)
     const settings = resolveExtractSettings(ai?.extract)
     // Tokens for a HELD extraction, on their own header. Deliberately not the one the
     // chat path uses, and THE REASON THIS COMMENT GAVE IS NO LONGER THE REASON: it said
@@ -422,10 +423,16 @@ export default class AiExtractController {
     const auditEvent = (partial: AiExtractionAuditPart): AiExtractionAuditEvent => {
       if (SETTLING_OUTCOMES.has(partial.outcome)) spend.costReported = true
       return {
-        principalHash,
+        // The tenant comes off `partial`, which is the one thing every caller of this builder
+        // knows: a tenant-scoped MAC cannot be derived once at the top of the request any more,
+        // and deriving it here keeps the four row sites on one expression.
+        principalHash: auditPrincipalMac(partial.tenantId, principal),
         provider: providerName,
         model: requestedModel,
-        schemaHash: schema ? hashAuditPrincipal(schema.name) : null,
+        // NOT a MAC, deliberately: the schema name is the host's own vocabulary, so a keyed
+        // per-tenant digest of it buys nothing and costs the only property the field has, that
+        // two rows naming one schema carry one value.
+        schemaHash: schema ? auditLabelDigest(schema.name) : null,
         attempts: spend.attempts,
         fieldsDeclared: schema ? summarizeExtraction(schema, undefined).length : 0,
         occurredAt: new Date().toISOString(),
@@ -477,7 +484,7 @@ export default class AiExtractController {
             tenant,
             body,
             principal,
-            principalHash,
+            auditPrincipalMac(tenant.id, principal),
             noteDroppedConfirmations(presented, tenant.id)
           )
           return release === null
@@ -632,7 +639,7 @@ export default class AiExtractController {
               run.body.schema,
               run.body.body,
               principal,
-              principalHash,
+              auditPrincipalMac(run.tenant.id, principal),
               JSON.stringify(answer),
               review.demands,
               {
@@ -1323,7 +1330,7 @@ export default class AiExtractController {
     schema: CompiledExtractSchema,
     body: ExtractBody,
     principal: string | null,
-    principalHash: string | null,
+    principalHash: PrincipalMac | null,
     serialized: string,
     demands: readonly ReviewDemand[],
     spend: {
@@ -1540,7 +1547,7 @@ export default class AiExtractController {
     tenant: TenantModelContract,
     body: { schema: CompiledExtractSchema; body: ExtractBody },
     principal: string | null,
-    principalHash: string | null,
+    principalHash: PrincipalMac | null,
     confirmations: readonly string[]
   ): ReviewRelease | null {
     const macKey = this.deps.confirmationMacKey
@@ -1690,7 +1697,7 @@ export default class AiExtractController {
    */
   #reviewBinding(
     tenantId: string,
-    principalHash: string,
+    principalHash: PrincipalMac,
     schema: CompiledExtractSchema,
     body: ExtractBody
   ): ToolConfirmationBinding {

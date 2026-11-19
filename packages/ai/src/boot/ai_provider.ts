@@ -110,7 +110,7 @@ import AiCompanionBus from '../companion/companion_bus.js'
 import AiCompanionLimiter from '../companion/companion_limiter.js'
 import AiCompanionSessionStore from '../companion/companion_session.js'
 import { companionUserMac, deriveAiCompanionMacKey } from '../companion/companion_token.js'
-import { hashAuditPrincipal } from '../audit/audit_seam.js'
+import { auditPrincipalMac } from '../audit/audit_seam.js'
 import ToolExecutorService from '../tools/tool_executor.js'
 import {
   aiAuditReplicationControl,
@@ -743,7 +743,7 @@ export default definePlugin({
                 tenantId,
                 principal
               ),
-              principalHash: hashAuditPrincipal(principal),
+              principalHash: auditPrincipalMac(tenantId, principal),
             }),
         },
         // The two backoffice-resident stores. Required deps rather than optional

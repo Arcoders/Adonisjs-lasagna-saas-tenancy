@@ -35,6 +35,13 @@ export interface AiAuditExportRecord {
    * deploy happened, and a file spanning the cutover could not be verified at all.
    */
   fieldsVersion: number
+  /**
+   * Which derivation produced `principalHash`, and load-bearing for the same reason
+   * `fieldsVersion` is: canonical fields v4 covers it, so an external re-walk that did not carry
+   * it would recompute a different checksum for every row written after A7. It is also the only
+   * thing that stops an auditor reading two digests of ONE person as two people.
+   */
+  hashVersion: number
   modelVersion: string | null
   latencyMs: number | null
   estimatedCostMicros: number | null
@@ -76,6 +83,7 @@ export const AI_AUDIT_EXPORT_COLUMNS = [
   // v2 bump, so an existing CSV pipeline keeps parsing rather than silently
   // shifting every field one to the right.
   'fieldsVersion',
+  'hashVersion',
   'modelVersion',
   'latencyMs',
   'estimatedCostMicros',
@@ -109,6 +117,7 @@ export function auditEntryToRecord(entry: AiAuditEntry): AiAuditExportRecord {
     idempotentReplay: entry.idempotentReplay,
     occurredAt: entry.occurredAt,
     fieldsVersion: entry.fieldsVersion,
+    hashVersion: entry.hashVersion,
     modelVersion: entry.modelVersion,
     latencyMs: entry.latencyMs,
     estimatedCostMicros: entry.estimatedCostMicros,

@@ -86,7 +86,7 @@ function widthsFromStubs(): Record<string, number> {
  * and it is what this spec is shaped around.
  */
 test.group('contracts | every varchar audit column has a bound, and no bound exceeds it', () => {
-  test('the stub set is the three the invariant names', ({ assert }) => {
+  test('the stub set is the four the invariant names', ({ assert }) => {
     // Anti-inert, first: every assertion below passes over an empty stub list, and the regex
     // reading `tableName = '...'` is exactly the kind that silently matches nothing after a
     // reformat.
@@ -97,6 +97,7 @@ test.group('contracts | every varchar audit column has a bound, and no bound exc
         '0001_create_ai_audit_logs_table.stub',
         '0004_add_ai_audit_v2_columns.stub',
         '0006_add_ai_audit_derivation_column.stub',
+        '0010_add_ai_audit_hash_version.stub',
       ],
       'the stubs declaring ai_audit_logs moved; this spec and AI_AUDIT_STRING_COLUMNS both need re-reading'
     )

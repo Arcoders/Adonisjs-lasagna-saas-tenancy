@@ -10,6 +10,15 @@ import {
   AI_AUDIT_ANCHOR_TIMEOUT_MS,
   type AiAuditAnchorMode,
 } from '../config/constants.js'
+import {
+  AI_PRINCIPAL_HASH_VERSION,
+  AI_PRINCIPAL_HASH_VERSIONS,
+  storedPrincipalMac,
+  storedSourceMac,
+  type AiPrincipalHashVersion,
+  type PrincipalMac,
+  type SourceMac,
+} from './audit_seam.js'
 import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
 import type { AuditLogEntry } from '@adonisjs-lasagna/sol/audit'
 
@@ -165,8 +174,32 @@ export interface AiAuditRow {
    */
   readonly outcome: (typeof AI_AUDIT_OUTCOMES)[number]
   readonly reason: string | null
-  readonly principalHash: string | null
+  readonly principalHash: PrincipalMac | null
+  /**
+   * THE SECOND DIGEST SLOT, AND IT IS NOT A `SourceMac`, which is a measured divergence from
+   * A7 rather than a softening of it. The invariant predicted a single-purpose column and this
+   * table has a shared one: `PgEmbeddingAuditSink` fills it with a document source digest,
+   * `PgExtractionAuditSink` with the digest of the declared SCHEMA's name, and
+   * `PgCompanionAuditSink` with a session digest. Branding it would leave two sinks casting a
+   * value that is not a source MAC, or else redefine the brand to mean only "the seam touched
+   * it", and a brand that admits anything is the theater this package refuses.
+   *
+   * So the brand sits where the threat is. `principalHash` is the attribution A7 is about, and
+   * `AiEmbeddingAuditEvent.sourceHash` carries `SourceMac` at the one seam where this slot
+   * really does hold a document source.
+   */
   readonly sourceHash: string | null
+  /**
+   * WHICH derivation produced this row's two digests, stamped from
+   * {@link AI_PRINCIPAL_HASH_VERSION} and never from a literal, which rule 4 of
+   * `check-ai-principal-mac.mjs` holds.
+   *
+   * Required, like `fieldsVersion` beside it and for the same reason: a row constructed without
+   * a deliberate version is a compile error rather than a row whose attribution nobody can read
+   * later. It is stamped even when both digests are null, because a null attribution under a
+   * declared derivation is a fact and `null` under no derivation is a guess.
+   */
+  readonly hashVersion: AiPrincipalHashVersion
   readonly provider: string | null
   readonly model: string | null
   readonly tokens: number
@@ -243,6 +276,7 @@ export const AI_AUDIT_COLUMNS = [
   'idempotent_replay',
   'occurred_at',
   'fields_version',
+  'hash_version',
   'model_version',
   'latency_ms',
   'estimated_cost_micros',
@@ -345,7 +379,7 @@ export function boundAuditStrings(row: AiAuditRow): AiAuditRow {
  * The canonical field-set versions. Additive only: a published version is never
  * repurposed, so a row written in 2026 still verifies in 2036.
  */
-export const AI_AUDIT_FIELDS_VERSIONS = [1, 2, 3] as const
+export const AI_AUDIT_FIELDS_VERSIONS = [1, 2, 3, 4] as const
 export type AiAuditFieldsVersion = (typeof AI_AUDIT_FIELDS_VERSIONS)[number]
 
 /**
@@ -407,10 +441,23 @@ export const CANONICAL_FIELD_SETS: Record<
     ...CANONICAL_FIELD_SETS[2](row, seq),
     auditNullableText(row.derivation),
   ],
+  // v4 adds the principal derivation's version, and it is INSIDE the checksum for a sharper
+  // reason than the fields before it. The version is what tells a reader which derivation a
+  // stored digest came from, so a row whose version could be edited without breaking its
+  // checksum is a row whose attribution can be re-labelled: point a v1 digest at v2 and an
+  // erasure selector derived under v2 stops matching it, which is the silent fail-open A7's
+  // whole fix-order argument is about. It leads with its own version marker like v2 and v3, so
+  // flipping a row's `fields_version` breaks its checksum rather than quietly re-reading it
+  // under a set it was never written with.
+  4: (row, seq) => [
+    auditCount(4),
+    ...CANONICAL_FIELD_SETS[3](row, seq),
+    auditCount(row.hashVersion),
+  ],
 }
 
 /** The current version every NEW row is written under. */
-export const AI_AUDIT_FIELDS_VERSION: AiAuditFieldsVersion = 3
+export const AI_AUDIT_FIELDS_VERSION: AiAuditFieldsVersion = 4
 
 /**
  * A value that went through a coercion minter, which is the only thing that may be bound into the
@@ -576,6 +623,17 @@ export function isTimeoutRejection(error: unknown): boolean {
  * treated as v1 rather than trusted, so a tampered version cannot make a row
  * verify under a field set nobody wrote it with (it fails the checksum instead).
  */
+/**
+ * Which principal derivation this stored row was written under. NULL is version 1, because a row
+ * written before the column existed carries the bare unkeyed digest by definition.
+ */
+function hashVersionFromDb(raw: unknown): AiPrincipalHashVersion {
+  const n = Number(raw ?? 1)
+  return (AI_PRINCIPAL_HASH_VERSIONS as readonly number[]).includes(n)
+    ? (n as AiPrincipalHashVersion)
+    : 1
+}
+
 function fieldsVersionFromDb(raw: unknown): AiAuditFieldsVersion {
   const n = Number(raw ?? 1)
   return (AI_AUDIT_FIELDS_VERSIONS as readonly number[]).includes(n)
@@ -604,7 +662,7 @@ export function rowFromDb(db: Record<string, unknown>): AiAuditRow {
     op: db.op as AiAuditRow['op'],
     outcome: db.outcome as AiAuditRow['outcome'],
     reason: (db.reason ?? null) as string | null,
-    principalHash: (db.principal_hash ?? null) as string | null,
+    principalHash: storedPrincipalMac((db.principal_hash ?? null) as string | null),
     sourceHash: (db.source_hash ?? null) as string | null,
     provider: (db.provider ?? null) as string | null,
     model: (db.model ?? null) as string | null,
@@ -617,6 +675,7 @@ export function rowFromDb(db: Record<string, unknown>): AiAuditRow {
     occurredAt:
       db.occurred_at instanceof Date ? db.occurred_at.toISOString() : String(db.occurred_at),
     fieldsVersion: fieldsVersionFromDb(db.fields_version),
+    hashVersion: hashVersionFromDb(db.hash_version),
     modelVersion: (db.model_version ?? null) as string | null,
     latencyMs: numberFromDb(db.latency_ms),
     estimatedCostMicros: numberFromDb(db.estimated_cost_micros),
@@ -945,6 +1004,7 @@ function entryColumns(entry: AiAuditEntry): Record<(typeof AI_AUDIT_COLUMNS)[num
     idempotent_replay: auditFlag(entry.idempotentReplay),
     occurred_at: auditInstant(entry.occurredAt),
     fields_version: auditCount(entry.fieldsVersion),
+    hash_version: auditCount(entry.hashVersion),
     model_version: auditNullableText(entry.modelVersion),
     latency_ms: auditNullableInt(entry.latencyMs),
     estimated_cost_micros: auditNullableInt(entry.estimatedCostMicros),

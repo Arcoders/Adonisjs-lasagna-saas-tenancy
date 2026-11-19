@@ -19,7 +19,8 @@ import {
 } from './companion_token.js'
 import { matchImageSignature, resolveVisionSettings } from '../images/image_gate.js'
 import {
-  hashAuditPrincipal,
+  auditPrincipalMac,
+  type PrincipalMac,
   noopCompanionAuditSink,
   type AiCompanionAuditSink,
 } from '../audit/audit_seam.js'
@@ -175,7 +176,7 @@ interface AttachBody {
 /** What `authorize` resolved for the attach: who is asking, in the two forms needed. */
 interface AttachIdentity {
   readonly principal: string
-  readonly principalHash: string
+  readonly principalHash: PrincipalMac
   readonly userMac: string
   readonly macKey: Buffer
 }
@@ -482,7 +483,7 @@ export default class AiCompanionController {
     const macKey = this.#macKey()
     return {
       principal,
-      principalHash: hashAuditPrincipal(principal)!,
+      principalHash: auditPrincipalMac(tenant.id, principal),
       userMac: companionUserMac(macKey, tenant.id, principal),
       macKey,
     }
@@ -701,7 +702,7 @@ export default class AiCompanionController {
 
   async #auditStream(
     tenantId: string,
-    principalHash: string,
+    principalHash: PrincipalMac,
     opened: OpenedSession,
     result: CompanionStreamResult,
     startedAt: number

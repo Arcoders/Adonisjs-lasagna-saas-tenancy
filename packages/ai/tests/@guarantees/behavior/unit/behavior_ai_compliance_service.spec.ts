@@ -9,7 +9,7 @@ import {
   leaseAlwaysHeld,
   leaseUnavailable,
 } from '../../../helpers/purge_lease_doubles.js'
-import { hashAuditPrincipal } from '../../../../src/audit/audit_seam.js'
+import { principalMacSelectors } from '../../../../src/audit/audit_seam.js'
 import {
   snapshotAiGuardCounters,
   __resetAiGuardCounters,
@@ -45,14 +45,17 @@ class FakeMemory {
 
 class FakeVector {
   purgeTenantCalls = 0
-  deleteByActorArgs: string[] = []
+  // A LIST OF LISTS now, because the erasure is asked with every live derivation's digest and
+  // "which digests did it ask for" is the fact A7's fix order turns on. Flattening it would make
+  // a call that asked for one digest indistinguishable from one that asked for all of them.
+  deleteByActorArgs: Array<readonly string[]> = []
   deleteBySourceArgs: string[] = []
   async purgeTenant(): Promise<number> {
     this.purgeTenantCalls += 1
     return 5
   }
-  async deleteByActor(_t: TenantModelContract, actorHash: string): Promise<number> {
-    this.deleteByActorArgs.push(actorHash)
+  async deleteByActor(_t: TenantModelContract, actorHashes: readonly string[]): Promise<number> {
+    this.deleteByActorArgs.push(actorHashes)
     return 4
   }
   async deleteBySource(_t: TenantModelContract, source: string): Promise<number> {
@@ -106,13 +109,13 @@ function build(over: Partial<AiComplianceDeps> = {}) {
     // it" and "the per-user purge reached it" are the two facts a spec has to be able to
     // tell apart. Folding them into one list is how a per-user gap hides behind a
     // per-tenant pass.
-    userCalls: [] as { tenantId: string; principalHash: string }[],
+    userCalls: [] as { tenantId: string; principalHashes: readonly string[] }[],
     async purgeTenant(id: string) {
       actionLedger.calls.push(id)
       return 1
     },
-    async purgeUser(tenantId: string, principalHash: string) {
-      actionLedger.userCalls.push({ tenantId, principalHash })
+    async purgeUser(tenantId: string, principalHashes: readonly string[]) {
+      actionLedger.userCalls.push({ tenantId, principalHashes })
       return 1
     },
   }
@@ -188,8 +191,8 @@ test.group('behavior: AiComplianceService', (group) => {
     const summary = await svc.purge(tenant, userIntent('user-123'))
     assert.isTrue(summary.ok)
     assert.deepEqual(memory.purgeUserCalls, [{ tenantId: 'tenant-c', principal: 'user-123' }])
-    assert.deepEqual(vectorStore.deleteByActorArgs, [hashAuditPrincipal('user-123')])
-    assert.notEqual(vectorStore.deleteByActorArgs[0], 'user-123') // never the raw value
+    assert.deepEqual(vectorStore.deleteByActorArgs, [principalMacSelectors('tenant-c', 'user-123')])
+    assert.notInclude(vectorStore.deleteByActorArgs[0]!, 'user-123') // never the raw value
   })
 
   test('purgeUser hands the companion seam the raw principal, because it derives two forms', async ({
@@ -235,7 +238,10 @@ test.group('behavior: AiComplianceService', (group) => {
     // change exists to remove.
     assert.lengthOf(actionLedger.userCalls, 1)
     assert.equal(actionLedger.userCalls[0]?.tenantId, tenant.id)
-    assert.equal(actionLedger.userCalls[0]?.principalHash, hashAuditPrincipal('user-123'))
+    assert.deepEqual(
+      actionLedger.userCalls[0]?.principalHashes,
+      principalMacSelectors(tenant.id, 'user-123')
+    )
     assert.deepEqual(actionLedger.calls, [])
   })
 

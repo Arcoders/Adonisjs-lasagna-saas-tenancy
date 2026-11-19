@@ -17,7 +17,12 @@ import {
   AI_BATCH_ITEM_FAILED_METRIC,
   AI_BATCH_ITEM_SKIPPED_METRIC,
 } from '../config/constants.js'
-import { hashAuditPrincipal } from '../audit/audit_seam.js'
+import {
+  auditSourceMac,
+  storedPrincipalMac,
+  type PrincipalMac,
+  type SourceMac,
+} from '../audit/audit_seam.js'
 import type EmbeddingIngestionService from '../retrieval/embedding_ingestion_service.js'
 import type { OffloadHolds } from '../retrieval/embedding_ingestion_service.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
@@ -138,12 +143,13 @@ export async function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise
       const startedAt = Date.now()
       const auditBase = {
         tenantId: payload.tenantId,
-        actorHash: payload.actorHash,
+        // A BRAND CANNOT CROSS A QUEUE: the submit minted it and the payload carried the string.
+        actorHash: storedPrincipalMac(payload.actorHash),
         // The same one-way hash the submit stamped THIS ITEM's intent row with, so
         // the two rows for one document carry the same `sourceHash` and join years
         // later. Per item, which is the whole reason a batch item has its own
         // `source` rather than sharing one with the batch.
-        sourceHash: hashAuditPrincipal(item.source),
+        sourceHash: auditSourceMac(payload.tenantId, item.source),
       }
 
       if (stopped !== null || deps.signal.aborted) {
@@ -254,7 +260,11 @@ async function abandon(
     await deps.ingestion.releaseOffloadHolds(holdsOf(item)).catch(() => {})
     await auditItemFailure(
       audit,
-      { tenantId, actorHash: payload.actorHash, sourceHash: hashAuditPrincipal(item.source) },
+      {
+        tenantId,
+        actorHash: storedPrincipalMac(payload.actorHash),
+        sourceHash: auditSourceMac(tenantId, item.source),
+      },
       payload.model,
       code
     )
@@ -275,7 +285,7 @@ async function abandon(
  */
 async function auditItemFailure(
   audit: AiEmbeddingAuditSink,
-  base: { tenantId: string; actorHash: string | null; sourceHash: string | null },
+  base: { tenantId: string; actorHash: PrincipalMac | null; sourceHash: SourceMac | null },
   model: string | null,
   code: string | null
 ): Promise<void> {

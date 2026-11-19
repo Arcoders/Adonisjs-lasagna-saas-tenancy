@@ -382,9 +382,15 @@ export default class VectorStoreService {
     return this.#countWhere(tenant, { clause: '', bindings: [] })
   }
 
-  /** How many embeddings a principal ingested: the read-only preview for a per-user purge --dry-run. */
-  async countByActor(tenant: TenantModelContract, actorHash: string): Promise<number> {
-    return this.#countWhere(tenant, { clause: ' AND actor = ?', bindings: [actorHash] })
+  /**
+   * How many embeddings a principal ingested: the read-only preview for a per-user purge
+   * --dry-run.
+   *
+   * A LIST of digests, matching {@link deleteByActor}, so the preview counts the rows the
+   * erasure would actually reach. A preview narrower than its delete is worse than no preview.
+   */
+  async countByActor(tenant: TenantModelContract, actorHashes: readonly string[]): Promise<number> {
+    return this.#countWhere(tenant, actorSelector(actorHashes))
   }
 
   /** How many embeddings a document holds: the read-only preview for a per-source purge --dry-run. */
@@ -484,12 +490,21 @@ export default class VectorStoreService {
 
   /**
    * Delete every embedding a principal ingested (per-user GDPR erasure).
-   * `actor` is the SHA-256 of the principal (the same one-way hash stored at
-   * ingest); the caller hashes the raw principal before calling. Exact `?`
-   * equality, batched like {@link purgeTenant}. Returns the total rows removed.
+   *
+   * `actor` holds the digest that was current when each row was ingested, and this table has no
+   * version column to say which: it is the tenant's own, written by an ingest rather than by a
+   * migration this package ships. So the caller hands over EVERY live derivation's digest and
+   * the predicate is a disjunction, which needs no column at all. That is A7's scheme reaching
+   * the one store where it could not be a column, and it is why `principalMacSelectors` returns
+   * a list rather than the current digest.
+   *
+   * Exact `?` equality per member, batched like {@link purgeTenant}. Returns the rows removed.
    */
-  async deleteByActor(tenant: TenantModelContract, actorHash: string): Promise<number> {
-    return this.#batchedDelete(tenant, { clause: ' AND actor = ?', bindings: [actorHash] })
+  async deleteByActor(
+    tenant: TenantModelContract,
+    actorHashes: readonly string[]
+  ): Promise<number> {
+    return this.#batchedDelete(tenant, actorSelector(actorHashes))
   }
 
   /**
@@ -757,6 +772,23 @@ function scopeClause(filter: RetrievalScope): { clause: string; bindings: unknow
     default:
       return assertNever(filter, 'retrieval scope kind')
   }
+}
+
+/**
+ * The `actor` predicate for one principal's rows, over EVERY derivation that could have written
+ * them.
+ *
+ * One expression shared by the delete and the dry-run count, because the preview and the erasure
+ * disagreeing is the defect `tenant_ai_purge` already shipped once in another form. An empty list
+ * REFUSES rather than widening: `IN ()` is invalid SQL, and the clause that would make it valid is
+ * one with no actor filter at all, which erases the tenant.
+ */
+function actorSelector(actorHashes: readonly string[]): { clause: string; bindings: unknown[] } {
+  if (actorHashes.length === 0) {
+    throw new Error('[ai] an actor selector needs at least one digest')
+  }
+  const placeholders = actorHashes.map(() => '?').join(', ')
+  return { clause: ` AND actor IN (${placeholders})`, bindings: [...actorHashes] }
 }
 
 /** Rows out of a Lucid rawQuery result (pg returns `{ rows }`; a fake may return a bare array). */

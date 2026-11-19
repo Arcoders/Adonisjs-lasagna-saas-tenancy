@@ -1,3 +1,4 @@
+import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
 import { PgToolAuditSink } from '../../../../src/audit/audit_sinks.js'
 import type { AiToolAuditEvent } from '../../../../src/audit/audit_seam.js'
@@ -38,7 +39,7 @@ const SECRET_RESULT = 'the-secret-tool-result'
 function toolEvent(over: Partial<AiToolAuditEvent> = {}): AiToolAuditEvent {
   return {
     tenantId: 't1',
-    principalHash: 'a'.repeat(64),
+    principalHash: storedPrincipalMac('a'.repeat(64)),
     toolName: 'count_bookings',
     mode: 'read',
     outcome: 'completed',

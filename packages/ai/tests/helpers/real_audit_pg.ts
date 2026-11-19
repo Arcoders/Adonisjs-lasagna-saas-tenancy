@@ -1,3 +1,4 @@
+import { storedPrincipalMac } from '../../src/audit/audit_seam.js'
 import db from '@adonisjs/lucid/services/db'
 import { failLoudIfRealPgRequired } from '../../../sol/tests/helpers/real_pg.js'
 import { getConfig } from '@adonisjs-lasagna/sol'
@@ -55,6 +56,10 @@ const CREATE_TABLE = `
     outcome text NOT NULL,
     reason text,
     principal_hash char(64),
+    -- A7, mirroring 0010_add_ai_audit_hash_version.stub. NOT NULL with a default of 1, because a
+    -- row written before that migration IS version 1: the bare unkeyed digest is what the code
+    -- computed. The writer's INSERT names it, so a mirror missing it fails every append.
+    hash_version smallint NOT NULL DEFAULT 1,
     source_hash char(64),
     provider text,
     model text,
@@ -352,7 +357,8 @@ export function auditRow(tenantId: string, over: Partial<AiAuditRow> = {}): AiAu
     op: 'chat',
     outcome: 'completed',
     reason: null,
-    principalHash: 'a'.repeat(64),
+    principalHash: storedPrincipalMac('a'.repeat(64)),
+    hashVersion: 1,
     sourceHash: null,
     provider: 'claude',
     model: 'claude-opus-4-8',

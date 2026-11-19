@@ -3,7 +3,7 @@ import AiRetrieveController from '../../../../src/retrieval/ai_retrieve_controll
 import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
 import type RetrievalService from '../../../../src/retrieval/retrieval_service.js'
 import {
-  hashAuditPrincipal,
+  auditPrincipalMac,
   type AiRetrievalAuditEvent,
   type AiRetrievalAuditSink,
 } from '../../../../src/audit/audit_seam.js'
@@ -107,7 +107,7 @@ test.group('retrieval audit seam non-PII contract', () => {
     await buildController(sink).retrieve(ctx)
 
     for (const event of events) {
-      assert.equal(event.actorHash, hashAuditPrincipal('user-1'))
+      assert.equal(event.actorHash, auditPrincipalMac(fakeTenant.id, 'user-1'))
       assert.match(event.actorHash!, /^[0-9a-f]{64}$/)
     }
     const serialized = JSON.stringify(events)

@@ -756,6 +756,78 @@
     "tests/@guarantees/security/unit/security_ai_audit_chain_checksum.spec.ts": {
       "node": "09-audit-chain.md's A5",
       "why": "A5: four cases. The canonical string is pinned BYTE FOR BYTE against the literal v3 produced before the brand existed, which is the property that had to hold: a change to it would recompute every stored row’s checksum differently and every row ever written would report as tampered on the next walk. Then the finding through the path it travelled, a fractional `estimatedCostMicros` truncated on both sides where the fold hashed `Math.trunc(12.5)` and the INSERT bound `12.5`; one of the six columns the finding did NOT name, a counted column handed a string, which hashed as a number and bound as the string; and the half A5 does not buy, since `estimated_cost_micros: auditNullableInt(entry.actualCostMicros)` typechecks and only a case that notices the two columns hold different values can tell."
+    },
+    "src/jobs/ai_batch_job.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme. The job stopped deriving the document's digest with the retired, tenant-blind `hashAuditPrincipal` and now calls `auditSourceMac(payload.tenantId, ...)`, which takes the tenant because every derivation in the registry does. The principal digest it carries is readmitted through `storedPrincipalMac` rather than re-derived, and the reason is worth the sentence: A BRAND CANNOT CROSS A QUEUE. The submitting request minted it and the payload carried it through redis as a string, so re-deriving here would need the raw principal in the payload, which is the one thing a job payload must never hold."
+    },
+    "src/jobs/ai_ingestion_job.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme. The job stopped deriving the document's digest with the retired, tenant-blind `hashAuditPrincipal` and now calls `auditSourceMac(payload.tenantId, ...)`, which takes the tenant because every derivation in the registry does. The principal digest it carries is readmitted through `storedPrincipalMac` rather than re-derived, and the reason is worth the sentence: A BRAND CANNOT CROSS A QUEUE. The submitting request minted it and the payload carried it through redis as a string, so re-deriving here would need the raw principal in the payload, which is the one thing a job payload must never hold."
+    },
+    "tests/@guarantees/security/unit/security_ai_audit_persisted_row_non_pii.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme, in the spec that pins the persisted row. Two changes and both are the invariant rather than bookkeeping. The expected key set gains `hashVersion`, reviewed where it is declared as a schema-version integer in the same class as `fieldsVersion`: it says WHICH derivation produced `principalHash` and carries nothing about the person, and what it buys is that two digests of one person, taken either side of a derivation change, do not read as two people. And the digest expectations name the TENANT, through `auditPrincipalMac(TENANT_ID, ...)` and `auditSourceMac(TENANT_ID, ...)`, which is what A7 asks for by name: the old property was that one person carried one value everywhere, and it was pinned deliberately."
+    },
+    "src/gateway/ai_companion_controller.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: the attach identity's `principalHash` is a `PrincipalMac` minted with the tenant, so the digest an audit row and a device session carry cannot be a value some other file computed."
+    },
+    "src/gateway/ai_retrieve_controller.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: the request holds the RAW principal and each stage derives the digest with its own tenant. That is the first visible consequence of tenant scoping rather than a preference: a digest taken at the top of the request predates the chain that resolves the tenant."
+    },
+    "src/services/vector_store_service.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: `deleteByActor` and `countByActor` take a LIST of digests and share one `actorSelector` predicate. This is the one store where the version could not be a column: `actor` is written by an ingest into the tenant's own table, which this package ships no migration for, so the predicate is a disjunction over every live derivation instead. An empty list REFUSES, since `IN ()` is invalid SQL and the clause that would make it valid is one with no actor filter at all: a per-user erasure quietly become a tenant purge."
+    },
+    "src/utils/ai_audit_export.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: the export carries `hashVersion`, load-bearing for the same reason `fieldsVersion` is: canonical fields v4 folds it in, so an external re-walk without it recomputes a different checksum for every row written after A7 and reports a chain break."
+    },
+    "tests/@guarantees/behavior/unit/behavior_ai_audit_anchor_best_effort.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: its row fixture mints the digest through `storedPrincipalMac`, which is the honest spelling for a value the test did not derive."
+    },
+    "tests/@guarantees/behavior/unit/behavior_vector_store_purge.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: the actor predicate is now `actor IN (?)` and TWO cases are new: that every live derivation becomes a bind with the placeholder count following the list, and that an empty selector list refuses before any statement is issued rather than erasing the tenant."
+    },
+    "tests/@guarantees/security/unit/security_ai_audit_export_rewalk.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: the re-walk reads `hashVersion` OFF THE FILE rather than assuming it, which is what the export carrying it is for."
+    },
+    "tests/@guarantees/security/unit/security_ai_policy_audit_digest.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: its two row builders stamp a version, because `AiAuditRow.hashVersion` is required: a row built without a deliberate version is a compile error rather than a row whose attribution nobody can read later."
+    },
+    "tests/@guarantees/security/unit/security_audit_seam_embed_non_pii_fields.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: the digest expectations name the tenant, through `auditPrincipalMac(fakeTenant.id, ...)` and `auditSourceMac(fakeTenant.id, ...)`."
+    },
+    "tests/@guarantees/security/unit/security_audit_seam_extraction_non_pii_fields.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: the principal expectation names the tenant, and the SCHEMA hash moves to `auditLabelDigest`, which is deliberately not a MAC: the schema name is the host's own vocabulary, so a keyed per-tenant digest of it buys nothing against correlation and costs the only property that field has, which is that two rows naming one schema carry one value."
+    },
+    "tests/@guarantees/security/unit/security_audit_seam_non_pii_fields.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: the line A7 names by hand. `assert.equal(events[0].principalHash, ...)` carries the tenant now, and the invariant calls this the clearest evidence the old property was pinned deliberately: the digest was a function of the principal alone, so one person carried one value across every tenant on the box."
+    },
+    "tests/@guarantees/security/unit/security_audit_seam_retrieval_non_pii_fields.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: the actor expectation names the tenant."
+    },
+    "tests/@guarantees/security/unit/security_audit_seam_tool_non_pii_fields.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: its event fixture mints the digest rather than writing a bare string."
+    },
+    "tests/@guarantees/security/unit/security_derivation_trace_value_free.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: its two row builders stamp a version, for the same reason the policy-digest spec does."
+    },
+    "tests/@guarantees/security/unit/security_embedding_binding_misroute.spec.ts": {
+      "node": "09-audit-chain.md's A7 (the scheme half)",
+      "why": "A7's scheme half, which lands before the algorithm by the invariant's own fix-order row: three tables hold the principal digest and two of them are erasure selectors, so a derivation swapped before the version travels makes every GDPR erasure match zero rows and report success. What this file carries of it: the two actor calls pass a one-member list, because the selector is a set."
     }
   }
 }

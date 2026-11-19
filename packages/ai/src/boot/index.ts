@@ -341,7 +341,15 @@ export type {
   ResidencyPosture,
   ResidencyResolver,
 } from '../config/define_config.js'
-export type { AiAuditReplicationBatch, AiAuditReplicationSink } from '../audit/audit_seam.js'
+export type {
+  AiAuditReplicationBatch,
+  AiAuditReplicationSink,
+  // A7. The root entry publishes `AiAuditRow` through the writer, and the row names both of these:
+  // the digest's brand and the version that says which derivation produced it.
+  AI_PRINCIPAL_HASH_VERSIONS,
+  AiPrincipalHashVersion,
+  PrincipalMac,
+} from '../audit/audit_seam.js'
 export type { FenceNeutralizationStats } from '../retrieval/context_builder.js'
 export type { ExtractPathStep, ReferenceField } from '../extraction/extract_schema.js'
 export type { AiCompanionRouteOptions } from './mount_gate.js'

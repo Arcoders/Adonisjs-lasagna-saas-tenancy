@@ -1,3 +1,4 @@
+import { storedPrincipalMac } from '../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -125,7 +126,7 @@ const WIRE_TOOLS: AIToolDefinition[] = [
 function tokenForCancel(): string {
   const binding = {
     tenantId: TENANT.id,
-    principalHash: PRINCIPAL_HASH,
+    principalHash: storedPrincipalMac(PRINCIPAL_HASH)!,
     toolName: 'cancel_booking',
     argsHash: hashToolArgs({})!,
   }
@@ -161,9 +162,13 @@ async function runConfirmedAction(ledger: AiActionLedger): Promise<{ error: unkn
     provider,
     baseRequest,
     tools: WIRE_TOOLS,
-    executor: executor.forRequest(ctx, TENANT, mintToolRegistry([cancelBooking]), PRINCIPAL_HASH, [
-      tokenForCancel(),
-    ]),
+    executor: executor.forRequest(
+      ctx,
+      TENANT,
+      mintToolRegistry([cancelBooking]),
+      storedPrincipalMac(PRINCIPAL_HASH)!,
+      [tokenForCancel()]
+    ),
     perRoundMaxTokens: 100,
   })
   let error: unknown

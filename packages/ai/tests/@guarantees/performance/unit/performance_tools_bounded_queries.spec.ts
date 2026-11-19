@@ -1,3 +1,4 @@
+import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
 import ToolExecutorService from '../../../../src/tools/tool_executor.js'
 import { buildToolLoopProducer } from '../../../../src/tools/tool_loop.js'
@@ -61,7 +62,12 @@ function recordingExecutor(fullSet: AIToolHostDefinition[]) {
   return {
     audits,
     metrics,
-    executor: service.forRequest(ctx, fakeTenant, mintToolRegistry(fullSet), 'p-hash'),
+    executor: service.forRequest(
+      ctx,
+      fakeTenant,
+      mintToolRegistry(fullSet),
+      storedPrincipalMac('p-hash')!
+    ),
   }
 }
 

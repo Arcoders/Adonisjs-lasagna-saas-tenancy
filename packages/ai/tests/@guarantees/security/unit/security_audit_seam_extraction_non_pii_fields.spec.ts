@@ -3,7 +3,8 @@ import AiExtractController from '../../../../src/extraction/ai_extract_controlle
 import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
 import AiIdempotencyService from '../../../../src/async/idempotency.js'
 import {
-  hashAuditPrincipal,
+  auditLabelDigest,
+  auditPrincipalMac,
   type AiExtractionAuditEvent,
   type AiExtractionAuditSink,
 } from '../../../../src/audit/audit_seam.js'
@@ -194,11 +195,11 @@ test.group('extraction audit seam non-PII contract', () => {
     assert.notInclude(serialized, SECRET_TOTAL, 'an extracted amount leaked')
     assert.notInclude(serialized, 'user-1', 'the raw principal leaked')
     for (const event of events) {
-      assert.equal(event.principalHash, hashAuditPrincipal('user-1'))
+      assert.equal(event.principalHash, auditPrincipalMac(fakeTenant.id, 'user-1'))
       assert.match(event.principalHash!, /^[0-9a-f]{64}$/)
       // The schema NAME is host vocabulary rather than tenant content, hashed anyway
       // so every hashed column of the shared row means the same thing.
-      assert.equal(event.schemaHash, hashAuditPrincipal('invoice'))
+      assert.equal(event.schemaHash, auditLabelDigest('invoice'))
     }
   })
 
@@ -222,7 +223,7 @@ test.group('extraction audit seam non-PII contract', () => {
       principalHash: null,
       provider: 'claude',
       model: 'claude-test',
-      schemaHash: hashAuditPrincipal('invoice'),
+      schemaHash: auditLabelDigest('invoice'),
       outcome: 'completed',
       reason: null,
       tokens: 11,
@@ -247,7 +248,7 @@ test.group('extraction audit seam non-PII contract', () => {
     assert.equal(row.dimension, 3, 'fieldsAnswered rides dimension')
     assert.equal(row.matchCount, 2, 'attempts rides matchCount')
     assert.equal(row.fragments, 0, 'a one-shot answer has no fragments')
-    assert.equal(row.sourceHash, hashAuditPrincipal('invoice'))
+    assert.equal(row.sourceHash, auditLabelDigest('invoice'))
     assert.equal(row.policyDigest, 'digest-1')
     // The one field this sink carries that the other four have nothing to put in. A
     // mapping that dropped it would leave every extraction with no account of itself

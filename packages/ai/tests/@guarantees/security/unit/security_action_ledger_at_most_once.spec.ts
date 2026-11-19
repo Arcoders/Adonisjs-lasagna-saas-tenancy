@@ -25,6 +25,13 @@ interface Row {
   toolName: string
   /** T7: who approved it, because the `result` this row carries is handed back to them. */
   principalHash: string
+  /**
+   * A7: WHICH derivation produced `principalHash`, recorded because the real column is NOT NULL
+   * and the claim now binds it. A fake that let the version default would agree with a claim that
+   * stopped writing it, and the version is what a per-user erasure needs to know which digest to
+   * select a pre-rotation row by.
+   */
+  hashVersion: number
   result: string | null
   expiresAt: number
 }
@@ -44,13 +51,8 @@ class FakeLedgerDb implements ActionLedgerDb {
 
         if (sql.includes('INSERT INTO')) {
           if (this.failOn === 'insert') throw dropped()
-          const [tenantId, effectKey, toolName, principalHash, expiresAt] = bindings as [
-            string,
-            string,
-            string,
-            string,
-            Date,
-          ]
+          const [tenantId, effectKey, toolName, principalHash, hashVersion, expiresAt] =
+            bindings as [string, string, string, string, number, Date]
           const existing = this.rows.get(effectKey)
           // The branch that decides everything: a LIVE row means the DO UPDATE's WHERE
           // does not match, so no row comes back and the caller learns it did not win.
@@ -64,6 +66,7 @@ class FakeLedgerDb implements ActionLedgerDb {
             // dropped it would let a per-user purge spec pass over a row it never
             // actually matched.
             principalHash,
+            hashVersion,
             result: null,
             expiresAt: expiresAt.getTime(),
           })

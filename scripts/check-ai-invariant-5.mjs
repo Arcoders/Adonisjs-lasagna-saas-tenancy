@@ -66,6 +66,14 @@ const AUDIT_TABLE = 'ai_audit_logs'
  * construction (every path in it comes from the host's own schema and every name
  * from the host's own config -- see `gateway/derivation_trace.ts`, whose own spec
  * fails the build if a value-carrying property is ever added to it).
+ *
+ * `hash_version` is A7's and is reviewed here as a schema-version integer in the same class as
+ * `fields_version`: it is a small number naming WHICH derivation produced `principal_hash`, so it
+ * carries nothing about the person it attributes and is the one thing that keeps two digests of
+ * one person from reading as two people. The column it describes is already on this list and
+ * already a one-way digest; recording the derivation beside it does not widen what the row
+ * discloses, and the row it is absent from is one whose attribution nobody can interpret after a
+ * key rotation.
  */
 export const ALLOWED_COLUMNS = [
   'id',
@@ -95,6 +103,7 @@ export const ALLOWED_COLUMNS = [
   'actual_cost_micros',
   'policy_digest',
   'derivation',
+  'hash_version',
 ]
 
 // PII stems that must never appear as a persisted column or as a mapped object

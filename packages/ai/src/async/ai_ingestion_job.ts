@@ -2,7 +2,12 @@ import AIException from '../runtime/ai_exception.js'
 import { enforceEmbeddingResidency } from '../egress/residency_gate.js'
 import { parseIngestionJobPayload } from './ingestion_offload.js'
 import { AI_INGESTION_COMPLETED_METRIC, AI_INGESTION_FAILED_METRIC } from '../config/constants.js'
-import { hashAuditPrincipal } from '../audit/audit_seam.js'
+import {
+  auditSourceMac,
+  storedPrincipalMac,
+  type PrincipalMac,
+  type SourceMac,
+} from '../audit/audit_seam.js'
 import type EmbeddingIngestionService from '../retrieval/embedding_ingestion_service.js'
 import type { OffloadHolds } from '../retrieval/embedding_ingestion_service.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
@@ -103,11 +108,15 @@ export async function runAiIngestionJob(
     const startedAt = Date.now()
     const auditBase = {
       tenantId: payload.tenantId,
-      actorHash: payload.actorHash,
+      // A BRAND CANNOT CROSS A QUEUE. The submitting request minted this digest and the payload
+      // carried it through redis as a string, so the job re-admits what it was handed instead of
+      // re-deriving: re-deriving here would need the raw principal in the payload, which is the
+      // one thing a job payload must never hold.
+      actorHash: storedPrincipalMac(payload.actorHash),
       // The same one-way hash the submitting request stamped its `intent` row with,
       // so the two rows for one operation carry the same `sourceHash` and can be
       // joined years later.
-      sourceHash: hashAuditPrincipal(payload.source),
+      sourceHash: auditSourceMac(payload.tenantId, payload.source),
     }
 
     // The re-gate. It runs BEFORE the fetch and before anything is embedded, so a
@@ -177,7 +186,7 @@ export async function runAiIngestionJob(
  */
 async function auditFailure(
   deps: AiIngestionJobDeps,
-  base: { tenantId: string; actorHash: string | null; sourceHash: string | null },
+  base: { tenantId: string; actorHash: PrincipalMac | null; sourceHash: SourceMac | null },
   policyDigest: string | null,
   model: string | null,
   error: unknown

@@ -72,7 +72,7 @@ export const D4_I7_MUTANTS = {
       pattern: 'D4-I7',
       location: 'packages/ai/src/services/ai_compliance_service.ts',
       anchor:
-        '      user: (deps, sel) => deps.actionLedger.purgeUser(sel.tenant.id, sel.principalHash),',
+        '      user: (deps, sel) => deps.actionLedger.purgeUser(sel.tenant.id, sel.principalHashes),',
       replacement: '      user: null,',
       caughtBy: {
         kind: 'none',

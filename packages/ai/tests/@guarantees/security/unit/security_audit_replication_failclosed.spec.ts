@@ -30,6 +30,7 @@ function entry(seq: number): AiAuditEntry {
   return {
     id: `row-${seq}`,
     tenantId: TENANT,
+    hashVersion: 1,
     seq,
     checksum: String(seq).padStart(64, '0'),
     prevChecksum: seq === 1 ? null : String(seq - 1).padStart(64, '0'),

@@ -32,6 +32,11 @@ import {
   type AiAuditFieldsVersion,
   type AuditDb,
 } from './ai_audit_writer.js'
+import {
+  AI_PRINCIPAL_HASH_VERSIONS,
+  storedPrincipalMac,
+  type AiPrincipalHashVersion,
+} from './audit_seam.js'
 
 /**
  * The read/query side of the AI audit trail. A SELECT-only companion to
@@ -135,7 +140,7 @@ function entryFromDb(db: Record<string, unknown>): AiAuditEntry {
     op: db.op as AiAuditRow['op'],
     outcome: db.outcome as AiAuditRow['outcome'],
     reason: (db.reason ?? null) as string | null,
-    principalHash: (db.principal_hash ?? null) as string | null,
+    principalHash: storedPrincipalMac((db.principal_hash ?? null) as string | null),
     sourceHash: (db.source_hash ?? null) as string | null,
     provider: (db.provider ?? null) as string | null,
     model: (db.model ?? null) as string | null,
@@ -151,6 +156,7 @@ function entryFromDb(db: Record<string, unknown>): AiAuditEntry {
     // so an export carries the version and an external re-walk can pick the right
     // field set without knowing when the deploy happened.
     fieldsVersion: readFieldsVersion(db.fields_version),
+    hashVersion: readHashVersion(db.hash_version),
     modelVersion: (db.model_version ?? null) as string | null,
     latencyMs: readNullableNumber(db.latency_ms),
     estimatedCostMicros: readNullableNumber(db.estimated_cost_micros),
@@ -164,6 +170,20 @@ function readFieldsVersion(raw: unknown): AiAuditFieldsVersion {
   const n = Number(raw ?? 1)
   return (AI_AUDIT_FIELDS_VERSIONS as readonly number[]).includes(n)
     ? (n as AiAuditFieldsVersion)
+    : 1
+}
+
+/**
+ * Which principal derivation a stored row was written under.
+ *
+ * A row written before the column existed reads NULL and IS version 1 by definition, which is the
+ * same reading `readFieldsVersion` takes one function up and is not a default dressed as a fact:
+ * version 1 is the bare unkeyed SHA-256 that every row predating A7 carries.
+ */
+function readHashVersion(raw: unknown): AiPrincipalHashVersion {
+  const n = Number(raw ?? 1)
+  return (AI_PRINCIPAL_HASH_VERSIONS as readonly number[]).includes(n)
+    ? (n as AiPrincipalHashVersion)
     : 1
 }
 

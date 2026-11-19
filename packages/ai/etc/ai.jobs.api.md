@@ -323,7 +323,7 @@ export interface AIDocumentsConfig {
 // @public
 export interface AiEmbeddingAuditEvent {
     // (undocumented)
-    readonly actorHash: string | null;
+    readonly actorHash: PrincipalMac | null;
     // (undocumented)
     readonly dimension: number;
     // (undocumented)
@@ -337,7 +337,7 @@ export interface AiEmbeddingAuditEvent {
     // (undocumented)
     readonly reason: string | null;
     // (undocumented)
-    readonly sourceHash: string | null;
+    readonly sourceHash: SourceMac | null;
     // (undocumented)
     readonly tenantId: string;
     // (undocumented)
@@ -1111,6 +1111,11 @@ export interface PreparedImage {
     readonly width: number;
 }
 
+// @public (undocumented)
+export type PrincipalMac = string & {
+    readonly [PRINCIPAL_MAC]: true;
+};
+
 // @public
 export function processAiAuditVerifyJob(payload: AiAuditVerifyJobPayload): Promise<AiAuditVerifyJobResult>;
 
@@ -1200,6 +1205,11 @@ export function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise<AiBat
 // @public
 export function runAiIngestionJob(deps: AiIngestionJobDeps, raw: unknown): Promise<AiIngestionJobResult>;
 
+// @public (undocumented)
+export type SourceMac = string & {
+    readonly [SOURCE_MAC]: true;
+};
+
 // @public
 export interface ToolContext {
     // (undocumented)
@@ -1284,9 +1294,9 @@ export interface VectorStoreDriver {
 export class VectorStoreService {
     constructor(deps: VectorStoreDeps);
     count(tenant: TenantModelContract): Promise<number>;
-    countByActor(tenant: TenantModelContract, actorHash: string): Promise<number>;
+    countByActor(tenant: TenantModelContract, actorHashes: readonly string[]): Promise<number>;
     countBySource(tenant: TenantModelContract, source: string): Promise<number>;
-    deleteByActor(tenant: TenantModelContract, actorHash: string): Promise<number>;
+    deleteByActor(tenant: TenantModelContract, actorHashes: readonly string[]): Promise<number>;
     deleteBySource(tenant: TenantModelContract, source: string): Promise<number>;
     insert(tenant: TenantModelContract, source: string, chunks: readonly EmbeddingInput[], opts?: {
         maxCount?: number;

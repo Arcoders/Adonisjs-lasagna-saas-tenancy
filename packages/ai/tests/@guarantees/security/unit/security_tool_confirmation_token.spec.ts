@@ -1,3 +1,4 @@
+import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
 import {
   canonicalizeToolArgs,
@@ -35,7 +36,7 @@ const OTHER_KEY = deriveAiToolConfirmationMacKey('a-different-app-key-entirely-0
 
 const BINDING: ToolConfirmationBinding = {
   tenantId: 'tenant-a',
-  principalHash: 'principal-hash-1',
+  principalHash: storedPrincipalMac('principal-hash-1')!,
   toolName: 'cancel_booking',
   argsHash: hashToolArgs({ bookingId: 'BK-1' })!,
 }
@@ -74,7 +75,7 @@ test.group('confirmation token', () => {
       verifyToolConfirmation(
         KEY,
         [minted.token],
-        withField({ principalHash: 'principal-hash-2' }),
+        withField({ principalHash: storedPrincipalMac('principal-hash-2')! }),
         NOW + 1_000
       )
     )
@@ -377,7 +378,7 @@ test.group('the two confirmation families cannot be spent on each other', () => 
   const EXTRACT_KEY = deriveAiExtractConfirmationMacKey(APP_KEY)
   const SHARED: ToolConfirmationBinding = {
     tenantId: 'tenant-a',
-    principalHash: 'principal-hash-1',
+    principalHash: storedPrincipalMac('principal-hash-1')!,
     toolName: 'extract:invoice',
     argsHash: hashToolArgs({ op: 'the-same-request' })!,
   }

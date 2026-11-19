@@ -1,3 +1,4 @@
+import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
 import { leaseAlwaysAcquires } from '../../../helpers/purge_lease_doubles.js'
 import { heldReservation } from '../../../helpers/quota_holds.js'
@@ -230,7 +231,7 @@ const CONFIRM_TOOL: AIToolHostDefinition = {
 }
 const CONFIRM_BINDING = {
   tenantId: 't1',
-  principalHash: 'principal-1',
+  principalHash: storedPrincipalMac('principal-1')!,
   toolName: 'cancel_booking',
   argsHash: hashToolArgs({ id: 'BK-1' })!,
 }

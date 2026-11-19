@@ -27,21 +27,47 @@ test.group('vector store purge', () => {
     assert.deepEqual(del!.bindings, [embeddingTenantBinding(tenant.id)])
   })
 
-  test('deleteByActor scopes to the exact actor hash (per-user erasure)', async ({ assert }) => {
+  test('deleteByActor scopes to the exact actor hashes (per-user erasure)', async ({ assert }) => {
     const env = fakeVectorEnv({ deleted: 2 })
-    const removed = await new VectorStoreService(env.deps).deleteByActor(
-      tenant,
-      'sha256-of-principal'
-    )
+    const removed = await new VectorStoreService(env.deps).deleteByActor(tenant, [
+      'sha256-of-principal',
+    ])
     assert.equal(removed, 2)
     const del = env.queries.find((q) => q.sql.toLowerCase().startsWith('delete'))
     assert.match(
       del!.sql,
-      /WHERE ctid IN \(SELECT ctid FROM ai_embeddings WHERE tenant_binding = \? AND actor = \? LIMIT \d+\)/i
+      /WHERE ctid IN \(SELECT ctid FROM ai_embeddings WHERE tenant_binding = \? AND actor IN \(\?\) LIMIT \d+\)/i
     )
     // The tenant binding stays ahead of the actor: a per-user erasure aimed at
     // the wrong placement must remove nothing rather than the wrong person.
     assert.deepEqual(del!.bindings, [embeddingTenantBinding(tenant.id), 'sha256-of-principal'])
+  })
+
+  test('A7: EVERY live derivation is a bind, and the placeholder count follows the list', async ({
+    assert,
+  }) => {
+    // The property the erasure rests on: this column holds whatever digest was current when each
+    // row was ingested and it has no version column to say which, so the predicate is a
+    // disjunction over the derivations rather than an equality against today's. A placeholder
+    // list built from anything but the bind count is how one of them silently stops being asked
+    // for.
+    const env = fakeVectorEnv({ deleted: 3 })
+    await new VectorStoreService(env.deps).deleteByActor(tenant, ['digest-v1', 'digest-v2'])
+    const del = env.queries.find((q) => q.sql.toLowerCase().startsWith('delete'))
+    assert.include(del!.sql, 'actor IN (?, ?)')
+    assert.deepEqual(del!.bindings, [embeddingTenantBinding(tenant.id), 'digest-v1', 'digest-v2'])
+  })
+
+  test('A7: an EMPTY selector list refuses rather than erasing the tenant', async ({ assert }) => {
+    // `IN ()` is not valid SQL, and the clause that would make it valid is one with no actor
+    // filter at all: a per-user erasure that quietly became a tenant purge. It throws before any
+    // statement is issued, which is what the empty `queries` asserts.
+    const env = fakeVectorEnv({ deleted: 0 })
+    await assert.rejects(
+      () => new VectorStoreService(env.deps).deleteByActor(tenant, []),
+      /at least one digest/
+    )
+    assert.lengthOf(env.queries, 0)
   })
 
   test('a per-batch statement_timeout is set inside the batch transaction', async ({ assert }) => {

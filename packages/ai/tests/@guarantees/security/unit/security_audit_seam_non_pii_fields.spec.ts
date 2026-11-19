@@ -6,7 +6,7 @@ import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
 } from '../../../../src/async/idempotency.js'
 import {
-  hashAuditPrincipal,
+  auditPrincipalMac,
   type AiGatewayAuditEvent,
   type AiGatewayAuditSink,
 } from '../../../../src/audit/audit_seam.js'
@@ -131,7 +131,10 @@ test.group('audit seam non-PII contract', () => {
 
     await controller.chat(ctx)
 
-    assert.equal(events[0]!.principalHash, hashAuditPrincipal('user-1'))
+    // THE TENANT IS VISIBLE IN THIS EXPECTATION NOW, and A7 names this line as the clearest
+    // evidence the old property was pinned deliberately: the digest used to be a function of the
+    // principal alone, so one person carried one value across every tenant on the box.
+    assert.equal(events[0]!.principalHash, auditPrincipalMac(fakeTenant.id, 'user-1'))
     assert.match(events[0]!.principalHash!, /^[0-9a-f]{64}$/)
     assert.notInclude(JSON.stringify(events[0]), 'user-1')
   })
@@ -164,6 +167,6 @@ test.group('audit seam non-PII contract', () => {
     await controller.chat(ctx)
 
     assert.isNull(events[0]!.principalHash)
-    assert.isNull(hashAuditPrincipal(null))
+    assert.isNull(auditPrincipalMac(fakeTenant.id, null))
   })
 })

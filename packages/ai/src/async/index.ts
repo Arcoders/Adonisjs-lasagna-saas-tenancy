@@ -290,6 +290,11 @@ export type {
   AiAuditReplicationSink,
   AiEmbeddingAuditEvent,
   AiEmbeddingAuditSink,
+  // A7's two brands. Published because `AiEmbeddingAuditEvent` names them: a host writing its own
+  // embedding audit sink reads `actorHash` and `sourceHash`, and a type it cannot name is a field
+  // it cannot declare a variable for.
+  PrincipalMac,
+  SourceMac,
 } from '../audit/audit_seam.js'
 export type { ExtractSchema } from '../extraction/extract_schema.js'
 export type {

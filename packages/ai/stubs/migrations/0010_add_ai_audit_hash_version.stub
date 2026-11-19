@@ -1,0 +1,46 @@
+{{{
+  exports({ to: app.migrationsPath(`${Date.now()}_add_ai_audit_hash_version.ts`) })
+}}}
+import { BaseSchema } from '@adonisjs/lucid/schema'
+
+export default class extends BaseSchema {
+  protected tableName = 'ai_audit_logs'
+
+  async up() {
+    // WHICH DERIVATION PRODUCED THIS ROW'S DIGESTS, and the first half of A7.
+    //
+    // \`principal_hash\` is a one-way digest of the person, and until this column existed a reader
+    // had no way to ask how it was made. That was harmless while there was only ever one answer.
+    // A7 makes the digest a tenant-scoped keyed MAC, so from that commit onward there are two
+    // answers in the same table, and two digests of one person that do not match: comparing them
+    // without knowing the derivation says "different people" about the same person.
+    //
+    // WRITTEN NOW, AHEAD OF THE ALGORITHM, which is this package's fix order rather than caution.
+    // \`VectorStoreService.deleteByActor\` and \`countByActor\` select rows by the STORED digest and
+    // \`tenant:ai:purge --principal\` re-derives the selector at call time, so a derivation swapped
+    // before the version travels makes every erasure match zero rows and report success. The
+    // selector is a LIST of digests now, one per live derivation, and this column is what lets a
+    // human answer which generation a row belongs to.
+    //
+    // DEFAULT 1 AND NOT NULL, which differs from the two nullable columns the migrations before
+    // this one added, and the difference is deliberate. A row written before this migration IS
+    // version 1: the bare unkeyed SHA-256 is what the code computed, so the default states a fact
+    // rather than inferring one. By the user's decision of 2026-11-18 those rows STAY at version
+    // 1, nothing rewrites an append-only chain, and the declared price is that v1 digests remain
+    // unkeyed and correlatable across tenants for ever.
+    //
+    // The column is inside canonical fields v4, so a row's version cannot be re-labelled without
+    // breaking its own checksum. ADD COLUMN with a constant default is metadata-only on PG 11+,
+    // so this is O(1) regardless of history size: no rewrite and no maintenance window. The
+    // append-only triggers are untouched.
+    this.schema.withSchema('backoffice').alterTable(this.tableName, (table) => {
+      table.smallint('hash_version').notNullable().defaultTo(1)
+    })
+  }
+
+  async down() {
+    this.schema.withSchema('backoffice').alterTable(this.tableName, (table) => {
+      table.dropColumn('hash_version')
+    })
+  }
+}

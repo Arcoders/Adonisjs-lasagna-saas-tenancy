@@ -19,7 +19,7 @@ export const AI_AUDIT_ANCHOR_MODE_DEFAULT: AiAuditAnchorMode;
 export const AI_AUDIT_ANCHOR_MODES: readonly ["inline", "detached"];
 
 // @public
-export const AI_AUDIT_FIELDS_VERSIONS: readonly [1, 2, 3];
+export const AI_AUDIT_FIELDS_VERSIONS: readonly [1, 2, 3, 4];
 
 // @public
 export const AI_AUDIT_OPS: readonly ["chat", "embedding", "retrieval", "extraction", "tool", "companion"];
@@ -61,6 +61,9 @@ export const AI_PRESETS: Readonly<{
     }>;
     balanced: Readonly<{}>;
 }>;
+
+// @public
+export const AI_PRINCIPAL_HASH_VERSIONS: readonly [1];
 
 // @public
 export const AI_ROUTE_CRITERIA: readonly ["preference", "status", "context", "capabilities"];
@@ -157,6 +160,7 @@ export interface AiAuditRow {
     readonly fieldsVersion: AiAuditFieldsVersion;
     // (undocumented)
     readonly fragments: number;
+    readonly hashVersion: AiPrincipalHashVersion;
     // (undocumented)
     readonly idempotentReplay: boolean;
     readonly latencyMs: number | null;
@@ -171,12 +175,11 @@ export interface AiAuditRow {
     readonly outcome: (typeof AI_AUDIT_OUTCOMES)[number];
     readonly policyDigest: string | null;
     // (undocumented)
-    readonly principalHash: string | null;
+    readonly principalHash: PrincipalMac | null;
     // (undocumented)
     readonly provider: string | null;
     // (undocumented)
     readonly reason: string | null;
-    // (undocumented)
     readonly sourceHash: string | null;
     // (undocumented)
     readonly tenantId: string;
@@ -557,6 +560,9 @@ export interface AIOutputDlpConfig {
 
 // @public
 export type AiPreset = keyof typeof AI_PRESETS;
+
+// @public (undocumented)
+export type AiPrincipalHashVersion = (typeof AI_PRINCIPAL_HASH_VERSIONS)[number];
 
 // @public
 export type AIProbeReason =
@@ -1312,6 +1318,11 @@ export interface PreparedImage {
     // (undocumented)
     readonly width: number;
 }
+
+// @public (undocumented)
+export type PrincipalMac = string & {
+    readonly [PRINCIPAL_MAC]: true;
+};
 
 // @public
 export function projectPartsText(parts: readonly AIContentPart[]): string;

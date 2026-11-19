@@ -3,7 +3,8 @@ import AiEmbedController from '../../../../src/retrieval/ai_embed_controller.js'
 import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
 import type EmbeddingIngestionService from '../../../../src/retrieval/embedding_ingestion_service.js'
 import {
-  hashAuditPrincipal,
+  auditPrincipalMac,
+  auditSourceMac,
   type AiEmbeddingAuditEvent,
   type AiEmbeddingAuditSink,
 } from '../../../../src/audit/audit_seam.js'
@@ -100,8 +101,8 @@ test.group('embed audit seam non-PII contract', () => {
     // Both rows carry the same attribution: an intent nobody can attribute is
     // useless as evidence of who started the operation.
     for (const event of events) {
-      assert.equal(event.actorHash, hashAuditPrincipal('user-1'))
-      assert.equal(event.sourceHash, hashAuditPrincipal('my-doc'))
+      assert.equal(event.actorHash, auditPrincipalMac(fakeTenant.id, 'user-1'))
+      assert.equal(event.sourceHash, auditSourceMac(fakeTenant.id, 'my-doc'))
       assert.match(event.actorHash!, /^[0-9a-f]{64}$/)
     }
     const serialized = JSON.stringify(events)

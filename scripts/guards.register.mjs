@@ -1619,6 +1619,34 @@ export const REGISTER = [
     why: "A1's two residues, and the ban has NO allowlist. What needs no scan is said rather than claimed: `AiAuditQueryFilter.from` and `.to` are `IsoInstant`, so a raw `@flags.string` stops compiling at BOTH commands, which is how this invariant reached `tenant:ai:audit:export` and `tenant:ai:audit:archive` at all. The brand follows the TYPE rather than the route, and that is why the first scoping was wrong: a route-level parser would have left both commands binding unparsed strings into `occurred_at >= ?`. Rule 1: `request.input(` appears only in `audit/audit_query.ts`, held in BOTH directions, with no allowlist and deliberately none, since all nine sites were in one controller and all nine moved and an allowlist a new controller can be added to is not a reintroduction guard, which is A1's own phrasing; a parser that reads nothing is a finding too. `request.body(` is NOT banned, also deliberately, because seven legitimate sites already feed `parse*Body` parsers and banning it would mean an allowlist on day one. Rule 2: no `as IsoInstant` or `as unknown as IsoInstant` outside the parser, and the mint is single and non-zero, which closes the escape A1 names by hand. Rule 3: both producers are REACHED from outside their own module, `parseAuditQuery` once and `parseCommandBounds` twice, because a choke nothing goes through forbids a shape nothing produces and a guard that only forbids can be satisfied by deleting the feature. WHAT IT CANNOT DO: it reads text, so a route reaching query parameters through `ctx.request.qs()` or `ctx.params` is outside rule 1; that residue is narrower than it sounds, since the audit controller is the only one of this package's four with a query string at all. 20 self-test cases, the real package judged last",
   },
   {
+    file: 'check-ai-principal-mac.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 09-audit-chain.md, A7 (the scheme half)",
+    // THE DEFECT, AND IT IS TWO AT ONCE. `hashAuditPrincipal(principal)` was a bare, unkeyed
+    // SHA-256 of the identifier, so the same person carried the same digest in every tenant on
+    // the box: an operator reading the shared `backoffice` trail could correlate one customer
+    // across tenants without ever holding the identifier, and so could anyone who obtained a
+    // row. That is what the keyed, tenant-scoped MAC closes, and it is A7's subject.
+    //
+    // THE SECOND DEFECT IS WHAT THIS COMMIT IS, and it is the reason the algorithm is NOT here
+    // yet. Three tables hold that digest and two of them are erasure selectors, so a derivation
+    // swapped before the version travels leaves every pre-swap row unreachable by the erasure
+    // that owes it, while `tenant:ai:purge` reports ok. The scheme is the version vocabulary,
+    // the derivation registry, the `hash_version` column, canonical fields v4 and a selector
+    // that is a SET over every live derivation. The MAC lands on top of it.
+    //
+    // TWO OF THIS GATE'S OWN RULES WERE WRONG ON THEIR FIRST RUN AND BOTH ARE RECORDED IN ITS
+    // DOCBLOCK: rule 4 reported three DECLARATIONS as stamps, which say what type the field has
+    // and never what value it gets, and rule 3 admitted any digest within eight lines of the
+    // registry, so the plant it exists to catch landed inside that window and the case went
+    // green over the exact defect. A fixed window is the same mistake `check-ai-chain-verify.mjs`
+    // made about a comment block, which makes it twice measured in this rail.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, each rule restored by the inverse edit.
+    why: "A7's SCHEME half, which lands before the algorithm and is the reason this gate exists at all. The fix-order row of `09-audit-chain.md` is binding and is worth reading before the rules: `VectorStoreService.deleteByActor` and `countByActor` select rows by the STORED digest and `tenant:ai:purge --principal` re-derives the selector at call time, so swapping the derivation first makes every GDPR erasure match zero rows and report success, which is fail-open, silent and strictly worse than the correlation defect A7 closes. WHAT NEEDS NO SCAN IS SAID RATHER THAN CLAIMED: `PrincipalMac` has no inhabitants outside the seam, so a bare digest is not assignable to `AiAuditRow`, `AiAuditEntry`, the six audit events or the action binding; `AiAuditRow.hashVersion` is required, so a row built without a deliberate version does not compile; and the three erasure selectors take `readonly string[]`, so handing one digest where the set belongs does not compile either. Rule 1: no cast to `PrincipalMac` or `SourceMac` outside `audit_seam.ts`, `as unknown as` included, held in BOTH directions, since a seam that mints nothing is not the mint and an absent seam is a finding rather than a clean run. Rule 2: `hashAuditPrincipal` does not come back; its digest was unkeyed and tenant-blind, so one person carried one value across every tenant on the box and nothing recorded which derivation produced it. Rule 3: the derivation registry and the version vocabulary agree in both directions, and no minter spells a digest of its own, which would be a derivation no version names. Rule 4: `hashVersion:` is stamped from the constant or read off a stored row, never from a literal, because a row claiming a derivation that did not produce its digest is the one disagreement the scheme cannot survive. Rule 5: the two user-scoped purge rows are driven from the selector union's `principalHashes`, never an array built at the call site: `[currentDigest]` typechecks and erases exactly one generation of rows while the summary says ok. WHAT IT CANNOT DO: `storedPrincipalMac` is deliberately open, because `rowFromDb` must admit what a table handed back and normalizing there would mask at verify time the divergence the chain exists to catch, so a digest laundered through it is outside rule 1. That is a narrower lie than a digest a caller computed, and it is the residue A7 leaves. 30 self-test cases, the real package judged last, and every rule watched failing against the real tree with the plant restored by the inverse edit.",
+  },
+  {
     file: 'check-ai-replication-standing.mjs',
     state: ACTIVE,
     selfTest: true,

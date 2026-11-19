@@ -9,6 +9,7 @@ import {
   noopToolAuditSink,
   type AiToolAuditEvent,
   type AiToolAuditSink,
+  type PrincipalMac,
 } from '../audit/audit_seam.js'
 import { aiMessage } from '../runtime/content_parts.js'
 import AIException from '../runtime/ai_exception.js'
@@ -120,7 +121,7 @@ export default class ToolExecutorService {
     ctx: HttpContext,
     tenant: TenantModelContract,
     fullSet: ToolRegistry,
-    principalHash?: string | null,
+    principalHash?: PrincipalMac | null,
     confirmations: readonly string[] = []
   ): RequestBoundExecutor {
     const plan = (call: AIToolCall, signal: AbortSignal, round: number): Promise<ToolCallPlan> =>
@@ -161,7 +162,7 @@ export default class ToolExecutorService {
     call: AIToolCall,
     signal: AbortSignal,
     round: number,
-    principalHash: string | null,
+    principalHash: PrincipalMac | null,
     confirmations: readonly string[]
   ): Promise<ToolCallPlan> {
     const toolsConfig = this.deps.getToolsConfig()
@@ -199,7 +200,7 @@ export default class ToolExecutorService {
       // An action tool needs a human to have agreed to THIS call before it runs. The
       // decision is side-effect-free: a `challenge` mints a token but claims no fence
       // and runs nothing, so the loop can scan a whole round before committing.
-      let confirmation: { effectKey: string; principalHash: string } | null = null
+      let confirmation: { effectKey: string; principalHash: PrincipalMac } | null = null
       if (t.mode === 'action') {
         const decision = await this.#planAction(t, tenant, args, principalHash, confirmations, call)
         if (decision.kind === 'challenge') {
@@ -275,9 +276,9 @@ export default class ToolExecutorService {
     call: AIToolCall,
     args: Record<string, unknown>,
     scope: ToolScope,
-    confirmation: { effectKey: string; principalHash: string } | null,
+    confirmation: { effectKey: string; principalHash: PrincipalMac } | null,
     round: number,
-    principalHash: string | null,
+    principalHash: PrincipalMac | null,
     maxResultChars: number,
     startedAt: number,
     signal: AbortSignal
@@ -396,7 +397,7 @@ export default class ToolExecutorService {
     tool: AIToolHostDefinition,
     tenant: TenantModelContract,
     args: Record<string, unknown>,
-    principalHash: string | null,
+    principalHash: PrincipalMac | null,
     confirmations: readonly string[],
     call: AIToolCall
   ): Promise<
@@ -406,7 +407,7 @@ export default class ToolExecutorService {
     // action with no principal before returning `confirmed`, and the binding it hands
     // back types the field as a plain `string`. Re-reading the nullable parameter above
     // and asserting it would be a cast standing in front of a proof already in hand.
-    | { kind: 'run'; effectKey: string; principalHash: string }
+    | { kind: 'run'; effectKey: string; principalHash: PrincipalMac }
   > {
     // Two ways there is no binding, kept apart all the way to the refusal. A null
     // hash means the arguments cannot be canonicalized injectively, which is a
@@ -507,7 +508,7 @@ export default class ToolExecutorService {
     tool: AIToolHostDefinition,
     effectKey: string,
     round: number,
-    principalHash: string
+    principalHash: PrincipalMac
   ): Promise<string> {
     // `resolveActionConfirmation` refused when the ledger was absent, so reaching here
     // means it is present. The compiler cannot follow that through, and re-testing it
@@ -643,7 +644,7 @@ export default class ToolExecutorService {
 
   async #auditToolSafe(
     tenantId: string,
-    principalHash: string | null,
+    principalHash: PrincipalMac | null,
     toolName: string,
     mode: 'read' | 'action',
     round: number,

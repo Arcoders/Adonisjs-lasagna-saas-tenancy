@@ -14,7 +14,10 @@ import { runAiGateChain } from '../access/gate_chain.js'
 import { enforceEmbeddingResidency } from '../egress/residency_gate.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import {
-  hashAuditPrincipal,
+  auditPrincipalMac,
+  auditSourceMac,
+  type PrincipalMac,
+  type SourceMac,
   noopEmbeddingAuditSink,
   type AiEmbeddingAuditSink,
 } from '../audit/audit_seam.js'
@@ -109,12 +112,15 @@ export default class AiEmbedController {
 
   async embed(ctx: HttpContext): Promise<void> {
     const ai = this.deps.config
-    const principalHash = hashAuditPrincipal(resolvePrincipal(ctx, ai))
+    // The RAW principal, held until a stage that knows the tenant. A tenant-scoped MAC cannot
+    // be derived before the tenant is resolved, and the gate chain resolves it: this used to be a
+    // digest taken at the top because an unkeyed hash needed nothing but the identifier.
+    const principal = resolvePrincipal(ctx, ai)
     // Captured for the failure row, which may fire before the body was ever parsed
     // (a denied ingestion gate refuses two stages earlier than that). Null then,
     // and a null source hash on such a row is the truth: no document was named.
     let requestedModel: string | null = null
-    let sourceHash: string | null = null
+    let requestedSource: string | null = null
     // Captured at validate so a submit that fails AFTER the intent rows were
     // written can close every one of them. A batch writes N intent rows, and N
     // rows left open by one failure row that names no document is a chain an
@@ -147,7 +153,7 @@ export default class AiEmbedController {
           batchSources = body.items.map((item) => item.source)
           // Null for a batch: N documents were named and no single hash is the
           // truth about which. The per-item rows below carry the real ones.
-          sourceHash = body.items.length > 0 ? null : hashAuditPrincipal(body.source)
+          requestedSource = body.items.length > 0 ? null : body.source
           return body
         },
         // Durable at the store instead (`UNIQUE(source, content_hash)`), so a retry
@@ -181,7 +187,7 @@ export default class AiEmbedController {
           const sources = body.items.length > 0 ? batchSources : [body.source]
           for (const source of sources) {
             await this.#audit().append({
-              ...this.#auditBase(tenant.id, principalHash, source),
+              ...this.#auditBase(tenant.id, principal, source),
               model: body.model ?? null,
               dimension: 0,
               embeddingsCount: 0,
@@ -200,12 +206,18 @@ export default class AiEmbedController {
           // retryable 503 rather than a quiet decision to do it anyway.
           if (body.items.length > 0) {
             const queue = requireIngestionQueue(this.deps.ingestionQueue, tenant.id)
-            const jobId = await this.#submitBatch(queue, tenant, body, principalHash, signal)
+            const jobId = await this.#submitBatch(
+              queue,
+              tenant,
+              body,
+              auditPrincipalMac(tenant.id, principal),
+              signal
+            )
             ctx.response.status(202).send({ jobId, state: 'queued', total: body.items.length })
             return
           }
 
-          const auditBase = this.#auditBase(tenant.id, principalHash, body.source)
+          const auditBase = this.#auditBase(tenant.id, principal, body.source)
 
           // The async branch. It reserves BEFORE it enqueues, so the 402 for a
           // tenant that cannot afford the work arrives instead of the 202, never
@@ -213,7 +225,12 @@ export default class AiEmbedController {
           // running inline after promising a job id would re-impose the very
           // request deadline the offload exists to remove.
           if (shouldOffload(body, this.#offload()) && this.deps.ingestionQueue) {
-            const jobId = await this.#submitOffloaded(tenant, body, principalHash, signal)
+            const jobId = await this.#submitOffloaded(
+              tenant,
+              body,
+              auditPrincipalMac(tenant.id, principal),
+              signal
+            )
             ctx.response.status(202).send({ jobId, state: 'queued' })
             return
           }
@@ -227,7 +244,7 @@ export default class AiEmbedController {
               sourceUrl: body.sourceUrl,
               metadata: body.metadata,
               model: body.model,
-              actorHash: principalHash,
+              actorHash: auditPrincipalMac(tenant.id, principal),
             },
             signal
           )
@@ -262,8 +279,10 @@ export default class AiEmbedController {
           await this.#auditFailure(
             {
               tenantId: tenant.id,
-              actorHash: principalHash,
-              sourceHash: source === null ? sourceHash : hashAuditPrincipal(source),
+              actorHash: auditPrincipalMac(tenant.id, principal),
+              // `requestedSource` is the one a single ingest named, and it is null for a batch
+              // and for a request that died before `validate`, which is what the null row means.
+              sourceHash: auditSourceMac(tenant.id, source ?? requestedSource),
             },
             requestedModel,
             error
@@ -281,10 +300,14 @@ export default class AiEmbedController {
   /** The non-PII attribution base every embed row shares. */
   #auditBase(
     tenantId: string,
-    actorHash: string | null,
+    principal: string | null,
     source: string
-  ): { tenantId: string; actorHash: string | null; sourceHash: string | null } {
-    return { tenantId, actorHash, sourceHash: hashAuditPrincipal(source) }
+  ): { tenantId: string; actorHash: PrincipalMac | null; sourceHash: SourceMac | null } {
+    return {
+      tenantId,
+      actorHash: auditPrincipalMac(tenantId, principal),
+      sourceHash: auditSourceMac(tenantId, source),
+    }
   }
 
   /**
@@ -473,7 +496,7 @@ export default class AiEmbedController {
    * `guard.ai_audit_write_failed` on the outage.
    */
   async #auditFailure(
-    base: { tenantId: string; actorHash: string | null; sourceHash: string | null },
+    base: { tenantId: string; actorHash: PrincipalMac | null; sourceHash: SourceMac | null },
     model: string | null,
     error: unknown
   ): Promise<void> {

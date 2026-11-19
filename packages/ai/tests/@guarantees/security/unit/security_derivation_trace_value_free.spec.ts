@@ -186,6 +186,7 @@ test.group('security: the derivation trace is inside the chain, not beside it', 
     // never allow.
     const row = (derivation: string | null): AiAuditRow => ({
       tenantId: 't1',
+      hashVersion: 1,
       op: 'extraction',
       outcome: 'completed',
       reason: null,
@@ -223,6 +224,7 @@ test.group('security: the derivation trace is inside the chain, not beside it', 
     // later release added one.
     const v2Row: AiAuditRow = {
       tenantId: 't1',
+      hashVersion: 1,
       op: 'chat',
       outcome: 'completed',
       reason: null,

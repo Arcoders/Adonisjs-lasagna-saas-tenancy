@@ -1,5 +1,6 @@
 import type AiAuditWriter from './ai_audit_writer.js'
 import { AI_AUDIT_FIELDS_VERSION, type AiAuditRow } from './ai_audit_writer.js'
+import { AI_PRINCIPAL_HASH_VERSION } from './audit_seam.js'
 import type {
   AiGatewayAuditEvent,
   AiGatewayAuditSink,
@@ -77,6 +78,7 @@ export class PgChatAuditSink implements AiGatewayAuditSink {
       idempotentReplay: event.idempotentReplay,
       occurredAt: event.occurredAt,
       fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      hashVersion: AI_PRINCIPAL_HASH_VERSION,
       modelVersion: event.modelVersion,
       latencyMs: event.latencyMs,
       // Both, or neither. The estimate alone proves nothing: it is the GAP between what
@@ -115,6 +117,7 @@ export class PgEmbeddingAuditSink implements AiEmbeddingAuditSink {
       idempotentReplay: false,
       occurredAt: event.occurredAt,
       fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      hashVersion: AI_PRINCIPAL_HASH_VERSION,
       // An embed's `model` already IS what the provider answered with, so there is
       // no second identifier to record and inventing one would be noise.
       modelVersion: null,
@@ -151,6 +154,7 @@ export class PgRetrievalAuditSink implements AiRetrievalAuditSink {
       idempotentReplay: false,
       occurredAt: event.occurredAt,
       fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      hashVersion: AI_PRINCIPAL_HASH_VERSION,
       modelVersion: null,
       latencyMs: event.latencyMs,
       ...UNPRICED,
@@ -197,6 +201,7 @@ export class PgExtractionAuditSink implements AiExtractionAuditSink {
       idempotentReplay: event.idempotentReplay,
       occurredAt: event.occurredAt,
       fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      hashVersion: AI_PRINCIPAL_HASH_VERSION,
       modelVersion: event.modelVersion,
       latencyMs: event.latencyMs,
       estimatedCostMicros: event.estimatedCostMicros,
@@ -248,6 +253,7 @@ export class PgToolAuditSink implements AiToolAuditSink {
       idempotentReplay: false,
       occurredAt: event.occurredAt,
       fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      hashVersion: AI_PRINCIPAL_HASH_VERSION,
       modelVersion: null,
       latencyMs: event.latencyMs,
       ...UNPRICED,
@@ -293,6 +299,7 @@ export class PgCompanionAuditSink implements AiCompanionAuditSink {
       idempotentReplay: false,
       occurredAt: event.occurredAt,
       fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      hashVersion: AI_PRINCIPAL_HASH_VERSION,
       modelVersion: null,
       latencyMs: event.latencyMs,
       ...UNPRICED,

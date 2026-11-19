@@ -121,6 +121,7 @@ test.group('security: policy digest', () => {
       fieldsVersion: AiAuditRow['fieldsVersion'] = 2
     ): AiAuditRow => ({
       tenantId: 't1',
+      hashVersion: 1,
       op: 'chat',
       outcome: 'completed',
       reason: null,
@@ -167,6 +168,7 @@ test.group('security: policy digest', () => {
     // twice with different digests and asserting the canonical string is identical.
     const v1 = (digest: string | null): AiAuditRow => ({
       tenantId: 't1',
+      hashVersion: 1,
       op: 'chat',
       outcome: 'completed',
       reason: null,

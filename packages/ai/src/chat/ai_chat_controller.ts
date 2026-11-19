@@ -98,7 +98,8 @@ import {
 import type ConversationMemoryService from './conversation_memory_service.js'
 import type { ResolvedMemorySession } from './conversation_memory_service.js'
 import {
-  hashAuditPrincipal,
+  auditPrincipalMac,
+  type PrincipalMac,
   noopAuditSink,
   noopRetrievalAuditSink,
   type AiGatewayAuditEvent,
@@ -372,7 +373,7 @@ export default class AiChatController {
     const worstCase = resolveWorstCase(body.maxTokens, ai)
 
     const principal = resolvePrincipal(ctx, ai)
-    const principalHash = hashAuditPrincipal(principal)
+    const principalHash = auditPrincipalMac(tenant.id, principal)
 
     // Action-tool confirmation tokens. The client echoes them
     // back in X-Ai-Tool-Confirmation to authorize an action a human agreed to. Their
@@ -1536,7 +1537,7 @@ export default class AiChatController {
     tenant: TenantModelContract,
     body: ChatBody,
     ai: AiConfig | undefined,
-    principalHash: string | null
+    principalHash: PrincipalMac | null
   ): Promise<RetrievalScope | undefined> {
     if (!body.retrieve) return undefined
     if (!this.deps.retrieval) {
@@ -1584,7 +1585,7 @@ export default class AiChatController {
     tenant: TenantModelContract,
     body: ChatBody,
     ai: AiConfig | undefined,
-    principalHash: string | null,
+    principalHash: PrincipalMac | null,
     scope: RetrievalScope | undefined,
     signal: AbortSignal
   ): Promise<{ messages: AIMessage[]; provenance: RetrievedProvenance[] }> {
@@ -1682,7 +1683,7 @@ export default class AiChatController {
     ctx: HttpContext,
     auditBase: {
       tenantId: string
-      principalHash: string | null
+      principalHash: PrincipalMac | null
       provider: string | null
       model: string | null
       idempotentReplay: boolean
@@ -1743,7 +1744,7 @@ export default class AiChatController {
     ai: AiConfig | undefined,
     options: {
       readonly body: ChatBody
-      readonly principalHash: string | null
+      readonly principalHash: PrincipalMac | null
       readonly askText: string
       readonly bucket: string
       readonly maxDistance: number

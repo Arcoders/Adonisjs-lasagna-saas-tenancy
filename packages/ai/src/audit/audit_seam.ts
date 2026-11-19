@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto'
  */
 export interface AiGatewayAuditEvent {
   readonly tenantId: string
-  readonly principalHash: string | null
+  readonly principalHash: PrincipalMac | null
   readonly provider: string | null
   readonly model: string | null
   /**
@@ -104,12 +104,12 @@ export const noopAuditSink: AiGatewayAuditSink = {
  */
 export interface AiEmbeddingAuditEvent {
   readonly tenantId: string
-  readonly actorHash: string | null
+  readonly actorHash: PrincipalMac | null
   readonly model: string | null
   readonly dimension: number
   readonly embeddingsCount: number
   readonly tokens: number
-  readonly sourceHash: string | null
+  readonly sourceHash: SourceMac | null
   /** `intent` is the durable pre-flight row written before the embedding egress. */
   readonly outcome: 'intent' | 'completed' | 'failed_preflight'
   readonly reason: string | null
@@ -136,7 +136,7 @@ export const noopEmbeddingAuditSink: AiEmbeddingAuditSink = {
  */
 export interface AiRetrievalAuditEvent {
   readonly tenantId: string
-  readonly actorHash: string | null
+  readonly actorHash: PrincipalMac | null
   readonly model: string | null
   /** How many matches the search returned (never the matches themselves). */
   readonly matchCount: number
@@ -178,7 +178,7 @@ export const noopRetrievalAuditSink: AiRetrievalAuditSink = {
  */
 export interface AiExtractionAuditEvent {
   readonly tenantId: string
-  readonly principalHash: string | null
+  readonly principalHash: PrincipalMac | null
   readonly provider: string | null
   readonly model: string | null
   /** One-way SHA-256 of the declared schema's name. Never the document, never a field. */
@@ -234,7 +234,7 @@ export const noopExtractionAuditSink: AiExtractionAuditSink = {
  */
 export interface AiToolAuditEvent {
   readonly tenantId: string
-  readonly principalHash: string | null
+  readonly principalHash: PrincipalMac | null
   /** The invoked tool's registered name (never its arguments). */
   readonly toolName: string
   readonly mode: 'read' | 'action'
@@ -315,7 +315,7 @@ export const noopToolAuditSink: AiToolAuditSink = {
 export interface AiCompanionAuditEvent {
   readonly tenantId: string
   /** The desktop's principal, hashed. Null on a handoff row: the phone has none. */
-  readonly principalHash: string | null
+  readonly principalHash: PrincipalMac | null
   /** One-way hash of the session id, the same on all three rows so they correlate. */
   readonly sessionHash: string
   /** Which half of the handoff this row is about. */
@@ -396,17 +396,159 @@ export type AiAuditReplicationSink = (
 ) => Promise<{ readonly receipt: string }>
 
 /**
- * One-way principal attribution: SHA-256 hex, never the raw identifier.
+ * WHICH derivation produced a stored digest. A closed, ordered vocabulary, and the first half of
+ * A7: the algorithm cannot move until the version travels with every digest it wrote.
  *
- * Overloaded so the nullability follows the INPUT. A caller that holds a principal
- * gets a `string`, and callers that hold one are the majority: the per-user erasure
- * takes a non-optional principal, so a `string | null` return left it narrowing a
- * null that could not occur, and the arm written for that null was a branch no caller
- * could reach kept alive against the day it became reachable.
+ * The reason is not tidiness. `VectorStoreService.deleteByActor` and `countByActor` select rows by
+ * the STORED digest, and `tenant:ai:purge --principal` re-derives the selector at call time, so a
+ * derivation swapped underneath them makes every GDPR erasure request match zero rows and report
+ * success: fail-open, silent, and strictly worse than the correlation defect A7 closes. That is
+ * `09-audit-chain.md`'s fix-order row in one sentence, and it is why this lands as its own commit
+ * with ONE member in the list and no behaviour change at all.
+ *
+ * Version 1 is the shipped bare, unkeyed SHA-256. By the user's decision of 2026-11-18 rows written
+ * under it STAY at version 1: nothing rewrites an append-only chain, and the declared price is that
+ * v1 digests remain unkeyed and correlatable across tenants for ever. What makes that safe rather
+ * than resigned is {@link principalMacSelectors}, which derives one selector per LIVE version, so an
+ * erasure reaches a row whichever derivation wrote it.
  */
-export function hashAuditPrincipal(principal: string): string
-export function hashAuditPrincipal(principal: string | null): string | null
-export function hashAuditPrincipal(principal: string | null): string | null {
+export const AI_PRINCIPAL_HASH_VERSIONS = [1] as const
+
+export type AiPrincipalHashVersion = (typeof AI_PRINCIPAL_HASH_VERSIONS)[number]
+
+/**
+ * The derivation behind each version, total over the vocabulary.
+ *
+ * A `Record` over the closed list rather than a switch, for the reason this package states
+ * everywhere it does this: adding a member is then a compile error at the one place that has to
+ * answer for it, instead of a `default:` arm that absorbs it.
+ *
+ * Every entry takes the tenant id, and version 1 IGNORES it. That is not an oversight dressed as a
+ * signature: v1 is the digest already in three tables, so it has to keep producing the same bytes,
+ * while the signature is the one A7's keyed MAC needs. Taking the argument now is what makes the
+ * algorithm change a body swap rather than a rename across fifteen call sites, which is the whole
+ * point of landing the scheme first.
+ */
+export const AI_PRINCIPAL_DERIVATIONS: Record<
+  AiPrincipalHashVersion,
+  (tenantId: string, value: string) => string
+> = {
+  1: (_tenantId, value) => createHash('sha256').update(value, 'utf8').digest('hex'),
+}
+
+/** The version every NEW digest is derived under. */
+export const AI_PRINCIPAL_HASH_VERSION: AiPrincipalHashVersion = 1
+
+/**
+ * A principal attribution digest that came out of a declared derivation, and the only value
+ * assignable to a `principalHash`, an `actorHash` or the ledger's principal column.
+ *
+ * ## What the brand closes that renaming cannot
+ *
+ * The review found the path underneath the rename: any caller could compute a bare
+ * `createHash('sha256')` digest in its own file and hand it to the row, which the writer binds raw
+ * and hashes into the chain, and nothing in the writer can tell a MAC from a digest. There are
+ * ELEVEN `createHash` sites across ten files in this package, so a scan banning the primitive is
+ * not available and the first design's single-file spec was deleted rather than weakened. What is
+ * available is this: the type has no inhabitants outside this module, and
+ * `check-ai-principal-mac.mjs` refuses the cast that would mint one anywhere else.
+ *
+ * ## Why the version is not carried ON this value
+ *
+ * It was the first design and it is measured rather than argued away: `principalHash`, `actorHash`
+ * and `sourceHash` are read as strings in 156 places across 49 spec files and exported as columns
+ * by `ai_audit_export.ts`, so making the digest an object moves all of that and hides a mistake in
+ * the churn. The version travels on the ROW instead, stamped from
+ * {@link AI_PRINCIPAL_HASH_VERSION} and never from a literal, which rule 4 of the scan holds. The
+ * two can therefore only disagree if somebody writes the number by hand, and that is the one thing
+ * the scan can see.
+ */
+declare const PRINCIPAL_MAC: unique symbol
+
+export type PrincipalMac = string & { readonly [PRINCIPAL_MAC]: true }
+
+/** The same, for the SOURCE of an ingested document rather than a person. */
+declare const SOURCE_MAC: unique symbol
+
+export type SourceMac = string & { readonly [SOURCE_MAC]: true }
+
+/**
+ * One-way principal attribution under the CURRENT derivation, tenant-scoped.
+ *
+ * Overloaded so the nullability follows the INPUT. A caller that holds a principal gets a
+ * `PrincipalMac`, and callers that hold one are the majority: the per-user erasure takes a
+ * non-optional principal, so a nullable return left it narrowing a null that could not occur, and
+ * the arm written for that null was a branch no caller could reach kept alive against the day it
+ * became reachable.
+ */
+export function auditPrincipalMac(tenantId: string, principal: string): PrincipalMac
+export function auditPrincipalMac(tenantId: string, principal: string | null): PrincipalMac | null
+export function auditPrincipalMac(tenantId: string, principal: string | null): PrincipalMac | null {
   if (principal === null) return null
-  return createHash('sha256').update(principal, 'utf8').digest('hex')
+  return AI_PRINCIPAL_DERIVATIONS[AI_PRINCIPAL_HASH_VERSION](tenantId, principal) as PrincipalMac
+}
+
+/** The document source's digest, under the same derivation and the same tenant scoping. */
+export function auditSourceMac(tenantId: string, source: string): SourceMac
+export function auditSourceMac(tenantId: string, source: string | null): SourceMac | null
+export function auditSourceMac(tenantId: string, source: string | null): SourceMac | null {
+  if (source === null) return null
+  return AI_PRINCIPAL_DERIVATIONS[AI_PRINCIPAL_HASH_VERSION](tenantId, source) as SourceMac
+}
+
+/**
+ * A digest read back OUT of a table, carried at the version the row says it was written under.
+ *
+ * This is a second minter and that is deliberate rather than a leak. `rowFromDb` exists so verify
+ * can recompute a stored row's checksum, and A5's docblock already records what happens when a
+ * read path normalizes: it would mask at verify time the very divergence the chain exists to catch.
+ * So a stored value is admitted as it stands, under a name that says where it came from, and the
+ * scan counts a call here as a mint rather than letting the cast happen at the call site.
+ */
+export function storedPrincipalMac(value: string | null): PrincipalMac | null {
+  return value as PrincipalMac | null
+}
+
+/** The same for a stored source digest. */
+export function storedSourceMac(value: string | null): SourceMac | null {
+  return value as SourceMac | null
+}
+
+/**
+ * Every selector that could reach this principal's rows, one per LIVE derivation.
+ *
+ * This is the mechanism the fix-order row asks for, and it is the reason a version list exists at
+ * all rather than a flag. An erasure derives the digest at call time, so a single selector reaches
+ * only the rows written under today's derivation, and the rows written under yesterday's stay
+ * behind while the command reports `ok`. Mapping over the vocabulary makes "which versions are
+ * live" the only question, and it is answered in one place.
+ *
+ * It is an HONEST WEAK MECHANISM today and says so: with one member in the list a plant that
+ * hard-codes the current version produces an identical array, so nothing can watch this go red
+ * until the second derivation exists. Rule 5 of `check-ai-principal-mac.mjs` holds the shape
+ * meanwhile, by requiring this body to iterate the vocabulary rather than name a version.
+ */
+export function principalMacSelectors(
+  tenantId: string,
+  principal: string
+): readonly PrincipalMac[] {
+  return AI_PRINCIPAL_HASH_VERSIONS.map(
+    (version) => AI_PRINCIPAL_DERIVATIONS[version](tenantId, principal) as PrincipalMac
+  )
+}
+
+/**
+ * A one-way digest of HOST VOCABULARY, which is a different job from attributing a person.
+ *
+ * `schemaHash` is the extraction event's digest of the declared schema's NAME. It is hashed so
+ * every hashed column of the shared row means the same thing, not because the name is somebody's
+ * data, and it is deliberately NOT a tenant-scoped MAC: a keyed, per-tenant digest of a host's own
+ * vocabulary buys nothing against correlation and costs the one property that field has, which is
+ * that two rows naming the same schema carry the same value.
+ */
+export function auditLabelDigest(label: string): string
+export function auditLabelDigest(label: string | null): string | null
+export function auditLabelDigest(label: string | null): string | null {
+  if (label === null) return null
+  return createHash('sha256').update(label, 'utf8').digest('hex')
 }

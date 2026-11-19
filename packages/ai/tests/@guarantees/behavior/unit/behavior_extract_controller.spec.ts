@@ -24,7 +24,6 @@ import {
   hashToolArgs,
   mintToolConfirmation,
 } from '../../../../src/tools/tool_confirmation.js'
-import { hashAuditPrincipal } from '../../../../src/audit/audit_seam.js'
 import type { AIReference, AIReferenceContext } from '../../../../src/config/reference_resolver.js'
 import type {
   AIProviderContract,

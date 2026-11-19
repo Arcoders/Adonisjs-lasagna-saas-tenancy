@@ -1,3 +1,4 @@
+import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
 import {
   auditChecksum,
@@ -28,7 +29,8 @@ const baseRow = (over: Partial<AiAuditRow> = {}): AiAuditRow => ({
   op: 'chat',
   outcome: 'completed',
   reason: null,
-  principalHash: 'a'.repeat(64),
+  principalHash: storedPrincipalMac('a'.repeat(64)),
+  hashVersion: 1,
   sourceHash: null,
   provider: 'claude',
   model: 'claude-opus-4-8',
@@ -80,7 +82,11 @@ function independentRewalk(records: AiAuditExportRecord[]): { ok: boolean; broke
       op: r.op as AiAuditRow['op'],
       outcome: r.outcome as AiAuditRow['outcome'],
       reason: r.reason,
-      principalHash: r.principalHash,
+      principalHash: storedPrincipalMac(r.principalHash),
+      // READ OFF THE FILE rather than assumed, which is the whole reason the export carries it:
+      // canonical fields v4 folds the version in, so an external re-walk that defaulted it would
+      // recompute a different checksum for every row written after A7 and report a chain break.
+      hashVersion: r.hashVersion as AiAuditRow['hashVersion'],
       sourceHash: r.sourceHash,
       provider: r.provider,
       model: r.model,

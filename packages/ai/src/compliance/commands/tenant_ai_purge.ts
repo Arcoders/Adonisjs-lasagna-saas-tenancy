@@ -4,7 +4,7 @@ import { getConfig } from '@adonisjs-lasagna/sol'
 import { resolveTenantRepository } from '@adonisjs-lasagna/sol/sdk'
 import { tenancy } from '@adonisjs-lasagna/sol'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import { hashAuditPrincipal } from '../../audit/audit_seam.js'
+import { principalMacSelectors } from '../../audit/audit_seam.js'
 import { parseActorAttribution, parsePurgeIntent, type PurgeIntent } from './purge_intent.js'
 import AiComplianceService, { type PurgeSummary } from '../ai_compliance_service.js'
 import VectorStoreService from '../../retrieval/vector_store_service.js'
@@ -198,7 +198,12 @@ export default class TenantAiPurge extends BaseCommand {
           // No assertions: each arm reads the value its own scope carries, which is what
           // the union bought. `this.principal!` and `this.source!` are gone.
           if (intent.scope === 'user')
-            return store.countByActor(tenant as never, hashAuditPrincipal(intent.rawPrincipal)!)
+            return store.countByActor(
+              tenant as never,
+              // The same selector LIST the real delete is given, so the preview counts the rows
+              // the erasure would actually reach rather than the ones today's derivation names.
+              principalMacSelectors(tenant.id, intent.rawPrincipal)
+            )
           if (intent.scope === 'source') return store.countBySource(tenant as never, intent.source)
           return store.count(tenant as never)
         }

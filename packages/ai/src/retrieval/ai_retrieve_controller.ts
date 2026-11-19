@@ -8,7 +8,8 @@ import { runAiGateChain } from '../access/gate_chain.js'
 import { enforceEmbeddingResidency } from '../egress/residency_gate.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import {
-  hashAuditPrincipal,
+  auditPrincipalMac,
+  type PrincipalMac,
   noopRetrievalAuditSink,
   type AiRetrievalAuditSink,
 } from '../audit/audit_seam.js'
@@ -54,7 +55,9 @@ export default class AiRetrieveController {
 
   async retrieve(ctx: HttpContext): Promise<void> {
     const ai = this.deps.config
-    const principalHash = hashAuditPrincipal(resolvePrincipal(ctx, ai))
+    // The RAW principal: a tenant-scoped MAC cannot be derived before the chain resolves the
+    // tenant, so the digest is taken per stage instead of once at the top.
+    const principal = resolvePrincipal(ctx, ai)
     // Captured for the failure row, which may fire before the body was ever parsed
     // (a denied document ACL refuses two stages earlier than that). Null then, which
     // is the truth: no model was asked for, because no ask was read.
@@ -99,7 +102,7 @@ export default class AiRetrieveController {
         intent: ({ tenant, body }) =>
           this.#audit().append({
             tenantId: tenant.id,
-            actorHash: principalHash,
+            actorHash: auditPrincipalMac(tenant.id, principal),
             model: body.model ?? null,
             matchCount: 0,
             tokens: 0,
@@ -118,7 +121,7 @@ export default class AiRetrieveController {
 
           await this.#audit().append({
             tenantId: tenant.id,
-            actorHash: principalHash,
+            actorHash: auditPrincipalMac(tenant.id, principal),
             model: result.model,
             matchCount: result.matches.length,
             tokens: result.tokens,
@@ -132,7 +135,7 @@ export default class AiRetrieveController {
       },
       auditFailure: ({ tenant }, error) =>
         this.#auditFailure(
-          { tenantId: tenant.id, actorHash: principalHash },
+          { tenantId: tenant.id, actorHash: auditPrincipalMac(tenant.id, principal) },
           requestedModel,
           error
         ),
@@ -152,7 +155,7 @@ export default class AiRetrieveController {
    * skipped. The writer already tripped `guard.ai_audit_write_failed`.
    */
   async #auditFailure(
-    base: { tenantId: string; actorHash: string | null },
+    base: { tenantId: string; actorHash: PrincipalMac | null },
     model: string | null,
     error: unknown
   ): Promise<void> {

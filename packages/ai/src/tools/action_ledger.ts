@@ -2,6 +2,7 @@ import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
 import AIException from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { AI_ACTION_LEDGER_TABLE, TOOL_ACTION_LEDGER_TTL_MS } from '../config/constants.js'
+import { AI_PRINCIPAL_HASH_VERSION } from '../audit/audit_seam.js'
 
 /**
  * The at-most-once fence for confirmed action tools.
@@ -132,20 +133,21 @@ export default class AiActionLedger {
     try {
       // safe-sql: #table is qualified via qualifyBackofficeTable (validates the schema); every value is a ? bind.
       const inserted = await client.rawQuery(
-        `INSERT INTO ${this.#table} (tenant_id, effect_key, state, tool_name, principal_hash, expires_at)
-         VALUES (?, ?, 'claimed', ?, ?, ?)
+        `INSERT INTO ${this.#table} (tenant_id, effect_key, state, tool_name, principal_hash, hash_version, expires_at)
+         VALUES (?, ?, 'claimed', ?, ?, ?, ?)
          ON CONFLICT (effect_key) DO UPDATE
            SET tenant_id = EXCLUDED.tenant_id,
                state = 'claimed',
                tool_name = EXCLUDED.tool_name,
                principal_hash = EXCLUDED.principal_hash,
+               hash_version = EXCLUDED.hash_version,
                result = NULL,
                settled_at = NULL,
                created_at = now(),
                expires_at = EXCLUDED.expires_at
            WHERE ${this.#table}.expires_at <= now()
          RETURNING id`,
-        [tenantId, effectKey, toolName, principalHash, expiresAt]
+        [tenantId, effectKey, toolName, principalHash, AI_PRINCIPAL_HASH_VERSION, expiresAt]
       )
       if (rowCount(inserted) > 0) return { kind: 'claimed' }
     } catch (error) {
@@ -277,14 +279,27 @@ export default class AiActionLedger {
    * principal hash is not scoped to a tenant by itself: two tenants can have a user
    * with the same identifier, and erasing across the boundary would be a cross-tenant
    * write performed by a compliance tool.
+   *
+   * A LIST OF DIGESTS rather than one, which is A7's scheme reaching this table. The
+   * `hash_version` column beside `principal_hash` says which derivation wrote each row, and
+   * nothing rewrites rows written under an older one, so the erasure is asked with every live
+   * derivation's digest. An empty list is a refusal rather than a `DELETE` with no principal
+   * filter: `IN ()` is not even valid SQL, and the shape that would make it one is a predicate
+   * that erases the tenant.
    */
-  async purgeUser(tenantId: string, principalHash: string): Promise<number> {
+  async purgeUser(tenantId: string, principalHashes: readonly string[]): Promise<number> {
     this.#assertScope(tenantId)
+    if (principalHashes.length === 0) {
+      throw new Error('[ai] purgeUser needs at least one principal digest to select by')
+    }
     const client = await this.#client()
-    // safe-sql: #table is qualified via qualifyBackofficeTable (validates the schema); both filters are ? binds.
+    // The only interpolation besides the qualified table is a placeholder list derived from the
+    // bind COUNT, never from a value: every digest is a ? bind.
+    const placeholders = principalHashes.map(() => '?').join(', ')
+    // safe-sql: #table is qualified via qualifyBackofficeTable (validates the schema); the placeholder list comes from the bind count; every value is a ? bind.
     const deleted = await client.rawQuery(
-      `DELETE FROM ${this.#table} WHERE tenant_id = ? AND principal_hash = ?`,
-      [tenantId, principalHash]
+      `DELETE FROM ${this.#table} WHERE tenant_id = ? AND principal_hash IN (${placeholders})`,
+      [tenantId, ...principalHashes]
     )
     return rowCount(deleted)
   }

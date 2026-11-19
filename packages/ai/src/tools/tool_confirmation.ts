@@ -6,6 +6,7 @@ import {
   MAX_LIVE_TOOL_CONFIRMATIONS,
   TOOL_CONFIRMATION_TTL_MS,
 } from '../config/constants.js'
+import type { PrincipalMac } from '../audit/audit_seam.js'
 
 /**
  * Human-in-the-loop confirmation for action (mutating) tools.
@@ -80,7 +81,7 @@ export function deriveAiExtractConfirmationMacKey(appKey: string): Buffer {
  */
 export interface ToolConfirmationBinding {
   readonly tenantId: string
-  readonly principalHash: string
+  readonly principalHash: PrincipalMac
   readonly toolName: string
   /** sha256 over the canonicalized VALIDATED arguments (never the raw wire text). */
   readonly argsHash: string

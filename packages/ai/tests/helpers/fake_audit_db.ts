@@ -1,3 +1,4 @@
+import { storedPrincipalMac } from '../../src/audit/audit_seam.js'
 import {
   AI_AUDIT_COLUMNS,
   AI_AUDIT_FIELDS_VERSION,
@@ -188,7 +189,8 @@ export function sampleAuditRow(over: Partial<AiAuditRow> = {}): AiAuditRow {
     op: 'chat',
     outcome: 'completed',
     reason: null,
-    principalHash: 'a'.repeat(64),
+    principalHash: storedPrincipalMac('a'.repeat(64)),
+    hashVersion: 1,
     sourceHash: null,
     provider: 'claude',
     model: 'claude-opus-4-8',

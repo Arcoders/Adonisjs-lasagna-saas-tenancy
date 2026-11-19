@@ -1,6 +1,12 @@
 import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
-import { hashAuditPrincipal } from '../audit/audit_seam.js'
+import {
+  auditPrincipalMac,
+  auditSourceMac,
+  principalMacSelectors,
+  type PrincipalMac,
+  type SourceMac,
+} from '../audit/audit_seam.js'
 import type { PurgeIntent } from './commands/purge_intent.js'
 import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import type ConversationMemoryService from '../chat/conversation_memory_service.js'
@@ -115,13 +121,22 @@ export type PurgeSelector =
       readonly scope: 'user'
       readonly tenant: TenantModelContract
       readonly rawPrincipal: string
-      readonly principalHash: string
+      /**
+       * EVERY selector that could reach this person's rows, one per LIVE derivation, and a LIST
+       * rather than a value for the reason A7's fix-order row gives. The erasure derives its
+       * selector at call time while the stores hold whatever derivation wrote each row, so a
+       * single digest reaches only today's rows and leaves the older ones behind while the
+       * summary says `ok`. There is one member today and the shape is what matters: it comes
+       * from `principalMacSelectors`, which maps the version vocabulary, so the day a second
+       * derivation lands no call site here has to be found and changed.
+       */
+      readonly principalHashes: readonly PrincipalMac[]
     }
   | {
       readonly scope: 'source'
       readonly tenant: TenantModelContract
       readonly source: string
-      readonly sourceHash: string
+      readonly sourceHash: SourceMac
     }
 
 /**
@@ -284,7 +299,7 @@ export const AI_PURGE_STORES: Record<PurgeStepName, PurgeStoreDescriptor> = {
       // was the gap: a per-user erasure completed, reported `ok`, and left a row still
       // disclosing that person's handler output to any request presenting the live
       // token. The column exists now and this is the delete that reaches it.
-      user: (deps, sel) => deps.actionLedger.purgeUser(sel.tenant.id, sel.principalHash),
+      user: (deps, sel) => deps.actionLedger.purgeUser(sel.tenant.id, sel.principalHashes),
       source: null,
     },
   },
@@ -311,7 +326,7 @@ export const AI_PURGE_STORES: Record<PurgeStepName, PurgeStoreDescriptor> = {
       // The HASH, not the principal: the `actor` column stores the digest.
       user: (deps, sel) =>
         deps.runScoped(sel.tenant, () =>
-          deps.vectorStore.deleteByActor(sel.tenant, sel.principalHash)
+          deps.vectorStore.deleteByActor(sel.tenant, sel.principalHashes)
         ),
       source: (deps, sel) =>
         deps.runScoped(sel.tenant, () => deps.vectorStore.deleteBySource(sel.tenant, sel.source)),
@@ -420,13 +435,16 @@ export interface AiBackofficePrincipalPurgeSeam extends AiBackofficePurgeSeam {
   /**
    * Erase every row one principal owns inside one tenant. Returns rows removed.
    *
-   * Keyed by the HASH and not the raw identifier, which is the same selector the
-   * embeddings `actor` column uses and the same value `purgeUser` already derives. The
-   * three user-scoped stores identify a person three different ways and the purge
-   * selector is a discriminated union precisely so that one value cannot be made to feed
-   * all three.
+   * Keyed by the HASHES and not the raw identifier, which is the same selector set the
+   * embeddings `actor` column uses. The three user-scoped stores identify a person three
+   * different ways and the purge selector is a discriminated union precisely so that one value
+   * cannot be made to feed all three.
+   *
+   * A LIST, because the column holds whatever derivation was current when each row was written
+   * and this table's own `hash_version` says so per row. One digest would erase one generation
+   * of rows and report the whole erasure done.
    */
-  purgeUser(tenantId: string, principalHash: string): Promise<number>
+  purgeUser(tenantId: string, principalHashes: readonly string[]): Promise<number>
 }
 
 export interface AiComplianceDeps {
@@ -566,7 +584,12 @@ export default class AiComplianceService {
           }
         )
       case 'user': {
-        const actorHash = hashAuditPrincipal(intent.rawPrincipal)
+        // TWO derivations of the same person and they answer different questions. The audit row
+        // records WHO was erased under today's derivation, because a trail row is written now and
+        // read later; the selector list is what the stores are asked with, because a row written
+        // under an older derivation is still that person's row.
+        const actorHash = auditPrincipalMac(tenant.id, intent.rawPrincipal)
+        const actorHashes = principalMacSelectors(tenant.id, intent.rawPrincipal)
         return this.#run(
           tenant,
           'user',
@@ -577,13 +600,13 @@ export default class AiComplianceService {
               scope: 'user',
               tenant,
               rawPrincipal: intent.rawPrincipal,
-              principalHash: actorHash,
+              principalHashes: actorHashes,
             })
           }
         )
       }
       case 'source': {
-        const sourceHash = hashAuditPrincipal(intent.source)
+        const sourceHash = auditSourceMac(tenant.id, intent.source)
         return this.#run(
           tenant,
           'source',
@@ -662,7 +685,7 @@ export default class AiComplianceService {
     tenant: TenantModelContract,
     scope: PurgeScope,
     opts: AiCompliancePurgeOptions,
-    hashes: { principalHash: string | null; sourceHash: string | null },
+    hashes: { principalHash: PrincipalMac | null; sourceHash: SourceMac | null },
     body: (steps: PurgeStep[]) => Promise<void>
   ): Promise<PurgeSummary> {
     // THE LEASE IS NOT ON THE PATH TO A DELETE, and that is the whole of G7.
@@ -807,7 +830,7 @@ export default class AiComplianceService {
     scope: PurgeScope,
     steps: PurgeStep[],
     opts: AiCompliancePurgeOptions,
-    hashes: { principalHash: string | null; sourceHash: string | null },
+    hashes: { principalHash: PrincipalMac | null; sourceHash: SourceMac | null },
     emission: 'recorded' | 'deduped'
   ): Promise<PurgeSummary> {
     const ok = steps.every((s) => s.status !== 'failed')
@@ -843,7 +866,7 @@ export default class AiComplianceService {
     steps: PurgeStep[],
     ok: boolean,
     opts: AiCompliancePurgeOptions,
-    hashes: { principalHash: string | null; sourceHash: string | null }
+    hashes: { principalHash: PrincipalMac | null; sourceHash: SourceMac | null }
   ): Promise<void> {
     const auditLog = this.#deps.auditLog
     if (!auditLog) return

@@ -4,7 +4,7 @@ import {
   PgEmbeddingAuditSink,
   PgRetrievalAuditSink,
 } from '../../../../src/audit/audit_sinks.js'
-import { hashAuditPrincipal } from '../../../../src/audit/audit_seam.js'
+import { auditPrincipalMac, auditSourceMac } from '../../../../src/audit/audit_seam.js'
 import type AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
 import type { AiAuditEntry, AiAuditRow } from '../../../../src/audit/ai_audit_writer.js'
 
@@ -30,6 +30,10 @@ function spyWriter() {
  */
 const EXPECTED_KEYS = [
   'tenantId',
+  // A7. A schema-version integer in the same class as `fieldsVersion`, naming WHICH derivation
+  // produced `principalHash`. It carries nothing about the person: what it buys is that two
+  // digests of one person, taken either side of a derivation change, do not read as two people.
+  'hashVersion',
   'op',
   'outcome',
   'reason',
@@ -56,15 +60,17 @@ const EXPECTED_KEYS = [
   'derivation',
 ].sort()
 
+/** The tenant every event in this file is written under, now that a digest is scoped to one. */
+const TENANT_ID = 't1'
 const RAW_PRINCIPAL = 'user-secret-42'
 const RAW_SOURCE = 's3://tenant/private-doc.pdf'
 
 test.group('security: AI audit persisted row is non-PII', () => {
   test('the chat sink maps a gateway event to a fixed non-PII row', async ({ assert }) => {
     const { writer, rows } = spyWriter()
-    const principalHash = hashAuditPrincipal(RAW_PRINCIPAL)!
+    const principalHash = auditPrincipalMac(TENANT_ID, RAW_PRINCIPAL)
     await new PgChatAuditSink(writer).append({
-      tenantId: 't1',
+      tenantId: TENANT_ID,
       principalHash,
       provider: 'claude',
       model: 'claude-opus-4-8',
@@ -99,10 +105,10 @@ test.group('security: AI audit persisted row is non-PII', () => {
     assert,
   }) => {
     const { writer, rows } = spyWriter()
-    const actorHash = hashAuditPrincipal(RAW_PRINCIPAL)!
-    const sourceHash = hashAuditPrincipal(RAW_SOURCE)!
+    const actorHash = auditPrincipalMac(TENANT_ID, RAW_PRINCIPAL)
+    const sourceHash = auditSourceMac(TENANT_ID, RAW_SOURCE)
     await new PgEmbeddingAuditSink(writer).append({
-      tenantId: 't1',
+      tenantId: TENANT_ID,
       actorHash,
       model: 'text-embed',
       dimension: 1536,
@@ -126,9 +132,9 @@ test.group('security: AI audit persisted row is non-PII', () => {
 
   test('the retrieval sink carries the match count, never the matches', async ({ assert }) => {
     const { writer, rows } = spyWriter()
-    const actorHash = hashAuditPrincipal(RAW_PRINCIPAL)!
+    const actorHash = auditPrincipalMac(TENANT_ID, RAW_PRINCIPAL)
     await new PgRetrievalAuditSink(writer).append({
-      tenantId: 't1',
+      tenantId: TENANT_ID,
       actorHash,
       model: 'text-embed',
       matchCount: 8,

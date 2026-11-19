@@ -1,3 +1,4 @@
+import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
 import {
   buildReplicationBatch,
@@ -35,6 +36,7 @@ function entry(seq: number, over: Partial<AiAuditEntry> = {}): AiAuditEntry {
     tenantId: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
     seq,
     checksum: String(seq).padStart(64, '0'),
+    hashVersion: 1,
     prevChecksum: seq === 1 ? null : String(seq - 1).padStart(64, '0'),
     op: 'chat',
     outcome: 'completed',
@@ -42,7 +44,7 @@ function entry(seq: number, over: Partial<AiAuditEntry> = {}): AiAuditEntry {
     // newline and a non-ASCII glyph. If replication ever hand-rolled its emitter, this
     // is the row that would diverge first.
     reason: 'he said "ok", then\nthe stream ended — ✅',
-    principalHash: 'p'.repeat(64),
+    principalHash: storedPrincipalMac('p'.repeat(64)),
     sourceHash: null,
     provider: 'claude',
     model: 'claude-opus-4-8',

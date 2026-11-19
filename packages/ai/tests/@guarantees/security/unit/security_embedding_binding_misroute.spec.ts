@@ -163,10 +163,10 @@ test.group('embedding tenant binding: a misrouted connection fails at the databa
     await store.insert(tenantA, 'doc', [chunk(vec(8))], { maxCount: 10 })
     await store.search(tenantA, { model: 'm', vector: vec(8) }, { limit: 3 })
     await store.count(tenantA)
-    await store.countByActor(tenantA, 'actor-hash')
+    await store.countByActor(tenantA, ['actor-hash'])
     await store.countBySource(tenantA, 'doc')
     await store.deleteBySource(tenantA, 'doc')
-    await store.deleteByActor(tenantA, 'actor-hash')
+    await store.deleteByActor(tenantA, ['actor-hash'])
 
     // Every statement that touches the embeddings table, minus the advisory lock
     // (which is keyed on the tenant id already) and the probe (which asks the

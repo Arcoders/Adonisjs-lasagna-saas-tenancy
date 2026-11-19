@@ -1,3 +1,4 @@
+import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
 import AiAuditWriter, {
   type AuditAnchorDestination,
@@ -60,7 +61,7 @@ test.group('behavior: AI audit anchoring is best-effort', () => {
         }),
       runExtension: runNow,
     })
-    await writer.append(sampleAuditRow({ principalHash: 'a'.repeat(64) }))
+    await writer.append(sampleAuditRow({ principalHash: storedPrincipalMac('a'.repeat(64)) }))
     assert.lengthOf(received, 1)
     assert.equal(received[0]!.action, 'ai:chat')
     // The AI satellite's own rows anchor as the first-class 'ai' actor,
