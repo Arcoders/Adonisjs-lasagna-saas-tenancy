@@ -66,6 +66,47 @@ test.group('security: residency gate', (group) => {
     assert.isEmpty(snapshotAiGuardCounters().rejected)
   })
 
+  test('W2: local-only refuses an ATTACKER HOSTNAME that merely starts with 127.', async ({
+    assert,
+  }) => {
+    // THE DEFECT, AND IT WAS ONE PREFIX TEST. The classifier this gate used ended in
+    // `host.startsWith('127.')`, which is true of `127.0.0.1.attacker.example`. So a tenant
+    // whose posture says its data must not leave the box had its prompts sent to whoever
+    // registered that name, as long as they began it with four characters. A prefix test on a
+    // HOSTNAME is not an address test: loopback is a fact about an address, and a name is a DNS
+    // question the transport answers.
+    const ai = cfg({
+      residency: () => ({ mode: 'local-only' }),
+      claude: { apiKey: 'k', baseUrl: 'https://127.0.0.1.attacker.example/v1' },
+    })
+    await assertResidencyDenied(() => enforceChatResidency(tenant, 'claude', ai))
+    assert.include(
+      snapshotAiGuardCounters().rejected.map((r) => r.id),
+      'guard.ai_residency_denied'
+    )
+  })
+
+  test('W2 ANTI-INERT: local-only refuses a PRIVATE address too, which is the widening', async ({
+    assert,
+  }) => {
+    // The mandatory anti-inert mutant of W2, in its own words: re-point the loopback test at
+    // `isInternalAddressLiteral` and the attacker-hostname case above still passes, because an
+    // attacker hostname is not an internal literal either. What that widening would admit is
+    // every RFC1918 endpoint under `local-only`, which is a different posture from the one the
+    // tenant asked for: `10.0.0.5` is somebody else's box on the same network, and "my data
+    // stays on this machine" is the claim being enforced.
+    //
+    // The kernel states this in `isLoopbackUrl`'s own docblock: private and cloud-metadata
+    // ranges stay blocked. This case is what holds that sentence to it from here.
+    for (const baseUrl of ['https://10.0.0.5/v1', 'https://192.168.1.10/v1']) {
+      const ai = cfg({
+        residency: () => ({ mode: 'local-only' }),
+        claude: { apiKey: 'k', baseUrl },
+      })
+      await assertResidencyDenied(() => enforceChatResidency(tenant, 'claude', ai))
+    }
+    assert.isNotEmpty(snapshotAiGuardCounters().rejected)
+  })
   test('an allowedProviders posture refuses a provider outside the list', async () => {
     const ai = cfg({ residency: () => ({ allowedProviders: ['claude'] }) })
     await enforceChatResidency(tenant, 'claude', ai) // in the list: allowed

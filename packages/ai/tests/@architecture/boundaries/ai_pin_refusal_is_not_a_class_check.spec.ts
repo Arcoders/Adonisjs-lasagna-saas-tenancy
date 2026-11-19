@@ -45,6 +45,13 @@ const PREDICATE_CALL = /\bisPinRefusal\s*\(/g
 // `.kind`, because `.kind` is also how `AIContentPart` discriminates text from image
 // — a loose match would let a file that merely handles content parts satisfy a rule
 // about error classification, which is a guard passing for the wrong reason.
+// THE THIRD WAY, AND AFTER W2 IT IS THE ONLY ONE OUTSIDE THE CLASSIFIER. A module may hand the
+// error to `classifyEgressFailure`, which reads a `Record` over the kernel's own closed
+// vocabulary, so the day a sixth kind lands this package fails to COMPILE rather than folding
+// it into an unreachable arm. That is strictly stronger than a local switch and is why the
+// count rule below admits it: a hand-written switch beside every class check was the shape that
+// lost `tls` once and `too-large` again, because a switch is allowed to be non-exhaustive.
+const DELEGATION_CALL = /\bclassify(?:Thrown)?EgressFailure\s*\(/g
 const KIND_BRANCH =
   /\bkind\s*===\s*'(?:refused|transient|tls|aborted)'|case\s+'(?:refused|transient|tls|aborted)'/g
 
@@ -59,6 +66,8 @@ function count(source: string, re: RegExp): number {
  * `provider_unavailable` thirty lines ABOVE its safeFetch catch, which has nothing
  * to do with classifying one, and a file-level match called that a violation.
  */
+/** The one module that may decide what a transport failure MEANS, after W2. */
+const CLASSIFIER_MODULE = 'src/egress/egress_outcome.ts'
 const DECISION_WINDOW = 45
 
 /** Lines within the window following each `instanceof SafeFetchError`. */
@@ -114,7 +123,10 @@ test.group('Architectural: what a SafeFetchError means is never decided by its c
       .map((file) => ({
         path: file.path,
         checks: count(file.code, CLASS_CHECK),
-        decisions: count(file.code, PREDICATE_CALL) + count(file.code, KIND_BRANCH),
+        decisions:
+          count(file.code, PREDICATE_CALL) +
+          count(file.code, KIND_BRANCH) +
+          count(file.code, DELEGATION_CALL),
       }))
       .filter((file) => file.checks > 0 && file.decisions < file.checks)
       .map((file) => `${file.path} (${file.checks} class check(s), ${file.decisions} decision(s))`)
@@ -172,16 +184,39 @@ test.group('Architectural: what a SafeFetchError means is never decided by its c
     )
   })
 
-  test('ANTI-INERT: the health-code rule governs modules that actually exist', ({ assert }) => {
-    // If nothing both classifies a SafeFetchError and can reach the health verdict,
-    // the rule above passes vacuously and would keep passing after a refactor moved
-    // the mapping somewhere it cannot see.
-    const governed = shippedSources().filter((file) => healthVerdictFromClassCheck(file.code))
-    assert.isAtLeast(
-      governed.length,
-      2,
-      'both egress adapters (chat and embedding) must be inside this rule; if neither ' +
-        'is, the corpus or the mapping moved and the rule is no longer watching anything'
+  test('ANTI-INERT: the health verdict is reached in exactly ONE module, and it exists', ({
+    assert,
+  }) => {
+    // THIS CASE TURNED OVER WITH W2 AND THAT IS THE POINT OF READING IT. It used to require at
+    // least TWO modules to be inside the health-verdict rule, naming both egress adapters, and
+    // it was right while each adapter decided for itself. W2 moves the decision into
+    // `egress_outcome.ts`, so the old assertion would now demand that two modules keep doing
+    // the thing the invariant removed: an anti-inert rule can outlive the shape it was written
+    // against, and then it argues for the defect.
+    //
+    // What replaces it is the same worry asked about the new shape. The classifier has to
+    // EXIST, it has to be the module that names the health code, and nothing else may reach
+    // that verdict from a class check. If the file disappears or stops deciding, this reddens
+    // instead of passing vacuously.
+    const sources = shippedSources()
+    const classifier = sources.find((file) => file.path.endsWith(CLASSIFIER_MODULE))
+    assert.isDefined(
+      classifier,
+      `${CLASSIFIER_MODULE} is not in the scanned corpus, so the rule above has no subject`
+    )
+    assert.isTrue(
+      /'provider_unavailable'/.test(classifier?.code ?? ''),
+      `${CLASSIFIER_MODULE} names no health code, so either the verdicts moved or the one ` +
+        'module that owns them stopped owning them'
+    )
+    const others = sources.filter(
+      (file) => !file.path.endsWith(CLASSIFIER_MODULE) && healthVerdictFromClassCheck(file.code)
+    )
+    assert.deepEqual(
+      others.map((file) => file.path),
+      [],
+      'a module outside the classifier reaches the provider-health verdict from a class ' +
+        'check, which is the shape W2 moved into one place'
     )
   })
 

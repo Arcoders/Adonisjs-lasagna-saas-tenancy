@@ -188,6 +188,32 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-25',
   },
   {
+    id: 'guard.ai_provider_credential_rejected',
+    pillar: 'guard',
+    bugClass: 'silent-degradation',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_provider_credential:rejected',
+    severity: 'high',
+    evidence: {
+      kind: 'invariant',
+      ref:
+        "05-egress.md's W2: a provider answered 401 or 403, so the endpoint is there and the " +
+        'credential is not accepted. It is emitted from `classifyEgressFailure`, which is the ' +
+        'only function that turns a status into a code, so a classification cannot happen ' +
+        'without the signal: the alternative was an emission at each of ten consumers, which is ' +
+        'a list, and the one that gets forgotten is the one an operator needed. HIGH because a ' +
+        'rejected credential is permanently true until somebody fixes it, every request against ' +
+        'that key fails, and before W2 the client was told 503 and the breaker was told the ' +
+        'provider was unhealthy, so the one signal that named the real cause did not exist. The ' +
+        'metadata carries the STATUS and nothing else: never the key, never its fingerprint, ' +
+        'never the endpoint.',
+    },
+    guardFile: 'src/egress/egress_outcome.ts',
+    reviewed: '2026-11-19',
+    nextReview: '2027-05-19',
+  },
+  {
     id: 'guard.ai_provider_circuit_open',
     pillar: 'guard',
     bugClass: 'dependency-outage',

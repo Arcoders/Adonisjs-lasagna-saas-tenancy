@@ -37,6 +37,7 @@ import {
   AI_INGESTION_SUBMITTED_METRIC,
   AI_INJECTION_STRUCTURAL_METRIC,
   AI_OUTPUT_REDACTED_METRIC,
+  AI_PROVIDER_AUTH_REJECTED_METRIC,
   AI_PROVIDER_CIRCUIT_OPEN_METRIC,
   AI_PROVIDER_CIRCUIT_REROUTED_METRIC,
   AI_REQUESTS_METRIC,
@@ -253,6 +254,15 @@ const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
     family: 'ai_output_guarded_total',
     labels: { kind: 'injection_detector_error' },
   },
+  // ITS OWN FAMILY AND NOT A THIRD `event` ON THE CIRCUIT'S, for the reason this file keeps
+  // repeating: the series over a family are supposed to PARTITION a population, and a credential
+  // rejection is not a circuit event. Folding it in would make the sum of
+  // `ai_provider_circuit_events_total` mean nothing in particular, and the two have different
+  // remedies: one is fixed by a key, the other clears on its own.
+  [AI_PROVIDER_AUTH_REJECTED_METRIC]: {
+    family: 'ai_provider_auth_rejected_total',
+    labels: {},
+  },
   [AI_PROVIDER_CIRCUIT_OPEN_METRIC]: {
     family: 'ai_provider_circuit_events_total',
     labels: { event: 'refused' },
@@ -321,6 +331,8 @@ const FAMILY_HELP: Readonly<Record<string, string>> = {
   ai_output_guarded_total: 'Output and injection guard actions by kind.',
   ai_output_dlp_total:
     'Built-in output detector matches, by detector. Counts matches, not streams: one answer can carry several. The configured onMatch decides whether a match masked, blocked or only counted, so this family is the same number under all three and the block rate is read from ai_guard_rejections_total{guard="guard.ai_output_dlp_blocked"}.',
+  ai_provider_auth_rejected_total:
+    'Provider credential rejections (401 or 403) that real traffic met, as opposed to the probe.',
   ai_provider_circuit_events_total: 'Provider circuit refusals and re-routes.',
   ai_ingestion_total:
     'Async ingestion offload jobs by outcome. submitted counts enqueued ingests; completed and failed count finished jobs, so submitted minus the other two is the in-flight backlog, not a discrepancy. The batch_ series is the same shape one level up: batch_submitted, batch_completed and batch_failed count BATCHES, while batch_item_completed, batch_item_failed and batch_item_skipped count DOCUMENTS and partition a finished batch exactly. batch_failed means the run stopped early on a shared failure, not that every document failed; the item series says which.',

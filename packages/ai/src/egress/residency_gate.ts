@@ -1,3 +1,4 @@
+import { isLoopbackUrl } from '@adonisjs-lasagna/sol/egress'
 import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
 import { deployPosture } from '../compliance/posture.js'
@@ -100,17 +101,30 @@ export async function resolveResidencyPosture(
   return result
 }
 
-/** True only for an explicit loopback endpoint; an absent baseUrl means the provider's default PUBLIC endpoint (remote). */
+/**
+ * True only for an explicit loopback endpoint; an absent baseUrl means the provider's default
+ * PUBLIC endpoint, which is remote.
+ *
+ * ## It is the kernel's classifier now, and the hand-written one was WRONG
+ *
+ * The body this replaces ended in `host.startsWith('127.')`, which is true of
+ * `127.0.0.1.attacker.example`. So under `mode: 'local-only'`, a tenant whose posture says its
+ * data must not leave the box admitted an endpoint on the open internet, as long as the attacker
+ * named it to begin with four characters. A prefix test on a hostname is not an address test:
+ * loopback is a fact about an ADDRESS and a name is a DNS question the transport answers.
+ *
+ * `isLoopbackUrl` from the kernel's `egress` subpath matches `localhost`, 127.0.0.0/8, `::1` and
+ * IPv4-mapped loopback, and states in its own docblock that private and cloud-metadata ranges stay
+ * blocked and that a hostname which merely RESOLVES to loopback is not matched, so the exemption
+ * cannot be abused through DNS rebinding.
+ *
+ * W2 is explicit that this is a correct function and not a forcing construct: nothing stops the
+ * next hand-written hostname comparison, which is a known-uncaught row with a ticket rather than a
+ * claim that the class is closed.
+ */
 function isLoopbackEndpoint(baseUrl: string | undefined): boolean {
   if (typeof baseUrl !== 'string' || baseUrl.length === 0) return false
-  let url: URL
-  try {
-    url = new URL(baseUrl)
-  } catch {
-    return false
-  }
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  return host === 'localhost' || host === '::1' || host === '127.0.0.1' || host.startsWith('127.')
+  return isLoopbackUrl(baseUrl)
 }
 
 /** The configured base URL for a built-in/BYOK provider block, or undefined (its default public endpoint). */

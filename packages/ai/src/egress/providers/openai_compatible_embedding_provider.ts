@@ -1,8 +1,13 @@
 import { createHash } from 'node:crypto'
-import { readBounded, SafeFetchError } from '@adonisjs-lasagna/sol/egress'
+import {
+  readBounded,
+  SafeFetchError,
+  type SafeFetchFailureKind,
+} from '@adonisjs-lasagna/sol/egress'
 import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import { AI_CONTRACT_VERSION } from '../../runtime/contract_version.js'
 import AIException from '../../runtime/ai_exception.js'
+import { classifyEgressFailure } from '../egress_outcome.js'
 import { assertModelAllowed } from './model_allowlist.js'
 import { defaultAiProviderDeps, type AIProviderDeps } from './base_provider.js'
 import { parseOpenAiEmbeddings } from '../wire/openai_embeddings.js'
@@ -54,6 +59,21 @@ export interface OpenAiEmbeddingParams {
 }
 
 /**
+ * What the operator is told per transport kind on the EMBED path, as a total record.
+ *
+ * Separate from the chat path's table on purpose: the sentences name the embed endpoint, and an
+ * oversized embeddings response is the sharpest case of the five, because a silently short body
+ * is a silently wrong VECTOR that no caller downstream can detect.
+ */
+const EMBED_EGRESS_MESSAGES: Record<SafeFetchFailureKind, string> = {
+  'refused': 'endpoint blocked',
+  'tls': 'endpoint certificate was not trusted',
+  'aborted': 'request was aborted',
+  'transient': 'endpoint unreachable',
+  'too-large': 'response exceeded its byte ceiling',
+}
+
+/**
  * A provider for any OpenAI-compatible `/embeddings` endpoint (OpenAI, Voyage,
  * Jina, Cohere-compatible, and self-hosted). One adapter serves them all because
  * they share the wire format; only the name, base URL and model differ. It is
@@ -101,10 +121,12 @@ export default class OpenAICompatibleEmbeddingProvider implements AIEmbeddingPro
     const model = this.#resolveModel(request)
     const res = await this.#post(model, request.input, signal)
     if (res.status < 200 || res.status >= 300) {
-      throw new AIException(
-        res.status === 429 ? 'rate_limited' : 'provider_unavailable',
-        `${this.name} embeddings returned HTTP ${res.status}`
-      )
+      // The SAME expression that stood in `base_provider.stream`, written twice: W2 counted
+      // two of its seven locations as one expression under a comment saying they must not
+      // diverge, and this was the other half of it. One classifier now, so a vendor 400 on an
+      // embed is `invalid_request` here for the same reason it is there.
+      const verdict = classifyEgressFailure({ kind: 'http', status: res.status })
+      throw new AIException(verdict.code, `${this.name} embeddings returned HTTP ${res.status}`)
     }
     // EGR-01'S SECOND LAYER, AND THIS LINE WAS ITS ONE VIOLATION IN THE WORKSPACE. It read
     // `await res.json()`, which buffers the whole body and takes no ceiling from the caller, so
@@ -143,51 +165,18 @@ export default class OpenAICompatibleEmbeddingProvider implements AIEmbeddingPro
         ...(this.deps.allowedOrigins ? { allowedOrigins: this.deps.allowedOrigins } : {}),
       })
     } catch (error) {
-      // The same five-way split as the chat side, and for the same reason: this
-      // egress is admitted by the SAME provider circuit, so mislabelling a failure
-      // here opens a breaker shared by every tenant on one operator key. Telling
-      // refusal from outage was only half of it — a rejected TLS handshake and a
-      // caller hang-up are un-retryable too, and folding them into the outage arm
-      // put a healthy provider's circuit at the mercy of a bad certificate or a
-      // cancelled request. See base_provider.post; these two must not diverge.
+      // ONE CLASSIFIER, AND THIS ARM IS WHY. It carried a five-way switch identical to the one
+      // in `base_provider.post`, under a comment ending "these two must not diverge": W2 counts
+      // that pair as one of its seven locations, because a rule nobody can enforce is a
+      // sentence. They diverged twice in fact, each time by a kind arriving in the kernel's
+      // vocabulary and only one of the two switches learning it.
       if (error instanceof SafeFetchError) {
-        switch (error.kind) {
-          case 'refused':
-            throw new AIException(
-              'byok_endpoint_blocked',
-              `${this.name} embedding endpoint blocked`,
-              { cause: error }
-            )
-          case 'tls':
-            throw new AIException(
-              'byok_endpoint_untrusted',
-              `${this.name} embedding endpoint certificate was not trusted`,
-              { cause: error }
-            )
-          case 'aborted':
-            throw new AIException('request_aborted', `${this.name} embedding request was aborted`, {
-              cause: error,
-            })
-          case 'transient':
-            throw new AIException(
-              'provider_unavailable',
-              `${this.name} embedding endpoint unreachable`,
-              { cause: error }
-            )
-          // The fifth kind, and the one the "same four-way split" comment above was
-          // already wrong about. An oversized embeddings response is the sharpest case
-          // of the pair: a silently short body is a silently wrong VECTOR, which no
-          // caller downstream can detect, so the transport refuses and this names the
-          // refusal instead of rethrowing a foreign class at the gateway.
-          case 'too-large':
-            throw new AIException(
-              'provider_wire_overflow',
-              `${this.name} embedding response exceeded its byte ceiling`,
-              { cause: error }
-            )
-          default:
-            return assertNever(error.kind, 'safeFetch failure kind')
-        }
+        const verdict = classifyEgressFailure({ kind: 'transport', error })
+        throw new AIException(
+          verdict.code,
+          `${this.name} embedding ${EMBED_EGRESS_MESSAGES[error.kind]}`,
+          { cause: error }
+        )
       }
       throw error
     }

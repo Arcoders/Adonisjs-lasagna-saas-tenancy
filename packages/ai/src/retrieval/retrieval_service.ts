@@ -1,4 +1,5 @@
 import AIException from '../runtime/ai_exception.js'
+import { classifyThrownEgressFailure } from '../egress/egress_outcome.js'
 import type { AIErrorCode } from '../runtime/ai_exception.js'
 import { AI_TOKENS_QUOTA, DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK } from '../config/constants.js'
 import type VectorStoreService from './vector_store_service.js'
@@ -270,10 +271,14 @@ export default class RetrievalService {
       this.deps.circuit.record(this.circuitKey, { kind: 'success', ttfbMs: Date.now() - dialedAt })
       return embedded
     } catch (error) {
-      // An untyped throw is the transport dying, so it maps to an outage the same way
-      // the streaming spine maps one. A config-shaped refusal records nothing.
+      // An untyped throw goes to the ONE classifier rather than to a literal, which is the
+      // defect W2 found outside `providers/`: `provider_unavailable` was written here, in the
+      // streaming spine and in `classifyProducerError`, so a `SafeFetchError` that arrived
+      // untyped recorded an OUTAGE on the breaker even when it was an abort or a pin refusal.
+      // The classifier answers `request_aborted` for the first and `byok_endpoint_blocked` for
+      // the second, neither of which is a health code, so neither reaches the circuit.
       const code = providerHealthCode(
-        error instanceof AIException ? error.aiCode : 'provider_unavailable'
+        error instanceof AIException ? error.aiCode : classifyThrownEgressFailure(error).code
       )
       if (code !== undefined) {
         this.deps.circuit.record(this.circuitKey, {

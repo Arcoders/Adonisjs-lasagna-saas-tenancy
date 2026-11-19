@@ -77,7 +77,14 @@ const DIAL = /\bprovider\.(?:stream|embed)\s*\(/
 // admitted by the circuit, which is exactly why it needs its own rule rather than an
 // exemption: on a request path it would be one extra dial at the vendor per inbound
 // request, an amplifier with no breaker in front of it and nothing metering it.
-const PROBE = /\.probe\b/
+//
+// A CALL, AND THE PARENTHESIS IS NOT DECORATION. This matched any PROPERTY named `probe`, and
+// W2's egress verdict carries one: `verdict.probe` is the probe's reason, a pure value, and this
+// guard reported the chat adapter as making an unpriced dial because it READ that field. A
+// pattern that cannot tell a call from a property read is the same mistake
+// `ai_egress_verdict_is_single_sourced.spec.ts` made in the other direction on its own first
+// run, where `ctx.response.status(403)` looked like a foreign status being classified.
+const PROBE = new RegExp(String.raw`\.probe\s*\(`)
 // A probe runs somebody else code, so it is bounded by a raced deadline rather than by
 // asking an AbortSignal nicely. See gateway/host_deadline.ts.
 const RACED = /\braceDeadline\s*\(/

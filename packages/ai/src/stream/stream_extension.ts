@@ -28,6 +28,7 @@ import {
 // since Q2 narrowed `StreamExtensionOptions.quota` to it. The callers supply the value.
 import type { AI_TOKENS_QUOTA } from '../config/constants.js'
 import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
+import { classifyThrownEgressFailure } from '../egress/egress_outcome.js'
 import type { StreamFragment } from '../config/ai_provider_contract.js'
 import { providerHealthCode } from '../egress/provider_circuit.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
@@ -958,10 +959,13 @@ export default class StreamExtensionService {
     } else {
       run.reason = 'provider_error'
       const code = error instanceof AIException ? error.aiCode : 'provider_error'
-      // An untyped throw mid-stream is the transport dying (an ECONNRESET on the socket),
-      // so it maps the same way the pre-commit path maps one: a provider outage.
+      // An untyped throw mid-stream goes to the one classifier. It used to map to a provider
+      // outage by a literal written here, which is right for an ECONNRESET and wrong for the two
+      // kinds that reach this arm looking identical: an abort is nobody failing and a pin refusal
+      // is a config fault, and counting either toward the breaker opens a circuit every tenant on
+      // the key streams through.
       run.failureCode = providerHealthCode(
-        error instanceof AIException ? error.aiCode : 'provider_unavailable'
+        error instanceof AIException ? error.aiCode : classifyThrownEgressFailure(error).code
       )
       try {
         await run.writer.writeErrorEvent(code)
@@ -1042,7 +1046,9 @@ function classifyReserveError(error: unknown): StreamPreflightError {
  * endpoint.
  */
 function classifyProducerError(error: unknown): StreamPreflightError {
-  return error instanceof AIException ? error.aiCode : 'provider_unavailable'
+  // The third copy of the same literal, and the one a reader would least expect to be a
+  // classification: this function is NAMED for classifying and did it with a default.
+  return error instanceof AIException ? error.aiCode : classifyThrownEgressFailure(error).code
 }
 
 /** Attribute a post-commit abort to the signal that fired (priority order). */

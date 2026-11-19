@@ -1,3 +1,4 @@
+import { classifyEgressFailure } from '../../../../src/egress/egress_outcome.js'
 import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
 import { leaseAlwaysAcquires } from '../../../helpers/purge_lease_doubles.js'
@@ -692,6 +693,15 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     expectThrow: /already used for a different operation/,
     // The honest retry: same key, same ask, replays without a word.
     happy: () => idempotencyReplay(IDEMPOTENCY_ASK.messages[0]!.content),
+  },
+  'guard.ai_provider_credential_rejected': {
+    // A SIGNAL guard: the classifier returns a verdict and the caller decides what to throw, so
+    // the emission is the whole effect here. That is the point of putting it in the classifier
+    // rather than at the ten sites that consume one.
+    trip: () => classifyEgressFailure({ kind: 'http', status: 401 }),
+    expectThrow: null,
+    // Any other status classifies in silence, including the 400 that used to be a health code.
+    happy: () => classifyEgressFailure({ kind: 'http', status: 400 }),
   },
   'guard.ai_provider_circuit_open': {
     // Drive the real state machine to OPEN through its own arm rather than reaching in:

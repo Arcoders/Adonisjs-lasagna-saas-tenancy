@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
 import {
-  isPinRefusal,
   safeFetch,
   SafeFetchError,
+  type SafeFetchFailureKind,
   type SafeFetchOptions,
 } from '@adonisjs-lasagna/sol/egress'
-import { assertNever } from '@adonisjs-lasagna/sol/sdk'
+import { classifyEgressFailure, classifyThrownEgressFailure } from '../egress_outcome.js'
 import { AI_CONTRACT_VERSION } from '../../runtime/contract_version.js'
 import { WireBudget, type BudgetedByteSource } from '../wire/wire_budget.js'
 import {
@@ -135,6 +135,22 @@ async function cancelQuietly(reader: ReadableStreamDefaultReader<Uint8Array>): P
  * classification site and a leak site, and repairing the classification first
  * consumes the diff that would have carried the teardown.
  */
+/**
+ * What the operator is told for each transport kind, as a `Record` over the same vocabulary the
+ * verdicts use.
+ *
+ * A table and not a string built at the throw, because the CODE and the SENTENCE have to keep
+ * agreeing: the hand-written switch this replaced carried both, so the day one arm's code
+ * changed, its sentence was the only thing left saying what had happened. Two totals over one
+ * vocabulary cannot disagree about which kinds exist.
+ */
+const EGRESS_MESSAGES: Record<SafeFetchFailureKind, string> = {
+  'refused': 'endpoint blocked',
+  'tls': 'endpoint certificate was not trusted',
+  'aborted': 'request was aborted',
+  'transient': 'endpoint unreachable',
+  'too-large': 'response exceeded its byte ceiling',
+}
 async function discardBody(res: Response): Promise<void> {
   if (!res.body) return
   try {
@@ -212,10 +228,12 @@ export abstract class HttpAiProvider implements AIProviderContract {
       // Before the throw, never after: the classification below ends this call and
       // nothing downstream holds the body. See {@link discardBody}.
       await discardBody(res)
-      throw new AIException(
-        res.status === 429 ? 'rate_limited' : 'provider_unavailable',
-        `${this.name} returned HTTP ${res.status}`
-      )
+      // ONE classifier, and the ternary this replaced is the defect W2 is about: it made every
+      // 4xx a PROVIDER-HEALTH code, so a vendor 400 or a rejected credential fed the breaker
+      // that every tenant on this key streams through, and a retrying client manufactured the
+      // failures that opened it.
+      const verdict = classifyEgressFailure({ kind: 'http', status: res.status })
+      throw new AIException(verdict.code, `${this.name} returned HTTP ${res.status}`)
     }
     yield* this.parseBody(readProviderBody(res, new WireBudget()))
   }
@@ -256,57 +274,17 @@ export abstract class HttpAiProvider implements AIProviderContract {
       // `isPinRefusal` then folded a TLS rejection and an abort into "outage", which
       // is worse, because `provider_unavailable` is a PROVIDER-HEALTH code and feeds
       // the breaker that every tenant on this key streams through.
+      // ONE classifier for the five kinds too, where a hand-written switch stood. The switch
+      // was correct when it was read and twice was not: a switch is ALLOWED to be
+      // non-exhaustive, so `tls` got lost once and `too-large` got lost again, and both times
+      // the refusal fell through to the rethrow below and reached the gateway with no AI code.
+      // `TRANSPORT_VERDICTS` is a `Record` over the KERNEL's own vocabulary, so a sixth kind is
+      // a compile error in one place rather than a silent fall-through in six.
       if (error instanceof SafeFetchError) {
-        switch (error.kind) {
-          // The pin REFUSED the (BYOK) endpoint at call time: a config fault that
-          // will never succeed, so it is fatal and keeps its own 400.
-          case 'refused':
-            throw new AIException('byok_endpoint_blocked', `${this.name} endpoint blocked`, {
-              cause: error,
-            })
-          // The box answered; TLS said no. Reporting this as an outage told the
-          // operator to restart a model server that was running fine, and told the
-          // client to retry a handshake that will never succeed.
-          case 'tls':
-            throw new AIException(
-              'byok_endpoint_untrusted',
-              `${this.name} endpoint certificate was not trusted`,
-              { cause: error }
-            )
-          // Nobody failed. This must not be a health code: a user pressing stop, a
-          // browser navigating away, or our own deadline firing while a self-hosted
-          // server loads weights would otherwise count toward opening the circuit.
-          case 'aborted':
-            throw new AIException('request_aborted', `${this.name} request was aborted`, {
-              cause: error,
-            })
-          // Dialled, nothing completed. An outage that may clear on the next
-          // attempt: the retryable 503 it always was.
-          case 'transient':
-            throw new AIException('provider_unavailable', `${this.name} endpoint unreachable`, {
-              cause: error,
-            })
-          // The transport destroyed the socket at `maxBytes`. This arm did not exist
-          // until W1 and the kind did: EGR-01 added `too-large` to
-          // SAFE_FETCH_FAILURE_KINDS when it made `maxBytes` required, and a switch is
-          // allowed to be non-exhaustive, so the refusal fell through to the rethrow
-          // below and reached the gateway as a raw SafeFetchError with no AI code at
-          // all. The comment above this block still said "four ways" while the
-          // vocabulary had five.
-          case 'too-large':
-            throw new AIException(
-              'provider_wire_overflow',
-              `${this.name} response exceeded its byte ceiling`,
-              { cause: error }
-            )
-          default:
-            // So a sixth kind is a compile error here rather than a silent fall
-            // through to the rethrow. Measured by planting: removing the arm above
-            // while keeping this one reddens the typecheck naming `"too-large"`, and
-            // removing both leaves the typecheck clean, which is exactly how the fifth
-            // kind arrived unhandled in the first place.
-            return assertNever(error.kind, 'safeFetch failure kind')
-        }
+        const verdict = classifyEgressFailure({ kind: 'transport', error })
+        throw new AIException(verdict.code, `${this.name} ${EGRESS_MESSAGES[error.kind]}`, {
+          cause: error,
+        })
       }
       throw error
     }
@@ -349,20 +327,27 @@ export abstract class HttpAiProvider implements AIProviderContract {
         // same thing, and `exactOptionalPropertyTypes` refuses an explicit undefined.
         ...(this.deps.allowedOrigins ? { allowedOrigins: this.deps.allowedOrigins } : {}),
       })
-      const reason: AIProviderProbe['reason'] =
-        res.status >= 200 && res.status < 300
-          ? 'ok'
-          : res.status === 401 || res.status === 403
-            ? 'unauthorized'
-            : 'http_error'
-      // Something answered, so the box is up whatever it said. That IS the question.
-      return { reachable: true, reason, latencyMs: since(), status: res.status }
-    } catch (error) {
-      if (signal.aborted) return { reachable: false, reason: 'timeout', latencyMs: since() }
-      if (isPinRefusal(error)) {
-        return { reachable: false, reason: 'endpoint_blocked', latencyMs: since() }
+      // THE SAME CLASSIFIER, which is the half of W2 that is easy to miss: this expression and
+      // the one in `stream` read the same status a hundred lines apart and had no reason to
+      // agree. Something answered, so the box is up whatever it said, and that IS the probe's
+      // question: `reachable` comes off the verdict rather than being asserted here.
+      const verdict = classifyEgressFailure({ kind: 'http', status: res.status })
+      return {
+        reachable: verdict.reachable,
+        reason: verdict.probe,
+        latencyMs: since(),
+        status: res.status,
       }
-      return { reachable: false, reason: 'unreachable', latencyMs: since() }
+    } catch (error) {
+      // The signal is read FIRST and that is deliberate: the transports disagree about what
+      // they throw on an abort and agree about the signal, which is why this one question is
+      // not the classifier's.
+      if (signal.aborted) return { reachable: false, reason: 'timeout', latencyMs: since() }
+      // `isPinRefusal` is gone from here, and it was the weaker question W2 names: it answered
+      // yes for a refusal and no for everything else, so a TLS rejection and an abort both read
+      // as `unreachable` and the operator was sent to restart a healthy model server.
+      const verdict = classifyThrownEgressFailure(error)
+      return { reachable: verdict.reachable, reason: verdict.probe, latencyMs: since() }
     }
   }
 
