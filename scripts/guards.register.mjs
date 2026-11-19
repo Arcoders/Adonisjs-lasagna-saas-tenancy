@@ -1425,6 +1425,46 @@ export const REGISTER = [
     why: "W1's residue, which is the half of the wire bound no type reaches. Rule 1: every `getReader(` call has an enclosing `finally` that cancels, judged by brace matching outward four blocks rather than by a line range, admitting both `await reader.cancel()` and the `cancelQuietly` helper, and refusing a cancel that runs before the read. Rule 2: no local in `src/egress/wire/` is declared empty and then grown, which is the `let text = ''` W1 names as the residue the brand cannot constrain, with BOTH halves required so the framer's one-character `carry` is admitted and a counter is not; reported by name against a `JUDGED_BOUNDED` ledger that is empty today and only shrinks. Comments are stripped, so the word in prose is never a finding. Both rules have a floor that REFUSES rather than passing: rule 1 when the site it was written for no longer calls `getReader(`, rule 2 when the wire directory is empty. A scan is weaker than a type and this is the weaker half of W1 on purpose. 20 self-test cases",
   },
   {
+    file: 'check-ai-money-mint.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 08-cost-quota.md, Q1",
+    // WHAT THE INVARIANT IS, SO THIS ROW IS NOT READ AS MORE THAN IT IS. Q1 is a pair of brands,
+    // and the brands are the mechanism: `estimateWorstCaseMicros`, `perThousand`,
+    // `estimateInputTokens`, `estimateImageTokens`, `CostPlan.worstCaseMicros`, `.meter` and
+    // `.meterInput` return `WholeMicros` or `WholeTokens`, so `return perCall * calls + ...` stops
+    // compiling with TS2322, measured by planting it. This file is the residue every brand leaves.
+    //
+    // THE DEFECT IT CLOSES WAS TWO DOCUMENTED CONTRACTS WITH NO MECHANISM BETWEEN THEM. The
+    // estimator's docblock promised it "rounds UP to whole micros" and gave the reason; the body
+    // never rounded the total, because `priceFloor` hands back a price component exactly as the
+    // host declared it, so a `requestMicros` of 0.4 left the function as 0.4 and reached the
+    // reserve amount, `estimatedCostMicros` on an append-only audit row, and an integer column
+    // whose checksum then reads a truncation of what the row stores. `isPriceComponent` admits the
+    // fraction one screen below, and Q1 keeps admitting it on purpose: a host shipping
+    // `requestMicros: 0.4` keeps working and is charged one micro, rather than meeting a new 402
+    // on an upgrade.
+    //
+    // AND IT CLOSED AN R6 NOBODY HAD FILED, which is the thing worth carrying out of this rail.
+    // `estimateImageTokens` answered `Number.POSITIVE_INFINITY` for "this image cannot be
+    // measured", which is an absence wearing the representation of an answer, inside the function
+    // that prices pictures. A whole-number brand cannot carry infinity, so the arm had to become
+    // `null`, and typing it is what showed what the number did: a host that sets no
+    // `maxRequestMicros` has a cap of `Infinity`, so `worstCaseMicros > cap` compares `Infinity >
+    // Infinity`, finds it NOT greater, admits the request and places a hold of `Infinity` micros
+    // that core's `Math.floor(worst) > 0` precondition accepts. The gate's own
+    // `image_price_unknown` arm covers the no-divisor half and never covered the unreadable-
+    // dimensions half, which its comment claimed was "refused upstream": `image_gate.ts:368` is
+    // what refuses it, one layer out, and this was the backstop that did not back anything.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, all three rules, each restored by the inverse edit
+    // rather than by `git checkout --` because the repair it sits on is uncommitted: a
+    // `(requestMicros * 3) as WholeMicros` in `cost_gate.ts` turns rule 1 red naming the line, the
+    // mint's `Math.ceil` changed to `Math.floor` turns rule 3 red, and renaming `wholeTokens`
+    // turns rule 2 red naming the brand whose mint went away.
+    why: "Q1's residue, the hole every brand has, which is that the compiler accepts the claim from anybody who asserts it. Rule 1: no cast to `WholeMicros` or `WholeTokens` outside `packages/ai/src/cost/money.ts`, in all three spellings TypeScript has, with `satisfies` deliberately admitted because it checks rather than asserts. Inside the mint module the two casts ARE the mints. Rule 2: both mints are reached and both brands are named in a type position, in both directions, plus the half the brand scan it was modelled on does not need, that the module still CONTAINS both mints, since a brand whose mint was deleted leaves every cast in that file reading as the mint it no longer is. The declaring floor is one module and not two, because `cost_gate.ts` is the whole arithmetic surface by I10 and a second one would be the drift I10 spends a scan preventing. Rule 3: no `Math.floor` or `Math.trunc` in the mint module, which is DECLARED as the weakest of the three and is defeated by `| 0` or `~~x`; what actually holds the direction is a unit spec asserting `wholeMicros(0.4) === 1`, and the rule is here only because the file is two functions long. WHAT IT CANNOT DO, in Q1's own words: the brand carries WHOLE, never UP, so `wholeMicros(Math.floor(x))` at a call site type-checks and passes all three rules, because `Math.floor` is legitimate in a request-path module that floors token counts at four other boundaries. What the rules buy is that the shaving has one two-function file left to hide in instead of five arithmetic expressions across 800 lines. Comments are stripped before every rule looks, which is the mistake a parser of mine shipped in D4: it read the comment explaining a defect and reported OK over the defect. 30 self-test cases",
+  },
+  {
     file: 'check-rename-only.mjs',
     state: ACTIVE,
     selfTest: true,

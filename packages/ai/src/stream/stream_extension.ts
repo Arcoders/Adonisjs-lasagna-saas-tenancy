@@ -11,7 +11,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import SseWriter, { type SseSink } from './sse_writer.js'
 import { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'
 import FragmentPipeline from './fragment_pipeline.js'
-import { settleTokens } from '../cost/money.js'
+import { settleTokens, type WholeMicros } from '../cost/money.js'
 import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,
   AI_COST_MICROS_METRIC,
@@ -124,8 +124,8 @@ export interface StreamExtensionServiceDeps {
 export interface StreamCostReservation {
   /** The currency quota name (`aiCostMicros`). */
   quota: string
-  /** The pre-flight worst-case estimate, in micros. */
-  worstCaseMicros: number
+  /** The pre-flight worst-case estimate, in micros. Whole by type since Q1. */
+  worstCaseMicros: WholeMicros
   /** Progress to cumulative micros, closed over the resolved price. */
   meter: CostMeter
   /**
@@ -357,7 +357,7 @@ interface StreamRun {
 /** A placed currency hold: the reservation, its meter, and whether a settle has been clamped. */
 interface HeldCost {
   readonly reservation: QuotaReservation
-  readonly worstCaseMicros: number
+  readonly worstCaseMicros: WholeMicros
   readonly meter: CostMeter
   readonly callProgress: (() => Pick<CostProgress, 'calls' | 'extraPromptChars'>) | undefined
   /** Set once when a settle would have exceeded the hold, so the clamp is counted once per stream. */

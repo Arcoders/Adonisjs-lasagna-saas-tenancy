@@ -572,6 +572,16 @@
       "node": "07-tools-hitl.md's guard-metadata bound",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
       "why": "The guard-metadata bound stops being a bare numeral: `slice(0, 64)` becomes `slice(0, AI_GUARD_METADATA_MAX_CHARS)`, with the name imported from the emitter it bounds. The repair is a NAME and not a value: `MAX_TOOL_DEFS` is also 64 and is an unrelated fact, how many tool definitions a round may advertise, so retuning either by searching for the numeral retuned both. `07-tools-hitl.md` carries this as the first of the five things it closes nothing about, and asks for all the sites in one change plus a scan, which is `check-ai-guard-metadata-bound.mjs`. One site here, and it is the value the exception message reads as well as the metadata, so one bound serves both and the message cannot disagree with the payload."
+    },
+    "tests/@guarantees/behavior/unit/behavior_ai_cost_estimator.spec.ts": {
+      "node": "08-cost-quota.md's Q1",
+      "landedCommit": "0c0acd8f6eedc340838ee0516671dc1a1887711f",
+      "why": "Q1 brands every micros and token figure, so this file’s thirty-odd assertions read a branded number now and two of them changed their SUBJECT rather than their arithmetic: the image side answered `Number.POSITIVE_INFINITY` for \"this image cannot be measured\" and answers `null`, because a whole-number brand cannot carry infinity and the sentinel was the R6 shape inside the function that prices pictures. The assertions that pin a value are untouched; what they go through is `mustEstimate`, a local that asserts the input is measurable before reading the number, so a `null` arriving where a number was expected fails by name instead of being compared against a number and quietly passing. Three cases are new and each is one of Q1’s mutants: a fractional `requestMicros` charged as a whole micro, a fractional divisor used at the precision the price book declared it, and the mints’ own direction, which is the half the brand does not carry. The row pins its own `landedCommit` because this edit started from `0c0acd8` and not from the carry’s end, which is the correction D1-I1 measured: one name cannot serve declarations made at different times."
+    },
+    "tests/@guarantees/security/unit/security_ai_cost_price_unknown.spec.ts": {
+      "node": "08-cost-quota.md's Q1",
+      "landedCommit": "0c0acd8f6eedc340838ee0516671dc1a1887711f",
+      "why": "Two cases, both about the arm this file never had. Its existing image case is the price book declaring no `imagePixelsPerToken`, which the gate refuses before the arithmetic; the new one is a well-formed price and an image whose own dimensions cannot be read, which the gate admitted. The spec sets no `maxRequestMicros` on purpose, because that is what makes the old behaviour a defect rather than a curiosity: the cap defaults to Infinity, `Infinity > Infinity` is false, and the plan carried a worst case of Infinity into a reserve that the engine’s `Math.floor(worst) > 0` precondition accepts. The second case is the other direction, so the first cannot be satisfied by refusing every image. The row pins its own `landedCommit` for the reason D1-I1 measured: one name cannot serve declarations made at different times."
     }
   }
 }

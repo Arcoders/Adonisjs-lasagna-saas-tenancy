@@ -106,6 +106,54 @@ test.group('security: an unpriced egress is refused fail-closed', () => {
     assert.equal(plan!.worstCaseMicros, 0)
   })
 
+  test('an image whose dimensions cannot be read is refused, not held at Infinity', async ({
+    assert,
+  }) => {
+    // Q1's arm, and it is the one the gate's existing `image_price_unknown` check never covered.
+    // That check fires when the price book declares no `imagePixelsPerToken`; here the price is
+    // perfectly well formed and the IMAGE is not, so the estimate used to come out as
+    // `Number.POSITIVE_INFINITY`. This config sets no `maxRequestMicros`, which is what makes the
+    // old behaviour visible rather than academic: the cap defaults to `Infinity`, so
+    // `Infinity > Infinity` is false, the request was admitted, and the plan carried a worst case
+    // of `Infinity` into a reserve that core's `Math.floor(worst) > 0` precondition accepts.
+    const config = withPriceBook(() => ({
+      inputMicrosPerKToken: 2,
+      outputMicrosPerKToken: 10,
+      imagePixelsPerToken: 1_000,
+    }))
+    for (const image of [
+      { width: 0, height: 100 },
+      { width: 100, height: Number.NaN },
+    ]) {
+      let plan
+      try {
+        plan = await enforceCostGate({ ...LOOKUP, images: [image] }, config)
+      } catch (error) {
+        assert.equal((error as AIException).aiCode, 'cost_price_unknown')
+        assert.equal((error as AIException).httpStatus, 402)
+        continue
+      }
+      assert.fail(
+        `an unmeasurable image must be refused, and this one was admitted at ` +
+          `${String(plan?.worstCaseMicros)} micros`
+      )
+    }
+  })
+
+  test('a measurable image is still priced and admitted', async ({ assert }) => {
+    // The other direction, so the refusal above cannot be satisfied by refusing every image.
+    const plan = await enforceCostGate(
+      { ...LOOKUP, images: [{ width: 1_000, height: 1_000 }] },
+      withPriceBook(() => ({
+        inputMicrosPerKToken: 2,
+        outputMicrosPerKToken: 10,
+        imagePixelsPerToken: 1_000,
+      }))
+    )
+    assert.isNotNull(plan)
+    assert.equal(plan!.worstCaseMicros, 14, '1000 prompt tokens + 1000 image tokens + 1000 output')
+  })
+
   test('the per-request cap refuses before anything is reserved', async ({ assert }) => {
     const config: AiConfig = {
       allowedProviders: ['claude'],

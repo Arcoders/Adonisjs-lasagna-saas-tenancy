@@ -7,6 +7,78 @@ import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import { AI_TOKENS_CLAMPED_METRIC } from '../config/constants.js'
 
 /**
+ * ## Q1 of `08-cost-quota.md`: the two brands and the only way out of the arithmetic
+ *
+ * The estimator's own docblock promised that it "rounds UP to whole micros" and gave the reason.
+ * The body never rounded the total. `priceFloor` returned a price component exactly as the host
+ * declared it, so a `requestMicros: 0.4` was multiplied by the call count and added to two ceiled
+ * terms, and the sum left the function fractional while two documented contracts said it could not.
+ * Nothing held either of them: no type, no spec, no scan, in the module that gates money.
+ *
+ * So micros and tokens stop being `number`. A branded integer cannot be produced by arithmetic,
+ * because the product of two `number`s is a `number`, and the only expression that yields one is a
+ * call to the mint below. That is what makes the promise a mechanism rather than a sentence.
+ *
+ * **HONEST WEAK MECHANISM, AND IT IS THE SAME ONE Q1 CARRIES IN ITS OWN WORDS: THE BRAND CARRIES
+ * WHOLE, NEVER UP.** `wholeMicros(Math.floor(x))` at a call site type-checks, and so would a
+ * `Math.floor` written inside the mint's body. A file-scoped scan cannot see either. What the brand
+ * buys is that the shaving has exactly one place left to hide, a two-line body with a unit spec on
+ * it, instead of five arithmetic expressions spread across a 700-line request-path module.
+ *
+ * **WHY THE MINTS THROW, AND WHY THAT THROW IS NOT REACHABLE FROM A REQUEST.** A non-finite input
+ * is a caller bug and not a request outcome, so it has no tenant-facing code and no guard id. Every
+ * number that reaches these mints is bounded at its own boundary before it arrives: the gate floors
+ * and finiteness-checks `promptChars`, `maxOutputTokens` and `carryPerCall`, `priceFloor` admits
+ * only a finite price component, `dialedCalls` and `resolveCalls` clamp, and the stream spine's
+ * `FragmentPipeline.admit` refuses a fragment whose `tokens` is non-finite before any of it reaches
+ * the cumulative total a meter reads. The one place a production `Infinity` could still be born is
+ * `estimateImageTokens`, and Q1 closes it by making "this image cannot be measured" a `null` rather
+ * than a number, which is the whole reason that arm is typed and not coerced. The throw is the
+ * precondition's backstop and it is witnessed directly, by a spec that calls the mint with
+ * `Infinity` and with `NaN`, because an arm nobody has watched fail is not a control.
+ */
+declare const WHOLE_MICROS: unique symbol
+
+declare const WHOLE_TOKENS: unique symbol
+
+/**
+ * A micros figure that is a whole number, rounded UP, minted only by {@link wholeMicros}.
+ *
+ * `declare const` rather than a real `Symbol`, for the reason `runtime/human_text.ts` states for
+ * `WholeHumanText`: the brand carries nothing at runtime and the value is a plain number that gets
+ * compared, summed, reserved and written to an append-only row. A real symbol key would mean a
+ * wrapper object and an unwrap at every one of those sites, which is a cost paid everywhere for a
+ * claim the type already makes.
+ */
+export type WholeMicros = number & { readonly [WHOLE_MICROS]: 'wholeMicros' }
+
+/** A token count that is a whole number, rounded UP, minted only by {@link wholeTokens}. */
+export type WholeTokens = number & { readonly [WHOLE_TOKENS]: 'wholeTokens' }
+
+/**
+ * The only exit from micros arithmetic. Rounds up, because the direction is the whole subject.
+ *
+ * Down is the one direction that cannot be corrected later: `settle` clamps to the reservation, so
+ * every fraction shaved off an estimate is spend that stops being RECORDED rather than spend that
+ * is refused, and a stream of small requests each shaving a fraction settles to less than it cost
+ * while the budget reads healthy.
+ */
+export function wholeMicros(value: number): WholeMicros {
+  if (!Number.isFinite(value)) throw new TypeError(`wholeMicros: not a finite number: ${value}`)
+  return Math.ceil(value) as WholeMicros
+}
+
+/**
+ * The only exit from token arithmetic, rounding up for the same reason, plus one of its own: a
+ * ceiling division means a short prompt is never estimated at zero tokens, so no request and no
+ * image can ever look free.
+ */
+export function wholeTokens(value: number): WholeTokens {
+  if (!Number.isFinite(value)) throw new TypeError(`wholeTokens: not a finite number: ${value}`)
+  return Math.ceil(value) as WholeTokens
+}
+
+/**
  * The token rail's settle, and the only place in this package that reads what a settle answered.
  *
  * Q9 of `08-cost-quota.md`, landing in WAVE 0 rather than in the cost rail's wave 7, and the reason

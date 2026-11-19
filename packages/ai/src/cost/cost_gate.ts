@@ -13,6 +13,7 @@ import {
   MAX_AI_IMAGE_PIXELS_PER_TOKEN,
 } from '../config/constants.js'
 import type { AICostConfig, AiConfig, ModelPrice } from '../config/define_config.js'
+import { wholeMicros, wholeTokens, type WholeMicros, type WholeTokens } from './money.js'
 // Type-only, like the streaming spine's: importing a VALUE from the core `/services`
 // barrel eagerly loads `@adonisjs/redis`, which throws in a bare unit runner.
 import type {
@@ -152,7 +153,7 @@ export interface CostProgress {
  * Cumulative micros for a request at the progress it has reached. Closed over the
  * resolved price, so a caller meters progress without ever holding a price.
  */
-export type CostMeter = (progress: CostProgress) => number
+export type CostMeter = (progress: CostProgress) => WholeMicros
 
 /**
  * One request's resolved cost position: the quota to hold against, the worst case to
@@ -176,9 +177,9 @@ export interface CostPlan {
    * a caller that settles once per call settles against a hold big enough for every
    * one of them.
    */
-  readonly worstCaseMicros: number
+  readonly worstCaseMicros: WholeMicros
   /** Estimated input tokens, folded into every {@link meter} reading. Recorded for calibration. */
-  readonly inputTokens: number
+  readonly inputTokens: WholeTokens
   readonly currency: string
   /**
    * Progress to cumulative micros, for a streamed completion.
@@ -190,7 +191,7 @@ export interface CostPlan {
    */
   readonly meter: CostMeter
   /** Actual input tokens to micros, ignoring the estimate. For an embedding egress. */
-  readonly meterInput: (actualInputTokens: number) => number
+  readonly meterInput: (actualInputTokens: number) => WholeMicros
 }
 
 /**
@@ -288,10 +289,10 @@ export function resolveCostSettings(cost: AICostConfig | undefined): CostSetting
  * Estimated input tokens for a bounded prompt. Ceiling division, so a short prompt is
  * never estimated at zero tokens and a request can never look free.
  */
-export function estimateInputTokens(promptChars: number, charsPerToken: number): number {
+export function estimateInputTokens(promptChars: number, charsPerToken: number): WholeTokens {
   const chars = Number.isFinite(promptChars) ? Math.max(0, Math.floor(promptChars)) : 0
   const divisor = Math.max(1, Math.min(Math.floor(charsPerToken) || 1, MAX_AI_CHARS_PER_TOKEN))
-  return Math.ceil(chars / divisor)
+  return wholeTokens(chars / divisor)
 }
 
 /**
@@ -304,31 +305,46 @@ export function estimateInputTokens(promptChars: number, charsPerToken: number):
  * would price differently again, which is the giveaway that bytes were never the
  * unit.
  *
- * With images present and no usable divisor the answer is `Infinity`, never zero.
- * A zero here would be a free image, and free is the one estimate that can never
- * be corrected later: `settle` clamps to the reservation, so anything not
- * reserved for is spend that stops being recorded. The gate refuses such a
- * request with its own 402 before reaching this function; this is what holds if a
- * future caller ever forgets to.
+ * **`null` MEANS THIS SIDE CANNOT BE MEASURED, AND Q1 IS WHY IT IS NOT A NUMBER.** Both arms
+ * below used to answer `Number.POSITIVE_INFINITY`, which is this bundle's R6 shape inside the
+ * function that prices pictures: "I cannot say" wearing the representation of an answer. Zero was
+ * never the alternative, since free is the one estimate nothing can correct later, but infinity is
+ * not safe either, and the reason is measured rather than argued. A host that sets no
+ * `maxRequestMicros` has a cap of `Infinity`, so `worstCaseMicros > settings.maxRequestMicros`
+ * compares `Infinity > Infinity`, finds it NOT greater, admits the request and reserves a hold of
+ * `Infinity` micros, which core's `Math.floor(worst) > 0` precondition accepts. A whole-number
+ * brand cannot carry infinity, so typing the absence is what the invariant's own title forces, and
+ * {@link enforceCostGate} turns it into the 402 that this arm's own comment claimed happened
+ * upstream.
+ *
+ * The no-divisor arm IS refused before this function, by the gate's `image_price_unknown` check.
+ * The zero-dimension arm is the one that claim did not cover: `image_gate.ts:368` refuses an
+ * unmeasurable prepared image one layer out, and this is the backstop for a caller that reaches
+ * the arithmetic without passing it.
  */
 export function estimateImageTokens(
   images: readonly CostImage[],
   pixelsPerToken: number | undefined
-): number {
-  if (images.length === 0) return 0
+): WholeTokens | null {
+  if (images.length === 0) return wholeTokens(0)
   if (typeof pixelsPerToken !== 'number' || !Number.isFinite(pixelsPerToken) || pixelsPerToken <= 0)
-    return Number.POSITIVE_INFINITY
-  const divisor = Math.min(Math.floor(pixelsPerToken), MAX_AI_IMAGE_PIXELS_PER_TOKEN)
+    return null
+  // No floor and no `Math.max(1, ...)`: the divisor is used at the precision the price book
+  // declared. Flooring it turned a declared 0.5 pixels per token into a divisor of zero, which the
+  // clamp below then raised to 1, so the most expensive divisor a host can declare priced an image
+  // at its area instead of at twice it. The gate has already refused a non-positive divisor by the
+  // time a request reaches here, so the clamp was guarding a state that cannot arrive.
+  const divisor = Math.min(pixelsPerToken, MAX_AI_IMAGE_PIXELS_PER_TOKEN)
   let tokens = 0
   for (const image of images) {
     const width = Number.isFinite(image.width) ? Math.max(0, Math.floor(image.width)) : 0
     const height = Number.isFinite(image.height) ? Math.max(0, Math.floor(image.height)) : 0
     // A part with no dimensions cannot be estimated, and the request that carries
     // one is refused upstream rather than charged nothing here.
-    if (width === 0 || height === 0) return Number.POSITIVE_INFINITY
-    tokens += Math.ceil((width * height) / Math.max(1, divisor))
+    if (width === 0 || height === 0) return null
+    tokens += Math.ceil((width * height) / divisor)
   }
-  return tokens
+  return wholeTokens(tokens)
 }
 
 /**
@@ -339,24 +355,31 @@ export function estimateImageTokens(
  * side is what makes the reservation a real ceiling rather than a guess, and `settle`
  * gives back whatever the call did not use.
  *
- * Rounds UP to whole micros. Rounding down would let a stream of small requests each shave
- * a fraction and settle to less than they cost.
+ * Rounds UP to whole micros, and since Q1 that is the TYPE rather than this sentence. The
+ * rounding happens once, here, at the exit, because every interior term is an ordinary `number`:
+ * `priceFloor` hands back a price component exactly as the host declared it, so a `requestMicros`
+ * of `0.4` multiplied by a call count is still fractional and used to leave this function that
+ * way. Rounding down, or not at all, would let a stream of small requests each shave a fraction
+ * and settle to less than they cost.
+ *
+ * `null` when the input side cannot be measured; see {@link estimateImageTokens}.
  */
-export function estimateWorstCaseMicros(input: CostEstimateInput): number {
+export function estimateWorstCaseMicros(input: CostEstimateInput): WholeMicros | null {
   const inputTokens = estimateTotalInputTokens(input)
+  if (inputTokens === null) return null
   const outputTokens = Number.isFinite(input.maxOutputTokens)
     ? Math.max(0, Math.floor(input.maxOutputTokens))
     : 0
   const perCall =
     priceFloor(input.price.requestMicros) +
     perThousand(inputTokens, input.price.inputMicrosPerKToken) +
-    perThousand(outputTokens, input.price.outputMicrosPerKToken)
+    perThousand(wholeTokens(outputTokens), input.price.outputMicrosPerKToken)
   // Whole calls, so the whole figure. Every term of it is charged again by the next
   // call in a loop, including the two that do not vary with the answer's length.
   const calls = resolveCalls(input.calls)
-  return (
+  return wholeMicros(
     perCall * calls +
-    perThousand(carriedInputTokens(input, calls), input.price.inputMicrosPerKToken)
+      perThousand(carriedInputTokens(input, calls), input.price.inputMicrosPerKToken)
   )
 }
 
@@ -368,13 +391,13 @@ export function estimateWorstCaseMicros(input: CostEstimateInput): number {
  * would over-reserve by nearly a factor of two on a long loop, and charging it once
  * would leave most of the growth unreserved. Neither is the shape of the bill.
  */
-function carriedInputTokens(input: CostEstimateInput, calls: number): number {
+function carriedInputTokens(input: CostEstimateInput, calls: number): WholeTokens {
   const carry = input.carryPerCall
-  if (carry === undefined || calls < 2) return 0
+  if (carry === undefined || calls < 2) return wholeTokens(0)
   const perCall =
     Math.max(0, Number.isFinite(carry.outputTokens) ? Math.floor(carry.outputTokens) : 0) +
     estimateInputTokens(carry.chars, input.charsPerTokenEstimate)
-  return perCall * ((calls * (calls - 1)) / 2)
+  return wholeTokens(perCall * ((calls * (calls - 1)) / 2))
 }
 
 /**
@@ -382,18 +405,23 @@ function carriedInputTokens(input: CostEstimateInput, calls: number): number {
  * One function so the reservation and the meter can never be computed from two
  * different totals, which is the drift I10 spends a scan preventing.
  */
-export function estimateTotalInputTokens(input: CostEstimateInput): number {
-  return (
-    estimateInputTokens(input.promptChars, input.charsPerTokenEstimate) +
-    estimateImageTokens(input.images ?? [], input.price.imagePixelsPerToken)
-  )
+export function estimateTotalInputTokens(input: CostEstimateInput): WholeTokens | null {
+  const images = estimateImageTokens(input.images ?? [], input.price.imagePixelsPerToken)
+  if (images === null) return null
+  return wholeTokens(estimateInputTokens(input.promptChars, input.charsPerTokenEstimate) + images)
 }
 
-/** Micros for `tokens` at a per-1000-token rate, rounded up to a whole micro. */
-function perThousand(tokens: number, microsPerKToken: number): number {
+/**
+ * Micros for `tokens` at a per-1000-token rate, rounded up to a whole micro.
+ *
+ * The token argument is branded, so a fractional or non-finite count cannot reach the
+ * multiplication. A provider reporting `12.5` tokens used to put a fraction into the micros total
+ * through this expression, past a docblock promising whole micros.
+ */
+function perThousand(tokens: WholeTokens, microsPerKToken: number): WholeMicros {
   const rate = priceFloor(microsPerKToken)
-  if (rate === 0 || tokens <= 0) return 0
-  return Math.ceil((tokens * rate) / AI_COST_TOKENS_PER_PRICE_UNIT)
+  if (rate === 0 || tokens <= 0) return wholeMicros(0)
+  return wholeMicros((tokens * rate) / AI_COST_TOKENS_PER_PRICE_UNIT)
 }
 
 /**
@@ -617,6 +645,25 @@ export async function enforceCostGate(
   }
   const inputTokens = estimateTotalInputTokens(estimate)
   const worstCaseMicros = estimateWorstCaseMicros(estimate)
+  // The output side the estimate RESERVED for, which is what a meter falls back to when the
+  // producer cannot say what it actually produced.
+  const outputTokens = Number.isFinite(input.maxOutputTokens)
+    ? Math.max(0, Math.floor(input.maxOutputTokens))
+    : 0
+
+  // An input side that cannot be measured is a refusal and not a number. The arm above covers a
+  // price book that declares no `imagePixelsPerToken`; this covers an image whose own dimensions
+  // are unreadable, which that arm cannot see because the price is perfectly well formed. Before
+  // Q1 both answered `Infinity`, and on a host that sets no per-request cap `Infinity` is not
+  // greater than the cap, so the request was admitted and held a reservation of `Infinity` micros.
+  if (inputTokens === null || worstCaseMicros === null) {
+    denyUnpriced(
+      input.tenant,
+      'image_unmeasurable',
+      'Refusing the request: it carries an image whose dimensions cannot be read, so its ' +
+        'input side cannot be estimated and its spend cannot be metered.'
+    )
+  }
 
   if (worstCaseMicros > settings.maxRequestMicros) {
     denyOverCap(
@@ -639,15 +686,39 @@ export async function enforceCostGate(
       // conversation, so the vendor charges the request fee and the entire input side
       // again on every round; folding them in once priced a five-round answer as a
       // one-round one and left the difference off the tenant's budget entirely.
-      fixedMicros * dialedCalls(progress.calls) +
-      perThousand(
-        estimateInputTokens(progress.extraPromptChars ?? 0, settings.charsPerTokenEstimate),
-        price.inputMicrosPerKToken
-      ) +
-      perThousand(progress.outputTokens, price.outputMicrosPerKToken),
+      wholeMicros(
+        fixedMicros * dialedCalls(progress.calls) +
+          perThousand(
+            estimateInputTokens(progress.extraPromptChars ?? 0, settings.charsPerTokenEstimate),
+            price.inputMicrosPerKToken
+          ) +
+          perThousand(
+            // A count the producer could not give falls back to the ESTIMATE rather than to zero,
+            // which is this module's standing direction: the number it reserved against is the
+            // conservative one, and zero is the one answer `settle` can never correct. The
+            // streaming spine cannot produce a non-finite count, because `FragmentPipeline.admit`
+            // refuses such a fragment before it is accounted, but `CostProgress` is reachable from
+            // the tool loop's own `callProgress` thunk as well, and a brand has to be total.
+            wholeTokens(
+              Number.isFinite(progress.outputTokens)
+                ? Math.max(0, progress.outputTokens)
+                : outputTokens
+            ),
+            price.outputMicrosPerKToken
+          )
+      ),
     meterInput: (actualInputTokens: number) =>
-      requestMicros +
-      perThousand(Math.max(0, Math.floor(actualInputTokens)), price.inputMicrosPerKToken),
+      wholeMicros(
+        requestMicros +
+          perThousand(
+            wholeTokens(
+              Number.isFinite(actualInputTokens)
+                ? Math.max(0, Math.floor(actualInputTokens))
+                : inputTokens
+            ),
+            price.inputMicrosPerKToken
+          )
+      ),
   }
 }
 
