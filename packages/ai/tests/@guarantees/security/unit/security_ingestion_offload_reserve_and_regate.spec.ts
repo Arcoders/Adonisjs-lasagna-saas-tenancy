@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { heldReservation } from '../../../helpers/quota_holds.js'
+import { settledLike, heldReservation } from '../../../helpers/quota_holds.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { LimitOutcome, QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import EmbeddingIngestionService, {
@@ -89,6 +89,16 @@ function harness(
     async reserve(_t, q, worstCase) {
       events.push(`reserve:${q}`)
       reserved.push({ quota: q, worstCase })
+      // THE ENGINE'S REAL PRECONDITION, AND THE REASON THIS SPEC COULD NOT EXIST BEFORE Q2. This
+      // fake used to accept any `worstCase` including zero and always answer a populated handle,
+      // so the whole suite was green against a confirmed critical: `reserveForOffload` reserved
+      // without the precondition its two siblings restated, and the engine refuses a hold of zero
+      // with an UNTYPED `Error`, which this service classifies as `rate_limit_unavailable`, a
+      // retryable 503 on every async ingest to a zero-priced model for ever. A fake that cannot
+      // refuse is a fake that pins the defect rather than measuring it.
+      if (!(Math.floor(worstCase) > 0)) {
+        throw new Error(`reserve: worstCase must be a positive integer, got ${worstCase}`)
+      }
       return heldReservation({
         id: `res-${q}`,
         tenantId: tenant.id,
@@ -102,7 +112,7 @@ function harness(
     async settle(r, used): Promise<SettleOutcome> {
       events.push(`settle:${r.quota}`)
       settled.push({ quota: r.quota, used })
-      return { kind: 'settled', committedDelta: used, clampedBy: 0 }
+      return settledLike(r, used)
     },
     async release(r) {
       events.push(`release:${r.quota}`)
@@ -143,6 +153,51 @@ const runRequest = {
   metadata: { k: 'v' },
   actorHash: 'a'.repeat(64),
 }
+
+/** A price that is a PRICE and not the absence of one: a self-hosted model costing nothing. */
+const FREE_PRICE = { inputMicrosPerKToken: 0, outputMicrosPerKToken: 0 }
+
+test.group('security: a zero-priced model is admitted rather than refused for ever', () => {
+  test('a free model places no currency hold and still reserves its tokens', async ({ assert }) => {
+    // Q2's behavioural half. `reserveForOffload` was the one of the three estimate-to-reserve
+    // implementations with no precondition, so it handed the engine a hold of zero, which the
+    // engine refuses by throwing an untyped `Error`. The result was a permanent 503 naming the rate
+    // limiter on a host whose only mistake was pricing a self-hosted endpoint at nothing, which is
+    // a price rather than the absence of one and is what `hasCostToHold`'s docblock has always
+    // said. The mint carries the precondition now, so there is no second place it can be missing
+    // from.
+    const h = harness()
+    const svc = new EmbeddingIngestionService({
+      ...h.deps,
+      aiConfig: costConfig({ priceBook: () => FREE_PRICE }),
+    })
+
+    const holds = await svc.reserveForOffload(tenant, { model: 'embed-1' })
+
+    assert.isNull(holds.costReservation, 'a plan with no money to hold places no hold')
+    assert.isNotNull(holds.tokenReservation, 'the token hold is still placed')
+    assert.deepEqual(
+      h.reserved.map((row) => row.quota),
+      ['aiTokens'],
+      'exactly one reserve reached the engine, and it was the token one'
+    )
+  })
+
+  test('a priced model still places both holds, money first', async ({ assert }) => {
+    // The other direction, so the case above cannot be satisfied by never holding currency.
+    const h = harness()
+    const svc = new EmbeddingIngestionService({ ...h.deps, aiConfig: costConfig() })
+
+    const holds = await svc.reserveForOffload(tenant, { model: 'embed-1' })
+
+    assert.isNotNull(holds.costReservation)
+    assert.deepEqual(
+      h.reserved.map((row) => row.quota),
+      ['aiCostMicros', 'aiTokens'],
+      'the money is reserved before the tokens, so an over-budget refusal holds no tokens'
+    )
+  })
+})
 
 test.group('security: the offload reserves at submit, against the configured ceiling', () => {
   test('the currency hold is priced from ingestionMaxBytes, not from a guess at the document', async ({

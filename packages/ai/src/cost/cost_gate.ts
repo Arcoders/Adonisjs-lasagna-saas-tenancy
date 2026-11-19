@@ -13,7 +13,13 @@ import {
   MAX_AI_IMAGE_PIXELS_PER_TOKEN,
 } from '../config/constants.js'
 import type { AICostConfig, AiConfig, ModelPrice } from '../config/define_config.js'
-import { wholeMicros, wholeTokens, type WholeMicros, type WholeTokens } from './money.js'
+import {
+  settleCostMicros,
+  wholeMicros,
+  wholeTokens,
+  type WholeMicros,
+  type WholeTokens,
+} from './money.js'
 // Type-only, like the streaming spine's: importing a VALUE from the core `/services`
 // barrel eagerly loads `@adonisjs/redis`, which throws in a bare unit runner.
 import type {
@@ -723,6 +729,55 @@ export async function enforceCostGate(
 }
 
 /**
+ * A currency hold that was actually placed, carrying the plan it was placed from.
+ *
+ * Q2's brand, and the reason it is a brand rather than an interface is the fix-order table one
+ * invariant along: branding a field while its producer still hands back something anybody can
+ * build is "the same defect under a new name, now blessed by a type". A value of this type is one
+ * {@link reserveCostPlan} minted, and the scan forbids the cast everywhere else.
+ */
+declare const PLACED: unique symbol
+
+export type PlacedCostReservation = {
+  readonly reservation: QuotaReservation
+  readonly plan: CostPlan
+} & { readonly [PLACED]: 'reserveCostPlan' }
+
+/**
+ * THE one place in `packages/ai/src` that reserves currency.
+ *
+ * Q2 of `08-cost-quota.md`, and the gap it closes is an asymmetry rather than an omission: this
+ * package spent an entire structural scan, I10, proving who may RESOLVE a price, and had no rule at
+ * all about who may PLACE the hold. Three independent implementations of the estimate-to-reserve
+ * step followed, with the reserve rail's precondition restated in two of them and absent from the
+ * third, which is `reserveForOffload`, and that absence is a confirmed critical: core demands
+ * `Math.floor(worstCase) > 0` and says so by throwing an UNTYPED `Error`, so a host pricing a model
+ * at nothing got `rate_limit_unavailable`, a retryable 503 on every async ingest to that model for
+ * ever, pointing the operator at the rate limiter while the cause sat in the price book.
+ *
+ * `null` is a plan with no money to hold, which is a supported posture and not a failure: a
+ * self-hosted endpoint in an otherwise-priced catalog costs the tenant nothing per token, and that
+ * is a price rather than the absence of one. A reserve FAILURE throws, which is the asymmetry
+ * {@link holdCost}'s docblock already argues for: a reserve is the fail-closed budget gate, while
+ * settle and release reconcile a call that already happened and must never take a request down.
+ *
+ * **What the file-scoped scan cannot do is stated where a reader meets it**: a second bare
+ * `.reserve(` inside this module is caught, because the rule counts to exactly one AND holds that
+ * one inside this function's own span, which is stronger than `08-cost-quota.md`'s honesty bound
+ * claims for it. What is left is a caller that reserves through a rail it obtained some other way,
+ * which no source rule reaches.
+ */
+export async function reserveCostPlan(
+  rail: Pick<CostQuotaRail, 'reserve'>,
+  tenant: TenantModelContract,
+  plan: CostPlan | null
+): Promise<PlacedCostReservation | null> {
+  if (plan === null || !hasCostToHold(plan)) return null
+  const reservation = await rail.reserve(tenant, plan.quota, plan.worstCaseMicros)
+  return { reservation, plan } as PlacedCostReservation
+}
+
+/**
  * Whether this plan has any money to hold.
  *
  * A host may price a model at nothing, and `enforceCostGate` accepts a zero rate on
@@ -761,12 +816,13 @@ export async function holdCost(
   plan: CostPlan | null,
   emitMetric: (tenantId: string, name: string, value: number) => void = () => {}
 ): Promise<CostHold | null> {
-  // Nothing configured, or nothing to hold. Both mean the caller reserves its tokens
-  // exactly as it always did and settles no money, which for a zero-priced model is
-  // the whole of the correct behaviour.
-  if (plan === null || !hasCostToHold(plan)) return null
-  const reservation = await rail.reserve(tenant, plan.quota, plan.worstCaseMicros)
-  return resumeCostHold(rail, tenant, plan, reservation, emitMetric)
+  // Nothing configured, or nothing to hold. Both mean the caller reserves its tokens exactly as it
+  // always did and settles no money, which for a zero-priced model is the whole of the correct
+  // behaviour. The precondition lives in the mint now, so this function cannot be the place it is
+  // missing from, which was the shape of the critical.
+  const placed = await reserveCostPlan(rail, tenant, plan)
+  if (placed === null) return null
+  return resumeCostHold(rail, tenant, placed.plan, placed.reservation, emitMetric)
 }
 
 /**
@@ -807,27 +863,30 @@ export function resumeCostHold(
     }
   }
 
-  // The clamp is against what was actually HELD, not against what this plan estimated.
-  // They are the same number on the request path (the hold was placed from this plan), and
-  // they are not on the resumed path, where the hold was placed from a conservative
-  // submit-time bound and this plan prices the real document. Reading the reservation is
-  // what makes the clamp counter mean the same thing on both.
+  // What was actually HELD, which is not what this plan estimated on the resumed path: there the
+  // hold was placed from a conservative submit-time bound and this plan prices the real document.
   const held = reservation.worstCase
   return {
     worstCaseMicros: held,
     async settleAndRelease(actualInputTokens: number): Promise<void> {
       const micros = plan.meterInput(actualInputTokens)
-      if (micros > held) {
-        // `settle` clamps to the hold, so the excess is not overspent, it stops being
-        // RECORDED. Without this counter that is invisible and the budget reads healthy.
-        safely(() => emitMetric(tenant.id, AI_COST_ESTIMATE_CLAMPED_METRIC, 1))
-      }
-      safely(() => emitMetric(tenant.id, AI_COST_MICROS_METRIC, Math.min(micros, held)))
+      let recorded: number | null = null
       try {
-        await rail.settle(reservation, micros)
+        // Q2 routed this through `money.ts`, which is the only module that calls `.settle(` now.
+        // What changed beyond the choke is that the clamp counter reads the ENGINE's answer rather
+        // than comparing `micros > held` here, which was this module re-implementing the engine's
+        // arithmetic one layer away over two numbers that are not the same quantity on the resumed
+        // path.
+        recorded = await settleCostMicros(rail, tenant.id, reservation, micros, emitMetric)
       } catch {
         /* fail-open: the hold is the guarantee, and its TTL is the backstop */
       }
+      // The metric carries what was RECORDED, and a settle nobody could complete emits nothing
+      // rather than the figure it handed over, which is what the comparison used to publish. Bound
+      // to a const first, because a mutable local captured by the closure is not narrowed by the
+      // check above and reads as nullable at the only place that would notice.
+      const spent = recorded
+      if (spent !== null) safely(() => emitMetric(tenant.id, AI_COST_MICROS_METRIC, spent))
       await give()
     },
     release: give,

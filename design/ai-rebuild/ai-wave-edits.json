@@ -582,6 +582,56 @@
       "node": "08-cost-quota.md's Q1",
       "landedCommit": "0c0acd8f6eedc340838ee0516671dc1a1887711f",
       "why": "Two cases, both about the arm this file never had. Its existing image case is the price book declaring no `imagePixelsPerToken`, which the gate refuses before the arithmetic; the new one is a well-formed price and an image whose own dimensions cannot be read, which the gate admitted. The spec sets no `maxRequestMicros` on purpose, because that is what makes the old behaviour a defect rather than a curiosity: the cap defaults to Infinity, `Infinity > Infinity` is false, and the plan carried a worst case of Infinity into a reserve that the engine’s `Math.floor(worst) > 0` precondition accepts. The second case is the other direction, so the first cannot be satisfied by refusing every image. The row pins its own `landedCommit` for the reason D1-I1 measured: one name cannot serve declarations made at different times."
+    },
+    "tests/@guarantees/behavior/unit/behavior_observability.spec.ts": {
+      "node": "08-cost-quota.md's Q2",
+      "landedCommit": "dbe6e7edef6e5c9156b25c445b71cb3e12e8b4e7",
+      "why": "Q2 narrowed `StreamExtensionOptions.quota` from `string` to the one quota name this spine ever reserves against, so the reserve choke's scan can tell the token rail from the currency one without reading an argument. This harness passed the literal `'ai'`, which is not a quota any plan in this package declares, and the narrowing turned it into a compile error: one line, `quota: 'aiTokens'`. Nothing about what the case asserts changes, and the value was never asserted; what it buys is that a fake rail is now reserving against a name the real one knows, which MTR-06's `unknown-quota` member exists because of. The row pins its own `landedCommit` because this edit started from `dbe6e7e` and not from the carry's end."
+    },
+    "tests/@guarantees/behavior/unit/behavior_one_shot_drain.spec.ts": {
+      "node": "08-cost-quota.md's Q2",
+      "landedCommit": "dbe6e7edef6e5c9156b25c445b71cb3e12e8b4e7",
+      "why": "Q2 narrowed `StreamExtensionOptions.quota` from `string` to the one quota name this spine ever reserves against, so the reserve choke's scan can tell the token rail from the currency one without reading an argument. This harness passed the literal `'ai'`, which is not a quota any plan in this package declares, and the narrowing turned it into a compile error: one line, `quota: 'aiTokens'`. Nothing about what the case asserts changes, and the value was never asserted; what it buys is that a fake rail is now reserving against a name the real one knows, which MTR-06's `unknown-quota` member exists because of. The row pins its own `landedCommit` because this edit started from `dbe6e7e` and not from the carry's end."
+    },
+    "tests/@guarantees/behavior/unit/behavior_stream_extension.spec.ts": {
+      "node": "08-cost-quota.md's Q2",
+      "landedCommit": "dbe6e7edef6e5c9156b25c445b71cb3e12e8b4e7",
+      "why": "Q2 narrowed `StreamExtensionOptions.quota` from `string` to the one quota name this spine ever reserves against, so the reserve choke's scan can tell the token rail from the currency one without reading an argument. This harness passed the literal `'ai'`, which is not a quota any plan in this package declares, and the narrowing turned it into a compile error: one line, `quota: 'aiTokens'`. Nothing about what the case asserts changes, and the value was never asserted; what it buys is that a fake rail is now reserving against a name the real one knows, which MTR-06's `unknown-quota` member exists because of. The row pins its own `landedCommit` because this edit started from `dbe6e7e` and not from the carry's end."
+    },
+    "tests/@guarantees/performance/unit/performance_streaming.spec.ts": {
+      "node": "08-cost-quota.md's Q2",
+      "landedCommit": "dbe6e7edef6e5c9156b25c445b71cb3e12e8b4e7",
+      "why": "Q2 narrowed `StreamExtensionOptions.quota` from `string` to the one quota name this spine ever reserves against, so the reserve choke's scan can tell the token rail from the currency one without reading an argument. This harness passed the literal `'ai'`, which is not a quota any plan in this package declares, and the narrowing turned it into a compile error: one line, `quota: 'aiTokens'`. Nothing about what the case asserts changes, and the value was never asserted; what it buys is that a fake rail is now reserving against a name the real one knows, which MTR-06's `unknown-quota` member exists because of. The row pins its own `landedCommit` because this edit started from `dbe6e7e` and not from the carry's end."
+    },
+    "tests/@guarantees/resilience/unit/resilience_provider_circuit_one_outcome_per_call.spec.ts": {
+      "node": "08-cost-quota.md's Q2",
+      "landedCommit": "dbe6e7edef6e5c9156b25c445b71cb3e12e8b4e7",
+      "why": "Q2 narrowed `StreamExtensionOptions.quota` from `string` to the one quota name this spine ever reserves against, so the reserve choke's scan can tell the token rail from the currency one without reading an argument. This harness passed the literal `'ai'`, which is not a quota any plan in this package declares, and the narrowing turned it into a compile error: one line, `quota: 'aiTokens'`. Nothing about what the case asserts changes, and the value was never asserted; what it buys is that a fake rail is now reserving against a name the real one knows, which MTR-06's `unknown-quota` member exists because of. The row pins its own `landedCommit` because this edit started from `dbe6e7e` and not from the carry's end."
+    },
+    "tests/@guarantees/resilience/unit/resilience_stream_extension.spec.ts": {
+      "node": "08-cost-quota.md's Q2",
+      "landedCommit": "dbe6e7edef6e5c9156b25c445b71cb3e12e8b4e7",
+      "why": "Q2 narrowed `StreamExtensionOptions.quota` from `string` to the one quota name this spine ever reserves against, so the reserve choke's scan can tell the token rail from the currency one without reading an argument. This harness passed the literal `'ai'`, which is not a quota any plan in this package declares, and the narrowing turned it into a compile error: one line, `quota: 'aiTokens'`. Nothing about what the case asserts changes, and the value was never asserted; what it buys is that a fake rail is now reserving against a name the real one knows, which MTR-06's `unknown-quota` member exists because of. The row pins its own `landedCommit` because this edit started from `dbe6e7e` and not from the carry's end."
+    },
+    "tests/@guarantees/security/unit/security_fragment_validation.spec.ts": {
+      "node": "08-cost-quota.md's Q2",
+      "landedCommit": "dbe6e7edef6e5c9156b25c445b71cb3e12e8b4e7",
+      "why": "Q2 narrowed `StreamExtensionOptions.quota` from `string` to the one quota name this spine ever reserves against, so the reserve choke's scan can tell the token rail from the currency one without reading an argument. This harness passed the literal `'ai'`, which is not a quota any plan in this package declares, and the narrowing turned it into a compile error: one line, `quota: 'aiTokens'`. Nothing about what the case asserts changes, and the value was never asserted; what it buys is that a fake rail is now reserving against a name the real one knows, which MTR-06's `unknown-quota` member exists because of. The row pins its own `landedCommit` because this edit started from `dbe6e7e` and not from the carry's end."
+    },
+    "tests/@guarantees/security/unit/security_model_version_bounded_at_the_seam.spec.ts": {
+      "node": "08-cost-quota.md's Q2",
+      "landedCommit": "dbe6e7edef6e5c9156b25c445b71cb3e12e8b4e7",
+      "why": "Q2 narrowed `StreamExtensionOptions.quota` from `string` to the one quota name this spine ever reserves against, so the reserve choke's scan can tell the token rail from the currency one without reading an argument. This harness passed the literal `'ai'`, which is not a quota any plan in this package declares, and the narrowing turned it into a compile error: one line, `quota: 'aiTokens'`. Nothing about what the case asserts changes, and the value was never asserted; what it buys is that a fake rail is now reserving against a name the real one knows, which MTR-06's `unknown-quota` member exists because of. The row pins its own `landedCommit` because this edit started from `dbe6e7e` and not from the carry's end."
+    },
+    "tests/@guarantees/security/unit/security_provider_circuit_no_fallback.spec.ts": {
+      "node": "08-cost-quota.md's Q2",
+      "landedCommit": "dbe6e7edef6e5c9156b25c445b71cb3e12e8b4e7",
+      "why": "Q2 narrowed `StreamExtensionOptions.quota` from `string` to the one quota name this spine ever reserves against, so the reserve choke's scan can tell the token rail from the currency one without reading an argument. This harness passed the literal `'ai'`, which is not a quota any plan in this package declares, and the narrowing turned it into a compile error: one line, `quota: 'aiTokens'`. Nothing about what the case asserts changes, and the value was never asserted; what it buys is that a fake rail is now reserving against a name the real one knows, which MTR-06's `unknown-quota` member exists because of. The row pins its own `landedCommit` because this edit started from `dbe6e7e` and not from the carry's end."
+    },
+    "tests/@architecture/boundaries/ai_invariant_10_priced_egress.spec.ts": {
+      "node": "08-cost-quota.md's Q2",
+      "landedCommit": "dbe6e7edef6e5c9156b25c445b71cb3e12e8b4e7",
+      "why": "The inert half of I10’s rule 3, which `08-cost-quota.md`’s honesty bound names and this rail had to fix as it passed: the reader answered the FIRST match per file, so the gate and hold inside `ingest` were the only pair ever examined and `reserveForOffload`’s own pair a hundred lines below was never read. The rule reported OK over a site it had not looked at. Two cases are new: a file with two token reserves where the second has neither gate nor hold of its own, which was GREEN before, and the other direction, a second egress with its own pair, so the window is not a floor. Two existing ordering cases keep their subject and change their expected MESSAGE, because a hold that sits after the reserve is now read as a reserve with no hold above it, which is the same defect from the reserve’s side. And one case’s count moved from one finding to three, written out in the case rather than relaxed, since a fixture with no gate at all now violates rule 2 and both halves of rule 3. The row pins its own `landedCommit` because this edit started from `dbe6e7e`."
     }
   }
 }

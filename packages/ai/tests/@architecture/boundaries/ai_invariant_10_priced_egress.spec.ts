@@ -52,8 +52,12 @@ test.group('architectural: I10 priced-egress guard', () => {
         [RETRIEVAL]: 'reservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, w)',
       })
     )
-    assert.lengthOf(problems, 1)
-    assert.match(problems[0]!, /never calls enforceCostGate/)
+    // THREE findings and not one, since rule 3 began reading every token reserve: this fixture
+    // has no gate anywhere, so the reserve also has no gate and no hold above it in its window.
+    // Written out because the obvious expectation is one, and a count nobody re-reads is how a
+    // case stops measuring what it names.
+    assert.lengthOf(problems, 3)
+    assert.isTrue(problems.some((problem) => /never calls enforceCostGate/.test(problem)))
   })
 
   test('a price RESOLVED outside the gate is a violation', ({ assert }) => {
@@ -148,7 +152,10 @@ test.group('architectural: I10 priced-egress guard', () => {
       })
     )
     assert.isAtLeast(problems.length, 1)
-    assert.match(problems[0]!, /currency hold is placed AFTER the token reserve/)
+    // The message is the window's since the `linesOf` repair: a hold that sits after the reserve is
+    // a reserve with no hold ABOVE it, which is the same defect read from the reserve's side rather
+    // than from the file's.
+    assert.match(problems[0]!, /token reserve with no currency hold above it/)
   })
 
   test('gating AFTER the reservation is a violation', ({ assert }) => {
@@ -165,9 +172,59 @@ test.group('architectural: I10 priced-egress guard', () => {
     )
     assert.isAtLeast(problems.length, 1)
     assert.isTrue(
-      problems.some((problem) => /cost gate runs AFTER quota\.reserve/.test(problem)),
+      problems.some((problem) => /token reserve with no enforceCostGate above it/.test(problem)),
       `expected an ordering violation, got: ${problems.join(' | ')}`
     )
+  })
+
+  test('the SECOND token reserve in a file is examined, which it was not until Q2', ({
+    assert,
+  }) => {
+    // THE INERT HALF OF THIS RULE, as a case. `08-cost-quota.md`'s honesty bound names it: the
+    // reader answered the FIRST match per file, so in the ingestion service the gate and hold
+    // inside `ingest` were the only pair ever examined, and `reserveForOffload`'s own pair a
+    // hundred lines below was never read. The rule reported OK over a site it had not looked at.
+    //
+    // The fixture is the real file's shape: one correct egress, then a second one with no gate and
+    // no hold of its own. Before the repair this was GREEN, because the first three lines satisfied
+    // everything the rule asked of the whole file.
+    const problems = auditPricedEgress(
+      corpus({
+        [INGESTION]: [
+          goodEgress,
+          'async reserveForOffload(tenant, request) {',
+          '  tokenReservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, perChunk)',
+          '}',
+        ].join('\n'),
+      })
+    )
+    assert.lengthOf(problems, 2)
+    assert.isTrue(
+      problems.every((problem) => /:5:/.test(problem)),
+      `both findings must name the second reserve, got: ${problems.join(' | ')}`
+    )
+    assert.isTrue(problems.some((problem) => /no currency hold above it/.test(problem)))
+    assert.isTrue(problems.some((problem) => /no enforceCostGate above it/.test(problem)))
+  })
+
+  test('a second egress with its OWN gate and hold passes, so the window is not a floor', ({
+    assert,
+  }) => {
+    // The other direction, and it is the shape the real ingestion service has: two priced egresses
+    // in one file, each with its own pair. `reserveCostPlan` counts as the hold here, because Q2
+    // made it the mint and left `holdCost` a wrapper over it, so a rule naming only the wrapper
+    // would have gone quiet on the one site that calls the mint directly.
+    const problems = auditPricedEgress(
+      corpus({
+        [INGESTION]: [
+          goodEgress,
+          'const plan2 = await enforceCostGate({ tenant }, this.deps.aiConfig)',
+          'const placed = await reserveCostPlan(this.deps.quota, tenant, plan2)',
+          'tokenReservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, perChunk)',
+        ].join('\n'),
+      })
+    )
+    assert.deepEqual(problems, [])
   })
 
   test('a conditional gate is a violation, because absence would mean permission', ({ assert }) => {

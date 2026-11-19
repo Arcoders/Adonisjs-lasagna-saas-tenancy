@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { heldReservation } from '../../../helpers/quota_holds.js'
+import { settledLike, heldReservation } from '../../../helpers/quota_holds.js'
 import { enforceCostGate } from '../../../../src/cost/cost_gate.js'
 import StreamExtensionService from '../../../../src/stream/stream_extension.js'
 import { buildToolLoopProducer } from '../../../../src/tools/tool_loop.js'
@@ -90,7 +90,7 @@ class RecordingQuota {
 
   async settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome> {
     this.settles.push({ quota: reservation.quota, micros: cumulativeUsed })
-    return { kind: 'settled', committedDelta: cumulativeUsed, clampedBy: 0 }
+    return settledLike(reservation, cumulativeUsed)
   }
 
   async release(): Promise<number> {
@@ -226,9 +226,9 @@ async function runToolChat(rounds: number): Promise<{
     circuitKey: testCircuitKey,
     validateFragment: (fragment: StreamFragment) => fragment,
     cost: {
-      quota: plan.quota,
-      worstCaseMicros: plan.worstCaseMicros,
-      meter: plan.meter,
+      // Q2: carried whole. The loop's own account of what it dialled is still a thunk, because the
+      // number is not known when the hold is placed.
+      plan,
       callProgress: () => usage,
     },
   } as never)

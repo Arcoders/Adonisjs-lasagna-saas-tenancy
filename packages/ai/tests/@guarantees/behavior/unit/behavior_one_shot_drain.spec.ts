@@ -24,7 +24,7 @@ function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionO
   return {
     label: 'ai.one_shot',
     tenant: fakeTenant,
-    quota: 'ai',
+    quota: 'aiTokens',
     worstCase: 100,
     circuitKey: testCircuitKey,
     validateFragment: (f) => f,

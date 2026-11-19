@@ -14,7 +14,13 @@ import type VectorStoreService from './vector_store_service.js'
 import { providerHealthCode } from '../egress/provider_circuit.js'
 import { settleTokens } from '../cost/money.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
-import { enforceCostGate, holdCost, resumeCostHold, type CostHold } from '../cost/cost_gate.js'
+import {
+  enforceCostGate,
+  holdCost,
+  reserveCostPlan,
+  resumeCostHold,
+  type CostHold,
+} from '../cost/cost_gate.js'
 import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'
 import type { AiConfig, AIEmbeddingConfig } from '../config/define_config.js'
 import type { MeteringRail, QuotaReservation } from '@adonisjs-lasagna/sol/metering'
@@ -251,17 +257,24 @@ export default class EmbeddingIngestionService {
       this.deps.aiConfig
     )
 
+    // Q2: through the package's one currency mint, which carries the precondition this site did
+    // not. It was the confirmed critical, and the mechanism of it is worth the comment: core
+    // demands `Math.floor(worstCase) > 0` and refuses with an UNTYPED `Error`, so a host pricing a
+    // model at nothing had every async ingest to it answer `rate_limit_unavailable`, a retryable
+    // 503 for ever, naming the rate limiter while the cause sat in the price book. `holdCost` and
+    // the streaming spine each restated the precondition in their own words; this one did not, and
+    // the invariant is not that the test is here, it is that there is no second place it could be
+    // missing from.
     let costReservation: QuotaReservation | null = null
-    if (plan !== null) {
-      try {
-        costReservation = await this.deps.quota.reserve(tenant, plan.quota, plan.worstCaseMicros)
-      } catch (error) {
-        throw new AIException(
-          classifyReserveError(error),
-          'the ai cost governor rejected the currency reservation',
-          { cause: error }
-        )
-      }
+    try {
+      const placed = await reserveCostPlan(this.deps.quota, tenant, plan)
+      costReservation = placed === null ? null : placed.reservation
+    } catch (error) {
+      throw new AIException(
+        classifyReserveError(error),
+        'the ai cost governor rejected the currency reservation',
+        { cause: error }
+      )
     }
 
     // A `sourceUrl` ingest resolves to exactly one chunk (the drained document),

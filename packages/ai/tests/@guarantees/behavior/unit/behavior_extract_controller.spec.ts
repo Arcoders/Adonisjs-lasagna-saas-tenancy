@@ -11,6 +11,7 @@ import {
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type StreamExtensionService from '../../../../src/stream/stream_extension.js'
+import type { StreamExtensionOptions } from '../../../../src/stream/stream_extension.js'
 import type { CostMeter } from '../../../../src/cost/cost_gate.js'
 import type AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import type { AiExtractionAuditEvent } from '../../../../src/audit/audit_seam.js'
@@ -141,14 +142,19 @@ function fakeSpine(refusal?: SpineRefusal): StreamExtensionService {
     async stream(
       target: unknown,
       produce: (signal: AbortSignal) => AsyncIterable<StreamFragment>,
-      options: {
-        validateFragment: (f: StreamFragment) => StreamFragment | null
-        cost?: { meter: CostMeter; worstCaseMicros: number }
-      }
+      // THE DOUBLE READS THE REAL OPTION TYPE NOW, and that is a repair rather than tidying.
+      // It declared the two fields it uses inline, so Q2 changing `StreamCostReservation` from a
+      // copied `(quota, worstCase, meter)` triple to the opaque plan did not reach it: the
+      // production type moved, every caller of the real spine stopped compiling, and this double
+      // kept compiling against a shape that no longer exists. Seven cases then failed at RUNTIME
+      // on `undefined.meter`, and a weaker assertion would have let them pass. A double that
+      // re-declares what it doubles cannot be told that it changed.
+      options: Pick<StreamExtensionOptions, 'validateFragment' | 'cost'>
     ) {
-      // What the real spine settles, modelled rather than stubbed: `#settleCost` is
-      // `Math.min(cost.meter(cumulative), cost.worstCaseMicros)`, and it runs in a
-      // `finally`, so every arm below reports through this.
+      // What the real spine settles, modelled rather than stubbed: `#settleCost` meters the
+      // progress and settles it, and the engine records the figure clamped to the hold, which it
+      // reports back as `cumulative - clampedBy`. It runs in a `finally`, so every arm below
+      // reports through this.
       const settled = (tokens: number) =>
         options.cost === undefined
           ? undefined
@@ -158,8 +164,8 @@ function fakeSpine(refusal?: SpineRefusal): StreamExtensionService {
               // prices by default. A double still passing the number the meter used to
               // take reads every field of the object as undefined and settles NaN,
               // which is how the shape of a settle stops being tested at all.
-              options.cost.meter({ outputTokens: tokens }),
-              options.cost.worstCaseMicros
+              options.cost.plan.meter({ outputTokens: tokens }),
+              options.cost.plan.worstCaseMicros
             )
 
       if (refusal !== undefined) {

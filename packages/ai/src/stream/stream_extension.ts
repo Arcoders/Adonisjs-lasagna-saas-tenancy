@@ -11,7 +11,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import SseWriter, { type SseSink } from './sse_writer.js'
 import { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'
 import FragmentPipeline from './fragment_pipeline.js'
-import { settleTokens, type WholeMicros } from '../cost/money.js'
+import { settleCostMicros, settleTokens } from '../cost/money.js'
 import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,
   AI_COST_MICROS_METRIC,
@@ -24,6 +24,9 @@ import {
   AI_TOKENS_TOTAL_METRIC,
   DEFAULT_HEARTBEAT_MS,
 } from '../config/constants.js'
+// Type-only: the one quota name this spine reserves against is a TYPE here and not a value,
+// since Q2 narrowed `StreamExtensionOptions.quota` to it. The callers supply the value.
+import type { AI_TOKENS_QUOTA } from '../config/constants.js'
 import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
 import type { StreamFragment } from '../config/ai_provider_contract.js'
 import { providerHealthCode } from '../egress/provider_circuit.js'
@@ -31,8 +34,8 @@ import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { STOP_EVENT, isFatalStop, sanitizeModelVersion } from '../egress/wire/stop_reason.js'
 import type { AiStopDisposition } from '../egress/wire/stop_reason.js'
-import { hasCostToHold } from '../cost/cost_gate.js'
-import type { CostMeter, CostProgress } from '../cost/cost_gate.js'
+import { reserveCostPlan } from '../cost/cost_gate.js'
+import type { CostPlan, CostProgress } from '../cost/cost_gate.js'
 
 /** Produces the model's fragments; threads the composed abort into its transport. */
 export type StreamProducer = (signal: AbortSignal) => AsyncIterable<StreamFragment>
@@ -122,12 +125,15 @@ export interface StreamExtensionServiceDeps {
  * That is what keeps `cost_gate.ts` the single pricing choke (invariant I10).
  */
 export interface StreamCostReservation {
-  /** The currency quota name (`aiCostMicros`). */
-  quota: string
-  /** The pre-flight worst-case estimate, in micros. Whole by type since Q1. */
-  worstCaseMicros: WholeMicros
-  /** Progress to cumulative micros, closed over the resolved price. */
-  meter: CostMeter
+  /**
+   * The resolved plan, carried whole.
+   *
+   * Q2's correction, and the defect was structural rather than a bug: this interface used to copy
+   * `quota`, `worstCaseMicros` and `meter` out of a `CostPlan`, hand-built at the chat
+   * controller and again at the extraction controller, so the `(quota, worstCase, meter)` triple
+   * had three authors and could drift at two of them. Carrying the plan gives it one.
+   */
+  plan: CostPlan
   /**
    * What the PRODUCER has actually sent, read once at settle. Absent for a producer
    * that makes one provider call, which is every producer but the tool loop.
@@ -145,8 +151,18 @@ export interface StreamExtensionOptions {
   label: string
   /** The tenant, handed to `reserve` (which spans by tenant id). */
   tenant: TenantModelContract
-  /** The quota name to reserve against. */
-  quota: string
+  /**
+   * The quota name to reserve against, which is one name.
+   *
+   * Q2 narrows this from `string`, and the measurement corrected the invariant: `08-cost-quota.md`
+   * asks for a two-member union of the token quota and the embedding-count quota, so that the
+   * reserve choke's scan can tell the token rail from the currency one without reading an
+   * argument. There is no reserve against the embedding-count quota anywhere in this package. It
+   * is read for a LIMIT in one place and reserved against nowhere, so admitting it here would have
+   * widened the type to a quota nothing holds. One member is what the tree supports, and it makes
+   * this field's value decidable rather than merely non-currency.
+   */
+  quota: typeof AI_TOKENS_QUOTA
   /** The per-request output cap = the reservation worst case (from request.maxTokens, config-bounded). */
   worstCase: number
   /**
@@ -354,15 +370,20 @@ interface StreamRun {
   failureCode: AIErrorCode | undefined
 }
 
-/** A placed currency hold: the reservation, its meter, and whether a settle has been clamped. */
+/** A placed currency hold: what was reserved, the plan it was reserved from, and what settled. */
 interface HeldCost {
   readonly reservation: QuotaReservation
-  readonly worstCaseMicros: WholeMicros
-  readonly meter: CostMeter
+  readonly plan: CostPlan
   readonly callProgress: (() => Pick<CostProgress, 'calls' | 'extraPromptChars'>) | undefined
-  /** Set once when a settle would have exceeded the hold, so the clamp is counted once per stream. */
-  clamped: boolean
-  /** Highest micros figure actually handed to `settle`, for the outcome metric. */
+  /**
+   * Micros the ENGINE recorded at the last settle it completed, for the outcome metric and the
+   * audit row's spend.
+   *
+   * Zero until a settle succeeds, and it stays at the last recorded figure when one fails rather
+   * than advancing to the number that was handed over: before Q2 this was written from
+   * `Math.min(micros, worstCaseMicros)` BEFORE the call and kept whatever happened, so a Redis
+   * blip left an append-only row claiming a spend nothing had recorded.
+   */
   settledMicros: number
 }
 
@@ -568,23 +589,21 @@ export default class StreamExtensionService {
     }
 
     let cost: HeldCost | undefined
-    // A hold of zero is not placed. A host may price a model at nothing, and the
-    // reservation rail refuses a zero hold with an untyped throw that this method would
-    // have read as `rate_limit_unavailable`: a retryable 503 on every request to that
-    // model, forever, naming the wrong subsystem. See `hasCostToHold`.
-    if (options.cost && hasCostToHold(options.cost)) {
+    // Q2: the currency reserve goes through the package's one mint, which carries the precondition.
+    // A hold of zero is not placed, and the mint answers `null` for it: a host may price a model at
+    // nothing, and the reservation rail refuses a zero hold with an untyped throw that this method
+    // would have read as `rate_limit_unavailable`, a retryable 503 on every request to that model
+    // for ever, naming the wrong subsystem.
+    if (options.cost) {
       try {
-        cost = {
-          reservation: await this.#quota.reserve(
-            options.tenant,
-            options.cost.quota,
-            options.cost.worstCaseMicros
-          ),
-          worstCaseMicros: options.cost.worstCaseMicros,
-          meter: options.cost.meter,
-          callProgress: options.cost.callProgress,
-          clamped: false,
-          settledMicros: 0,
+        const placed = await reserveCostPlan(this.#quota, options.tenant, options.cost.plan)
+        if (placed !== null) {
+          cost = {
+            reservation: placed.reservation,
+            plan: placed.plan,
+            callProgress: options.cost.callProgress,
+            settledMicros: 0,
+          }
         }
       } catch (error) {
         return { failed: classifyReserveError(error) }
@@ -628,11 +647,19 @@ export default class StreamExtensionService {
    * settle beside it, and for the same reason: the budget guarantee is the up-front hold,
    * and a Redis blip must never break a stream that is already live.
    *
-   * The clamp counter is the honest part. `QuotaService.settle` clamps to the reservation,
-   * so a settle above the hold does not overspend, it simply stops being recorded. Without
-   * this counter a systematically low estimate is invisible: the budget reads healthy
-   * while real spend runs past it. One clamp is noise, a rate of them means the estimator
-   * needs re-calibrating against this host's actual traffic.
+   * The clamp counter is the honest part. `QuotaService.settle` clamps to the reservation, so a
+   * settle above the hold does not overspend, it simply stops being recorded. Without that counter
+   * a systematically low estimate is invisible: the budget reads healthy while real spend runs
+   * past it. One clamp is noise, a rate of them means the estimator needs re-calibrating against
+   * this host's actual traffic.
+   *
+   * **Q2 MOVED BOTH THE SETTLE AND THE COUNTER OUT OF THIS METHOD**, into `money.ts`, which is the
+   * only module in the package that calls `.settle(`. Two things changed with them. The clamp is
+   * the engine's `clampedBy` rather than a local `micros > worstCaseMicros` comparison, so this
+   * module stops re-deriving arithmetic it does not own; and the counter is no longer suppressed
+   * after the first clamp of a stream. That `clamped` flag was described as counting once per
+   * stream, and what it actually did was hide every later clamp of a long stream, so a run that
+   * ran past its hold ten times looked exactly like one that did it once.
    */
   async #settleCost(run: StreamRun): Promise<void> {
     const cost = run.cost
@@ -640,19 +667,21 @@ export default class StreamExtensionService {
     // The producer's own account of what it sent, when it keeps one. A tool loop dials
     // once per round and grows its prompt as it goes, and neither number is visible from
     // the fragments: the spine sees output tokens and nothing else.
-    const micros = cost.meter({
+    const micros = cost.plan.meter({
       outputTokens: run.pipeline.cumulative,
       ...(cost.callProgress?.() ?? {}),
     })
-    if (micros > cost.worstCaseMicros && !cost.clamped) {
-      cost.clamped = true
-      this.#metric(run.tenantId, AI_COST_ESTIMATE_CLAMPED_METRIC, 1)
-    }
-    cost.settledMicros = Math.min(micros, cost.worstCaseMicros)
     try {
-      await this.#quota.settle(cost.reservation, micros)
+      const recorded = await settleCostMicros(
+        this.#quota,
+        run.tenantId,
+        cost.reservation,
+        micros,
+        this.#metric.bind(this)
+      )
+      if (recorded !== null) cost.settledMicros = recorded
     } catch {
-      /* fail-open */
+      /* fail-open: a settle blip never aborts a stream that is already live */
     }
   }
 

@@ -1465,6 +1465,44 @@ export const REGISTER = [
     why: "Q1's residue, the hole every brand has, which is that the compiler accepts the claim from anybody who asserts it. Rule 1: no cast to `WholeMicros` or `WholeTokens` outside `packages/ai/src/cost/money.ts`, in all three spellings TypeScript has, with `satisfies` deliberately admitted because it checks rather than asserts. Inside the mint module the two casts ARE the mints. Rule 2: both mints are reached and both brands are named in a type position, in both directions, plus the half the brand scan it was modelled on does not need, that the module still CONTAINS both mints, since a brand whose mint was deleted leaves every cast in that file reading as the mint it no longer is. The declaring floor is one module and not two, because `cost_gate.ts` is the whole arithmetic surface by I10 and a second one would be the drift I10 spends a scan preventing. Rule 3: no `Math.floor` or `Math.trunc` in the mint module, which is DECLARED as the weakest of the three and is defeated by `| 0` or `~~x`; what actually holds the direction is a unit spec asserting `wholeMicros(0.4) === 1`, and the rule is here only because the file is two functions long. WHAT IT CANNOT DO, in Q1's own words: the brand carries WHOLE, never UP, so `wholeMicros(Math.floor(x))` at a call site type-checks and passes all three rules, because `Math.floor` is legitimate in a request-path module that floors token counts at four other boundaries. What the rules buy is that the shaving has one two-function file left to hide in instead of five arithmetic expressions across 800 lines. Comments are stripped before every rule looks, which is the mistake a parser of mine shipped in D4: it read the comment explaining a defect and reported OK over the defect. 30 self-test cases",
   },
   {
+    file: 'check-ai-reserve-choke.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 08-cost-quota.md, Q2 and Q9's enforcement half",
+    // WHY A SCAN, WHEN THE REST OF THIS RAIL IS TYPES. The package spent an entire structural
+    // scan, I10, proving who may RESOLVE a price, and had no rule about who may PLACE the hold.
+    // Three implementations of the estimate-to-reserve step followed, with the engine's
+    // precondition restated in two and absent from the third, and that absence is a confirmed
+    // critical: the engine demands `Math.floor(worstCase) > 0` and refuses with an UNTYPED
+    // `Error`, so a host pricing a model at nothing had every async ingest to it answer
+    // `rate_limit_unavailable`, a retryable 503 for ever, naming the rate limiter while the cause
+    // sat in the price book. No type says "there is no second place this could be missing from".
+    //
+    // RULE 6 IS NARROWER THAN THE INVARIANT THAT ASKED FOR IT, AND THAT IS THE ROW'S FINDING. Q9
+    // words the settle rule as "`money.ts` and `cost_gate.ts`, the currency side keeping its own
+    // settle inside `resumeCostHold`". Written that way it is RED the day it lands, on a site
+    // neither Q2 nor Q9 names: the streaming spine settled the currency hold incrementally from a
+    // third file. So Q2 moved the currency settle into `money.ts` as `settleCostMicros` and the
+    // rule is one file. Two things came with the move: the clamp counter reads the engine's own
+    // `clampedBy` instead of re-deriving `micros > held` one layer out, and the spine's `clamped`
+    // flag is gone, which was documented as counting once per stream and actually HID every later
+    // clamp of a long one.
+    //
+    // AND THE MOVE FOUND A FALSE WITNESS, which is worth more than the rule. Six quota fakes in
+    // this package answered `clampedBy: 0` over every settle, including one titled "an
+    // under-estimate is clamped by the rail and COUNTED" handing 5,000 micros to a hold of 12.
+    // That case passed because the code under test did the clamping itself, so the spec asserted a
+    // property of the rail that the rail did not have and the subject supplied. Reading the
+    // engine's answer is what made it red. Every fake answers through one `settledLike` helper now.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, every rule, each restored by the inverse edit rather
+    // than by `git checkout --`: a reserve in `ai_budget_controller.ts` turns rule 1 red; moving
+    // the mint's single reserve into a private helper IN THE SAME FILE turns rule 2 red while
+    // every count stays at one, which is the point; `plan!.quota` in the retrieval service turns
+    // rule 3 red; and the spine settling by hand again turns rule 6 red.
+    why: "Q2's choke and Q9's settle rule, six rules over `packages/ai/src` with comments stripped. Rule 1: a rail `.reserve(` lives only in a declared owner and each owner names its rail, held in BOTH directions, so an undeclared file that reserves is red and a declared owner that stopped reserving is red too. Rule 2: the currency owner reserves exactly once AND that one call sits inside `reserveCostPlan`'s own brace span, because a count is not a locator, which is the lesson `check-ai-invariant-18.mjs` paid for in D4 when it counted sites without locating them and a plant kept the count at one. Rule 3: a token owner's reserve names `AI_TOKENS_QUOTA` or the spine's narrowed `options.quota` as its SECOND argument, which closes the one escape the file rule leaves, a currency reserve written inside a token owner; a call whose arguments are reflowed off the line is REPORTED rather than skipped, since a silent skip is how an argument rule becomes decoration. Rule 4: no cast to `PlacedCostReservation` outside the mint module. Rule 5: every mint is reached from outside its own module, so a choke nothing goes through cannot forbid a shape nothing produces. Rule 6: a metering `.settle(` lives only in `cost/money.ts`, and the hard part is not the allowlist but that `.settle(` is not one subject: `AiActionLedger.settle` is a different method on a different rail with two production sites, a receiver-name pattern cannot tell them apart and is evaded by a rename, so those two are DECLARED by file and receiver and held in both directions. WHAT IT CANNOT DO, in those words: it cannot see a caller that obtained a rail some other way, which no source rule reaches; it says nothing about whether a token reserve's AMOUNT is right, which is Q3's subject in wave 10; and rule 3 reads one line, so a quota name computed into a local is invisible to it. `08-cost-quota.md`'s honesty bound says the choke scans leave the mint modules as their own blind spot, and rules 2 and 6 are stronger than that: a second bare reserve in the cost gate is caught by the count, and a second settle in `money.ts` is the only residue left. 30 self-test cases, one of which was mine written wrong first: it asserted zero findings over a file set that did not contain the declared rows, so it was measuring the both-directions half rather than the claim it named",
+  },
+  {
     file: 'check-rename-only.mjs',
     state: ACTIVE,
     selfTest: true,

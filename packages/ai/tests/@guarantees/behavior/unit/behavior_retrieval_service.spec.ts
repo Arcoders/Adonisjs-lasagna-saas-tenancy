@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { heldReservation } from '../../../helpers/quota_holds.js'
+import { settledLike, heldReservation } from '../../../helpers/quota_holds.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import RetrievalService, {
@@ -78,9 +78,9 @@ function harness(over: Partial<RetrievalServiceDeps> = {}): Harness {
       events.push(`reserve:${worstCase}`)
       return reservation
     },
-    async settle(_r, used): Promise<SettleOutcome> {
+    async settle(r, used): Promise<SettleOutcome> {
       events.push(`settle:${used}`)
-      return { kind: 'settled', committedDelta: used, clampedBy: 0 }
+      return settledLike(r, used)
     },
     async release() {
       events.push('release')

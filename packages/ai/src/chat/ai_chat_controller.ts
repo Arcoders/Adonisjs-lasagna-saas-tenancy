@@ -995,9 +995,10 @@ export default class AiChatController {
         // FIRST and gives it back if the token reserve then fails.
         cost: costPlan
           ? {
-              quota: costPlan.quota,
-              worstCaseMicros: costPlan.worstCaseMicros,
-              meter: costPlan.meter,
+              // Q2: the plan is carried whole rather than having three of its fields copied out
+              // here and three more at the extraction controller, which gave the
+              // `(quota, worstCase, meter)` triple three authors and two places to drift.
+              plan: costPlan,
               // Read once, in the settle. `toolUsage` is captured rather than copied
               // because the loop is still filling it in while the stream runs.
               ...(toolUsage === null ? {} : { callProgress: () => toolUsage as ToolLoopUsage }),

@@ -1,3 +1,4 @@
+import { settledLike } from './quota_holds.js'
 import { reservationId } from '@adonisjs-lasagna/sol/metering'
 import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import { composeSignals } from '@adonisjs-lasagna/sol/egress'
@@ -81,10 +82,10 @@ export class FakeQuota implements StreamQuota {
     return this.reservation
   }
 
-  async settle(_reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome> {
+  async settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome> {
     if (this.settleError) throw this.settleError
     this.settles.push(cumulativeUsed)
-    return { kind: 'settled', committedDelta: cumulativeUsed, clampedBy: 0 }
+    return settledLike(reservation, cumulativeUsed)
   }
 
   async release(): Promise<number> {

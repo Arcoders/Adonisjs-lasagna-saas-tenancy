@@ -1,5 +1,5 @@
 import { reservationId } from '@adonisjs-lasagna/sol/metering'
-import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
+import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 
 /**
  * Factories for sol's `QuotaReservation` union, shared because MTR-01 gave eight specs in this
@@ -38,6 +38,35 @@ export function heldReservation(
     operatorCeiling: false,
     ...rest,
   }
+}
+
+/**
+ * What the ENGINE answers a settle, clamped the way the engine clamps.
+ *
+ * ## SIX FAKES ANSWERED `clampedBy: 0` OVER EVERY SETTLE, AND ONE SPEC'S WHOLE SUBJECT WAS THE CLAMP
+ *
+ * `security_ai_cost_reserve_ordering.spec.ts` carries a case titled "an under-estimate is clamped by
+ * the rail and COUNTED", and the rail in its harness did not clamp: it answered
+ * `{ committedDelta: cumulativeUsed, clampedBy: 0 }` whatever it was handed, including a settle of
+ * 5,000 micros against a hold of 12. That case passed anyway, because the code under test did the
+ * clamping ITSELF, comparing `micros > worstCaseMicros` and counting from its own arithmetic. So
+ * the spec asserted a property of the rail that the rail did not have and the subject supplied,
+ * which is the false-witness shape this bundle keeps finding: green for the wrong reason.
+ *
+ * Q2 is what made it visible. Once `settleCostMicros` reads `SettleOutcome.clampedBy` instead of
+ * re-deriving the clamp, a fake that never clamps reports no clamp and the counter never fires, so
+ * the case went red naming the thing it had always been about.
+ *
+ * Every fake in this package answers through here now, so a settle above a hold is clamped by
+ * construction and no spec can be green over a clamp its harness refuses to perform.
+ */
+export function settledLike(
+  reservation: QuotaReservation,
+  cumulativeUsed: number
+): Extract<SettleOutcome, { kind: 'settled' }> {
+  const held = reservation.kind === 'held' ? reservation.worstCase : 0
+  const clampedBy = Math.max(0, cumulativeUsed - held)
+  return { kind: 'settled', committedDelta: cumulativeUsed - clampedBy, clampedBy }
 }
 
 /**

@@ -4,7 +4,7 @@
 import type { MeteringRail, QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 
-import { AI_TOKENS_CLAMPED_METRIC } from '../config/constants.js'
+import { AI_COST_ESTIMATE_CLAMPED_METRIC, AI_TOKENS_CLAMPED_METRIC } from '../config/constants.js'
 
 /**
  * ## Q1 of `08-cost-quota.md`: the two brands and the only way out of the arithmetic
@@ -108,10 +108,19 @@ export function wholeTokens(value: number): WholeTokens {
  * request that the engine already settled.
  *
  * **Honest weak mechanism, in Q9's own words: a counter is evidence, not enforcement.** It does not
- * stop an under-reservation, it makes one visible. The enforcement half, the rule that `.settle(`
- * may be called only from here and `cost_gate.ts`, is `D5-I2`'s and arrives in wave 7 with
- * `scripts/check-ai-reserve-choke.mjs`, the script Q2 creates. Until then nothing stops a fifth
- * settle site being written, and saying so is cheaper than implying this choke is closed.
+ * stop an under-reservation, it makes one visible. The enforcement half is
+ * `scripts/check-ai-reserve-choke.mjs`, which landed with Q2 and allows `.settle(` in this module
+ * and nowhere else.
+ *
+ * **THAT RULE IS NARROWER THAN THE ONE THIS DOCBLOCK PROMISED, AND THE REASON IS WORTH THE
+ * SENTENCE.** `08-cost-quota.md`'s Q9 says the rule admits "`money.ts` and `cost_gate.ts`, the
+ * currency side keeping its own settle inside `resumeCostHold`". Written that way it would have
+ * been RED the day it landed, on a site neither Q2 nor Q9 names: the streaming spine settles the
+ * currency hold incrementally at `stream_extension.ts`, which is in neither admitted file. So the
+ * currency settle moved HERE instead, as {@link settleCostMicros}, and the rule is one file rather
+ * than two. What that buys beyond decidability is the defect this docblock used to describe as the
+ * currency side's: it compared `micros > held` and discarded the outcome, in two places, and both
+ * now read what the engine answered.
  */
 export async function settleTokens(
   rail: TokenSettleRail,
@@ -159,19 +168,87 @@ export async function settleTokens(
 /** The narrowest rail this needs, so every one of the four seams satisfies it structurally. */
 export type TokenSettleRail = Pick<MeteringRail, 'settle'>
 
+/**
+ * The currency rail's settle, and the only other place in this package that calls `.settle(`.
+ *
+ * Q2's, not Q9's, and it exists because Q9's rule as written could not be true: the settle rule
+ * admits this module and `cost_gate.ts`, and the streaming spine settles the currency hold
+ * incrementally from a third file. Routing it here makes the rule one file wide and, more usefully,
+ * gives the currency side the same arithmetic the token side got from MTR-01.
+ *
+ * **IT READS THE OUTCOME INSTEAD OF COMPARING, WHICH IS WHAT BOTH CALLERS USED TO DO WRONG.**
+ * `resumeCostHold` compared `micros > held` against the reservation it had read, and the spine
+ * compared `micros > cost.worstCaseMicros` against the plan's estimate; both then threw the
+ * engine's answer away. Comparing re-implements the engine's clamp one layer out and disagrees with
+ * it the day its rounding moves, and on the resumed path the two numbers are not even the same
+ * quantity, because the hold was placed from a submit-time bound while the plan prices the real
+ * document.
+ *
+ * **WHAT IT RETURNS IS WHAT WAS RECORDED, AND `null` MEANS NOBODY KNOWS.** The recorded figure is
+ * `cumulativeMicros` less whatever the engine refused to record, which is the number an audit row
+ * should carry as spend. A settle that threw returns nothing rather than the figure it handed over:
+ * the old spine wrote `Math.min(micros, worstCase)` BEFORE the call and kept it whatever happened,
+ * so a Redis blip left a row claiming a spend that was never recorded.
+ *
+ * The throw propagates, exactly as {@link settleTokens}'s does, because the two callers disagree
+ * about failure and this mint must not make them agree: both swallow today, and both say in their
+ * own words that a settle blip must never break a request the provider already served. Only the
+ * COUNTER is fail-open here.
+ */
+export async function settleCostMicros(
+  rail: TokenSettleRail,
+  tenantId: string,
+  reservation: QuotaReservation,
+  cumulativeMicros: number,
+  emit: MetricSink
+): Promise<number | null> {
+  const outcome: SettleOutcome = await rail.settle(reservation, cumulativeMicros)
+
+  switch (outcome.kind) {
+    case 'settled':
+      // The clamp is the whole subject, and on the currency rail it has had a counter since the
+      // module was written. What it has not had is the engine's own number.
+      if (outcome.clampedBy > 0) safely(() => emit(tenantId, AI_COST_ESTIMATE_CLAMPED_METRIC, 1))
+      return Math.max(0, cumulativeMicros - outcome.clampedBy)
+
+    case 'inert':
+      // An unbudgeted plan is a supported posture boot accepts with severity `info`. Nothing was
+      // held, so nothing was recorded, and reporting a spend of zero would be a different claim.
+      return null
+
+    case 'reaped':
+      // The hold's TTL fired before the settle arrived. Nothing was clamped because nothing was
+      // held any more, and nothing was recorded either.
+      return null
+
+    case 'unavailable':
+      // The engine could not be reached. NOT a clamp, and not a spend of zero: the request was
+      // served and what it cost is simply unrecorded, which is the honest answer for an audit row.
+      return null
+
+    default:
+      // A fifth member of `SettleOutcome` stops compiling here rather than falling through as a
+      // silent no-op, which is what a new engine answer would otherwise be.
+      return assertNever(outcome, 'currency settle outcome')
+  }
+}
+
 /** The integer metric sink every call site already holds, spelled once. */
 export type MetricSink = (tenantId: string, name: string, value: number) => void
 
 /**
  * Run a best-effort side effect, swallowing whatever it throws. Metrics are never load-bearing.
  *
- * A SECOND COPY OF `cost_gate.ts`'s PRIVATE HELPER, DELIBERATELY AND WITH AN END DATE. Q9 says to
- * wrap the emit in "the existing `safely()` helper", and the existing one is private to a 700-line
- * request-path module. Exporting it from there, or moving it here, would add a fifth production file
- * to a wave whose opening claim is that it changes no request-path behaviour outside the four
- * routings named in `19-execution.md`, and it would point the dependency the wrong way: wave 7's Q2
- * moves the CURRENCY settle into this module, and that is the commit where the two become one. Five
- * lines of try/catch duplicated for one wave is the cheaper of the two mistakes available here.
+ * A SECOND COPY OF `cost_gate.ts`'s PRIVATE HELPER, AND THE END DATE IT WAS GIVEN TURNED OUT TO BE
+ * WRONG. Q9 says to wrap the emit in "the existing `safely()` helper", and the existing one is
+ * private to an 800-line request-path module, so wave 0 duplicated it and said the two would become
+ * one when Q2 moved the currency settle here.
+ *
+ * Q2 moved the currency settle and the two did NOT become one. `cost_gate.ts` still needs its own,
+ * for the orphaned-release counter in `resumeCostHold`'s `give`, which is not a settle and does not
+ * belong in this module. Five lines of try/catch exist twice, permanently, because the alternative
+ * is a shared module for one `try`/`catch` or an export that invites every file to swallow. Said
+ * here rather than quietly left as a promise nobody checked.
  */
 function safely(fn: () => void): void {
   try {

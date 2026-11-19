@@ -92,7 +92,16 @@ export const PRICE_NAME_EXEMPT = {
 // token one: the money gate is the tighter of the two and refusing after a token hold
 // was placed means the hold has to be unwound, which is the bug this ordering avoids.
 const TOKEN_RESERVE = /\bquota\.reserve\s*\(\s*tenant\s*,\s*AI_TOKENS_QUOTA/
-const COST_HOLD = /\bholdCost\s*\(/
+/**
+ * Placing the currency hold, in either of the two spellings a priced egress uses.
+ *
+ * `reserveCostPlan` arrived with `08-cost-quota.md`'s Q2, which made it the package's only
+ * currency reserve and left `holdCost` as a three-line wrapper over it. Both are the act this rule
+ * orders against the token reserve, and naming only the wrapper would have gone quiet on the one
+ * site that calls the mint directly, which is `reserveForOffload`: the site this rule could not
+ * see at all until the `linesOf` repair below.
+ */
+const COST_HOLD = /\bholdCost\s*\(|\breserveCostPlan\s*\(/
 // The fail-open shape this invariant forbids, mirroring I9's: a gate that only runs when
 // something happened to be wired. Inertness is a property of the CONFIG, never of whether
 // a caller remembered to pass a dependency.
@@ -116,6 +125,31 @@ function lineOf(source, re) {
   return stripComments(source)
     .split('\n')
     .findIndex((line) => re.test(line))
+}
+
+/** EVERY 0-based line index matching `re`, in order. Comment lines are blanked first. */
+export function linesOf(source, re) {
+  const found = []
+  stripComments(source)
+    .split('\n')
+    .forEach((line, index) => {
+      if (re.test(line)) found.push(index)
+    })
+  return found
+}
+
+/**
+ * The last index in `[from, to)` matching `re`, or -1.
+ *
+ * Rule 3 pairs each token reserve with the gate and the hold in ITS OWN window rather than with
+ * the first in the file, and this is the reader that makes a window readable.
+ */
+function lastMatchIn(source, re, from, to) {
+  const lines = stripComments(source).split('\n')
+  for (let at = to - 1; at >= from; at -= 1) {
+    if (re.test(lines[at] ?? '')) return at
+  }
+  return -1
 }
 
 /**
@@ -169,22 +203,44 @@ export function auditPricedEgress(files) {
       )
     }
 
-    // 3. Money before tokens. A currency refusal must cost zero token reservation.
+    // 3. Money before tokens, at EVERY token reserve rather than at the first one.
+    //
+    //    THIS RULE WAS INERT OVER HALF ITS SUBJECT AND `08-cost-quota.md`'s honesty bound says
+    //    so: `lineOf` answers the FIRST match per file, so in the ingestion service the gate and
+    //    hold inside `ingest` were the only pair ever examined and `reserveForOffload`'s own pair,
+    //    a hundred lines further down, was never read. The rule reported OK over a site it had not
+    //    looked at, which is the ninth form of inert guard in this bundle and the one that is
+    //    hardest to see, because the rule is real and its subject is half missing.
+    //
+    //    The repair pairs each token reserve with the LAST gate and the LAST hold above it and
+    //    below the previous token reserve, which is its own window. That needs no notion of a
+    //    function, which this script family does not have. **What it buys and what it does not**:
+    //    a second reserve with no gate of its own is now red, and a reserve whose window contains
+    //    its gate below it is red. What it cannot do is tell whether the gate it paired with is in
+    //    the same function; a gate at the top of a file would cover a reserve anywhere below it
+    //    until the next reserve. That is weaker than scopes and strictly stronger than one pair
+    //    per file.
     if (priced) {
-      const holdAt = lineOf(source, COST_HOLD)
-      const tokenAt = lineOf(source, TOKEN_RESERVE)
-      if (holdAt !== -1 && tokenAt !== -1 && holdAt > tokenAt) {
-        problems.push(
-          `${path}:${holdAt + 1}: the currency hold is placed AFTER the token reserve on line ` +
-            `${tokenAt + 1} (I10); reserve money first so an over-budget refusal holds no tokens`
-        )
-      }
-      const gateAt = lineOf(source, ENFORCE)
-      if (gateAt !== -1 && tokenAt !== -1 && gateAt > tokenAt) {
-        problems.push(
-          `${path}:${gateAt + 1}: the cost gate runs AFTER quota.reserve on line ${tokenAt + 1} ` +
-            `(I10); a refused call must cost zero reserved budget`
-        )
+      const tokenAts = linesOf(source, TOKEN_RESERVE)
+      let windowFrom = 0
+      for (const tokenAt of tokenAts) {
+        const holdAt = lastMatchIn(source, COST_HOLD, windowFrom, tokenAt + 1)
+        const gateAt = lastMatchIn(source, ENFORCE, windowFrom, tokenAt + 1)
+        if (holdAt === -1) {
+          problems.push(
+            `${path}:${tokenAt + 1}: a token reserve with no currency hold above it in its own ` +
+              `window (from line ${windowFrom + 1}) (I10); reserve money first so an over-budget ` +
+              `refusal holds no tokens`
+          )
+        }
+        if (gateAt === -1) {
+          problems.push(
+            `${path}:${tokenAt + 1}: a token reserve with no enforceCostGate above it in its own ` +
+              `window (from line ${windowFrom + 1}) (I10); a refused call must cost zero ` +
+              `reserved budget`
+          )
+        }
+        windowFrom = tokenAt + 1
       }
     }
 

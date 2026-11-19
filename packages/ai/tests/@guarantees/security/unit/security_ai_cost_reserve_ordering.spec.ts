@@ -1,3 +1,4 @@
+import { settledLike } from '../../../helpers/quota_holds.js'
 import { test } from '@japa/runner'
 import { reservationId } from '@adonisjs-lasagna/sol/metering'
 import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
@@ -7,6 +8,8 @@ import StreamExtensionService, {
   type StreamQuota,
 } from '../../../../src/stream/stream_extension.js'
 import { enforceCostGate, holdCost } from '../../../../src/cost/cost_gate.js'
+import type { CostPlan } from '../../../../src/cost/cost_gate.js'
+import { wholeMicros, wholeTokens } from '../../../../src/cost/money.js'
 import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,
   AI_COST_MICROS_METRIC,
@@ -45,6 +48,25 @@ import {
 
 const tenant = { id: 't1' } as unknown as TenantModelContract
 
+/**
+ * A plan whose meter reports far more than the hold, for the clamp case.
+ *
+ * Built here rather than copied out of `enforceCostGate`, because the point is a settle ABOVE the
+ * reservation and no price the gate would resolve produces one on its own. Since Q2 the spine takes
+ * the plan whole, so a fixture cannot invent two of its six fields and leave the rest absent, which
+ * is what the old `{ quota, worstCaseMicros, meter }` literal did behind an `as never`.
+ */
+function overSpendingPlan(): CostPlan {
+  return {
+    quota: AI_COST_QUOTA,
+    worstCaseMicros: wholeMicros(12),
+    inputTokens: wholeTokens(1),
+    currency: 'TEST',
+    meter: () => wholeMicros(5_000),
+    meterInput: () => wholeMicros(5_000),
+  }
+}
+
 /** A quota rail that records the ORDER of every call, which is the property under test. */
 class OrderingQuota implements StreamQuota {
   readonly calls: string[] = []
@@ -74,7 +96,7 @@ class OrderingQuota implements StreamQuota {
 
   async settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome> {
     this.calls.push(`settle:${reservation.quota}:${cumulativeUsed}`)
-    return { kind: 'settled', committedDelta: cumulativeUsed, clampedBy: 0 }
+    return settledLike(reservation, cumulativeUsed)
   }
 
   async release(reservation: QuotaReservation): Promise<number> {
@@ -125,9 +147,9 @@ async function streamOptions(quota: StreamQuota, ai: AiConfig) {
     worstCase: 1_000,
     circuitKey: testCircuitKey,
     validateFragment: (f: StreamFragment) => f,
-    cost: plan
-      ? { quota: plan.quota, worstCaseMicros: plan.worstCaseMicros, meter: plan.meter }
-      : undefined,
+    // Q2: the plan is carried whole. Three fields copied out of it here is what gave the
+    // `(quota, worstCase, meter)` triple three authors in the first place.
+    cost: plan ? { plan } : undefined,
   }
 }
 
@@ -329,7 +351,7 @@ test.group('security: the currency and token reservations are ordered and never 
       ...base,
       // A meter that immediately reports more than the hold: the same shape as a provider
       // that charged for far more tokens than the prompt suggested.
-      cost: { quota: AI_COST_QUOTA, worstCaseMicros: 12, meter: () => 5_000 },
+      cost: { plan: overSpendingPlan() },
     } as never)
 
     const clamps = metrics.filter(([, name]) => name === AI_COST_ESTIMATE_CLAMPED_METRIC)
@@ -455,7 +477,7 @@ test.group('security: a model priced at zero is served, not refused forever', ()
         worstCase: 1_000,
         circuitKey: testCircuitKey,
         validateFragment: (f: StreamFragment) => f,
-        cost: { quota: plan!.quota, worstCaseMicros: plan!.worstCaseMicros, meter: plan!.meter },
+        cost: { plan: plan! },
       } as never
     )
 
