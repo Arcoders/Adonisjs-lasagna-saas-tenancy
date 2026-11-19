@@ -60,15 +60,15 @@
         "literal": "ai_cost_not_configured"
       },
       {
-        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:309",
+        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:307",
         "literal": "ingestion_async_disabled"
       },
       {
-        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:317",
+        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:315",
         "literal": "ingestion_job_not_found"
       },
       {
-        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:332",
+        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:330",
         "literal": "ingestion_job_not_found"
       }
     ]
