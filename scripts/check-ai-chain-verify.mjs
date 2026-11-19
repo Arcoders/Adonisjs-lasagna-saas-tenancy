@@ -443,7 +443,13 @@ export function checkAnchorCatchIsNotSilent(files) {
       if (nextIndent <= indent) break
       body.push(next)
     }
-    const bindsError = /catch\s*\(/.test(text)
+    // BINDING IS ONLY AN EXCUSE IF THE NAME IS USED, and the first version of this rule took the
+    // parameter alone. A `catch (error)` whose body never mentions `error` captures the failure and
+    // drops it, which is the shipped defect with a parameter attached, and the writer's own anchor
+    // catch was exactly that shape when this rule first passed over it.
+    const bound = /catch\s*\(\s*([A-Za-z_$][A-Za-z0-9_$]*)/.exec(text)?.[1]
+    const bindsError =
+      bound !== undefined && body.some((line) => new RegExp(`\\b${bound}\\b`).test(line))
     const emits = body.some((line) => line.includes('emitAiGuardEvent('))
     const rethrows = body.some((line) => /\bthrow\b/.test(line))
     if (!bindsError && !emits && !rethrows) {
@@ -787,7 +793,23 @@ function selfTest() {
     })()
   )
   check(
-    '6 a catch that BINDS its error is admitted, since the error reaches somewhere',
+    '6 A BOUND NAME THE BODY NEVER READS IS A FINDING, which the real tree taught',
+    (() => {
+      // The writer's own anchor catch was `catch (error)` over a body that never mentioned
+      // `error`, and the first version of this rule passed over it: binding alone is the shipped
+      // defect with a parameter attached, so the bound name has to be USED.
+      const dropped =
+        '    try {\n' +
+        '      await x()\n' +
+        '    } catch (error) {\n' +
+        '      return\n' +
+        '    }\n'
+      const problems = checkAnchorCatchIsNotSilent([catching(dropped)])
+      return problems.length === 1 && problems[0].includes('binds nothing')
+    })()
+  )
+  check(
+    '6 a catch that binds its error AND READS it is admitted, since the error reaches somewhere',
     checkAnchorCatchIsNotSilent([
       catching(
         '    try {\n' +

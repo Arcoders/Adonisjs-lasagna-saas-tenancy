@@ -91,6 +91,36 @@ import type { Mutant } from '../closed_patterns.js'
  * with `git cat-file` instead, which is what it can honestly check.
  */
 export const D6_MUTANTS = {
+  'D6-I6': [
+    {
+      id: 'mut.ai_d6_i6_the_anchor_catch_goes_silent_again',
+      pattern: 'D6-I6',
+      location: 'packages/ai/src/services/ai_audit_writer.ts',
+      anchor:
+        "      emitAiGuardEvent('guard.ai_audit_anchor_failed', {\n" +
+        '        tenantId: entry.tenantId,\n' +
+        '        metadata: {\n' +
+        '          op: entry.op,\n' +
+        '          attempted: 0,',
+      replacement: '      /* anchoring is best-effort */\n      void entry',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-chain-verify.mjs',
+        auditor: 'checkAnchorCatchIsNotSilent',
+      },
+      why:
+        'The silence, restored where it shipped: the catch that fires when the registry will not ' +
+        'answer becomes a comment and nothing else, which is the exact text that was there. The ' +
+        'comment was TRUE, since anchoring IS best-effort; what was wrong is that three failures ' +
+        'read as success, and a permanently broken destination was invisible on any deployment ' +
+        'without an OTel SDK because both throws reaching that wrapper escape the kernel telemetry ' +
+        'span. The SHIPPED guard stays green against this plant, which A6 predicted and this pass ' +
+        'measured rather than read.',
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: '583d0ab',
+    },
+  ],
   'D6-I5': [
     {
       id: 'mut.ai_d6_i5_the_cost_is_bound_raw',

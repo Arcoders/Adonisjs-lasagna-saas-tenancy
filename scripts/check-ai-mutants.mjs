@@ -110,6 +110,7 @@ import { checkUpsertsAreGuarded } from './check-ai-checkpoint-monotonic.mjs'
 import { checkInputIsCornered } from './check-ai-audit-query-parser.mjs'
 import {
   checkAnchorBrandsAreMinted,
+  checkAnchorCatchIsNotSilent,
   checkBindBrandIsMinted,
   checkChainReadsDeclareKinds,
 } from './check-ai-chain-verify.mjs'
@@ -244,6 +245,10 @@ export const AUDITOR_ADAPTERS = {
   // second mint. The two readings coincide for this pattern because its one filed location is in
   // the minting module itself.
   'check-ai-chain-verify.mjs:checkBindBrandIsMinted': (files) => checkBindBrandIsMinted(files),
+  // A6's catch rule. Its subject is the writer, which is also where its one plant goes, so the
+  // one-file set the planter hands over is exactly the set this rule wants.
+  'check-ai-chain-verify.mjs:checkAnchorCatchIsNotSilent': (files) =>
+    checkAnchorCatchIsNotSilent(files),
   // G6's scan, and the only adapter here that has to OVERLAY rather than forward. The
   // others judge whatever files they are handed; `auditPurgeIntent` judges a PACKAGE: it
   // pins three paths and returns early when one is missing, because a scan that cannot

@@ -788,7 +788,12 @@ export default class AiAuditWriter {
     let outcome: AnchorOutcome
     try {
       outcome = await this.#anchor(entry)
-    } catch (error) {
+    } catch {
+      // The error is NOT bound, and that is deliberate rather than lazy: a bound name this body
+      // never reads is the shipped defect with a parameter attached, which is what rule 6 of
+      // `check-ai-chain-verify.mjs` refuses. What an operator needs from here is that the registry
+      // would not answer, and the message of a container resolution failure is not something a
+      // guard event may carry.
       emitAiGuardEvent('guard.ai_audit_anchor_failed', {
         tenantId: entry.tenantId,
         metadata: {

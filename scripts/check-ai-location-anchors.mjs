@@ -282,8 +282,21 @@ const CLOSED_FLOOR = 36
  * repairs across D4, D5 and D7 are recorded only in the docblock above, which is read rather than
  * counted. `repairedBy` makes it a commit-named fact the header totals, and it deliberately does
  * not come out of `open`: the anchored construct is still there and still held.
+ *
+ * THREE SINCE `583d0ab`, BOTH OF THEM A6'S, AND ONE OF THEM AFTER THE ROW HAD ALREADY CLOSED.
+ * `ai_audit_writer.ts:475` is the ordinary shape: the anchored `await this.#anchorSafe(entry)`
+ * survives as a substring of the posture line that replaced it, so the construct is still there
+ * and the row stays open while the repair becomes a commit-named fact instead of a sentence.
+ * `:598` is the one worth the paragraph. Its anchor is `} catch {`, two tokens that are not a
+ * handle on anything, which is the same uselessness `tenant_ai_purge.ts:186` already records.
+ * A6's repair first wrote `catch (error)`, the anchored text stopped matching and the row was
+ * closed with a `closedBy`. Then rule 6 of `check-ai-chain-verify.mjs` was TIGHTENED, because a
+ * bound name the body never reads is the shipped defect with a parameter attached, so the right
+ * code unbound it, `} catch {` came back, and rule 1 of this gate went red over a closed row
+ * whose anchor matched once again. A row that closes because of how its repair is SPELLED was
+ * never closed, and the gate reported that before anybody suspected it.
  */
-const REPAIRED_FLOOR = 1
+const REPAIRED_FLOOR = 3
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60
@@ -614,13 +627,29 @@ function selfTest() {
       only(short, 'repaired in place and the ratchet').length === 1
     )
     check(
-      'r3 a census carrying its repaired row trips only the closed ratchet',
+      'r3 a census carrying its repaired rows trips only the closed ratchet',
       (() => {
-        const withRepair = census([
-          { ...row(), repairedBy: 'abc1234', reason: 'x'.repeat(REASON_FLOOR) },
-        ])
-        return only(auditAnchors(withRepair, locs(['a.ts:1']), files(src), yes), 'the ratchet stands at')
-          .length === 1
+        // The fixture carries exactly `REPAIRED_FLOOR` repaired rows, derived rather than typed,
+        // and THAT is the case's subject now. Its first version built ONE row and asserted one
+        // ratchet, which was true while the floor was one and false the moment A5's repair moved
+        // it to two: the case then reported the repaired ratchet firing as a failure of this
+        // assertion rather than as the correct behaviour it is. A fixture that hard-codes a number
+        // a ratchet owns measures the fixture.
+        const names = Array.from({ length: REPAIRED_FLOOR }, (_, index) => `r${index}.ts`)
+        const repaired = names.map((name) => ({
+          ...row(),
+          location: `${name}:1`,
+          repairedBy: 'abc1234',
+          reason: 'x'.repeat(REASON_FLOOR),
+        }))
+        const tree = Object.fromEntries(names.map((name) => [name, 'const target = 1\n']))
+        const keys = names.map((name) => `${name}:1`)
+        return (
+          only(
+            auditAnchors(census(repaired), locs(keys), files(tree), yes),
+            'the ratchet stands at'
+          ).length === 1
+        )
       })()
     )
     check(

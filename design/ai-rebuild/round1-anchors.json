@@ -13,7 +13,7 @@
     "open": 147,
     "closed": 36,
     "byHand": 47,
-    "repaired": 1
+    "repaired": 3
   },
   "rows": [
     {
@@ -987,7 +987,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "await this.#anchorSafe(entry)",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "583d0ab",
+      "reason": "THE SECOND ROW IN THIS CENSUS TO SAY `repairedBy`, and the field earned itself again. The anchor is `await this.#anchorSafe(entry)` and the repair wraps it in a posture decision, `if (mode === \"inline\") await this.#anchorSafe(entry)`, so the anchored text is still there as a substring and matches exactly once: rule 2 forbids calling the row closed. The finding was never the latency, which the panel REFUTED outright, since the kernel awaits its own destinations identically at `audit_log_service.ts:61`. What was left was a contract mismatch with a documentation sentence, and that sentence lives in a file this repository does not have: `docs/guides/satellites/ai.md` was never carried and the package README carries no anchor claim at all. So what is repaired is the thing underneath the mismatch: where the fan-out happens is a NAMED POLICY now, `config.ai.audit.anchorMode`, boot-validated and defaulting to the shipped behaviour, where it used to be a property of where an `await` sat that no reading of the code could tell you and no configuration could change."
     },
     {
       "location": "packages/ai/src/services/ai_audit_writer.ts:506",
@@ -1015,7 +1017,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "} catch {",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "583d0ab",
+      "reason": "THE THIRD `repairedBy` ROW AND THE SECOND GENERIC ANCHOR IN THIS BUNDLE TO BEHAVE THIS WAY. The anchor is `} catch {`, two tokens that are not a handle on anything, which is exactly what `tenant_ai_purge.ts:186` already records: a derivation can be clean, unique and useless. The defect was the EMPTY catch, and it is gone, since the catch emits `guard.ai_audit_anchor_failed` with `attempted: 0` and `reason: registry_unreadable` now. But the row closed and then re-opened inside one pass, and the reason is worth more than the row: the first repair wrote `catch (error)`, which made the anchored text stop matching, and then rule 6 of `check-ai-chain-verify.mjs` was TIGHTENED because a bound name the body never reads is the shipped defect with a parameter attached. Unbinding it was the right code and it put `} catch {` back, so the anchor matched again over a construct that is now correct. A row that closes because of how a repair is SPELLED is not closed, which is why this one says `repairedBy` instead.  What is repaired, in full: three failures used to read as success, a destination that rejects, one that hangs past the deadline, and `getDestinations()` or `registry.list()` throwing, and the last two escape the kernel telemetry span entirely, so a permanently broken SIEM destination was invisible on any deployment with no OTel SDK. The fan-out returns `{ attempted, failed, timedOut }`, the deadline split is derivable from the kernel own `ExtensionTimeoutError` and pinned against the real `executeExtension` at the contracts tier, and A6 calls the whole thing an honest weak mechanism in those words: it makes the failure observable and does not make it impossible to ignore."
     },
     {
       "location": "packages/ai/src/services/ai_audit_writer.ts:702",
