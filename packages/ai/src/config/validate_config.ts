@@ -1,5 +1,6 @@
 import { isIP } from 'node:net'
 import { checkToolDefinition } from './tool_definition_shape.js'
+import { AI_AUDIT_ANCHOR_MODES } from './constants.js'
 import { FAILURE_POLICIES } from '@adonisjs-lasagna/sol/observability'
 import { isInternalAddressLiteral, validateExternalHttpsUrl } from '@adonisjs-lasagna/sol/egress'
 import type {
@@ -2099,6 +2100,14 @@ function assertAuditConfig(audit: AIAuditConfig | undefined): void {
     typeof audit.requireAnchoredVerify !== 'boolean'
   ) {
     fail('[ai] config.ai.audit.requireAnchoredVerify, when set, must be a boolean')
+  }
+  if (
+    audit.anchorMode !== undefined &&
+    !(AI_AUDIT_ANCHOR_MODES as readonly string[]).includes(audit.anchorMode)
+  ) {
+    fail(
+      `[ai] config.ai.audit.anchorMode, when set, must be one of ${AI_AUDIT_ANCHOR_MODES.join(', ')}`
+    )
   }
   if (audit.replication !== undefined) {
     if (typeof audit.replication !== 'object' || audit.replication === null) {

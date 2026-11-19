@@ -393,12 +393,86 @@ export function checkFoldHoldsNoClient(files) {
   return problems
 }
 
+/**
+ * Rule 6: the anchor path's catch is not empty, which is A6's scan half.
+ *
+ * ## Why it is in THIS guard, and the proper home is declared
+ *
+ * A6 specifies widening `scripts/check-no-silent-catch.mjs`'s `HANDLED` regex and making that
+ * script package-aware, and it even cites its line numbers. MEASURED: that script does not exist in
+ * this repository. It lives in the frozen monorepo at `C:\multitenancy-package`, and
+ * `guards.register.mjs` carries it as AWAITED for sol's wave 5, "bans a silently swallowed catch on
+ * the plugin-platform seam files, which arrive in wave 5". So A6's fix-order row, which says this
+ * invariant's own fix would fail the gate it introduces, is MOOT: there is no gate to fail, and the
+ * half A6 calls a scan was held by nothing.
+ *
+ * A rule with one subject is the redundant device this bundle punishes, so it is a sixth rule here
+ * rather than a fifth file. The subject fits: this guard holds the audit chain's disciplines, and
+ * the fan-out is what carries the chain's rows off the box.
+ *
+ * ## What it reads
+ *
+ * A `catch` in the writer must either bind its error or contain a `emitAiGuardEvent(` within its
+ * block. `catch {` followed by a comment and nothing else is the shape that shipped: the comment
+ * was TRUE, anchoring is best-effort, and the silence was the defect, since the two throws reaching
+ * that wrapper escape the kernel's telemetry span entirely.
+ */
+export function checkAnchorCatchIsNotSilent(files) {
+  const problems = []
+  const writer = files.find((file) => file.path === WRITER_MODULE)
+  if (!writer) {
+    problems.push(
+      `${WRITER_MODULE} is not among the scanned files, so rule 6 has no subject and reports ` +
+        `nothing rather than nothing being wrong`
+    )
+    return problems
+  }
+  const lines = stripComments(writer.source).split('\n')
+  let catches = 0
+  lines.forEach((text, index) => {
+    if (!/\bcatch\b/.test(text)) return
+    catches += 1
+    // The block is the lines until the first one whose indent returns to the catch’s own,
+    // which under prettier is where the closing brace sits.
+    const indent = text.length - text.trimStart().length
+    const body = []
+    for (let at = index + 1; at < lines.length; at += 1) {
+      const next = lines[at]
+      if (next.trim().length === 0) continue
+      const nextIndent = next.length - next.trimStart().length
+      if (nextIndent <= indent) break
+      body.push(next)
+    }
+    const bindsError = /catch\s*\(/.test(text)
+    const emits = body.some((line) => line.includes('emitAiGuardEvent('))
+    const rethrows = body.some((line) => /\bthrow\b/.test(line))
+    if (!bindsError && !emits && !rethrows) {
+      problems.push(
+        `${WRITER_MODULE}:${index + 1} has a catch that binds nothing, emits nothing and ` +
+          `rethrows nothing, so the failure it swallows leaves no trace at all. That is the ` +
+          `shape that shipped on the anchor path: the comment inside it was TRUE, anchoring is ` +
+          `best-effort, and the SILENCE was the defect, because the two throws reaching that ` +
+          `wrapper escape the kernel telemetry span entirely and a broken destination was ` +
+          `invisible on any deployment without an OTel SDK`
+      )
+    }
+  })
+  if (catches === 0) {
+    problems.push(
+      `${WRITER_MODULE} contains no catch at all, so rule 6 governs nothing. The append path is ` +
+        `fail-closed and the fan-out is fail-open, and both postures are implemented with a catch`
+    )
+  }
+  return problems
+}
+
 /** Every rule, over one file set. */
 export function auditChainVerify(files, floor = READ_FLOOR) {
   return [
     ...checkChainReadsDeclareKinds(files, floor),
     ...checkAnchorBrandsAreMinted(files),
     ...checkBindBrandIsMinted(files),
+    ...checkAnchorCatchIsNotSilent(files),
     ...checkFoldHoldsNoClient(files),
   ]
 }
@@ -686,6 +760,64 @@ function selfTest() {
     (() => {
       const problems = checkBindBrandIsMinted([...clean, writerFile('  return value\n')])
       return one(problems) && problems[0].includes('0 time(s)')
+    })()
+  )
+
+  // ---- Rule 6 ----------------------------------------------------------------------------------
+  const catching = (body) => ({ path: WRITER_MODULE, source: body })
+  const goodCatch =
+    '    try {\n' +
+    '      await this.#anchor(entry)\n' +
+    '    } catch {\n' +
+    "      emitAiGuardEvent('guard.ai_audit_anchor_failed', { tenantId: entry.tenantId })\n" +
+    '      return\n' +
+    '    }\n'
+  check('6 a catch that emits passes', checkAnchorCatchIsNotSilent([catching(goodCatch)]).length === 0)
+  check(
+    '6 THE SHIPPED SHAPE: a catch with only a comment in it is a finding',
+    (() => {
+      const silent =
+        '    try {\n' +
+        '      await this.#anchor(entry)\n' +
+        '    } catch {\n' +
+        '      /* anchoring is best-effort */\n' +
+        '    }\n'
+      const problems = checkAnchorCatchIsNotSilent([catching(silent)])
+      return problems.length === 1 && problems[0].includes('SILENCE was the defect')
+    })()
+  )
+  check(
+    '6 a catch that BINDS its error is admitted, since the error reaches somewhere',
+    checkAnchorCatchIsNotSilent([
+      catching(
+        '    try {\n' +
+          '      await x()\n' +
+          '    } catch (error) {\n' +
+          '      void error\n' +
+          '    }\n'
+      ),
+    ]).length === 0
+  )
+  check(
+    '6 a catch that RETHROWS is admitted, which is the append path',
+    checkAnchorCatchIsNotSilent([
+      catching(
+        '    try {\n' + '      await x()\n' + '    } catch {\n' + '      throw new Error("x")\n' + '    }\n'
+      ),
+    ]).length === 0
+  )
+  check(
+    '6 a writer with no catch at all is a finding, so deleting the posture is not a way to pass',
+    (() => {
+      const problems = checkAnchorCatchIsNotSilent([catching('    await x()\n')])
+      return problems.length === 1 && problems[0].includes('governs nothing')
+    })()
+  )
+  check(
+    '6 the writer missing from the file set is a finding, not a pass',
+    (() => {
+      const problems = checkAnchorCatchIsNotSilent(clean)
+      return problems.length === 1 && problems[0].includes('no subject')
     })()
   )
 

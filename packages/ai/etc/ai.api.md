@@ -13,6 +13,12 @@ import type { TenantAccessAuthorizer } from '@adonisjs-lasagna/sol/types';
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
 
 // @public
+export const AI_AUDIT_ANCHOR_MODE_DEFAULT: AiAuditAnchorMode;
+
+// @public
+export const AI_AUDIT_ANCHOR_MODES: readonly ["inline", "detached"];
+
+// @public
 export const AI_AUDIT_FIELDS_VERSIONS: readonly [1, 2, 3];
 
 // @public
@@ -86,8 +92,12 @@ export interface AIAnomalySummary {
     readonly windowMs: number;
 }
 
+// @public (undocumented)
+export type AiAuditAnchorMode = (typeof AI_AUDIT_ANCHOR_MODES)[number];
+
 // @public
 export interface AIAuditConfig {
+    anchorMode?: AiAuditAnchorMode;
     anomaly?: AIAnomalyConfig;
     authorizeAudit?: TenantAccessAuthorizer;
     enabled?: boolean;

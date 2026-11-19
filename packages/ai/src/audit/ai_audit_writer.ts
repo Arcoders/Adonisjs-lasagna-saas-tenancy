@@ -4,9 +4,11 @@ import { randomUUID } from 'node:crypto'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
 import {
+  AI_AUDIT_ANCHOR_MODE_DEFAULT,
   AI_AUDIT_TABLE,
   AI_AUDIT_LOCK_PREFIX,
   AI_AUDIT_ANCHOR_TIMEOUT_MS,
+  type AiAuditAnchorMode,
 } from '../config/constants.js'
 import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
 import type { AuditLogEntry } from '@adonisjs-lasagna/sol/audit'
@@ -78,6 +80,11 @@ export interface AiAuditWriterDeps {
    * destination write. Absent => no anchoring.
    */
   runExtension?: RunExtension
+  /**
+   * Where the fan-out happens relative to the request. Absent is
+   * {@link AI_AUDIT_ANCHOR_MODE_DEFAULT}, which is today's behaviour.
+   */
+  anchorMode?: AiAuditAnchorMode
 }
 
 /**
@@ -549,6 +556,21 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 /**
+ * Whether a rejection was the bounded runner's DEADLINE rather than a destination saying no.
+ *
+ * Read by NAME and not by `instanceof`, for the reason every other narrow reader in this file is:
+ * importing the kernel's error class would value-import the eager core barrel into a module the
+ * request path loads. The kernel rethrows a distinguishable `ExtensionTimeoutError`, which is what
+ * makes this split derivable at all rather than a guess, and a contracts-tier spec pins the double
+ * this package tests with against the real `executeExtension`, without which the `timedOut`
+ * assertion would be self-referential.
+ */
+export function isTimeoutRejection(error: unknown): boolean {
+  const name = (error as { name?: unknown } | null)?.name
+  return typeof name === 'string' && name.includes('Timeout')
+}
+
+/**
  * Read a persisted `fields_version` back as a known version. A row predating the
  * column reads NULL and is v1 by definition; an unrecognized value is ALSO
  * treated as v1 rather than trusted, so a tampered version cannot make a row
@@ -604,6 +626,44 @@ export function rowFromDb(db: Record<string, unknown>): AiAuditRow {
   }
 }
 
+/**
+ * What one fan-out did, counted rather than discarded.
+ *
+ * ## The defect, and it is an absence of information rather than a wrong answer
+ *
+ * `#anchorSafe` had an EMPTY catch and `#anchor` returned `void` after an `allSettled` whose
+ * result was thrown away. So three different failures were indistinguishable from success: a
+ * destination that rejects, a destination that hangs past the deadline, and
+ * `getDestinations()` or `registry.list()` throwing, which escapes the kernel's own telemetry
+ * span entirely. On a default deployment with no OTel SDK a permanently broken SIEM destination was
+ * INVISIBLE: every AI request fanned out to nothing and said nothing.
+ *
+ * ## This is an honest weak mechanism, in those words
+ *
+ * It makes the failure observable and makes an empty catch on this file a `npm run check` failure.
+ * It does NOT make it impossible for an operator to ignore the counter, and it does not make a
+ * broken destination impossible. What it buys is that a permanently broken destination stops being
+ * invisible, which is a smaller claim than the rest of this rail makes and is the whole of it.
+ *
+ * The fail-OPEN posture on the fan-out is unchanged and now explicit: the canonical row is already
+ * durable by the time anything is fanned out, so failing the request buys no integrity.
+ */
+export interface AnchorOutcome {
+  /** How many destinations were dialled. Zero means the registry never answered. */
+  readonly attempted: number
+  /** How many rejected or timed out. The guard fires on this being non-zero. */
+  readonly failed: number
+  /**
+   * How many of the failures were DEADLINES rather than rejections.
+   *
+   * Split out because the kernel's `executeExtension` rethrows a distinguishable
+   * `ExtensionTimeoutError`, which makes this derivable rather than invented, and because the two
+   * mean different things to an operator: a rejection is a destination saying no, a deadline is a
+   * destination saying nothing.
+   */
+  readonly timedOut: number
+}
+
 export default class AiAuditWriter {
   /** The `"schema"."ai_audit_logs"` reference, derived once from the configured schema. */
   readonly #table: string
@@ -652,9 +712,17 @@ export default class AiAuditWriter {
         { cause: error }
       )
     }
-    // The canonical row is committed. External anchoring is best-effort and MUST
-    // NOT fail the request or re-trip the fail-closed guard (the row is durable).
-    await this.#anchorSafe(entry)
+    // The canonical row is committed. External anchoring is best-effort and MUST NOT fail the
+    // request or re-trip the fail-closed guard, because the row is durable either way.
+    //
+    // WHERE THIS HAPPENS IS A DECLARED POSTURE NOW. `inline` awaits, which is what shipped and what
+    // the kernel does at `audit_log_service.ts:61`; the panel refuted the framing that an inline
+    // await violates a design principle, since the kernel awaits identically. `detached` starts the
+    // fan-out and does not wait, which is the posture a host with slow destinations wants and which
+    // no reading of the old code could express, because it was a property of where an `await` sat.
+    const mode = this.deps.anchorMode ?? AI_AUDIT_ANCHOR_MODE_DEFAULT
+    if (mode === 'inline') await this.#anchorSafe(entry)
+    else void this.#anchorSafe(entry)
     return entry
   }
 
@@ -702,13 +770,48 @@ export default class AiAuditWriter {
     throw lastError
   }
 
-  /** Anchor a committed row, never letting a broken destination touch the request. */
+  /**
+   * Anchor a committed row, never letting a broken destination touch the request, and never
+   * letting a broken destination go unsaid either.
+   *
+   * THE CATCH IS NOT EMPTY ANY MORE, which is the half of A6 a scan can hold. It used to carry a
+   * comment explaining that anchoring is best-effort, and the comment was true and the silence was
+   * the defect: the two throws that reach HERE rather than the per-destination runner are
+   * `getDestinations()` and `registry.list()`, both of which escape the kernel's telemetry span,
+   * so a resolution failure was invisible on any deployment without an OTel SDK.
+   *
+   * `attempted: 0` is what that case reports, and it is a different fact from "no destinations are
+   * configured", which also dials nothing: one is a host that wired none and the other is a host
+   * whose registry would not answer.
+   */
   async #anchorSafe(entry: AiAuditEntry): Promise<void> {
+    let outcome: AnchorOutcome
     try {
-      await this.#anchor(entry)
-    } catch {
-      /* anchoring is best-effort: the canonical row already committed, so a
-         resolution error or a throwing destination must never fail the request */
+      outcome = await this.#anchor(entry)
+    } catch (error) {
+      emitAiGuardEvent('guard.ai_audit_anchor_failed', {
+        tenantId: entry.tenantId,
+        metadata: {
+          op: entry.op,
+          attempted: 0,
+          failed: 0,
+          timedOut: 0,
+          reason: 'registry_unreadable',
+        },
+      })
+      return
+    }
+    if (outcome.failed > 0) {
+      emitAiGuardEvent('guard.ai_audit_anchor_failed', {
+        tenantId: entry.tenantId,
+        metadata: {
+          op: entry.op,
+          attempted: outcome.attempted,
+          failed: outcome.failed,
+          timedOut: outcome.timedOut,
+          reason: 'destination_failed',
+        },
+      })
     }
   }
 
@@ -719,17 +822,18 @@ export default class AiAuditWriter {
    * so a slow or throwing destination is contained. No destinations, or no
    * anchoring deps, costs nothing.
    */
-  async #anchor(entry: AiAuditEntry): Promise<void> {
+  async #anchor(entry: AiAuditEntry): Promise<AnchorOutcome> {
     const getDestinations = this.deps.getDestinations
     const run = this.deps.runExtension
-    if (!getDestinations || !run) return
+    const none: AnchorOutcome = { attempted: 0, failed: 0, timedOut: 0 }
+    if (!getDestinations || !run) return none
     const registry = await getDestinations()
-    if (!registry) return
+    if (!registry) return none
     const destinations = registry.list()
-    if (destinations.length === 0) return
+    if (destinations.length === 0) return none
 
     const logEntry = toAuditLogEntry(entry)
-    await Promise.allSettled(
+    const settled = await Promise.allSettled(
       destinations.map((dest) =>
         run(async (extension) => extension.complete(await dest.write(logEntry)), {
           label: `ai-audit:${dest.name}`,
@@ -737,6 +841,20 @@ export default class AiAuditWriter {
         })
       )
     )
+    // THE SETTLE IS READ NOW, where it used to be discarded. `allSettled` is still the right call,
+    // because one rejecting destination must not stop the others; what was wrong was throwing its
+    // answer away, which made a fleet of dead destinations indistinguishable from a healthy one.
+    let failed = 0
+    let timedOut = 0
+    for (const result of settled) {
+      if (result.status !== 'rejected') continue
+      failed += 1
+      // The DEADLINE split is derivable rather than invented: the kernel's `executeExtension`
+      // rethrows a distinguishable `ExtensionTimeoutError`, and a name match is what this module
+      // can read without value-importing the eager core barrel.
+      if (isTimeoutRejection(result.reason)) timedOut += 1
+    }
+    return { attempted: destinations.length, failed, timedOut }
   }
 }
 

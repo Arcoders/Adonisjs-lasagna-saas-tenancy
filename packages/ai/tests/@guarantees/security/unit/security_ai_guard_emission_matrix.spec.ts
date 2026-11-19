@@ -1304,6 +1304,26 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     // with no checkpoint, and it is NOT this guard's subject: it has its own, below.
     happy: () => reportScheduledVerify({ verdict: 'unanchored', checked: 5, walked: new Map() }),
   },
+  'guard.ai_audit_anchor_failed': {
+    // A SIGNAL guard and A6's whole subject: the external fan-out had an empty catch and a
+    // discarded `allSettled`, so a destination that rejects, one that hangs past the deadline and
+    // a registry that throws were all indistinguishable from success. A6 calls itself an honest
+    // weak mechanism in those words, and this is the observability half.
+    trip: () =>
+      emitAiGuardEvent('guard.ai_audit_anchor_failed', {
+        tenantId: 'tenant-1',
+        metadata: {
+          op: 'chat',
+          attempted: 1,
+          failed: 1,
+          timedOut: 1,
+          reason: 'destination_failed',
+        },
+      }),
+    expectThrow: null,
+    // A fan-out where nothing failed emits nothing, which is the anti-inert half.
+    happy: () => {},
+  },
   'guard.ai_audit_unanchored': {
     // A SIGNAL guard and the second half of A2's verdict union: a chain that folded cleanly over a
     // deployment holding NO anchor, which is the state the shipped code reported as success. It

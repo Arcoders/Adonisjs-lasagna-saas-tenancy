@@ -906,6 +906,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-19',
   },
   {
+    id: 'guard.ai_audit_anchor_failed',
+    pillar: 'guard',
+    bugClass: 'audit-integrity',
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_audit_anchor_failed:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'invariant',
+      ref: "09-audit-chain.md's A6, AND THE INVARIANT CALLS ITSELF AN HONEST WEAK MECHANISM IN THOSE WORDS. The external fan-out to the host's audit destinations had an EMPTY catch and an `allSettled` whose result was discarded, so three failures were indistinguishable from success: a destination that rejects, a destination that hangs past the deadline, and `getDestinations()` or `registry.list()` throwing, which escapes the kernel's own telemetry span entirely. On a default deployment with no OTel SDK a permanently broken SIEM destination was INVISIBLE: every AI request fanned out to nothing and said nothing. This guard makes it observable and does not make it impossible to ignore, which is the whole claim. failMode OPEN and unchanged: the canonical row is already durable by the time anything is fanned out, so failing the request buys no integrity, and now that posture is explicit rather than a property of where an `await` sits. Severity warn rather than high because a destination blip is ordinary operation and what matters is the RATE: `attempted`, `failed` and `timedOut` ride in the metadata, and `attempted: 0` with `reason: registry_unreadable` is the resolution failure, which is a different fact from a host that configured no destinations",
+    },
+    guardFile: 'src/audit/ai_audit_writer.ts',
+    reviewed: '2026-11-19',
+    nextReview: '2027-05-19',
+  },
+  {
     id: 'guard.ai_audit_unanchored',
     pillar: 'guard',
     bugClass: 'audit-integrity',

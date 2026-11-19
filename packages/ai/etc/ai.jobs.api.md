@@ -18,6 +18,9 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
 export const AI_ANCHOR_SOURCES: readonly ["retention", "replication", "verify"];
 
 // @public
+export const AI_AUDIT_ANCHOR_MODES: readonly ["inline", "detached"];
+
+// @public
 export const AI_AUDIT_VERDICTS: readonly ["intact", "unanchored", "broken"];
 
 // @public
@@ -82,8 +85,12 @@ export interface AIAnomalySummary {
     readonly windowMs: number;
 }
 
+// @public (undocumented)
+export type AiAuditAnchorMode = (typeof AI_AUDIT_ANCHOR_MODES)[number];
+
 // @public
 export interface AIAuditConfig {
+    anchorMode?: AiAuditAnchorMode;
     anomaly?: AIAnomalyConfig;
     authorizeAudit?: TenantAccessAuthorizer;
     enabled?: boolean;

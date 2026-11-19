@@ -175,6 +175,9 @@ export type {
 } from '../audit/audit_chain_verify.js'
 export { AI_AUDIT_VERDICTS } from '../audit/audit_chain_verify.js'
 export { AI_ANCHOR_SOURCES } from '../audit/audit_anchor.js'
+// A6's posture reaches this entry through `AIAuditConfig`, which the jobs surface publishes.
+export { AI_AUDIT_ANCHOR_MODES } from '../config/constants.js'
+export type { AiAuditAnchorMode } from '../config/constants.js'
 export type {
   AiAnchorSource,
   AnchorReconciliation,

@@ -17,6 +17,7 @@ import type { AIExtractReviewRule } from './review_rule.js'
 import type { AiModelCapability, AiRouteCriterion, ModelCatalogResolver } from './model_catalog.js'
 import type { ModelCatalog } from './model_catalog.js'
 import type { AiAuditReplicationSink } from '../audit/audit_seam.js'
+import type { AiAuditAnchorMode } from './constants.js'
 import type { ExtractSchema } from '../extraction/extract_schema.js'
 import type { AIComplianceConfig, Obligation, RegulatoryProfile } from '../compliance/types.js'
 
@@ -368,6 +369,22 @@ export interface AIAuditConfig {
    * and losing one then becomes an exit code rather than a line somebody has to read.
    */
   requireAnchoredVerify?: boolean
+  /**
+   * Where the external fan-out to your audit destinations happens relative to the request.
+   *
+   * `'inline'` (the default) awaits it before the AI request resolves, which is what this package
+   * has always done and what the kernel does for its own audit. `'detached'` starts it and does
+   * not wait.
+   *
+   * IT IS A NAMED POSTURE BECAUSE IT USED TO BE A PROPERTY OF WHERE AN `await` SAT, which no
+   * reading of the code could tell you and no configuration could change. The panel refuted the
+   * framing that an inline await here violates a design principle, since the kernel awaits
+   * identically; what was left was that a host with slow destinations had no way to say so. Both
+   * postures are fail-OPEN on the fan-out either way: the canonical row is durable before anything
+   * is dialled, so a destination failure never fails the request, and it is now COUNTED rather
+   * than swallowed (`guard.ai_audit_anchor_failed`).
+   */
+  anchorMode?: AiAuditAnchorMode
   /**
    * Off-site replication of the audit chain. Absent (the default) leaves the chain
    * durable in this database only, which is where it already was.

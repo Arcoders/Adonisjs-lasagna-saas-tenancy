@@ -12,6 +12,10 @@ export {
 // opposite with the word still sitting in the config file.
 export { AI_PRESETS } from '../config/constants.js'
 export type { AiPreset } from '../config/constants.js'
+// A6's anchor posture: `config.ai.audit.anchorMode` is a closed vocabulary, so a host needs the
+// name to annotate the value with, and the published config block already carries the field.
+export { AI_AUDIT_ANCHOR_MODES, AI_AUDIT_ANCHOR_MODE_DEFAULT } from '../config/constants.js'
+export type { AiAuditAnchorMode } from '../config/constants.js'
 // The two blocks a preset writes, plus two more the golden had been reporting as
 // unreachable for the same reason the cost surface was: a host could see the shape
 // through `AiConfig` but had no name to annotate a variable with. `hardened` writes
