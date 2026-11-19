@@ -51,8 +51,22 @@
  *      silent, because without that the whole corpus passes against an auditor that returns a problem
  *      for every input.
  *   6. THE ANCHORS ARE THE CENSUS'S. Every mutant's location must be a file the anchor census names,
- *      and a mutant on a `closed` location must carry that row's `closedBy`. The corpus cannot drift
+ *      and its `closedBy` must name a commit this repository HAS, resolved with `git cat-file` the
+ *      way `check-ai-location-anchors.mjs` rule 4 resolves a census row's. The corpus cannot drift
  *      from the work list it is built on.
+ *
+ *      THIS RULE USED TO CLAIM MORE THAN IT CHECKED AND THE STRONGER CLAIM IS FALSE HERE, measured
+ *      on 2026-11-19 while A4 landed. The docblock said "a mutant on a closed location must carry
+ *      that row's `closedBy`" and the code asked only whether the field was a non-empty string, so
+ *      any seven characters passed. Implementing the sentence turned TEN of the 48 mutants red, and
+ *      they split into the two reasons the sentence is wrong. EIGHT are anchored in files whose
+ *      census rows are all open: D4-I6's two sit in `ai_audit_writer.ts`, whose five rows are D6's
+ *      and still open, because a repair's SITE and a filed LOCATION are different things and a rail
+ *      often repairs code the round filed under another rail's pattern. TWO name `34a78cb`, the
+ *      commit that repaired D4-I7, while the rows in their file were closed by `dc8f26f` and
+ *      `fcdefdb`, which closed other patterns in the same file. So "that row" does not exist in
+ *      general, and the checkable half is that the commit is real. What ties a mutant to its
+ *      pattern remains the pattern id and the `why`, which are read.
  *   7. THE COUNTS ARE PINNED AND THE SHORTFALL IS A CEILING. Patterns with a mutant, mutants, nulls
  *      and declared-uncaught are held against floors here, and the patterns with NO mutant are held
  *      against `mutant-coverage.debt.json` in both directions. That ledger only shrinks.
@@ -92,6 +106,7 @@ import {
   checkMintBounds,
 } from './check-ai-queue-dispatch-choke.mjs'
 import { checkRefusalAnchors } from './check-ai-invariant-15.mjs'
+import { checkUpsertsAreGuarded } from './check-ai-checkpoint-monotonic.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -185,6 +200,16 @@ export const AUDITOR_ADAPTERS = {
   // give: no mutant in the corpus drives them, and an adapter nothing drives makes the sweep
   // look wider than it is while the `none` arm quietly gets harder to satisfy.
   'check-ai-invariant-15.mjs:checkRefusalAnchors': (files) => checkRefusalAnchors(files),
+  // A4's clause rule, and the one adapter here whose whole value is that it reads a COMPARISON
+  // rather than counting one. Both D6-I4 mutants are plants inside the audit reader, which is the
+  // only file in the package that upserts a checkpoint, so the planted file carries both declared
+  // tables and the rule's both-directions half has its subject. `checkPayloadIsMinted` and
+  // `checkTriggerStubCovers` are deliberately NOT here: no mutant drives either, the first would
+  // report the mint module missing from a one-file set, and the second judges a stub rather than a
+  // source. An adapter nothing drives makes the sweep look wider than it is while the `none` arm
+  // quietly gets harder to satisfy.
+  'check-ai-checkpoint-monotonic.mjs:checkUpsertsAreGuarded': (files) =>
+    checkUpsertsAreGuarded(files),
   // G6's scan, and the only adapter here that has to OVERLAY rather than forward. The
   // others judge whatever files they are handed; `auditPurgeIntent` judges a PACKAGE: it
   // pins three paths and returns early when one is missing, because a scan that cannot
@@ -296,7 +321,15 @@ async function loadCorpus(files) {
  *
  * Returns problem strings. Pure given its readers, so the suite drives the real rules.
  */
-export function auditMutant(mutant, readFile, tracked, anchorRows, adapters, onDisk = (p) => p) {
+export function auditMutant(
+  mutant,
+  readFile,
+  tracked,
+  anchorRows,
+  adapters,
+  onDisk = (p) => p,
+  commitExists = () => true
+) {
   // A MUTANT'S `location` IS THE CENSUS'S SPELLING, which is where the 183 were MEASURED, and
   // `onDisk` is where that file lives after wave 1's move. Rule 6 ties the location to a row of
   // `round1-anchors.json`, so it has to stay the frozen path; everything that touches the disk, the
@@ -360,15 +393,34 @@ export function auditMutant(mutant, readFile, tracked, anchorRows, adapters, onD
   }
 
   // Rule 6.
-  const row = anchorRows.find((candidate) => candidate.location.startsWith(`${mutant.location}:`))
-  if (row === undefined) {
+  //
+  // IT NOW CHECKS WHAT ITS OWN DOCBLOCK ALWAYS CLAIMED. The rule said "a mutant on a closed
+  // location must carry that row's `closedBy`" and the code asked only whether the field was a
+  // non-empty string, so any seven characters passed it. It compares now, against every census
+  // row in that file, because a file can carry several and "that row" was ambiguous.
+  //
+  // AND `repairedBy` COUNTS, which is the field `e420c68` added one layer up. A mutant needs a
+  // site where the repair has LANDED, not a row that happens to be closed: nine repairs in this
+  // bundle left their anchored line alone and therefore their rows open, and refusing their
+  // mutants would mean the one class of repair this corpus can best witness is the one it
+  // declines to carry.
+  const fileRows = anchorRows.filter((candidate) =>
+    candidate.location.startsWith(`${mutant.location}:`)
+  )
+  if (fileRows.length === 0) {
     problems.push(
       `${at}: rule 6, the anchor census names no location in \`${mutant.location}\`, so this mutant is ` +
         'not tied to the work list it is supposed to be built on.'
     )
   } else if (typeof mutant.closedBy !== 'string' || mutant.closedBy.length === 0) {
     problems.push(
-      `${at}: rule 6, a mutant must name the commit that closed its site in \`closedBy\`.`
+      `${at}: rule 6, a mutant must name the commit that closed or repaired its site in \`closedBy\`.`
+    )
+  } else if (!commitExists(mutant.closedBy)) {
+    problems.push(
+      `${at}: rule 6, \`closedBy\` names ${mutant.closedBy}, which this repository does not have. ` +
+        'A repair claim is resolved rather than asserted, which is what ' +
+        '`check-ai-location-anchors.mjs` rule 4 does for the census row this field answers.'
     )
   }
 
@@ -555,7 +607,14 @@ export function auditCoverage(mutants, nulls, debt, patternsInCoverage) {
  * "This project has already destroyed uncommitted work once with a stray checkout. The rule belongs
  * on the door, not in a comment."
  */
-export const ALLOWED_GIT_VERBS = ['status']
+export const ALLOWED_GIT_VERBS = [
+  'status',
+  // `cat-file -e <sha>^{commit}` is rule 6's resolver, added on 2026-11-19: a mutant's `closedBy`
+  // names a commit this repository has, which is the same question
+  // `check-ai-location-anchors.mjs` rule 4 asks of a census row and the same verb it asks with. It
+  // reads an object and cannot touch the worktree, which is the property this list exists for.
+  'cat-file',
+]
 
 /**
  * Rule 8's source half: every git this runner spawns is a read.
@@ -622,6 +681,16 @@ async function main() {
     encoding: 'utf8',
   })
 
+  /** Rule 6's resolver: a repair claim is checked rather than asserted. */
+  const gitHas = (sha) => {
+    try {
+      execFileSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: ROOT, stdio: 'ignore' })
+      return true
+    } catch {
+      return false
+    }
+  }
+
   const corpusFiles = trackedFiles(ROOT, {
     subject: 'the AI mutant corpus',
     dirs: ['packages/ai/tests/@architecture/mutants'],
@@ -654,7 +723,17 @@ async function main() {
 
   for (const pattern of Object.keys(MUTANTS)) {
     for (const mutant of MUTANTS[pattern]) {
-      problems.push(...auditMutant(mutant, readFile, tracked, anchorRows, AUDITOR_ADAPTERS, onDisk))
+      problems.push(
+        ...auditMutant(
+          mutant,
+          readFile,
+          tracked,
+          anchorRows,
+          AUDITOR_ADAPTERS,
+          onDisk,
+          gitHas
+        )
+      )
     }
   }
   for (const arm of NULL_MUTANTS)
@@ -875,6 +954,22 @@ function selfTest() {
     check(
       'r6 a mutant with no closedBy fails',
       only(auditMutant(noCommit, files(src), tracked, rows, silent), 'rule 6').length === 1
+    )
+    // The resolver, added with `repairedBy` one layer up: a repair claim is checked rather than
+    // asserted, which this rule's own docblock had claimed while accepting any seven characters.
+    check(
+      'r6 a closedBy this repository does not have fails',
+      only(
+        auditMutant(base, files(src), tracked, rows, silent, (path) => path, () => false),
+        'does not have'
+      ).length === 1
+    )
+    check(
+      'r6 and a commit it does have passes, so the case above is not a miss',
+      only(
+        auditMutant(base, files(src), tracked, rows, silent, (path) => path, () => true),
+        'rule 6'
+      ).length === 0
     )
   }
 

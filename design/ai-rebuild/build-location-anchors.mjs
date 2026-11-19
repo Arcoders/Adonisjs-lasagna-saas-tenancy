@@ -192,8 +192,55 @@ export function derive(locations, readFrozen, readToday, hand) {
     const declared = hand[key]
 
     if (derived.kind === 'unique') {
+      // A HAND ROW OVER A CLEAN DERIVATION IS ADMITTED FOR EXACTLY ONE PURPOSE, and it took nine
+      // instances to earn it. A repair that leaves its anchored line alone cannot close its row,
+      // because rule 2 requires a closed row's anchor to match nothing, and until now it could not
+      // say anything either: `reason` is a hand-row field and this branch refused every hand row,
+      // so a cleanly-derived row whose defect was repaired in place read exactly like one nobody
+      // had touched. That is `tool_input.ts:71`, `tool_executor.ts:332`, `:346`, `:351`, T7's two,
+      // Q7's, Q1's `:353` and `:920`, and now `ai_audit_reader.ts:306`, all recorded as prose in
+      // the gate's docblock because the census had no field for them.
+      //
+      // So `repairedBy` is a THIRD thing a row can say, and it is deliberately not a status:
+      // the row stays `open`, its anchor still has to match exactly once, and the ratchet on
+      // `closed` is untouched. What changes is that "repaired in place" becomes a counted,
+      // commit-named fact a reader can total instead of a sentence somebody may not write. The
+      // row may NOT carry an anchor of its own, because the derivation is clean and re-choosing
+      // one here is how a census starts describing a tree it was not measured against.
       if (declared !== undefined) {
-        problems.push(`${key}: a hand row declares it, but the anchor derives cleanly. Delete the row.`)
+        if (declared.derivation !== 'unique' || declared.status !== 'open') {
+          problems.push(
+            `${key}: a hand row declares it and the anchor derives cleanly. The one admitted shape ` +
+              `is { derivation: 'unique', status: 'open', repairedBy, reason }, for a defect ` +
+              `repaired without its anchored line moving. Otherwise delete the row.`
+          )
+          continue
+        }
+        if (typeof declared.repairedBy !== 'string' || declared.repairedBy.length === 0) {
+          problems.push(
+            `${key}: a hand row over a clean derivation must name the commit that repaired the ` +
+              `defect in \`repairedBy\`. Without it the row says nothing the derivation did not.`
+          )
+          continue
+        }
+        if (declared.anchor !== undefined) {
+          problems.push(
+            `${key}: a repaired-in-place row may not carry its own \`anchor\`: the derivation is ` +
+              `clean, so the anchor is the tree's and re-choosing one here would describe a tree ` +
+              `this row was never measured against.`
+          )
+          continue
+        }
+        rows.push({
+          location: key,
+          severity: loc.severity,
+          status: 'open',
+          anchorSource: 'derived',
+          anchor: derived.anchor,
+          lines: derived.lines,
+          repairedBy: declared.repairedBy,
+          reason: declared.reason,
+        })
         continue
       }
       rows.push({
@@ -257,6 +304,12 @@ export function derive(locations, readFrozen, readToday, hand) {
       anchorSource: 'hand',
       anchor: declared.anchor,
       lines: declared.anchor.split('\n').length,
+      // An open HAND row may also say it was repaired in place, which is `tool_executor.ts:346`
+      // and `:351`'s shape: re-anchored by a later rail, defect still there in one case and
+      // repaired in the other, and nothing in the census could tell those two apart.
+      ...(typeof declared.repairedBy === 'string' && declared.repairedBy.length > 0
+        ? { repairedBy: declared.repairedBy }
+        : {}),
       reason: declared.reason,
     })
   }
@@ -266,10 +319,16 @@ export function derive(locations, readFrozen, readToday, hand) {
 
 /** The census header's counts, which are what a reader of the work list actually wants. */
 export function tally(rows) {
-  const counts = { total: rows.length, open: 0, closed: 0, byHand: 0 }
+  // `repaired` counts OPEN rows naming the commit that repaired them in place. It is not a fourth
+  // status and it does not come out of `open`: the defect is gone and the anchored line is not, so
+  // the row is still held against the tree exactly once. What the number buys is that "153 open"
+  // stops being read as "153 defects left", which the closed ratchet's own docblock has had to say
+  // in prose nine times.
+  const counts = { total: rows.length, open: 0, closed: 0, byHand: 0, repaired: 0 }
   for (const row of rows) {
     counts[row.status] += 1
     if (row.anchorSource === 'hand') counts.byHand += 1
+    if (typeof row.repairedBy === 'string' && row.repairedBy.length > 0) counts.repaired += 1
   }
   return counts
 }
@@ -508,7 +567,49 @@ function selfTest() {
     const stale = { 'a.ts:1': { derivation: 'absent', status: 'closed', closedBy: 'abc', reason: 'r' } }
     const out = derive([loc('a.ts', 1)], reader(frozen), reader(today), stale)
     check('7 a hand row that is no longer needed refuses', out.problems.length === 1)
-    check('7 and says to delete it', out.problems[0]?.includes('Delete the row') === true)
+    // IT ASSERTS THE DISTINCTIVE HALF OF THE MESSAGE, because the loose version let M18 of
+    // `kill-location-anchor-mutants.mjs` live: disabling this refusal's condition drops the row
+    // through to the `repairedBy` check below, whose message ALSO contains the word `repairedBy`,
+    // so an assertion on that word was satisfied by the mutant it was meant to kill.
+    check(
+      '7 and names the one admitted shape',
+      out.problems[0]?.includes('The one admitted shape') === true
+    )
+
+    // 7b. THE ONE ADMITTED SHAPE, which exists because nine repairs could not be recorded: a
+    // cleanly-derived row whose defect was repaired without its anchored line moving.
+    const repaired = {
+      'a.ts:1': {
+        derivation: 'unique',
+        status: 'open',
+        repairedBy: 'abc1234',
+        reason: 'the defect is gone and the anchored line is not, which is what this field says',
+      },
+    }
+    const kept = derive([loc('a.ts', 1)], reader(frozen), reader(today), repaired)
+    check('7b a repaired-in-place row is admitted and stays open', kept.problems.length === 0)
+    check('7b it keeps the DERIVED anchor', kept.rows[0]?.anchorSource === 'derived')
+    check('7b and carries the commit', kept.rows[0]?.repairedBy === 'abc1234')
+    check('7b the tally counts it apart from open', tally(kept.rows).repaired === 1)
+    check('7b and does not take it out of open', tally(kept.rows).open === 1)
+    check(
+      '7b a repaired row with no commit refuses',
+      derive([loc('a.ts', 1)], reader(frozen), reader(today), {
+        'a.ts:1': { derivation: 'unique', status: 'open', reason: 'r' },
+      }).problems[0]?.includes('repairedBy') === true
+    )
+    check(
+      '7b a repaired row that re-chooses its own anchor refuses',
+      derive([loc('a.ts', 1)], reader(frozen), reader(today), {
+        'a.ts:1': { ...repaired['a.ts:1'], anchor: 'const target = 2' },
+      }).problems[0]?.includes('may not carry its own') === true
+    )
+    check(
+      '7b and a CLOSED row over a clean derivation still refuses, which rule 2 needs',
+      derive([loc('a.ts', 1)], reader(frozen), reader(today), {
+        'a.ts:1': { derivation: 'unique', status: 'closed', closedBy: 'abc1234', reason: 'r' },
+      }).problems.length === 1
+    )
   }
 
   // 8. Widening: a non-unique first line takes the next one.

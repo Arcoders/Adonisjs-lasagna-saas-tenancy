@@ -42,11 +42,23 @@
  *      refuse a file whose summary has been edited away from its contents, which is the cheap half of
  *      the same property.
  *
+ * A THIRD THING A ROW MAY SAY, SINCE `e420c68`: `repairedBy`, on a row that stays OPEN. Rules 1 and
+ * 2 between them mean a repair that leaves its anchored line alone can never close its row, and
+ * until that commit it could not say anything either, because `reason` is a hand-row field and the
+ * generator refused every hand row over a clean derivation. So nine such repairs across D4, D5 and
+ * D7 are recorded only in the prose of `REPAIRED_FLOOR` and `CLOSED_FLOOR` below. A repaired row
+ * names its commit, which rule 4 resolves, carries a reason at rule 5's floor, keeps the DERIVED
+ * anchor, and is counted by its own ratchet. It is not a status and does not come out of `open`:
+ * the construct is still there and still held exactly once, which is why the next edit deleting
+ * A4's `WHERE EXCLUDED` clause would restore the defect with the row unchanged. Catching that is
+ * `check-ai-checkpoint-monotonic.mjs`'s job, not this gate's.
+ *
  * WHAT THIS CANNOT DO. It cannot tell whether an anchor names the construct its finding MEANT; that
  * is what the hand rows' reasons are for and they are read, not checked. It cannot tell a repair from
  * a deletion: a location whose code was removed rather than fixed also matches zero times, and rule 4
- * buys only that somebody named a commit. And it says nothing about whether a guard catches the
- * defect, which is the mutant corpus's job and is not in the tree yet.
+ * buys only that somebody named a commit. The same is true one step further in: `repairedBy` is a
+ * claim about a defect, resolved to a commit and never to a behaviour. And it says nothing about
+ * whether a guard catches the defect, which is the mutant corpus's job.
  *
  * Run:  node scripts/check-ai-location-anchors.mjs
  *       node scripts/check-ai-location-anchors.mjs --self-test
@@ -222,6 +234,22 @@ const TOTAL = 183
  */
 const CLOSED_FLOOR = 30
 
+/**
+ * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
+ * `CLOSED_FLOOR`, and for the same reason: a repair does not un-happen by being edited out.
+ *
+ * ONE SINCE `e420c68`, AND THIS FIELD EXISTS BECAUSE THE FLOOR HAD BEEN RECORDED NINE TIMES IN
+ * PROSE. A4's repair adds a `WHERE EXCLUDED.last_seq > cp.last_seq` line and leaves
+ * `ai_audit_reader.ts:306`'s anchored `ON CONFLICT ... DO UPDATE SET last_seq = EXCLUDED.last_seq`
+ * line exactly as it was, so rule 1 is satisfied by it matching once and rule 2 forbids calling
+ * the row closed. Until this commit such a row could not even carry a reason: `reason` is a
+ * hand-row field and the generator refused every hand row over a clean derivation. So nine
+ * repairs across D4, D5 and D7 are recorded only in the docblock above, which is read rather than
+ * counted. `repairedBy` makes it a commit-named fact the header totals, and it deliberately does
+ * not come out of `open`: the anchored construct is still there and still held.
+ */
+const REPAIRED_FLOOR = 1
+
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60
 
@@ -294,6 +322,31 @@ export function auditAnchors(census, locations, readFile, commitExists) {
       }
     }
 
+    // Rule 4, the same question asked of a repair. A row claiming its defect was repaired in
+    // place names the commit that did it, and that commit has to exist here: the claim is
+    // stronger than the derivation it sits on, since the anchor still matches and only this
+    // field says the defect is gone.
+    if (typeof row.repairedBy === 'string' && row.repairedBy.length > 0) {
+      if (row.status !== 'open') {
+        problems.push(
+          `${row.location}: rule 4, \`repairedBy\` is for a row whose anchor still matches, and ` +
+            `this row is ${row.status}. A closed row names its commit in \`closedBy\`.`
+        )
+      } else if (!commitExists(row.repairedBy)) {
+        problems.push(
+          `${row.location}: rule 4, \`repairedBy\` names ${row.repairedBy}, which this repository does not have`
+        )
+      }
+      const reason = typeof row.reason === 'string' ? row.reason.trim() : ''
+      if (reason.length < REASON_FLOOR) {
+        problems.push(
+          `${row.location}: rule 5, a repaired-in-place row's reason is ${reason.length} characters ` +
+            `and the floor is ${REASON_FLOOR}. This field is the ONLY thing saying the defect is ` +
+            `gone while its line is not, so a reason nobody can read makes the claim unfalsifiable.`
+        )
+      }
+    }
+
     // Rule 5.
     if (row.anchorSource === 'hand') {
       const reason = typeof row.reason === 'string' ? row.reason.trim() : ''
@@ -334,12 +387,24 @@ export function auditAnchors(census, locations, readFile, commitExists) {
     )
   }
 
+  const repaired = rows.filter(
+    (row) => typeof row.repairedBy === 'string' && row.repairedBy.length > 0
+  ).length
+  if (repaired < REPAIRED_FLOOR) {
+    problems.push(
+      `rule 3, ${repaired} location(s) are repaired in place and the ratchet stands at ` +
+        `${REPAIRED_FLOOR}. A repair does not un-happen by being edited out of the census; raise ` +
+        'or lower the floor in this gate, in a diff a reviewer reads.'
+    )
+  }
+
   // Rule 6.
   const recomputed = {
     total: rows.length,
     open: rows.filter((row) => row.status === 'open').length,
     closed,
     byHand: rows.filter((row) => row.anchorSource === 'hand').length,
+    repaired,
   }
   for (const key of Object.keys(recomputed)) {
     if (census.counts?.[key] !== recomputed[key]) {
@@ -400,7 +465,8 @@ function main() {
   const counts = census.counts
   console.log(
     `check-ai-location-anchors: OK, ${counts.total} locations held against the tree ` +
-      `(${counts.open} open, ${counts.closed} closed, ${counts.byHand} anchored by hand)`
+      `(${counts.open} open, ${counts.repaired} of them repaired in place, ${counts.closed} ` +
+      `closed, ${counts.byHand} anchored by hand)`
   )
   return 0
 }
@@ -433,6 +499,8 @@ function selfTest() {
       open: rows.filter((r) => r.status === 'open').length,
       closed: rows.filter((r) => r.status === 'closed').length,
       byHand: rows.filter((r) => r.anchorSource === 'hand').length,
+      repaired: rows.filter((r) => typeof r.repairedBy === 'string' && r.repairedBy.length > 0)
+        .length,
     },
     rows,
   })
@@ -502,7 +570,42 @@ function selfTest() {
     const short = auditAnchors(census([row()]), locs(['a.ts:1']), files(src), yes)
     check('r3 a census under the total is a problem', only(short, `has ${TOTAL}`).length === 1)
     check('r3 and says equality is the point', short.some((p) => p.includes('not a minimum')))
-    check('r3 the closed ratchet fires', only(short, 'the ratchet stands at').length === 1)
+    // BOTH ratchets fire over a one-row census, and the case says so rather than relaxing to an
+    // "at least one": the closed count is under its floor and so is the repaired count, and
+    // asserting one would have hidden whichever of the two a later edit broke.
+    check('r3 both ratchets fire', only(short, 'the ratchet stands at').length === 2)
+    check(
+      'r3 and the repaired ratchet is one of them',
+      only(short, 'repaired in place and the ratchet').length === 1
+    )
+    check(
+      'r3 a census carrying its repaired row trips only the closed ratchet',
+      (() => {
+        const withRepair = census([
+          { ...row(), repairedBy: 'abc1234', reason: 'x'.repeat(REASON_FLOOR) },
+        ])
+        return only(auditAnchors(withRepair, locs(['a.ts:1']), files(src), yes), 'the ratchet stands at')
+          .length === 1
+      })()
+    )
+    check(
+      'r3 a repaired row naming a commit this repository lacks is a problem',
+      (() => {
+        const unknownCommit = census([
+          { ...row(), repairedBy: 'nope123', reason: 'x'.repeat(REASON_FLOOR) },
+        ])
+        const no = () => false
+        return only(auditAnchors(unknownCommit, locs(['a.ts:1']), files(src), no), 'does not have')
+          .length === 1
+      })()
+    )
+    check(
+      'r3 a repaired row with a thin reason is a problem, since the field is the only claim',
+      (() => {
+        const thin = census([{ ...row(), repairedBy: 'abc1234', reason: 'done' }])
+        return only(auditAnchors(thin, locs(['a.ts:1']), files(src), yes), 'unfalsifiable').length === 1
+      })()
+    )
   }
 
   // Rule 4: a closed row names a commit that exists.

@@ -35,6 +35,20 @@ const ROOT = join(HERE, '..', '..', '..', '..')
 const GATE = 'scripts/check-ai-location-anchors.mjs'
 const GENERATOR = 'design/ai-rebuild/build-location-anchors.mjs'
 const READER = 'design/sol-build/carry-readers.mjs'
+/**
+ * The rename map reader, staged from 2026-11-19 because without it this campaign could not run AT
+ * ALL.
+ *
+ * The gate imports it to turn a row's location, which is the measurement's address in the frozen
+ * tree, into a path on this disk. The staged copy therefore failed to LOAD, the null arm read the
+ * unmutated self-test as red, and the run refused with "the campaign would score everything as
+ * caught" rather than scoring anything. Nothing noticed because `check-mutant-campaigns.mjs` drives
+ * every committed campaign with `--dry-run`, which only asks whether each anchor still matches
+ * once, and that half was green throughout. So a campaign of 21 mutants over the instrument that
+ * holds the whole work list has been un-runnable since the gate gained that import, with its own
+ * register row green beside it.
+ */
+const RENAMES = 'design/ai-rebuild/ai-renames.mjs'
 
 /**
  * Every mutant: the file it edits, the anchor it replaces, what it becomes, the oracle that must go
@@ -139,8 +153,16 @@ const MUTANTS = [
   {
     id: 'M11',
     file: GATE,
-    anchor: 'if (reason.length < REASON_FLOOR) {',
-    becomes: 'if (reason.length < 0) {',
+    // RE-ANCHORED ON 2026-11-19, in the commit that moved it: `e420c68`'s `repairedBy` row applies
+    // the same floor to a repaired-in-place row's reason, so the old one-line anchor occurs twice
+    // and rule 1 of this campaign refuses an anchor that names two sites. The anchor is the hand-row
+    // arm's own guard plus the line above it, which is unique and is the site this mutant meant.
+    anchor: `    if (row.anchorSource === 'hand') {
+      const reason = typeof row.reason === 'string' ? row.reason.trim() : ''
+      if (reason.length < REASON_FLOOR) {`,
+    becomes: `    if (row.anchorSource === 'hand') {
+      const reason = typeof row.reason === 'string' ? row.reason.trim() : ''
+      if (reason.length < 0) {`,
     oracle: GATE,
     kills: 'r5 a thin reason is a problem',
     why: 'the reason floor goes, and ten of these rows are judgements that only a reason records',
@@ -211,9 +233,12 @@ const MUTANTS = [
   {
     id: 'M18',
     file: GENERATOR,
+    // RE-ANCHORED ON 2026-11-19, in the commit that moved it. `e420c68` admitted ONE shape of hand
+    // row over a clean derivation, the repaired-in-place row, so this refusal now carries the
+    // condition that distinguishes the two and the message names the admitted shape.
     anchor:
-      '        problems.push(`${key}: a hand row declares it, but the anchor derives cleanly. Delete the row.`)',
-    becomes: '        void 0',
+      "        if (declared.derivation !== 'unique' || declared.status !== 'open') {",
+    becomes: '        if (false) {',
     oracle: GENERATOR,
     kills: '7 a hand row that is no longer needed refuses',
     why: 'the hand file stops being a list that only shrinks, so a stale judgement outlives the reason for it',
@@ -251,6 +276,49 @@ const MUTANTS = [
     // one it was written with, and no assertion in any tier can express it. `oracle`'s per-run budget
     // is what turns that into a named verdict instead of a campaign that never finishes.
     why: 'countOf loses its empty-needle guard and loops forever, because indexOf of an empty needle clamps to the length instead of answering -1',
+  },
+  // ---- The repaired-in-place row, added with it on 2026-11-19 -----------------------------------
+  //
+  // `e420c68` gave a row a THIRD thing it can say, `repairedBy`, because a repair that leaves its
+  // anchored line alone can never close its row and until then could not say anything either. Four
+  // mutants, because the field makes four separate claims and each one is what some reader will
+  // trust: that it is a real commit, that the reason behind it is substantive, that the count only
+  // rises, and that the row did not quietly re-choose its anchor on the way through.
+  {
+    id: 'M22',
+    file: GENERATOR,
+    anchor: "        if (typeof declared.repairedBy !== 'string' || declared.repairedBy.length === 0) {",
+    becomes: '        if (false) {',
+    oracle: GENERATOR,
+    kills: '7b a repaired row with no commit refuses',
+    why: 'a hand row over a clean derivation is admitted with no commit behind it, so the census records a repair nobody can find, which is the same hole M16 closes one arm over',
+  },
+  {
+    id: 'M23',
+    file: GENERATOR,
+    anchor: '        if (declared.anchor !== undefined) {',
+    becomes: '        if (false) {',
+    oracle: GENERATOR,
+    kills: '7b a repaired row that re-chooses its own anchor refuses',
+    why: 'a repaired row re-chooses its anchor over a derivation that is clean, which is how a census starts describing a tree it was never measured against: the derivation says one construct and the row would say another',
+  },
+  {
+    id: 'M24',
+    file: GATE,
+    anchor: '  if (repaired < REPAIRED_FLOOR) {',
+    becomes: '  if (false) {',
+    oracle: GATE,
+    kills: 'r3 both ratchets fire',
+    why: 'the repaired count stops being a ratchet, so a repair un-happens by being edited out of the census, which is exactly what CLOSED_FLOOR exists to prevent for the other half',
+  },
+  {
+    id: 'M25',
+    file: GATE,
+    anchor: '      } else if (!commitExists(row.repairedBy)) {',
+    becomes: '      } else if (false) {',
+    oracle: GATE,
+    kills: 'r3 a repaired row naming a commit this repository lacks is a problem',
+    why: 'the one field claiming a defect is gone while its line is still there stops being resolved against git, so the claim becomes a sentence rather than a reference, which is the weakness rule 4 was written for',
   },
 ]
 
@@ -307,7 +375,7 @@ const NULLS = [
  */
 function stage() {
   const dir = mkdtempSync(join(tmpdir(), 'kill-location-anchors-'))
-  for (const rel of [GATE, GENERATOR, READER]) {
+  for (const rel of [GATE, GENERATOR, READER, RENAMES]) {
     mkdirSync(join(dir, dirname(rel)), { recursive: true })
     cpSync(join(ROOT, rel), join(dir, rel))
   }
