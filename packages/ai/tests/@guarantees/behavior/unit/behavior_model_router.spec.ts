@@ -234,9 +234,9 @@ test.group('behavior: the model router', () => {
     const outcome = await route({
       models: [entry({ id: 'unpriced' }), entry({ id: 'priced' })],
       seams: {
-        isPriced: async (_provider, model) => {
+        priceVerdict: async (_provider, model) => {
           asked.push(model)
-          return model === 'priced'
+          return model === 'priced' ? 'priced' : 'unpriced'
         },
       },
     })
@@ -249,9 +249,9 @@ test.group('behavior: the model router', () => {
     await route({
       models: [entry({ id: 'a' }), entry({ id: 'b' }), entry({ id: 'c' })],
       seams: {
-        isPriced: async () => {
+        priceVerdict: async () => {
           probes += 1
-          return true
+          return 'priced'
         },
       },
     })
@@ -268,9 +268,9 @@ test.group('behavior: the model router', () => {
     const outcome = await route({
       models,
       seams: {
-        isPriced: async () => {
+        priceVerdict: async () => {
           probes += 1
-          return false
+          return 'unpriced'
         },
       },
     })
@@ -546,7 +546,8 @@ test.group('behavior: crossing to another provider is opt-in, another model is n
     const outcome = await route({
       models: [entry({ id: 'a-1' }), entry({ id: 'a-2' })],
       seams: {
-        isPriced: (_name, model) => Promise.resolve(model === 'a-2'),
+        priceVerdict: (_name, model) =>
+          Promise.resolve(model === 'a-2' ? ('priced' as const) : ('unpriced' as const)),
         rerouteAllowed: () => {
           asked += 1
           return Promise.resolve(false)
@@ -576,7 +577,8 @@ test.group('behavior: crossing to another provider is opt-in, another model is n
     const outcome = await route({
       models: twoProviders,
       seams: {
-        isPriced: (name) => Promise.resolve(name === 'kimi'),
+        priceVerdict: (name) =>
+          Promise.resolve(name === 'kimi' ? ('priced' as const) : ('unpriced' as const)),
         rerouteAllowed: () => {
           asked += 1
           return Promise.resolve(false)
@@ -589,6 +591,112 @@ test.group('behavior: crossing to another provider is opt-in, another model is n
     assert.equal(asked, 0, 'nothing was down, so there was nothing to consent to')
   })
 
+  test('a price book that CANNOT ANSWER for home arms the consent gate', async ({ assert }) => {
+    // Q5's mutant spec, and the defect it reproduces is a fold rather than a bug. `isModelPriced`
+    // returned a boolean over three outcomes, so "the price book could not be asked" arrived here
+    // as "the price book said no". Two things followed from that one bit being lost: the candidate
+    // was reported `unpriced`, which tells an operator their catalog is not priced when the truth
+    // is that their price book is down, and the consent gate was never armed, because as far as
+    // the router could see nothing had broken. A tenant was then moved to another vendor, admitted,
+    // on nobody's authority, during an outage.
+    let asked = 0
+    const outcome = await route({
+      models: twoProviders,
+      seams: {
+        // `'unavailable'` and NOT a throw, which is the layer this case is about. The seam's
+        // contract is to ANSWER, and mapping a price book that throws onto this member is
+        // `resolveModelPriceVerdict`'s job, tested where it lives: a seam that throws would make
+        // this case pass on an exception propagating rather than on the member being read.
+        priceVerdict: (name) =>
+          Promise.resolve(name === 'claude' ? ('unavailable' as const) : ('priced' as const)),
+        rerouteAllowed: () => {
+          asked += 1
+          return Promise.resolve(false)
+        },
+      },
+    })
+
+    assert.equal(asked, 1, 'home could not be priced, so the crossing needed consent')
+    assert.isTrue(
+      outcome.ok === false ||
+        (outcome.ok && outcome.choice.entry.provider === 'claude' && !outcome.choice.admitted),
+      'without consent the crossing does not win on nobody\u2019s authority'
+    )
+    const reasons = (outcome.ok ? outcome.rejected : outcome.rejected).map((row) => row.reason)
+    assert.include(reasons, 'price_unavailable', 'the drop names the outage, not a decision')
+    assert.notInclude(
+      reasons,
+      'unpriced',
+      'a book that could not answer has not said this model is uncovered'
+    )
+  })
+
+  test('a price book that answers NO for home does not arm the gate', async ({ assert }) => {
+    // The other side of the line Q5 draws, so neither member can absorb the other. Same catalog,
+    // same crossing, and the only difference is that the book ANSWERED: this model is not covered.
+    // Nothing is down, so the crossing is the operator's own configuration doing its job and there
+    // is nothing to consent to. This case is what makes the one above about the third member
+    // rather than about throwing.
+    let asked = 0
+    const outcome = await route({
+      models: twoProviders,
+      seams: {
+        priceVerdict: (name) =>
+          Promise.resolve(name === 'kimi' ? ('priced' as const) : ('unpriced' as const)),
+        rerouteAllowed: () => {
+          asked += 1
+          return Promise.resolve(false)
+        },
+      },
+    })
+
+    assert.equal(asked, 0)
+    assert.equal(chosen(outcome), 'k-1')
+    assert.isTrue(outcome.ok && outcome.choice.admitted)
+  })
+
+  test('a catalog nothing can be priced for DEMOTES, so the cost gate answers', async ({
+    assert,
+  }) => {
+    // THE WITNESS A PLANT ASKED FOR. Setting `price_unavailable` to `refuses` in the disposition
+    // table survived the whole suite, which means nothing held the classification this rail chose.
+    // It matters: a price-book outage must come back as the cost gate's 402 `cost_price_unknown`,
+    // from the one emission site, naming the model that was actually going to be dialled, rather
+    // than as this module refusing with a sentence about a catalog that is perfectly fine. So the
+    // walk hands the deepest candidate downstream, un-admitted, exactly as `unpriced` does.
+    const outcome = await route({
+      models: [entry({ id: 'a-1' }), entry({ id: 'a-2' })],
+      seams: { priceVerdict: () => Promise.resolve('unavailable' as const) },
+    })
+
+    assert.isTrue(outcome.ok, 'the router does not own this refusal')
+    assert.isFalse(outcome.ok ? outcome.choice.admitted : true, 'and it does not admit it either')
+    assert.equal(
+      outcome.ok ? outcome.choice.entry.id : '',
+      'a-1',
+      'the top-ranked candidate goes on'
+    )
+    assert.include(
+      outcome.rejected.map((row) => row.reason),
+      'price_unavailable'
+    )
+  })
+
+  test('with consent given, an unavailable home still crosses', async ({ assert }) => {
+    // The release valve, so the case above is about CONSENT and not about refusing every outage.
+    const outcome = await route({
+      models: twoProviders,
+      seams: {
+        priceVerdict: (name) =>
+          Promise.resolve(name === 'claude' ? ('unavailable' as const) : ('priced' as const)),
+        rerouteAllowed: () => Promise.resolve(true),
+      },
+    })
+
+    assert.equal(chosen(outcome), 'k-1')
+    assert.isTrue(outcome.ok && outcome.choice.admitted)
+  })
+
   test('the same crossing IS gated once the preferred provider is the one that is down', async ({
     assert,
   }) => {
@@ -599,7 +707,8 @@ test.group('behavior: crossing to another provider is opt-in, another model is n
       models: twoProviders,
       seams: {
         circuitState: claudeIsDown,
-        isPriced: (name) => Promise.resolve(name === 'kimi'),
+        priceVerdict: (name) =>
+          Promise.resolve(name === 'kimi' ? ('priced' as const) : ('unpriced' as const)),
         rerouteAllowed: () => Promise.resolve(false),
       },
     })
@@ -765,7 +874,7 @@ test.group('behavior: the hand-back is the candidate that actually failed', () =
     // "admitted" is what decides whether there is anywhere better to be.
     const outcome = await route({
       models: [entry({ id: 'a-1' }), entry({ id: 'a-2' })],
-      seams: { isPriced: () => Promise.resolve(false) },
+      seams: { priceVerdict: () => Promise.resolve('unpriced' as const) },
     })
 
     assert.isTrue(outcome.ok)

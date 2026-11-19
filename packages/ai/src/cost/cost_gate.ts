@@ -532,42 +532,82 @@ export interface CostGateInput {
 }
 
 /**
- * Whether the host's price book covers this model for this tenant.
+ * What the price book said about one model, as three answers rather than two.
  *
- * The router's budget filter, and the reason it is here rather than there: this is
- * the only module in the package allowed to ask the price book anything (invariant
- * I10 spends a scan on that), and moving one more caller into it would put the
- * question in two places even though only one of them applies an answer.
+ * Q5 of `08-cost-quota.md`, and the vocabulary is the invariant. `isModelPriced` returned a
+ * boolean over three outcomes: the book covers this model, the book does not cover it, and the
+ * book could not be asked. The router read the fold as the middle member, so a price-book outage
+ * was recorded as a pricing DECISION: the candidate was dropped `unpriced`, the operator read that
+ * their catalog was not priced, and the consent gate that exists for "the provider we prefer
+ * cannot serve this" was never armed, because nothing had gone down as far as the router could
+ * see.
  *
- * It returns a boolean and never the price, so nothing outside this file can hold
- * one. `true` when the governor is not configured at all: a deployment with no
- * price book has not declared any model unaffordable, and filtering every candidate
- * out on a rail nobody turned on would be the opposite of inert.
- *
- * It emits NOTHING. A candidate the price book does not cover is a candidate that
- * lost, not a request that was refused, and `guard.ai_cost_price_unknown` counts
- * refusals. When the request really is unpriceable, {@link enforceCostGate} refuses
- * it on the chain stage where the money is held, from the one emission site, with
- * the model that was actually going to be dialed.
+ * Declared here and not in `runtime/`, because `cost_gate.ts` owns the price question by I10 and
+ * the one module outside this rail that needs the word, `egress/model_router.ts`, needs it as a
+ * TYPE: `egress -> cost` is not an edge of `AI_MODULE_GRAPH` and a type-only import adds none,
+ * which is the same reading the dlp slice of `10-compliance-erasure.md` arrived at from the other
+ * direction. Nothing outside this file reads the ARRAY.
  */
-export async function isModelPriced(
+export const AI_PRICE_VERDICTS = ['priced', 'unpriced', 'unavailable'] as const
+
+/** One of the three answers. See {@link AI_PRICE_VERDICTS}. */
+export type AiPriceVerdict = (typeof AI_PRICE_VERDICTS)[number]
+
+/**
+ * What the host's price book says about this model for this tenant.
+ *
+ * **THE NAME IS THE MECHANISM AND THAT IS NOT A STYLE CHOICE.** This was `isModelPriced`, and Q5
+ * is a RENAME rather than a return-type change because of the boolean-widening trap: this repo
+ * enables no `strict-boolean-expressions`, control-checked in `eslint.config.js`, and all three
+ * members are non-empty truthy strings. Widening the return type while the name stayed would have
+ * left `if (await seams.isPriced(...))` compiling at the router's budget filter, unconditionally
+ * true, admitting every candidate and switching the filter off in silence. Removing the symbol
+ * removes that option: there is no expression at the call site that both compiles and ignores the
+ * distinction. The foundation's discipline rule 11 exists because of this invariant.
+ *
+ * The router's budget filter lives here rather than there for the reason it always did: this is
+ * the only module in the package allowed to ask the price book anything, which I10 spends a scan
+ * on, and moving one more caller into it would put the question in two places even though only one
+ * of them applies an answer. It returns a verdict and never the price, so nothing outside this
+ * file can hold one.
+ *
+ * `'priced'` when the governor is not configured at all: a deployment with no price book has not
+ * declared any model unaffordable, and filtering every candidate out on a rail nobody turned on
+ * would be the opposite of inert.
+ *
+ * **A MALFORMED PRICE IS `'unavailable'` AND NOT `'unpriced'`, WHICH IS A CHANGE FROM THE
+ * BOOLEAN.** The old predicate folded `null` and a malformed shape together as `false`, because a
+ * boolean has nowhere to put the difference. They are different facts: `null` is the book's
+ * documented way of saying this model is not covered, and a shape that fails {@link isModelPrice}
+ * is the book failing to answer, which is a host bug and has the same standing as a throw. The
+ * consequence is deliberate: a book that returns garbage arms the consent gate and reports
+ * `price_unavailable`, instead of telling an operator that their catalog is unpriced.
+ *
+ * It emits NOTHING. A candidate the price book does not cover is a candidate that lost, not a
+ * request that was refused, and `guard.ai_cost_price_unknown` counts refusals. When the request
+ * really is unpriceable, {@link enforceCostGate} refuses it on the chain stage where the money is
+ * held, from the one emission site, with the model that was actually going to be dialed.
+ */
+export async function resolveModelPriceVerdict(
   tenant: TenantModelContract,
   lookup: { readonly provider: string; readonly model: string },
   ai: AiConfig | undefined
-): Promise<boolean> {
+): Promise<AiPriceVerdict> {
   const cost = ai?.cost
-  if (cost === undefined) return true
-  if (lookup.model.length === 0) return false
+  if (cost === undefined) return 'priced'
+  if (lookup.model.length === 0) return 'unpriced'
+  let resolved: unknown
   try {
-    return isModelPrice(await cost.priceBook(tenant, lookup))
+    resolved = await cost.priceBook(tenant, lookup)
   } catch {
-    // A price book that throws for one model has told us nothing about that model,
-    // which is the same standing as answering null. It is not evidence about the
-    // others, so the walk continues rather than failing the whole route: if every
-    // candidate lands here, the cost gate refuses the request with the 402 and the
-    // guard it already owns.
-    return false
+    // A price book that throws for one model has told us nothing about that model. It is not
+    // evidence about the others, so the walk continues rather than failing the whole route: if
+    // every candidate lands here, the cost gate refuses the request with the 402 and the guard it
+    // already owns.
+    return 'unavailable'
   }
+  if (resolved === null) return 'unpriced'
+  return isModelPrice(resolved) ? 'priced' : 'unavailable'
 }
 
 /**

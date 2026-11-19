@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import { enforceCostGate } from '../../../../src/cost/cost_gate.js'
+import { enforceCostGate, resolveModelPriceVerdict } from '../../../../src/cost/cost_gate.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 
@@ -41,6 +41,89 @@ async function refusal(config: AiConfig): Promise<AIException> {
   }
   throw new Error('the cost gate admitted a call it could not price')
 }
+
+test.group('security: the price verdict separates a no from a silence', () => {
+  // Q5's vocabulary, where it is minted. `isModelPriced` folded three outcomes into a boolean and
+  // the router read the fold as the middle member, so a price-book outage was recorded as a pricing
+  // DECISION. These five cases are the whole mapping, and two of them are the pair that a boolean
+  // cannot hold apart.
+
+  test('a covered model is priced', async ({ assert }) => {
+    const verdict = await resolveModelPriceVerdict(
+      tenant,
+      { provider: 'claude', model: 'test-model' },
+      withPriceBook(() => ({ inputMicrosPerKToken: 2, outputMicrosPerKToken: 10 }))
+    )
+    assert.equal(verdict, 'priced')
+  })
+
+  test('a book that answers NULL has said this model is not covered', async ({ assert }) => {
+    // `null` is the documented way for a price book to say no, so this is a decision and the
+    // router is right to drop the candidate `unpriced`.
+    const verdict = await resolveModelPriceVerdict(
+      tenant,
+      { provider: 'claude', model: 'test-model' },
+      withPriceBook(() => null)
+    )
+    assert.equal(verdict, 'unpriced')
+  })
+
+  test('a book that THROWS has said nothing at all', async ({ assert }) => {
+    const verdict = await resolveModelPriceVerdict(
+      tenant,
+      { provider: 'claude', model: 'test-model' },
+      withPriceBook(() => {
+        throw new Error('the pricing service is down')
+      })
+    )
+    assert.equal(verdict, 'unavailable', 'an outage is not a pricing decision')
+  })
+
+  test('a MALFORMED answer is an outage too, which is a change from the boolean', async ({
+    assert,
+  }) => {
+    // The predicate folded `null` and a malformed shape together as `false`, because a boolean has
+    // nowhere to put the difference. They are different facts: one is the book saying no, the other
+    // is the book failing to answer, which is a host bug with the same standing as a throw. The
+    // consequence is deliberate and is the point of the case: a book returning garbage arms the
+    // consent gate and reports `price_unavailable`, instead of telling an operator their catalog is
+    // unpriced.
+    for (const bad of [{ inputMicrosPerKToken: '3' }, 'not-a-price', 42, undefined]) {
+      const verdict = await resolveModelPriceVerdict(
+        tenant,
+        { provider: 'claude', model: 'test-model' },
+        withPriceBook(() => bad as never)
+      )
+      assert.equal(verdict, 'unavailable', `${JSON.stringify(bad)} is not an answer`)
+    }
+  })
+
+  test('with no cost block at all every model is priced, because the rail is inert', async ({
+    assert,
+  }) => {
+    // Filtering every candidate out on a rail nobody turned on would be the opposite of inert.
+    const verdict = await resolveModelPriceVerdict(
+      tenant,
+      { provider: 'claude', model: 'test-model' },
+      { allowedProviders: ['claude'] } as AiConfig
+    )
+    assert.equal(verdict, 'priced')
+  })
+
+  test('a model with no name is unpriced, and the book is never asked', async ({ assert }) => {
+    let consulted = false
+    const verdict = await resolveModelPriceVerdict(
+      tenant,
+      { provider: 'claude', model: '' },
+      withPriceBook(() => {
+        consulted = true
+        return { inputMicrosPerKToken: 2, outputMicrosPerKToken: 10 }
+      })
+    )
+    assert.equal(verdict, 'unpriced')
+    assert.isFalse(consulted, 'asking the price book about "" would resolve a fallback price')
+  })
+})
 
 test.group('security: an unpriced egress is refused fail-closed', () => {
   test('a price book returning null refuses 402 cost_price_unknown', async ({ assert }) => {

@@ -87,6 +87,10 @@ import type {
 } from '../config/model_catalog.js'
 import type { TaskRequirements } from '../async/task_requirements.js'
 import type { ProviderCircuitState } from './provider_circuit.js'
+// Type-only, and it has to be: `egress -> cost` is not an edge of `AI_MODULE_GRAPH`, and the
+// layering walker skips a type-only import by design because it is erased before anything runs.
+// The vocabulary stays with the module that owns the price question by I10.
+import type { AiPriceVerdict } from '../cost/cost_gate.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { MAX_AI_ROUTE_PRICE_PROBES } from '../config/constants.js'
 
@@ -121,6 +125,13 @@ export const AI_ROUTE_REJECT_REASONS = [
   'reroute_not_permitted',
   'circuit_open',
   'unpriced',
+  // Q5's member, and the ORDER of the two edits that produced it is the invariant rather than a
+  // preference: the reason-detail table below was a `switch` with a `default:` arm, so adding this
+  // member first would have been absorbed in silence and answered with the capability sentence,
+  // telling an operator that no model can serve their task when what happened is that the price
+  // book could not be reached. The table is a total `Record` now, so this member was a compile
+  // error in two places until somebody wrote a sentence for it.
+  'price_unavailable',
 ] as const
 
 /** One of the reasons this version knows. See {@link AI_ROUTE_REJECT_REASONS}. */
@@ -233,7 +244,16 @@ export interface RouteSeams {
    * Whether the price book covers this model for this tenant. Absent leaves the
    * budget filter inert, which is what an unconfigured cost governor means.
    */
-  readonly isPriced?: ((provider: string, model: string) => Promise<boolean>) | undefined
+  /**
+   * What the price book says about one candidate, as a three-member verdict.
+   *
+   * Q5 renamed this from `isPriced` and the rename is the mechanism: widening a boolean to a union
+   * while the name stays leaves `if (await seams.isPriced(...))` compiling with every member
+   * truthy, which switches this filter off in silence. The type is imported rather than redeclared,
+   * and type-only on purpose: `egress -> cost` is not an edge of `AI_MODULE_GRAPH`, and the walker
+   * skips a type-only import by design because it is erased before anything can run.
+   */
+  readonly priceVerdict?: ((provider: string, model: string) => Promise<AiPriceVerdict>) | undefined
   /** Clock seam, so a sunset date is testable without waiting for one. */
   readonly now?: (() => number) | undefined
 }
@@ -297,29 +317,67 @@ export const AI_ROUTE_REASON_DEPTH: Readonly<Record<AiRouteRejectReason, number>
   reroute_not_permitted: 9,
   circuit_open: 10,
   unpriced: 11,
+  // ITS OWN NUMBER, AND THE FIRST DRAFT OF THIS ROW GAVE IT 11. The reasoning was that both are
+  // the budget filter and a candidate reaching either got equally far, which is true and is not
+  // what this table decides. `ai_route_reason_depth.spec.ts` refused it in one line: two reasons on
+  // one number means `drop()`'s strict `>` cannot promote between them, so the dominant one is
+  // whichever row the host happened to write first in their config file. Two adversarial passes
+  // over this module have already found that shape twice, and both times a transient outage came
+  // back wearing a permanent refusal's status.
+  //
+  // So it is deeper, and the direction is the one an operator needs: when one candidate is not
+  // covered by the price book and another could not be priced at all, the blocker to report is the
+  // price book being unreachable, which is also the one that armed the consent gate.
+  price_unavailable: 12,
 }
 
 /**
- * The reasons that are the catalog's own to refuse. Everything else demotes.
+ * What each reason DOES: refuse the request here, or demote the candidate and let the gate that
+ * owns the refusal answer.
  *
- * `provider_not_allowed` is on this list and the neighbouring `model_not_allowed`
- * is not, which looks inconsistent and is the whole point. A model outside a
- * provider's `allowedModels` is refused again downstream, by the adapter itself
- * (`assertModelAllowed`, on every `stream`), so demoting it hands a live gate a
- * candidate it will refuse. Nothing downstream re-checks `allowedProviders`: past
- * this module the extract path dials whatever the catalog named. Demoting it would
- * mean a provider the operator never opted into gets dialed the moment a catalog
- * row names it, which is precisely what its guard exists to say cannot happen.
+ * `provider_not_allowed` refuses and the neighbouring `model_not_allowed` demotes, which looks
+ * inconsistent and is the whole point. A model outside a provider's `allowedModels` is refused
+ * again downstream, by the adapter itself (`assertModelAllowed`, on every `stream`), so demoting it
+ * hands a live gate a candidate it will refuse. Nothing downstream re-checks `allowedProviders`:
+ * past this module the extract path dials whatever the catalog named. Demoting it would mean a
+ * provider the operator never opted into gets dialed the moment a catalog row names it, which is
+ * precisely what its guard exists to say cannot happen.
+ *
+ * **IT IS A TOTAL `Record` AND IT USED TO BE A `Set<string>`, WHICH IS THE THIRD TABLE Q5 FOUND.**
+ * The set listed the seven reasons that refuse and said nothing about the rest, so a reason added
+ * to {@link AI_ROUTE_REJECT_REASONS} was classified BY OMISSION: it demoted, silently, because
+ * nobody had written it down. The default happens to be the safe direction here, since demoting
+ * sends the candidate to a gate that refuses it with its own code, but a classification made by
+ * omission is a decision nobody took. A typo was invisible too, because `Set<string>` accepts any
+ * string. Both are closed now: a new reason is a compile error in three places, this table, the
+ * depth table and the detail table, and it cannot be any of them by accident.
  */
-const HARD_REASONS: ReadonlySet<string> = new Set([
-  'not_in_catalog',
-  'missing_capability',
-  'format_unsupported',
-  'preview_not_named',
-  'provider_unregistered',
-  'provider_not_allowed',
-  'retired',
-])
+const AI_ROUTE_REASON_DISPOSITION: Readonly<Record<AiRouteRejectReason, 'refuses' | 'demotes'>> = {
+  not_in_catalog: 'refuses',
+  missing_capability: 'refuses',
+  format_unsupported: 'refuses',
+  preview_not_named: 'refuses',
+  provider_unregistered: 'refuses',
+  provider_not_allowed: 'refuses',
+  retired: 'refuses',
+  model_not_allowed: 'demotes',
+  residency_refused: 'demotes',
+  reroute_not_permitted: 'demotes',
+  circuit_open: 'demotes',
+  unpriced: 'demotes',
+  // Q5's member demotes, like the `unpriced` beside it: the cost gate refuses an unmeterable
+  // request with its own 402, its own guard and the model it was actually going to dial, which is
+  // more than this module knows. The classification is now written rather than inherited from the
+  // absence of a row.
+  price_unavailable: 'demotes',
+}
+
+/** The reasons that are the catalog's own to refuse, derived so the two cannot disagree. */
+const HARD_REASONS: ReadonlySet<string> = new Set(
+  Object.entries(AI_ROUTE_REASON_DISPOSITION)
+    .filter(([, disposition]) => disposition === 'refuses')
+    .map(([reason]) => reason)
+)
 
 /**
  * Choose the model.
@@ -481,13 +539,24 @@ export async function routeModel(options: {
       drop(candidate.entry, 'circuit_open')
       continue
     }
-    if (seams.isPriced === undefined) {
+    if (seams.priceVerdict === undefined) {
       return { ok: true, choice: choose(candidate.entry, request.tenantId, today, true), rejected }
     }
     if (probes >= MAX_AI_ROUTE_PRICE_PROBES) break
     probes += 1
-    if (await seams.isPriced(candidate.entry.provider, candidate.entry.id)) {
+    const verdict = await seams.priceVerdict(candidate.entry.provider, candidate.entry.id)
+    if (verdict === 'priced') {
       return { ok: true, choice: choose(candidate.entry, request.tenantId, today, true), rejected }
+    }
+    if (verdict === 'unavailable') {
+      // The price book could not answer, which is an OUTAGE and not a pricing decision. It arms
+      // the consent gate exactly as `circuit_open` does twelve lines above, and for the same
+      // reason: the provider this deployment prefers cannot serve this request right now, so a
+      // crossing to another one is a decision the tenant has to have opted into. Reading this as
+      // `unpriced` left the gate unarmed and told the operator their catalog was unpriced.
+      if (!crossing) homeIsDown = true
+      drop(candidate.entry, 'price_unavailable')
+      continue
     }
     drop(candidate.entry, 'unpriced')
   }
@@ -717,69 +786,150 @@ function criterionVerdict(
   }
 }
 
+/** What a detail sentence may read. Nothing else is in scope, so a sentence cannot invent a fact. */
+interface RouteDetailContext {
+  /** Whether the request NAMED one model, which decides singular or fleet-wide phrasing. */
+  readonly one: boolean
+  /** The named model, already clipped and quoted, or the empty string. */
+  readonly model: string
+  readonly requirements: TaskRequirements
+}
+
+/** The capability sentence, which four reasons share and which used to be a `default:` arm. */
+function cannotServeTheTask({ one, model, requirements }: RouteDetailContext): string {
+  const demand =
+    requirements.requires.length > 0
+      ? `, which requires ${requirements.requires.map(clip).join(', ')}`
+      : ''
+  return one
+    ? `the model ${model} cannot serve the task "${clip(requirements.task)}"${demand}`
+    : `no model in this deployment's catalog can serve the task ` +
+        `"${clip(requirements.task)}"${demand}`
+}
+
+/**
+ * One operator sentence per reason, as a TOTAL `Record` rather than a `switch`.
+ *
+ * ## WHY THIS IS A TABLE AND NOT A SWITCH, WHICH IS Q5'S SECOND HALF
+ *
+ * The `switch` this replaces had a `default:` arm, so a reason added to
+ * {@link AI_ROUTE_REJECT_REASONS} was absorbed silently and answered with the capability sentence.
+ * That is not a small cosmetic: Q5 adds `price_unavailable`, a price-book OUTAGE, and the arm would
+ * have told the operator that no model in their catalog can serve the task. An outage wearing a
+ * capability decision's name is the same fold the boolean had, one layer down.
+ *
+ * Each sentence writes BOTH phrasings rather than gluing a predicate onto a shared scope phrase.
+ * The shared version was written that way and read correctly for three of the five reasons, which
+ * is exactly how it stayed wrong: "no model in this deployment's catalog is retired" states the
+ * opposite of what happened, and an operator who read it would go looking for the wrong thing.
+ *
+ * ## FOUR ROWS SHARE THE CAPABILITY SENTENCE AND THEY ARE NAMED RATHER THAN DEFAULTED
+ *
+ * `not_in_catalog`, `missing_capability`, `model_not_allowed` and `residency_refused` each resolve
+ * to {@link cannotServeTheTask}, which is what the `default:` arm did for them. Writing them out is
+ * the point: it is now visible that two of the four are describing something other than capability,
+ * and a later pass can give them their own sentence without first discovering that they were
+ * sharing one. Three rows are unreachable as the DOMINANT reason because the chain hands their
+ * candidate to the gate that failed it, and each says so where it sits.
+ */
+const AI_ROUTE_REASON_DETAIL: Readonly<
+  Record<AiRouteRejectReason, (context: RouteDetailContext) => string>
+> = {
+  not_in_catalog: cannotServeTheTask,
+  missing_capability: cannotServeTheTask,
+  // Both of these describe an ALLOWED set rather than a capability, and both reached the capability
+  // sentence through the old `default:` arm. They keep it for now, and saying so here is the
+  // difference between a shared sentence and an unexamined one.
+  model_not_allowed: cannotServeTheTask,
+  residency_refused: cannotServeTheTask,
+  format_unsupported: ({ one, model }) =>
+    one
+      ? `the model ${model} does not accept the image formats this request carries`
+      : `no model in this deployment's catalog accepts the image formats this request carries`,
+  provider_unregistered: ({ one, model }) =>
+    one
+      ? `the model ${model} is served by a provider this deployment has not registered`
+      : `every model that could serve this is served by a provider this deployment has not registered`,
+  provider_not_allowed: ({ one, model }) =>
+    (one
+      ? `the model ${model} is served by a provider that is not in this deployment's ` +
+        `\`allowedProviders\``
+      : `every model that could serve this is served by a provider that is not in this ` +
+        `deployment's \`allowedProviders\``) +
+    `. Declaring a model in the catalog does not opt its provider in: allow-listing it is a ` +
+    `separate sentence somebody has to write`,
+  retired: ({ one, model }) =>
+    (one
+      ? `the model ${model} is retired: the catalog declares it sunset and the date has passed`
+      : `every model in this deployment's catalog that could serve this is retired`) +
+    `. A retired model is not rerouted silently, because being moved to another one ` +
+    `changes the answer and the bill at once`,
+  preview_not_named: () =>
+    `the only models this deployment declares for this are preview, and a preview model ` +
+    `is reached only by naming it: nobody lands on one that changes under them by ranking`,
+  // Unreachable as the dominant reason by construction, and written anyway: a refusal detail that
+  // says "no model available" for a re-route somebody declined to consent to would send an operator
+  // looking at their catalog.
+  reroute_not_permitted: () =>
+    `the provider this deployment prefers for this cannot serve it right now, and this ` +
+    `tenant has not opted into being re-routed to a different provider`,
+  // Unreachable as dominant too: the chain hands a circuit-dropped candidate to the health gate,
+  // which answers with its own code and its own Retry-After.
+  circuit_open: () =>
+    `the provider this deployment prefers for this is not accepting calls right now, and no ` +
+    `other provider in the catalog could serve this request instead`,
+  // Also unreachable as dominant, for the same reason: the cost gate refuses an unpriceable
+  // request with its own 402 and its own guard, naming the model it was going to dial.
+  unpriced: ({ one, model }) =>
+    one
+      ? `the model ${model} is not covered by this deployment's price book, so what it would ` +
+        `spend cannot be metered`
+      : `no model this deployment could use for this is covered by its price book, so what any ` +
+        `of them would spend cannot be metered`,
+  // Q5's member. It must not read as a pricing decision: the book was asked and could not answer,
+  // which is an outage, and the sentence an operator needs points at the price book rather than at
+  // their catalog.
+  price_unavailable: () =>
+    `this deployment's price book could not be reached for any model that could serve this, so ` +
+    `no call can be metered and none was made`,
+}
+
+/**
+ * Whether a reason is one this version knows, which is what makes the table indexable.
+ *
+ * **THE `default:` ARM CANNOT DISAPPEAR ENTIRELY AND Q5'S WORDING SAYS IT DOES.** `RouteRejection`
+ * carries `RouteRejectReason`, which is `AiRouteRejectReason | (string & {})`, deliberately OPEN
+ * because most of these reasons are observations about a gate that owns its own refusal and such a
+ * gate may carry a word this version has never heard. `drop` only accepts the closed type, so every
+ * reason this module PRODUCES is in the array; a reason that arrives any other way is not.
+ *
+ * So there are two different subjects wearing one `default:`. A member of the closed array with no
+ * sentence is the defect Q5 is about, and the table removes it: `price_unavailable` was a compile
+ * error in two places until somebody wrote its sentence. A reason from outside the array is a
+ * different thing, it has no sentence by construction, and it gets the capability sentence exactly
+ * as the old arm gave it. Collapsing the two is what let an outage wear a capability decision's
+ * name.
+ */
+function isKnownReason(reason: RouteRejectReason): reason is AiRouteRejectReason {
+  return (AI_ROUTE_REJECT_REASONS as readonly string[]).includes(reason)
+}
+
 function refusalDetail(
   dominant: RouteRejection | undefined,
   requirements: TaskRequirements,
   named: string | undefined
 ): string {
-  // Each case writes BOTH sentences rather than gluing a predicate onto a shared
-  // scope phrase. The shared version was written that way and read correctly for
-  // three of the five reasons, which is exactly how it stayed wrong: "no model in
-  // this deployment's catalog is retired" states the opposite of what happened, and
-  // an operator who read it would go looking for the wrong thing.
   const one = named !== undefined
-  const model = one ? `"${clip(named)}"` : ''
-  switch (dominant?.reason) {
-    case 'retired':
-      return (
-        (one
-          ? `the model ${model} is retired: the catalog declares it sunset and the date has passed`
-          : `every model in this deployment's catalog that could serve this is retired`) +
-        `. A retired model is not rerouted silently, because being moved to another one ` +
-        `changes the answer and the bill at once`
-      )
-    case 'preview_not_named':
-      return (
-        `the only models this deployment declares for this are preview, and a preview model ` +
-        `is reached only by naming it: nobody lands on one that changes under them by ranking`
-      )
-    case 'provider_unregistered':
-      return one
-        ? `the model ${model} is served by a provider this deployment has not registered`
-        : `every model that could serve this is served by a provider this deployment has not registered`
-    case 'provider_not_allowed':
-      return (
-        (one
-          ? `the model ${model} is served by a provider that is not in this deployment's ` +
-            `\`allowedProviders\``
-          : `every model that could serve this is served by a provider that is not in this ` +
-            `deployment's \`allowedProviders\``) +
-        `. Declaring a model in the catalog does not opt its provider in: allow-listing it is a ` +
-        `separate sentence somebody has to write`
-      )
-    case 'reroute_not_permitted':
-      // Unreachable as the dominant reason by construction, and written anyway: a
-      // refusal detail that says "no model available" for a re-route somebody
-      // declined to consent to would send an operator looking at their catalog.
-      return (
-        `the provider this deployment prefers for this cannot serve it right now, and this ` +
-        `tenant has not opted into being re-routed to a different provider`
-      )
-    case 'format_unsupported':
-      return one
-        ? `the model ${model} does not accept the image formats this request carries`
-        : `no model in this deployment's catalog accepts the image formats this request carries`
-    default: {
-      const demand =
-        requirements.requires.length > 0
-          ? `, which requires ${requirements.requires.map(clip).join(', ')}`
-          : ''
-      return one
-        ? `the model ${model} cannot serve the task "${clip(requirements.task)}"${demand}`
-        : `no model in this deployment's catalog can serve the task ` +
-            `"${clip(requirements.task)}"${demand}`
-    }
+  const context: RouteDetailContext = {
+    one,
+    model: one ? `"${clip(named)}"` : '',
+    requirements,
   }
+  // No rejection at all means nothing was even a candidate, which is what the old `default:` arm
+  // answered for `undefined` and what `not_in_catalog` says in the table.
+  if (dominant === undefined) return cannotServeTheTask(context)
+  if (!isKnownReason(dominant.reason)) return cannotServeTheTask(context)
+  return AI_ROUTE_REASON_DETAIL[dominant.reason](context)
 }
 
 /**

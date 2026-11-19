@@ -60,7 +60,7 @@ import {
 import {
   actualSpentMicros,
   enforceCostGate,
-  isModelPriced,
+  resolveModelPriceVerdict,
   type CostPlan,
 } from '../cost/cost_gate.js'
 import { resolveTaskRequirements } from '../async/task_requirements.js'
@@ -808,7 +808,8 @@ export default class AiExtractController {
           }),
         ...(ai?.cost !== undefined
           ? {
-              isPriced: (name, model) => isModelPriced(tenant, { provider: name, model }, ai),
+              priceVerdict: (name, model) =>
+                resolveModelPriceVerdict(tenant, { provider: name, model }, ai),
             }
           : {}),
       },

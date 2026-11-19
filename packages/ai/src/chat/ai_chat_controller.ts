@@ -63,7 +63,7 @@ import {
   judgeChatEgress,
   resolveResidencyPosture,
 } from '../egress/residency_gate.js'
-import { isModelPriced } from '../cost/cost_gate.js'
+import { resolveModelPriceVerdict } from '../cost/cost_gate.js'
 import { resolveTaskRequirements } from '../async/task_requirements.js'
 import { resolveModelCatalog, resolveModelCatalogSettings } from '../egress/model_catalog.js'
 import { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../egress/model_router.js'
@@ -1392,8 +1392,8 @@ export default class AiChatController {
         rerouteAllowed: () => Promise.resolve(true),
         ...(ai?.cost !== undefined
           ? {
-              isPriced: (name, candidateModel) =>
-                isModelPriced(tenant, { provider: name, model: candidateModel }, ai),
+              priceVerdict: (name, candidateModel) =>
+                resolveModelPriceVerdict(tenant, { provider: name, model: candidateModel }, ai),
             }
           : {}),
       },

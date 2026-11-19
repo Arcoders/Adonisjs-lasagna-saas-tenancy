@@ -60,7 +60,7 @@ export const AI_PRESETS: Readonly<{
 export const AI_ROUTE_CRITERIA: readonly ["preference", "status", "context", "capabilities"];
 
 // @public
-export const AI_ROUTE_REJECT_REASONS: readonly ["not_in_catalog", "missing_capability", "format_unsupported", "provider_unregistered", "provider_not_allowed", "model_not_allowed", "residency_refused", "retired", "preview_not_named", "reroute_not_permitted", "circuit_open", "unpriced"];
+export const AI_ROUTE_REJECT_REASONS: readonly ["not_in_catalog", "missing_capability", "format_unsupported", "provider_unregistered", "provider_not_allowed", "model_not_allowed", "residency_refused", "retired", "preview_not_named", "reroute_not_permitted", "circuit_open", "unpriced", "price_unavailable"];
 
 // @public
 export interface AIAnomalyConfig {

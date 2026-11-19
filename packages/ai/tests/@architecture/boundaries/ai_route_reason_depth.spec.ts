@@ -29,7 +29,16 @@ import { AI_ROUTE_REASON_DEPTH, AI_ROUTE_REJECT_REASONS } from '../../../src/egr
  * runs before ranking. Written out rather than derived, because the point is to
  * cross-check the source against an independent statement of the loop's shape.
  */
-const REACHED_IN_THE_WALK = ['reroute_not_permitted', 'circuit_open', 'unpriced'] as const
+const REACHED_IN_THE_WALK = [
+  'reroute_not_permitted',
+  'circuit_open',
+  'unpriced',
+  // Q5's member, produced by the same budget filter as `unpriced` and one step deeper. This
+  // list is written out rather than derived precisely so that adding a reason to the walk is an
+  // edit somebody makes here too: a member added to the source and not to this statement of the
+  // loop's shape would be counted as pre-ranking and the monotonicity case would read it wrong.
+  'price_unavailable',
+] as const
 
 test.group('boundaries: the router depth table decides refusals, not row order', () => {
   test('every reason has a depth and nothing else does', ({ assert }) => {
@@ -88,5 +97,9 @@ test.group('boundaries: the router depth table decides refusals, not row order',
     // first time: the number has to say how far the candidate actually got.
     assert.isBelow(AI_ROUTE_REASON_DEPTH.reroute_not_permitted, AI_ROUTE_REASON_DEPTH.circuit_open)
     assert.isBelow(AI_ROUTE_REASON_DEPTH.circuit_open, AI_ROUTE_REASON_DEPTH.unpriced)
+    // The two halves of the budget filter, in the order that decides which one an operator is
+    // told about when both happened: a price book that could not be reached outranks a model it
+    // answered about, because the first is the one that armed the consent gate.
+    assert.isBelow(AI_ROUTE_REASON_DEPTH.unpriced, AI_ROUTE_REASON_DEPTH.price_unavailable)
   })
 })
