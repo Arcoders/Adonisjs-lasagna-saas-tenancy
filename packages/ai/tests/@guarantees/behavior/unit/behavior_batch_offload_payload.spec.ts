@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { heldReservation, type HeldReservation } from '../../../helpers/quota_holds.js'
 import {
-  batchPayloadTooLarge,
+  batchPayloadBytes,
   batchStopsOn,
   buildBatchJobPayload,
   parseBatchJobPayload,
@@ -11,7 +11,7 @@ import {
   type BatchItemReport,
 } from '../../../../src/async/batch_offload.js'
 import {
-  AI_BATCH_PAYLOAD_MAX_BYTES,
+  AI_QUEUE_PAYLOAD_MAX_BYTES,
   AI_MAX_BATCH_DOCUMENTS_CEILING,
   DEFAULT_MAX_BATCH_DOCUMENTS,
 } from '../../../../src/config/constants.js'
@@ -147,8 +147,13 @@ test.group('batch payload: fail-closed on the way out of Redis', () => {
 })
 
 test.group('batch payload: the size ceiling', () => {
+  // Q7 MOVED THE PREDICATE AND THESE CASES FOLLOW IT, which is why they read the counter now. The
+  // ceiling was `batchPayloadTooLarge`, attached to this payload SHAPE and called from the
+  // controller, and the single-ingest submit beside it had no bound at all. What refuses now is
+  // `AiIngestionQueue`'s one bounded dispatch, so the behaviour belongs to the queue's own spec and
+  // what belongs here is the arithmetic these cases were always about.
   test('an ordinary batch is nowhere near it', ({ assert }) => {
-    assert.isFalse(batchPayloadTooLarge(payload([item(), item(), item()])))
+    assert.isBelow(batchPayloadBytes(payload([item(), item(), item()])), AI_QUEUE_PAYLOAD_MAX_BYTES)
   })
 
   test('legal items with legal metadata can still be an illegal payload', ({ assert }) => {
@@ -157,8 +162,8 @@ test.group('batch payload: the size ceiling', () => {
     // accepts a multi-megabyte job without complaining once.
     const fat = { note: 'x'.repeat(16_000) }
     const many = Array.from({ length: 60 }, (_, i) => item({ source: `d-${i}`, metadata: fat }))
-    assert.isTrue(batchPayloadTooLarge(payload(many)))
-    assert.isAbove(60 * 16_000, AI_BATCH_PAYLOAD_MAX_BYTES)
+    assert.isAbove(batchPayloadBytes(payload(many)), AI_QUEUE_PAYLOAD_MAX_BYTES)
+    assert.isAbove(60 * 16_000, AI_QUEUE_PAYLOAD_MAX_BYTES)
   })
 })
 

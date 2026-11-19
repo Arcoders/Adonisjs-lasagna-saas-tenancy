@@ -1,6 +1,7 @@
 import {
   AI_INGESTION_JOB_ID_MAX_LENGTH,
   AI_INGESTION_PAYLOAD_FIELDS,
+  AI_QUEUE_PAYLOAD_MAX_BYTES,
   AI_INGESTION_PAYLOAD_VERSION,
 } from '../config/constants.js'
 import type { AIIngestionConfig } from '../config/define_config.js'
@@ -154,6 +155,15 @@ export type PayloadAcceptance = { readonly ok: true; readonly payload: AiIngesti
  * field would arrive one day and be tolerated.
  */
 export function parseIngestionJobPayload(raw: unknown): PayloadAcceptance | PayloadRejection {
+  // Q7: THE SAME CEILING ON THE WAY BACK IN, BEFORE ANY FIELD IS READ. A worker reads whatever is
+  // in Redis, which includes a payload written by a different build mid-rolling-deploy and a
+  // payload written before the dispatch site had a bound at all. Checking it here costs one
+  // serialization and buys that the parse loop below, which walks items element by element, cannot
+  // be handed a multi-megabyte object to walk.
+  const bytes = Buffer.byteLength(JSON.stringify(raw), 'utf8')
+  if (bytes > AI_QUEUE_PAYLOAD_MAX_BYTES) {
+    return { ok: false, reason: `payload_too_large:${bytes}` }
+  }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return { ok: false, reason: 'payload_not_object' }
   }

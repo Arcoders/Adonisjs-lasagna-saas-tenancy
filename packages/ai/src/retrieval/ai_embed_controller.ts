@@ -21,7 +21,6 @@ import {
 import AIException from '../runtime/ai_exception.js'
 import type { AiConfig, AIEmbeddingConfig } from '../config/define_config.js'
 import {
-  AI_BATCH_PAYLOAD_MAX_BYTES,
   AI_BATCH_SUBMITTED_METRIC,
   AI_INGESTION_SUBMITTED_METRIC,
   AI_SOURCE_MAX_CHARS,
@@ -30,7 +29,6 @@ import {
   DEFAULT_MAX_METADATA_BYTES,
 } from '../config/constants.js'
 import {
-  batchPayloadTooLarge,
   buildBatchJobPayload,
   resolveBatchSettings,
   type AiBatchJobItem,
@@ -423,16 +421,13 @@ export default class AiEmbedController {
       actorHash: principalHash,
       submittedAt: new Date().toISOString(),
     })
-    // Checked on the assembled payload rather than estimated from the body: the
-    // reservations are part of what goes to Redis, so the body's size is not the
-    // number that matters.
-    if (batchPayloadTooLarge(payload)) {
-      await this.#releaseBatchHolds(items)
-      invalid(
-        `the batch payload exceeds ${AI_BATCH_PAYLOAD_MAX_BYTES} bytes; send fewer documents or less metadata per document`
-      )
-    }
-
+    // Q7 REMOVED THE CHECK THAT USED TO SIT HERE, and the removal is the invariant rather than a
+    // simplification. It read `batchPayloadTooLarge(payload)`, which bounded the batch SHAPE, so
+    // the single-ingest submit two methods up had no bound at all. The ceiling is applied at the
+    // dispatch site now, inside `AiIngestionQueue`, where it covers every shape that reaches Redis
+    // including the ones nobody has written yet. The refusal still releases these holds, because
+    // the `catch` below already gives them back for a dispatch that fails and an over-large
+    // payload now unwinds through exactly that path.
     const jobId = (this.deps.newJobId ?? randomUUID)()
     try {
       await queue.submitBatch(payload, jobId)

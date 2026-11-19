@@ -90,6 +90,76 @@ function fakeIngestion(options: { reserveThrows?: AIException } = {}) {
   return { service, timeline }
 }
 
+/**
+ * Q7's witness, and the gap it closes was a real one rather than a hypothetical.
+ *
+ * `submit` dispatched whatever it was handed with no size check at all: the ceiling lived on the
+ * BATCH payload shape and was applied from the controller, so a single ingest carrying a long
+ * `sourceUrl` and a generous metadata object went to Redis unexamined. These cases drive the
+ * SINGLE-ingest path, which is the one that had nothing, and they assert the class of the refusal
+ * as well as the fact of it: an over-large payload is the caller's error, so it is a 400 naming the
+ * ceiling, and not the `ingestion_queue_unavailable` 503 the dispatch catch produces, which would
+ * invite a retry that cannot succeed.
+ */
+test.group('behavior: one serialized ceiling at the dispatch site', () => {
+  const payload = (sourceUrl: string): never =>
+    ({
+      v: 1,
+      tenantId: 'tenant-a',
+      source: 'doc',
+      sourceUrl,
+      tokenReservation: heldReservation({ quota: 'aiTokens' }),
+      costReservation: null,
+      model: null,
+      actorHash: null,
+      submittedAt: new Date().toISOString(),
+    }) as never
+
+  test('a single-ingest payload over the ceiling is refused 400, not 503', async ({ assert }) => {
+    const timeline: string[] = []
+    const queue = fakeQueue({ timeline })
+
+    try {
+      await queue.submit(payload('https://example.test/'.padEnd(600_000, 'a')), 'job-1')
+      assert.fail('an over-large payload must not reach the queue rail')
+    } catch (error) {
+      assert.instanceOf(error, AIException)
+      assert.equal((error as AIException).aiCode, 'invalid_request')
+      assert.equal((error as AIException).httpStatus, 400)
+      assert.match((error as AIException).message, /queue ceiling is 524288/)
+    }
+
+    assert.deepEqual(timeline, [], 'nothing was dispatched')
+  })
+
+  test('an ordinary single-ingest payload still dispatches', async ({ assert }) => {
+    // The other direction, so the case above cannot be satisfied by refusing everything.
+    const timeline: string[] = []
+    const queue = fakeQueue({ timeline })
+    await queue.submit(payload('https://example.test/doc.txt'), 'job-2')
+    assert.deepEqual(timeline, ['dispatch'])
+  })
+
+  test('a BATCH payload over the ceiling is refused by the same dispatch, also 400', async ({
+    assert,
+  }) => {
+    // The batch had a ceiling and it was the controller's. This asserts the behaviour survived the
+    // move, and survived it with the better error class: it used to be a 400 from the controller
+    // and is now a 400 from the one place that writes to Redis.
+    const timeline: string[] = []
+    const queue = fakeQueue({ timeline })
+
+    try {
+      await queue.submitBatch(payload('https://example.test/'.padEnd(600_000, 'b')), 'job-3')
+      assert.fail('an over-large batch must not reach the queue rail')
+    } catch (error) {
+      assert.equal((error as AIException).aiCode, 'invalid_request')
+    }
+
+    assert.deepEqual(timeline, [])
+  })
+})
+
 /** A queue rail that either accepts a dispatch or throws, and answers status reads. */
 function fakeQueue(options: {
   timeline: string[]

@@ -1538,6 +1538,31 @@ export const REGISTER = [
     why: "Q6's derived corpus, three rules over `define_config.ts` and the one file I10 proves is the only `.priceBook(` caller. Rule 1: every function-typed or method-bearing field of a host-config interface has a row in `HOST_CALLBACKS`, held in BOTH directions, so a callback the config grows tomorrow is a red build until somebody classifies it and a row whose field is gone is red too. The corpus is DERIVED, and the derivation declares its reach: a field whose type is a name imported from another module is resolved ONE hop through the relative import map, which covers every such field in the tree, and a name that resolves no further is reported UNDECIDABLE rather than assumed to be data, because \"not a callback\" is the answer that would make this scan decorative. Rule 2: a row declares its mechanism from a closed four, `raceDeadline`, `own-race`, `not-awaited` or `none`; a raced row says WHERE so a reader can check rather than believe, and an unbounded one carries a ticket naming the rail that closes it. SIX rows are unbounded today and that is the scan doing its job: three of them are this rail's by the fold decision of 2026-11-18 and three belong to the egress, config and companion rails. Rule 3 is DECLARED CRUDE: a proximity read that every `.priceBook(` sits inside a `raceDeadline(` and that the file composes a deadline at all. WHAT IT CANNOT DO, in those words: it cannot tell whether a host honours the signal, which nothing in this process can, since racing frees the request, the connection and the liveness handle but cannot stop code already running; it cannot see a callback a host passes other than through `config.ai`; and rule 3 is one file deep because I10 is what makes that file the only one worth reading. The measurement also corrected the invariant: the split is seven raced by deadline, two by their own race, five not awaited and six unbounded, where the document says nine and four. 31 self-test cases, six of which failed first because the reverse direction read a module-level constant, so a fixture could never be judged alone; the table is an argument with the shipped one as its default now, which is the arrangement `check-ai-wire-bound.mjs` already uses for its ledger",
   },
   {
+    file: 'check-ai-queue-dispatch-choke.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 08-cost-quota.md, Q7",
+    // THE DEFECT WAS THE CEILING'S ADDRESS. `AI_BATCH_PAYLOAD_MAX_BYTES` was attached to one
+    // payload SHAPE and applied from the controller, so `AiIngestionQueue.submit` beside it
+    // dispatched whatever it was handed with no size check at all: `sourceUrl` carries no length
+    // bound, the payload carries two reservations and the metadata, and Redis accepts a
+    // multi-megabyte entry without complaining once. A field-level bound closes only the field
+    // somebody thought of, and the next unbounded field arrives with the next payload version.
+    //
+    // TWO PLANTS SURVIVED THIS GUARD AND BOTH WERE REAL HOLES IN IT, which is the row's best
+    // argument. Moving the dispatch into a private helper left the tree with no `dispatch(` at all
+    // and every rule was TRUE of that: the mint still had callers, still named the ceiling, still
+    // measured bytes. An empty subject is a finding now. And changing the comparison to
+    // `bytes > Number.POSITIVE_INFINITY` left the rule green because the ceiling's NAME still
+    // appeared two lines down in the refusal message, which is "a counter is not a locator" in a
+    // rule of mine, so the name has to sit in a relational expression.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, each arm restored by the inverse edit: a
+    // `q.dispatch(1)` in `ai_embed_controller.ts` turns rule 1 red naming the line, the moved
+    // dispatch turns rule 2's floor red, and the infinity comparison turns rule 4 red.
+    why: "Q7's single mint, held by FILE rather than by property name, which is the review's own correction: a pattern like `\\.queue\\.dispatch\\s*\\(` is evaded by `this.#queue` or `deps.rail` on the first attempt. Rule 1: a call to the queue rail's `dispatch` appears only in `async/ingestion_queue.ts`, so a second site is a payload shape reaching Redis unexamined. Rule 2: inside that file it appears only within `#dispatchBounded`, held by BRACE SPAN rather than by a count, because a count is not a locator and moving the call to another method keeps every count the same, which is the lesson `check-ai-invariant-18.mjs` paid for in D4; plus a floor, since a module that dispatches nowhere satisfied every other rule. Rule 3: the mint has callers from outside its own body, which is the anti-inert half, because a guard that only forbids can be satisfied by deleting the feature. Rule 4: the mint COMPARES something against `AI_QUEUE_PAYLOAD_MAX_BYTES` and measures the payload with `Buffer.byteLength`, because rules 1 to 3 are all true of a sole dispatch that bounds nothing. WHAT IT CANNOT DO, in Q7's own words: the file-level scan does not stop a third method inside that module being written around the mint. Rule 2 reduces the residue to a method that calls the MINT and then does something unbounded of its own, which no source rule sees, and it says nothing about a host's own queue implementation, which is the host's. The behavioural half is three cases in `behavior_ingestion_offload_lifecycle.spec.ts` driving the SINGLE-ingest path, which is the one that had nothing, and asserting the CLASS of the refusal too: an over-large payload is the caller's error, so it is a 400 naming the ceiling rather than the `ingestion_queue_unavailable` 503 the dispatch catch produces, which would invite a retry that cannot succeed. 20 self-test cases",
+  },
+  {
     file: 'check-rename-only.mjs',
     state: ACTIVE,
     selfTest: true,

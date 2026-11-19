@@ -1,7 +1,7 @@
 import {
   AI_BATCH_ITEM_FIELDS,
   AI_BATCH_PAYLOAD_FIELDS,
-  AI_BATCH_PAYLOAD_MAX_BYTES,
+  AI_QUEUE_PAYLOAD_MAX_BYTES,
   AI_BATCH_PAYLOAD_VERSION,
   AI_MAX_BATCH_DOCUMENTS_CEILING,
   DEFAULT_MAX_BATCH_DOCUMENTS,
@@ -111,14 +111,16 @@ export function buildBatchJobPayload(input: {
  * parser's rejections. `maxDocuments` bounds the item COUNT and
  * `maxMetadataBytes` bounds ONE item's metadata; neither bounds their product,
  * and Redis will accept a multi-megabyte job without complaining once.
+ *
+ * **Q7 TOOK THE PREDICATE AND LEFT THE COUNTER.** `batchPayloadTooLarge` lived here, was called
+ * from the controller, and bounded one payload SHAPE, which is precisely why the single-ingest
+ * submit beside it had no bound at all. The ceiling is applied at the dispatch site now, by
+ * `AiIngestionQueue`'s one bounded dispatch, so it covers every shape that reaches Redis including
+ * the ones nobody has written yet. This counter survives because the parse side needs the same
+ * number on the way back in.
  */
 export function batchPayloadBytes(payload: AiBatchJobPayload): number {
   return Buffer.byteLength(JSON.stringify(payload), 'utf8')
-}
-
-/** Whether a payload is too big to put on the queue. */
-export function batchPayloadTooLarge(payload: AiBatchJobPayload): boolean {
-  return batchPayloadBytes(payload) > AI_BATCH_PAYLOAD_MAX_BYTES
 }
 
 export type BatchPayloadRejection = { readonly ok: false; readonly reason: string }
@@ -135,6 +137,15 @@ export type BatchPayloadAcceptance = { readonly ok: true; readonly payload: AiBa
  * check that only looked at the array would let it through to a fetch.
  */
 export function parseBatchJobPayload(raw: unknown): BatchPayloadAcceptance | BatchPayloadRejection {
+  // Q7: THE SAME CEILING ON THE WAY BACK IN, BEFORE ANY FIELD IS READ. A worker reads whatever is
+  // in Redis, which includes a payload written by a different build mid-rolling-deploy and a
+  // payload written before the dispatch site had a bound at all. Checking it here costs one
+  // serialization and buys that the parse loop below, which walks items element by element, cannot
+  // be handed a multi-megabyte object to walk.
+  const bytes = Buffer.byteLength(JSON.stringify(raw), 'utf8')
+  if (bytes > AI_QUEUE_PAYLOAD_MAX_BYTES) {
+    return { ok: false, reason: `payload_too_large:${bytes}` }
+  }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return { ok: false, reason: 'payload_not_object' }
   }

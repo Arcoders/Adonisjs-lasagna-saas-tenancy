@@ -1,6 +1,10 @@
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
-import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'
+import {
+  AI_BATCH_JOB_NAME,
+  AI_INGESTION_JOB_NAME,
+  AI_QUEUE_PAYLOAD_MAX_BYTES,
+} from '../config/constants.js'
 import { mapIngestionJobState, type AiIngestionJobPayload } from './ingestion_offload.js'
 import type { IngestionJobState } from './ingestion_offload.js'
 import type { AiBatchJobPayload, BatchItemReport, BatchProgress } from './batch_offload.js'
@@ -130,24 +134,13 @@ export default class AiIngestionQueue {
    * long as an arbitrary document takes to fetch and embed.
    */
   async submit(payload: AiIngestionJobPayload, jobId: string): Promise<void> {
-    try {
-      await this.deps.queue.dispatch(
-        payload.tenantId,
-        AI_INGESTION_JOB_NAME,
-        payload as unknown as Record<string, unknown>,
-        { jobId }
-      )
-    } catch (error) {
-      emitAiGuardEvent('guard.ai_ingestion_queue_unavailable', {
-        tenantId: payload.tenantId,
-        metadata: { reason: 'dispatch_failed' },
-      })
-      throw new AIException(
-        'ingestion_queue_unavailable',
-        'Refusing the ingest: it could not be queued, and running it inline would break the contract the async endpoint promised.',
-        { cause: error }
-      )
-    }
+    await this.#dispatchBounded(
+      payload.tenantId,
+      AI_INGESTION_JOB_NAME,
+      payload,
+      jobId,
+      'Refusing the ingest: it could not be queued, and running it inline would break the contract the async endpoint promised.'
+    )
   }
 
   /**
@@ -160,23 +153,70 @@ export default class AiIngestionQueue {
    * to prevent.
    */
   async submitBatch(payload: AiBatchJobPayload, jobId: string): Promise<void> {
+    await this.#dispatchBounded(
+      payload.tenantId,
+      AI_BATCH_JOB_NAME,
+      payload,
+      jobId,
+      'Refusing the batch: it could not be queued, and running it inline would break the contract the async endpoint promised.'
+    )
+  }
+
+  /**
+   * THE one place in this package that writes to the queue rail.
+   *
+   * Q7 of `08-cost-quota.md`. Both submits route through here and the bound is on the ACT of
+   * writing to a shared Redis rather than on a payload shape, which is the altitude the invariant
+   * argues for: the ceiling used to be attached to the BATCH, so the single-ingest submit beside it
+   * dispatched whatever it was handed with no size check at all, and `sourceUrl` has no length
+   * bound. A field-level bound closes only the field somebody thought of; the next unbounded field
+   * arrives with the next payload version.
+   *
+   * **AN OVER-LARGE PAYLOAD IS A 400 AND NOT THE 503 THE DISPATCH CATCH PRODUCES**, and the two
+   * were one answer before: it is the caller's error, not an outage, and a 503 invites a retry that
+   * cannot succeed. The refusal names the ceiling so the caller knows what to send instead.
+   *
+   * Refusing here still releases the holds, which is worth recording because it is not obvious:
+   * both callers already wrap this call in a try or catch that gives them back, so the throw
+   * unwinds through the same path a dispatch failure does.
+   *
+   * **Honest weak mechanism, in Q7's own words**: `scripts/check-ai-queue-dispatch-choke.mjs` is
+   * file-bound, so it stops the dispatch escaping this module and does not stop a third method
+   * inside this module being written around this one. It does stop what actually happened.
+   */
+  async #dispatchBounded(
+    tenantId: string,
+    jobName: string,
+    payload: AiIngestionJobPayload | AiBatchJobPayload,
+    jobId: string,
+    outageMessage: string
+  ): Promise<void> {
+    const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8')
+    if (bytes > AI_QUEUE_PAYLOAD_MAX_BYTES) {
+      emitAiGuardEvent('guard.ai_ingestion_queue_unavailable', {
+        tenantId,
+        metadata: { reason: 'payload_too_large' },
+      })
+      throw new AIException(
+        'invalid_request',
+        `Refusing the job: its serialized payload is ${bytes} bytes and the queue ceiling is ` +
+          `${AI_QUEUE_PAYLOAD_MAX_BYTES}. Send fewer documents, less metadata per document, or a ` +
+          `shorter source url.`
+      )
+    }
     try {
       await this.deps.queue.dispatch(
-        payload.tenantId,
-        AI_BATCH_JOB_NAME,
+        tenantId,
+        jobName,
         payload as unknown as Record<string, unknown>,
         { jobId }
       )
     } catch (error) {
       emitAiGuardEvent('guard.ai_ingestion_queue_unavailable', {
-        tenantId: payload.tenantId,
+        tenantId,
         metadata: { reason: 'dispatch_failed' },
       })
-      throw new AIException(
-        'ingestion_queue_unavailable',
-        'Refusing the batch: it could not be queued, and running it inline would break the contract the async endpoint promised.',
-        { cause: error }
-      )
+      throw new AIException('ingestion_queue_unavailable', outageMessage, { cause: error })
     }
   }
 
