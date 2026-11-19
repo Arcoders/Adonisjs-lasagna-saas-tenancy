@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-19',
-  atSpecFiles: 318,
+  atSpecFiles: 320,
   sol: { tests: 796, passed: 791, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -119,7 +119,10 @@ export const HARVEST = {
   // `security_ai_audit_above_head_real_pg.spec.ts`, which reads a replication row ahead of the
   // chain head on a real cluster rather than against a fake that cannot have one. sol is at its
   // declared floor of five with the same five names.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2683 },
+  // 2699 after A7, over two new spec files: the scheme's own behaviour spec and
+  // `isolation_principal_hash_differs_across_tenants.spec.ts`, which A7 names. Both re-measured
+  // rather than carried forward, and sol is at its declared floor of five with the same names.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2699 },
 }
 
 /**

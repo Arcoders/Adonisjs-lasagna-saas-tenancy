@@ -266,8 +266,24 @@ const TOTAL = 183
  * against a value the database never saw. SEVEN columns disagreed where the finding named two, and
  * all 26 close together, because the mechanism is not a list: the same minter runs on both sides, so
  * there is one expression where there were two that had to agree.
+ *
+ * THIRTY-EIGHT SINCE `aacc143`, AND ONE OF THE TWO WENT QUIET A COMMIT BEFORE ITS DEFECT CLOSED.
+ * A7 closes `audit_seam.ts:374`, finding 193's unkeyed non-tenant-scoped digest over an
+ * enumerable identifier, and `ai_companion_controller.ts:482`, which is the same defect one field
+ * away from its own remedy: the unsalted digest sat in the same object literal as
+ * `companionUserMac(macKey, tenant.id, principal)`, a keyed tenant-scoped MAC of the same value,
+ * keyed precisely because the principal is usually an email.
+ *
+ * THE INSTRUMENT FACT IS THE INVERSE OF WHAT D4 MEASURED ABOUT T7. There the repair left its
+ * line quiet, so the closed count could not see it; here the TEXT moved a commit before the
+ * defect did. `cb6b9b8` renamed `hashAuditPrincipal` to `auditPrincipalMac` and moved the body
+ * into a derivation registry while leaving version 1 exactly as unkeyed as it was, so between
+ * that commit and `aacc143` both rows read closable and the defect was untouched. Rule 1 judges
+ * TEXT, which is what makes it a ratchet rather than an opinion, and the price is that it cannot
+ * see a rename that carries a defect with it. Only the rows' reasons tell those apart, and they
+ * are read rather than checked.
  */
-const CLOSED_FLOOR = 36
+const CLOSED_FLOOR = 38
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

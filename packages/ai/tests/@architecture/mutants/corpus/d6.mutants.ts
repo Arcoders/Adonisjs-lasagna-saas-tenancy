@@ -91,6 +91,61 @@ import type { Mutant } from '../closed_patterns.js'
  * with `git cat-file` instead, which is what it can honestly check.
  */
 export const D6_MUTANTS = {
+  'D6-I7': [
+    {
+      id: 'mut.ai_d6_i7_the_digest_is_minted_outside_the_seam',
+      pattern: 'D6-I7',
+      location: 'packages/ai/src/gateway/ai_chat_controller.ts',
+      anchor: '    const principalHash = auditPrincipalMac(tenant.id, principal)',
+      replacement:
+        "    const principalHash = createHash('sha256')" +
+        ".update(principal ?? '', 'utf8').digest('hex') as PrincipalMac",
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-principal-mac.mjs',
+        auditor: 'checkBrandsAreMinted',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: 'aacc143',
+      why:
+        'THE PLANT A7 NAMES BY HAND, in the file A7 names. The brand closes the path the review ' +
+        'found underneath the rename: any caller can compute a bare digest in its own file and ' +
+        'hand it to the row, which the writer binds raw and hashes into the chain, and nothing in ' +
+        'the writer can tell a MAC from a digest. The bare assignment is a COMPILE error, which ' +
+        'cannot be planted into a source the gate reads as text, so the mutant is the cast that ' +
+        'makes it compile: `as PrincipalMac`. That is the one thing a brand cannot refuse, and it ' +
+        'is why the invariant does not exist without the scan. Rule 1 holds it in both ' +
+        'directions, so a seam that mints nothing is a finding too.',
+    },
+    {
+      id: 'mut.ai_d6_i7_the_erasure_asks_with_todays_digest',
+      pattern: 'D6-I7',
+      location: 'packages/ai/src/services/ai_compliance_service.ts',
+      anchor: '          deps.vectorStore.deleteByActor(sel.tenant, sel.principalHashes)',
+      replacement:
+        '          deps.vectorStore.deleteByActor(sel.tenant, [' +
+        'auditPrincipalMac(sel.tenant.id, sel.rawPrincipal)])',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-principal-mac.mjs',
+        auditor: 'checkSelectorIsTheSet',
+      },
+      severity: 'high',
+      reviewed: '2026-11-19',
+      closedBy: 'aacc143',
+      why:
+        "THE FAIL-OPEN A7's FIX-ORDER ROW IS ABOUT, and the reason the scheme landed before the " +
+        "algorithm. This replacement TYPECHECKS: a one-member array of today's digest satisfies " +
+        '`readonly string[]` exactly as the selector set does, and it erases one generation of ' +
+        'rows while the summary reports ok. That is worse than the correlation defect A7 closes, ' +
+        'because a right-to-erasure request answered with success over rows that are still there ' +
+        'is a compliance failure nobody has a signal for. Caught by rule 5 rather than by a ' +
+        'spec, and the reason is worth the sentence: a unit spec asserting the argument would ' +
+        'agree with any list the service passes, and the real-store spec would need a row ' +
+        'written under a derivation this process no longer uses.',
+    },
+  ],
   'D6-I6': [
     {
       id: 'mut.ai_d6_i6_the_anchor_catch_goes_silent_again',

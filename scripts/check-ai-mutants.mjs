@@ -114,6 +114,10 @@ import {
   checkBindBrandIsMinted,
   checkChainReadsDeclareKinds,
 } from './check-ai-chain-verify.mjs'
+import {
+  checkBrandsAreMinted,
+  checkSelectorIsTheSet,
+} from './check-ai-principal-mac.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -249,6 +253,15 @@ export const AUDITOR_ADAPTERS = {
   // one-file set the planter hands over is exactly the set this rule wants.
   'check-ai-chain-verify.mjs:checkAnchorCatchIsNotSilent': (files) =>
     checkAnchorCatchIsNotSilent(files),
+  // A7's two. `checkBrandsAreMinted` judges whatever file set it is handed, which for this plant is
+  // the chat controller plus the seam, and it needs the seam present: an absent seam is a finding
+  // of its own, so the planter's one-file set would report that instead of the cast. Both adapters
+  // OVERLAY the planted file onto the package, the way `auditPurgeIntent` does, because rule 1
+  // counts mints across the whole tree and rule 5's subject is a module the plant does not touch.
+  'check-ai-principal-mac.mjs:checkBrandsAreMinted': (files) =>
+    checkBrandsAreMinted(overlayAiSrc(files)),
+  'check-ai-principal-mac.mjs:checkSelectorIsTheSet': (files) =>
+    checkSelectorIsTheSet(overlayAiSrc(files)),
   // G6's scan, and the only adapter here that has to OVERLAY rather than forward. The
   // others judge whatever files they are handed; `auditPurgeIntent` judges a PACKAGE: it
   // pins three paths and returns early when one is missing, because a scan that cannot
@@ -271,6 +284,24 @@ export const AUDITOR_ADAPTERS = {
   },
 }
 
+/**
+ * The planted file laid OVER the real `packages/ai/src`, in the shape A7's scan reads.
+ *
+ * Both of its adapters need it and for two different reasons, which is why it is a helper rather
+ * than a closure. Rule 1 counts mints across the whole tree and reports an ABSENT seam as a
+ * finding of its own, so the planter's one-file set would report that instead of the cast the
+ * mutant plants. And rule 5's subject is a module the plant does not touch at all: a mutant in
+ * the chat controller leaves the purge registry alone, and a rule with no subject is a finding
+ * here by construction.
+ */
+function overlayAiSrc(files) {
+  const map = new Map()
+  for (const rel of trackedFiles(ROOT, { subject: 'ai src (mutant overlay)', dirs: ['packages/ai/src'] })) {
+    map.set(rel, readFileSync(join(ROOT, rel), 'utf8'))
+  }
+  for (const file of files) map.set(file.path, file.source)
+  return [...map].map(([path, source]) => ({ path, source }))
+}
 /** Occurrences of `needle` in `haystack`, counted with overlap. */
 export function countOf(haystack, needle) {
   if (needle.length === 0) return 0

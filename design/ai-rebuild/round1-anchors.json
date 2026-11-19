@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 147,
-    "closed": 36,
-    "byHand": 47,
+    "open": 145,
+    "closed": 38,
+    "byHand": 49,
     "repaired": 3
   },
   "rows": [
@@ -256,10 +256,12 @@
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:482",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "principalHash: hashAuditPrincipal(principal)!,",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "aacc143",
+      "reason": "THE SAME DEFECT ONE FIELD AWAY FROM ITS OWN REMEDY, which is what finding 122 said and what made this row cheap to close once the seam moved. The line read `principalHash: hashAuditPrincipal(principal)!` directly beside `userMac: companionUserMac(macKey, tenant.id, principal)`: a keyed, tenant-scoped MAC of the same value, in the same object literal, keyed precisely because the principal is usually an email. The digest beside it was unsalted and unkeyed and went to Redis and to the append-only audit table.  It closes with `aacc143` rather than with the rename, for the reason the seam row records: the rename in `cb6b9b8` made the anchored text stop matching while version 1 was still the bare digest. The non-null assertion is gone too, because `auditPrincipalMac` is overloaded so the nullability follows the input and this call site holds a principal."
     },
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:614",
@@ -354,10 +356,12 @@
     {
       "location": "packages/ai/src/gateway/audit_seam.ts:374",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "return createHash('sha256').update(principal, 'utf8').digest('hex')",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "aacc143",
+      "reason": "THE ANCHOR WENT QUIET ONE COMMIT BEFORE THE DEFECT CLOSED, which is this row worth reading and the inverse of what D4 measured about T7. Finding 193: the audit principal hash was an unkeyed, non-tenant-scoped SHA-256 over an enumerable identifier, so the immutable row did store a recoverable identifier and linked a person across tenants. The anchored text, `return createHash('sha256').update(principal, 'utf8').digest('hex')`, stopped matching in `cb6b9b8`, which renamed `hashAuditPrincipal` to `auditPrincipalMac` and moved the body into a derivation registry while leaving version 1 EXACTLY as unkeyed as it was. So between those two commits this row read closable and the defect was untouched, and no rule here could tell: rule 1 judges TEXT, which is what makes it a ratchet rather than an opinion, and the price is that it cannot see a rename that carries a defect with it. `closedBy` names `aacc143`, where version 2 became current and the digest became an HMAC under stored material over the tenant and the value, because that is the commit where the claim in the finding stopped being true.  What closes it, in full: the derivation is keyed, so a digest is not computable by anybody who merely holds the identifier, and it is tenant-scoped, so equality stops answering \"the same person\" across a boundary. Either alone leaves half the defect. The rows already written stay at version 1 by the decision of 2026-11-18, with the price declared: those digests remain unkeyed and correlatable for ever, and what keeps them ERASABLE is that `principalMacSelectors` derives one selector per live derivation rather than one for today."
     },
     {
       "location": "packages/ai/src/gateway/companion_stream.ts:172",
