@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 156,
-    "closed": 27,
-    "byHand": 36
+    "open": 155,
+    "closed": 28,
+    "byHand": 37
   },
   "rows": [
     {
@@ -423,10 +423,12 @@
     {
       "location": "packages/ai/src/gateway/cost_gate.ts:531",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "} catch {\n\n\n\n\n\n    return false",
-      "lines": 7
+      "lines": 7,
+      "closedBy": "f1cc106",
+      "reason": "The `} catch { return false }` of `isModelPriced`, framing 226: a price book that throws has told us nothing about that model, and the predicate had nowhere to say so, so it answered the same `false` it answers for a model the book declares uncovered. The router read that fold as the middle member, which cost two things rather than one. The candidate was reported `unpriced`, telling an operator their catalog is not priced when the truth is that their price book is down, and the re-route consent gate was never armed, because as far as the router could see nothing had broken: a tenant was moved to another vendor, admitted, on nobody’s authority, during an outage. The anchor is gone because the function is gone: `resolveModelPriceVerdict` answers a three-member verdict and the catch returns `unavailable`. The rename is the mechanism and not the tidying, which the invariant argues from this repo enabling no `strict-boolean-expressions`: widening the return type under the old name would have left the truthiness test compiling with every member truthy and the budget filter silently off. One more thing closed with it that the census never filed: a MALFORMED price shape was folded in with `null` too, and it is `unavailable` now, because a shape the narrower refuses is the book failing to answer rather than the book saying no."
     },
     {
       "location": "packages/ai/src/gateway/cost_gate.ts:575",

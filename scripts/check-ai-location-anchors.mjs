@@ -185,8 +185,17 @@ const TOTAL = 183
  * same plan with the same `worstCaseMicros` is handed to each attempt in turn. Closing it would
  * have been the easy read and a false one. That is the second half of the floor above, met for the
  * third time, and it is the same shape D4-I5 measured at `tool_executor.ts:346` and `:351`.
+ *
+ * TWENTY-EIGHT SINCE `f1cc106`. Q5 closes `cost_gate.ts:531`, the `} catch { return false }` of
+ * `isModelPriced`, which is framing 226 and the cleanest closure in this rail: the function is
+ * gone, replaced by one that answers a three-member verdict, and the catch returns `unavailable`.
+ * The row's reason carries what the fold cost, because it is two things and the finding named one:
+ * the operator was told their catalog is unpriced while their price book was down, AND the re-route
+ * consent gate was never armed, so a tenant was crossed to another vendor, admitted, on nobody's
+ * authority, during an outage. It also records one closure the census never filed, a malformed
+ * price shape being folded in with `null`, which is the same fold on a different input.
  */
-const CLOSED_FLOOR = 27
+const CLOSED_FLOOR = 28
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

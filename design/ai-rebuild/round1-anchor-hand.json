@@ -241,6 +241,12 @@
       "status": "open",
       "anchor": "plan: plan.cost,",
       "reason": "RE-ANCHORED AND STILL OPEN, AND IT MUST NOT BE CLOSED. The old anchor, `worstCaseMicros: plan.cost.worstCaseMicros,`, stopped matching because Q2 made `StreamCostReservation` carry the resolved plan whole instead of copying three of its fields out here and three more at the chat controller. That is a real improvement and it is not this row’s defect. Framing 19 is that every repair attempt reserves the whole N-call aggregate, so a wallet that can afford the request is denied, and that is exactly as true after Q2 as before: the same plan, with the same `worstCaseMicros`, is still handed to each attempt in turn. Closing the row would have been the easy read and a false one, so the anchor is now the construct that carries the aggregate, `plan: plan.cost,`, which matches once. This is the shape D4-I5 measured twice at `tool_executor.ts:346` and `:351`: the text moved and the defect did not, and only this reason tells the two apart."
+    },
+    "packages/ai/src/gateway/cost_gate.ts:531": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "f1cc106",
+      "reason": "The `} catch { return false }` of `isModelPriced`, framing 226: a price book that throws has told us nothing about that model, and the predicate had nowhere to say so, so it answered the same `false` it answers for a model the book declares uncovered. The router read that fold as the middle member, which cost two things rather than one. The candidate was reported `unpriced`, telling an operator their catalog is not priced when the truth is that their price book is down, and the re-route consent gate was never armed, because as far as the router could see nothing had broken: a tenant was moved to another vendor, admitted, on nobody’s authority, during an outage. The anchor is gone because the function is gone: `resolveModelPriceVerdict` answers a three-member verdict and the catch returns `unavailable`. The rename is the mechanism and not the tidying, which the invariant argues from this repo enabling no `strict-boolean-expressions`: widening the return type under the old name would have left the truthiness test compiling with every member truthy and the budget filter silently off. One more thing closed with it that the census never filed: a MALFORMED price shape was folded in with `null` too, and it is `unavailable` now, because a shape the narrower refuses is the book failing to answer rather than the book saying no."
     }
   }
 }

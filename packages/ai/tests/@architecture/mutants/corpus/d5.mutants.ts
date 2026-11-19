@@ -52,6 +52,60 @@ import type { Mutant } from '../closed_patterns.js'
  * that a priced model places both holds in order.
  */
 export const D5_MUTANTS = {
+  'D5-I5': [
+    {
+      id: 'mut.ai_d5_i5_the_outage_reads_as_a_decision',
+      pattern: 'D5-I5',
+      location: 'packages/ai/src/services/model_router.ts',
+      anchor: "if (verdict === 'unavailable') {",
+      replacement: 'if (false as boolean) {',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scan can see this and none should try: the arm is three lines of control flow, and ' +
+          'what makes it right is what it does to the consent gate, which is dataflow. The oracle ' +
+          'is `a price book that CANNOT ANSWER for home arms the consent gate` in ' +
+          '`behavior_model_router.spec.ts`, which asserts BOTH halves, that consent was asked and ' +
+          'that the drop names the outage rather than a decision.',
+      },
+      why:
+        'Framing 226 restored at the only place it can still be written. The vocabulary makes the ' +
+        'fold unspellable at the seam, so the way back is to receive the third member and treat it ' +
+        'as the second: the candidate is dropped `unpriced` and `homeIsDown` stays false. The cost ' +
+        'is the one the finding measured: an operator is told their catalog is unpriced while their ' +
+        'price book is down, and a tenant is crossed to another vendor, admitted, with nobody ' +
+        'having consented, during an outage.',
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: 'f1cc106',
+    },
+    {
+      id: 'mut.ai_d5_i5_the_outage_refuses_here_instead_of_demoting',
+      pattern: 'D5-I5',
+      location: 'packages/ai/src/services/model_router.ts',
+      anchor: "price_unavailable: 'demotes',",
+      replacement: "price_unavailable: 'refuses',",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The disposition is a table of words and both words are legal, so nothing at scan level ' +
+          'can judge which one a reason should carry. The oracle is `a catalog nothing can be ' +
+          'priced for DEMOTES, so the cost gate answers`, and that case exists BECAUSE this plant ' +
+          'survived the whole suite once.',
+      },
+      why:
+        'THIS MUTANT IS WHY ITS ORACLE EXISTS. Planted during the rail it survived every test, so ' +
+        'nothing held the classification Q5 had just chosen. Its effect is a real behaviour change: ' +
+        'a price-book outage comes back as the ROUTER refusing, with a sentence about a catalog ' +
+        'that is perfectly fine, instead of being handed to the cost gate, which refuses with a 402 ' +
+        '`cost_price_unknown` from the one emission site, with its own guard, naming the model that ' +
+        'was actually going to be dialled. It is also the shape the old `Set<string>` made ' +
+        'invisible, since the classification of a new reason was decided by the absence of a row.',
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: 'f1cc106',
+    },
+  ],
   'D5-I2': [
     {
       id: 'mut.ai_d5_i2_bare_reserve_without_the_precondition',
