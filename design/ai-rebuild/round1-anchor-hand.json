@@ -337,6 +337,24 @@
       "status": "closed",
       "closedBy": "aacc143",
       "reason": "THE SAME DEFECT ONE FIELD AWAY FROM ITS OWN REMEDY, which is what finding 122 said and what made this row cheap to close once the seam moved. The line read `principalHash: hashAuditPrincipal(principal)!` directly beside `userMac: companionUserMac(macKey, tenant.id, principal)`: a keyed, tenant-scoped MAC of the same value, in the same object literal, keyed precisely because the principal is usually an email. The digest beside it was unsalted and unkeyed and went to Redis and to the append-only audit table.  It closes with `aacc143` rather than with the rename, for the reason the seam row records: the rename in `cb6b9b8` made the anchored text stop matching while version 1 was still the bare digest. The non-null assertion is gone too, because `auditPrincipalMac` is overloaded so the nullability follows the input and this call site holds a principal."
+    },
+    "packages/ai/src/providers/base_provider.ts:148": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "3692c6d",
+      "reason": "TWO FINDINGS AT ONE LINE, 153 AND 161, AND THEY ARE THE SAME TERNARY. Every non-429 status collapsed into `provider_unavailable`, so a 400, a 401 or a 403 was recorded as provider ill-health on a circuit keyed by the API key fingerprint, which every tenant on that operator key shares. What makes it an amplifier rather than a mislabel is the status the client is given: 503 invites a retry, and a retrying client manufactures the failures that open the circuit, so one tenant with a malformed request could take the key down for everybody.  It closes on `classifyEgressFailure`, one function over two total records, where the HTTP arm answers `invalid_request` for a non-429 non-408 4xx. That code is not in `PROVIDER_HEALTH_CODES`, so it cannot reach the breaker, and health stays DERIVED rather than declared: no verdict row says \"this is a health code\".  THE PLANT FOR IT SURVIVED THE WHOLE SUITE, which is the finding worth carrying past this row. Restoring the ternary left 2703 tests green: the classifier, both records and the single-sourcing scan existed and nothing drove a vendor 4xx through a provider and looked at what the caller got. `security_vendor_4xx_never_opens_the_circuit.spec.ts` is the witness W2 names, and the re-plant reddens three of its six cases."
+    },
+    "packages/ai/src/providers/base_provider.ts:269": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "3692c6d",
+      "reason": "FINDING 64: `probeReachability` collapsed a rejected TLS handshake into `unreachable`, leaving `tls_untrusted` with no producer at all. The vocabulary had the word and nothing ever said it, so an operator whose model server was running behind an expired certificate was told the box was not there and went to restart a healthy process.  The probe reads the SAME verdict the throw reads now, and that is what closes it rather than a third arm: the old code asked `isPinRefusal`, which is a two-way question about a five-member vocabulary, so a TLS rejection, a caller hang-up and the byte ceiling all answered \"not a refusal\" and became one word. `TRANSPORT_VERDICTS` carries a probe reason per kind, including `tls_untrusted`, and the record is total over the KERNEL's vocabulary, so a sixth kind is a compile error here instead of a silent collapse."
+    },
+    "packages/ai/src/services/residency_gate.ts:113": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "3692c6d",
+      "reason": "FINDING 141, AND IT WAS ONE PREFIX TEST: `local-only` residency admitted any public host whose name begins with the four characters \"127.\". `127.0.0.1.attacker.example` is such a name, so a tenant whose posture says its data must not leave the box had its prompts sent to whoever registered it. A prefix test on a HOSTNAME is not an address test: loopback is a fact about an address and a name is a DNS question the transport answers.  It is the kernel's `isLoopbackUrl` now, from the `egress` subpath `validate_config.ts` already imported, which matches localhost, 127.0.0.0/8, ::1 and IPv4-mapped loopback, and whose own docblock states that private and cloud-metadata ranges stay blocked and that a name which merely RESOLVES to loopback is not matched, so the exemption cannot be abused through DNS rebinding.  W2 is explicit that this is a CORRECT FUNCTION and not a forcing construct: nothing stops the next hand-written hostname comparison, which is a known-uncaught row with a ticket rather than a claim that the class is closed. Both the shipped defect and the widening the review caught were planted and watched: the first reddens one case, the second five."
     }
   }
 }

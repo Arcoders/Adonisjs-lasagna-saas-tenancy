@@ -282,8 +282,21 @@ const TOTAL = 183
  * TEXT, which is what makes it a ratchet rather than an opinion, and the price is that it cannot
  * see a rename that carries a defect with it. Only the rows' reasons tell those apart, and they
  * are read rather than checked.
+ *
+ * FORTY-ONE SINCE 3692c6d, AND W2 CLOSED THREE AT ONCE. Two findings sat on one line,
+ * base_provider.ts:148, and they were the same ternary: every non-429 status collapsed into a
+ * provider-health code, so a vendor 400 opened a circuit keyed by the API key that every tenant
+ * on it shares, and the 503 the client got invited the retry that manufactured the next failure.
+ * :269 is the probe collapsing a TLS rejection into unreachable, which left tls_untrusted with no
+ * producer at all: the vocabulary had the word and nothing ever said it. And residency_gate.ts:113
+ * was one prefix test, host.startsWith("127."), true of 127.0.0.1.attacker.example, so local-only
+ * sent a tenant's prompts to whoever registered that name.
+ *
+ * THE PLANT FOR THE FIRST ONE SURVIVED THE WHOLE SUITE before its witness existed, over 2703
+ * tests, with the classifier and both total records already in place. A closed row is not the same
+ * claim as a watched one, and this count cannot tell them apart: only the rows' reasons can.
  */
-const CLOSED_FLOOR = 38
+const CLOSED_FLOOR = 41
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

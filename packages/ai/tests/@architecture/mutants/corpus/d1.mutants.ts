@@ -1,31 +1,3 @@
-import type { Mutant } from '../closed_patterns.js'
-
-/**
- * D1, the wire and providers rail. Two patterns now, and the second is the first a RAIL has closed.
- *
- * D1-I2 came first and for the reason the ledger's docblock gives: a mutant needs a site where the
- * repair has landed, and the embedding provider's unbounded buffered read was the only one D1 had,
- * closed by EGR-01 in `daf3c5e`. It is also the one mutant in this corpus with a real guard rather
- * than a ticket, and that is not luck: the repair came with `check-bounded-reads.mjs`, so the pattern
- * acquired a mechanism and a mutant on the same day.
- *
- * D1-I1 copies that shape, which is what the ledger asks of every rail, with one divergence it
- * cannot avoid. The rule is that a rail writes its pattern's mutant IN the commit that repairs it,
- * and `closedBy` names a commit: a commit cannot name itself, so the repair is `1616dcf` and these
- * rows are the commit after it. The anchors census is in the same position for the same reason, and
- * the two move together. The window is one commit long and the debt ledger is accurate inside it,
- * which is the difference from the inert corpus the rule was written against.
- *
- * ## ONE OF THE THREE HAS A REAL GUARD AND TWO HAVE THE COMPILER
- *
- * The framer mutant reddens `check-ai-wire-bound.mjs`, the scan W1 asks for, so it is named. The two
- * dialect mutants have no scanner and `kind: 'none'` says so, because their oracle is the TYPECHECK:
- * `WireAccumulator` has no `+`, so restoring the `+=` is a compile error on that line and a scan
- * holding the same thing would be the redundant device this bundle punishes. This corpus plants text
- * and runs the exported auditors; it does not run `tsc`, so what it can honestly say about those two
- * is that no scanner catches them and that the type does. The planting was done by hand and watched,
- * both arms, which is what section 8's honesty bound asks for.
- */
 export const D1_MUTANTS = {
   'D1-I1': [
     {
@@ -110,6 +82,66 @@ export const D1_MUTANTS = {
     },
   ],
   'D1-I2': [
+    {
+      id: 'mut.ai_d1_i2_the_ternary_is_back_at_the_chat_adapter',
+      pattern: 'D1-I2',
+      location: 'packages/ai/src/providers/base_provider.ts',
+      anchor:
+        "      const verdict = classifyEgressFailure({ kind: 'http', status: res.status })" +
+        String.fromCharCode(10) +
+        '      throw new AIException(verdict.code, `${this.name} returned HTTP ${res.status}`)',
+      replacement:
+        "      const verdict = { code: res.status === 429 ? 'rate_limited' : " +
+        "'provider_unavailable' } as const",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner, and the reason is the shape of the defect rather than a gap: the verdict is a ' +
+          'VALUE, so what is wrong about this mutant is the answer it carries and not a pattern in ' +
+          'the text. The single-sourcing spec would catch a ternary written at a call site, which is ' +
+          'the regression a later author writes by hand, and this plant deliberately keeps the ' +
+          'classifier-call shape so the scan stays silent and only the verdict is wrong. The oracle ' +
+          'is security_vendor_4xx_never_opens_the_circuit.spec.ts, the 401 case and the 400 case: ' +
+          'that whole file exists because this plant survived 2703 tests before it did.',
+      },
+      severity: 'high',
+      reviewed: '2026-11-19',
+      closedBy: '3692c6d',
+      why:
+        'THE MUTANT THAT SURVIVED BEFORE ITS WITNESS EXISTED, which is why this row names a ' +
+        'spec rather than a scanner. Restoring the ternary left the entire AI suite green over ' +
+        '2703 tests: the classifier, both total records and the single-sourcing scan were all ' +
+        'in place, and nothing drove a vendor 4xx through a provider and looked at what the ' +
+        'caller got. The plant is shaped to keep compiling, so the rest of the arm is ' +
+        'untouched and only the VERDICT is wrong, which is exactly the regression a later ' +
+        'author would write by hand.',
+    },
+    {
+      id: 'mut.ai_d1_i2_loopback_is_a_prefix_again',
+      pattern: 'D1-I2',
+      location: 'packages/ai/src/services/residency_gate.ts',
+      anchor: '  return isLoopbackUrl(baseUrl)',
+      replacement: "  return new URL(baseUrl).hostname.toLowerCase().startsWith('127.')",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner: whether a hostname classifier is CORRECT is not a property of its text, and a ' +
+          'scan requiring the call to isLoopbackUrl would be a spelling rule any wrapper satisfies. ' +
+          'The oracle is security_residency_gate.spec.ts, the attacker-hostname case, with the ' +
+          'anti-inert case beside it for the widening: re-pointing at isInternalAddressLiteral keeps ' +
+          'the first case green and admits every RFC1918 endpoint under local-only.',
+      },
+      severity: 'high',
+      reviewed: '2026-11-19',
+      closedBy: '3692c6d',
+      why:
+        'The shipped defect, restored to its sharpest line. `127.0.0.1.attacker.example` passes ' +
+        "a prefix test and is a public host, so `local-only` sent the tenant's prompts to " +
+        'whoever registered the name. The WIDENING is the second half and has its own oracle: ' +
+        're-pointing at `isInternalAddressLiteral` keeps this case green, because an attacker ' +
+        'hostname is not an internal literal either, and admits every RFC1918 endpoint under a ' +
+        'posture that says the data stays on this machine.',
+    },
     {
       id: 'mut.ai_d1_i2_unbounded_embedding_body',
       pattern: 'D1-I2',
