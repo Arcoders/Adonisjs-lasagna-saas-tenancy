@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 154,
-    "closed": 29,
-    "byHand": 38
+    "open": 153,
+    "closed": 30,
+    "byHand": 39
   },
   "rows": [
     {
@@ -1141,10 +1141,12 @@
     {
       "location": "packages/ai/src/services/embedding_ingestion_service.ts:543",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (!body) return ''",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "89e59da",
+      "reason": "`if (!body) return ''`, and for once the anchor and the defect are the same line. `#drainBounded` answered the empty string for two different facts, \"the response carried no body object\" and \"the response carried a body that drained to nothing\", so an ingest of nothing succeeded as a one-chunk ingest. Both reachable outcomes were wrong: on a permissive backend an empty row was stored and reported `{ count: 1, inserted: 1 }`, and on a strict OpenAI-compatible backend the provider answered 400, which maps to `provider_unavailable`, so an empty document recorded a FAILURE against a perfectly healthy provider’s circuit and could trip a breaker. The drain answers a union now and this arm is `{ ok: false, reason: 'empty_body' }`, which `#fetchDocument` turns into the same `doc_fetch_blocked` class every other failure of that fetch already uses: an empty body was the one failure mode of this fetch that SUCCEEDED, which is what the `string` return type made expressible. THE UNION ALONE DOES NOT CLOSE THE SIBLING ARM, and the row says so because the census never filed it: a zero-byte 200 drains to `Buffer.concat([])`, which is the empty string and is assignable to any `text: string`, so the success arm carries a file-local `NonEmptyText` brand mintable only through a function that answers `null`. Remove either the union or the brand and the same two witnesses go red, which is how it was measured rather than argued."
     },
     {
       "location": "packages/ai/src/services/ingestion_offload.ts:169",

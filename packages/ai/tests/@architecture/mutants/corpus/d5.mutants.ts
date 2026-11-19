@@ -52,6 +52,58 @@ import type { Mutant } from '../closed_patterns.js'
  * that a priced model places both holds in order.
  */
 export const D5_MUTANTS = {
+  'D5-I8': [
+    {
+      id: 'mut.ai_d5_i8_no_body_is_an_empty_document',
+      pattern: 'D5-I8',
+      location: 'packages/ai/src/services/embedding_ingestion_service.ts',
+      anchor: "    if (!body) return { ok: false, reason: 'empty_body' }",
+      replacement: "    if (!body) return { ok: true, text: '' as NonEmptyText }",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scan, and Q8 asks for none in those words: this is one private method in one file, ' +
+          'and a rule with one subject is the redundant device this bundle punishes. The brand ' +
+          'makes the plant need a CAST, which is the shape `check-ai-invariant-17.mjs` scans for ' +
+          'the one exported brand in this package, and this one is unexported precisely so no ' +
+          'call site outside the module can write that cast. The oracle is `a 204 with no body at ' +
+          'all is a typed refusal`.',
+      },
+      why:
+        'The shipped line, restored through the only spelling the brand leaves: a cast. It is the ' +
+        'arm the result union closes on its own, and the defect it restores is the one the finding ' +
+        'measured, an ingest of nothing answering `{ count: 1, inserted: 1 }` on a permissive ' +
+        'backend and recording a provider FAILURE against a healthy circuit on a strict one.',
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: '89e59da',
+    },
+    {
+      id: 'mut.ai_d5_i8_the_zero_chunk_arm_the_union_cannot_close',
+      pattern: 'D5-I8',
+      location: 'packages/ai/src/services/embedding_ingestion_service.ts',
+      anchor: "    if (text === null) return { ok: false, reason: 'empty_body' }",
+      replacement: '    if (text === null) return { ok: true, text: NON_EMPTY as NonEmptyText }',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'Same reason as the arm above, and this is the sharper of the two: it is the case the ' +
+          'review proved a union cannot reach, because a body object IS present and drains to ' +
+          'nothing. The oracle is `a 200 with ZERO BYTES is a typed refusal too, which the union ' +
+          'alone does not close`, plus the whitespace case beside it.',
+      },
+      why:
+        'THE ARM THE RESULT UNION DOES NOT CLOSE, which is why the success member is branded rather ' +
+        'than typed `string`. A 200 with zero bytes drains to `Buffer.concat([])`, which is the ' +
+        'empty string and is perfectly assignable to a `text: string`, so every `ok: true` shape ' +
+        'stays satisfiable without the brand. Planting it and the mint\u2019s own refusal separately ' +
+        'is what showed the union and the brand are two controls rather than two names: remove ' +
+        'either and the same two witnesses go red.',
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: '89e59da',
+    },
+  ],
   'D5-I7': [
     {
       id: 'mut.ai_d5_i7_the_sole_dispatch_bounds_nothing',

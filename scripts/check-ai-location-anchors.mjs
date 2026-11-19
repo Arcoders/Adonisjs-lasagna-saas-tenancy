@@ -204,8 +204,23 @@ const TOTAL = 183
  * surfaces and eight call sites. The row's reason records what a stall used to pin, since it is not
  * a reservation: at that point no currency hold exists, so what it held was the liveness handle,
  * the connection and the request slot, once per candidate through the router's budget filter.
+ *
+ * THIRTY SINCE `89e59da`, AND Q7 IN BETWEEN CLOSED NOTHING. Q8 closes
+ * `embedding_ingestion_service.ts:543`, the `if (!body) return ''` of `#drainBounded`, and for once
+ * the anchor and the defect are the same line: the empty string stood for two different facts, no
+ * body object and a body that drained to nothing, so an ingest of nothing succeeded as a one-chunk
+ * ingest. The row's reason also records the sibling arm the census never filed, since the result
+ * union does not reach it: a zero-byte 200 drains to the empty string, which is assignable to any
+ * `text: string`, so the success member is branded.
+ *
+ * Q7 is the pass's one rail with nothing for its follower to close, and that is in its own commit
+ * message rather than here: its census location is the parse side's `sourceUrl` check, which has no
+ * LENGTH bound, and the repair is a payload ceiling one level up, so the line is untouched and
+ * `COVERAGE.md`'s row for it already said "NOT covered: a sourceUrl field-length bound as such".
+ * That is this count's floor met four times in one pass, and the fourth time the generated table
+ * had written it down in advance.
  */
-const CLOSED_FLOOR = 29
+const CLOSED_FLOOR = 30
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60
