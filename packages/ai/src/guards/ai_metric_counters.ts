@@ -411,12 +411,27 @@ export interface AiMetricSources {
   replication?: () => AiReplicationLagSample | undefined
 }
 
-/** The fleet-level replication position, with the tenant dimension already discarded. */
+/**
+ * The fleet-level replication position, with the tenant dimension already discarded.
+ *
+ * IT CARRIES THREE NUMBERS NOW AND NOT TWO, which is A8 reaching the one consumer that has to be
+ * numbers. A gauge cannot carry a union, so the honest shape is one number per FACT rather than one
+ * number that tried to carry two: `worstLag` counts committed rows not yet confirmed off-site, which
+ * is the ordinary state of any deployment between cron runs, and `tenantsAboveHead` counts tenants
+ * whose replication mark is above their surviving chain head, which is either a tamper or an
+ * undeclared retention path. Folding the second into the first is what `Math.max(0, ...)` did, and
+ * it reported the worse fact as zero.
+ */
 export interface AiReplicationLagSample {
-  /** Worst lag across tenants, in `seq` units. */
+  /** Worst BEHIND figure across tenants, in `seq` units. Above-head tenants contribute 0 here. */
   readonly worstLag: number
-  /** How many tenants have anything unconfirmed at all. */
+  /** How many tenants have committed rows not confirmed off-site. */
   readonly laggingTenants: number
+  /**
+   * How many tenants are ABOVE their surviving head: rows a receipt claims are off-site are gone
+   * from this database. Its own series because its own alert is a different alert.
+   */
+  readonly tenantsAboveHead: number
 }
 
 /**
@@ -459,6 +474,10 @@ export function aiMetricFamilies(sources: AiMetricSources = {}): SatelliteMetric
       samples: [
         { labels: { kind: 'worst' }, value: replication.worstLag },
         { labels: { kind: 'tenants_behind' }, value: replication.laggingTenants },
+        // A SEPARATE SERIES AND NOT A WIDER MEANING FOR `worst`. An operator alerting on
+        // `kind="worst"` is asking "how much is unprotected"; this one answers "how much that WAS
+        // protected is gone", and an alert on the second is the one that pages somebody.
+        { labels: { kind: 'tenants_above_head' }, value: replication.tenantsAboveHead },
       ],
     })
   }
@@ -530,7 +549,9 @@ function readReplication(read: AiMetricSources['replication']): AiReplicationLag
   try {
     const sample = read()
     if (!sample) return undefined
-    return Number.isFinite(sample.worstLag) && Number.isFinite(sample.laggingTenants)
+    return Number.isFinite(sample.worstLag) &&
+      Number.isFinite(sample.laggingTenants) &&
+      Number.isFinite(sample.tenantsAboveHead)
       ? sample
       : undefined
   } catch {

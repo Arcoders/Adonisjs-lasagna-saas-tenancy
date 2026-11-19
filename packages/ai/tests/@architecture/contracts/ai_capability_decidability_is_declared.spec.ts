@@ -100,7 +100,7 @@ test.group('contract: a capability declares who decides it', () => {
       for (const params of [{}, { mode: 'exempt' }, { detectors: [] }, { providers: [] }]) {
         const noRequest = decide(params, posture, null, {
           offsiteReplication: false,
-          replicationLag: null,
+          replicationStanding: null,
         })
         assert.oneOf(noRequest.kind, ['holds', 'refused', 'undecidable'], id)
         assert.isString(noRequest.evidence)
@@ -121,7 +121,7 @@ test.group('contract: a capability declares who decides it', () => {
     assert,
   }) => {
     // `audit.replication.offsite` is the only decider of the fourteen that reads
-    // `offsiteReplication` and `replicationLag`, which are the two posture fields that
+    // `offsiteReplication` and `replicationStanding`, which are the two posture fields that
     // need a container lookup and so are absent on the request path. Asserting the
     // specific member matters and `oneOf` would not do: returning `holds` there would
     // claim every committed audit row is confirmed off-site on the strength of nobody
@@ -148,9 +148,20 @@ test.group('contract: a capability declares who decides it', () => {
     // And with the half present it decides, so the arm above is not swallowing the work.
     const measured = CAPABILITY_DECIDERS['audit.replication.offsite']({}, posture, null, {
       offsiteReplication: true,
-      replicationLag: 0,
+      replicationStanding: { kind: 'current' as const },
     })
     assert.equal(measured.kind, 'holds')
+
+    // AND THE THIRD STANDING REFUSES, which `replicationLag: 0` could not express: the clamp in
+    // `replicationLag` produced 0 both for "everything is confirmed off-site" and for "rows a
+    // receipt claims are off-site are GONE from this database", so the strongest sentence in the
+    // matrix was reachable from the state it most needs to refuse.
+    const wiped = CAPABILITY_DECIDERS['audit.replication.offsite']({}, posture, null, {
+      offsiteReplication: true,
+      replicationStanding: { kind: 'above_head' as const, excess: 40 },
+    })
+    assert.equal(wiped.kind, 'refused')
+    assert.include(wiped.evidence, 'ABOVE the surviving chain head')
   })
 
   test('the attester forwards the parameters it was given to the judge', ({ assert }) => {
@@ -167,7 +178,7 @@ test.group('contract: a capability declares who decides it', () => {
       embeddingsConfigured: true,
       extractionBodyInspected: false,
       offsiteReplication: false,
-      replicationLag: null,
+      replicationStanding: null,
     }
     const asked = attestCapability('output.dlp', { detectors: ['jwt'] }, posture)
     assert.equal(asked.status, 'action-needed')

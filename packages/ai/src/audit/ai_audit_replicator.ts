@@ -3,7 +3,7 @@ import {
   AI_AUDIT_REPLICATION_TIMEOUT_MS,
   DEFAULT_AI_AUDIT_REPLICATION_BATCH_SIZE,
 } from '../config/constants.js'
-import { buildReplicationBatch, replicationLag, validateReceipt } from './audit_replication.js'
+import { buildReplicationBatch, replicationStanding, validateReceipt } from './audit_replication.js'
 import { planCheckpointAdvance } from './checkpoint_advance.js'
 import type AiAuditReader from './ai_audit_reader.js'
 import type { ReplicationPosition } from './audit_replication.js'
@@ -266,4 +266,4 @@ export default class AiAuditReplicator {
 }
 
 /** Re-exported so a caller reporting a run does not also have to import the pure module. */
-export { replicationLag }
+export { replicationStanding }

@@ -1,3 +1,4 @@
+import type { ReplicationStanding } from '../audit/audit_replication.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { AiDlpAction } from '../config/constants.js'
@@ -279,11 +280,18 @@ export interface ReportOnlyPosture {
    * Kept SEPARATE from {@link offsiteReplication} rather than folded into it, because
    * the two facts support different sentences and conflating them would overstate the
    * weaker one. A registered destination means rows were handed to something,
-   * best-effort, with no receipt and no record of how far it got. A lag of 0 means
-   * every committed row is confirmed elsewhere under a stored receipt, which is the
-   * claim an auditor can actually rest on. `null` is neither, and is not the same as 0.
+   * best-effort, with no receipt and no record of how far it got. A `current` standing means
+   * every committed row is confirmed elsewhere under a stored receipt AND no mark sits above its
+   * chain head, which is the claim an auditor can actually rest on. `null` is neither.
+   *
+   * IT WAS A NUMBER, AND THE NUMBER COULD NOT REFUSE THE ONE STATE AN ATTESTATION MUST. A lag of
+   * 0 was produced both by "everything is confirmed off-site" and, through
+   * `Math.max(0, headSeq - replicatedSeq)`, by "rows a receipt claims are off-site are GONE from
+   * this database", and the decider below read 0 as the strongest sentence in the matrix. A
+   * closed union makes the third state a member the decider has to answer, which is the whole of
+   * A8 arriving one layer up from where it was filed.
    */
-  readonly replicationLag: number | null
+  readonly replicationStanding: ReplicationStanding | null
 }
 
 export interface ReportPosture extends DeployPosture, ReportOnlyPosture {}

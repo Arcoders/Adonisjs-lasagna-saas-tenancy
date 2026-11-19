@@ -139,7 +139,7 @@ export const AI_MODULE_GRAPH: Readonly<Record<AiModule, readonly AiModule[]>> = 
   compliance: ['audit', 'guards', 'retrieval', 'runtime'],
   config: ['compliance', 'extraction', 'guards'],
   cost: ['access', 'config', 'guards', 'runtime'],
-  diagnostics: ['boot', 'compliance', 'config', 'guards', 'retrieval', 'runtime'],
+  diagnostics: ['audit', 'boot', 'compliance', 'config', 'guards', 'retrieval', 'runtime'],
   egress: ['compliance', 'config', 'guards', 'runtime'],
   extraction: [
     'access',
@@ -269,6 +269,14 @@ export const TARGET_RULES: readonly {
     ],
     owner: 'D10',
     why: 'two checks ask the mount gate which operations a host allow-listed, which is the only place that answer exists. It is also the whole of the boot and diagnostics cycle, so closing it closes a cycle too',
+  },
+  {
+    rule: 'diagnostics/ imports config/ and runtime/ only',
+    from: 'diagnostics',
+    to: 'audit',
+    sites: ['diagnostics/ai_audit_check.ts -> audit/audit_replication.ts'],
+    owner: 'D6',
+    why: 'the ai_audit check reports where the off-site copy stands, and A8 moved that judgement out of its SQL and into `replicationStanding`, which is the audit rail s own pure function. The edge is new and the alternative was worse: the query used to compute the lag itself, as a subtraction under a WHERE that dropped the negative case, and its derived table was driven from the chain table so a wiped tenant produced no row at all and the check printed that every tenant was fully replicated. Two readers judging the same fact in two places is what let one of them be wrong for the life of the feature, so the doctor reads positions and the rail judges them',
   },
   {
     rule: 'diagnostics/ imports config/ and runtime/ only',

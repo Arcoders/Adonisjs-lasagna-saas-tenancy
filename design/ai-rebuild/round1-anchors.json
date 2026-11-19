@@ -12,7 +12,7 @@
     "total": 183,
     "open": 153,
     "closed": 30,
-    "byHand": 39,
+    "byHand": 41,
     "repaired": 1
   },
   "rows": [
@@ -1035,17 +1035,19 @@
       "location": "packages/ai/src/services/ai_compliance_controls.ts:141",
       "severity": "high",
       "status": "open",
-      "anchorSource": "derived",
-      "anchor": "reportPosture(ai(config), { offsiteReplication: false, replicationLag: lag })",
-      "lines": 1
+      "anchorSource": "hand",
+      "anchor": "        reportPosture(ai(config), { offsiteReplication: false, replicationStanding: standing })",
+      "lines": 1,
+      "reason": "A8 MOVED THIS LINE AND OWNS NEITHER DEFECT, so the row is re-anchored OPEN rather than closed, on the footing G4 set for `residency_gate.ts:134`. The replication posture stopped being a number: `replicationLag: number | null` could not express \"the mark is ABOVE the surviving head\", because `Math.max(0, headSeq - replicatedSeq)` clamped that to 0, and this decider read 0 as \"every committed audit row is confirmed off-site\" in an ATTESTATION. So the strongest sentence in the matrix was reachable from the state the matrix most needs to refuse, which is worse than the gauge case A8 was filed about. The field is a closed union now and the decider has a third arm that refuses. WHAT D7-I1 STILL OWNS HERE IS UNTOUCHED: the literal `offsiteReplication: false` on this very line, a posture field this control hardcodes rather than reads, so a host with a registered audit destination is attested as having none. A8 changed the sibling property and left that one exactly where it was, which is why closing this row would be a false reading of a true text change."
     },
     {
       "location": "packages/ai/src/services/ai_compliance_controls.ts:149",
       "severity": "medium",
       "status": "open",
-      "anchorSource": "derived",
-      "anchor": "attestation.status === 'action-needed' && lag === null ? 'info' : attestation.status,",
-      "lines": 1
+      "anchorSource": "hand",
+      "anchor": "          attestation.status === 'action-needed' && standing === null ? 'info' : attestation.status,",
+      "lines": 1,
+      "reason": "A8 MOVED THIS LINE AND OWNS NEITHER DEFECT, so the row is re-anchored OPEN rather than closed, on the footing G4 set for `residency_gate.ts:134`. The replication posture stopped being a number: `replicationLag: number | null` could not express \"the mark is ABOVE the surviving head\", because `Math.max(0, headSeq - replicatedSeq)` clamped that to 0, and this decider read 0 as \"every committed audit row is confirmed off-site\" in an ATTESTATION. So the strongest sentence in the matrix was reachable from the state the matrix most needs to refuse, which is worse than the gauge case A8 was filed about. The field is a closed union now and the decider has a third arm that refuses. WHAT D7-I2 STILL OWNS HERE IS UNTOUCHED: the softening itself. An `action-needed` attestation becomes `info` when nothing was measured, and the two readings that collapse into that `null`, \"nobody looked\" and \"no sink is wired\", are still one value. A8 renamed the local and the type behind it; it did not split the null, which is D7-I2's four-member reading and lands with that rail."
     },
     {
       "location": "packages/ai/src/services/ai_compliance_service.ts:284",

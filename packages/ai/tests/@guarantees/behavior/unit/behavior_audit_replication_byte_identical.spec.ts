@@ -1,10 +1,11 @@
 import { test } from '@japa/runner'
 import {
   buildReplicationBatch,
-  laggingTenantCount,
-  replicationLag,
+  replicationStanding,
+  tenantsByStanding,
+  unprotectedRows,
   validateReceipt,
-  worstReplicationLag,
+  worstReplicationStanding,
 } from '../../../../src/audit/audit_replication.js'
 import { auditEntryToRecord, toNdjsonLine } from '../../../../src/audit/ai_audit_export.js'
 import {
@@ -137,32 +138,85 @@ test.group('behavior: a receipt is bounded and stored, never parsed', () => {
   })
 })
 
-test.group('behavior: replication lag arithmetic', () => {
-  test('lag is committed minus confirmed, and never negative', ({ assert }) => {
-    assert.equal(replicationLag({ tenantId: 't', headSeq: 10, replicatedSeq: 4 }), 6)
-    assert.equal(replicationLag({ tenantId: 't', headSeq: 10, replicatedSeq: 10 }), 0)
-    // A mark ahead of the head means rows were replicated and then removed from this
-    // box. Strange, but not NEGATIVE exposure, and a gauge that went below zero would
-    // stop meaning "how much is only here".
-    assert.equal(replicationLag({ tenantId: 't', headSeq: 3, replicatedSeq: 9 }), 0)
+test.group('behavior: a replication position has three standings, not a clamped number', () => {
+  test('behind is committed minus confirmed', ({ assert }) => {
+    assert.deepEqual(replicationStanding({ tenantId: 't', headSeq: 10, replicatedSeq: 4 }), {
+      kind: 'behind',
+      rows: 6,
+    })
     // Never replicated reads as fully exposed, which is the honest reading.
-    assert.equal(replicationLag({ tenantId: 't', headSeq: 5, replicatedSeq: 0 }), 5)
+    assert.deepEqual(replicationStanding({ tenantId: 't', headSeq: 5, replicatedSeq: 0 }), {
+      kind: 'behind',
+      rows: 5,
+    })
   })
 
-  test('the fleet numbers are a worst case and a count, never a per-tenant series', ({
+  test('equal marks are current', ({ assert }) => {
+    assert.deepEqual(replicationStanding({ tenantId: 't', headSeq: 10, replicatedSeq: 10 }), {
+      kind: 'current',
+    })
+  })
+
+  test('A MARK ABOVE THE HEAD IS ITS OWN STANDING, which the clamp reported as zero', ({
     assert,
   }) => {
+    // THE CASE THIS SPEC USED TO ASSERT THE OPPOSITE OF, and the rewrite is part of A8. It read
+    // "a mark ahead of the head means rows were replicated and then removed from this box.
+    // Strange, but not NEGATIVE exposure", and pinned `replicationLag(...) === 0` for it. That is
+    // right about arithmetic and wrong about what the number was for: rows confirmed off-site and
+    // then GONE from this database is the state the chain's strongest corroborating signal should
+    // be shouting about, and the clamp made it the same zero that means "everything is safely
+    // elsewhere".
+    assert.deepEqual(replicationStanding({ tenantId: 't', headSeq: 3, replicatedSeq: 9 }), {
+      kind: 'above_head',
+      excess: 6,
+    })
+  })
+
+  test('a WIPED tenant has no head at all, and that is above_head by the whole mark', ({
+    assert,
+  }) => {
+    // The case no chain-driven query could even produce: with the join driven from the chain
+    // table a tenant with no rows contributed no group, so it never reached this type. `null` is
+    // not 0, which already meant "has rows, none replicated".
+    assert.deepEqual(replicationStanding({ tenantId: 't', headSeq: null, replicatedSeq: 40 }), {
+      kind: 'above_head',
+      excess: 40,
+    })
+    // And a tenant with no rows that never replicated owes nothing, which is current.
+    assert.deepEqual(replicationStanding({ tenantId: 't', headSeq: null, replicatedSeq: 0 }), {
+      kind: 'current',
+    })
+  })
+
+  test('the fleet summary ranks above_head over behind, and counts each kind', ({ assert }) => {
     const positions = [
       { tenantId: 'a', headSeq: 10, replicatedSeq: 10 },
       { tenantId: 'b', headSeq: 20, replicatedSeq: 5 },
       { tenantId: 'c', headSeq: 7, replicatedSeq: 6 },
     ]
-    // The alert an operator wants is "is anything falling behind", which the maximum
-    // answers exactly, without the scrape fanning out per tenant.
-    assert.equal(worstReplicationLag(positions), 15)
-    assert.equal(laggingTenantCount(positions), 2)
-    assert.equal(worstReplicationLag([]), 0)
-    assert.equal(laggingTenantCount([]), 0)
+    // Within one kind the bigger number wins, which is what `lag > worst` did for the only kind
+    // it could express.
+    assert.deepEqual(worstReplicationStanding(positions), { kind: 'behind', rows: 15 })
+    assert.deepEqual(tenantsByStanding(positions), { current: 1, behind: 2, above_head: 0 })
+
+    // ONE above-head tenant outranks a fleet of badly lagging ones, even with a smaller number:
+    // being behind is where every deployment sits between cron runs, and above-head means rows
+    // that WERE protected are gone.
+    const wiped = [...positions, { tenantId: 'd', headSeq: null, replicatedSeq: 2 }]
+    assert.deepEqual(worstReplicationStanding(wiped), { kind: 'above_head', excess: 2 })
+    assert.deepEqual(tenantsByStanding(wiped), { current: 1, behind: 2, above_head: 1 })
+
+    assert.deepEqual(worstReplicationStanding([]), { kind: 'current' })
+    assert.deepEqual(tenantsByStanding([]), { current: 0, behind: 0, above_head: 0 })
+  })
+
+  test('the gauge number carries ONE fact, so above_head contributes no lag', ({ assert }) => {
+    assert.equal(unprotectedRows({ kind: 'behind', rows: 9 }), 9)
+    assert.equal(unprotectedRows({ kind: 'current' }), 0)
+    // Not because it is safe, but because it is a different fact, counted on its own series. One
+    // number cannot carry two, which is what the clamp tried to make it do.
+    assert.equal(unprotectedRows({ kind: 'above_head', excess: 40 }), 0)
   })
 })
 

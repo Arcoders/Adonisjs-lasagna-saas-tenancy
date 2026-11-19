@@ -398,25 +398,39 @@ export default class AiAuditReader {
   /**
    * Every tenant's committed head against its replicated mark, in one pass.
    *
-   * A LEFT JOIN rather than two reads zipped in memory, because the two are only
-   * comparable when read at the same instant: a row committed between a head query and
-   * a checkpoint query would show up as lag that does not exist, and a gauge that
-   * flickers is a gauge nobody keeps an alert on. Tenants that have never replicated
-   * appear with `replicatedSeq: 0`, which is the honest reading (nothing is off-box)
-   * rather than an absence the caller has to interpret.
+   * One query rather than two reads zipped in memory, because the two are only comparable when
+   * read at the same instant: a row committed between a head query and a checkpoint query would
+   * show up as lag that does not exist, and a gauge that flickers is a gauge nobody keeps an alert
+   * on.
+   *
+   * IT WAS A LEFT JOIN **DRIVEN FROM THE CHAIN TABLE**, AND THAT IS THE DEFECT A8 IS ABOUT. A
+   * tenant whose rows are gone contributes no group to the aggregate, so it produced no row here,
+   * so nothing downstream could report on it: the state where every row a receipt claims is
+   * off-site has vanished from this box was invisible to the one signal an operator trusts over a
+   * new verdict. The clamp in `replicationLag` hid the arithmetic half and the join direction hid
+   * the existence half.
+   *
+   * A FULL JOIN AND NOT THE OTHER LEFT JOIN, which corrects the invariant's own wording. Driving
+   * from the replication table alone just moves the blind spot: a tenant with rows and no
+   * checkpoint, which is every tenant before the first replication run, would then be the one that
+   * disappears. A tenant present on EITHER side has to produce a row, and that is a full outer
+   * join. `head_seq` comes back NULL for a wiped tenant rather than 0, because 0 is a number the
+   * old shape already used for "has rows, none replicated".
    */
   async readReplicationPositions(): Promise<ReplicationPosition[]> {
     const db = await this.deps.getDb()
     const client = db.connection(this.deps.connectionName)
     // safe-sql: both tables are qualified via qualifyBackofficeTable; no interpolated input.
+    // chain-read: aggregate
     const res = await client.rawQuery(
-      `SELECT h.tenant_id, h.head_seq, COALESCE(c.last_replicated_seq, 0) AS replicated_seq ` +
+      `SELECT COALESCE(h.tenant_id, c.tenant_id) AS tenant_id, h.head_seq, ` +
+        `COALESCE(c.last_replicated_seq, 0) AS replicated_seq ` +
         `FROM (SELECT tenant_id, MAX(seq) AS head_seq FROM ${this.#table} GROUP BY tenant_id) h ` +
-        `LEFT JOIN ${this.#replicationTable} c ON c.tenant_id = h.tenant_id`
+        `FULL JOIN ${this.#replicationTable} c ON c.tenant_id = h.tenant_id`
     )
     return rowsOf(res).map((row) => ({
       tenantId: String(row.tenant_id),
-      headSeq: Number(row.head_seq ?? 0),
+      headSeq: row.head_seq === null || row.head_seq === undefined ? null : Number(row.head_seq),
       replicatedSeq: Number(row.replicated_seq ?? 0),
     }))
   }

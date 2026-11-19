@@ -67,7 +67,12 @@ import RetrievalService from '../retrieval/retrieval_service.js'
 import AiAuditWriter, { type AuditDb } from '../audit/ai_audit_writer.js'
 import AiAuditReader from '../audit/ai_audit_reader.js'
 import AiAuditReplicator from '../audit/ai_audit_replicator.js'
-import { laggingTenantCount, worstReplicationLag } from '../audit/audit_replication.js'
+import {
+  tenantsByStanding,
+  unprotectedRows,
+  worstReplicationStanding,
+  type ReplicationStanding,
+} from '../audit/audit_replication.js'
 import AiAuditAnomalyWatcher, {
   wireAiAuditAnomalyWatcher,
 } from '../audit/ai_audit_anomaly_watcher.js'
@@ -899,8 +904,9 @@ export default definePlugin({
             positions === null
               ? undefined
               : {
-                  worstLag: worstReplicationLag(positions),
-                  laggingTenants: laggingTenantCount(positions),
+                  worstLag: unprotectedRows(worstReplicationStanding(positions)),
+                  laggingTenants: tenantsByStanding(positions).behind,
+                  tenantsAboveHead: tenantsByStanding(positions).above_head,
                 }
         })
         .catch(() => {
@@ -939,7 +945,7 @@ export default definePlugin({
       // The off-site posture, reading the live lag rather than the config alone: a
       // configured sink whose cron stopped firing is exactly the state a config-only
       // control would report as satisfied while the evidence quietly aged.
-      compliance.register(aiAuditReplicationControl(() => readReplicationLag(app)))
+      compliance.register(aiAuditReplicationControl(() => readReplicationStanding(app)))
       // The generated half of the matrix. One control per host-authored obligation,
       // its citation from the profile and its evidence from what this library can
       // attest to, so `tenant:compliance:report --framework=<anything>` works the day a
@@ -953,7 +959,7 @@ export default definePlugin({
             const registry = await app.container.make(AuditLogDestinationRegistry)
             return registry.list().length > 0
           },
-          replicationLag: () => readReplicationLag(app),
+          replicationStanding: () => readReplicationStanding(app),
         })
         for (const control of generated) compliance.register(control)
       }
@@ -1227,21 +1233,29 @@ function backofficeWiring(app: ApplicationService): { connectionName: string; sc
 }
 
 /**
- * The worst off-site replication lag right now, or null when no sink is configured.
+ * Where the fleet's off-site copy stands right now, or null when no sink is configured.
  *
- * `null` and `0` are deliberately different answers and both callers depend on the
- * distinction: 0 means every committed row is confirmed elsewhere, null means nobody
- * has looked or nothing is wired. A helper that collapsed them would let an
- * unconfigured deployment report the strongest posture in the compliance matrix.
+ * `null` and `{ kind: 'current' }` are deliberately different answers and both callers depend on
+ * the distinction: `current` means every committed row is confirmed elsewhere AND no mark sits
+ * above its head, null means nobody has looked or nothing is wired. A helper that collapsed them
+ * would let an unconfigured deployment report the strongest posture in the compliance matrix.
  *
- * A failed read returns null for the same reason: a report that quietly claims zero lag
- * because a query failed is worse than one that says it could not tell.
+ * A failed read returns null for the same reason: a report that quietly claims the healthiest
+ * standing because a query failed is worse than one that says it could not tell.
+ *
+ * IT RETURNED A NUMBER UNTIL A8 AND THE NUMBER WAS THE DEFECT ONE LAYER ON. `readReplicationLag`
+ * answered `worstReplicationLag`, which clamped a mark above the surviving head to zero, and zero
+ * is what the compliance decider reads as "every committed audit row is confirmed off-site" in an
+ * ATTESTATION. So the strongest sentence in the matrix was reachable from the state the matrix most
+ * needs to refuse, which is worse than the gauge case the invariant was filed about.
  */
-async function readReplicationLag(app: ApplicationService): Promise<number | null> {
+async function readReplicationStanding(
+  app: ApplicationService
+): Promise<ReplicationStanding | null> {
   try {
     const replicator = await app.container.make(AiAuditReplicator)
     if (!replicator.configured) return null
-    return worstReplicationLag(await replicator.positions())
+    return worstReplicationStanding(await replicator.positions())
   } catch {
     return null
   }

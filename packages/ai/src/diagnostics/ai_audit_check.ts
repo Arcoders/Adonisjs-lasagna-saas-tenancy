@@ -3,6 +3,7 @@ import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
 import type { AiConfig } from '../config/define_config.js'
 import type { AuditDb } from '../audit/ai_audit_writer.js'
 import { AI_AUDIT_REPLICATION_TABLE, AI_AUDIT_TABLE } from '../config/constants.js'
+import { replicationStanding, type ReplicationPosition } from '../audit/audit_replication.js'
 
 export interface AiAuditCheckDeps {
   /** The live `ai` config, read at run time so the check reflects the current posture. */
@@ -143,18 +144,36 @@ async function replicationIssues(
 
   const replicationTable = qualifyBackofficeTable(deps.schemaName, AI_AUDIT_REPLICATION_TABLE)
   const auditTable = qualifyBackofficeTable(deps.schemaName, AI_AUDIT_TABLE)
-  let behind: Array<{ tenantId: string; lag: number }>
+  let positions: ReplicationPosition[]
   try {
+    // THE QUERY NO LONGER DECIDES ANYTHING, which is the half of A8 that is about this file.
+    //
+    // It used to compute the lag in SQL, as `h.head_seq - COALESCE(c.last_replicated_seq, 0)`,
+    // and then filter `WHERE h.head_seq > COALESCE(...)`. Two things were wrong and the second is
+    // worse. The subtraction can be negative, which the filter then dropped, so an above-head
+    // tenant was excluded by the WHERE. And the derived table was driven FROM THE CHAIN TABLE, so
+    // a tenant whose rows are gone produced no group, no row and no judgement at all: it was
+    // dropped before the WHERE was ever evaluated, `behind.length === 0`, and this check printed
+    // "every tenant with AI audit rows is fully replicated off-site". Literally true,
+    // operationally a lie, and it is the signal an operator believes over a new verdict.
+    //
+    // Now it reads POSITIONS, in the same full-outer shape `readReplicationPositions` uses so the
+    // two cannot disagree, and `replicationStanding` does the judging in one place.
     // safe-sql: both table names are qualified via qualifyBackofficeTable; no interpolated input.
+    // chain-read: aggregate
     const rows = rowsOf(
       await conn.rawQuery(
-        `SELECT h.tenant_id, h.head_seq - COALESCE(c.last_replicated_seq, 0) AS lag ` +
+        `SELECT COALESCE(h.tenant_id, c.tenant_id) AS tenant_id, h.head_seq, ` +
+          `COALESCE(c.last_replicated_seq, 0) AS replicated_seq ` +
           `FROM (SELECT tenant_id, MAX(seq) AS head_seq FROM ${auditTable} GROUP BY tenant_id) h ` +
-          `LEFT JOIN ${replicationTable} c ON c.tenant_id = h.tenant_id ` +
-          `WHERE h.head_seq > COALESCE(c.last_replicated_seq, 0) ORDER BY lag DESC`
+          `FULL JOIN ${replicationTable} c ON c.tenant_id = h.tenant_id`
       )
     )
-    behind = rows.map((row) => ({ tenantId: String(row.tenant_id), lag: Number(row.lag ?? 0) }))
+    positions = rows.map((row) => ({
+      tenantId: String(row.tenant_id),
+      headSeq: row.head_seq === null || row.head_seq === undefined ? null : Number(row.head_seq),
+      replicatedSeq: Number(row.replicated_seq ?? 0),
+    }))
   } catch (error) {
     // A missing checkpoint table is the ordinary "configured but not migrated yet" state.
     // A warning rather than an error: replication has not started, but nothing about the
@@ -171,28 +190,75 @@ async function replicationIssues(
     ]
   }
 
-  if (behind.length === 0) {
-    return [
-      {
-        code: 'ai_audit_replication_current',
-        severity: 'info',
-        message:
-          'every tenant with AI audit rows is fully replicated off-site. Whether that destination ' +
-          'is genuinely write-once is yours to assure: this library can see that rows landed and a ' +
-          'receipt came back, not that they cannot be rewritten.',
-      },
-    ]
+  const judged = positions.map((position) => ({
+    position,
+    standing: replicationStanding(position),
+  }))
+  const aboveHead = judged
+    .filter((row) => row.standing.kind === 'above_head')
+    .sort(
+      (left, right) =>
+        (right.standing.kind === 'above_head' ? right.standing.excess : 0) -
+        (left.standing.kind === 'above_head' ? left.standing.excess : 0)
+    )
+  const behind = judged
+    .filter((row) => row.standing.kind === 'behind')
+    .sort(
+      (left, right) =>
+        (right.standing.kind === 'behind' ? right.standing.rows : 0) -
+        (left.standing.kind === 'behind' ? left.standing.rows : 0)
+    )
+
+  const issues: DiagnosisIssue[] = []
+
+  // ABOVE HEAD FIRST, AND AT `error`. Rows confirmed off-site and now gone from this box have no
+  // benign reading a report should smooth over: either something removed them, which is the
+  // tamper the chain exists to make visible, or a retention path nobody declared is running. It
+  // is reported before the lag so an operator reading top-down meets the worse fact first.
+  if (aboveHead.length > 0) {
+    const worst = aboveHead[0]!
+    const excess = worst.standing.kind === 'above_head' ? worst.standing.excess : 0
+    issues.push({
+      code: 'ai_audit_replication_above_head',
+      severity: 'error',
+      message:
+        `${aboveHead.length} tenant(s) have a replication mark ABOVE their surviving chain head, ` +
+        `worst ${excess} row(s) (tenant ${worst.position.tenantId}` +
+        `${worst.position.headSeq === null ? ', which has no chain rows left at all' : ''}). ` +
+        'Rows confirmed off-site under a stored receipt are no longer in this database, so either ' +
+        'something removed them or a retention path nobody declared is running. The off-site copy ' +
+        'is the evidence now: re-walk it with `tenant:ai:audit:verify` against the exported ' +
+        'segment before anything else touches this chain.',
+    })
   }
 
-  const worst = behind[0]!
-  return [
-    {
+  if (behind.length > 0) {
+    const worst = behind[0]!
+    const rows = worst.standing.kind === 'behind' ? worst.standing.rows : 0
+    issues.push({
       code: 'ai_audit_replication_lagging',
       severity: 'warn',
       message:
-        `${behind.length} tenant(s) have AI audit rows not confirmed off-site, worst ${worst.lag} ` +
-        `row(s) behind (tenant ${worst.tenantId}). Those rows exist only in this database. ` +
-        'Run `node ace tenant:ai:audit:replicate` and check that its schedule is actually firing.',
-    },
-  ]
+        `${behind.length} tenant(s) have AI audit rows not confirmed off-site, worst ${rows} ` +
+        `row(s) behind (tenant ${worst.position.tenantId}). Those rows exist only in this ` +
+        'database. Run `node ace tenant:ai:audit:replicate` and check that its schedule is ' +
+        'actually firing.',
+    })
+  }
+
+  // The reassuring line is reachable ONLY when nothing else was said. It used to be reachable
+  // whenever the lag query returned no rows, which a wiped tenant guaranteed.
+  if (issues.length === 0) {
+    issues.push({
+      code: 'ai_audit_replication_current',
+      severity: 'info',
+      message:
+        'every tenant with AI audit rows is fully replicated off-site, and every replication mark ' +
+        'is at or below its chain head. Whether that destination is genuinely write-once is yours ' +
+        'to assure: this library can see that rows landed and a receipt came back, not that they ' +
+        'cannot be rewritten.',
+    })
+  }
+
+  return issues
 }

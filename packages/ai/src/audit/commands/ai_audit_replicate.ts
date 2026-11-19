@@ -2,7 +2,12 @@ import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { getConfig } from '@adonisjs-lasagna/sol'
 import AiAuditReplicator from '../ai_audit_replicator.js'
-import { replicationLag } from '../audit_replication.js'
+import {
+  replicationStanding,
+  tenantsByStanding,
+  unprotectedRows,
+  worstReplicationStanding,
+} from '../audit_replication.js'
 
 /**
  * Replicate the append-only AI audit chain to the host's off-site destination, and
@@ -103,13 +108,29 @@ export default class AiAuditReplicate extends BaseCommand {
     // committed while the run was walking are real lag, and a number computed from this
     // run's own arithmetic would report zero while the chain had already moved on.
     const remaining = await replicator.positions()
-    const behind = remaining.filter((position) => replicationLag(position) > 0)
-    if (behind.length > 0) {
-      const worst = Math.max(...behind.map(replicationLag))
+    const counts = tenantsByStanding(remaining)
+    if (counts.behind > 0) {
+      const worst = worstReplicationStanding(
+        remaining.filter((position) => replicationStanding(position).kind === 'behind')
+      )
       this.logger.log(
-        `${behind.length} tenant(s) still behind, worst lag ${worst} row(s). ` +
+        `${counts.behind} tenant(s) still behind, worst lag ${unprotectedRows(worst)} row(s). ` +
           'Rows written since the last confirmed batch are not off-site yet.'
       )
+    }
+    // ABOVE HEAD IS REPORTED BY THIS COMMAND TOO, and it exits 1 for it. The run itself did
+    // nothing wrong, which is why it is not counted among `failures`, but a mark above the
+    // surviving head means rows this command previously confirmed are no longer in the database it
+    // just read. A replication command that notices that and says nothing is the signal the whole
+    // feature exists to provide, withheld at the one moment it is being looked at.
+    if (counts.above_head > 0) {
+      this.logger.error(
+        `${counts.above_head} tenant(s) have a replication mark ABOVE their surviving chain head: ` +
+          'rows confirmed off-site under a stored receipt are gone from this database. The ' +
+          'off-site copy is the evidence now. Run `node ace tenant:doctor` for the per-tenant ' +
+          'breakdown and re-walk the exported segment before anything else touches this chain.'
+      )
+      this.exitCode = 1
     }
 
     if (failures > 0) {

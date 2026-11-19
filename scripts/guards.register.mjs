@@ -1563,6 +1563,35 @@ export const REGISTER = [
     why: "Q7's single mint, held by FILE rather than by property name, which is the review's own correction: a pattern like `\\.queue\\.dispatch\\s*\\(` is evaded by `this.#queue` or `deps.rail` on the first attempt. Rule 1: a call to the queue rail's `dispatch` appears only in `async/ingestion_queue.ts`, so a second site is a payload shape reaching Redis unexamined. Rule 2: inside that file it appears only within `#dispatchBounded`, held by BRACE SPAN rather than by a count, because a count is not a locator and moving the call to another method keeps every count the same, which is the lesson `check-ai-invariant-18.mjs` paid for in D4; plus a floor, since a module that dispatches nowhere satisfied every other rule. Rule 3: the mint has callers from outside its own body, which is the anti-inert half, because a guard that only forbids can be satisfied by deleting the feature. Rule 4: the mint COMPARES something against `AI_QUEUE_PAYLOAD_MAX_BYTES` and measures the payload with `Buffer.byteLength`, because rules 1 to 3 are all true of a sole dispatch that bounds nothing. WHAT IT CANNOT DO, in Q7's own words: the file-level scan does not stop a third method inside that module being written around the mint. Rule 2 reduces the residue to a method that calls the MINT and then does something unbounded of its own, which no source rule sees, and it says nothing about a host's own queue implementation, which is the host's. The behavioural half is three cases in `behavior_ingestion_offload_lifecycle.spec.ts` driving the SINGLE-ingest path, which is the one that had nothing, and asserting the CLASS of the refusal too: an over-large payload is the caller's error, so it is a 400 naming the ceiling rather than the `ingestion_queue_unavailable` 503 the dispatch catch produces, which would invite a retry that cannot succeed. 20 self-test cases",
   },
   {
+    file: 'check-ai-replication-standing.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 09-audit-chain.md, A8",
+    // A8 DECLARES ITS QUERY HALF "SPEC-ENFORCED" AND IN THIS TREE THAT MEANS ENFORCED BY NOTHING.
+    // Its words: nothing in TypeScript sees a join direction, so a rewrite back to driving from
+    // the chain table is caught "only by the real-PG spec, and only when the integration tier
+    // runs". Measured: `packages/ai` has no runnable integration tier in this repository, which
+    // the carry recorded, so the real-PG spec is red-by-absence and the join direction was held by
+    // nothing at all. This guard is that half.
+    //
+    // THREE OF ITS RULES NEEDED A CORRECTION EACH AND TWO CAME FROM THE REAL TREE OR A PLANT,
+    // which is the row's best argument. Rule 1 first anchored statements on `SELECT`, and the
+    // two-table read carries an inner `(SELECT tenant_id, MAX(seq) ...)` on its own line under
+    // prettier, so the clean tree reported two readers where there is one and the floor stopped
+    // meaning anything; it anchors on `rawQuery(` now. Rule 2 first matched
+    // `headSeq - replicatedSeq` literally, which the clean tree refuted because the shipped
+    // judgement subtracts from a LOCAL, then matched a mark immediately after the minus, and a
+    // PLANT walked straight through that: `Number(row.head_seq) - Number(row.replicated_seq)` puts
+    // a `(` between them. It is a line-level rule now, and the minus must be SPACED, because six
+    // of this package's own sentences carry an unspaced hyphen next to the word replicated and
+    // "off-site" fires five of them. And its mark pattern lost its leading `\b`, since `_` is a
+    // word character and `\breplicated` never matched inside `last_replicated_seq`, which is the
+    // SQL column name and therefore the half that was actually wrong in production.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, each arm restored by the inverse edit.
+    why: "A8's residue: the half a closed union of objects cannot reach. What needs no scan is said rather than claimed, since `replicationStanding` returns objects, so `Math.max(0, headSeq - replicatedSeq)` and `if (lag > worst)` stop typechecking and every call site re-decides what `above_head` means for it. Rule 1: every `rawQuery` reading both the chain aggregate and the replication mark is a FULL JOIN and COALESCEs the two tenant ids, held against a floor of two readers in both directions. A tenant present on EITHER side has to produce a row: driving from the chain table loses the tenant whose rows are GONE, which is the defect (a wiped tenant contributed no group, so it was dropped before the WHERE was evaluated and the doctor printed `every tenant with AI audit rows is fully replicated off-site`), and driving from the mark alone loses every tenant that has rows and no checkpoint yet, which is every tenant before the first run. The second half matters as much as the first: a FULL JOIN whose projection takes `h.tenant_id` hands the wiped tenant's row back with a NULL tenant, so the join is fixed and the answer thrown away. Rule 2: the head-minus-mark subtraction appears only inside `replicationStanding`, held in both directions, because two readers computing one fact in two places is what let the SQL one be wrong for the life of the feature. Rule 3: the doctor EMITS `ai_audit_replication_above_head` and emits it at `severity: 'error'`, with the severity required within the same issue literal rather than anywhere in the file, since a code declared and emitted by nothing is this repository's R4 and a severity nobody alerts on is the same control one step softer. WHAT IT CANNOT DO: it reads text, so a query assembled some way it does not recognise is invisible, and it cannot tell whether the FULL JOIN is CORRECT, only that it is there, which is what `security_ai_audit_above_head_real_pg.spec.ts` is for. 22 self-test cases, the real package judged last",
+  },
+  {
     file: 'check-ai-checkpoint-monotonic.mjs',
     state: ACTIVE,
     selfTest: true,

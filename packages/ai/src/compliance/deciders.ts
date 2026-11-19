@@ -344,23 +344,42 @@ export const CAPABILITY_DECIDERS: Record<DecidedCapabilityId, Decider> = {
           'container lookup, and it is not read on the request path. The report reads it.',
       }
     }
-    if (report.replicationLag === 0) {
+    // THE THIRD ARM IS WHY THIS IS A UNION AND NOT A NUMBER. `replicationLag === 0` used to be
+    // the `holds` arm, and `Math.max(0, headSeq - replicatedSeq)` produced 0 for a mark ABOVE the
+    // surviving head: rows a stored receipt claims are off-site, gone from this database. So the
+    // strongest sentence in the matrix was reachable from the state the matrix most needs to
+    // refuse. An attestation is a worse place for that than a gauge, because somebody signs it.
+    const standing = report.replicationStanding
+    if (standing?.kind === 'current') {
       return {
         kind: 'holds',
         evidence:
           'Every committed audit row is confirmed off-site by tenant:ai:audit:replicate, in ' +
           'chain order and byte-identical to the export, under a receipt stored with the ' +
-          'high-water mark. The off-site copy re-verifies under the same chain walk.',
+          'high-water mark, and no mark sits above its chain head. The off-site copy re-verifies ' +
+          'under the same chain walk.',
       }
     }
-    if (typeof report.replicationLag === 'number') {
+    if (standing?.kind === 'behind') {
       return {
         kind: 'refused',
         reason: 'audit_replication_behind',
         evidence:
-          `A replication sink is configured but ${report.replicationLag} row(s) are not ` +
+          `A replication sink is configured but ${standing.rows} row(s) are not ` +
           'confirmed off-site, so those rows exist only in this database. The replication run ' +
           'is either failing or not scheduled often enough.',
+      }
+    }
+    if (standing?.kind === 'above_head') {
+      return {
+        kind: 'refused',
+        reason: 'audit_replication_above_head',
+        evidence:
+          `A replication mark stands ${standing.excess} row(s) ABOVE the surviving chain head, so ` +
+          'rows confirmed off-site under a stored receipt are no longer in this database. This ' +
+          'control cannot hold on a deployment that cannot show its own chain: the off-site copy ' +
+          'is the evidence, and whether it is intact is a question for a re-walk of the exported ' +
+          'segment rather than for this report.',
       }
     }
     return report.offsiteReplication

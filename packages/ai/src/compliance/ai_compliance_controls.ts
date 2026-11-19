@@ -1,3 +1,4 @@
+import type { ReplicationStanding } from '../audit/audit_replication.js'
 import type { ComplianceControl } from '@adonisjs-lasagna/compliance'
 import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 import { attestCapability } from './attest.js'
@@ -127,23 +128,23 @@ export const aiRightToErasureControl: ComplianceControl = attestationControl(
  * could not tell.
  */
 export function aiAuditReplicationControl(
-  readLag: () => Promise<number | null>
+  readStanding: () => Promise<ReplicationStanding | null>
 ): ComplianceControl {
   return {
     id: 'ai-audit-offsite-replication',
     title: 'AI audit off-site replication',
     frameworks: [],
     async detect({ config }) {
-      let lag: number | null = null
+      let standing: ReplicationStanding | null = null
       try {
-        lag = await readLag()
+        standing = await readStanding()
       } catch {
         /* not measured; the attestation reads that as "no confirmed off-site copy" */
       }
       const attestation = attestCapability(
         'audit.replication.offsite',
         {},
-        reportPosture(ai(config), { offsiteReplication: false, replicationLag: lag })
+        reportPosture(ai(config), { offsiteReplication: false, replicationStanding: standing })
       )
       return {
         // A configured-but-lagging deployment DOES keep `action-needed` here, unlike the
@@ -151,7 +152,7 @@ export function aiAuditReplicationControl(
         // for this guarantee by wiring a sink, so unconfirmed rows are outstanding work
         // rather than an optional feature nobody turned on.
         status:
-          attestation.status === 'action-needed' && lag === null ? 'info' : attestation.status,
+          attestation.status === 'action-needed' && standing === null ? 'info' : attestation.status,
         evidence: attestation.evidence,
         hostResponsibility:
           'Schedule `tenant:ai:audit:replicate` and alert on its exit code. This library can see ' +

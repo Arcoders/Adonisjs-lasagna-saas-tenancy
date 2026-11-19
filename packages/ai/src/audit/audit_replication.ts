@@ -137,40 +137,146 @@ export function validateReceipt(value: unknown): ReceiptVerdict {
 /** One tenant's replication position, as the gauge and the doctor check read it. */
 export interface ReplicationPosition {
   readonly tenantId: string
-  /** Highest committed `seq` in the chain, or 0 when the tenant has no rows. */
-  readonly headSeq: number
+  /**
+   * Highest committed `seq` in the chain, or NULL when the tenant has no chain rows at all.
+   *
+   * IT WAS `number`, DEFAULTED TO 0, AND THAT DEFAULT IS HALF THE DEFECT. Both readers drove
+   * their join FROM the chain table, so a tenant whose rows are gone produced no row at all and
+   * never reached this type; the other half of the conflation was that a tenant with rows but
+   * none replicated and a tenant with no rows read the same here. `null` is "this box holds no
+   * row of this tenant's chain", which after a replication run is the state the whole mechanism
+   * exists to notice, and 0 no longer stands for it.
+   */
+  readonly headSeq: number | null
   /** Highest `seq` confirmed off-site, or 0 when nothing has replicated. */
   readonly replicatedSeq: number
 }
 
 /**
- * Rows committed but not yet confirmed off-site. Never negative: a replicated mark
- * ahead of the head means rows were replicated and then removed from this box, which
- * is a strange state but not NEGATIVE lag, and reporting it as such would make a gauge
- * that is supposed to say "how exposed am I" say something meaningless.
+ * The three things a tenant's off-site copy can be, as VALUES.
+ *
+ * A closed array rather than a union written inline, because the doctor and the gauge both count
+ * tenants per kind through a `Record` over it: a fourth state then does not compile until it has a
+ * line and a counter, which is the half a widened string union leaves to a `default:` arm.
  */
-export function replicationLag(position: ReplicationPosition): number {
-  return Math.max(0, position.headSeq - position.replicatedSeq)
+export const REPLICATION_STANDING_KINDS = ['current', 'behind', 'above_head'] as const
+
+export type ReplicationStandingKind = (typeof REPLICATION_STANDING_KINDS)[number]
+
+/**
+ * Where one tenant's off-site copy stands, as a closed union of OBJECTS.
+ *
+ * ## What the number could not say, and why that mattered more than it sounds
+ *
+ * `replicationLag` returned `Math.max(0, headSeq - replicatedSeq)` and argued the clamp in its own
+ * docblock: a mark ahead of the head "is a strange state but not NEGATIVE lag". The reasoning is
+ * right about arithmetic and wrong about what the number is for. Rows confirmed off-site and then
+ * GONE from this box is exactly the state a tamper detector's strongest corroborating signal
+ * should be shouting about, and the clamp turned it into the same zero that means "everything is
+ * safely elsewhere". An operator whose verify says `broken` reads the doctor, sees "fully
+ * replicated off-site", and believes the doctor.
+ *
+ * ## Why a union of objects rather than a widened string
+ *
+ * This repository enables no `strict-boolean-expressions`, so a widened truthy union keeps
+ * compiling everywhere a number was used and becomes silently always-true, which is rule 11 of the
+ * bundle's own foundation. Objects make the arithmetic that hid the state, `lag > worst` and
+ * `Math.max(0, ...)`, fail to typecheck, so every call site has to decide what `above_head` means
+ * for it instead of inheriting a clamp.
+ */
+export type ReplicationStanding =
+  | { readonly kind: 'current' }
+  | { readonly kind: 'behind'; readonly rows: number }
+  | { readonly kind: 'above_head'; readonly excess: number }
+
+/**
+ * Judge one tenant's position.
+ *
+ * A null head with a replicated mark is the WIPED TENANT, and it is the case no per-row fold and no
+ * chain-driven query can reach: every row the mark claims is off-site is missing here. It reports
+ * `above_head` with the whole mark as the excess, because that is the number an operator needs
+ * ("this many rows are only off-box"), and a null head with nothing replicated is `current`,
+ * which is the honest reading of a tenant that has no rows and owes none.
+ */
+export function replicationStanding(position: ReplicationPosition): ReplicationStanding {
+  const head = position.headSeq
+  if (head === null) {
+    return position.replicatedSeq > 0
+      ? { kind: 'above_head', excess: position.replicatedSeq }
+      : { kind: 'current' }
+  }
+  if (head > position.replicatedSeq) return { kind: 'behind', rows: head - position.replicatedSeq }
+  if (head < position.replicatedSeq)
+    return { kind: 'above_head', excess: position.replicatedSeq - head }
+  return { kind: 'current' }
 }
 
 /**
- * The fleet's worst lag, which is what the gauge exports.
+ * How bad each standing is, as a total `Record` rather than a comparison written inline.
  *
- * Per-tenant lag is deliberately NOT exported: a scrape must never fan out per tenant,
- * and the alert an operator actually wants is "is anything falling behind", which the
- * maximum answers exactly. The per-tenant breakdown is a `tenant:doctor` question, and
- * the doctor check answers it there.
+ * `above_head` outranks `behind` deliberately: being behind means rows are not yet protected, which
+ * is the ordinary state of any deployment between cron runs, while above-head means rows that WERE
+ * protected are no longer here, which is either a tamper or a retention job nobody declared.
  */
-export function worstReplicationLag(positions: readonly ReplicationPosition[]): number {
-  let worst = 0
+const STANDING_SEVERITY: Record<ReplicationStandingKind, number> = {
+  current: 0,
+  behind: 1,
+  above_head: 2,
+}
+
+/**
+ * The fleet's worst standing, which is what the gauge and the doctor summarise.
+ *
+ * Per-tenant detail is deliberately NOT exported to a scrape: a scrape must never fan out per
+ * tenant, and the alert an operator wants is "is anything wrong", which the worst answers exactly.
+ * The per-tenant breakdown is a `tenant:doctor` question and the doctor answers it there.
+ */
+export function worstReplicationStanding(
+  positions: readonly ReplicationPosition[]
+): ReplicationStanding {
+  let worst: ReplicationStanding = { kind: 'current' }
   for (const position of positions) {
-    const lag = replicationLag(position)
-    if (lag > worst) worst = lag
+    const standing = replicationStanding(position)
+    if (STANDING_SEVERITY[standing.kind] > STANDING_SEVERITY[worst.kind]) worst = standing
+    else if (
+      STANDING_SEVERITY[standing.kind] === STANDING_SEVERITY[worst.kind] &&
+      standing.kind !== 'current'
+    ) {
+      // Within one kind the bigger number wins, which is what the old `lag > worst` did for the
+      // only kind it could express.
+      const mine = standing.kind === 'behind' ? standing.rows : standing.excess
+      const theirs =
+        worst.kind === 'behind' ? worst.rows : worst.kind === 'above_head' ? worst.excess : 0
+      if (mine > theirs) worst = standing
+    }
   }
   return worst
 }
 
-/** How many tenants have anything unreplicated at all, the gauge's companion signal. */
-export function laggingTenantCount(positions: readonly ReplicationPosition[]): number {
-  return positions.filter((position) => replicationLag(position) > 0).length
+/**
+ * How many tenants sit in each standing, as a total `Record` over the closed vocabulary.
+ *
+ * This replaces `laggingTenantCount`, which answered one number for "anything unreplicated at
+ * all" and therefore could not report the one state worth paging about separately from the one
+ * every healthy deployment is in between cron runs.
+ */
+export function tenantsByStanding(
+  positions: readonly ReplicationPosition[]
+): Record<ReplicationStandingKind, number> {
+  const counts: Record<ReplicationStandingKind, number> = { current: 0, behind: 0, above_head: 0 }
+  for (const position of positions) counts[replicationStanding(position).kind] += 1
+  return counts
+}
+
+/**
+ * The rows a standing says are not protected, for the one consumer that must be a NUMBER: a
+ * Prometheus gauge.
+ *
+ * It is deliberately not `replicationLag` under another name. `above_head` answers 0 here, because
+ * no committed row of that tenant is unprotected, and the gauge carries a SEPARATE above-head
+ * counter beside this one rather than folding the two into a single "how exposed am I" figure. One
+ * number cannot carry two facts, which is what the clamp tried to make it do.
+ */
+export function unprotectedRows(standing: ReplicationStanding): number {
+  return standing.kind === 'behind' ? standing.rows : 0
 }

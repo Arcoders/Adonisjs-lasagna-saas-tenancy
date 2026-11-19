@@ -1,3 +1,4 @@
+import type { ReplicationStanding } from '../audit/audit_replication.js'
 import type { ComplianceControl, ControlDetection } from '@adonisjs-lasagna/compliance'
 import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 import { attestCapability } from './attest.js'
@@ -44,7 +45,7 @@ export interface GeneratedControlDeps {
    * same reason as {@link offsiteReplication}: it is a database fact, and the report
    * path can afford the await that the request path cannot.
    */
-  readonly replicationLag?: () => Promise<number | null>
+  readonly replicationStanding?: () => Promise<ReplicationStanding | null>
   readonly now?: () => Date
 }
 
@@ -108,7 +109,7 @@ function buildControl(obligation: Obligation, deps: GeneratedControlDeps): Compl
       }
       const posture = reportPosture(ai, {
         offsiteReplication: await deps.offsiteReplication(),
-        replicationLag: deps.replicationLag ? await deps.replicationLag() : null,
+        replicationStanding: deps.replicationStanding ? await deps.replicationStanding() : null,
       })
       const parts = obligation.requires.map((requirement) => {
         const resolved = resolveCapabilityId(requirement.capability)

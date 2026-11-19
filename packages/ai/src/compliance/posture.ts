@@ -1,3 +1,4 @@
+import type { ReplicationStanding } from '../audit/audit_replication.js'
 import type { AiConfig } from '../config/define_config.js'
 import { resolveDlpAction } from '../runtime/dlp_action.js'
 import type { DeployPosture, OutputDlpPosture, ReportPosture } from './types.js'
@@ -57,8 +58,8 @@ export function reportPosture(
   ai: AiConfig | undefined,
   extras: {
     readonly offsiteReplication: boolean
-    /** Unconfirmed rows, or null when no replication sink is wired. Defaults to null. */
-    readonly replicationLag?: number | null
+    /** Where the off-site copy stands, or null when no replication sink is wired. Defaults to null. */
+    readonly replicationStanding?: ReplicationStanding | null
   }
 ): ReportPosture {
   return {
@@ -67,6 +68,6 @@ export function reportPosture(
     // Defaulted rather than required, so the three attestation controls that do not
     // depend on it stay one-liners. `null` is the correct default for a caller that
     // did not look: it reads as "not measured", never as "measured, and up to date".
-    replicationLag: extras.replicationLag ?? null,
+    replicationStanding: extras.replicationStanding ?? null,
   }
 }

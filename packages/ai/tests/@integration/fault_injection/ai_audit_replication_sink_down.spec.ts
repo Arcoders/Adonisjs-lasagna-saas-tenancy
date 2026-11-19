@@ -3,7 +3,7 @@ import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
 import AiAuditReader from '../../../src/audit/ai_audit_reader.js'
 import AiAuditReplicator from '../../../src/audit/ai_audit_replicator.js'
-import { replicationLag } from '../../../src/audit/audit_replication.js'
+import { replicationStanding } from '../../../src/audit/audit_replication.js'
 import { getConfig } from '@adonisjs-lasagna/sol'
 import {
   auditRow,
@@ -111,7 +111,11 @@ test.group('fault: the off-site replication sink is down', (group) => {
     const positions = await reader().readReplicationPositions()
     const mine = positions.find((p) => p.tenantId === tenantId)!
     assert.equal(mine.headSeq, 6, 'the chain advanced during the outage')
-    assert.equal(replicationLag(mine), 6, 'and every row of it is still only in this database')
+    assert.deepEqual(
+      replicationStanding(mine),
+      { kind: 'behind', rows: 6 },
+      'and every row of it is still only in this database'
+    )
   })
 
   test('a hanging sink fails on its deadline instead of stalling the run', async ({ assert }) => {
@@ -147,7 +151,7 @@ test.group('fault: the off-site replication sink is down', (group) => {
     assert.equal(mark!.receipt, result.receipt)
 
     const mine = (await reader().readReplicationPositions()).find((p) => p.tenantId === tenantId)!
-    assert.equal(replicationLag(mine), 0)
+    assert.deepEqual(replicationStanding(mine), { kind: 'current' })
   })
 
   test('a second run with nothing new is a no-op, not a re-send', async ({ assert }) => {
