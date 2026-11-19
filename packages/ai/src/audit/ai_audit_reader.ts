@@ -11,6 +11,7 @@ import {
   DEFAULT_AI_AUDIT_EXPORT_BATCH_SIZE,
 } from '../config/constants.js'
 import type { ReplicationPosition } from './audit_replication.js'
+import type { IsoInstant } from './audit_query.js'
 import {
   writeOutcomeOf,
   type CheckpointAdvance,
@@ -60,10 +61,20 @@ export interface AiAuditQueryFilter {
   readonly op?: AiAuditRow['op']
   readonly outcome?: AiAuditRow['outcome']
   readonly principalHash?: string
-  /** Inclusive ISO 8601 lower bound on `occurred_at`. */
-  readonly from?: string
-  /** Inclusive ISO 8601 upper bound on `occurred_at`. */
-  readonly to?: string
+  /**
+   * Inclusive lower bound on `occurred_at`, as an instant this package PARSED.
+   *
+   * `IsoInstant` and not `string`, which is A1's whole mechanism: these two fields bind straight
+   * into `occurred_at >= ?` and nothing used to look at them, so `?from=nonsense` reached
+   * PostgreSQL as a 22007 (a 500 on an admin endpoint) and `?from=now` reached it as a value the
+   * engine ACCEPTS and resolves at query time, which makes two identical audit queries return
+   * different answers. The brand follows the TYPE rather than the route, so it also lands on
+   * `tenant:ai:audit:export` and `tenant:ai:audit:archive`, whose `@flags.string` values bind
+   * here too: a route-level parser would have left both commands exactly as they were.
+   */
+  readonly from?: IsoInstant
+  /** Inclusive upper bound on `occurred_at`. See {@link AiAuditQueryFilter.from}. */
+  readonly to?: IsoInstant
   /**
    * EXCLUSIVE lower bound on `seq`: rows strictly after this one. Distinct from
    * `from`/`to`, which bound wall-clock time and cannot express "resume where the last

@@ -9,6 +9,7 @@ import {
 } from '../../../../src/guards/ai_guard_audit.js'
 import { MAX_AI_AUDIT_PAGE, MAX_AI_AUDIT_PAGE_SIZE } from '../../../../src/config/constants.js'
 import { planCheckpointAdvance, writeOutcomeOf } from '../../../../src/audit/checkpoint_advance.js'
+import { parseIsoInstant } from '../../../../src/audit/audit_query.js'
 
 /**
  * The audit reader stays tenant-isolated: it re-asserts scope before any raw read,
@@ -169,8 +170,10 @@ test.group('AiAuditReader: SELECT-only, clamped, ?-bound', () => {
       op: 'chat',
       outcome: 'completed',
       principalHash: hostile,
-      from: '2026-01-01T00:00:00.000Z',
-      to: '2026-12-31T00:00:00.000Z',
+      // Through the parser, the way production obtains one: the two bounds are branded now, so a
+      // bare string does not compile here either. That is A1's point, measured on this very line.
+      from: parseIsoInstant('2026-01-01T00:00:00.000Z', 'from'),
+      to: parseIsoInstant('2026-12-31T00:00:00.000Z', 'to'),
     })
     const { sql, bindings } = queries[0]!
     for (const frag of [

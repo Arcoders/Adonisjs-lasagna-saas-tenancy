@@ -1563,6 +1563,30 @@ export const REGISTER = [
     why: "Q7's single mint, held by FILE rather than by property name, which is the review's own correction: a pattern like `\\.queue\\.dispatch\\s*\\(` is evaded by `this.#queue` or `deps.rail` on the first attempt. Rule 1: a call to the queue rail's `dispatch` appears only in `async/ingestion_queue.ts`, so a second site is a payload shape reaching Redis unexamined. Rule 2: inside that file it appears only within `#dispatchBounded`, held by BRACE SPAN rather than by a count, because a count is not a locator and moving the call to another method keeps every count the same, which is the lesson `check-ai-invariant-18.mjs` paid for in D4; plus a floor, since a module that dispatches nowhere satisfied every other rule. Rule 3: the mint has callers from outside its own body, which is the anti-inert half, because a guard that only forbids can be satisfied by deleting the feature. Rule 4: the mint COMPARES something against `AI_QUEUE_PAYLOAD_MAX_BYTES` and measures the payload with `Buffer.byteLength`, because rules 1 to 3 are all true of a sole dispatch that bounds nothing. WHAT IT CANNOT DO, in Q7's own words: the file-level scan does not stop a third method inside that module being written around the mint. Rule 2 reduces the residue to a method that calls the MINT and then does something unbounded of its own, which no source rule sees, and it says nothing about a host's own queue implementation, which is the host's. The behavioural half is three cases in `behavior_ingestion_offload_lifecycle.spec.ts` driving the SINGLE-ingest path, which is the one that had nothing, and asserting the CLASS of the refusal too: an over-large payload is the caller's error, so it is a 400 naming the ceiling rather than the `ingestion_queue_unavailable` 503 the dispatch catch produces, which would invite a retry that cannot succeed. 20 self-test cases",
   },
   {
+    file: 'check-ai-audit-query-parser.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 09-audit-chain.md, A1",
+    // THE DEFECT READ AS A COURTESY. `narrow(raw, allowed, field)` opened by returning undefined
+    // for anything that was not a string, so `?op[]=chat&op[]=evil` arrives as an ARRAY, every
+    // array is "not a string", and the filter was silently DROPPED: the query ran unfiltered and
+    // the caller got a 200 carrying every row in the tenant's trail with a count that looked like
+    // an answer. The panel's correction stands and is why this is a wrong-answer finding rather
+    // than an isolation one: the tenant is pinned from the request and re-asserted in the reader,
+    // so no array reaches another tenant's rows.
+    //
+    // THE TIME BOUNDS WERE WORSE IN A QUIETER WAY, and nothing looked at them at all. `?from=
+    // nonsense` is a 22007 at PostgreSQL, which arrives as a 500 on an admin endpoint, and
+    // `?from=now` is a value the engine ACCEPTS and resolves at query time, so two identical audit
+    // queries answer differently and neither is wrong. Refusing the timestamptz special literals
+    // is the user's decision of 2026-11-18.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, each arm restored by the inverse edit, and the
+    // witness too: planting the early return back turns the new array-shape case red on
+    // `calls.length === 0`, where the existing refusal case drives a plain string and stays green.
+    why: "A1's two residues, and the ban has NO allowlist. What needs no scan is said rather than claimed: `AiAuditQueryFilter.from` and `.to` are `IsoInstant`, so a raw `@flags.string` stops compiling at BOTH commands, which is how this invariant reached `tenant:ai:audit:export` and `tenant:ai:audit:archive` at all. The brand follows the TYPE rather than the route, and that is why the first scoping was wrong: a route-level parser would have left both commands binding unparsed strings into `occurred_at >= ?`. Rule 1: `request.input(` appears only in `audit/audit_query.ts`, held in BOTH directions, with no allowlist and deliberately none, since all nine sites were in one controller and all nine moved and an allowlist a new controller can be added to is not a reintroduction guard, which is A1's own phrasing; a parser that reads nothing is a finding too. `request.body(` is NOT banned, also deliberately, because seven legitimate sites already feed `parse*Body` parsers and banning it would mean an allowlist on day one. Rule 2: no `as IsoInstant` or `as unknown as IsoInstant` outside the parser, and the mint is single and non-zero, which closes the escape A1 names by hand. Rule 3: both producers are REACHED from outside their own module, `parseAuditQuery` once and `parseCommandBounds` twice, because a choke nothing goes through forbids a shape nothing produces and a guard that only forbids can be satisfied by deleting the feature. WHAT IT CANNOT DO: it reads text, so a route reaching query parameters through `ctx.request.qs()` or `ctx.params` is outside rule 1; that residue is narrower than it sounds, since the audit controller is the only one of this package's four with a query string at all. 20 self-test cases, the real package judged last",
+  },
+  {
     file: 'check-ai-replication-standing.mjs',
     state: ACTIVE,
     selfTest: true,

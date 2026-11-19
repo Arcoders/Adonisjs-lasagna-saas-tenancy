@@ -89,7 +89,10 @@ test.group('AiAuditController: default-deny gate', () => {
 
   test('an allowing hook returns rows SCOPED to the request tenant', async ({ assert }) => {
     const { controller, calls } = controllerWith({ enabled: true, authorizeAudit: () => true })
-    const { ctx, sent } = fakeCtx({ op: 'chat', principalHash: 'p', page: '2', limit: '10' })
+    // `'p'` until A1, which the parser now refuses: a value that cannot be the digest the trail
+    // stores would match zero rows, and zero rows reads exactly like "this principal did nothing".
+    const digest = 'a'.repeat(64)
+    const { ctx, sent } = fakeCtx({ op: 'chat', principalHash: digest, page: '2', limit: '10' })
     await controller.list(ctx)
 
     assert.equal(sent().sentStatus, 200)
@@ -97,7 +100,7 @@ test.group('AiAuditController: default-deny gate', () => {
     // The filter is pinned to the request tenant, so a client cannot read another tenant.
     assert.equal(calls[0]!.tenantId, 'tenant-A')
     assert.equal(calls[0]!.op, 'chat')
-    assert.equal(calls[0]!.principalHash, 'p')
+    assert.equal(calls[0]!.principalHash, digest)
     assert.equal(calls[0]!.page, 2)
     assert.equal(calls[0]!.limit, 10)
   })
@@ -131,5 +134,84 @@ test.group('AiAuditController: default-deny gate', () => {
       await controller.list(ctx)
       assert.equal(calls[0]!.outcome, outcome, `?outcome=${outcome} must reach the reader`)
     }
+  })
+
+  test('AN ARRAY-SHAPED FILTER IS A 400 AND REACHES THE READER NEVER', async ({ assert }) => {
+    // A1'S MUTANT, AND THE CASE THE EXISTING GUARD COULD NOT MAKE. The refusal above drives a
+    // plain string, `?op=evil`, which the shipped `narrow()` refused correctly; what it could not
+    // see is `?op[]=chat&op[]=evil`, which arrives as an ARRAY. Every array is "not a string", so
+    // the old first line returned undefined, the filter was DROPPED, and the query ran unfiltered:
+    // a 200 carrying every row in the tenant's trail, with a count that looked like an answer.
+    // Planting that early return back is what this case kills, and `calls.length === 0` is the
+    // assertion that distinguishes a refusal from a silently widened query.
+    for (const query of [
+      { outcome: ['completed', 'intent'] },
+      { op: ['chat'] },
+      { principalHash: ['a'.repeat(64)] },
+      { from: ['2026-01-01T00:00:00.000Z'] },
+    ]) {
+      const { controller, calls } = controllerWith({ enabled: true, authorizeAudit: () => true })
+      const { ctx } = fakeCtx(query)
+      await assert.rejects(() => controller.list(ctx), /as one value rather than a list of/)
+      assert.lengthOf(calls, 0, `${Object.keys(query)[0]} as a list must not widen the query`)
+    }
+  })
+
+  test('a time bound that is not an instant is a 400, never a 500 from the database', async ({
+    assert,
+  }) => {
+    // `occurred_at >= ?` with an unparseable value is a 22007 at PostgreSQL, which arrives at the
+    // caller as a 500 on an admin endpoint. Nothing looked at these two fields at all.
+    for (const from of ['2026-13-45', 'nonsense', '']) {
+      const { controller, calls } = controllerWith({ enabled: true, authorizeAudit: () => true })
+      const { ctx } = fakeCtx({ from })
+      await assert.rejects(() => controller.list(ctx), /from/)
+      assert.lengthOf(calls, 0)
+    }
+  })
+
+  test('a bound meaning "now" is refused, which is the user decision of 2026-11-18', async ({
+    assert,
+  }) => {
+    // PostgreSQL ACCEPTS these and resolves them at query time, so two identical audit queries
+    // return different answers and neither is wrong. The panel reclassified them from a second
+    // defect to contract looseness; the decision was to refuse them.
+    for (const literal of ['now', 'NOW', ' infinity ', 'yesterday', 'epoch']) {
+      const { controller, calls } = controllerWith({ enabled: true, authorizeAudit: () => true })
+      const { ctx } = fakeCtx({ to: literal })
+      await assert.rejects(() => controller.list(ctx), /resolves it at query time/)
+      assert.lengthOf(calls, 0)
+    }
+  })
+
+  test('a valid bound is normalised to UTC, so two spellings bind one value', async ({
+    assert,
+  }) => {
+    const { controller, calls } = controllerWith({ enabled: true, authorizeAudit: () => true })
+    const { ctx } = fakeCtx({ from: '2026-01-01T01:00:00+01:00' })
+    await controller.list(ctx)
+    assert.equal(calls[0]!.from, '2026-01-01T00:00:00.000Z')
+  })
+
+  test('a page that is not a whole number is a 400, where the reader would clamp it to 1', async ({
+    assert,
+  }) => {
+    // The reader goes on clamping, which is right THERE: a page past the ceiling is a bounded read
+    // rather than a refusal. What it cannot do is tell a caller that `?page=abc` was never a page,
+    // because `clampInt` defaults it to 1 and answers page one, so a paging bug reads as "there is
+    // nothing after page one".
+    for (const page of ['abc', '0', '-3', '1.5']) {
+      const { controller, calls } = controllerWith({ enabled: true, authorizeAudit: () => true })
+      const { ctx } = fakeCtx({ page })
+      await assert.rejects(() => controller.list(ctx), /page must be a positive whole number/)
+      assert.lengthOf(calls, 0)
+    }
+  })
+
+  test('an absent parameter is still absent, so nothing becomes mandatory', async ({ assert }) => {
+    const { controller, calls } = controllerWith({ enabled: true, authorizeAudit: () => true })
+    const { ctx } = fakeCtx({})
+    await controller.list(ctx)
+    assert.deepEqual(calls, [{ tenantId: 'tenant-A' }])
   })
 })

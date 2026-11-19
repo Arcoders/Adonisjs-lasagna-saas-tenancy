@@ -7,6 +7,7 @@ import type { Writable } from 'node:stream'
 import AiAuditReader from '../ai_audit_reader.js'
 import AiAuditWriter from '../ai_audit_writer.js'
 import { auditEntryToRecord, csvHeader, toCsvRow, toNdjsonLine } from '../ai_audit_export.js'
+import { parseCommandBounds } from '../audit_query.js'
 import {
   planCheckpointAdvance,
   type CheckpointPlanKind,
@@ -82,6 +83,16 @@ export default class AiAuditArchive extends BaseCommand {
       return
     }
 
+    // The bounds are parsed BEFORE anything is opened or read, because a mistyped date should cost
+    // an operator a line rather than a half-written file. A1 brands them, so this is not
+    // politeness: `exportStream` takes `IsoInstant` and a raw flag does not compile.
+    const bounds = parseCommandBounds({ from: this.from, to: this.to })
+    if (!bounds.ok) {
+      this.logger.error(bounds.reason)
+      this.exitCode = 1
+      return
+    }
+
     const writer = await this.app.container.make(AiAuditWriter)
     const reader = await this.app.container.make(AiAuditReader)
 
@@ -115,8 +126,7 @@ export default class AiAuditArchive extends BaseCommand {
       if (format === 'csv') await write(`${csvHeader()}\n`)
       for await (const batch of reader.exportStream({
         tenantId: this.tenant,
-        ...(this.from !== undefined ? { from: this.from } : {}),
-        ...(this.to !== undefined ? { to: this.to } : {}),
+        ...bounds.bounds,
       })) {
         for (const entry of batch) {
           const record = auditEntryToRecord(entry)

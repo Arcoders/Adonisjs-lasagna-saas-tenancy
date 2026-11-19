@@ -1,3 +1,4 @@
+import { parseCommandBounds } from '../audit_query.js'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { getConfig } from '@adonisjs-lasagna/sol'
@@ -71,6 +72,15 @@ export default class AiAuditExport extends BaseCommand {
       return
     }
 
+    // Parsed before the stream is opened, for the reason the archive command gives: a mistyped
+    // date costs a line rather than a half-written file. A1's brand is what forces it here.
+    const bounds = parseCommandBounds({ from: this.from, to: this.to })
+    if (!bounds.ok) {
+      this.logger.error(bounds.reason)
+      this.exitCode = 1
+      return
+    }
+
     const reader = await this.app.container.make(AiAuditReader)
     const toFile = typeof this.out === 'string' && this.out.length > 0
     const stream: Writable = toFile ? createWriteStream(this.out!) : process.stdout
@@ -89,8 +99,7 @@ export default class AiAuditExport extends BaseCommand {
       let count = 0
       for await (const batch of reader.exportStream({
         ...(this.tenant !== undefined ? { tenantId: this.tenant } : {}),
-        ...(this.from !== undefined ? { from: this.from } : {}),
-        ...(this.to !== undefined ? { to: this.to } : {}),
+        ...bounds.bounds,
       })) {
         for (const entry of batch) {
           const record = auditEntryToRecord(entry)
