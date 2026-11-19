@@ -350,6 +350,25 @@ export interface AIAuditConfig {
    */
   verify?: { schedule?: string }
   /**
+   * Make an UNANCHORED verify exit 1.
+   *
+   * Default `false`, and the default is argued rather than assumed. `tenant:ai:audit:verify`
+   * answers one of three verdicts, and `unanchored` means the chain folded cleanly while this
+   * deployment holds no anchor to reconcile it against: no `tenant:ai:audit:archive` has run, no
+   * replication sink is wired, and no earlier verify wrote its own mark. In that state a truncated
+   * tail, a wiped tenant and an empty table are all indistinguishable from an intact chain, which
+   * is the state the shipped code reported as success.
+   *
+   * Exit 1 BY DEFAULT would fire the documented nightly `verify --json || alert` on every
+   * deployment that has wired neither rail, and an alert that fires every night is an alert an
+   * operator turns off, which costs them the `broken` verdict too. So the relaxed default carries
+   * the acknowledgement the house rule requires: the verdict is its own word in the JSON,
+   * `guard.ai_audit_unanchored` is emitted on every unanchored run whatever the exit code, and the
+   * `ai_audit` doctor check reports the posture. Set this to true once you have wired an anchor,
+   * and losing one then becomes an exit code rather than a line somebody has to read.
+   */
+  requireAnchoredVerify?: boolean
+  /**
    * Off-site replication of the audit chain. Absent (the default) leaves the chain
    * durable in this database only, which is where it already was.
    */

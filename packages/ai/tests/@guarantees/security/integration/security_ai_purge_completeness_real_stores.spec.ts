@@ -1,3 +1,4 @@
+import { realReader } from '../../../helpers/real_audit_pg.js'
 import { test } from '@japa/runner'
 import { createAiPurgeLeaseSeam } from '../../../../src/compliance/purge_lease.js'
 import { tenantIntent } from '../../../helpers/purge_intents.js'
@@ -315,8 +316,11 @@ test.group('AI purge-completeness across real stores', (group) => {
       await idempotency.lookup(idemScope, cached.op, { op: 'chat', kind: 'sse' }),
       cached
     )
-    const before = await writer.verify(tenant.id)
-    assert.isTrue(before.ok)
+    // `not broken` rather than `intact`: this fixture writes no checkpoint, so the deployment
+    // holds no anchor and the honest verdict is `unanchored`. The interior walk returns `broken`
+    // whatever the anchors say, which is what this case is about.
+    const before = await realReader(tenant.id).verifyChain(tenant.id)
+    assert.notEqual(before.verdict, 'broken')
     assert.equal(before.checked, 2)
 
     // Erase.
@@ -356,8 +360,8 @@ test.group('AI purge-completeness across real stores', (group) => {
     )
 
     // The immutable, non-PII audit chain SURVIVES the purge and still verifies.
-    const after = await writer.verify(tenant.id)
-    assert.isTrue(after.ok, 'the audit chain still verifies after erasure')
+    const after = await realReader(tenant.id).verifyChain(tenant.id)
+    assert.notEqual(after.verdict, 'broken', 'the audit chain still verifies after erasure')
     assert.equal(
       after.checked,
       2,

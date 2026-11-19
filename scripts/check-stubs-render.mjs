@@ -71,8 +71,8 @@ const SUBJECT_FLOOR = 13
  */
 export const PACKAGE_FLOORS = {
   sol: SUBJECT_FLOOR,
-  // Eight migrations, the regulatory-profile config and the model-catalog model.
-  ai: 10,
+  // Nine migrations, the regulatory-profile config and the model-catalog model.
+  ai: 11,
 }
 
 /** Rule 0's subject: the workspace packages that have a `stubs/` directory at all. */

@@ -30,6 +30,8 @@ function fakeDeps(options: {
   sink?: boolean
   tableMissing?: boolean
   positionsThrow?: boolean
+  /** How many tenants carry an anchor. Zero by default, which is a deployment that never archived. */
+  anchors?: number
 }): AiAuditCheckDeps {
   const client: AuditQueryClient = {
     async rawQuery(sql: string) {
@@ -41,6 +43,8 @@ function fakeDeps(options: {
         if (options.positionsThrow) throw new Error('relation does not exist')
         return { rows: options.positions ?? [] }
       }
+      // The anchor-posture read A2 added: the acknowledgement paired to `unanchored` exiting 0.
+      if (sql.includes('UNION')) return { rows: [{ n: options.anchors ?? 0 }] }
       return { rows: [] }
     },
     async transaction<T>(callback: (trx: AuditQueryClient) => Promise<T>): Promise<T> {
@@ -118,9 +122,10 @@ test.group('behavior: the ai_audit doctor reports three replication standings', 
           { tenant_id: 'a', head_seq: 10, replicated_seq: 10 },
           { tenant_id: 'b', head_seq: null, replicated_seq: 0 },
         ],
+        anchors: 2,
       })
     )
-    assert.deepEqual(found, ['ai_audit_replication_current:info'])
+    assert.deepEqual(found, ['ai_audit_replication_current:info', 'ai_audit_anchored:info'])
   })
 
   test('an unreadable replication table is a warning, not a clean report', async ({ assert }) => {
@@ -132,8 +137,19 @@ test.group('behavior: the ai_audit doctor reports three replication standings', 
   test('no sink wired is info, since an unconfigured optional feature is not a fault', async ({
     assert,
   }) => {
-    const found = await codes(fakeDeps({ sink: false }))
-    assert.deepEqual(found, ['ai_audit_no_offsite_replication:info'])
+    const found = await codes(fakeDeps({ sink: false, anchors: 1 }))
+    assert.deepEqual(found, ['ai_audit_no_offsite_replication:info', 'ai_audit_anchored:info'])
+  })
+
+  test('A DEPLOYMENT WITH NO ANCHOR IS REPORTED, which is the acknowledgement the relaxed default owes', async ({
+    assert,
+  }) => {
+    // `tenant:ai:audit:verify` exits 0 on `unanchored` by the user's decision, and the house rule
+    // on a relaxed fail-closed default is that the relaxed arm carries a paired acknowledgement.
+    // This is it: "my nightly verify exits 0" and "my nightly verify can detect a truncation" stop
+    // being the same sentence.
+    const found = await codes(fakeDeps({ positions: [], anchors: 0 }))
+    assert.include(found, 'ai_audit_unanchored:warn')
   })
 
   test('a missing chain table is still an error, which this check existed for first', async ({

@@ -237,7 +237,10 @@ test.group('AiAuditReader: keyset export + checkpoints', () => {
     assert.include(insert.sql.toLowerCase(), 'ai_audit_checkpoints')
     assert.include(insert.sql.toLowerCase(), 'on conflict')
     assert.notInclude(insert.sql.toLowerCase(), 'ai_audit_logs')
-    assert.deepEqual(insert.bindings, ['t1', 9, 'def'])
+    // The fourth binding is the anchor's SOURCE, which A2 added: three things can write this mark
+    // and they are not equal claims, so a reader that cannot tell a replication receipt from a
+    // self-written verify mark would read more into an `intact` verdict than it supports.
+    assert.deepEqual(insert.bindings, ['t1', 9, 'def', 'retention'])
   })
 
   test('a driver that reports no row count is UNREADABLE, never a successful advance', async ({

@@ -23,6 +23,20 @@ export interface FakeAuditOptions {
    */
   verifyRows?: Array<Record<string, unknown>>
   /**
+   * Rows the RETENTION checkpoint table returns, as `{ tenant_id, last_seq, last_checksum,
+   * source }`. They are both the seeds an incremental verify folds from and half the anchor set a
+   * verdict is reconciled against.
+   *
+   * ABSENT MEANS NO ANCHOR, AND THAT IS NOT A CONVENIENCE DEFAULT. A verify with no anchor answers
+   * `unanchored`, which is the whole of A2: a fold over rows that exist cannot tell a truncated
+   * tail from an intact chain, so a deployment with nothing persisted outside the walked store gets
+   * the honest "cannot tell" rather than a clean bill. A fake that invented an anchor would hand
+   * every spec here the verdict A2 exists to stop being free.
+   */
+  checkpointRows?: Array<Record<string, unknown>>
+  /** Rows the REPLICATION checkpoint table returns, the out-of-band half of the anchor set. */
+  replicationRows?: Array<Record<string, unknown>>
+  /**
    * Column widths the INSERT enforces, raising PG `22001` past them exactly as a real
    * `varchar(n)` does. Off by default, because almost no spec here is about column widths and a
    * fake that enforces them everywhere would start failing specs for a reason they are not
@@ -66,8 +80,48 @@ export function fakeAuditEnv(opts: FakeAuditOptions = {}): FakeAuditEnv {
       if (s.includes('pg_advisory_xact_lock')) return { rows: [] }
       if (s.includes('order by tenant_id')) {
         const all = opts.verifyRows ?? inserts
-        const tid = bindings[0]
-        return { rows: tid ? all.filter((r) => String(r.tenant_id) === String(tid)) : all }
+        // THE KEYSET CURSOR IS HONOURED, because A3 made every row-yielding read a keyset pager and
+        // a fake that ignored the cursor would loop for ever on any fixture larger than one page
+        // while passing every fixture smaller than one. The cursor binding is the LAST pair when
+        // the statement carries it, since the generator appends it after the caller's filters.
+        const cursorAt = s.indexOf('(tenant_id, seq) >')
+        const limit = Number(bindings[bindings.length - 1])
+        let rows = all
+        const tid = s.includes('tenant_id = ?') ? bindings[0] : undefined
+        if (tid !== undefined) rows = rows.filter((r) => String(r.tenant_id) === String(tid))
+        if (cursorAt >= 0) {
+          const lastTenant = String(bindings[bindings.length - 3])
+          const lastSeq = Number(bindings[bindings.length - 2])
+          rows = rows.filter(
+            (r) =>
+              String(r.tenant_id) > lastTenant ||
+              (String(r.tenant_id) === lastTenant && Number(r.seq) > lastSeq)
+          )
+        }
+        const seqAt = s.indexOf('seq > ?')
+        if (seqAt >= 0 && cursorAt < 0) {
+          const after = Number(bindings[tid === undefined ? 0 : 1])
+          rows = rows.filter((r) => Number(r.seq) > after)
+        }
+        return { rows: Number.isFinite(limit) ? rows.slice(0, limit) : rows }
+      }
+      // The anchor evidence's point read, which is what makes the reconciliation non-circular:
+      // `SELECT checksum ... WHERE tenant_id = ? AND seq = ?`. A fake that did not serve it
+      // answered null for every anchor and reported every chain as `missing_head`, which is how
+      // this branch came to exist.
+      if (s.includes('select checksum') && s.includes('seq = ?')) {
+        const all = opts.verifyRows ?? inserts
+        const row = all.find(
+          (r) =>
+            String(r.tenant_id) === String(bindings[0]) && Number(r.seq) === Number(bindings[1])
+        )
+        return { rows: row ? [{ checksum: row.checksum }] : [] }
+      }
+      if (s.includes('from') && s.includes('last_seq')) {
+        return { rows: opts.checkpointRows ?? [] }
+      }
+      if (s.includes('from') && s.includes('last_replicated_seq')) {
+        return { rows: opts.replicationRows ?? [] }
       }
       if (s.includes('order by seq desc')) {
         const tid = String(bindings[0])

@@ -29,53 +29,87 @@
     "src/tools/action_ledger.ts": {
       "connection": {
         "count": 1,
-        "planes": ["backoffice"],
+        "planes": [
+          "backoffice"
+        ],
         "why": "The tool action ledger's one reader and writer of its own table. It opens the injected backoffice connection and never a tenant's, because an action row is addressed by a tenant column rather than by a connection, which is the shared-plane shape ISO-09 protects with a predicate. D4 is the rail that owns it."
       }
     },
     "src/diagnostics/ai_audit_check.ts": {
       "connection": {
         "count": 1,
-        "planes": ["backoffice"],
+        "planes": [
+          "backoffice"
+        ],
         "why": "A doctor check, so its one call is a PROBE: it resolves the injected backoffice connection to ask whether the AI audit table is there, and reports a DiagnosisIssue naming the connection when the resolution itself throws. It reads no tenant's rows and opens no transaction, and a probe that could not reach its connection is the finding rather than a crash."
       }
     },
     "src/audit/ai_audit_reader.ts": {
       "connection": {
-        "count": 8,
-        "planes": ["backoffice"],
-        "why": "The audit chain's reader, with one call per query method rather than one shared client, which is the frozen shape and not a choice this carry made. Each opens the injected backoffice connection for a read of the chain the AI appends to. Eight is the count that binds, so a ninth read is red until somebody says why."
+        "count": 6,
+        "planes": [
+          "backoffice"
+        ],
+        "why": "The audit chain's reader, with one call per query method rather than one shared client, which is the frozen shape and not a choice this carry made. Each opens the injected backoffice connection for a read of the chain the AI appends to. Eight is the count that binds, so a ninth read is red until somebody says why. A3 TOOK TWO OF THE EIGHT AWAY: the chain page and the keyset sweep moved into `audit/audit_chain_read.ts`, which is the module that now owns every paged read of the chain, and the verify that used to live on the writer became an orchestration here over a fold that holds no client at all. Six is what is left: the query, the export, the two checkpoint reads, the replication read and the positions read."
       }
     },
     "src/audit/ai_audit_writer.ts": {
       "connection": {
-        "count": 2,
-        "planes": ["backoffice"],
-        "why": "The audit chain's writer opens the injected backoffice connection twice, once for the append path and once for the anchor path. Both are the chain's own table on the shared plane."
+        "count": 1,
+        "planes": [
+          "backoffice"
+        ],
+        "why": "The audit chain's writer opens the injected backoffice connection twice, once for the append path and once for the anchor path. Both are the chain's own table on the shared plane. A3 TOOK ONE OF THE TWO AWAY: the writer no longer has a `verify` method. Its unbounded `SELECT <26 columns> FROM ai_audit_logs ORDER BY tenant_id, seq` was the read three commands reached, and the repair was not a LIMIT on it: the fold moved to a module with no database client, where writing a SELECT is a compile error rather than a lint failure. What is left here is the append path, which is what this class owns."
       },
       "transaction": {
         "count": 1,
-        "planes": ["backoffice"],
+        "planes": [
+          "backoffice"
+        ],
         "why": "The append is a transaction because an append-only chain numbers its rows by reading its own tail, so the read and the insert have to be one statement's worth of isolation or two appends take the same sequence number. That is WRM-10's subject, and 13-audit-worm.md's decision 11 puts both chain tables on the shared plane. This is the one site in this package where a transaction is load-bearing rather than incidental, and D6 is the rail that decides whether it becomes sol's own append."
       }
     },
     "src/extraction/extraction_feedback.ts": {
       "connection": {
         "count": 1,
-        "planes": ["backoffice"],
+        "planes": [
+          "backoffice"
+        ],
         "why": "The extraction feedback store's one connection, injected like the audit services' and resolved from the same backoffice wiring. D3 is the rail that owns extraction."
       }
     },
     "src/retrieval/vector_store_service.ts": {
       "connection": {
         "count": 1,
-        "planes": ["tenant"],
+        "planes": [
+          "tenant"
+        ],
         "why": "The only TENANT-plane row in this package, and the only one whose connection name this satellite does not inject: it comes from sol's own TableLocation, which the active IsolationDriver derives for the tenant being served. The call opens that connection to pass as an explicit client, which is the branch SCP-04's adapter compares against the active scope rather than returning before any seal runs."
       },
       "transaction": {
         "count": 2,
-        "planes": ["tenant"],
+        "planes": [
+          "tenant"
+        ],
         "why": "The vector store writes embeddings in a transaction because an ingest inserts a row and its vector together and a half-written embedding is a row the retrieval path would read as real. Both are on the tenant's own connection. D1's invariant 1 is where vector placement is decided, so these two are the rail's subject rather than settled here."
+      }
+    },
+    "src/audit/audit_chain_read.ts": {
+      "connection": {
+        "count": 3,
+        "planes": [
+          "backoffice"
+        ],
+        "why": "The module A3 exists to create: every PAGED read of the audit chain lives here and nowhere else, which is the invariant as an ADDRESS rather than as a clause. Three calls, one per read shape, on the same per-call pattern the reader beside it uses and for the same reason: the frozen shape resolves the injected backoffice connection at each query rather than holding one client. They are the HTTP page by offset, the keyset sweep every row-yielding consumer goes through, and the anchor's own row by primary key. The last one is what makes the reconciliation non-circular, measured: seeding the walk from the checkpoint lets an anchor certify itself, so an anchor at seq 100 over a chain truncated to 40 came back `intact`. All three are the chain table on the shared plane and none reads a tenant row."
+      }
+    },
+    "src/audit/audit_anchor.ts": {
+      "connection": {
+        "count": 1,
+        "planes": [
+          "backoffice"
+        ],
+        "why": "The anchor set is minted here and nowhere else, and minting it means READING the two checkpoint tables: that is the whole of A2, since an `intact` verdict can only be produced from a reconciliation whose only producer takes an `AnchorSet`. One call, both tables in one pass, because a verdict assembled from two reads taken at different instants would report a lag that does not exist. Neither table holds a tenant row: they carry the chain’s public coordinates, a seq and a checksum, plus an opaque host receipt."
       }
     }
   }

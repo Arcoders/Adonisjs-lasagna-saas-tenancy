@@ -1,3 +1,4 @@
+import AiAuditReader from '../../../src/audit/ai_audit_reader.js'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
@@ -43,6 +44,16 @@ const TENANT_ID = randomUUID()
 const TENANT = { ...fakeTenant, id: TENANT_ID } as typeof fakeTenant
 let ready = false
 let cleanupAudit: () => Promise<void> = async () => {}
+
+/** A reader over the same schema, since the verify moved there with A2 and A3. */
+function readerFor(schemaName: string): AiAuditReader {
+  return new AiAuditReader({
+    getDb: async () => db as unknown as AuditDb,
+    connectionName: centralConn(),
+    schemaName,
+    activeScopeTenantId: () => undefined,
+  })
+}
 
 /** A writer over the real central connection, optionally aimed at a missing table. */
 function writerFor(schemaName: string): AiAuditWriter {
@@ -168,8 +179,11 @@ test.group('AI chat audit DB down: no durable intent, no egress (real Postgres)'
         'a row this reader cannot read back is an audit row nobody can use'
       )
     }
-    const verify = await writerFor(getConfig().backofficeSchemaName).verify(TENANT_ID)
-    assert.isTrue(verify.ok)
+    // `not broken` rather than `intact`: this fixture writes no checkpoint, so the deployment
+    // holds no anchor and the honest verdict is `unanchored`. The interior walk returns `broken`
+    // whatever the anchors say, which is what this case is about.
+    const verify = await readerFor(getConfig().backofficeSchemaName).verifyChain(TENANT_ID)
+    assert.notEqual(verify.verdict, 'broken')
     assert.equal(verify.checked, 2)
 
     // The intent is written before the clock starts; the settled row is what
@@ -231,7 +245,7 @@ test.group('AI chat audit DB down: no durable intent, no egress (real Postgres)'
     // And the chain is intact: a lost settled row is a MISSING follow-up, never a
     // gap. Distinguishing "crashed mid-effect" from "crashed after success" is the
     // operator's reconciliation job, and the runbook says so.
-    const verify = await writer.verify(TENANT_ID)
-    assert.isTrue(verify.ok, 'a lost settled row must not break the hash chain')
+    const verify = await readerFor(getConfig().backofficeSchemaName).verifyChain(TENANT_ID)
+    assert.notEqual(verify.verdict, 'broken', 'a lost settled row must not break the hash chain')
   }).skip(() => !ready, 'Postgres unavailable')
 })

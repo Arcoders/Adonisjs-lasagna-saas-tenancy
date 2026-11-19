@@ -93,6 +93,7 @@ export interface AIAuditConfig {
     enabled?: boolean;
     onAnomaly?: (anomaly: AIAnomalySummary) => void | Promise<void>;
     replication?: AIAuditReplicationConfig;
+    requireAnchoredVerify?: boolean;
     verify?: {
         schedule?: string;
     };

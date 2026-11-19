@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import {
   setupRealAudit,
   realWriter,
+  realReader,
   auditRow,
   centralConn,
 } from '../../../helpers/real_audit_pg.js'
@@ -32,7 +33,11 @@ test.group('AI audit tamper is caught by the hash chain (real pg)', (group) => {
     const middle = await writer.append(auditRow(tenant))
     await writer.append(auditRow(tenant))
 
-    assert.isTrue((await writer.verify(tenant)).ok, 'the untampered chain must verify clean')
+    assert.notEqual(
+      (await realReader(tenant).verifyChain(tenant)).verdict,
+      'broken',
+      'the untampered chain must verify clean'
+    )
 
     // A superuser disables the trigger, rewrites the MIDDLE row's payload without
     // re-signing it, and re-enables the trigger.
@@ -50,10 +55,11 @@ test.group('AI audit tamper is caught by the hash chain (real pg)', (group) => {
       )
     }
 
-    const result = await writer.verify(tenant)
-    assert.isFalse(result.ok)
-    assert.equal(result.break?.tenantId, tenant)
-    assert.equal(result.break?.seq, 2)
+    const result = await realReader(tenant).verifyChain(tenant)
+    assert.equal(result.verdict, 'broken')
+    if (result.verdict !== 'broken') return
+    assert.equal(result.break.tenantId, tenant)
+    assert.equal(result.break.seq, 2)
     assert.equal(result.break?.reason, 'checksum')
   }).skip(() => !ready, 'postgres not available; runs in CI')
 })

@@ -6,12 +6,22 @@ import EmbeddingIngestionService from '../retrieval/embedding_ingestion_service.
 import TenantLivenessWatcher from '../access/tenant_liveness_watcher.js'
 import AiPolicyEngine from '../compliance/policy_engine.js'
 import AiAuditWriter from '../audit/ai_audit_writer.js'
+import AiAuditReader from '../audit/ai_audit_reader.js'
+import {
+  runAiAuditVerifyJob,
+  type AiAuditVerifyJobPayload,
+  type AiAuditVerifyJobResult,
+} from '../audit/ai_audit_verify_job.js'
 import { PgEmbeddingAuditSink } from '../audit/audit_sinks.js'
 import { noopEmbeddingAuditSink } from '../audit/audit_seam.js'
 import { bridgeAiMetrics } from '../guards/ai_metric_counters.js'
 import { runAiIngestionJob, type AiIngestionJobResult } from './ai_ingestion_job.js'
 import { runAiBatchJob } from './ai_batch_job.js'
-import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'
+import {
+  AI_AUDIT_VERIFY_JOB_NAME,
+  AI_BATCH_JOB_NAME,
+  AI_INGESTION_JOB_NAME,
+} from '../config/constants.js'
 import type { AiBatchJobResult, BatchProgress } from './batch_offload.js'
 import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 
@@ -144,7 +154,32 @@ function readTenantId(payload: unknown): string {
   return typeof id === 'string' ? id : ''
 }
 
-export { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'
+export {
+  AI_AUDIT_VERIFY_JOB_NAME,
+  AI_BATCH_JOB_NAME,
+  AI_INGESTION_JOB_NAME,
+} from '../config/constants.js'
+export { runAiAuditVerifyJob } from '../audit/ai_audit_verify_job.js'
+export type {
+  AiAuditVerifyJobDeps,
+  AiAuditVerifyJobPayload,
+  AiAuditVerifyJobResult,
+} from '../audit/ai_audit_verify_job.js'
+// The verdict union reaches this entry through the job's deps, so the entry publishes it: a host
+// writing its own worker around `runAiAuditVerifyJob` has to be able to name what it hands back.
+export type {
+  AiAuditVerdict,
+  AiAuditVerifyBreak,
+  AiAuditVerifyResult,
+  WalkedHeads,
+} from '../audit/audit_chain_verify.js'
+export { AI_AUDIT_VERDICTS } from '../audit/audit_chain_verify.js'
+export { AI_ANCHOR_SOURCES } from '../audit/audit_anchor.js'
+export type {
+  AiAnchorSource,
+  AnchorReconciliation,
+  AnchorReconciliationShape,
+} from '../audit/audit_anchor.js'
 export { runAiIngestionJob } from './ai_ingestion_job.js'
 export { runAiBatchJob } from './ai_batch_job.js'
 export type { AiIngestionJobDeps, AiIngestionJobResult } from './ai_ingestion_job.js'
@@ -320,3 +355,37 @@ export type {
 export type { default as AiPolicyEngine } from '../compliance/policy_engine.js'
 export type { default as EmbeddingIngestionService } from '../retrieval/embedding_ingestion_service.js'
 export type { default as VectorStoreService } from '../retrieval/vector_store_service.js'
+
+/**
+ * The worker half of the SCHEDULED audit verify.
+ *
+ * The host's per-tenant worker matches on {@link AI_AUDIT_VERIFY_JOB_NAME} exactly as it does
+ * for the two ingestion jobs, and this package stays dispatch-only: it never spawns a `Worker`,
+ * so concurrency, retry policy and shutdown stay where the operator can see them.
+ *
+ * IT VERIFIES INCREMENTALLY, which is the one place in this rail that trade is right. An
+ * incremental walk re-checks only `seq > checkpoint.seq`, so a row rewritten below the mark is
+ * not recomputed again, and the mark attests the rows below it were clean when it was written.
+ * A nightly sweep over every tenant's whole history is the thing an operator turns off, and the
+ * full re-walk stays one command away: `node ace tenant:ai:audit:verify`.
+ */
+export async function processAiAuditVerifyJob(
+  payload: AiAuditVerifyJobPayload
+): Promise<AiAuditVerifyJobResult> {
+  const reader = await app.container.make(AiAuditReader)
+  const metrics = await app.container.make(MetricsService)
+  const logger = await app.container.make('logger')
+  return runAiAuditVerifyJob(
+    {
+      runScoped: (tenant, fn) => tenancy.run(tenant, { entry: 'job', accepts: ['serve'] }, fn),
+      resolveTenant: async (tenantId) => (await resolveTenantRepository()).findById(tenantId),
+      verifyChain: (tenantId) => reader.verifyChain(tenantId, { incremental: true }),
+      emitMetric: bridgeAiMetrics((id, name, value) => metrics.emitMetric(id, name, value)),
+      // NO `console.*` IN THIS PACKAGE, which `check-ai-no-prompt-logging-for-training.mjs` rule
+      // catches by name: a raw console write is how prompt text reaches a log that was never
+      // meant to carry any. The metadata-only logger is the one every other job here uses.
+      warn: (message) => logger.warn(message),
+    },
+    payload
+  )
+}

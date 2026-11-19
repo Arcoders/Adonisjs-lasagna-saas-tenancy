@@ -906,6 +906,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-19',
   },
   {
+    id: 'guard.ai_audit_unanchored',
+    pillar: 'guard',
+    bugClass: 'audit-integrity',
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_audit_unanchored:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'invariant',
+      ref: "09-audit-chain.md's A2: a verify folded the chain cleanly and this deployment holds NO anchor, so a truncated tail, a wiped tenant and an empty table are all indistinguishable from an intact chain. It is the state the shipped code reported as `ok: true`, and the verdict exists because saying so is an improvement in truthfulness rather than a new detection. A SIGNAL guard (emits, does not throw) and failMode OPEN by the user's decision of 2026-11-18, with the acknowledgement the house rule on relaxed fail-closed defaults requires paired to it: the verdict is its own word in the command's JSON, this guard fires on every unanchored run whatever the exit code, `config.ai.audit.requireAnchoredVerify` turns it into exit 1, and the `ai_audit` doctor check reports the posture. Exit 1 by default would fire the documented nightly `verify --json || alert` on every deployment that has wired neither rail, and an alert that fires every night is an alert an operator turns off. Severity warn rather than high for the same reason: this is the ordinary state of a deployment that never archived, and it is watched by POSTURE rather than by rate",
+    },
+    guardFile: 'src/audit/commands/ai_audit_verify.ts',
+    reviewed: '2026-11-19',
+    nextReview: '2027-05-19',
+  },
+  {
     id: 'guard.ai_anomaly',
     pillar: 'guard',
     bugClass: 'abnormal-guard-velocity',

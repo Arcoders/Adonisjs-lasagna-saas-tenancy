@@ -1,6 +1,7 @@
 import db from '@adonisjs/lucid/services/db'
 import { failLoudIfRealPgRequired } from '../../../sol/tests/helpers/real_pg.js'
 import { getConfig } from '@adonisjs-lasagna/sol'
+import AiAuditReader from '../../src/audit/ai_audit_reader.js'
 import AiAuditWriter, {
   auditChecksum,
   AI_AUDIT_FIELDS_VERSION,
@@ -320,6 +321,23 @@ export async function setupRealAudit(): Promise<{ ready: boolean; cleanup: () =>
 /** A real writer over the central connection, optionally scoped for the ContextSeal. */
 export function realWriter(activeScope?: string): AiAuditWriter {
   return new AiAuditWriter({
+    getDb: async () => db as unknown as AuditDb,
+    connectionName: centralConn(),
+    schemaName: getConfig().backofficeSchemaName,
+    activeScopeTenantId: () => activeScope,
+  })
+}
+
+/**
+ * A real READER over the central connection, beside the writer.
+ *
+ * It exists because A2 and A3 moved the verify here: the writer owns the append path and has no
+ * `verify` method any more, since the fold lives in a module with no database client and the
+ * `intact` verdict can only be minted from anchors this class reads. Every integration spec that
+ * verified a chain it had just written goes through this.
+ */
+export function realReader(activeScope?: string): AiAuditReader {
+  return new AiAuditReader({
     getDb: async () => db as unknown as AuditDb,
     connectionName: centralConn(),
     schemaName: getConfig().backofficeSchemaName,

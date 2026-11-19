@@ -426,19 +426,6 @@ export function auditChecksum(row: AiAuditRow, seq: number, prevChecksum: string
     .digest('hex')
 }
 
-/** Where a chain first fails a verification walk. */
-export interface AiAuditVerifyBreak {
-  readonly tenantId: string
-  readonly seq: number
-  readonly reason: 'gap' | 'prev_link' | 'checksum'
-}
-
-export interface AiAuditVerifyResult {
-  readonly ok: boolean
-  readonly checked: number
-  readonly break?: AiAuditVerifyBreak
-}
-
 /**
  * A signed-off point in a tenant's chain the incremental verify
  * folds FROM instead of restarting at `seq = 0`. Persisted by `tenant:ai:audit:archive`
@@ -447,17 +434,6 @@ export interface AiAuditVerifyResult {
 export interface AiAuditCheckpoint {
   readonly seq: number
   readonly checksum: string
-}
-
-/**
- * Optional inputs to a checkpoint-aware {@link AiAuditWriter.verify}. `seedFor(tenantId)`
- * returns the last verified checkpoint for a tenant, or undefined for a full walk. A
- * SINGLE-tenant seeded verify also gets a real `seq > ?` SQL lower bound (so the read cost
- * is proportional to the tail, not to all history); an all-tenants sweep consults the seed
- * at each tenant boundary and skips the pre-checkpoint rows in the fold.
- */
-export interface AiAuditVerifyOptions {
-  seedFor?: (tenantId: string) => AiAuditCheckpoint | undefined
 }
 
 function rowsOf(res: unknown): Array<Record<string, unknown>> {
@@ -490,8 +466,15 @@ function numberFromDb(raw: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/** Map a database row (snake_case, driver-typed) back to an {@link AiAuditRow}. */
-function rowFromDb(db: Record<string, unknown>): AiAuditRow {
+/**
+ * Map a database row (snake_case, driver-typed) back to an {@link AiAuditRow}.
+ *
+ * EXPORTED SINCE A3 MOVED THE FOLD OUT, and its signature is untouched, which is the review's own
+ * correction: branding the audit row would have made this function a second minter, and normalizing
+ * a row read back from the database would truncate a stored value at verify time and MASK the very
+ * divergence the chain exists to catch. The brand moved off the row and onto the bound value.
+ */
+export function rowFromDb(db: Record<string, unknown>): AiAuditRow {
   return {
     tenantId: String(db.tenant_id),
     op: db.op as AiAuditRow['op'],
@@ -573,79 +556,6 @@ export default class AiAuditWriter {
     return entry
   }
 
-  /**
-   * Re-walk the chain (per tenant when `tenantId` is given, else all tenants),
-   * recomputing each checksum from the stored row and confirming the seq is
-   * contiguous and the prev-link is intact. Returns the first break, if any. This
-   * catches tampering that disabled the triggers, rewrote a row, and re-enabled
-   * them: the recomputed checksum no longer matches, or a deletion leaves a gap.
-   */
-  async verify(tenantId?: string, opts?: AiAuditVerifyOptions): Promise<AiAuditVerifyResult> {
-    const db = await this.deps.getDb()
-    const client = db.connection(this.deps.connectionName)
-    // A single-tenant seeded verify gets a real seq lower bound so the DB read cost is
-    // proportional to the tail, not to all history. An all-tenants sweep cannot
-    // put a per-tenant seq bound in one query, so it reads the table ordered and seeds
-    // (and skips pre-checkpoint rows) per tenant boundary in the fold below.
-    const singleSeed = tenantId ? opts?.seedFor?.(tenantId) : undefined
-    const clauses: string[] = []
-    const bindings: unknown[] = []
-    if (tenantId) {
-      clauses.push('tenant_id = ?')
-      bindings.push(tenantId)
-    }
-    if (singleSeed) {
-      clauses.push('seq > ?')
-      bindings.push(singleSeed.seq)
-    }
-    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : ''
-    // safe-sql: column list is a module constant; #table is qualified via qualifyBackofficeTable (validates the schema); every filter is a ? bind.
-    const res = await client.rawQuery(
-      `SELECT ${AI_AUDIT_COLUMNS.join(', ')} FROM ${this.#table} ${where} ORDER BY tenant_id ASC, seq ASC`,
-      bindings
-    )
-    const rows = rowsOf(res)
-
-    let prevTenant: string | undefined
-    let prevSeq = 0
-    let prevChecksum: string | null = null
-    let seedSeq = 0
-    let checked = 0
-    for (const dbRow of rows) {
-      const tid = String(dbRow.tenant_id)
-      const seq = Number(dbRow.seq)
-      if (tid !== prevTenant) {
-        prevTenant = tid
-        // Reset the fold at each tenant boundary, seeding from a checkpoint when one
-        // exists (the incremental walk verifies only seq > checkpoint.seq).
-        const seed = opts?.seedFor?.(tid)
-        prevSeq = seed ? seed.seq : 0
-        prevChecksum = seed ? seed.checksum : null
-        seedSeq = seed ? seed.seq : 0
-      }
-      // Skip rows already covered by this tenant's checkpoint (the all-tenants sweep
-      // reads the full table; rows are seq-ascending within a tenant, so this only ever
-      // drops the leading pre-checkpoint rows). The single-tenant path already filtered
-      // them in SQL, so this is a no-op there.
-      if (seq <= seedSeq) continue
-      if (seq !== prevSeq + 1) {
-        return { ok: false, checked, break: { tenantId: tid, seq, reason: 'gap' } }
-      }
-      const storedPrev = (dbRow.prev_checksum ?? null) as string | null
-      if (storedPrev !== prevChecksum) {
-        return { ok: false, checked, break: { tenantId: tid, seq, reason: 'prev_link' } }
-      }
-      const recomputed = auditChecksum(rowFromDb(dbRow), seq, storedPrev)
-      if (recomputed !== String(dbRow.checksum)) {
-        return { ok: false, checked, break: { tenantId: tid, seq, reason: 'checksum' } }
-      }
-      prevSeq = seq
-      prevChecksum = String(dbRow.checksum)
-      checked++
-    }
-    return { ok: true, checked }
-  }
-
   /** The advisory-locked, hash-chained INSERT, with a bounded retry on a seq unique-violation. */
   async #appendChained(client: AuditQueryClient, row: AiAuditRow): Promise<AiAuditEntry> {
     let lastError: unknown
@@ -656,6 +566,7 @@ export default class AiAuditWriter {
           await trx.rawQuery('SELECT pg_advisory_xact_lock(hashtext(?))', [
             `${AI_AUDIT_LOCK_PREFIX}${row.tenantId}`,
           ])
+          // chain-read: point (the tail, one row by tenant in seq order, under the advisory lock)
           // safe-sql: the schema-qualified table is validated by qualifyBackofficeTable; tenant_id is a ? bind.
           const tailRes = await trx.rawQuery(
             `SELECT seq, checksum FROM ${this.#table} WHERE tenant_id = ? ORDER BY seq DESC LIMIT 1`,
@@ -669,6 +580,7 @@ export default class AiAuditWriter {
 
           const values = entryColumns(entry)
           const placeholders = AI_AUDIT_COLUMNS.map(() => '?').join(', ')
+          // chain-read: write (the append, which is the only write this package makes to the chain)
           // safe-sql: column list is a module constant; #table is qualified via qualifyBackofficeTable (validates the schema); every value is a ? bind.
           await trx.rawQuery(
             `INSERT INTO ${this.#table} (${AI_AUDIT_COLUMNS.join(', ')}) VALUES (${placeholders})`,

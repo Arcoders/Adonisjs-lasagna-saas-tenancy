@@ -1,6 +1,6 @@
 import type { ApplicationService } from '@adonisjs/core/types'
 import { HttpContext } from '@adonisjs/core/http'
-import { definePlugin, LASAGNA_PLUGIN_API_VERSION } from '@adonisjs-lasagna/sol/plugin'
+import { definePlugin, schedule, LASAGNA_PLUGIN_API_VERSION } from '@adonisjs-lasagna/sol/plugin'
 import { resolveLucidDb } from '@adonisjs-lasagna/sol/sdk'
 import { AuditLogDestinationRegistry, AuditLogService } from '@adonisjs-lasagna/sol/audit'
 import {
@@ -43,6 +43,8 @@ import type { AiConfig, MultitenancyConfigWithAi } from '../config/define_config
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import {
   AI_PURGE_LEASE_RENEW_INTERVAL_MS,
+  AI_AUDIT_VERIFY_JITTER_MS,
+  AI_AUDIT_VERIFY_JOB_NAME,
   AI_PURGE_LEASE_TTL_MS,
   AI_EMBEDDINGS_DEK_CATEGORY,
   AI_MEMORY_DEK_CATEGORY,
@@ -196,6 +198,40 @@ export default definePlugin({
   // automatically, which sounds stronger and is weaker: it is the half that cannot drift, so the
   // manifest drifts alone and nothing compares them. The other three satellites write the integer.
   pluginApiVersion: 1,
+
+  /**
+   * The scheduled chain verify, which is `config.ai.audit.verify.schedule` finally being READ.
+   *
+   * The field shipped declared, boot-validated and documented, and nothing in this package
+   * looked at it: `providers/ai_provider.ts` had no scheduler wiring at all, so a host that set
+   * a cron string got a validated value and no cron. It is the fifth of the five dead
+   * consumption paths A2 names and the one a host would trust most, because setting it is how
+   * somebody believes a cron is watching their chain.
+   *
+   * Declared rather than registered imperatively, so it goes through the same tenant fan-out,
+   * the same jitter and the same active-status filter as every other per-tenant schedule in
+   * this workspace. Absent config declares NOTHING: the recommended path stays host-owned,
+   * `node ace tenant:ai:audit:verify --json || alert`, which is zero new code and an exit code a
+   * cron can read.
+   */
+  schedules(app) {
+    const cron =
+      app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai?.audit?.verify?.schedule
+    if (typeof cron !== 'string' || cron.trim().length === 0) return []
+    return [
+      schedule({
+        name: 'ai_audit_verify',
+        job: AI_AUDIT_VERIFY_JOB_NAME,
+        cron,
+        // Spread the fan-out: ten thousand tenants all re-walking their chains in the same
+        // second is a self-inflicted outage on the database the chain lives in.
+        jitterMs: AI_AUDIT_VERIFY_JITTER_MS,
+        // A missed tick self-heals on the next one, which is what `reconciling` means: the
+        // verify reads and reports, and the anchor it writes only ever moves forward.
+        deliveryGuarantee: 'reconciling',
+      }),
+    ]
+  },
 
   bind(app) {
     // Stateful, Map-backed: resolved via container.make, never new-ed ad hoc.
@@ -758,7 +794,7 @@ export default definePlugin({
         auditLog: async (options) => (await app.container.make(AuditLogService)).log(options),
         // Full AI-audit-chain verify only under --verify-chain, and only when audit is on.
         verifyAuditChain: auditEnabled
-          ? async (tenantId) => (await app.container.make(AiAuditWriter)).verify(tenantId)
+          ? async (tenantId) => (await app.container.make(AiAuditReader)).verifyChain(tenantId)
           : undefined,
         metric: aiMetricSink(metrics),
         warn: (message) => logger.warn(message),

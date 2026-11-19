@@ -1,0 +1,38 @@
+{{{
+  exports({ to: app.migrationsPath(`${Date.now()}_add_ai_audit_checkpoint_source.ts`) })
+}}}
+import { BaseSchema } from '@adonisjs/lucid/schema'
+
+export default class extends BaseSchema {
+  protected tableName = 'ai_audit_checkpoints'
+
+  async up() {
+    // WHERE AN ANCHOR CAME FROM, which the verdict has to be able to say out loud.
+    //
+    // \`tenant:ai:audit:verify\` answers three verdicts now, and \`intact\` is minted only from a
+    // reconciliation against persisted anchors. Three things can write one: the archive command,
+    // the replication command (its own table), and from this migration onward a CLEAN VERIFY,
+    // which is the user's decision of 2026-11-18 and the reason this column exists.
+    //
+    // THE THREE ARE NOT EQUAL AND THE COLUMN IS WHAT KEEPS THEM TELLING APART. A replication
+    // receipt says rows exist off this box. An archive mark says a segment was written to the
+    // operator's file. A verify mark says only that the chain folded cleanly on a host that could
+    // also have rewritten it, which is the WEAK anchor: it gives the deployments that run neither
+    // of the other two something to reconcile against, and a reader who cannot tell it from a
+    // receipt would read far more into an \`intact\` than it supports.
+    //
+    // Nullable with no default, deliberately. A row written before this migration has no source
+    // and the only writer of this table was the archive command, so \`loadAnchorSet\` reads NULL as
+    // \`retention\`: a default of \`'retention'\` here would make the same claim while hiding that it
+    // is an inference about history rather than something anybody recorded.
+    this.schema.withSchema('backoffice').alterTable(this.tableName, (table) => {
+      table.string('source', 32).nullable()
+    })
+  }
+
+  async down() {
+    this.schema.withSchema('backoffice').alterTable(this.tableName, (table) => {
+      table.dropColumn('source')
+    })
+  }
+}

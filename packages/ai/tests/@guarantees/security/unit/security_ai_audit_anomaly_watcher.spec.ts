@@ -130,12 +130,12 @@ test.group('reportScheduledVerify', (group) => {
   test('a found break emits guard.ai_audit_chain_broken (critical); a clean result is silent', async ({
     assert,
   }) => {
-    reportScheduledVerify({ ok: true, checked: 5 })
+    reportScheduledVerify({ verdict: 'unanchored', checked: 5, walked: new Map() })
     await new Promise<void>((r) => setImmediate(r))
     assert.lengthOf(captured, 0)
 
     reportScheduledVerify({
-      ok: false,
+      verdict: 'broken',
       checked: 2,
       break: { tenantId: 'tenant-1', seq: 3, reason: 'checksum' },
     })

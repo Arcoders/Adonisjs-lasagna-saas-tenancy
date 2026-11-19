@@ -15,6 +15,15 @@ import type { TenantAccessAuthorizer } from '@adonisjs-lasagna/sol/types';
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
 
 // @public
+export const AI_ANCHOR_SOURCES: readonly ["retention", "replication", "verify"];
+
+// @public
+export const AI_AUDIT_VERDICTS: readonly ["intact", "unanchored", "broken"];
+
+// @public
+export const AI_AUDIT_VERIFY_JOB_NAME = "lasagna.ai.AuditVerify";
+
+// @public
 export const AI_BATCH_JOB_NAME = "lasagna.ai.IngestBatch";
 
 // @public
@@ -45,6 +54,9 @@ export const AI_PRESETS: Readonly<{
     }>;
     balanced: Readonly<{}>;
 }>;
+
+// @public (undocumented)
+export type AiAnchorSource = (typeof AI_ANCHOR_SOURCES)[number];
 
 // @public
 export interface AIAnomalyConfig {
@@ -77,6 +89,7 @@ export interface AIAuditConfig {
     enabled?: boolean;
     onAnomaly?: (anomaly: AIAnomalySummary) => void | Promise<void>;
     replication?: AIAuditReplicationConfig;
+    requireAnchoredVerify?: boolean;
     verify?: {
         schedule?: string;
     };
@@ -101,6 +114,64 @@ export interface AIAuditReplicationConfig {
 export type AiAuditReplicationSink = (batch: AiAuditReplicationBatch) => Promise<{
     readonly receipt: string;
 }>;
+
+// @public (undocumented)
+export type AiAuditVerdict = (typeof AI_AUDIT_VERDICTS)[number];
+
+// @public
+export interface AiAuditVerifyBreak {
+    // (undocumented)
+    readonly reason: 'gap' | 'prev_link' | 'checksum' | 'missing_head' | 'anchor_mismatch';
+    // (undocumented)
+    readonly seq: number;
+    // (undocumented)
+    readonly tenantId: string;
+}
+
+// @public (undocumented)
+export interface AiAuditVerifyJobDeps {
+    // (undocumented)
+    readonly emitMetric?: (tenantId: string, name: string, value: number) => void;
+    // (undocumented)
+    readonly resolveTenant: (tenantId: string) => Promise<TenantModelContract | null>;
+    readonly runScoped: <T>(tenant: TenantModelContract, fn: () => Promise<T>) => Promise<T>;
+    // (undocumented)
+    readonly verifyChain: (tenantId: string) => Promise<AiAuditVerifyResult>;
+    // (undocumented)
+    readonly warn?: (message: string) => void;
+}
+
+// @public
+export interface AiAuditVerifyJobPayload {
+    // (undocumented)
+    readonly tenantId: string;
+}
+
+// @public
+export interface AiAuditVerifyJobResult {
+    // (undocumented)
+    readonly checked: number;
+    // (undocumented)
+    readonly tenantId: string;
+    // (undocumented)
+    readonly verdict: AiAuditVerifyResult['verdict'] | 'skipped';
+}
+
+// @public
+export type AiAuditVerifyResult = {
+    readonly verdict: 'intact';
+    readonly checked: number;
+    readonly reconciliation: AnchorReconciliation;
+    readonly walked: WalkedHeads;
+} | {
+    readonly verdict: 'unanchored';
+    readonly checked: number;
+    readonly walked: WalkedHeads;
+} | {
+    readonly verdict: 'broken';
+    readonly checked: number;
+    readonly break: AiAuditVerifyBreak;
+};
 
 // @public
 export interface AiBatchJobDeps {
@@ -652,6 +723,18 @@ export interface AIVisionConfig {
 }
 
 // @public
+export type AnchorReconciliation = {
+    readonly [RECONCILED]: true;
+} & AnchorReconciliationShape;
+
+// @public
+export interface AnchorReconciliationShape {
+    readonly anchoredTenants: number;
+    readonly reachedThrough: ReadonlyMap<string, number>;
+    readonly sources: readonly AiAnchorSource[];
+}
+
+// @public
 export type ApplicableProfilesResolver = (tenant: TenantModelContract, ctx: HttpContext | null) => readonly string[] | Promise<readonly string[]>;
 
 // @public
@@ -1022,6 +1105,9 @@ export interface PreparedImage {
 }
 
 // @public
+export function processAiAuditVerifyJob(payload: AiAuditVerifyJobPayload): Promise<AiAuditVerifyJobResult>;
+
+// @public
 export function processAiBatchJob(job: AiBatchJobHandle): Promise<AiBatchJobResult>;
 
 // @public
@@ -1097,6 +1183,9 @@ export type RetrievalScope = {
     readonly kind: 'metadata';
     readonly match: Record<string, unknown>;
 };
+
+// @public (undocumented)
+export function runAiAuditVerifyJob(deps: AiAuditVerifyJobDeps, payload: AiAuditVerifyJobPayload): Promise<AiAuditVerifyJobResult>;
 
 // @public
 export function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise<AiBatchJobResult>;
@@ -1204,6 +1293,12 @@ export class VectorStoreService {
         filter?: RetrievalScope;
     }): Promise<VectorMatch[]>;
 }
+
+// @public
+export type WalkedHeads = ReadonlyMap<string, {
+    readonly seq: number;
+    readonly checksum: string;
+}>;
 
 // (No @packageDocumentation comment for this package)
 

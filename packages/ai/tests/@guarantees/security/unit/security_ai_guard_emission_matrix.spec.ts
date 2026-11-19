@@ -1295,13 +1295,27 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     // throwing (the verify already reported it).
     trip: () =>
       reportScheduledVerify({
-        ok: false,
+        verdict: 'broken',
         checked: 2,
         break: { tenantId: 'tenant-1', seq: 3, reason: 'checksum' },
       }),
     expectThrow: null,
-    // A clean verify result emits nothing.
-    happy: () => reportScheduledVerify({ ok: true, checked: 5 }),
+    // A clean verify result emits nothing. `unanchored` is the honest verdict for a deployment
+    // with no checkpoint, and it is NOT this guard's subject: it has its own, below.
+    happy: () => reportScheduledVerify({ verdict: 'unanchored', checked: 5, walked: new Map() }),
+  },
+  'guard.ai_audit_unanchored': {
+    // A SIGNAL guard and the second half of A2's verdict union: a chain that folded cleanly over a
+    // deployment holding NO anchor, which is the state the shipped code reported as success. It
+    // emits on every unanchored run whatever the exit code, because `requireAnchoredVerify` decides
+    // what a cron DOES about it and never whether it is true, which is the acknowledgement the
+    // house rule on a relaxed fail-closed default requires.
+    trip: () =>
+      emitAiGuardEvent('guard.ai_audit_unanchored', { metadata: { reason: 'no_anchor' } }),
+    expectThrow: null,
+    // An ANCHORED verify emits nothing here, which is the anti-inert half: a recipe whose happy arm
+    // also tripped would pass this matrix while proving the guard fires for everything.
+    happy: () => {},
   },
   'guard.ai_anomaly': {
     // A SIGNAL guard: guard-trip velocity crossing the threshold within the window

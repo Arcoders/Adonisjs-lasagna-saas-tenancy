@@ -1563,6 +1563,38 @@ export const REGISTER = [
     why: "Q7's single mint, held by FILE rather than by property name, which is the review's own correction: a pattern like `\\.queue\\.dispatch\\s*\\(` is evaded by `this.#queue` or `deps.rail` on the first attempt. Rule 1: a call to the queue rail's `dispatch` appears only in `async/ingestion_queue.ts`, so a second site is a payload shape reaching Redis unexamined. Rule 2: inside that file it appears only within `#dispatchBounded`, held by BRACE SPAN rather than by a count, because a count is not a locator and moving the call to another method keeps every count the same, which is the lesson `check-ai-invariant-18.mjs` paid for in D4; plus a floor, since a module that dispatches nowhere satisfied every other rule. Rule 3: the mint has callers from outside its own body, which is the anti-inert half, because a guard that only forbids can be satisfied by deleting the feature. Rule 4: the mint COMPARES something against `AI_QUEUE_PAYLOAD_MAX_BYTES` and measures the payload with `Buffer.byteLength`, because rules 1 to 3 are all true of a sole dispatch that bounds nothing. WHAT IT CANNOT DO, in Q7's own words: the file-level scan does not stop a third method inside that module being written around the mint. Rule 2 reduces the residue to a method that calls the MINT and then does something unbounded of its own, which no source rule sees, and it says nothing about a host's own queue implementation, which is the host's. The behavioural half is three cases in `behavior_ingestion_offload_lifecycle.spec.ts` driving the SINGLE-ingest path, which is the one that had nothing, and asserting the CLASS of the refusal too: an over-large payload is the caller's error, so it is a 400 naming the ceiling rather than the `ingestion_queue_unavailable` 503 the dispatch catch produces, which would invite a retry that cannot succeed. 20 self-test cases",
   },
   {
+    file: 'check-ai-chain-verify.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 09-audit-chain.md, A2 and A3",
+    // ONE GUARD FOR TWO INVARIANTS, because they are one refactor and one subject. A3 moves the
+    // fold out of the writer and the signature it moves TO is A2's, so they land together: a
+    // verdict union shipped before the brand is strictly worse than shipping nothing, since it
+    // retires three high findings without closing them.
+    //
+    // THE DEFECT: `verify` returned `{ ok: true, checked }` from a fold that only ever visits rows
+    // that EXIST, so a truncated tail, a wiped tenant and an empty table all got the answer an
+    // intact chain gets. No per-row check can notice a row that is not there.
+    //
+    // AND THE REVIEW'S FATAL FINDING IS WHY RULE 3 EXISTS. The first design specified the anchor as
+    // a plain structural interface while branding `IsoInstant` one invariant earlier, and the fold
+    // holds `prevTenant`, `prevSeq` and `prevChecksum`, so it could synthesize its own anchor from
+    // the rows it had just walked, typecheck, and reproduce the exact false green with the named
+    // boundary guard still green because the member was PRESENT and merely a lie.
+    //
+    // THREE OF ITS READERS WERE WRONG ON THE REAL TREE AND EACH CORRECTION IS IN THE SOURCE. The
+    // statement folder broke only on `)`, so the advisory lock's `])` swallowed the tail read two
+    // lines down and reported the lock as a chain read. The marker was read from a fixed window,
+    // which attaches the PREVIOUS statement's marker to a bare `rawQuery` sitting close to it, and
+    // is now the contiguous comment block plus wrapper lines, since `const rows = rowsOf(` sits
+    // between a marker and the call it belongs to. And `readsChain` matched only `${table}`, which
+    // left `existence` legal for a shape it never examined: the doctor's probe passes the table as
+    // a BIND.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, each arm restored by the inverse edit.
+    why: "A2's and A3's residues, which are the cast and the SQL. What needs no scan is said rather than claimed: `verifyChain` takes a page source and no `AuditDb`, so writing a SELECT there is a COMPILE error because there is nothing to call `rawQuery` on, and producing `intact` requires an `AnchorReconciliation` whose only producer takes an `AnchorSet` whose only producer reads the two checkpoint tables. Rule 1: every `rawQuery` reaching the chain table through one of its file's bindings declares `// chain-read: <kind>`, with the binding RESOLVED first because no SQL in this package names the table, held against a floor of eight in both directions. Rule 2: a kind is legal where it means something. `paged` only in `audit_chain_read.ts`, which is A3's address rather than its clause: bounding the one SELECT somebody noticed leaves the next unbounded row-yielding read free to be written, and the package had already proved that matters, since `exportStream` beside it was a correct keyset pager. `aggregate` only where the SQL carries an aggregate call AND no column list, which is the mutant A3 names, the 26-column SELECT annotated as an aggregate. `existence` only for `to_regclass`. `point` only for one row with a LIMIT and no column list: a FOURTH kind the document does not have, declared, because the reconciliation needs the anchor's own row by primary key and calling that `existence` would widen a kind whose definition is one probe. `write` is a FIFTH, legal only in the writer, because the rule's subject is every statement interpolating the chain table and the append is one. Rule 3: no cast to `AnchorSet` or `AnchorReconciliation` outside `audit_anchor.ts`, and exactly two mints inside it, one per brand. Rule 4: the fold's module names no `rawQuery`, no `AuditDb` and no `getDb`, which the compiler already enforces for the SELECT; what the text rule adds is that a client cannot creep back through an options bag, which would compile. WHAT IT CANNOT DO: SQL assembled some way the resolver does not recognise is invisible, and an unparseable interpolation in a file that binds the table is REPORTED rather than skipped, which is A3's own known-uncaught posture in its own words. 24 self-test cases, the real package judged last",
+  },
+  {
     file: 'check-ai-audit-query-parser.mjs',
     state: ACTIVE,
     selfTest: true,

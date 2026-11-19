@@ -1,0 +1,623 @@
+#!/usr/bin/env node
+// check-ai-chain-verify: A2's and A3's residues, which are one subject.
+//
+// A2 of `09-audit-chain.md` (D6-I2): "The intact verdict is minted by a reconciliation against
+// persisted anchors, and the fold that walks the rows cannot mint one."
+// A3 (D6-I3): "The chain has three declared read kinds, and the fold that verifies it holds no
+// database client."
+//
+// WHAT THE TYPES ALREADY DO, so that what is left is stated honestly. `verifyChain` takes a page
+// source and no `AuditDb`, so writing a SELECT in that module is a compile error rather than a lint
+// failure: there is nothing to call `rawQuery` on. And producing `intact` requires an
+// `AnchorReconciliation`, whose only producer takes an `AnchorSet`, whose only producer reads the
+// two checkpoint tables, which that module cannot do. The anchor the review demonstrated,
+// synthesized from the fold's own `prevTenant`, `prevSeq` and `prevChecksum`, is not assignable to
+// a branded type.
+//
+// WHAT A SCAN IS FOR is the cast and the SQL, neither of which a type sees.
+//
+//   1. EVERY CHAIN READ DECLARES ITS KIND. For each file binding the chain table, every `rawQuery`
+//      interpolating that binding carries a `// chain-read: <kind>` marker. It RESOLVES THE BINDING
+//      FIRST, because no SQL in this package names the table: every reference goes through
+//      `qualifyBackofficeTable(schema, AI_AUDIT_TABLE)` into a local or a private field. A rule
+//      matching the table name would have found nothing and called the tree clean, which is the
+//      hole the sibling checkpoint guard measured on its first run.
+//   2. A KIND IS LEGAL WHERE IT MEANS SOMETHING. `paged` only in `audit_chain_read.ts`, which is
+//      A3's whole point: the address at which an unbounded row-yielding read can be written is
+//      removed rather than one query being bounded. `aggregate` only where the SQL carries an
+//      aggregate call and NO column list. `existence` only for `to_regclass`. `point` only for a
+//      single row by `(tenant_id, seq)` with a LIMIT and no column list.
+//
+//      THE FIFTH KIND IS THE APPEND. A3 speaks of READS, and this rule's subject is every statement
+//      interpolating the chain table, which includes the writer's own tail read and its INSERT.
+//      Leaving those undeclared would mean the rule skipping the one file that WRITES the chain, so
+//      `write` is legal only in `ai_audit_writer.ts`: the append has one home, and a second writer
+//      is what the database triggers refuse rather than something a scan should notice first.
+//
+//      THE FOURTH KIND IS A DIVERGENCE FROM THE DOCUMENT AND IT IS DECLARED. A3 names three, and
+//      the reconciliation needs a read none of the three describes: the anchor's own row, by
+//      primary key, to prove the chain REACHES the anchor. Calling that `existence` would widen a
+//      kind whose whole definition is `to_regclass`, and calling it `paged` would be a lie about a
+//      one-row lookup. So there are four, and the fourth is the narrowest of them.
+//   3. THE BRANDS ARE MINTED ONCE AND NOWHERE ELSE. No `as AnchorSet`, `as AnchorReconciliation`,
+//      or the `as unknown as` spelling, outside `audit_anchor.ts`; exactly two mints inside it.
+//      This is the review's FATAL finding made unforgeable: the first design specified the anchor as
+//      a plain structural interface, which the fold could satisfy from the rows it had just walked,
+//      reproducing the false green with the boundary guard still passing.
+//   4. THE FOLD'S MODULE HOLDS NO CLIENT, held as text beside the type that holds it: no `rawQuery`
+//      and no `AuditDb` in `audit_chain_verify.ts`. The compiler already refuses the SELECT; what
+//      this adds is that the DEPENDENCY cannot creep back in a shape that compiles, such as a
+//      client passed through an options bag.
+//
+// WHAT IT CANNOT DO: it reads text, so SQL assembled some way the resolver does not recognise is
+// invisible, and rule 1 REPORTS an unparseable interpolation in a file that binds the table rather
+// than skipping it, which is A3's own known-uncaught posture in its own words.
+//
+// `readFileSync`-based with a NUL-byte case, because `config/constants.ts` carries two literal NULs
+// and GNU grep calls such a file binary, printing no lines while a count still answers.
+
+import { readFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { trackedFiles } from './lib/tracked-files.mjs'
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+
+/** The module that owns every paged read of the chain. */
+export const PAGED_MODULE = 'packages/ai/src/audit/audit_chain_read.ts'
+
+/** The module that mints the two brands. */
+export const ANCHOR_MODULE = 'packages/ai/src/audit/audit_anchor.ts'
+
+/** The fold's module, which may hold no client. */
+export const FOLD_MODULE = 'packages/ai/src/audit/audit_chain_verify.ts'
+
+/** The constant a chain-table binding is resolved from. */
+export const TABLE_CONSTANT = 'AI_AUDIT_TABLE'
+
+/** The four kinds a chain read may declare. */
+export const CHAIN_READ_KINDS = ['paged', 'aggregate', 'existence', 'point', 'write']
+
+/** The two brands, and the one module allowed to write them. */
+export const BRANDS = ['AnchorSet', 'AnchorReconciliation']
+
+/** How many mints `audit_anchor.ts` must contain: one per brand. */
+export const MINT_COUNT = 2
+
+/** How many declared chain reads there must be at least, so a vanished subject is red. */
+export const READ_FLOOR = 8
+
+/** Strip block and line comments, so a mention in prose is never a finding. */
+export function stripComments(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (hit) => hit.replace(/[^\n]/g, ' '))
+    .replace(/\/\/[^\n]*/g, '')
+}
+
+/** Every identifier this file binds to the chain table, through the qualifier. */
+export function resolveTableBindings(source) {
+  const bound = new Set()
+  const clean = stripComments(source)
+  const pattern = new RegExp(
+    `([A-Za-z_$][A-Za-z0-9_$.#]*)\\s*=\\s*qualifyBackofficeTable\\([^)]*\\b${TABLE_CONSTANT}\\b[^)]*\\)`,
+    'g'
+  )
+  for (const hit of clean.matchAll(pattern)) bound.add(hit[1])
+  return bound
+}
+
+/**
+ * Every `rawQuery(` call in a source, with its SQL folded and the comment lines above it kept.
+ *
+ * The marker is read from the three lines above the call, which is the window the package's own
+ * safe-sql census uses, so one convention governs where both markers go.
+ */
+export function rawQueryStatements(source) {
+  const lines = stripComments(source).split('\n')
+  const raw = source.split('\n')
+  const found = []
+  for (let at = 0; at < lines.length; at += 1) {
+    if (!/rawQuery\s*\(/.test(lines[at])) continue
+    let sql = lines[at]
+    for (let next = at + 1; next < lines.length && next <= at + 25; next += 1) {
+      sql += ` ${lines[next]}`
+      // The statement ends at its own closing bracket, and `]` counts: the advisory lock's call
+      // closes with `])`, so a reader that only looked for `)` folded the NEXT statement in and
+      // reported the lock as a chain read because the tail read two lines later names the table.
+      if (/^\s*[)\]]/.test(lines[next])) break
+    }
+    // THE MARKER IS READ FROM THE CONTIGUOUS COMMENT BLOCK, and a fixed window was the first
+    // version. A window of N lines attaches the PREVIOUS statement's marker to this one whenever
+    // the two sit close together, which is how a planted bare `rawQuery` passed its own case: the
+    // marker it borrowed was three lines up and belonged to the call above it. Walking upward
+    // through comment lines only, and stopping at the first line of code, attaches a marker to one
+    // statement and to no other.
+    const block = []
+    for (let up = at - 1; up >= 0; up -= 1) {
+      const text = raw[up].trim()
+      if (text.length === 0) continue
+      if (text.startsWith('//') || text.startsWith('*') || text.startsWith('/*')) {
+        block.unshift(raw[up])
+        continue
+      }
+      // A WRAPPER LINE IS NOT THE END OF THE STATEMENT. `const rows = rowsOf(` sits between the
+      // marker and the call it belongs to, which a comments-only walk read as "a different
+      // statement starts here" and reported the doctor's annotated aggregate as undeclared. A line
+      // that opens a call and closes nothing is part of the same expression.
+      if (text.endsWith('(') && !text.includes(';')) continue
+      break
+    }
+    found.push({ sql, line: at + 1, above: block.join('\n') })
+  }
+  return found
+}
+
+/** The declared kind of one statement, or null. */
+export function declaredKind(above) {
+  const hit = /\/\/\s*chain-read:\s*([a-z]+)/.exec(above)
+  return hit ? hit[1] : null
+}
+
+/**
+ * Whether the statement reaches the chain table through one of this file's bindings.
+ *
+ * IT COUNTS A BINDING PASSED AS A BIND AND NOT ONLY ONE INTERPOLATED, which the first version did
+ * and which left one of the four kinds with no subject at all: the doctor's probe is
+ * `rawQuery('SELECT to_regclass(?) AS reg', [auditTable])`, so the table reaches the statement as a
+ * VALUE. A rule that only saw `${table}` would have declared `existence` legal for a shape it never
+ * examined, which is a kind that exists in the vocabulary and nowhere in the tree.
+ */
+export function readsChain(sql, bound) {
+  for (const name of bound) {
+    if (sql.includes(`\${${name}}`)) return true
+    if (new RegExp(`(^|[^\\w$.])${name.replace(/[.#$]/g, '\\$&')}([^\\w$]|$)`).test(sql)) return true
+  }
+  return false
+}
+
+/** Rules 1 and 2, in both directions. */
+export function checkChainReadsDeclareKinds(files, floor = READ_FLOOR) {
+  const problems = []
+  let declared = 0
+  for (const file of files) {
+    const bound = resolveTableBindings(file.source)
+    if (bound.size === 0) continue
+    for (const statement of rawQueryStatements(file.source)) {
+      if (!readsChain(statement.sql, bound)) continue
+      const at = `${file.path}:${statement.line}`
+      const kind = declaredKind(statement.above)
+      if (kind === null) {
+        problems.push(
+          `${at} reads the chain table and declares no kind. Write ` +
+            `\`// chain-read: <${CHAIN_READ_KINDS.join('|')}>\` above it with a reason: an ` +
+            `undeclared read is how the unbounded verify SELECT sat beside a correct keyset pager ` +
+            `in the same class for the life of the feature`
+        )
+        continue
+      }
+      if (!CHAIN_READ_KINDS.includes(kind)) {
+        problems.push(
+          `${at} declares the kind "${kind}", which is not one of ${CHAIN_READ_KINDS.join(', ')}`
+        )
+        continue
+      }
+      declared += 1
+      const hasColumnList = statement.sql.includes('AI_AUDIT_COLUMNS')
+      if (kind === 'paged' && file.path !== PAGED_MODULE) {
+        problems.push(
+          `${at} declares a \`paged\` read outside ${PAGED_MODULE}. That module is A3's whole ` +
+            `mechanism: the address at which an unbounded row-yielding read can be written is ` +
+            `removed, rather than one query being bounded while the next author writes another`
+        )
+      }
+      if (kind === 'aggregate') {
+        if (!/\b(MAX|MIN|COUNT|SUM|AVG)\s*\(/i.test(statement.sql)) {
+          problems.push(
+            `${at} declares \`aggregate\` and its SQL carries no aggregate call, so the ` +
+              `classification is an allowlist rather than a description`
+          )
+        }
+        if (hasColumnList) {
+          problems.push(
+            `${at} declares \`aggregate\` while interpolating AI_AUDIT_COLUMNS, which is a ` +
+              `row-yielding read wearing an aggregate's name. THIS IS THE MUTANT A3 NAMES: the ` +
+              `unbounded verify SELECT annotated as an aggregate must still be caught`
+          )
+        }
+      }
+      if (kind === 'existence' && !/to_regclass/i.test(statement.sql)) {
+        problems.push(
+          `${at} declares \`existence\` without \`to_regclass\`. That kind has exactly one ` +
+            `subject, the doctor's table probe; a single-row lookup is \`point\``
+        )
+      }
+      if (kind === 'write' && file.path !== 'packages/ai/src/audit/ai_audit_writer.ts') {
+        problems.push(
+          `${at} declares a \`write\` against the chain table outside the writer. The chain is ` +
+            `append-only and the append has one home; a second writer is what the database ` +
+            `triggers refuse, and no scan should be the first thing to notice one`
+        )
+      }
+      if (kind === 'point') {
+        if (hasColumnList || !/LIMIT/i.test(statement.sql)) {
+          problems.push(
+            `${at} declares \`point\` and either interpolates AI_AUDIT_COLUMNS or carries no ` +
+              `LIMIT. A point read is ONE row by (tenant_id, seq): the kind exists for the ` +
+              `anchor's own row and is the narrowest of the four`
+          )
+        }
+      }
+    }
+  }
+  if (declared < floor) {
+    problems.push(
+      `${declared} chain read(s) declare a kind and the floor is ${floor}. Either the reads left ` +
+        `this package, in which case lower the floor in the same commit, or the binding resolver ` +
+        `stopped matching and this rule now governs nothing`
+    )
+  }
+  return problems
+}
+
+/** Rule 3: the brands are minted once each and nowhere else. */
+export function checkAnchorBrandsAreMinted(files) {
+  const problems = []
+  let mints = 0
+  let sawModule = false
+  for (const file of files) {
+    const lines = stripComments(file.source).split('\n')
+    const isMint = file.path === ANCHOR_MODULE
+    if (isMint) sawModule = true
+    lines.forEach((text, index) => {
+      for (const brand of BRANDS) {
+        const direct = new RegExp(`as\\s+${brand}\\b`).test(text)
+        const laundered = new RegExp(`as\\s+unknown\\s+as\\s+${brand}\\b`).test(text)
+        if (!direct && !laundered) continue
+        if (isMint) {
+          mints += 1
+          continue
+        }
+        problems.push(
+          `${file.path}:${index + 1} casts to ${brand} outside ${ANCHOR_MODULE}. A cast is the one ` +
+            `thing a brand cannot refuse, and this brand is the review's FATAL finding: with a ` +
+            `structural anchor the fold satisfies the type from the rows it just walked and ` +
+            `reproduces the false green with every guard still passing`
+        )
+      }
+    })
+  }
+  if (!sawModule) {
+    problems.push(
+      `${ANCHOR_MODULE} is not among the scanned files, so rule 3 has no subject and reports ` +
+        `nothing rather than nothing being wrong`
+    )
+    return problems
+  }
+  if (mints !== MINT_COUNT) {
+    problems.push(
+      `${ANCHOR_MODULE} writes a brand ${mints} time(s) and there must be exactly ${MINT_COUNT}, ` +
+        `one per brand. Fewer means a verdict can no longer carry its evidence; more means a ` +
+        `second way to obtain one`
+    )
+  }
+  return problems
+}
+
+/** Rule 4: the fold's module holds no client. */
+export function checkFoldHoldsNoClient(files) {
+  const problems = []
+  const fold = files.find((file) => file.path === FOLD_MODULE)
+  if (!fold) {
+    problems.push(
+      `${FOLD_MODULE} is not among the scanned files, so rule 4 has no subject. The fold holding ` +
+        `no client is half of A3's mechanism and the reason a SELECT there is a compile error`
+    )
+    return problems
+  }
+  const source = stripComments(fold.source)
+  for (const forbidden of ['rawQuery', 'AuditDb', 'getDb']) {
+    if (source.includes(forbidden)) {
+      problems.push(
+        `${FOLD_MODULE} names \`${forbidden}\`. The fold takes a page SOURCE and no connection, ` +
+          `which is what makes writing a SELECT there a compile error rather than a lint failure; ` +
+          `a client reaching it through an options bag would compile`
+      )
+    }
+  }
+  return problems
+}
+
+/** Every rule, over one file set. */
+export function auditChainVerify(files, floor = READ_FLOOR) {
+  return [
+    ...checkChainReadsDeclareKinds(files, floor),
+    ...checkAnchorBrandsAreMinted(files),
+    ...checkFoldHoldsNoClient(files),
+  ]
+}
+
+function readTracked() {
+  return trackedFiles(repoRoot, {
+    subject: 'ai src (A2 and A3, the anchored verdict and the declared read kinds)',
+    dirs: ['packages/ai/src'],
+  }).map((rel) => ({ path: rel, source: readFileSync(join(repoRoot, rel), 'utf8') }))
+}
+
+function run() {
+  const files = readTracked()
+  const problems = auditChainVerify(files)
+  for (const problem of problems) console.log(`VIOLATION  ${problem}`)
+  if (problems.length > 0) {
+    console.log(`check-ai-chain-verify: ${problems.length} violation(s).`)
+    process.exit(1)
+  }
+  console.log(
+    `check-ai-chain-verify: OK (${files.length} file(s); every chain read declares a legal kind, ` +
+      `both anchor brands are minted once in one module, and the fold holds no client).`
+  )
+}
+
+function selfTest() {
+  let pass = 0
+  let fail = 0
+  const check = (what, ok, detail = '') => {
+    if (ok) pass += 1
+    else fail += 1
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? ` :: ${detail}` : ''}`)
+  }
+  const one = (problems) => problems.length === 1
+
+  const binding = '    const t = qualifyBackofficeTable(deps.schemaName, AI_AUDIT_TABLE)\n'
+  const read = (kind, sql) =>
+    `    // chain-read: ${kind} (a reason)\n` +
+    '    const res = await client.rawQuery(\n' +
+    `      \`${sql}\`,\n` +
+    '      [tenantId]\n' +
+    '    )\n'
+  const pagedSql = 'SELECT ${AI_AUDIT_COLUMNS.join(", ")} FROM ${t} ORDER BY seq LIMIT ?'
+  const pagedFile = (body) => ({ path: PAGED_MODULE, source: binding + body })
+  const anchorFile = (
+    body = '  return shape as AnchorSet\n  return other as AnchorReconciliation\n'
+  ) => ({ path: ANCHOR_MODULE, source: body })
+  const foldFile = (body = '  for await (const page of pages) void page\n') => ({
+    path: FOLD_MODULE,
+    source: body,
+  })
+  const clean = [
+    pagedFile(read('paged', pagedSql) + read('paged', pagedSql)),
+    {
+      path: 'packages/ai/src/diagnostics/ai_audit_check.ts',
+      source:
+        binding +
+        read('existence', 'SELECT to_regclass(?) AS reg') +
+        read('aggregate', 'SELECT MAX(seq) FROM ${t} GROUP BY tenant_id'),
+    },
+    {
+      path: 'packages/ai/src/audit/ai_audit_reader.ts',
+      source: binding + read('point', 'SELECT checksum FROM ${t} WHERE seq = ? LIMIT 1'),
+    },
+    anchorFile(),
+    foldFile(),
+  ]
+
+  // ---- The readers -----------------------------------------------------------------------------
+  check('the binding resolver finds the qualified local', resolveTableBindings(binding).has('t'))
+  check(
+    'and finds a private field, which is the real spelling',
+    resolveTableBindings(
+      '    this.#table = qualifyBackofficeTable(deps.schemaName, AI_AUDIT_TABLE)\n'
+    ).has('this.#table')
+  )
+  check('the kind reader reads a marker', declaredKind('  // chain-read: paged (why)') === 'paged')
+  check('and answers null with none', declaredKind('  // safe-sql: x') === null)
+  check(
+    'a NUL byte does not stop the statement reader, which a shell grep would',
+    rawQueryStatements(`const a = 1\u0000\nawait c.rawQuery(\`SELECT 1\`)\n`).length === 1
+  )
+
+  // ---- Rules 1 and 2 ---------------------------------------------------------------------------
+  check('1 the clean tree passes', checkChainReadsDeclareKinds(clean, 4).length === 0)
+  check(
+    '1 an undeclared chain read is a finding',
+    (() => {
+      const planted = [
+        pagedFile(
+          read('paged', pagedSql) +
+            '    const res2 = await client.rawQuery(`SELECT * FROM ${t}`)\n'
+        ),
+        ...clean.slice(1),
+      ]
+      const problems = checkChainReadsDeclareKinds(planted, 3)
+      return one(problems) && problems[0].includes('declares no kind')
+    })()
+  )
+  check(
+    '1 a read in a file that binds NO chain table is not this rule´s subject',
+    checkChainReadsDeclareKinds(
+      [
+        ...clean,
+        {
+          path: 'packages/ai/src/audit/x.ts',
+          source: '    await client.rawQuery(`SELECT 1 FROM ${other}`)\n',
+        },
+      ],
+      4
+    ).length === 0
+  )
+  check(
+    '2 THE MUTANT A3 NAMES: the 26-column SELECT annotated as an aggregate is a finding',
+    (() => {
+      const planted = [
+        clean[0],
+        {
+          path: 'packages/ai/src/diagnostics/ai_audit_check.ts',
+          source: binding + read('aggregate', 'SELECT ${AI_AUDIT_COLUMNS.join(", ")} FROM ${t}'),
+        },
+        ...clean.slice(2),
+      ]
+      const problems = checkChainReadsDeclareKinds(planted, 3)
+      return (
+        problems.length === 2 &&
+        problems.some((p) => p.includes('row-yielding read wearing')) &&
+        problems.some((p) => p.includes('no aggregate call'))
+      )
+    })()
+  )
+  check(
+    '2 a paged read OUTSIDE the paged module is a finding, which is A3´s address rule',
+    (() => {
+      const planted = [
+        clean[0],
+        {
+          path: 'packages/ai/src/audit/ai_audit_writer.ts',
+          source: binding + read('paged', pagedSql),
+        },
+        ...clean.slice(1),
+      ]
+      const problems = checkChainReadsDeclareKinds(planted, 4)
+      return problems.some((p) => p.includes('outside')) && problems.length === 1
+    })()
+  )
+  check(
+    '2 `existence` without to_regclass is a finding',
+    one(
+      checkChainReadsDeclareKinds(
+        [
+          clean[0],
+          {
+            path: 'packages/ai/src/diagnostics/ai_audit_check.ts',
+            source:
+              binding +
+              read('existence', 'SELECT checksum FROM ${t} LIMIT 1') +
+              read('aggregate', 'SELECT MAX(seq) FROM ${t} GROUP BY tenant_id'),
+          },
+          ...clean.slice(2),
+        ],
+        4
+      )
+    )
+  )
+  check(
+    '2 `point` with a column list is a finding',
+    one(
+      checkChainReadsDeclareKinds(
+        [
+          ...clean.slice(0, 2),
+          {
+            path: 'packages/ai/src/audit/ai_audit_reader.ts',
+            source: binding + read('point', 'SELECT ${AI_AUDIT_COLUMNS.join(", ")} FROM ${t} LIMIT 1'),
+          },
+          ...clean.slice(3),
+        ],
+        4
+      )
+    )
+  )
+  check(
+    '2 an unknown kind is a finding',
+    one(
+      checkChainReadsDeclareKinds(
+        [pagedFile(read('bounded', pagedSql)), ...clean.slice(1)],
+        2
+      )
+    )
+  )
+  check(
+    '1 BOTH DIRECTIONS: a subject that collapsed is a finding',
+    (() => {
+      const problems = checkChainReadsDeclareKinds([anchorFile(), foldFile()], 5)
+      return one(problems) && problems[0].includes('the floor is 5')
+    })()
+  )
+
+  // ---- Rule 3 ----------------------------------------------------------------------------------
+  check('3 the clean tree passes', checkAnchorBrandsAreMinted(clean).length === 0)
+  check(
+    '3 THE REVIEW´S FATAL FINDING: a cast in the fold is a finding',
+    (() => {
+      const problems = checkAnchorBrandsAreMinted([
+        ...clean.slice(0, 4),
+        foldFile(
+          '  const forged = { tenantId: prevTenant, seq: prevSeq } as AnchorReconciliation\n'
+        ),
+      ])
+      return one(problems) && problems[0].includes('from the rows it just walked')
+    })()
+  )
+  check(
+    '3 the laundered spelling is a finding too',
+    one(
+      checkAnchorBrandsAreMinted([
+        ...clean,
+        {
+          path: 'packages/ai/src/audit/y.ts',
+          source: '  const a = x as unknown as AnchorSet\n',
+        },
+      ])
+    )
+  )
+  check(
+    '3 ONE mint where there must be two is a finding',
+    (() => {
+      const problems = checkAnchorBrandsAreMinted([
+        ...clean.slice(0, 3),
+        anchorFile('  return shape as AnchorSet\n'),
+        foldFile(),
+      ])
+      return one(problems) && problems[0].includes('1 time(s)')
+    })()
+  )
+  check(
+    '3 the same cast in a COMMENT is not a finding',
+    checkAnchorBrandsAreMinted([
+      ...clean,
+      { path: 'packages/ai/src/audit/z.ts', source: '  // never write x as AnchorSet here\n' },
+    ]).length === 0
+  )
+
+  // ---- Rule 4 ----------------------------------------------------------------------------------
+  check('4 the clean tree passes', checkFoldHoldsNoClient(clean).length === 0)
+  check(
+    '4 a client reaching the fold through an options bag is a finding',
+    (() => {
+      const problems = checkFoldHoldsNoClient([
+        ...clean.slice(0, 4),
+        foldFile('  const db: AuditDb = opts.db\n  void db\n'),
+      ])
+      return one(problems) && problems[0].includes('options bag')
+    })()
+  )
+  check(
+    '4 a rawQuery in the fold is a finding',
+    one(
+      checkFoldHoldsNoClient([
+        ...clean.slice(0, 4),
+        foldFile('  await client.rawQuery(`SELECT 1`)\n'),
+      ])
+    )
+  )
+  check(
+    '4 the fold missing from the file set is a finding, not a pass',
+    (() => {
+      const problems = checkFoldHoldsNoClient(clean.slice(0, 4))
+      return one(problems) && problems[0].includes('no subject')
+    })()
+  )
+
+  // ---- The real tree ---------------------------------------------------------------------------
+  const real = readTracked()
+  const realProblems = auditChainVerify(real)
+  check(
+    'real: packages/ai/src passes every rule',
+    realProblems.length === 0,
+    realProblems.join(' | ') || `${real.length} file(s)`
+  )
+
+  console.log(`check-ai-chain-verify self-test: ${pass}/${pass + fail} cases passed`)
+  if (fail > 0) process.exit(1)
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv.includes('--self-test')) selfTest()
+  else run()
+}

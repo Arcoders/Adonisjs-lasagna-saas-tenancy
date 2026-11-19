@@ -12,7 +12,11 @@ import {
 } from '../config/constants.js'
 import type { ReplicationPosition } from './audit_replication.js'
 import type { IsoInstant } from './audit_query.js'
+import { chainKeysetPages, readChainPage, readChainRowAt } from './audit_chain_read.js'
+import { loadAnchorSet, scopeAnchorsTo, type AiAnchorSource } from './audit_anchor.js'
+import { verifyChain, type AiAuditVerifyResult } from './audit_chain_verify.js'
 import {
+  planCheckpointAdvance,
   writeOutcomeOf,
   type CheckpointAdvance,
   type CheckpointWriteOutcome,
@@ -225,16 +229,12 @@ export default class AiAuditReader {
     const offset = (page - 1) * limit
 
     const { clauses, bindings } = this.#filterClauses(filter)
-    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : ''
-    const db = await this.deps.getDb()
-    const client = db.connection(this.deps.connectionName)
-    // safe-sql: column list is a module constant; #table is qualified via qualifyBackofficeTable (validates the schema); every filter + LIMIT/OFFSET is a ? bind.
-    const res = await client.rawQuery(
-      `SELECT ${AI_AUDIT_COLUMNS.join(', ')} FROM ${this.#table} ${where} ` +
-        `ORDER BY tenant_id ASC, seq ASC LIMIT ? OFFSET ?`,
-      [...bindings, limit, offset]
-    )
-    return { rows: rowsOf(res).map(entryFromDb), page, limit }
+    // DELEGATED: every paged read of the chain lives in `audit_chain_read.ts`, which is A3's
+    // address rather than its clause. Bounding the one SELECT somebody had noticed would have left
+    // the next unbounded row-yielding read free to be written, which is how the one in `verify`
+    // arrived while `exportStream` beside it was already a correct keyset pager.
+    const rows = await readChainPage(this.deps, { clauses, bindings, limit, offset })
+    return { rows: rows.map(entryFromDb), page, limit }
   }
 
   /**
@@ -249,36 +249,79 @@ export default class AiAuditReader {
     batchSize: number = DEFAULT_AI_AUDIT_EXPORT_BATCH_SIZE
   ): AsyncGenerator<AiAuditEntry[]> {
     this.#assertScope(filter.tenantId)
-    const db = await this.deps.getDb()
-    const client = db.connection(this.deps.connectionName)
-
-    let lastTenant: string | null = null
-    let lastSeq = 0
-    for (;;) {
-      const { clauses, bindings } = this.#filterClauses(filter)
-      if (lastTenant !== null) {
-        // Keyset cursor: strictly after the last row emitted, in chain order.
-        clauses.push('(tenant_id, seq) > (?, ?)')
-        bindings.push(lastTenant, lastSeq)
-      }
-      const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : ''
-      // safe-sql: column list is a module constant; #table is qualified; every filter, the keyset cursor, and LIMIT are ? binds.
-      const res = await client.rawQuery(
-        `SELECT ${AI_AUDIT_COLUMNS.join(', ')} FROM ${this.#table} ${where} ` +
-          `ORDER BY tenant_id ASC, seq ASC LIMIT ?`,
-        [...bindings, batchSize]
-      )
-      const rows = rowsOf(res)
-      if (rows.length === 0) return
+    const { clauses, bindings } = this.#filterClauses(filter)
+    for await (const rows of chainKeysetPages(this.deps, { clauses, bindings }, batchSize)) {
       yield rows.map(entryFromDb)
-      const last = rows[rows.length - 1]!
-      lastTenant = String(last.tenant_id)
-      lastSeq = Number(last.seq)
-      if (rows.length < batchSize) return
     }
   }
 
-  /** Read one tenant's retention checkpoint (the seed an incremental verify folds from), or undefined. */
+  /**
+   * Verify the chain and RECONCILE the walk against the persisted anchors.
+   *
+   * This is where the verify lives now, and the move is the point of two invariants at once. The
+   * fold is a free function in a module with no database client, so the unbounded SELECT it used to
+   * issue cannot be written there at all, and the `intact` verdict it returns can only be minted
+   * from an `AnchorSet` this class loaded out of the two checkpoint tables. The orchestration
+   * belongs here because this is the class that already holds the client and already reads both
+   * marks; the writer, which owns the append path, no longer has a `verify` method at all.
+   *
+   * THE DEAD READERS BECOME LIVE AS A BY-PRODUCT. `readCheckpoints()` was referenced nowhere, not
+   * even by a spec, and `readCheckpoint()` had a unit spec and zero production callers. The seeds
+   * come from the first and the anchors from both, so the four consumption paths the rail was filed
+   * against stop being paths nobody walks.
+   */
+  async verifyChain(
+    tenantId?: string,
+    opts: { readonly incremental?: boolean } = {}
+  ): Promise<AiAuditVerifyResult> {
+    this.#assertScope(tenantId)
+    const anchors = await loadAnchorSet(this.deps)
+    // SEEDING IS OPT-IN AND THE DEFAULT IS A FULL RE-WALK, which is what the command has always
+    // done and is the stronger check. Seeding from the checkpoints unconditionally looked like the
+    // obvious use of the marks and quietly weakened the one command whose purpose is to recompute
+    // every row: an incremental walk verifies only `seq > checkpoint.seq`, so a row REWRITTEN below
+    // the mark is never recomputed again. That trade is right for a nightly schedule, where the
+    // cost is the point and the mark attests the rows below it were clean when it was written, and
+    // wrong for an operator asking whether their chain is intact. So the scheduled job passes
+    // `incremental: true` and nothing else does.
+    const seeds = opts.incremental ? await this.readCheckpoints() : new Map()
+    const single = tenantId ? seeds.get(tenantId) : undefined
+
+    const clauses: string[] = []
+    const bindings: unknown[] = []
+    if (tenantId) {
+      clauses.push('tenant_id = ?')
+      bindings.push(tenantId)
+    }
+    // A single-tenant seeded verify gets a real seq lower bound, so the read cost is proportional
+    // to the tail rather than to all history. An all-tenants sweep cannot put a per-tenant bound in
+    // one query and seeds per tenant boundary in the fold instead.
+    if (single) {
+      clauses.push('seq > ?')
+      bindings.push(single.seq)
+    }
+
+    // The evidence is one bounded point read per ANCHORED tenant, and it is what makes the
+    // reconciliation non-circular: the walk is bounded `seq > checkpoint.seq` on a seeded verify,
+    // so it never sees the anchor's own row, and inheriting the seed as a verified head would let
+    // an anchor certify itself. A single-tenant verify reads only that tenant's anchor.
+    const checksumAtAnchor = new Map<string, string | null>()
+    for (const [anchoredTenant, anchor] of anchors.byTenant) {
+      if (tenantId !== undefined && anchoredTenant !== tenantId) continue
+      const row = await readChainRowAt(this.deps, anchoredTenant, anchor.seq)
+      checksumAtAnchor.set(anchoredTenant, row ? row.checksum : null)
+    }
+    const scoped = tenantId === undefined ? anchors : scopeAnchorsTo(anchors, tenantId)
+
+    return verifyChain(
+      chainKeysetPages(this.deps, { clauses, bindings }),
+      scoped,
+      { checksumAtAnchor },
+      { seedFor: (tenant) => seeds.get(tenant) }
+    )
+  }
+
+  /** Read one tenant's retention checkpoint (the seed an incremental verify folds from), or undefined. */ /** Read one tenant's retention checkpoint (the seed an incremental verify folds from), or undefined. */
   async readCheckpoint(tenantId: string): Promise<AiAuditCheckpoint | undefined> {
     const db = await this.deps.getDb()
     const client = db.connection(this.deps.connectionName)
@@ -329,20 +372,48 @@ export default class AiAuditReader {
    */
   async advanceCheckpoint(
     tenantId: string,
-    advance: CheckpointAdvance
+    advance: CheckpointAdvance,
+    source: AiAnchorSource = 'retention'
   ): Promise<CheckpointWriteOutcome> {
     const db = await this.deps.getDb()
     const client = db.connection(this.deps.connectionName)
     // safe-sql: #checkpointTable is qualified via qualifyBackofficeTable; every value is a ? bind.
     const res = await client.rawQuery(
-      `INSERT INTO ${this.#checkpointTable} AS cp (tenant_id, last_seq, last_checksum, updated_at) ` +
-        `VALUES (?, ?, ?, now()) ` +
+      `INSERT INTO ${this.#checkpointTable} AS cp ` +
+        `(tenant_id, last_seq, last_checksum, source, updated_at) ` +
+        `VALUES (?, ?, ?, ?, now()) ` +
         `ON CONFLICT (tenant_id) DO UPDATE SET last_seq = EXCLUDED.last_seq, ` +
-        `last_checksum = EXCLUDED.last_checksum, updated_at = now() ` +
+        `last_checksum = EXCLUDED.last_checksum, source = EXCLUDED.source, updated_at = now() ` +
         `WHERE EXCLUDED.last_seq > cp.last_seq`,
-      [tenantId, advance.seq, advance.checksum]
+      [tenantId, advance.seq, advance.checksum, source]
     )
     return writeOutcomeOf(res)
+  }
+
+  /**
+   * Write a CLEAN verify's own anchor, which is the third anchor source and the weak one.
+   *
+   * The user's decision of 2026-11-18, and the argument for it is who it serves: a deployment that
+   * runs neither `tenant:ai:audit:archive` nor `tenant:ai:audit:replicate` has nothing outside the
+   * walked store to reconcile against, so every verify it runs answers `unanchored` for ever. One
+   * clean verify writing its own mark means the NEXT one can notice a truncation, which is the
+   * whole detection this rail is about, available to a host that wired nothing.
+   *
+   * IT IS THE WEAK ANCHOR AND THE CODE SAYS SO WHERE THE WRITE HAPPENS, not only in the design. It
+   * attests that the chain folded cleanly on a host that could also have rewritten it, where a
+   * replication receipt attests that rows exist somewhere this box cannot reach. `source` is what
+   * keeps the two tellable apart, and it is why the column exists.
+   *
+   * It goes through the same plan as every other checkpoint write, so a verify can only ever move
+   * a mark FORWARD: an older tenant's chain head cannot lower a mark the archive command set.
+   */
+  async anchorCleanVerify(
+    tenantId: string,
+    head: { seq: number; checksum: string }
+  ): Promise<void> {
+    const plan = planCheckpointAdvance(await this.readCheckpoint(tenantId), head)
+    if (plan.kind !== 'advance') return
+    await this.advanceCheckpoint(tenantId, plan.advance, 'verify')
   }
 
   /**

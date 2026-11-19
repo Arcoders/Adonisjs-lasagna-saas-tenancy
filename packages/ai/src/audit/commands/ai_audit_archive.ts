@@ -5,7 +5,6 @@ import { createWriteStream } from 'node:fs'
 import { once } from 'node:events'
 import type { Writable } from 'node:stream'
 import AiAuditReader from '../ai_audit_reader.js'
-import AiAuditWriter from '../ai_audit_writer.js'
 import { auditEntryToRecord, csvHeader, toCsvRow, toNdjsonLine } from '../ai_audit_export.js'
 import { parseCommandBounds } from '../audit_query.js'
 import {
@@ -93,16 +92,20 @@ export default class AiAuditArchive extends BaseCommand {
       return
     }
 
-    const writer = await this.app.container.make(AiAuditWriter)
     const reader = await this.app.container.make(AiAuditReader)
 
     // 1. Verify before archiving: never anchor a chain that is already broken.
-    const verify = await writer.verify(this.tenant)
-    if (!verify.ok) {
-      const brk = verify.break!
+    //
+    // THE VERIFY MOVED TO THE READER AND THE VERDICT IS A WORD NOW, which changes what this refusal
+    // can say. `broken` refuses, as it always did, and `unanchored` does NOT: a deployment with no
+    // anchor is exactly the deployment this command is about to give one, so refusing here would
+    // make the first archive run of every host impossible. That is the one place in this rail where
+    // `unanchored` is a reason to proceed rather than a reason to stop.
+    const verify = await reader.verifyChain(this.tenant)
+    if (verify.verdict === 'broken') {
       this.logger.error(
-        `Refusing to archive tenant ${this.tenant}: the chain is BROKEN at seq ${brk.seq} (${brk.reason}). ` +
-          `Investigate the tamper before archiving.`
+        `Refusing to archive tenant ${this.tenant}: the chain is BROKEN at seq ` +
+          `${verify.break.seq} (${verify.break.reason}). Investigate the tamper before archiving.`
       )
       this.exitCode = 1
       return
@@ -168,7 +171,7 @@ export default class AiAuditArchive extends BaseCommand {
     })
 
     if (plan.kind === 'advance') {
-      const wrote = await reader.advanceCheckpoint(this.tenant, plan.advance)
+      const wrote = await reader.advanceCheckpoint(this.tenant, plan.advance, 'retention')
       this.logger.log(`${archived} ${CHECKPOINT_WRITE_LINES[wrote](plan.from, plan.advance.seq)}`)
       if (wrote !== 'written') this.exitCode = 1
       return

@@ -2094,6 +2094,12 @@ function assertAuditConfig(audit: AIAuditConfig | undefined): void {
       fail('[ai] config.ai.audit.verify.schedule, when set, must be a non-empty cron string')
     }
   }
+  if (
+    audit.requireAnchoredVerify !== undefined &&
+    typeof audit.requireAnchoredVerify !== 'boolean'
+  ) {
+    fail('[ai] config.ai.audit.requireAnchoredVerify, when set, must be a boolean')
+  }
   if (audit.replication !== undefined) {
     if (typeof audit.replication !== 'object' || audit.replication === null) {
       fail('[ai] config.ai.audit.replication, when set, must be an object { sink? }')

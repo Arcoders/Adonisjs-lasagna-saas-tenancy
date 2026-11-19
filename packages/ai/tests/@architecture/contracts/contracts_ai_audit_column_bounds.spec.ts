@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
+import AiAuditReader from '../../../src/audit/ai_audit_reader.js'
 import AiAuditWriter, {
   AI_AUDIT_COLUMN_BOUNDS,
   AI_AUDIT_STRING_COLUMNS,
@@ -157,10 +158,14 @@ test.group('contracts | every varchar audit column has a bound, and no bound exc
     const entry = await writer.append(sampleAuditRow({ tenantId: 't1', reason: long }))
 
     assert.lengthOf(entry.reason ?? '', AI_AUDIT_COLUMN_BOUNDS.reason, 'the reason is bounded')
-    const verdict = await writer.verify('t1')
-    assert.isTrue(
-      verdict.ok,
-      `the chain must verify over the stored row: ${JSON.stringify(verdict.break ?? {})}`
+    // `not broken` rather than `intact`, and that is the honest assertion: this fixture writes no
+    // checkpoint, so the deployment holds no anchor and the verdict is `unanchored`. What this
+    // case is about is the INTERIOR walk, which returns `broken` whatever the anchors say.
+    const verdict = await new AiAuditReader(deps).verifyChain('t1')
+    assert.notEqual(
+      verdict.verdict,
+      'broken',
+      `the chain must verify over the stored row: ${JSON.stringify(verdict)}`
     )
     // And the checksum is the one the TRUNCATED row produces, which is the property above
     // stated without reading `verify`.
@@ -201,8 +206,11 @@ test.group('contracts | every varchar audit column has a bound, and no bound exc
       latencyMs: 3,
     })
 
-    const verdict = await writer.verify('t1')
-    assert.isTrue(verdict.ok, 'the row must land and the chain must verify')
+    // `not broken` rather than `intact`, and that is the honest assertion: this fixture writes no
+    // checkpoint, so the deployment holds no anchor and the verdict is `unanchored`. What this
+    // case is about is the INTERIOR walk, which returns `broken` whatever the anchors say.
+    const verdict = await new AiAuditReader(deps).verifyChain('t1')
+    assert.notEqual(verdict.verdict, 'broken', 'the row must land and the chain must verify')
     assert.equal(verdict.checked, 1, 'exactly one row, where before there were none')
   })
 

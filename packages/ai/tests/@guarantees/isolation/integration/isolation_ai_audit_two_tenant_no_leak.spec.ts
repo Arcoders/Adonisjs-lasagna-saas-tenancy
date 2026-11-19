@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import {
   setupRealAudit,
   realWriter,
+  realReader,
   auditRow,
   centralConn,
   rowsOfResult,
@@ -46,11 +47,14 @@ test.group('AI audit two-tenant isolation (real pg)', (group) => {
     assert.isNull(b1.prevChecksum)
 
     // Scoped verify: each tenant's chain is intact and counts only its own rows.
-    const va = await a.verify(tenantA)
-    assert.isTrue(va.ok)
+    // `not broken` rather than `intact`: this fixture writes no checkpoint, so the deployment
+    // holds no anchor and the honest verdict is `unanchored`. The interior walk returns `broken`
+    // whatever the anchors say, which is what this case is about.
+    const va = await realReader(tenantA).verifyChain(tenantA)
+    assert.notEqual(va.verdict, 'broken')
     assert.equal(va.checked, 2)
-    const vb = await b.verify(tenantB)
-    assert.isTrue(vb.ok)
+    const vb = await realReader(tenantB).verifyChain(tenantB)
+    assert.notEqual(vb.verdict, 'broken')
     assert.equal(vb.checked, 1)
 
     // On disk, every tenant's minimum seq is 1 (independent numbering).

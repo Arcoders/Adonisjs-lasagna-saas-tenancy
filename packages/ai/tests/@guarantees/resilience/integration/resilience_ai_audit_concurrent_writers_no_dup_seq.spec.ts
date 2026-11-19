@@ -1,3 +1,4 @@
+import { realReader } from '../../../helpers/real_audit_pg.js'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
@@ -48,8 +49,15 @@ test.group('AI audit concurrent writers keep a contiguous chain (T3, real pg)', 
     assert.equal(new Set(seqs).size, N, 'no two rows share a seq')
 
     // The chain verifies and counts exactly N rows for this tenant.
-    const verified = await writer.verify(tenantId)
-    assert.isTrue(verified.ok, 'the per-tenant checksum chain is intact after the race')
+    // `not broken` rather than `intact`: this fixture writes no checkpoint, so the deployment
+    // holds no anchor and the honest verdict is `unanchored`. The interior walk returns `broken`
+    // whatever the anchors say, which is what this case is about.
+    const verified = await realReader(tenantId).verifyChain(tenantId)
+    assert.notEqual(
+      verified.verdict,
+      'broken',
+      'the per-tenant checksum chain is intact after the race'
+    )
     assert.equal(verified.checked, N)
 
     // On disk: exactly N rows, N distinct seqs, for this tenant.

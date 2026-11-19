@@ -2,7 +2,11 @@ import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
 import type { AiConfig } from '../config/define_config.js'
 import type { AuditDb } from '../audit/ai_audit_writer.js'
-import { AI_AUDIT_REPLICATION_TABLE, AI_AUDIT_TABLE } from '../config/constants.js'
+import {
+  AI_AUDIT_CHECKPOINT_TABLE,
+  AI_AUDIT_REPLICATION_TABLE,
+  AI_AUDIT_TABLE,
+} from '../config/constants.js'
 import { replicationStanding, type ReplicationPosition } from '../audit/audit_replication.js'
 
 export interface AiAuditCheckDeps {
@@ -70,6 +74,7 @@ export function aiAuditCheck(deps: AiAuditCheckDeps): DoctorCheck {
       const issues: DiagnosisIssue[] = []
 
       const auditTable = qualifyBackofficeTable(deps.schemaName, AI_AUDIT_TABLE)
+      // chain-read: existence (the table probe this whole check was written for)
       const reg = rowsOf(await conn.rawQuery('SELECT to_regclass(?) AS reg', [auditTable]))
       if (!reg[0]?.reg) {
         issues.push({
@@ -105,9 +110,83 @@ export function aiAuditCheck(deps: AiAuditCheckDeps): DoctorCheck {
       }
 
       issues.push(...(await replicationIssues(conn, deps, replicating)))
+      issues.push(...(await anchorIssues(conn, deps, ai)))
       return issues
     },
   }
+}
+
+/**
+ * Whether a verify on this deployment can conclude anything, which is the acknowledgement paired to
+ * a relaxed fail-closed default.
+ *
+ * `tenant:ai:audit:verify` answers `unanchored` and exits 0 when this deployment holds no anchor,
+ * by the user's decision of 2026-11-18, and the house rule on relaxed defaults is that the relaxed
+ * arm carries a paired acknowledgement. This is it: the posture is reported where an operator is
+ * already reading per-tenant output, so "my nightly verify exits 0" and "my nightly verify can
+ * detect a truncation" stop being the same sentence.
+ *
+ * It reads the two checkpoint tables and nothing else. An unreadable table is reported as the
+ * ordinary not-migrated state, on the same footing the replication reader states for itself: this
+ * check must never be the thing that fails a doctor run.
+ */
+async function anchorIssues(
+  conn: ProbeClient,
+  deps: AiAuditCheckDeps,
+  ai: AiConfig
+): Promise<DiagnosisIssue[]> {
+  const retention = qualifyBackofficeTable(deps.schemaName, AI_AUDIT_CHECKPOINT_TABLE)
+  const replication = qualifyBackofficeTable(deps.schemaName, AI_AUDIT_REPLICATION_TABLE)
+  let anchored = 0
+  try {
+    // safe-sql: both tables are qualified via qualifyBackofficeTable; no interpolated input.
+    const rows = rowsOf(
+      await conn.rawQuery(
+        `SELECT count(*)::int AS n FROM (` +
+          `SELECT tenant_id FROM ${retention} UNION SELECT tenant_id FROM ${replication}` +
+          `) anchors`
+      )
+    )
+    anchored = Number(rows[0]?.n ?? 0)
+  } catch {
+    return [
+      {
+        code: 'ai_audit_anchors_unreadable',
+        severity: 'warn',
+        message:
+          `the AI audit checkpoint tables could not be read, so whether a verify on this ` +
+          `deployment can conclude anything is unknown. Run \`node ace migration:run\`; until ` +
+          `then \`tenant:ai:audit:verify\` will answer "unanchored" for every tenant.`,
+      },
+    ]
+  }
+
+  const required = ai.audit?.requireAnchoredVerify === true
+  if (anchored > 0) {
+    return [
+      {
+        code: 'ai_audit_anchored',
+        severity: 'info',
+        message:
+          `${anchored} tenant(s) carry an audit anchor, so a verify can report a truncated tail ` +
+          `or a wiped tenant rather than folding the surviving rows and calling them intact. ` +
+          `config.ai.audit.requireAnchoredVerify is ${required ? 'set' : 'unset'}, so losing ` +
+          `every anchor would ${required ? 'exit 1' : 'exit 0 with the unanchored verdict'}.`,
+      },
+    ]
+  }
+  return [
+    {
+      code: 'ai_audit_unanchored',
+      severity: required ? 'error' : 'warn',
+      message:
+        `NO tenant carries an audit anchor, so \`tenant:ai:audit:verify\` answers "unanchored": ` +
+        `it folds the rows that are there and cannot tell a truncated tail, a wiped tenant or an ` +
+        `empty table from an intact chain. Run \`tenant:ai:audit:archive\`, or wire ` +
+        `config.ai.audit.replication.sink, or let one clean verify write its own (weaker) mark. ` +
+        `This is ${required ? 'an error because requireAnchoredVerify is set' : 'a warning because requireAnchoredVerify is unset, so the nightly verify exits 0'}.`,
+    },
+  ]
 }
 
 /** The narrow slice of a Lucid client this check queries through. */

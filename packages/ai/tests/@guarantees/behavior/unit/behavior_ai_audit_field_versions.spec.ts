@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import AiAuditReader from '../../../../src/audit/ai_audit_reader.js'
 import AiAuditWriter, {
   auditChecksum,
   canonicalAuditFields,
@@ -92,9 +93,30 @@ test.group('behavior: AI audit canonical-field versions', () => {
       prev = String(entry.checksum)
     })
 
-    const result = await new AiAuditWriter(fakeAuditEnv({ verifyRows: rows }).deps).verify()
+    // ANCHORED AT THE HEAD, spelled out rather than defaulted, because an absent anchor is A2's
+    // second verdict and not a missing fixture: a clean fold with nothing persisted outside the
+    // walked store answers `unanchored`, and a helper that invented an anchor would hand this spec
+    // the verdict the invariant exists to stop being free.
+    const head = rows[rows.length - 1]!
+    const result = await new AiAuditReader(
+      fakeAuditEnv({
+        verifyRows: rows,
+        checkpointRows: [
+          {
+            tenant_id: head.tenant_id,
+            last_seq: head.seq,
+            last_checksum: head.checksum,
+            source: 'retention',
+          },
+        ],
+      }).deps
+    ).verifyChain()
 
-    assert.isTrue(result.ok, 'pre-bump rows must keep verifying after the field set grows')
+    assert.equal(
+      result.verdict,
+      'intact',
+      'pre-bump rows must keep verifying after the field set grows'
+    )
     assert.equal(result.checked, 4)
   })
 

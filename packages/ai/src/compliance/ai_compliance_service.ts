@@ -469,9 +469,20 @@ export interface AiComplianceDeps {
     action: string
     metadata: Record<string, unknown>
   }) => Promise<unknown>
-  /** Full AI-audit-chain verify (AiAuditWriter.verify), used only under `verifyChain`. */
+  /**
+   * Full AI-audit-chain verify (`AiAuditReader.verifyChain`), used only under `verifyChain`.
+   *
+   * THE SHAPE IS THE VERDICT UNION AND NOT `{ ok, checked }` ANY MORE, and the restatement it
+   * replaced is why: a structural `{ ok: boolean }` was satisfiable by the fold's own locals, which
+   * is the forgeable-evidence finding one layer up, and it also flattened the three answers into
+   * two. What this purge records is the word, so `chainVerified` stops being a boolean that read
+   * `true` for a deployment that holds no anchor at all.
+   */
   readonly verifyAuditChain?:
-    | ((tenantId: string) => Promise<{ ok: boolean; checked: number }>)
+    | ((tenantId: string) => Promise<{
+        readonly verdict: 'intact' | 'unanchored' | 'broken'
+        readonly checked: number
+      }>)
     | undefined
   /** Per-tenant integer metric sink (MetricsService.emitMetric). */
   readonly metric?: (tenantId: string, name: string, value: number) => void
@@ -836,7 +847,7 @@ export default class AiComplianceService {
   ): Promise<void> {
     const auditLog = this.#deps.auditLog
     if (!auditLog) return
-    let chain: { ok: boolean; checked: number } | undefined
+    let chain: { verdict: 'intact' | 'unanchored' | 'broken'; checked: number } | undefined
     if (opts.verifyChain && this.#deps.verifyAuditChain) {
       try {
         chain = await this.#deps.verifyAuditChain(tenant.id)
@@ -855,7 +866,10 @@ export default class AiComplianceService {
       })),
       principalHash: hashes.principalHash, // already a one-way SHA-256, non-PII
       sourceHash: hashes.sourceHash,
-      chainVerified: chain ? chain.ok : null,
+      // THE WORD AND NOT A BOOLEAN. `chainVerified: chain.ok` reported `true` for a deployment
+      // with no anchor, which is the conflation A2 exists to end, and this row is written into an
+      // erasure's own audit record: the one place a flattened answer is hardest to notice later.
+      chainVerdict: chain ? chain.verdict : null,
       chainChecked: chain ? chain.checked : null,
     }
     try {
