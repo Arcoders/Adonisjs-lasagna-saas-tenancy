@@ -83,6 +83,10 @@ import { checkCappedOnce, checkOneMint } from './check-ai-invariant-18.mjs'
 import { checkNoForeignCast } from './check-ai-invariant-17.mjs'
 import { checkNoForeignCast as checkNoMoneyCast } from './check-ai-money-mint.mjs'
 import { checkReserveOwners } from './check-ai-reserve-choke.mjs'
+import {
+  checkPriceBookIsRaced,
+  PRICE_BOOK_CALLER,
+} from './check-ai-host-seams-raced.mjs'
 import { checkRefusalAnchors } from './check-ai-invariant-15.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 
@@ -141,6 +145,21 @@ export const AUDITOR_ADAPTERS = {
   // mutant in the corpus drives them, and an adapter nothing drives makes the sweep look wider
   // than it is while the `none` arm quietly gets harder to satisfy.
   'check-ai-reserve-choke.mjs:checkReserveOwners': (files) => checkReserveOwners(files),
+  // Q6's raced-ness rule, and the only adapter here that takes a SOURCE rather than a file list,
+  // because the rule's subject is ONE file that I10 already proves is the only `.priceBook(`
+  // caller.
+  //
+  // IT FILTERS TO THAT FILE, AND THE FIRST VERSION DID NOT. That rule REFUSES over a source with
+  // no `.priceBook(` in it at all, which is right for a rule watching one file and wrong for an
+  // adapter handed whatever a planter plants: it reported a problem for every mutant in the
+  // corpus, and because the first draft also rewrote the path into the message to make it look
+  // local, rule 5 read five arms as newly caught, including three NULL arms. The gate said so
+  // immediately, which is the whole reason the null arms are in it. Judge the subject or judge
+  // nothing.
+  'check-ai-host-seams-raced.mjs:checkPriceBookIsRaced': (files) =>
+    files
+      .filter((file) => file.path === PRICE_BOOK_CALLER)
+      .flatMap((file) => checkPriceBookIsRaced(file.source)),
   // T1's refusal census. It is the rule that caught the plant `07-tools-hitl.md` names once
   // it stopped allowlisting whole FILES and started anchoring on the text its one admitted
   // throw carries: the extraction controller is an admitted path, so a path-level rule let

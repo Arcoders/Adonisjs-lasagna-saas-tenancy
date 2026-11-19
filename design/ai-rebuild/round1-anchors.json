@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 155,
-    "closed": 28,
-    "byHand": 37
+    "open": 154,
+    "closed": 29,
+    "byHand": 38
   },
   "rows": [
     {
@@ -433,10 +433,12 @@
     {
       "location": "packages/ai/src/gateway/cost_gate.ts:575",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "resolved = await cost.priceBook(input.tenant, {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "023ea2c",
+      "reason": "`resolved = await cost.priceBook(input.tenant, {`, the gate’s own await of a host callback with nothing bounding it. Racing was opt-in across this whole package, by remembering to add a `*TimeoutMs` field beside a seam, and three separate findings in the audit each claimed to be the only unraced one, which is what a per-claim panel looks like from the outside. The line is gone: the await is inside a `raceDeadline` over a deadline composed from `cost.priceBookTimeoutMs`, the host receives that deadline as a REQUIRED third argument of `ModelPriceResolver`, and a blown deadline refuses with `price_book_timeout` rather than being absorbed by the arm that reports `price_book_error`. What a stall used to pin is worth recording because it is not a reservation: at this point no currency hold exists yet, so what it held was the liveness handle, the HTTP connection and the request slot, once per candidate through the router’s budget filter. The required parameter is what closed it rather than the race: it made both `.priceBook(` sites stop compiling, which threaded a signal through `resolveModelPriceVerdict`, the router seam, `CostGateInput` and `reserveForOffload` across eight call sites in five files. HONEST LIMIT, in the type’s own docblock: racing frees the request, the connection and the handle, and cannot stop a host’s code that is already running."
     },
     {
       "location": "packages/ai/src/gateway/cost_gate.ts:746",

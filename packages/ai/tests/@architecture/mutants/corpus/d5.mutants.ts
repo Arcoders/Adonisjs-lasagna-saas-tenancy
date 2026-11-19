@@ -52,6 +52,66 @@ import type { Mutant } from '../closed_patterns.js'
  * that a priced model places both holds in order.
  */
 export const D5_MUTANTS = {
+  'D5-I6': [
+    {
+      id: 'mut.ai_d5_i6_the_deadline_is_absorbed_by_the_error_arm',
+      pattern: 'D5-I6',
+      location: 'packages/ai/src/gateway/cost_gate.ts',
+      anchor: '    const reason = input.signal.aborted',
+      replacement:
+        "    const reason = 'price_book_error' as string\n    const unusedAbort = input.signal.aborted",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scan can see this: both arms are legal string literals reaching the same emission ' +
+          'site, and which one is right depends on why the promise rejected. The oracle is `a ' +
+          'price book that never settles refuses inside its deadline` in ' +
+          '`security_ai_cost_price_unknown.spec.ts`, whose SECOND assertion is the one that ' +
+          'catches it: the refusal still happens, so a case asserting only the refusal passes.',
+      },
+      why:
+        'The failure mode the invariant names in its own mutant: a race whose rejection is read as ' +
+        'a price-book FAILURE rather than as a deadline. The request still refuses, so nothing ' +
+        'breaks and nothing is slow; what breaks is the operator, who is sent after a price book ' +
+        'that was answering fine while the real answer is that it was too slow. It is the same ' +
+        'shape as the fold Q5 closed one invariant earlier, in the metadata instead of in the ' +
+        'return type, which is why the case asserts the reason rather than the refusal.',
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: '023ea2c',
+    },
+    {
+      id: 'mut.ai_d5_i6_the_price_book_is_awaited_bare',
+      pattern: 'D5-I6',
+      location: 'packages/ai/src/gateway/cost_gate.ts',
+      // Widened by one line because the file has TWO raced awaits now, the gate's own and the
+      // verdict's, and rule 1 refuses an anchor that matches either: a mutation applied to an
+      // arbitrary one of several sites tests something nobody chose. This one is the verdict's,
+      // which the router's budget filter drives once per candidate.
+      anchor:
+        '    resolved = await raceDeadline(\n' +
+        '      () => Promise.resolve(cost.priceBook(tenant, lookup, { signal: deadline })),',
+      replacement:
+        '    resolved = await Promise.resolve(\n' +
+        '      cost.priceBook(tenant, lookup, { signal: deadline }),',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-host-seams-raced.mjs',
+        auditor: 'checkPriceBookIsRaced',
+      },
+      why:
+        'The invariant\u2019s mutant (b), and the one place a scan earns its keep on this rail. The ' +
+        'required parameter means a host always RECEIVES a deadline; it cannot make anybody race ' +
+        'it, so an author who holds the signal and awaits bare has satisfied the compiler and ' +
+        'reintroduced the defect. The signal is still passed here and still never fires, which is ' +
+        'the worst version: the host is told there is a deadline and the request waits for ever. ' +
+        'Rule 3 is declared crude in the guard\u2019s own header, and this is exactly the crudeness ' +
+        'it buys.',
+      severity: 'medium',
+      reviewed: '2026-11-19',
+      closedBy: '023ea2c',
+    },
+  ],
   'D5-I5': [
     {
       id: 'mut.ai_d5_i5_the_outage_reads_as_a_decision',

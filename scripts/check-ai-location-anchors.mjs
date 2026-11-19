@@ -194,8 +194,18 @@ const TOTAL = 183
  * consent gate was never armed, so a tenant was crossed to another vendor, admitted, on nobody's
  * authority, during an outage. It also records one closure the census never filed, a malformed
  * price shape being folded in with `null`, which is the same fold on a different input.
+ *
+ * TWENTY-NINE SINCE `023ea2c`. Q6 closes `cost_gate.ts:575`, the gate's own await of a host price
+ * book with nothing bounding it. The line is gone: the await sits inside a `raceDeadline` over a
+ * deadline composed from `cost.priceBookTimeoutMs`, and a blown deadline refuses with
+ * `price_book_timeout` rather than being absorbed by the arm that reports `price_book_error`. What
+ * closed it is the REQUIRED third argument on `ModelPriceResolver` rather than the race: it made
+ * both `.priceBook(` sites stop compiling, which is what threaded a signal through four more
+ * surfaces and eight call sites. The row's reason records what a stall used to pin, since it is not
+ * a reservation: at that point no currency hold exists, so what it held was the liveness handle,
+ * the connection and the request slot, once per candidate through the router's budget filter.
  */
-const CLOSED_FLOOR = 28
+const CLOSED_FLOOR = 29
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60
