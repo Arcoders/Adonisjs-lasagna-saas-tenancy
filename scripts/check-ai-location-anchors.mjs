@@ -259,8 +259,15 @@ const TOTAL = 183
  * the fold now lives in a module with no database client, where writing a SELECT is a compile error
  * rather than a lint failure. Both plants were watched, including the forged reconciliation the
  * review demonstrated.
+ *
+ * THIRTY-SIX SINCE `2d5e93e`. A5 closes `ai_audit_writer.ts:702`, which is the rail's last high and
+ * the one row where the anchor, the finding and the defect are the same line: the fold hashed a
+ * truncated cost and this line bound the fractional one into a bigint column, so the row verified
+ * against a value the database never saw. SEVEN columns disagreed where the finding named two, and
+ * all 26 close together, because the mechanism is not a list: the same minter runs on both sides, so
+ * there is one expression where there were two that had to agree.
  */
-const CLOSED_FLOOR = 35
+const CLOSED_FLOOR = 36
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

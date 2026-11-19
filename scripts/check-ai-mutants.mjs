@@ -110,6 +110,7 @@ import { checkUpsertsAreGuarded } from './check-ai-checkpoint-monotonic.mjs'
 import { checkInputIsCornered } from './check-ai-audit-query-parser.mjs'
 import {
   checkAnchorBrandsAreMinted,
+  checkBindBrandIsMinted,
   checkChainReadsDeclareKinds,
 } from './check-ai-chain-verify.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
@@ -238,6 +239,11 @@ export const AUDITOR_ADAPTERS = {
     checkChainReadsDeclareKinds(files, 0),
   'check-ai-chain-verify.mjs:checkAnchorBrandsAreMinted': (files) =>
     checkAnchorBrandsAreMinted(files),
+  // A5's cast rule. Over a one-file set its mint-count arm names the WRITER's path, so when the
+  // plant is in the writer that arm is visible to rule 5 and that is correct: a cast there IS a
+  // second mint. The two readings coincide for this pattern because its one filed location is in
+  // the minting module itself.
+  'check-ai-chain-verify.mjs:checkBindBrandIsMinted': (files) => checkBindBrandIsMinted(files),
   // G6's scan, and the only adapter here that has to OVERLAY rather than forward. The
   // others judge whatever files they are handed; `auditPurgeIntent` judges a PACKAGE: it
   // pins three paths and returns early when one is missing, because a scan that cannot

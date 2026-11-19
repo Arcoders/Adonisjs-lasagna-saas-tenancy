@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 148,
-    "closed": 35,
-    "byHand": 46,
+    "open": 147,
+    "closed": 36,
+    "byHand": 47,
     "repaired": 1
   },
   "rows": [
@@ -1020,10 +1020,12 @@
     {
       "location": "packages/ai/src/services/ai_audit_writer.ts:702",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "estimated_cost_micros: entry.estimatedCostMicros,",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "2d5e93e",
+      "reason": "The anchor is `estimated_cost_micros: entry.estimatedCostMicros,`, one of the two columns the finding named, and it is the defect itself: the fold hashed `Math.trunc(12.5)` and this line bound `12.5` into a bigint column, so the row verified against a value the database never saw and the next walk read it as tampering. SEVEN columns disagreed, not two: `tokens`, `fragments`, `embeddings_count`, `dimension`, `match_count`, `latency_ms` and `occurred_at` were all coerced on one side and bound raw on the other, so a producer handing `tokens: \"12\"` bound the STRING. All 26 are closed, because the mechanism is not a list: the same minter runs on both sides of every column, so there is ONE expression where there were two that had to agree, and a bare value no longer satisfies the bind type. The growth case is closed by the compiler rather than by a list, which is what the deleted key-set guard could not do: it compared two lists of names and said nothing about the values under them. What this row does NOT claim is that the right column was read, since `auditNullableInt(entry.actualCostMicros)` typechecks under the same type, and that half is a spec assertion. The canonical string is byte-identical and pinned as such, which is the property that had to hold: a change to it would recompute every stored checksum differently and report every row ever written as tampered."
     },
     {
       "location": "packages/ai/src/services/ai_companion_check.ts:52",

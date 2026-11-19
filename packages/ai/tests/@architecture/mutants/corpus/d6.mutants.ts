@@ -91,6 +91,31 @@ import type { Mutant } from '../closed_patterns.js'
  * with `git cat-file` instead, which is what it can honestly check.
  */
 export const D6_MUTANTS = {
+  'D6-I5': [
+    {
+      id: 'mut.ai_d6_i5_the_cost_is_bound_raw',
+      pattern: 'D6-I5',
+      location: 'packages/ai/src/services/ai_audit_writer.ts',
+      anchor: '    estimated_cost_micros: auditNullableInt(entry.estimatedCostMicros),',
+      replacement: '    estimated_cost_micros: entry.estimatedCostMicros as unknown as AuditBind,',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-chain-verify.mjs',
+        auditor: 'checkBindBrandIsMinted',
+      },
+      why:
+        'The shipped line, restored through the only spelling the brand leaves: a cast. The ' +
+        'fold hashed `Math.trunc(12.5)` and this line bound `12.5` into a bigint column, so the ' +
+        'row verified against a value the database never saw and the next walk read it as ' +
+        'tampering, on a deployment nobody had touched. Without the cast it does not compile, ' +
+        'which is the half no mutant in this corpus can show: a compile error cannot be planted ' +
+        'into a source the gate reads as text, so that half was watched by hand against ' +
+        '`npm run gate -- ai`.',
+      severity: 'high',
+      reviewed: '2026-11-19',
+      closedBy: '2d5e93e',
+    },
+  ],
   'D6-I2': [
     {
       id: 'mut.ai_d6_i2_the_writer_mints_its_own_verdict',
