@@ -360,34 +360,34 @@ export type AiAuditFieldsVersion = (typeof AI_AUDIT_FIELDS_VERSIONS)[number]
  */
 export const CANONICAL_FIELD_SETS: Record<
   AiAuditFieldsVersion,
-  (row: AiAuditRow, seq: number) => readonly unknown[]
+  (row: AiAuditRow, seq: number) => readonly AuditBind[]
 > = {
   1: (row, seq) => [
-    row.tenantId,
-    Number(seq),
-    row.op,
-    row.outcome,
-    row.reason ?? null,
-    row.principalHash ?? null,
-    row.sourceHash ?? null,
-    row.provider ?? null,
-    row.model ?? null,
-    Number(row.tokens) || 0,
-    Number(row.fragments) || 0,
-    Number(row.embeddingsCount) || 0,
-    Number(row.dimension) || 0,
-    Number(row.matchCount) || 0,
-    Boolean(row.idempotentReplay),
-    new Date(row.occurredAt).toISOString(),
+    auditText(row.tenantId),
+    auditCount(seq),
+    auditText(row.op),
+    auditText(row.outcome),
+    auditNullableText(row.reason),
+    auditNullableText(row.principalHash),
+    auditNullableText(row.sourceHash),
+    auditNullableText(row.provider),
+    auditNullableText(row.model),
+    auditCount(row.tokens),
+    auditCount(row.fragments),
+    auditCount(row.embeddingsCount),
+    auditCount(row.dimension),
+    auditCount(row.matchCount),
+    auditFlag(row.idempotentReplay),
+    auditInstant(row.occurredAt),
   ],
   2: (row, seq) => [
-    2,
+    auditCount(2),
     ...CANONICAL_FIELD_SETS[1](row, seq),
-    row.modelVersion ?? null,
-    nullableInt(row.latencyMs),
-    nullableInt(row.estimatedCostMicros),
-    nullableInt(row.actualCostMicros),
-    row.policyDigest ?? null,
+    auditNullableText(row.modelVersion),
+    auditNullableInt(row.latencyMs),
+    auditNullableInt(row.estimatedCostMicros),
+    auditNullableInt(row.actualCostMicros),
+    auditNullableText(row.policyDigest),
   ],
   // v3 adds the derivation trace, and it is inside the checksum for the same reason
   // every other field is: an account of an extraction that could be edited afterwards
@@ -395,28 +395,130 @@ export const CANONICAL_FIELD_SETS: Record<
   // own version marker, exactly as v2 does, so flipping a row's `fields_version`
   // breaks its checksum instead of quietly re-reading it under a set it was never
   // written with.
-  3: (row, seq) => [3, ...CANONICAL_FIELD_SETS[2](row, seq), row.derivation ?? null],
+  3: (row, seq) => [
+    auditCount(3),
+    ...CANONICAL_FIELD_SETS[2](row, seq),
+    auditNullableText(row.derivation),
+  ],
 }
 
 /** The current version every NEW row is written under. */
 export const AI_AUDIT_FIELDS_VERSION: AiAuditFieldsVersion = 3
 
 /**
- * Coerce a nullable numeric column to a stable canonical value. `null` stays
- * `null` (absent is not zero: an unpriced request and a free one must not hash
- * alike), and anything non-finite collapses to `null` rather than `NaN`, which
- * `JSON.stringify` would silently render as `null` anyway on one side and not the
- * other depending on the driver.
+ * A value that went through a coercion minter, which is the only thing that may be bound into the
+ * chain table or folded into its checksum.
+ *
+ * ## The defect, and it is wider than the finding named
+ *
+ * `auditChecksum` hashes the row and the INSERT binds the row, and the two read the SAME fields
+ * through DIFFERENT expressions. Seven columns were coerced on the hash side and bound RAW:
+ * `tokens`, `fragments`, `embeddings_count`, `dimension`, `match_count`, `latency_ms` and
+ * `occurred_at`. So a producer handing `tokens: "12"` hashed `Number("12") || 0` and bound the
+ * STRING, and a producer handing `estimatedCostMicros: 12.5` hashed `Math.trunc(12.5)` and bound
+ * `12.5` into a `bigint` column. The row then verifies against a checksum computed from values the
+ * database never saw, which reads as tampering on the next walk: the chain reports a break on a
+ * deployment nobody touched.
+ *
+ * The finding named two columns. All 26 are closed here, because the mechanism is not a list: the
+ * same minter runs on both sides of every column, so the hashed value and the bound value come from
+ * ONE expression rather than two that have to agree.
+ *
+ * ## Why the brand is on the bound VALUE and not on the row
+ *
+ * The first design branded `AiAuditRow`, so `canonicalAuditFields` could only be handed a
+ * normalized one. The review broke it: `verify` calls `auditChecksum(rowFromDb(dbRow), ...)`, so
+ * branding the row makes `rowFromDb` a second minter, and normalizing a row read back from the
+ * database would truncate a stored value AT VERIFY TIME and mask the very divergence the chain
+ * exists to catch. The brand moved off the row and onto the value, which is why `AiAuditRow`,
+ * `rowFromDb`, `auditChecksum` and `canonicalAuditFields` keep their exact signatures and the
+ * nine spec files calling `auditChecksum` with hand-built rows keep compiling.
+ *
+ * ## What it does NOT buy, which the invariant says in its own words
+ *
+ * It does not force picking the right column's value: `estimated_cost_micros: auditNullableInt(
+ * entry.actualCostMicros)` typechecks, and that half stays a spec assertion. And the posture is
+ * fail-OPEN on the value and fail-loud on the contract: refusing a non-integer here would turn a
+ * host price-book typo into a 503 on every chat and extraction against that model, which is today's
+ * behaviour and worse than recording a value one micro smaller.
  */
-function nullableInt(value: number | null): number | null {
-  if (value === null || value === undefined) return null
+declare const AUDIT_BIND: unique symbol
+
+export type AuditBind = (string | number | boolean | null) & { readonly [AUDIT_BIND]: true }
+
+/**
+ * The five minters, and the count is the vocabulary rather than a tally.
+ *
+ * Each one is a coercion the canonical fold ALREADY performed on the hash side, lifted so the bind
+ * side can use the same expression. A 27th column cannot be added to either side without one,
+ * which is the growth case the deleted key-set guard could not reach: it compared two lists of
+ * names and said nothing about the values under them.
+ */
+function mintBind(value: string | number | boolean | null): AuditBind {
+  return value as AuditBind
+}
+
+/** A required text column, as the fold reads it: a string, never undefined. */
+export function auditText(value: string): AuditBind {
+  return mintBind(String(value))
+}
+
+/** A nullable text column. `null` stays null, which is not the empty string. */
+export function auditNullableText(value: string | null | undefined): AuditBind {
+  return mintBind(value ?? null)
+}
+
+/**
+ * A counted column, coerced the way the fold coerces it: `Number(x) || 0`.
+ *
+ * The `|| 0` is the fold's own expression and is kept rather than tightened, because tightening it
+ * here would make the bound value disagree with the hashed one for exactly the inputs the fold
+ * admits, which is the defect this invariant closes rather than a second one to open.
+ */
+export function auditCount(value: number): AuditBind {
+  return mintBind(Number(value) || 0)
+}
+
+/** A boolean column. */
+export function auditFlag(value: boolean): AuditBind {
+  return mintBind(Boolean(value))
+}
+
+/**
+ * A nullable numeric column, truncated to a whole value.
+ *
+ * This is today's `nullableInt`, which the canonical fold already called on four columns and the
+ * bind side called on none. `null` stays `null` (absent is not zero: an unpriced request and a free
+ * one must not hash alike), and anything non-finite collapses to `null` rather than `NaN`, which
+ * `JSON.stringify` would render as `null` on one side and the driver might not on the other.
+ */
+export function auditNullableInt(value: number | null | undefined): AuditBind {
+  if (value === null || value === undefined) return mintBind(null)
   const n = Number(value)
-  return Number.isFinite(n) ? Math.trunc(n) : null
+  return mintBind(Number.isFinite(n) ? Math.trunc(n) : null)
+}
+
+/** An ISO instant column, normalized so it round-trips through timestamptz. */
+export function auditInstant(value: string): AuditBind {
+  return mintBind(new Date(value).toISOString())
+}
+
+/**
+ * The raw reading of a minted value, for the one place that needs the unbranded one: the canonical
+ * serialization, which is JSON and cannot carry a brand.
+ */
+export function bindValue(bound: AuditBind): string | number | boolean | null {
+  return bound as string | number | boolean | null
 }
 
 /** The canonical serialization for a row, under the version the row carries. */
 export function canonicalAuditFields(row: AiAuditRow, seq: number): string {
-  return JSON.stringify(CANONICAL_FIELD_SETS[row.fieldsVersion](row, seq))
+  // The one place a minted value is unwrapped, and it has to be: the canonical string is JSON and
+  // JSON cannot carry a brand. The signature is untouched, which is the review's correction about
+  // where the brand may NOT go: `verify` recomputes from a row read back out of the database, so
+  // a brand on the ROW would make `rowFromDb` a second minter and normalize a stored value at
+  // verify time, masking the divergence the chain exists to catch.
+  return JSON.stringify(CANONICAL_FIELD_SETS[row.fieldsVersion](row, seq).map(bindValue))
 }
 
 /** The chain checksum: sha256 over the canonical fields linked to the previous checksum. */
@@ -683,34 +785,48 @@ function toAuditLogEntry(entry: AiAuditEntry): AuditLogEntry {
   }
 }
 
-/** The persisted values keyed by column name, in a shape the INSERT binds by column order. */
-function entryColumns(entry: AiAuditEntry): Record<(typeof AI_AUDIT_COLUMNS)[number], unknown> {
+/**
+ * The persisted values keyed by column name, in a shape the INSERT binds by column order.
+ *
+ * EVERY VALUE IS MINTED, AND THE SAME MINTER RUNS ON THE HASH SIDE. That is A5: the hashed value
+ * and the bound value come from ONE expression rather than two that have to agree, and seven
+ * columns disagreed. `tokens: entry.tokens` stops compiling because a bare `number` is not an
+ * `AuditBind`, and so does `Number(row.tokens) || 0` inside a field set, which is the same
+ * coercion written a second time.
+ *
+ * The growth case is closed by the compiler rather than by a list: a 27th column cannot be added to
+ * either side without a minter, where the deleted key-set guard compared two lists of NAMES and
+ * said nothing about the values under them. What is NOT closed is picking the right column's value,
+ * since `estimated_cost_micros: auditNullableInt(entry.actualCostMicros)` typechecks, and that half
+ * is a spec assertion in `security_ai_audit_chain_checksum.spec.ts`.
+ */
+function entryColumns(entry: AiAuditEntry): Record<(typeof AI_AUDIT_COLUMNS)[number], AuditBind> {
   return {
-    id: entry.id,
-    tenant_id: entry.tenantId,
-    seq: entry.seq,
-    checksum: entry.checksum,
-    prev_checksum: entry.prevChecksum,
-    op: entry.op,
-    outcome: entry.outcome,
-    reason: entry.reason,
-    principal_hash: entry.principalHash,
-    source_hash: entry.sourceHash,
-    provider: entry.provider,
-    model: entry.model,
-    tokens: entry.tokens,
-    fragments: entry.fragments,
-    embeddings_count: entry.embeddingsCount,
-    dimension: entry.dimension,
-    match_count: entry.matchCount,
-    idempotent_replay: entry.idempotentReplay,
-    occurred_at: entry.occurredAt,
-    fields_version: entry.fieldsVersion,
-    model_version: entry.modelVersion,
-    latency_ms: entry.latencyMs,
-    estimated_cost_micros: entry.estimatedCostMicros,
-    actual_cost_micros: entry.actualCostMicros,
-    policy_digest: entry.policyDigest,
-    derivation: entry.derivation,
+    id: auditText(entry.id),
+    tenant_id: auditText(entry.tenantId),
+    seq: auditCount(entry.seq),
+    checksum: auditText(entry.checksum),
+    prev_checksum: auditNullableText(entry.prevChecksum),
+    op: auditText(entry.op),
+    outcome: auditText(entry.outcome),
+    reason: auditNullableText(entry.reason),
+    principal_hash: auditNullableText(entry.principalHash),
+    source_hash: auditNullableText(entry.sourceHash),
+    provider: auditNullableText(entry.provider),
+    model: auditNullableText(entry.model),
+    tokens: auditCount(entry.tokens),
+    fragments: auditCount(entry.fragments),
+    embeddings_count: auditCount(entry.embeddingsCount),
+    dimension: auditCount(entry.dimension),
+    match_count: auditCount(entry.matchCount),
+    idempotent_replay: auditFlag(entry.idempotentReplay),
+    occurred_at: auditInstant(entry.occurredAt),
+    fields_version: auditCount(entry.fieldsVersion),
+    model_version: auditNullableText(entry.modelVersion),
+    latency_ms: auditNullableInt(entry.latencyMs),
+    estimated_cost_micros: auditNullableInt(entry.estimatedCostMicros),
+    actual_cost_micros: auditNullableInt(entry.actualCostMicros),
+    policy_digest: auditNullableText(entry.policyDigest),
+    derivation: auditNullableText(entry.derivation),
   }
 }

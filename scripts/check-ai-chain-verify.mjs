@@ -84,6 +84,22 @@ export const BRANDS = ['AnchorSet', 'AnchorReconciliation']
 /** How many mints `audit_anchor.ts` must contain: one per brand. */
 export const MINT_COUNT = 2
 
+/** A5's brand, and the module that mints it. */
+export const BIND_BRAND = 'AuditBind'
+
+export const WRITER_MODULE = 'packages/ai/src/audit/ai_audit_writer.ts'
+
+/**
+ * How many times the writer writes the bind brand: ONE, in `mintBind`, which every one of the five
+ * minters funnels through.
+ *
+ * It was declared as two on the reasoning that `bindValue` is a second cast, and the real tree
+ * refuted that in one run: the unwrap casts AWAY from the brand, `as string | number | boolean |
+ * null`, which this rule does not match and should not. A brand on a primitive has to be removable
+ * somewhere, and that removal is not a mint.
+ */
+export const BIND_MINT_COUNT = 1
+
 /** How many declared chain reads there must be at least, so a vanished subject is red. */
 export const READ_FLOOR = 8
 
@@ -303,6 +319,56 @@ export function checkAnchorBrandsAreMinted(files) {
   return problems
 }
 
+/**
+ * Rule 5: A5's bind brand is minted only in the writer, and `rowFromDb` is the one exemption.
+ *
+ * IT IS IN THIS GUARD RATHER THAN A FIFTH FILE, and the reason is the subject: A2, A3 and A5 are
+ * three residues of one thing, the chain table's own discipline. A2 says only persisted anchors may
+ * mint a verdict about it, A3 says only one module may page it, and A5 says only a coercion minter
+ * may bind into it or fold into its checksum. A guard per invariant would be three rules over the
+ * same twelve files with three names for one idea.
+ *
+ * THE EXEMPTION IS NAMED AND IS THE REVIEW'S OWN. `rowFromDb` reads a row BACK out of the database
+ * for the verify, and the review measured what branding that path would cost: normalizing a stored
+ * value at verify time masks the very divergence the chain exists to catch. So the read-back line
+ * casts freely and the invariant says so; what may not cast is anything heading INTO the table.
+ */
+export function checkBindBrandIsMinted(files) {
+  const problems = []
+  let mints = 0
+  let sawWriter = false
+  const direct = new RegExp(`as\\s+${BIND_BRAND}\\b`)
+  const laundered = new RegExp(`as\\s+unknown\\s+as\\s+${BIND_BRAND}\\b`)
+  for (const file of files) {
+    const isWriter = file.path === WRITER_MODULE
+    if (isWriter) sawWriter = true
+    stripComments(file.source)
+      .split('\n')
+      .forEach((text, index) => {
+        if (!direct.test(text) && !laundered.test(text)) return
+        if (isWriter) {
+          mints += 1
+          return
+        }
+        problems.push(
+          `${file.path}:${index + 1} casts to ${BIND_BRAND} outside ${WRITER_MODULE}. A5's whole ` +
+            `mechanism is that the hashed value and the bound value come from ONE expression: a ` +
+            `cast here is a value entering the chain table without the coercion the checksum was ` +
+            `computed from, which is the seven-column disagreement the invariant closes`
+        )
+      })
+  }
+  if (sawWriter && mints !== BIND_MINT_COUNT) {
+    problems.push(
+      `${WRITER_MODULE} writes the ${BIND_BRAND} brand ${mints} time(s) and there must be exactly ` +
+        `${BIND_MINT_COUNT}, in \`mintBind\`, which every one of the five minters funnels through. ` +
+        `More means a second way to obtain a bound value, which is the cast this rule exists for; ` +
+        `zero means the minters no longer produce one and nothing is bound through a coercion`
+    )
+  }
+  return problems
+}
+
 /** Rule 4: the fold's module holds no client. */
 export function checkFoldHoldsNoClient(files) {
   const problems = []
@@ -332,6 +398,7 @@ export function auditChainVerify(files, floor = READ_FLOOR) {
   return [
     ...checkChainReadsDeclareKinds(files, floor),
     ...checkAnchorBrandsAreMinted(files),
+    ...checkBindBrandIsMinted(files),
     ...checkFoldHoldsNoClient(files),
   ]
 }
@@ -573,6 +640,53 @@ function selfTest() {
       ...clean,
       { path: 'packages/ai/src/audit/z.ts', source: '  // never write x as AnchorSet here\n' },
     ]).length === 0
+  )
+
+  // ---- Rule 5 ----------------------------------------------------------------------------------
+  const writerFile = (body = '  return value as AuditBind\n') => ({
+    path: WRITER_MODULE,
+    source: body,
+  })
+  const cleanFive = [...clean, writerFile()]
+  check('5 the clean tree passes', checkBindBrandIsMinted(cleanFive).length === 0)
+  check(
+    '5 a bind cast OUTSIDE the writer is a finding',
+    (() => {
+      const problems = checkBindBrandIsMinted([
+        ...cleanFive,
+        {
+          path: 'packages/ai/src/audit/audit_sinks.ts',
+          source: '    tokens: raw as AuditBind,\n',
+        },
+      ])
+      return one(problems) && problems[0].includes('seven-column disagreement')
+    })()
+  )
+  check(
+    '5 a SECOND mint inside the writer is a finding',
+    (() => {
+      const problems = checkBindBrandIsMinted([
+        ...clean,
+        writerFile('  return value as AuditBind\n  const other = x as AuditBind\n'),
+      ])
+      return one(problems) && problems[0].includes('2 time(s)')
+    })()
+  )
+  check(
+    '5 the unwrap is NOT a mint, which the real tree taught in one run',
+    checkBindBrandIsMinted([
+      ...clean,
+      writerFile(
+        '  return value as AuditBind\n  return bound as string | number | boolean | null\n'
+      ),
+    ]).length === 0
+  )
+  check(
+    '5 a mint that stopped minting is a finding',
+    (() => {
+      const problems = checkBindBrandIsMinted([...clean, writerFile('  return value\n')])
+      return one(problems) && problems[0].includes('0 time(s)')
+    })()
   )
 
   // ---- Rule 4 ----------------------------------------------------------------------------------

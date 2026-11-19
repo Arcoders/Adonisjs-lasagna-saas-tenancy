@@ -4,7 +4,8 @@ import {
   canonicalAuditFields,
   type AiAuditRow,
 } from '../../../../src/audit/ai_audit_writer.js'
-import { sampleAuditRow } from '../../../helpers/fake_audit_db.js'
+import AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
+import { fakeAuditEnv, sampleAuditRow } from '../../../helpers/fake_audit_db.js'
 
 test.group('security: AI audit chain checksum', () => {
   test('is a deterministic 64-hex digest', ({ assert }) => {
@@ -57,5 +58,88 @@ test.group('security: AI audit chain checksum', () => {
       auditChecksum(sampleAuditRow({ occurredAt: '2026-07-03T12:00:00.000Z' }), 1, null),
       auditChecksum(sampleAuditRow({ occurredAt: '2026-07-03T12:00:00Z' }), 1, null)
     )
+  })
+
+  test('THE CANONICAL STRING IS UNCHANGED BY A5, which is the property that had to hold', ({
+    assert,
+  }) => {
+    // The minters reproduce the fold's own expressions exactly, and that is not tidiness: a change
+    // to the canonical string would recompute every stored row's checksum differently, so every
+    // row ever written would report as tampered on the next walk. The literal below is what v3 of
+    // the field set produced before the brand existed.
+    const row = sampleAuditRow({ tenantId: 't1', occurredAt: '2026-07-03T12:00:00.000Z' })
+    assert.equal(
+      canonicalAuditFields(row, 1),
+      JSON.stringify([
+        3,
+        2,
+        't1',
+        1,
+        'chat',
+        'completed',
+        null,
+        'a'.repeat(64),
+        null,
+        'claude',
+        'claude-opus-4-8',
+        42,
+        3,
+        0,
+        0,
+        0,
+        false,
+        '2026-07-03T12:00:00.000Z',
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+      ])
+    )
+  })
+
+  test('A5: a fractional cost is TRUNCATED on both sides, where it used to be bound raw', async ({
+    assert,
+  }) => {
+    // The finding, through the path it travelled. `estimated_cost_micros` is a `bigint` column: the
+    // fold hashed `Math.trunc(12.5)` and the INSERT bound `12.5`, so the stored row carried a value
+    // the checksum was not computed from. The same minter runs on both sides now, so there is one
+    // expression rather than two that have to agree.
+    const env = fakeAuditEnv()
+    const entry = await new AiAuditWriter(env.deps).append(
+      sampleAuditRow({ tenantId: 't1', estimatedCostMicros: 12.5 })
+    )
+    assert.equal(env.inserts[0]!.estimated_cost_micros, 12)
+    assert.equal(
+      entry.checksum,
+      auditChecksum(sampleAuditRow({ tenantId: 't1', estimatedCostMicros: 12.5 }), 1, null),
+      'and the checksum is the one the truncated value produces'
+    )
+  })
+
+  test('A5: a counted column handed a STRING is bound as the number the fold hashed', async ({
+    assert,
+  }) => {
+    // The other six columns the finding did not name. A producer handing `tokens: "12"` hashed
+    // `Number("12") || 0` and bound the STRING, so the row verified against a value the database
+    // never saw. There is no way to express that now: the bind side calls the same `auditCount`.
+    const env = fakeAuditEnv()
+    await new AiAuditWriter(env.deps).append(
+      sampleAuditRow({ tenantId: 't1', tokens: '12' as unknown as number })
+    )
+    assert.strictEqual(env.inserts[0]!.tokens, 12)
+  })
+
+  test('A5 does NOT force picking the right column, and that half is this assertion', ({
+    assert,
+  }) => {
+    // The invariant says so in its own words: `estimated_cost_micros: auditNullableInt(
+    // entry.actualCostMicros)` typechecks, because both are nullable integers. A type cannot tell
+    // two values of one shape apart, so what holds this is a case that notices the two columns are
+    // different values.
+    const row = sampleAuditRow({ estimatedCostMicros: 100, actualCostMicros: 250 })
+    const swapped = sampleAuditRow({ estimatedCostMicros: 250, actualCostMicros: 100 })
+    assert.notEqual(auditChecksum(row, 1, null), auditChecksum(swapped, 1, null))
   })
 })
