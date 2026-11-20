@@ -10,10 +10,10 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 139,
-    "closed": 44,
-    "byHand": 55,
-    "repaired": 6
+    "open": 138,
+    "closed": 45,
+    "byHand": 56,
+    "repaired": 7
   },
   "rows": [
     {
@@ -1258,10 +1258,12 @@
     {
       "location": "packages/ai/src/services/model_router.ts:706",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "return contextKey(b) - contextKey(a)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "fd3fc79",
+      "reason": "The anchor IS the defect: `return contextKey(b) - contextKey(a)`, where `contextKey` answered `-Infinity` for an undeclared window, so two entries that both declared none gave `-Infinity - -Infinity`, which is NaN. `compare` tested `verdict !== 0`, NaN is not 0, so it returned the NaN and EVERY CRITERION AFTER `context` WAS SKIPPED. The defect was invisible from every direction, which is why it is worth the sentence: the engine coerces NaN to +0 and the sort is stable, so the pair tied and ranked by catalog position, a plausible answer and the wrong one. The line is gone and cannot come back: a criterion answers `Ordering = -1 | 0 | 1`, produced only by two combinators total over `number | undefined`, so there is no subtraction left at a call site and no sentinel to subtract from itself. Measured both ways: the subtraction cast back into `Ordering` was planted and watched reddening the new case in `behavior_model_router.spec.ts` by name, and planted WITHOUT the cast it fails the typecheck on this line. `COVERAGE.md` already recorded that the finding’s determinism half was wrong, because the sort is stable, and that what had to close is the skipped criteria. That is what closed."
     },
     {
       "location": "packages/ai/src/services/provider_circuit.ts:357",
@@ -1480,7 +1482,8 @@
       "anchorSource": "hand",
       "anchor": "export type AiRouteCriterion = 'preference' | 'status' | 'context' | 'capabilities' | (string & {})",
       "lines": 1,
-      "reason": "The line is a bullet in the AiRouteCriterion docblock promising that an entry declaring no window is neutral and never last. Finding 131 is that the implementation sorts it last, and that sort lives in another module, so the anchor is the vocabulary the broken criterion is a member of. A mutant for this row is free to anchor at the sort; what this handle has to survive is an edit to the criterion set, which is exactly the edit that would make the row stale."
+      "repairedBy": "fd3fc79",
+      "reason": "The line is a bullet in the AiRouteCriterion docblock promising that an entry declaring no window is neutral and never last. Finding 131 is that the implementation sorts it last, and that sort lives in another module, so the anchor is the vocabulary the broken criterion is a member of. A mutant for this row is free to anchor at the sort; what this handle has to survive is an edit to the criterion set, which is exactly the edit that would make the row stale. REPAIRED IN PLACE BY W6. The anchored line is the declaration and it is unchanged, because the open union is correct: it is what keeps a host’s default branch reachable, and W6 keys the router’s table on `AI_ROUTE_CRITERIA` instead precisely so a `Record` cannot degenerate into an index signature. What was wrong is the prose above the line, and it was wrong about the one criterion whose implementation had been repaired: the `context` bullet promised a host that an undeclared window is \"neutral, never last\", while the router sorted undeclared LAST and argued in its own docblock that neutral is intransitive. The descriptions are DATA now, carried by `ROUTE_CRITERIA` and held against the published bullets word for word in both directions by `contracts_ai_route_criteria_documented.spec.ts`, both directions planted and watched. The RENDERING half of W6 is owed and says so in that spec: the emitted `.d.ts` needs a build the unit runner does not do, and `docs/reference/configuration.md` is not in this repository, which is why `bin/test.ts` names the whole `docs` tier out."
     },
     {
       "location": "packages/ai/src/types/model_catalog.ts:139",

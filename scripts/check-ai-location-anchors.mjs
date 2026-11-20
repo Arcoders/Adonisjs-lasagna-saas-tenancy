@@ -321,8 +321,16 @@ const TOTAL = 183
  * disconnect, and both callers passed a controller nobody could abort. A rail that repairs by
  * changing what a type admits leaves most of its anchored lines quiet, so four defects close and
  * the count moves by one.
+ *
+ * FORTY-FIVE SINCE fd3fc79. W6 closes `model_router.ts:706`, where the anchor is the defect:
+ * `return contextKey(b) - contextKey(a)` over a `-Infinity` sentinel, so two entries declaring
+ * no window gave NaN, `compare` returned it because NaN is not 0, and every criterion after
+ * `context` was skipped. The reason to read this one is that it was invisible from every
+ * direction: the engine coerces NaN to +0 and the sort is stable, so the pair tied and ranked by
+ * catalog position, which is a plausible answer. A criterion answers `Ordering` now and the
+ * subtraction does not compile.
  */
-const CLOSED_FLOOR = 44
+const CLOSED_FLOOR = 45
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
@@ -358,8 +366,17 @@ const CLOSED_FLOOR = 44
  * because it is the first row in this census repaired by a change to a DOCBLOCK’S TRUTH rather
  * than to any code the row names: the field promised a signal that fires on client disconnect,
  * the two callers passed a controller nobody holds, and now they pass the request’s own latch.
+ *
+ * SEVEN SINCE fd3fc79, AND THE SEVENTH IS A SENTENCE RATHER THAN A STATEMENT.
+ * `types/model_catalog.ts:107` anchors the `AiRouteCriterion` declaration, which is unchanged
+ * and correct: the open union is what keeps a host’s default branch reachable. What was wrong
+ * is the prose above it, and it was wrong about the one criterion whose implementation had been
+ * repaired, promising that an undeclared context window is "neutral, never last" while the
+ * router sorted undeclared last. The descriptions are data now and a spec holds them against
+ * the published bullets in both directions, which is the second row in this census repaired by
+ * making a docblock true.
  */
-const REPAIRED_FLOOR = 6
+const REPAIRED_FLOOR = 7
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

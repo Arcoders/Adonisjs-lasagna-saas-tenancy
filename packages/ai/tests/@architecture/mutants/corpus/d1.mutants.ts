@@ -1,4 +1,75 @@
 export const D1_MUTANTS = {
+  'D1-I6': [
+    {
+      id: 'mut.ai_d1_i6_context_criterion_subtracts_again',
+      pattern: 'D1-I6',
+      location: 'packages/ai/src/services/model_router.ts',
+      anchor: '    rank: (a, b) => descending(contextKey(a.entry), contextKey(b.entry)),',
+      replacement:
+        '    rank: (a, b) =>' +
+        String.fromCharCode(10) +
+        '      ((contextKey(b.entry) ?? Number.NEGATIVE_INFINITY) -' +
+        String.fromCharCode(10) +
+        '        (contextKey(a.entry) ?? Number.NEGATIVE_INFINITY)) as Ordering,',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner, and the reason is the shape of the defect rather than a gap: what is wrong ' +
+          'about this plant is the VALUE it answers on one input pair, not a pattern in the text. ' +
+          'The real oracle is the compiler, which refuses the subtraction outright, and this ' +
+          'replacement pays a cast to get past it so that something other than tsc can be ' +
+          'watched. A scan banning the word `-` in this file would fire on `a.index - b.index` ' +
+          'and on nothing that matters. The spec oracle is ' +
+          'behavior_model_router.spec.ts, the case named \u201ca criterion after context still runs ' +
+          'when neither entry declares a window\u201d, which goes red on the chosen model.',
+      },
+      severity: 'high',
+      reviewed: '2026-11-20',
+      closedBy: 'fd3fc79',
+      why:
+        'THE DEFECT WAS A NaN THAT NOTHING COULD SEE. `-Infinity - -Infinity` is NaN, `compare` ' +
+        'tested `verdict !== 0`, NaN is not 0, so the NaN was returned as a verdict and every ' +
+        'criterion after `context` was skipped. Afterwards nothing looked wrong: the engine ' +
+        'coerces NaN to +0 and the sort is stable, so the pair tied and ranked by catalog ' +
+        'position, which is a plausible answer and the wrong one. This plant restores the ' +
+        'arithmetic WITH the sentinel, because both halves were needed to produce the NaN, and ' +
+        'it keeps the combinator-shaped call out of the way so only the value is wrong.',
+    },
+    {
+      id: 'mut.ai_d1_i6_context_description_drifts_from_its_prose',
+      pattern: 'D1-I6',
+      location: 'packages/ai/src/services/model_router.ts',
+      anchor:
+        "      'larger declared context window first, and an entry declaring none sorts LAST rather than ' +",
+      replacement: "      'larger declared context window first',",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner: whether a sentence is TRUE of a comparator is not a property of its text, ' +
+          'and a rule requiring the words would be a spelling rule any paraphrase satisfies. The ' +
+          'oracle is contracts_ai_route_criteria_documented.spec.ts, which holds each published ' +
+          'bullet against the string ROUTE_CRITERIA carries, word for word, in BOTH directions, ' +
+          'so this plant reddens the case named \u201cevery table description is the published ' +
+          'bullet, word for word\u201d.',
+      },
+      severity: 'low',
+      reviewed: '2026-11-20',
+      closedBy: 'fd3fc79',
+      why:
+        'THE SECOND SITE, AND IT IS THE HALF THAT HAD ALREADY SHIPPED WRONG, approached from the ' +
+        'direction a corpus of comment-stripped anchors can reach. The published prose promised a ' +
+        'host that an undeclared context window is neutral rather than last, from the day the ' +
+        'implementation was repaired until W6, so the one criterion whose behaviour had been ' +
+        'fixed was the one the prose was wrong about, in the direction an operator would plan ' +
+        'around. Nothing could see it, because a docblock is not a control and the api report ' +
+        'does not carry TSDoc bodies. The drift is one string in two readers now, and this plant ' +
+        'shortens the data half while leaving the prose alone, which is the mirror of putting the ' +
+        'old sentence back: both directions were planted and watched against the real tree. A ' +
+        'TSDoc anchor was tried first and this corpus refused it, correctly: rule 1 judges an ' +
+        'anchor raw AND comment-stripped and wants one match of each, so no comment can ever be ' +
+        'a mutant site here.',
+    },
+  ],
   'D1-I4': [
     {
       id: 'mut.ai_d1_i4_residency_resolver_awaited_bare',
