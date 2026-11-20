@@ -113,6 +113,10 @@ import {
 } from './check-ai-catalog-bounds.mjs'
 import { checkEmptyModelIsRefused } from './check-ai-catalog-bound-consumers.mjs'
 import {
+  checkLoopsAreGuarded,
+  CHECK_DIR as DOCTOR_CHECK_DIR,
+} from './check-ai-doctor-nonempty-verdict.mjs'
+import {
   checkDispatchIsCornered,
   checkMintBounds,
 } from './check-ai-queue-dispatch-choke.mjs'
@@ -241,6 +245,15 @@ export const AUDITOR_ADAPTERS = {
   // W7's rule 3, which reads two declared provider bases. The planter hands over one file, so
   // the other reads as empty and reports `resolves no model` naming ITS path: that message does
   // not carry the planted path, so rule 5 filters it out and only the real finding counts.
+  // W8's rule 1, FILTERED TO THE DOCTOR CHECKS, which is the lesson the price-book adapter above
+  // records and this one had to learn again: handed every planted file, the rule fired on four
+  // mutants in `compliance/` that are not doctor checks at all, because any file with a `run(` and
+  // a loop over a population matches its shape. The real run only ever sees `checkSources()`.
+  // Judge the subject or judge nothing.
+  'check-ai-doctor-nonempty-verdict.mjs:checkLoopsAreGuarded': (files) =>
+    files
+      .filter((file) => file.path.startsWith(DOCTOR_CHECK_DIR + '/'))
+      .flatMap((file) => checkLoopsAreGuarded(file.path, file.source)),
   'check-ai-catalog-bound-consumers.mjs:checkEmptyModelIsRefused': (files) =>
     checkEmptyModelIsRefused((path) => files.find((file) => file.path === path)?.source ?? ''),
   'check-ai-host-seam.mjs:checkAbortControllersAreDeclared': (files) =>

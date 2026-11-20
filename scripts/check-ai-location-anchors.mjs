@@ -399,8 +399,18 @@ const CLOSED_FLOOR = 46
  * `types/model_catalog.ts:139` and `:140` are an optional number whose only problem was that
  * nothing read it, which is the R4 shape this rebuild is named after. A repair that gives a field
  * a READER cannot move a text ratchet, by construction.
+ *
+ * FIFTEEN SINCE d7aead6, AND W8 CLOSED NOTHING EITHER, which makes it five rails in a row and the
+ * sharpest instance of what this count is for. All FOUR of W8's locations are lines that were
+ * correct: the branch that finalizes a dialect's tool calls, a loop over a population that can be
+ * empty, the deprecation read, and `effectiveStatus` itself. In every one of them the defect was
+ * what was NOT beside the line, which is the one thing a text ratchet can never see.
+ *
+ * So D1 ends with a closed count of 46 and a repaired count of 15, and the thirteen rails of this
+ * bundle are now a third of the way through a work list whose closed column understates them by
+ * design. Read the rows' reasons, not the numbers.
  */
-const REPAIRED_FLOOR = 11
+const REPAIRED_FLOOR = 15
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

@@ -13,7 +13,7 @@
     "open": 137,
     "closed": 46,
     "byHand": 57,
-    "repaired": 11
+    "repaired": 15
   },
   "rows": [
     {
@@ -929,7 +929,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "if (finishReason === 'tool_calls') {",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "d7aead6",
+      "reason": "W8. THE ANCHORED LINE IS CORRECT AND WAS ALWAYS CORRECT. `if (finishReason === 'tool_calls') {` is where the dialect finalizes the calls it accumulated, and the defect was what was NOT beside it: a round that finalized ZERO calls fell out of this branch and ended exactly like a clean answer, because the vendor sends the same word either way and that word classifies as `normal`. `openai_sse.ts` is where it is cheapest to reach, since an id-less tool entry is DISCARDED on purpose and documented as such. The branch now counts what it finalized and hands the number to `stopFragment` as a REQUIRED parameter, so the decision lives once and neither dialect compiles without it; the count is zero exactly when the round announced a call and produced none, which is `tool_calls_empty`. Watched both ways: deleting the arm reddens the new case, and firing it for every tool round reddens the anti-inert one."
     },
     {
       "location": "packages/ai/src/providers/wire/sse_frames.ts:19",
@@ -1117,7 +1119,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "for (const provider of providers) {",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "d7aead6",
+      "reason": "W8. The anchor is `for (const provider of providers) {`, a loop that is right, over a population that can be empty. Iterating zero providers returned `[]`, and in a doctor report `[]` is the shape of \"I looked and found nothing wrong\". It is reachable: a host that allow-lists a provider name whose registration never ran gets exactly this, and this check was the one positioned to notice. `ai_endpoint_no_providers` at `warn` is emitted BEFORE the loop now, so the loop itself is untouched and the row cannot close. `check-ai-doctor-nonempty-verdict.mjs` holds the shape, and on its first run over the tree it found a THIRD check with the same defect that nobody had looked at."
     },
     {
       "location": "packages/ai/src/services/ai_endpoint_check.ts:263",
@@ -1251,7 +1255,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "const deprecated = effectiveStatus(entry, today) === 'deprecated'",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "d7aead6",
+      "reason": "W8. The anchor is `const deprecated = effectiveStatus(entry, today) === 'deprecated'`, which is correct: an ARRIVED sunset is a deprecation and the guard beside it reports one. What was missing is the other half of the same read: a sunset dated in the FUTURE answers `active` here, which is right for every filter and is the entire point of announcing one, and nothing read the window. So the masked state was spelled exactly like an ordinary active model and the window passed in silence until the date arrived and this guard started firing on live traffic. `announcedSunset` is the second read, `RouteChoice.sunsetOn` carries it, and a doctor check plus a counter are what surface it. A counter rather than a guard, which is somebody else’s decision this rail respected: `ai_guard_registry.ts` refused a guard that would cry on every request for as long as the window lasts."
     },
     {
       "location": "packages/ai/src/services/model_router.ts:621",
@@ -1259,7 +1265,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "function effectiveStatus(entry: ModelCatalogEntry, today: string): ModelCatalogEntry['status'] {",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "d7aead6",
+      "reason": "W8. The same defect from the other side, anchored on `effectiveStatus` itself, and the function is UNCHANGED because it is correct. Its docblock already argued, before W8, that a future-dated sunset is still `active` precisely so the operator gets a window; what it could not do is make the window readable, and a function whose job is to answer one question should not have been made to answer two. The second question has its own reader beside it now. This is the fourth row in this rail that is a correct line with something missing next to it, which is why W8 closes nothing at all."
     },
     {
       "location": "packages/ai/src/services/model_router.ts:706",

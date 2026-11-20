@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-20',
-  atSpecFiles: 326,
+  atSpecFiles: 327,
   sol: { tests: 796, passed: 791, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -147,7 +147,10 @@ export const HARVEST = {
   // 2745 after W7, over one new spec file, `security_provider_refuses_an_empty_model.spec.ts`,
   // plus two cases in the re-route spec, which is the only place in the suite where the whole
   // routing path is observable. sol is at its declared floor of five with the same five names.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2745 },
+  // 2754 after W8, over one new spec file, `behavior_doctor_reports_an_empty_population.spec.ts`,
+  // plus four cases in the stop-reason spec. That closes D1: thirteen rails to go in the bundle
+  // and eight of this one landed. sol is at its declared floor of five with the same five names.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2754 },
 }
 
 /**

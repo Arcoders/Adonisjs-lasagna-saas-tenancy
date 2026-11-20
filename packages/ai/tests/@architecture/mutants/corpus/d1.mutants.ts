@@ -1,4 +1,58 @@
 export const D1_MUTANTS = {
+  'D1-I8': [
+    {
+      id: 'mut.ai_d1_i8_empty_tool_round_ends_clean',
+      pattern: 'D1-I8',
+      location: 'packages/ai/src/providers/wire/stop_reason.ts',
+      anchor:
+        '    if (!TOOL_CALL_STOP_REASONS[dialect].has(raw) || finalizedToolCalls > 0) return undefined',
+      replacement: '    return undefined',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner, and the reason is the shape: what is wrong about this plant is the VALUE ' +
+          'a round reports, not a pattern in the text. The required fourth parameter is what ' +
+          'makes the DECISION single-sourced, and the compiler holds that; whether the decision ' +
+          'is right is a behaviour. The oracle is behavior_model_stop_reason.spec.ts, the two ' +
+          'cases named \u201ca tool_use round that finalized NO call gets its own disposition\u201d and ' +
+          'its openai twin, with the anti-inert case beside them: firing the arm for EVERY tool ' +
+          'round passes both and reports every real tool round as empty, and that direction was ' +
+          'planted and watched too.',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-20',
+      closedBy: 'd7aead6',
+      why:
+        'The shipped defect restored. Every dialect sends the same word whether or not a usable ' +
+        'call came with it, and that word classifies as `normal`, so a round that finalized zero ' +
+        'calls ended with the same fragment count as a clean answer, an audit row reading ' +
+        '`completed`, nothing for the tool loop to run and no event anywhere saying so. ' +
+        '`openai_sse.ts` makes it cheap to reach, because an id-less tool entry is discarded on ' +
+        'purpose and documented as such.',
+    },
+    {
+      id: 'mut.ai_d1_i8_endpoint_check_reports_nothing_for_nothing',
+      pattern: 'D1-I8',
+      location: 'packages/ai/src/services/ai_endpoint_check.ts',
+      anchor: '      if (providers.length === 0) {',
+      replacement: '      if (providers.length === -1) {',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-doctor-nonempty-verdict.mjs',
+        auditor: 'checkLoopsAreGuarded',
+      },
+      why:
+        'The second site, and the one with a scanner: a loop over a population that can be empty, ' +
+        'with no length test, answers `[]`, which in a doctor report is the shape of \u201cI looked ' +
+        'and found nothing wrong\u201d. Reachable rather than theoretical: a host that allow-lists a ' +
+        'provider name whose registration never ran gets exactly this. The plant keeps the ' +
+        'verdict in the file and makes its condition unreachable, which is the honest ' +
+        'reproduction, because a rule that only looked for the WORDS would stay green on it.',
+      severity: 'medium',
+      reviewed: '2026-11-20',
+      closedBy: 'd7aead6',
+    },
+  ],
   'D1-I7': [
     {
       id: 'mut.ai_d1_i7_model_bound_is_never_applied',

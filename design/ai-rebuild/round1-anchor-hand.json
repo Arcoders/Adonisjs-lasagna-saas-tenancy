@@ -413,6 +413,30 @@
       "status": "open",
       "repairedBy": "86e46ef",
       "reason": "W7. REPAIRED IN PLACE BY W7, the same field from the other row’s side. Both rows anchor the same declaration and neither can close, because a repair that gives a field a READER leaves the field exactly as it was. `CATALOG_DECLARED_BOUNDS` and `BOUND_CONSUMERS` are what make the absence detectable next time: the tuple is derived from the optional numeric fields of `ModelCatalogEntry` in both directions, so a bound added later is a red build until somebody says where it is applied, and `maxImageBytes?: number` added to the type was planted and watched reddening the scan UNEDITED. An honest weak mechanism, in those words: nothing in it can tell \"applied\" from \"named in a file somebody pointed at\"."
+    },
+    "packages/ai/src/providers/wire/openai_sse.ts:61": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "d7aead6",
+      "reason": "W8. THE ANCHORED LINE IS CORRECT AND WAS ALWAYS CORRECT. `if (finishReason === 'tool_calls') {` is where the dialect finalizes the calls it accumulated, and the defect was what was NOT beside it: a round that finalized ZERO calls fell out of this branch and ended exactly like a clean answer, because the vendor sends the same word either way and that word classifies as `normal`. `openai_sse.ts` is where it is cheapest to reach, since an id-less tool entry is DISCARDED on purpose and documented as such. The branch now counts what it finalized and hands the number to `stopFragment` as a REQUIRED parameter, so the decision lives once and neither dialect compiles without it; the count is zero exactly when the round announced a call and produced none, which is `tool_calls_empty`. Watched both ways: deleting the arm reddens the new case, and firing it for every tool round reddens the anti-inert one."
+    },
+    "packages/ai/src/services/ai_endpoint_check.ts:157": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "d7aead6",
+      "reason": "W8. The anchor is `for (const provider of providers) {`, a loop that is right, over a population that can be empty. Iterating zero providers returned `[]`, and in a doctor report `[]` is the shape of \"I looked and found nothing wrong\". It is reachable: a host that allow-lists a provider name whose registration never ran gets exactly this, and this check was the one positioned to notice. `ai_endpoint_no_providers` at `warn` is emitted BEFORE the loop now, so the loop itself is untouched and the row cannot close. `check-ai-doctor-nonempty-verdict.mjs` holds the shape, and on its first run over the tree it found a THIRD check with the same defect that nobody had looked at."
+    },
+    "packages/ai/src/services/model_router.ts:567": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "d7aead6",
+      "reason": "W8. The anchor is `const deprecated = effectiveStatus(entry, today) === 'deprecated'`, which is correct: an ARRIVED sunset is a deprecation and the guard beside it reports one. What was missing is the other half of the same read: a sunset dated in the FUTURE answers `active` here, which is right for every filter and is the entire point of announcing one, and nothing read the window. So the masked state was spelled exactly like an ordinary active model and the window passed in silence until the date arrived and this guard started firing on live traffic. `announcedSunset` is the second read, `RouteChoice.sunsetOn` carries it, and a doctor check plus a counter are what surface it. A counter rather than a guard, which is somebody else’s decision this rail respected: `ai_guard_registry.ts` refused a guard that would cry on every request for as long as the window lasts."
+    },
+    "packages/ai/src/services/model_router.ts:621": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "d7aead6",
+      "reason": "W8. The same defect from the other side, anchored on `effectiveStatus` itself, and the function is UNCHANGED because it is correct. Its docblock already argued, before W8, that a future-dated sunset is still `active` precisely so the operator gets a window; what it could not do is make the window readable, and a function whose job is to answer one question should not have been made to answer two. The second question has its own reader beside it now. This is the fourth row in this rail that is a correct line with something missing next to it, which is why W8 closes nothing at all."
     }
   }
 }
