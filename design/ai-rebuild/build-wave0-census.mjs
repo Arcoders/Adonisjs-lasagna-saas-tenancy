@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-20',
-  atSpecFiles: 329,
+  atSpecFiles: 330,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -156,7 +156,10 @@ export const HARVEST = {
   // and is at its declared floor of five with the same five names. The round is the reason this
   // number moved twice: eight of the cases it added exist because a lens reproduced a defect no
   // tier here could see, and four of those drive hosts the suite had no shape for.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2770 },
+  // 2774 after N2, over one new spec file, `ai_idempotency_code_space_closed.spec.ts`, whose four
+  // cases are the code space held in both directions plus the clause that keeps a numeric duration
+  // out of `bumpEpoch`. sol is unchanged at 809 and at its declared floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2774 },
 }
 
 /**

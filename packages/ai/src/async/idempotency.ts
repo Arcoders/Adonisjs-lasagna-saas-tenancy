@@ -3,6 +3,8 @@ import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import AIException from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
+  AI_IDEMPOTENCY_EPOCH_TTL_FLOOR_MS,
+  AI_IDEMPOTENCY_EPOCH_TTL_MULTIPLE,
   AI_IDEMPOTENCY_KEY_MAX_LENGTH,
   AI_IDEMPOTENCY_MAX_BYTES,
   AI_MAX_RESIDUAL_TTL_MS,
@@ -559,6 +561,44 @@ function describeTier(landed: AiSharedWrite): string {
 }
 
 /**
+ * WHAT is being written, so the epoch's exemption from the residual bound is a member of a union.
+ *
+ * N2's "field required at construction". `#writeEntry` is the only place a VALUE enters this
+ * keyspace, and its own docblock says so, but it took a lifetime as a NUMBER-shaped argument, which
+ * meant the one caller whose value must outlive the published retention bound could not be told
+ * apart from a caller that had simply computed a long one. The epoch is that caller: it is a pointer,
+ * a random hex string that IS the purge seam, and reaping it early would make every pre-purge entry
+ * reachable again, the exact opposite of what the bound exists for. So its exemption used to be a
+ * `#store.set` BESIDE the writer rather than through it, which bought it no resilience seam, no AI
+ * code mapping and no named lifetime, and left `assertResidualBound` applied to one of two writers.
+ *
+ * The `'epoch'` member carries NO lifetime field, so passing an epoch TTL is a compile error, and
+ * the duration is derived inside the arm from two named constants instead of an inline
+ * `Math.max(24 * 60 * 60 * 1000, this.#ttlMs * 10)` whose floor and multiplier were a hardwired pair
+ * nobody could find.
+ */
+type AiWriteSubject =
+  | { readonly kind: 'content'; readonly lifetime: AiEntryLifetime }
+  | { readonly kind: 'epoch' }
+
+/**
+ * What a fail-closed write reports back out of band, and why it is not a return value.
+ *
+ * Two facts travel this way and each has its own reason. The REFUSAL SENTENCE does because the real
+ * resilience seam discards the exception the arm throws: measured on 2026-11-20, it catches any
+ * throw from `run` and raises its own under this policy, so a sentence carried in the error was
+ * reachable only under the test double, and the sentence in question is the only operator-facing
+ * pointer to the single-pod hatch. The TIER does because N2 routes the epoch write through
+ * `#writeEntry`, which answers `void` to three callers that have no use for a tier, and the one
+ * caller that does need it would otherwise have had to write beside the writer again, which is
+ * exactly what N2 exists to stop.
+ */
+interface AiWriteOutcome {
+  reason: string | null
+  reachedSharedTier: boolean
+}
+
+/**
  * How a value is written under one policy, as the two questions the store publishes.
  *
  * `#writeEntry` selects by policy out of a total `Record`, which is D9-I1's third mechanism. The
@@ -810,7 +850,7 @@ export default class AiIdempotencyService {
    * the hatch, which is instance state, and a module constant would have had to take the service as
    * an argument to reach it, which is a closure wearing a constant's name.
    */
-  #writerFor(policy: FailurePolicy, refusal: { reason: string | null }): StoreWrite {
+  #writerFor(policy: FailurePolicy, outcome: AiWriteOutcome): StoreWrite {
     const writers: Record<FailurePolicy, StoreWrite> = {
       // The two open postures share the void-returning write, and that is the honest spelling of
       // best effort: there is no tier to report because nobody is going to act on one.
@@ -820,7 +860,11 @@ export default class AiIdempotencyService {
         store.set(tenantId, key, payload, ttlMs),
       'fail-closed': async (store, tenantId, key, payload, ttlMs) => {
         const landed = await store.setShared(tenantId, key, payload, ttlMs)
-        const { refuse } = this.#judgeSharedWrite(landed, await store.hasSharedTier(tenantId))
+        const { refuse, reachedSharedTier } = this.#judgeSharedWrite(
+          landed,
+          await store.hasSharedTier(tenantId)
+        )
+        outcome.reachedSharedTier = reachedSharedTier
         if (refuse !== null) {
           // THE REASON IS RECORDED BEFORE IT IS THROWN, and that is a repair rather than a
           // belt-and-braces. The first version argued that the resilience seam lets a fail-closed
@@ -832,7 +876,7 @@ export default class AiIdempotencyService {
           // operator-facing pointer to the escape hatch was unreachable in every wiring but the test
           // double, on exactly the path the hatch exists for. So the sentence travels out of band,
           // where no collaborator can discard it.
-          refusal.reason = refuse
+          outcome.reason = refuse
           throw new AIException(
             'idempotency_store_unavailable',
             `Refusing to hold the answer: ${refuse}`
@@ -1126,7 +1170,7 @@ export default class AiIdempotencyService {
       scope.tenantId,
       this.entryKey(scope, epoch),
       payload,
-      { ttlMs: options.ttlMs ?? this.#ttlMs },
+      { kind: 'content', lifetime: { ttlMs: options.ttlMs ?? this.#ttlMs } },
       'fail-open'
     )
   }
@@ -1208,7 +1252,7 @@ export default class AiIdempotencyService {
       tenantId,
       semanticIndexKey(epoch),
       payload,
-      { ttlMs: options.ttlMs },
+      { kind: 'content', lifetime: { ttlMs: options.ttlMs } },
       'fail-open'
     )
   }
@@ -1273,7 +1317,7 @@ export default class AiIdempotencyService {
       scope.tenantId,
       this.entryKey(scope, epoch),
       payload,
-      options,
+      { kind: 'content', lifetime: options },
       'fail-closed'
     )
   }
@@ -1374,15 +1418,26 @@ export default class AiIdempotencyService {
     tenantId: string,
     key: string,
     payload: string,
-    lifetime: AiEntryLifetime,
-    policy: FailurePolicy
+    subject: AiWriteSubject,
+    policy: FailurePolicy,
+    outcome: AiWriteOutcome = { reason: null, reachedSharedTier: false }
   ): Promise<void> {
-    const bounded = assertResidualBound(resolveEntryLifetimeMs(lifetime))
+    // THE BOUND IS APPLIED TO CONTENT AND THE EPOCH IS EXEMPT BY NAME, which is N2's whole move: the
+    // exemption used to be a second writer that simply did not call this, so the bound was a
+    // convention. An `'epoch'` subject carries no lifetime at all, so there is nothing to bound and
+    // nothing to forget, and its duration is derived here from two named constants rather than from
+    // a floor and a multiplier inlined at the one site that used them.
+    const bounded =
+      subject.kind === 'content'
+        ? assertResidualBound(resolveEntryLifetimeMs(subject.lifetime))
+        : Math.max(
+            AI_IDEMPOTENCY_EPOCH_TTL_FLOOR_MS,
+            this.#ttlMs * AI_IDEMPOTENCY_EPOCH_TTL_MULTIPLE
+          )
     // The fail-closed arm's own sentence, carried out of band so no collaborator can discard it.
     // The real resilience seam does discard the exception: measured on 2026-11-20, it catches any
     // throw from `run` and raises a `DependencyUnavailableException` of its own under this policy,
     // which left the catch below producing a generic message and the escape hatch undiscoverable.
-    const refusal: { reason: string | null } = { reason: null }
     try {
       await this.#runResilient<void>({
         dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
@@ -1415,7 +1470,7 @@ export default class AiIdempotencyService {
               return assertNever(policy, 'ai idempotency durable-write failure policy')
           }
         },
-        run: () => this.#writerFor(policy, refusal)(this.#store, tenantId, key, payload, bounded),
+        run: () => this.#writerFor(policy, outcome)(this.#store, tenantId, key, payload, bounded),
       })
     } catch (error) {
       // `save` promises never to fail a stream that already succeeded, and that promise
@@ -1433,9 +1488,9 @@ export default class AiIdempotencyService {
           if (error instanceof AIException) throw error
           throw new AIException(
             'idempotency_store_unavailable',
-            refusal.reason === null
+            outcome.reason === null
               ? 'Refusing to hold the answer: the idempotency store rejected the write.'
-              : `Refusing to hold the answer: ${refusal.reason}`
+              : `Refusing to hold the answer: ${outcome.reason}`
           )
         default:
           return assertNever(policy, 'ai idempotency save failure policy')
@@ -1506,7 +1561,6 @@ export default class AiIdempotencyService {
   async bumpEpoch(tenantId: string): Promise<void> {
     // Epoch lives well past any entry so a mid-window expiry cannot resurrect
     // pre-purge entries under the default epoch.
-    const epochTtl = Math.max(24 * 60 * 60 * 1000, this.#ttlMs * 10)
     const epoch = this.#newEpoch()
     const sharedTier = await this.#store.hasSharedTier(tenantId)
     // THE PRE-PURGE EPOCH, READ BEFORE ANYTHING IS WRITTEN, and it is what makes the confirmation
@@ -1524,14 +1578,15 @@ export default class AiIdempotencyService {
     // D9-I1. The write is the first half of the confirmation and no longer a `set` whose `void` said
     // nothing: `setShared` answers which tier took the bytes, and anything but `shared` refuses here
     // rather than being discovered by the read below.
-    const landed = await this.#store.setShared(tenantId, EPOCH_KEY, epoch, epochTtl)
-    const { refuse, reachedSharedTier } = this.#judgeSharedWrite(landed, sharedTier)
-    if (refuse !== null) {
-      throw new AIException(
-        'idempotency_store_unavailable',
-        `Refusing to confirm the AI response-cache purge: ${refuse}`
-      )
-    }
+    // N2: THROUGH THE ONE WRITER, not beside it. This was a bare `#store.set` with an inline TTL,
+    // so the rotation got no resilience seam, no AI code mapping and no named lifetime, and the
+    // single-writer rule `#writeEntry`'s own docblock states was true of every value in this
+    // keyspace except the one a compliance obligation hangs off. The write refuses from inside the
+    // writer, under this package's own code, and what comes back here is the tier, which this caller
+    // is the only one that acts on.
+    const outcome: AiWriteOutcome = { reason: null, reachedSharedTier: false }
+    await this.#writeEntry(tenantId, EPOCH_KEY, epoch, { kind: 'epoch' }, 'fail-closed', outcome)
+    const reachedSharedTier = outcome.reachedSharedTier
     // THE READ-BACK IS SKIPPED EXACTLY WHEN THE HATCH ADMITTED THE WRITE, and getting this wrong
     // would have made the hatch inert, which is worth more than the branch. On a host with no shared
     // layer the write answers `local-only` and `getShared` answers `{tier: 'shared', value: null}`,

@@ -130,6 +130,39 @@ export const D9_MUTANTS = {
         'disagreement rather than patching either side.',
     },
   ],
+  'D9-I2': [
+    {
+      id: 'mut.ai_d9_i2_a_redis_fault_named_after_the_model_vendor',
+      pattern: 'D9-I2',
+      location: 'packages/ai/src/gateway/idempotency.ts',
+      anchor:
+        "      throw new AIException(\n        'idempotency_store_unavailable',\n" +
+        "        'Refusing to confirm the AI response-cache purge: the idempotency epoch did not rotate ' +",
+      replacement:
+        "      throw new AIException(\n        'provider_unavailable',\n" +
+        "        'Refusing to confirm the AI response-cache purge: the idempotency epoch did not rotate ' +",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          "the witness and not a scan: `ai_idempotency_code_space_closed.spec.ts` goes red on this in TWO cases, watched on 2026-11-20, and no exported auditor under `scripts/` reads this file's code space. I first declared `check-ai-notafter-single-producer.mjs` here, which was wrong and the gate refused it by demanding the positive control: that guard holds the REASON the admitted set rests on, the single deadline producer and the single caller of the thrower, and it has nothing to say about which code a refusal names. A guard named because it is nearby is the claim this field exists to stop",
+      },
+      severity: 'low',
+      reviewed: '2026-11-20',
+      closedBy: 'abd7abf',
+      why:
+        'THE SHIPPED CODE, RESTORED. `bumpEpoch` named `provider_unavailable` when its rotation ' +
+        'could not be confirmed: a Redis fault reported under the name of the MODEL VENDOR, so an ' +
+        'operator chasing a failed erasure step was sent to the provider rail and ' +
+        '`AiComplianceService` recorded the step with a code from a vocabulary that has nothing to ' +
+        'do with the store. `PROVIDER_HEALTH_CODES` contains that code, and the only reason no ' +
+        'breaker behaviour moved is that `providerHealthCode` is consulted on egress paths while ' +
+        '`bumpEpoch` never runs through the circuit, which is luck rather than design. ' +
+        'AND THE ROUND CLOSED IT RATHER THAN THIS RAIL, which is why the location was already ' +
+        'closed when the mutant arrived: the comparison it sat in was rewritten for an unrelated ' +
+        'reason, finding 4, and the code went with it. What this plant buys is that the removal is ' +
+        'now held by something rather than having happened in passing.',
+    },
+  ],
   'D9-I6': [
     {
       id: 'mut.ai_d9_i6_a_cancelled_run_reports_completed',

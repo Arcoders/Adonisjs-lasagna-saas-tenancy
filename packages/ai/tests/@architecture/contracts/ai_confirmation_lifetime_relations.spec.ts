@@ -144,11 +144,26 @@ test.group('architectural: nothing outlives the published retention bound', () =
       .filter((line) => /(?:#store|store)\.set(?:Shared)?\(/.test(line))
       .map((line) => line.slice(0, line.lastIndexOf(')')).split(',').at(-1)!.trim())
 
-    assert.lengthOf(lifetimes, 4, 'the writers this case reasons about, so a new one is visible')
+    // THREE NOW, AND THE EPOCH IS NOT ONE OF THEM, which is N2 landing. There were four: the
+    // three arms of the writer `Record` and `bumpEpoch`'s own `setShared`, which wrote BESIDE the
+    // single writer with an inline `Math.max(24 * 60 * 60 * 1000, this.#ttlMs * 10)`. That write
+    // goes through `#writeEntry` with a `{kind: 'epoch'}` subject, so there is no fourth writer
+    // and no inline duration: the epoch's lifetime is derived inside the writer from two named
+    // constants, and the exemption from the published bound is a member of a union rather than a
+    // call nobody made.
+    assert.lengthOf(lifetimes, 3, 'the writers this case reasons about, so a new one is visible')
     assert.deepEqual(
       lifetimes.filter((ttl) => ttl !== 'ttlMs'),
-      ['epochTtl'],
+      [],
       'a new writer with its own lifetime has to be considered against the published bound'
+    )
+    // And the epoch's exemption is now READABLE as a subject rather than as an absence: the one
+    // arm that derives a duration instead of bounding one names the two constants it derives from.
+    const derived = codeLines(source).filter((line) => line.includes('AI_IDEMPOTENCY_EPOCH_TTL_'))
+    assert.isTrue(
+      derived.some((line) => line.includes('FLOOR_MS')) &&
+        derived.some((line) => line.includes('MULTIPLE')),
+      'the epoch lifetime is derived from two named constants, not from an inline pair'
     )
     // AND THE BOUND ITSELF MOVED ONE FRAME UP, which this assertion is what notices. Three of
     // those four writers are arms of `#writerFor`, whose last argument is the PARAMETER
@@ -168,8 +183,8 @@ test.group('architectural: nothing outlives the published retention bound', () =
       "and it passes the bounded lifetime rather than the caller's own number"
     )
     assert.isTrue(
-      codeLines(source).some((line) => line.includes('EPOCH_KEY, epoch, epochTtl')),
-      'and the exemption is the epoch pointer'
+      codeLines(source).some((line) => line.includes("EPOCH_KEY, epoch, { kind: 'epoch' }")),
+      'and the exemption is the epoch pointer, named as a subject at the one write that has it'
     )
   })
 
@@ -204,7 +219,13 @@ test.group('architectural: nothing outlives the published retention bound', () =
     // may arrive as a deadline, and a deadline resolved outside this call would be
     // bounded before the resolution rather than after it — the bound would then be
     // measuring something the store never receives.
-    assert.include(calls[0]!, 'assertResidualBound(resolveEntryLifetimeMs(lifetime))')
+    // N2 MOVED WHAT IT WRAPS AND MADE THE STATEMENT STRONGER, which this line now pins. The
+    // argument used to be a bare `lifetime` parameter, so the bound measured whatever any caller
+    // passed; it is `subject.lifetime` now, and `subject` is a discriminated union whose other
+    // member, the epoch, carries NO lifetime field at all. So the exemption that used to be a
+    // second writer not calling this is a member of a union the compiler holds, and the bound is
+    // applied to every subject that HAS a lifetime by construction rather than by remembering.
+    assert.include(calls[0]!, 'assertResidualBound(resolveEntryLifetimeMs(subject.lifetime))')
     // And it is the value that reaches the store, not a second one computed beside it.
     // Read from `codeLines`, not the raw file: a docblock is free to quote this line,
     // and a scan that counts what the prose says is the defect this tier exists to stop.
