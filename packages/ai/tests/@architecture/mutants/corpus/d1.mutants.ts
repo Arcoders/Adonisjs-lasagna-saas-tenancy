@@ -1,4 +1,57 @@
 export const D1_MUTANTS = {
+  'D1-I5': [
+    {
+      id: 'mut.ai_d1_i5_capability_element_unbounded',
+      pattern: 'D1-I5',
+      location: 'packages/ai/src/services/model_catalog.ts',
+      anchor: '    if (boundedString(capability, MAX_AI_CATALOG_STRING_CHARS) === undefined) {',
+      replacement: '    if (capability.length < 0) {',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-catalog-bounds.mjs',
+        auditor: 'checkLeavesAreBounded',
+      },
+      why:
+        'THE MUTANT THE INVARIANT NAMES, in its own words: remove `boundedString` from the ' +
+        'capabilities ELEMENT and a row whose only capability is five megabytes passes every ' +
+        'container bound there is, because the array holds one item. The element is the leaf. ' +
+        'The scan reports it naming the ARRAY rather than the local, which is what makes the ' +
+        'finding readable: the subject is derived from `ModelCatalogEntry`, so what is missing ' +
+        'is a bound on `capabilities`, however the loop over it is spelled.',
+      severity: 'medium',
+      reviewed: '2026-11-20',
+      closedBy: 'd78850d',
+    },
+    {
+      id: 'mut.ai_d1_i5_dedupe_keys_on_the_id_alone',
+      pattern: 'D1-I5',
+      location: 'packages/ai/src/services/model_catalog.ts',
+      anchor: '    const key = catalogRowKey(entry)',
+      replacement: '    const key = entry.id',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner, and W5 says why in those words: the pair key is DATA and not a type, so ' +
+          'what is wrong about this plant is the VALUE the identity carries and not a pattern in ' +
+          'the text. A rule requiring the call would be a spelling rule any wrapper satisfies, ' +
+          'and `seen.add(entry.id)` stays writable by anybody. The oracle is ' +
+          'behavior_model_catalog_admission.spec.ts, the case named \u201ctwo rows for one id on ' +
+          'DIFFERENT providers are two routable models\u201d, which the old spec could not express ' +
+          'because its duplicate was a same-provider spread.',
+      },
+      why:
+        'The shipped defect restored: the dedupe keyed on the id alone refused a whole catalog ' +
+        'over a second provider serving one id, which is how an OpenAI-compatible mirror of the ' +
+        'same weights is ordinarily declared. The refusal message argued the winner would ' +
+        'otherwise depend on write order, and the tie-break at the end of `compare` already ' +
+        'made that false. It is a SECOND site rather than a note on the first because rule 4 ' +
+        'asks for two, and because the two halves of this rail are genuinely two things: a ' +
+        'ceiling on a leaf and an identity for a row.',
+      severity: 'high',
+      reviewed: '2026-11-20',
+      closedBy: 'd78850d',
+    },
+  ],
   'D1-I6': [
     {
       id: 'mut.ai_d1_i6_context_criterion_subtracts_again',

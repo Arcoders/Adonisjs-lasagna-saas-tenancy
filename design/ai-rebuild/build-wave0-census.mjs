@@ -139,7 +139,12 @@ export const HARVEST = {
   // behaviour spec. The contracts tier RUNS, which is why W6's documentation witness is there
   // and not in the `docs` tier this runner names out. sol is at its declared floor of five with
   // the same five names.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2735 },
+  // 2741 after W5, over SIX new cases and NO new spec file, which `atSpecFiles` cannot see: the
+  // staleness check is a file count, so cases added to an existing spec move the harvested total
+  // and leave the guard silent. Re-measured by hand here rather than left stale, because a number
+  // nobody re-reads is the thing this repository keeps finding. sol is at its declared floor of
+  // five with the same five names.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2741 },
 }
 
 /**

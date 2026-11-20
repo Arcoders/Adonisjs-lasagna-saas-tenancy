@@ -10,10 +10,10 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 138,
-    "closed": 45,
-    "byHand": 56,
-    "repaired": 7
+    "open": 137,
+    "closed": 46,
+    "byHand": 57,
+    "repaired": 8
   },
   "rows": [
     {
@@ -1226,10 +1226,12 @@
     {
       "location": "packages/ai/src/services/model_catalog.ts:204",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (seen.has(entry.id)) {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "d78850d",
+      "reason": "The anchor IS the defect: `if (seen.has(entry.id)) {`, the dedupe keyed on the id alone, so a catalog declaring one id on two providers was refused WHOLE. The refusal message argued that two rows for one id would make the winner depend on write order, and that argument is wrong about this case: an OpenAI-compatible mirror of the same weights is the ordinary way a second provider serves one id, those are two routable models, and the tie-break at the end of `compare` already makes the outcome deterministic whatever order they were written in. The line is gone: `catalogRowKey(entry)` is the sole producer of a routing identity and it is the (provider, id) pair, with a NUL between the halves so a provider called `a` serving `b:c` and one called `a:b` serving `c` are two identities. THE PAIR KEY IS DATA AND NOT A TYPE, which W5 states and this row repeats: `seen.add(entry.id)` is still writable, and what makes the fix stick is one producer plus a spec seeding the shape the old one could not, since its duplicate was a SAME-PROVIDER spread that refuses before and after. The relaxation is the user’s decision of 2026-11-20 and is a deliberate loosening of a fail-closed default."
     },
     {
       "location": "packages/ai/src/services/model_catalog.ts:236",
@@ -1237,7 +1239,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "if (!Array.isArray(row.capabilities) || !row.capabilities.every(isNonEmptyString)) {",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "d78850d",
+      "reason": "The anchor is the capabilities shape check, and what was wrong with it is what it did NOT do: it admitted a list of non-empty strings with no ceiling on the list or on any element. The container had a bound at 512 rows and the leaves had none, so one row could carry a megabyte in its id and a `capabilities` array of LENGTH ONE could carry it in its only element while every container bound passed. That one-item list is the mutant the invariant names and the spec plants it at five megabytes. THE LINE IS UNTOUCHED AND THE ROW CANNOT CLOSE: the shape check is still exactly what it was and is still right, with a length bound and a per-element `boundedString`, which is the one judge, and `check-ai-catalog-bounds.mjs` derives its subject from the `ModelCatalogEntry` declaration so a leaf added later cannot be admitted unbounded: a `vendorNote?: string` added to the published type turns the scan red UNEDITED, watched. This row also carries the `clip` half COVERAGE.md names: the raw id reached seven refusal messages and reaches none now."
     },
     {
       "location": "packages/ai/src/services/model_router.ts:567",

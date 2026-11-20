@@ -329,8 +329,15 @@ const TOTAL = 183
  * direction: the engine coerces NaN to +0 and the sort is stable, so the pair tied and ranked by
  * catalog position, which is a plausible answer. A criterion answers `Ordering` now and the
  * subtraction does not compile.
+ *
+ * FORTY-SIX SINCE d78850d. W5 closes `model_catalog.ts:204`, the dedupe keyed on the id alone,
+ * which refused a whole catalog over a second provider serving one id. The refusal message
+ * argued that the winner would otherwise depend on write order, and the row’s reason records
+ * that the argument was wrong about this case and that the message said so against itself: the
+ * tie-break at the end of `compare` already makes the outcome deterministic. The identity is a
+ * (provider, id) pair minted in one place now, and the relaxation is the user’s decision.
  */
-const CLOSED_FLOOR = 45
+const CLOSED_FLOOR = 46
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
@@ -375,8 +382,17 @@ const CLOSED_FLOOR = 45
  * router sorted undeclared last. The descriptions are data now and a spec holds them against
  * the published bullets in both directions, which is the second row in this census repaired by
  * making a docblock true.
+ *
+ * EIGHT SINCE d78850d, AND THIS ONE IS A LINE THAT WAS RIGHT ALL ALONG. `model_catalog.ts:236`
+ * anchors the capabilities shape check, and what was wrong was not what it did but what it did
+ * NOT do: it admitted a list of non-empty strings with no ceiling on the list or on any
+ * element, so a one-item array could carry five megabytes while every container bound passed.
+ * The check is still exactly what it was and still correct, with a length bound and a
+ * per-element judge around it, so the anchor matches once and the row stays open. Four of the
+ * last eight repairs are this shape, which is worth knowing before reading either count as the
+ * amount of work done.
  */
-const REPAIRED_FLOOR = 7
+const REPAIRED_FLOOR = 8
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

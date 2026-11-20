@@ -107,6 +107,11 @@ import {
   CONFIG_MODULE as HOST_SEAM_CONFIG_MODULE,
 } from './check-ai-host-seam.mjs'
 import {
+  checkLeavesAreBounded,
+  TYPE_MODULE as CATALOG_TYPE_MODULE,
+  ADMIT_MODULE as CATALOG_ADMIT_MODULE,
+} from './check-ai-catalog-bounds.mjs'
+import {
   checkDispatchIsCornered,
   checkMintBounds,
 } from './check-ai-queue-dispatch-choke.mjs'
@@ -221,6 +226,16 @@ export const AUDITOR_ADAPTERS = {
       readFileSync(join(ROOT, HOST_SEAM_CONFIG_MODULE), 'utf8'),
       files.map((file) => file.path),
       (path) => files.find((file) => file.path === path)?.source ?? ''
+    ),
+  // W5's rule 1. Its subject is DERIVED from the `ModelCatalogEntry` declaration, which a
+  // planter never plants, so the type comes from the real tree and the admitting module comes
+  // from the planted list. A plant anywhere else hands it an empty admission source, which
+  // reports `no admitEntry` naming the admitting module rather than the planted file, so rule 5
+  // filters it out.
+  'check-ai-catalog-bounds.mjs:checkLeavesAreBounded': (files) =>
+    checkLeavesAreBounded(
+      readFileSync(join(ROOT, CATALOG_TYPE_MODULE), 'utf8'),
+      files.find((file) => file.path === CATALOG_ADMIT_MODULE)?.source ?? ''
     ),
   'check-ai-host-seam.mjs:checkAbortControllersAreDeclared': (files) =>
     checkAbortControllersAreDeclared(
