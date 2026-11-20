@@ -127,19 +127,41 @@ test.group('architectural: nothing outlives the published retention bound', () =
       new URL('../../../src/async/idempotency.ts', import.meta.url),
       'utf8'
     )
-    // The lifetime is the last argument of each `#store.set(...)`. Read per line rather
+    // The lifetime is the last argument of each write INTO the store, read per line rather
     // than by one regex, because `entryKey(scope, epoch)` sits inside the argument list
     // and any pattern that tries to span it silently matches nothing — which would make
     // this whole case pass by finding no writers at all.
+    //
+    // THE SUBJECT MOVED ON 2026-11-20 AND THIS CASE IS WHAT CAUGHT IT, which is the best
+    // argument for the floor below being a floor rather than a filter. D9-I1 split the
+    // write in two: a fail-open writer still reaches `set` and a fail-closed one reaches
+    // `setShared`, selected out of a `Record<FailurePolicy, StoreWrite>`, so `#store.set(`
+    // stopped appearing in `#writeEntry` at all and this scan found ZERO writers where it
+    // reasons about two. A `lengthOf` is the only reason that was a red run instead of a
+    // vacuous green one. The subject is now the three spellings a write can take, and the
+    // `store.` prefix is what keeps a `data.set(` or a `map.set(` out.
     const lifetimes = codeLines(source)
-      .filter((line) => line.includes('#store.set('))
+      .filter((line) => /(?:#store|store)\.set(?:Shared)?\(/.test(line))
       .map((line) => line.slice(0, line.lastIndexOf(')')).split(',').at(-1)!.trim())
 
-    assert.lengthOf(lifetimes, 2, 'the writers this case reasons about, so a new one is visible')
+    assert.lengthOf(lifetimes, 4, 'the writers this case reasons about, so a new one is visible')
     assert.deepEqual(
-      lifetimes.filter((ttl) => ttl !== 'bounded'),
+      lifetimes.filter((ttl) => ttl !== 'ttlMs'),
       ['epochTtl'],
       'a new writer with its own lifetime has to be considered against the published bound'
+    )
+    // AND THE BOUND ITSELF MOVED ONE FRAME UP, which this assertion is what notices. Three of
+    // those four writers are arms of `#writerFor`, whose last argument is the PARAMETER
+    // `ttlMs`, so reading them alone no longer shows a bounded value reaching the store: it
+    // shows whatever the one caller passed. That caller is `#writeEntry`, it passes
+    // `bounded`, and there is exactly one of it, which is what carries the property the three
+    // arms used to carry each. Without this line the case above would have gone on reading as
+    // proof of something it had stopped being able to see.
+    const dispatches = codeLines(source).filter((line) => line.includes('#writerFor(policy)('))
+    assert.lengthOf(dispatches, 1, 'one dispatch, so one place decides what lifetime is written')
+    assert.isTrue(
+      dispatches[0]!.includes('bounded'),
+      "and it passes the bounded lifetime rather than the caller's own number"
     )
     assert.isTrue(
       codeLines(source).some((line) => line.includes('EPOCH_KEY, epoch, epochTtl')),

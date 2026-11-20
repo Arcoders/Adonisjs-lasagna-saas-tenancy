@@ -52,6 +52,11 @@ function service(): AiIdempotencyService {
     async set(tenantId, key, value) {
       map.set(`${tenantId}:${key}`, value)
     },
+    // This map is the whole fleet this case has, so a write into it IS the shared tier.
+    async setShared(tenantId, key, value) {
+      map.set(`${tenantId}:${key}`, value)
+      return { tier: 'shared' }
+    },
   }
   return new AiIdempotencyService({ store, macKey: MAC_KEY })
 }

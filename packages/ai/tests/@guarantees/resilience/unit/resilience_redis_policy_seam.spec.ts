@@ -15,7 +15,7 @@ import {
   AI_RESILIENCE_OP_MEMORY_LOAD,
   AI_RESILIENCE_OP_RATE_LIMIT,
 } from '../../../../src/config/constants.js'
-import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
+import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * Every request-path Redis read routes through ONE injected resilience
@@ -63,6 +63,7 @@ test.group('resilience: the four request-path reads share one policy seam', () =
           return DOWN()
         },
         getShared: noSharedTier,
+        setShared: noSharedWrite,
         async set() {},
       },
       macKey: Buffer.alloc(32, 3),
@@ -103,6 +104,7 @@ test.group('resilience: the four request-path reads share one policy seam', () =
           return DOWN()
         },
         getShared: noSharedTier,
+        setShared: noSharedWrite,
         async set() {},
       },
       macKey: Buffer.alloc(32, 3),
@@ -168,6 +170,7 @@ test.group('resilience: the four request-path reads share one policy seam', () =
           return null
         },
         getShared: noSharedTier,
+        setShared: noSharedWrite,
         async set() {},
       },
       macKey: Buffer.alloc(32, 3),

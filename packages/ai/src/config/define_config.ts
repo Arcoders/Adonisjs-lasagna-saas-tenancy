@@ -1827,6 +1827,30 @@ export interface AiConfig {
    * It does not change WHAT is erased, only what the audit row can say about who asked.
    */
   acknowledgeUnattributedPurge?: boolean
+  /**
+   * Accept that this deployment's idempotency store has no shared tier, so `local-only` is as
+   * shared as its fleet gets.
+   *
+   * D9-I1 made the fail-closed write real for the first time. Until it landed, a durable write
+   * resolved whether or not the shared layer took it, because the kernel's cache swallows a remote
+   * fault when it has a local layer to fall back on, so a host whose Redis was down went on handing
+   * out holds that lived in one process. That is now detected and refused, and the cost lands on
+   * real deployments: a single-pod installation that gets a working hold today gets a 503 whenever
+   * Redis blips, and a host with no cache peer at all cannot complete an AI response-cache purge.
+   *
+   * Setting this to `true` says the deployment really is one process, so a value kept locally IS
+   * visible to everything serving this tenant. **It admits `local-only` and never `unknown`**: the
+   * first means the bytes are here and the shared layer refused them, which on one pod is a true
+   * statement about the whole fleet, while the second means the write could not be accounted for
+   * anywhere and no deployment shape makes that safe. The `ai_idempotency_shared_tier` doctor check
+   * reports the accepted posture (info) rather than the unacknowledged one, so it stays on the
+   * operator's radar instead of living in a config file nobody reads at three in the morning.
+   *
+   * **Not host-tunable in the sense that matters**: it changes nothing about what is stored or for
+   * how long. It is an assertion about the deployment's shape, and a host that sets it while running
+   * four pods gets back exactly the defect this rail closed, with nothing able to tell.
+   */
+  acknowledgeSinglePodIdempotency?: boolean
   /** The append-only audit block. On by default; set `enabled: false` to opt out. */
   audit?: AIAuditConfig
   /**

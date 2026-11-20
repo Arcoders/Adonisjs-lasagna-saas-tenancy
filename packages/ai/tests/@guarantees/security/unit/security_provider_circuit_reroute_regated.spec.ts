@@ -16,7 +16,7 @@ import { FakeQuota, makeService, fakeTenant } from '../../../helpers/stream_doub
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { AiConfig, RerouteResolver } from '../../../../src/config/define_config.js'
-import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
+import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * Re-routing around an open circuit, and the rule that makes it safe to have at all.
@@ -43,6 +43,7 @@ function mapStore(): AiIdempotencyStore {
       return data.get(`${tenantId}|${key}`)
     },
     getShared: noSharedTier,
+    setShared: noSharedWrite,
     async set(tenantId, key, value) {
       data.set(`${tenantId}|${key}`, value)
     },

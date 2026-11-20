@@ -315,6 +315,7 @@ export const DOCTOR_CODES = Object.freeze([
   'ai_endpoint_unauthorized',
   'ai_endpoint_unprobed',
   'ai_endpoint_unreachable',
+  'ai_idempotency_single_pod_acknowledged',
   'ai_injection_classifier_wired',
   'ai_injection_structural_only',
   'ai_membership_gate_acknowledged',

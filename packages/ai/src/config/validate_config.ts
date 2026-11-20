@@ -216,6 +216,7 @@ export const AI_CONFIG_KEYS: readonly string[] = [
   'acknowledgeUnbudgetedAiTokens',
   'acknowledgeUnscopedRetrieval',
   'acknowledgeUnattributedPurge',
+  'acknowledgeSinglePodIdempotency',
   'audit',
   'resilience',
   'providerCircuit',
@@ -345,6 +346,12 @@ export function assertAiConfig(config: AiConfig | undefined): void {
     typeof config.acknowledgeUnattributedPurge !== 'boolean'
   ) {
     fail('[ai] config.ai.acknowledgeUnattributedPurge, when set, must be a boolean')
+  }
+  if (
+    config.acknowledgeSinglePodIdempotency !== undefined &&
+    typeof config.acknowledgeSinglePodIdempotency !== 'boolean'
+  ) {
+    fail('[ai] config.ai.acknowledgeSinglePodIdempotency, when set, must be a boolean')
   }
   if (config.resolvePrincipal !== undefined && typeof config.resolvePrincipal !== 'function') {
     fail('[ai] config.ai.resolvePrincipal, when set, must be a function (ctx) => principal')

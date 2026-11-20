@@ -26,7 +26,7 @@ import {
 } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig, AIInjectionConfig } from '../../../../src/config/define_config.js'
-import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
+import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * Exercises the input-side `InjectionClassifier` seam through the real controller
@@ -57,7 +57,12 @@ function build(opts: BuildOpts = {}) {
     stream: svc,
     registry,
     idempotency: new AiIdempotencyService({
-      store: { get: async () => undefined, getShared: noSharedTier, set: async () => {} },
+      store: {
+        get: async () => undefined,
+        getShared: noSharedTier,
+        setShared: noSharedWrite,
+        set: async () => {},
+      },
       macKey: deriveAiIdempotencyMacKey('test-app-key'),
     }),
     liveness: new TenantLivenessWatcher(),

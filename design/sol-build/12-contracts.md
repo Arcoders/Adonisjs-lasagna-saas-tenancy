@@ -799,6 +799,115 @@ a contract method. No rename is involved: `CROSSWALK.md:142` lands `cacheFor` in
 its Renamed column empty, and `04-crosswalk.md` does not mention the symbol at all, so a block
 claiming the crosswalk already carries a rename would be a mention that resolves to nothing.
 
+**CTR-10. A tenant-scoped write a caller's correctness rests on reports which tier took it, and "it wrote" stops meaning "the fleet can see it".**
+
+*Statement.* `TenantCache` exposes a second write, `writeShared`, answering with a result object whose
+`tier` is a member of `CACHE_WRITE_TIERS`, three words: `shared`, `local-only` and `unknown`. The
+ordinary `write` is unchanged and keeps its fail-open posture. `writeShared` writes the configured
+stack first and the shared store second, and the tier it names is the conjunction of the two
+acknowledgements. **Observed on `bentocache@1.6.1`**, and this is the measurement the invariant rests
+on rather than a reading of its documentation: `CacheStack.set` writes the local layer, computes
+`l2Success`, uses it only to gate the invalidation-bus publish and returns `true` regardless
+(`index.js:1551-1568`), and `RemoteCache#tryCacheOperation` swallows a remote fault into a fallback
+exactly when the stack has a local layer to fall back on (`:1352`). So on the configured stack a dead
+shared layer produces a resolved write that landed in one process, silently, and nothing a caller can
+read distinguishes it from a write the whole fleet can see.
+
+*Altitude.* This is the write half of the axis CTR-09 opened, and the reason it is a second invariant
+rather than a widening of that one is that CTR-09's statement, mechanism and mutant are all about a
+READ. What it replaces is the per-caller patch the AI bundle's D9-I1 had to design instead: a `set`
+widened to `Promise<boolean>`, which the measurement above shows detects nothing; a read-back after
+the write, which only the `shared-only` read makes honest and which still answers a question about
+the past rather than about the operation; a `suppressL2Errors` flag threaded to two call sites; and a
+per-caller "did it really land" check in each fail-closed writer. One method on the contract answers
+all four, and it answers them where the two stores are, which is the only place in the workspace that
+knows which is which. **It also answers `AUDIT-2026-09-14.md`'s finding 22, priority 2**, which filed exactly
+this and filed it as a blocker on the seam: "CTR-09 gives cache reads a mode and gives writes none ...
+or the seam that CTR-09 exists to publish cannot carry its first consumer." The finding sat for
+sixty-seven days and was found again from the other end, by the consumer discovering it had nothing to
+read.
+
+*Mechanism.* **A result object rather than a conflation**, which is CTR-09's fourth construct applied
+to the write, and **`Record<(typeof CLOSED_ARRAY)[number], V>`** at the consumer. The result's two
+failing members carry a `reason`, so an operator chasing a refused erasure reads the store's own
+sentence rather than a code. The asymmetry with the read is deliberate and is argued at the method: a
+`shared-only` READ rejects where the shared layer cannot be consulted, because a read that cannot
+look has no answer to give, while a write that cannot reach the shared tier HAS a partial outcome and
+the caller's next move depends on which one happened, so the outcome is a value. The order of the two
+writes is itself part of the mechanism: the configured stack first, so a tier-reporting write keeps
+the local warm and keeps the bus publish that tells other processes to drop their copies, and the
+shared store second, whose dead-L2 posture is a rejection rather than a fallback and is therefore the
+only acknowledgement worth having. Both stores address one keyspace, measured, so the second write is
+an idempotent re-put rather than a second value. A `false` return is read as a refusal in both
+positions, which no reading of the library says it produces and which is the conservative direction:
+a library that starts reporting a refused write through its return value must not be read as having
+stored anything.
+
+*Why this is a partial mechanism.* The three tiers are a closed array and the consumer reads them
+through a total `Record`, so a fourth tier is a compile error at the consumer rather than a silent
+default. What no construct here forces is that the ADAPTER tells the truth: it is hand written, and a
+future author can return `{tier: 'shared'}` in one line from a body that wrote nothing. What the
+design buys is that the lie would live in one extracted function with seven cases on it instead of at
+every writer, which `00-foundation.md` calls an honest weak mechanism in those words. And every member
+of `CacheWriteResult` is a truthy object, so `if (await cache.writeShared(...))` is silently always
+true: that is the boolean-widening trap wearing a costume, and the answer is the consumer's `Record`
+rather than a type.
+
+*Fail posture.* Fail-closed for the caller and fail-open for the contract, which is a pair rather than
+a contradiction. The method never throws on an absent peer: a host without `bentocache` gets
+`local-only` with a reason, because a write that refused there would turn an optional peer into a hard
+dependency for anybody who wanted a tier, which is the whole of CTR-01. What the caller does with
+`local-only` is the caller's posture, and the one caller that exists refuses, so on a single-pod host
+an AI response-cache purge cannot be completed until the peer is installed. That consequence is the
+one `AUDIT-2026-09-14.md`'s finding 22 predicted in those words, it is section 4c's row, and the
+satellite's hatch is where an operator acknowledges it rather than discovering it. **The one false
+answer the method can give is declared**: where the configured stack's remote leg succeeds and the
+shared store's own write then fails, the answer is `local-only` while the bytes are shared. That is a
+false negative, so a fail-closed caller retries an idempotent re-put. The opposite error, `shared`
+over bytes that are not, cannot happen without the shared store's own acknowledgement, and that is the
+direction this invariant exists to close.
+
+*Mutant.* Return `{tier: 'shared'}` unconditionally after the configured write, which is today's
+adapter wearing the new type and is the same mutant the AI bundle's D9-I1 plants one layer up. **Watched
+on 2026-11-20**: three cases of `cache_queue_contracts.spec.ts` go red, the dead-shared-layer case, the
+declared-false-negative case and the acknowledgement case, while the five-failure floor stays exactly
+where it was. Second mutant, for the degraded arm, because a miss-shaped answer there is what an
+unconfigured host also produces: make the no-library branch throw instead of answering `local-only`
+and watch the CTR-01 case go red alone. **Watched the same day.** Null mutant: rename the local
+`envelope` to `wrapped`, reflow the two `try` blocks, add the comment `// never resolve 'shared'
+without the shared store's ack`; all seven cases stay green, because the guard is behavioural and
+nothing here reads the source. Third mutant, on the bound the connection gained: remove
+`maxRetriesPerRequest` and the fault-injection case hangs rather than failing, which is why that tier
+is owed rather than met and why the constant arrived with this invariant rather than with the cache.
+
+*Guard.* The seven cases of
+`packages/sol/tests/@guarantees/behavior/unit/cache_queue_contracts.spec.ts`, which are behavioural
+and are the whole of the enforcement, since the mechanism is a shape and not a scan. The reachability
+answer is the same one CTR-09 gives and is given plainly: sol has no writer of its own that needs a
+tier. The entrant is the AI satellite's `bumpEpoch`, which rotates a tenant's cache epoch on a GDPR
+erasure and refuses on anything but `shared`, and it lands in the same wave by the rule CTR-09's guard
+field already states for the read mode: **this member lands with a consumer that enters it, carries no
+`@publishedFor` tag, and is deleted rather than tagged if that consumer ever leaves.** What this does
+NOT claim is that `bentocache@1.6.1` behaves against a real Redis as the four readings above say. The
+stand-in in that spec encodes those readings, so the cases prove the adapter routes and reports
+correctly given them, and the library half is owed to a fault-injection tier this package still does
+not have. `12-contracts.md`'s own honesty bound already carries that debt for CTR-09 and it is the
+same debt, not a second one.
+
+*Anchors.*
+- `result` `packages/sol/src/contracts/cache.ts` must contain `CACHE_WRITE_TIERS = [`
+- `spec` `packages/sol/tests/@guarantees/behavior/unit/cache_queue_contracts.spec.ts` must contain `CTR-10`
+
+*Additive or breaking.* Additive, and measurably so: a new const, a new type and a new member on
+`TenantCache`, with `npm run typecheck` clean across all five workspaces on the landing commit because
+nothing in the workspace implements that interface outside the adapter. The golden for
+`/observability` moves by fifteen lines. One behaviour DOES change for every existing caller and it is
+named rather than buried: the Redis connection gains `connectTimeout` and `maxRetriesPerRequest`, so a
+read or a write against an unreachable server now fails in bounded time instead of queueing through
+twenty reconnection attempts. That is a correctness requirement of this invariant, since a verdict
+that cannot be produced in bounded time is not a verdict, and it is an improvement for the ordinary
+cache paths that inherit it.
+
 ## 4. The four postures
 
 Each is a row in the matrix, and each is argued from what the wrong answer costs.
@@ -905,6 +1014,21 @@ rather than hidden: no rule reads this table.** A posture cell here could name s
 `FAILURE_POLICIES` does not contain and nothing would notice, which is exactly what section 4 said
 about its own column before its gate was written. The honest bound is that the cell is CHECKABLE, by
 the rule CTR-09 would have to acquire, and that it is not checked today.
+
+### 4c. The write-tier posture, which is CTR-10's and is a pair rather than a cell
+
+| Write | Without a shared layer | Posture | Why |
+|---|---|---|---|
+| `TenantCache.writeShared` | `local-only` with a reason, never a rejection | `fail-open` at the contract, `fail-closed` at the caller | The two halves are not a hedge. The contract must not refuse, because a write that threw on a host which simply has not installed `bentocache` would turn an optional peer into a hard dependency for anybody who wanted a tier, which is the whole of CTR-01 and the same argument 4b's row makes for answering a miss. The caller must refuse, because `local-only` is the one fact a fail-closed writer exists to act on, and the only caller that exists is confirming a GDPR erasure. So the posture is a pair, and putting it in one cell would have meant choosing which half to hide. What it costs on a single-pod host is stated rather than discovered: that host's AI response-cache purge cannot complete until the peer is installed, which is what `AUDIT-2026-09-14.md`'s finding 22 predicted and what the satellite's `ai.acknowledgeSinglePodIdempotency` hatch exists to let an operator acknowledge deliberately. |
+
+**THIS IS A FOURTH TABLE AND THE SAME RULE PUT IT HERE.** Rule 3 of `check-policy-matrix.mjs` gives
+every contract exactly one row in section 4's matrix, held in both directions, and `TenantCache`
+already has it. The axis here is a WRITE of one contract, which that matrix cannot express, and the
+readers stop at the next `###`, so no rule reads this table either. That bound is 4b's and is repeated
+rather than assumed: a posture cell here could name something `FAILURE_POLICIES` does not contain and
+nothing would notice. **This row is worse off than 4b's in one way worth stating**: its posture cell
+names TWO members, so even the rule 4b says it is checkable by would have to be taught that a pair is
+legal before it could read this row at all.
 
 Wave 0 (`03-abi.md`'s instrument) before anything here, because `bentocache`'s leak is invisible until
 `/services` has a golden, and "we removed the leak" is unverifiable without a baseline showing it was

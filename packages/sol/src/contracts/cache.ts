@@ -96,6 +96,69 @@ export interface CacheWriteOptions {
 }
 
 /**
+ * Which tier of the cache took a write, closed so a writer cannot leave it unstated.
+ *
+ * CTR-10's vocabulary, and the write half of what {@link CACHE_READ_MODES} did for reads. A plain
+ * `Promise<void>` from {@link TenantCache.write} says "no error reached you", which on this stack
+ * conflates two outcomes a fail-closed caller must tell apart: the bytes are on the shared tier the
+ * rest of the fleet reads, or they are in this one process's memory and nowhere else. Measured on
+ * `bentocache@1.6.1`, the second is what a dead L2 produces on the configured stack, silently and by
+ * design, because `RemoteCache#tryCacheOperation` swallows a remote fault into a fallback exactly
+ * when the stack has a local layer to fall back on. So "it wrote" was never a fact about the fleet,
+ * and a caller whose correctness rests on one, which here means a GDPR purge rotating a cache epoch,
+ * had nothing to read.
+ *
+ * THREE MEMBERS AND NOT A BOOLEAN, which is the whole argument against the cheap version.
+ * `local-only` and `unknown` are different facts and lead to different operator actions: the first
+ * says the shared tier refused a write this process is holding, the second says the write cannot be
+ * accounted for at all, so the caller does not know whether a retry is a retry or a first attempt.
+ * Folding them loses the distinction at the one moment it is worth money. A boolean also wears the
+ * widening trap: every member here is a truthy object, so a `Record` over this array is what a
+ * consumer reads it through, never an `if`.
+ */
+// @sol-invariant CTR-10 result
+export const CACHE_WRITE_TIERS = ['shared', 'local-only', 'unknown'] as const
+
+/**
+ * THERE IS DELIBERATELY NO `CacheWriteTier` ALIAS BESIDE THIS ARRAY, which is where the symmetry
+ * with {@link CacheReadMode} stops and the reason is worth the four lines it costs.
+ *
+ * A read mode is an INPUT: `read` takes one, so the alias has a position in a signature and a host
+ * needs the name to write that argument's type. A tier is only ever an OUTPUT, and the output's type
+ * is {@link CacheWriteResult}, so an alias naming the three words has no position anywhere. The one
+ * thing a consumer does with the words is key a total `Record` on them, and the foundation's second
+ * trap says that `Record` is keyed on `(typeof CACHE_WRITE_TIERS)[number]` and never on a published
+ * union, because a union a later release widens does not fail to compile at the map. So the array is
+ * the published surface and the alias would be a name with no reader, which this repository withdraws
+ * rather than ships.
+ */
+
+/**
+ * What a tier-reporting write answers.
+ *
+ * A result object rather than a rejection, and that is a deliberate asymmetry with
+ * `read(key, 'shared-only')`, which rejects where the shared layer cannot be consulted. A read that
+ * cannot reach the shared tier has no answer to give, so a rejection is the whole of it. A write
+ * that cannot reach the shared tier HAS a partial outcome, the local copy, and a caller's next move
+ * depends on which one happened, so the outcome is a value and not a control-flow accident. That is
+ * CTR-09's fourth mechanism, the one that put a result object in front of `T | undefined`, applied
+ * to the other direction.
+ *
+ * The two failing members carry a `reason` for the same purpose the read's `unreachable` does: it is
+ * what an operator chasing a refused purge reads, and a caller that maps it into its own failure
+ * vocabulary has something to put in the message beside the code.
+ */
+export type CacheWriteResult =
+  | { readonly tier: 'shared' }
+  | { readonly tier: 'local-only'; readonly reason: string }
+  | { readonly tier: 'unknown'; readonly reason: string }
+// The span covers the array AND the union, because the property CTR-10 asks for is that the two
+// cannot drift: a member added to one and not the other is a tier a consumer's total `Record` cannot
+// be made to decide about, which is the defect of the PAIR rather than of either declaration. It is
+// the same span shape CTR-08's record anchor takes, and for the same reason.
+// @sol-invariant-end CTR-10
+
+/**
  * A tenant's cache, as handed back by `cacheFor`.
  *
  * Every key reaching it is already inside that tenant's namespace, which is what makes an accidental
@@ -148,6 +211,48 @@ export interface TenantCache {
 
   /** Write one key. */
   write<T>(key: string, value: T, options?: CacheWriteOptions): Promise<void>
+
+  /**
+   * Write one key and say which tier took it. CTR-10, and the write half of CTR-09's mode.
+   *
+   * It exists because {@link TenantCache.write} cannot answer the only question a fail-closed
+   * writer has.
+   * `write` resolves when no error reached the caller, and on the configured stack a dead shared
+   * layer produces exactly that: the local layer takes the value, the remote fault is swallowed, and
+   * the call resolves having landed the bytes in one process. For a cache that is the right posture
+   * and it is why `write` keeps it. For a caller rotating a tenant's cache epoch on an erasure it is
+   * the R6 shape, an absence of knowledge wearing the shape of success, and the one it costs money.
+   *
+   * WHAT IT DOES, in order, because the order is the mechanism. The configured stack is written
+   * FIRST, so a tier-reporting write keeps everything the ordinary one buys: the local layer is
+   * warmed and the invalidation bus still publishes, which is what tells the other processes to drop
+   * their copies. Then the same key and the same value go through the shared store, the one built
+   * with no local layer, whose dead-L2 posture is a rejection rather than a fallback. The tier is
+   * the conjunction: both acknowledge and the answer is `shared`; the configured stack acknowledges
+   * and the shared store refuses and the answer is `local-only`, which is then literally true of
+   * where the bytes are; the configured stack refuses and the answer is `unknown`, because a process
+   * whose own local write failed cannot account for anything.
+   *
+   * THE SECOND WRITE IS THE SAME BYTES TO THE SAME KEY, which is only sound because both stores
+   * address one keyspace: the key is `prefix:key` from the OPTIONS rather than from the store name,
+   * neither store sets a prefix, so the shared store's write is an idempotent re-put of what the
+   * first one already sent. The cost is one extra round trip on a path that runs on an erasure and
+   * not on a request.
+   *
+   * THE ONE FALSE ANSWER IT CAN GIVE, stated rather than discovered later. Where the configured
+   * stack's remote leg succeeds and the shared store's write then fails for a reason of its own, the
+   * answer is `local-only` while the bytes are in fact shared. That is a false NEGATIVE, so a
+   * fail-closed caller refuses and retries something that had already landed, which for an
+   * idempotent re-put costs a round trip. The opposite error, reporting `shared` for bytes that are
+   * not, is the one this method exists to make impossible, and it cannot happen without the shared
+   * store's own acknowledgement.
+   *
+   * ON A HOST WITHOUT THE PEER the answer is `local-only` and never a rejection, which keeps CTR-01:
+   * an optional peer does not become a hard dependency because a caller wanted a tier. The caller
+   * decides what to do with that, and a fail-closed one refuses, which is the posture section 4c
+   * records and the reason the AI satellite's single-pod hatch exists.
+   */
+  writeShared<T>(key: string, value: T, options?: CacheWriteOptions): Promise<CacheWriteResult>
 
   /** Drop one key. Resolves whether or not it was there. */
   forget(key: string): Promise<void>

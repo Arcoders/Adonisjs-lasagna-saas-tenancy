@@ -6,7 +6,11 @@ import {
   resetCacheFallbackForTesting,
 } from '../../../../src/adapters/cache_bentocache.js'
 import { createQueue } from '../../../../src/adapters/queue_bullmq.js'
-import { CACHE_READ_MODES, TENANT_CACHE_PREFIX } from '../../../../src/contracts/cache.js'
+import {
+  CACHE_READ_MODES,
+  CACHE_WRITE_TIERS,
+  TENANT_CACHE_PREFIX,
+} from '../../../../src/contracts/cache.js'
 import { DEFAULT_ACTIVE_JOB_LIMIT } from '../../../../src/contracts/queue.js'
 import { setConfig } from '../../../../src/config.js'
 import { __resetConfigForTests } from '../../../../src/testing/config_reset.js'
@@ -70,7 +74,27 @@ const CONFIG = {
 function fakeProvider() {
   const store = new Map<string, unknown>()
   const local = new Map<string, unknown>()
-  const state = { failShared: false }
+  /**
+   * The four faults a case can inject, and the last two are CTR-10's.
+   *
+   * `failShared` is a dead Redis: the shared store throws and the configured one swallows, which is
+   * the asymmetry CTR-09 rests on. `failConfigured` is the state no read can reach and only a write
+   * can, a process whose own local layer refuses, which is the only way `unknown` happens.
+   * `failSharedWriteOnly` is narrower than `failShared` and exists to drive ONE case: the shared
+   * store's write fails for a reason of its own while the remote leg of the configured stack
+   * succeeded, so the bytes are shared and the verdict says `local-only`. That is the false NEGATIVE
+   * the contract declares, and a case that pins a declared wrong answer is worth more than one that
+   * pretends it cannot happen. `ackShared` and `ackConfigured` drive the `false` return arms, which
+   * no reading of `bentocache@1.6.1` says the library produces and which the adapter is
+   * conservative about anyway.
+   */
+  const state = {
+    failShared: false,
+    failConfigured: false,
+    failSharedWriteOnly: false,
+    ackShared: true,
+    ackConfigured: true,
+  }
 
   const sharedLayer = {
     namespace(ns: string) {
@@ -87,9 +111,9 @@ function fakeProvider() {
       return store.get(key) as T
     },
     async set({ key, value }: { key: string; value: unknown }) {
-      if (state.failShared) throw new Error('E_L2_CACHE_ERROR')
+      if (state.failShared || state.failSharedWriteOnly) throw new Error('E_L2_CACHE_ERROR')
       store.set(key, value)
-      return true
+      return state.ackShared
     },
     async delete({ key }: { key: string }) {
       return store.delete(key)
@@ -121,9 +145,10 @@ function fakeProvider() {
       return found as T
     },
     async set({ key, value }: { key: string; value: unknown }) {
+      if (state.failConfigured) throw new Error('the local layer refused the write')
       local.set(key, value)
       if (!state.failShared) store.set(key, value)
-      return true
+      return state.ackConfigured
     },
     async delete({ key }: { key: string }) {
       local.delete(key)
@@ -356,6 +381,165 @@ test.group('CTR-02 and CTR-09: the tenant cache', (group) => {
     await assert.rejects(() => cache.cacheFor('t1').read('k', 'shared-only'))
   })
 })
+
+/**
+ * CTR-10, THE WRITE THAT NAMES ITS TIER, and the case to read first is the second one.
+ *
+ * Every case here drives a state the ordinary `write` cannot distinguish, which is the whole of the
+ * invariant: `write` resolves on all of them. The adapter's three answers are a conjunction over two
+ * stores, so the fault matrix is small and complete, and the one answer the method is allowed to get
+ * wrong has a case of its own rather than a sentence.
+ */
+// @sol-invariant CTR-10 spec
+test.group('CTR-10: the write that names its tier', (group) => {
+  group.each.setup(() => {
+    __resetConfigForTests()
+    setConfig(CONFIG)
+    resetCacheFallbackForTesting()
+    resetCacheAnnouncementForTesting()
+    return () => {
+      __resetConfigForTests()
+      resetCacheFallbackForTesting()
+      resetCacheAnnouncementForTesting()
+    }
+  })
+
+  test('the tier vocabulary is closed and every member of it is reachable from this file', ({
+    assert,
+  }) => {
+    // The second half is the one that matters: a closed vocabulary with an unreachable member is a
+    // word nobody can produce, which is the shape this repository withdraws rather than ships. The
+    // three cases below produce these three in order.
+    assert.deepEqual([...CACHE_WRITE_TIERS], ['shared', 'local-only', 'unknown'])
+  })
+
+  test('both stores acknowledge and the answer is `shared`, with the configured stack written too', async ({
+    assert,
+  }) => {
+    const { api, store, local } = fakeProvider()
+    const cache = createCache({ loadLibrary: async () => api })
+
+    const result = await cache.cacheFor('t1').writeShared('epoch', 'e2', { ttlMs: 60_000 })
+
+    assert.deepEqual(result, { tier: 'shared' })
+    const key = `${TENANT_CACHE_PREFIX}t1:epoch`
+    assert.deepEqual(store.get(key), { v: 'e2' })
+    assert.deepEqual(
+      local.get(key),
+      { v: 'e2' },
+      'the configured stack is written FIRST, so a tier-reporting write keeps the local warm and ' +
+        'the bus publish the ordinary one buys'
+    )
+  })
+
+  test('A DEAD SHARED LAYER ANSWERS `local-only` WHILE `write` RESOLVES, which is the whole gap', async ({
+    assert,
+  }) => {
+    const { api, store, local, state } = fakeProvider()
+    const cache = createCache({ loadLibrary: async () => api })
+    state.failShared = true
+    const key = `${TENANT_CACHE_PREFIX}t1:epoch`
+
+    // The control, and the reason this invariant exists rather than a comment: the ordinary write
+    // resolves with nothing to read, having landed the bytes in one process and nowhere else.
+    await cache.cacheFor('t1').write('epoch', 'e2')
+    assert.deepEqual(local.get(key), { v: 'e2' })
+    assert.isFalse(store.has(key), 'the remote fault was swallowed because there was a local layer')
+
+    const result = await cache.cacheFor('t1').writeShared('epoch', 'e3')
+
+    assert.equal(result.tier, 'local-only')
+    assert.include(
+      result.tier === 'local-only' ? result.reason : '',
+      'E_L2_CACHE_ERROR',
+      "the shared store's own sentence is what an operator chasing a refused purge reads"
+    )
+  })
+
+  test('A CONFIGURED STACK THAT REFUSES ANSWERS `unknown`, which no read can reach', async ({
+    assert,
+  }) => {
+    const { api, state } = fakeProvider()
+    const cache = createCache({ loadLibrary: async () => api })
+    state.failConfigured = true
+
+    const result = await cache.cacheFor('t1').writeShared('epoch', 'e2')
+
+    // `unknown` and `local-only` are different facts and this is the one that says the caller does
+    // not know whether its retry is a retry or a first attempt.
+    assert.equal(result.tier, 'unknown')
+    assert.include(result.tier === 'unknown' ? result.reason : '', 'refused the write')
+  })
+
+  test('THE FALSE NEGATIVE THE CONTRACT DECLARES, pinned rather than argued away', async ({
+    assert,
+  }) => {
+    const { api, store, state } = fakeProvider()
+    const cache = createCache({ loadLibrary: async () => api })
+    // The configured stack's remote leg succeeds, so the bytes ARE shared, and then the shared
+    // store's own write fails. The verdict is `local-only` while the fact is `shared`.
+    state.failSharedWriteOnly = true
+
+    const result = await cache.cacheFor('t1').writeShared('epoch', 'e2')
+
+    assert.equal(result.tier, 'local-only')
+    assert.deepEqual(
+      store.get(`${TENANT_CACHE_PREFIX}t1:epoch`),
+      { v: 'e2' },
+      'the bytes are on the shared tier and the answer says they may not be, which is the direction ' +
+        'this method is allowed to be wrong in: a fail-closed caller retries an idempotent re-put'
+    )
+  })
+
+  test('a store that does not acknowledge is never read as having stored', async ({ assert }) => {
+    const { api, state } = fakeProvider()
+    const cache = createCache({ loadLibrary: async () => api })
+
+    state.ackShared = false
+    const sharedRefused = await cache.cacheFor('t1').writeShared('k', 1)
+    assert.equal(sharedRefused.tier, 'local-only')
+
+    state.ackShared = true
+    state.ackConfigured = false
+    const configuredRefused = await cache.cacheFor('t1').writeShared('k', 1)
+    assert.equal(configuredRefused.tier, 'unknown')
+  })
+
+  test('WITHOUT THE PEER THE ANSWER IS `local-only` AND NOT A REJECTION, which keeps CTR-01', async ({
+    assert,
+  }) => {
+    const announced: string[] = []
+    const cache = createCache({ loadLibrary: async () => null, announce: (m) => announced.push(m) })
+
+    const result = await cache.cacheFor('t1').writeShared('epoch', 'e2')
+
+    // A write that threw here would turn an optional peer into a hard dependency for anybody who
+    // wanted a tier, which is the whole of CTR-01. The caller decides, and the AI's fail-closed one
+    // refuses, which is what its single-pod hatch is for.
+    assert.equal(result.tier, 'local-only')
+    assert.include(result.tier === 'local-only' ? result.reason : '', 'not installed')
+    const found = await cache.cacheFor('t1').read<string>('epoch', 'local-first')
+    assert.equal(
+      found.hit ? found.value : null,
+      'e2',
+      'and the answer is true of where the bytes are: the fallback map took them'
+    )
+    assert.lengthOf(announced, 1, 'the degradation is announced on this path too')
+  })
+
+  test('the ordinary write is unchanged, which is the null arm of the whole invariant', async ({
+    assert,
+  }) => {
+    const { api, state } = fakeProvider()
+    const cache = createCache({ loadLibrary: async () => api })
+    state.failShared = true
+
+    // Not a rejection and not a result object: `write` still resolves to nothing on a dead shared
+    // layer, because for a cache that is the right posture and CTR-10 does not move it.
+    assert.isUndefined(await cache.cacheFor('t1').write('k', 1))
+  })
+})
+// @sol-invariant-end CTR-10
 
 test.group('CTR-02: the cache without its optional peer', (group) => {
   group.each.setup(() => {

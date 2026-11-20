@@ -17,7 +17,7 @@ import {
   AI_SEMANTIC_CACHE_NEAR_HIT_METRIC,
 } from '../../../../src/config/constants.js'
 import type { AIProviderContract } from '../../../../src/config/ai_provider_contract.js'
-import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
+import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The similarity tier, driven end to end through the controller.
@@ -92,6 +92,7 @@ function build(config: Partial<AiConfig> = {}) {
       return map.get(`${tenantId}:${key}`)
     },
     getShared: noSharedTier,
+    setShared: noSharedWrite,
     async set(tenantId, key, value) {
       map.set(`${tenantId}:${key}`, value)
     },
@@ -245,6 +246,7 @@ test.group('behavior | the similarity tier is wired into the chat sequence', () 
             return map.get(`${tenantId}:${key}`)
           },
           getShared: noSharedTier,
+          setShared: noSharedWrite,
           async set(tenantId, key, value) {
             map.set(`${tenantId}:${key}`, value)
           },

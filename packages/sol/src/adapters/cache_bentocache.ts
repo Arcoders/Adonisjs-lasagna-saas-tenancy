@@ -6,6 +6,7 @@ import {
   type CacheReadMode,
   type CacheReadResult,
   type CacheWriteOptions,
+  type CacheWriteResult,
   type SharedCache,
   type TenantCache,
 } from '../contracts/cache.js'
@@ -212,6 +213,8 @@ function loadBentocache(): Promise<CacheProviderLike | null> {
         username: conn.username ?? undefined,
         password: conn.password ?? undefined,
         db: conn.db ?? 0,
+        connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
+        maxRetriesPerRequest: REDIS_MAX_RETRIES_PER_REQUEST,
       }
       return new core.BentoCache({
         default: DEFAULT_STORE,
@@ -241,6 +244,38 @@ export function resetCacheLibraryMemoForTesting(): void {
 
 /** The L1 budget, which was `buildCacheStack`'s one option and is now a constant with a reason. */
 const DEFAULT_L1_MAX_BYTES = 5 * 1024 * 1024
+
+/**
+ * How long the client waits for a socket, and how many times it retries one command.
+ *
+ * These two are CTR-10's and not the cache's, which is why they arrive with the tier-reporting
+ * write rather than having been here all along. The AI bundle asked for them as an option on a
+ * `CacheStackOptions.connection` that this contract withdrew, so this is where they land instead,
+ * as constants beside the stack they bound.
+ *
+ * WHAT THEY BUY IS A BOUND ON A REFUSAL. `writeShared` promises a caller a tier, and a caller that
+ * is fail-closed about the answer blocks on it: a GDPR purge on a request path, a worker tick. With
+ * ioredis defaults a command issued against an unreachable server does not fail, it QUEUES while the
+ * client reconnects, twenty times over, so "the shared tier refused" arrives as a hang rather than
+ * as a verdict and the fail-closed caller holds whatever it is holding for the duration. A verdict
+ * that cannot be produced in bounded time is not a verdict, which is the same reason the fault
+ * injection tier needs a closed port to fail fast rather than hang: a chaos spec that hangs is one
+ * that gets skipped.
+ *
+ * ONE RETRY AND NOT ZERO. Zero makes a single dropped packet a `local-only` verdict and therefore a
+ * refused purge, which trades a hang for a false negative on the one path that cannot afford either.
+ * One retry covers the blip and still bounds the wait. The ordinary `write` and every read inherit
+ * the same bound, which is a behaviour change for them too and the right one: a cache read waiting
+ * out twenty reconnection attempts has already lost the race it exists to win, and on the configured
+ * stack a bounded failure is served from the local layer.
+ */
+const REDIS_CONNECT_TIMEOUT_MS = 5_000
+const REDIS_MAX_RETRIES_PER_REQUEST = 1
+
+/** A failure's own sentence, for the `reason` CTR-10's two failing tiers carry. */
+function reasonOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
 
 function cacheSettings() {
   const cache = getConfig().cache
@@ -392,6 +427,61 @@ function createCache(seams: CacheSeams = {}): {
       .set({ key, value: envelope, ...(options?.ttlMs ? { ttl: options.ttlMs } : {}) })
   }
 
+  /**
+   * Write one fully qualified key through both stores and report which tier acknowledged it.
+   *
+   * CTR-10's mechanism. The contract's own docblock carries the argument for the order and for the
+   * three answers; what is worth saying at the code is why each branch is shaped the way it is.
+   *
+   * A `false` return is treated exactly like a rejection, in both positions. Measured on
+   * `bentocache@1.6.1`, `CacheStack.set` computes `l2Success`, uses it only to gate the bus publish
+   * and returns `true` regardless (`index.js:1562-1568`), so neither call is expected to answer
+   * `false` at all and this is the conservative reading rather than a live branch: a library that
+   * starts reporting a refused write through its return value must not be read as having stored
+   * anything. That is the one direction this method is not allowed to get wrong.
+   *
+   * The degraded arm answers `local-only` rather than rejecting, which the contract argues from
+   * CTR-01, and it writes the fallback map first so the answer stays true of where the bytes are.
+   */
+  async function writeSharedKey(
+    key: string,
+    value: unknown,
+    options?: CacheWriteOptions
+  ): Promise<CacheWriteResult> {
+    const envelope: Envelope<unknown> = { v: value }
+    const ttl = options?.ttlMs ? { ttl: options.ttlMs } : {}
+    const library = await load()
+    if (library === null) {
+      announceDegradation(seams.announce)
+      sharedFallback(now).set(key, envelope, options?.ttlMs)
+      return {
+        tier: 'local-only',
+        reason:
+          'the cache peer is not installed in this process, so there is no shared tier to write to',
+      }
+    }
+    try {
+      const stored = await library.use(DEFAULT_STORE).set({ key, value: envelope, ...ttl })
+      if (!stored) {
+        return {
+          tier: 'unknown',
+          reason: 'the configured cache stack did not acknowledge the write',
+        }
+      }
+    } catch (error) {
+      return { tier: 'unknown', reason: reasonOf(error) }
+    }
+    try {
+      const stored = await library.use(SHARED_STORE).set({ key, value: envelope, ...ttl })
+      if (!stored) {
+        return { tier: 'local-only', reason: 'the shared store did not acknowledge the write' }
+      }
+    } catch (error) {
+      return { tier: 'local-only', reason: reasonOf(error) }
+    }
+    return { tier: 'shared' }
+  }
+
   async function forgetKey(key: string): Promise<void> {
     const library = await load()
     if (library === null) {
@@ -429,6 +519,13 @@ function createCache(seams: CacheSeams = {}): {
         },
         write<T>(key: string, value: T, options?: CacheWriteOptions): Promise<void> {
           return writeKey(`${prefix}${key}`, value, options)
+        },
+        writeShared<T>(
+          key: string,
+          value: T,
+          options?: CacheWriteOptions
+        ): Promise<CacheWriteResult> {
+          return writeSharedKey(`${prefix}${key}`, value, options)
         },
         forget(key: string): Promise<void> {
           return forgetKey(`${prefix}${key}`)

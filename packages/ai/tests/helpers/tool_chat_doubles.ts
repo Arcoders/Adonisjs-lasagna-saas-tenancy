@@ -16,7 +16,7 @@ import type {
   AIToolsConfig,
 } from '../../src/config/define_config.js'
 import type { StreamFragment } from '../../src/config/ai_provider_contract.js'
-import { noSharedTier } from '../helpers/idempotency_doubles.js'
+import { noSharedTier, noSharedWrite } from '../helpers/idempotency_doubles.js'
 
 /**
  * The controller-level tool-loop harness: a REAL
@@ -87,6 +87,7 @@ export function mapIdempotencyStore(): AiIdempotencyStore {
       return data.get(`${tenantId}|${key}`)
     },
     getShared: noSharedTier,
+    setShared: noSharedWrite,
     async set(tenantId, key, value) {
       data.set(`${tenantId}|${key}`, value)
     },

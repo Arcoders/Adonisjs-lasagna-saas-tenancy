@@ -13,7 +13,7 @@ import {
   AI_SEMANTIC_CACHE_SHARED_PRINCIPAL,
   DEFAULT_AI_SEMANTIC_CACHE_TTL_MS,
 } from '../../../../src/config/constants.js'
-import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
+import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The shared cache is addressed by the ASK, which means its address is a value the
@@ -40,6 +40,7 @@ function service(): AiIdempotencyService {
       return map.get(`${tenantId}:${key}`)
     },
     getShared: noSharedTier,
+    setShared: noSharedWrite,
     async set(tenantId, key, value) {
       map.set(`${tenantId}:${key}`, value)
     },

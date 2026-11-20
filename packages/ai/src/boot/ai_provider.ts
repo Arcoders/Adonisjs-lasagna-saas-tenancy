@@ -101,6 +101,7 @@ import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyStore,
 } from '../async/idempotency.js'
+import { bentoIdempotencyStore } from '../async/idempotency_store.js'
 import ConversationMemoryService, {
   deriveMemoryMacKey,
   type ConversationMemoryDeps,
@@ -129,6 +130,7 @@ import AiPolicyEngine, { policyDigestOf } from '../compliance/policy_engine.js'
 import { generateComplianceControls } from '../compliance/generated_controls.js'
 import { aiMembershipGateCheck } from '../diagnostics/ai_membership_gate_check.js'
 import { aiPurgeAttributionCheck } from '../diagnostics/ai_purge_attribution_check.js'
+import { aiIdempotencySharedTierCheck } from '../diagnostics/ai_idempotency_shared_tier_check.js'
 import { aiCompanionCheck } from '../diagnostics/ai_companion_check.js'
 import { aiBudgetCheck, assertAiTokensBudgetOrAbort } from '../diagnostics/ai_budget_check.js'
 import {
@@ -285,39 +287,20 @@ export default definePlugin({
     // /services value import stays in THIS file (the eager-redis rule); the
     // gateway module only sees the narrow injected store seam.
     app.container.singleton(AiIdempotencyService, () => {
-      // CTR-09's door has two forms now, and neither is `get`/`set`. A read names its mode, so a
-      // caller cannot be vague about whether a local answer will do, and a miss is `{hit: false}`
-      // rather than `undefined`, so "no value" and "the value is undefined" stop being one thing.
-      // `'local-first'` is what the frozen `get` asked for implicitly; `'shared-only'` landed in the
-      // kernel on 2026-11-20 with `getShared` below as its one entrant in the workspace, so if this
-      // literal ever stops entering it, CTR-09's guard field has the mode deleted rather than tagged.
-      const store: AiIdempotencyStore = {
-        async get(tenantId, key) {
-          const found = await cacheFor(tenantId).read<string>(key, 'local-first')
-          return found.hit ? found.value : undefined
-        },
-        // The fail-closed read, and the ONLY place in this package that enters `shared-only`. The
-        // try is the whole point rather than defensive habit: that mode's stack has no local layer,
-        // which per CTR-09 is also why a dead L2 rejects there instead of resolving to a local
-        // value, and swallowing the rejection here would hand the purge an absence it would read as
-        // a confirmed one. A miss is reported as the shared tier's `null` and not as a failure,
-        // because the caller compares it against a value it wrote itself; the seam's docblock
-        // carries what that costs on a host with no shared layer at all.
-        async getShared(tenantId, key) {
-          try {
-            const found = await cacheFor(tenantId).read<string>(key, 'shared-only')
-            return { tier: 'shared', value: found.hit ? found.value : null }
-          } catch (error) {
-            return {
-              tier: 'unreachable',
-              reason: error instanceof Error ? error.message : String(error),
-            }
-          }
-        },
-        async set(tenantId, key, value, ttlMs) {
-          await cacheFor(tenantId).write(key, value, { ttlMs })
-        },
-      }
+      // CTR-09's and CTR-10's doors, and none of the four is a bare `get`/`set`. A read names its
+      // mode, so a caller cannot be vague about whether a local answer will do, and a miss is
+      // `{hit: false}` rather than `undefined`; a fail-closed write names the tier that took it,
+      // which is what a `Promise<void>` could not. `'shared-only'` and `writeShared` landed in the
+      // kernel on 2026-11-20 with this literal's `getShared` and `setShared` as their one entrant in
+      // the workspace, so if it ever stops entering them, CTR-09's and CTR-10's guard fields have
+      // the member deleted rather than tagged.
+      //
+      // THE ADAPTER ITSELF IS NO LONGER HERE, and that is D9-I1's third ordering constraint rather
+      // than a tidy-up: an anonymous literal inside this closure is unobtainable by any spec, so
+      // the rail's fault-injection mutant could not run the real adapter at all. What stays in this
+      // file is the one thing that has to, the eager `cacheFor` value import, handed over as the
+      // namespace resolver.
+      const store: AiIdempotencyStore = bentoIdempotencyStore(cacheFor)
       const ai = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
       const resilience = new ResilienceService()
       return new AiIdempotencyService({
@@ -326,6 +309,7 @@ export default definePlugin({
         ttlMs: ai?.idempotencyTtlMs,
         runResilient: (opts) => resilience.run(opts),
         resiliencePolicy: ai?.resilience?.idempotency?.policy,
+        acknowledgeSinglePodIdempotency: ai?.acknowledgeSinglePodIdempotency,
       })
     })
     // The per-key request rate limiter (the denial-of-wallet threat). Its redis-backed consumer is
@@ -855,6 +839,16 @@ export default definePlugin({
     // an audit. Registered unconditionally; it returns nothing when the OS user reads.
     doctor.register(
       aiPurgeAttributionCheck(() => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai)
+    )
+    // Whether a durable idempotency write on this deployment can be told apart from a local one,
+    // and whether an operator has accepted that it cannot. D9-I1 made that write fail-closed for
+    // the first time, so the hatch that accepts the old behaviour must be visible rather than
+    // buried in a config file. Registered unconditionally; it returns nothing unless the hatch is
+    // set, which is the right state for every multi-pod host.
+    doctor.register(
+      aiIdempotencySharedTierCheck(
+        () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+      )
     )
     // Keep the cost-metering posture visible too: an unbudgeted aiTokens quota
     // leaves the endpoint unmetered (denial of wallet). The check reports the

@@ -257,6 +257,7 @@ export interface AIComplianceConfig {
 export interface AiConfig {
     accessAuthorizerTimeoutMs?: number;
     acknowledgeNoMembershipGate?: boolean;
+    acknowledgeSinglePodIdempotency?: boolean;
     acknowledgeUnattributedPurge?: boolean;
     acknowledgeUnbudgetedAiTokens?: boolean;
     acknowledgeUnscopedRetrieval?: boolean;

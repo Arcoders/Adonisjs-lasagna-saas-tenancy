@@ -17,6 +17,9 @@ export const breaker: TenantBreaker;
 export const CACHE_READ_MODES: readonly ["local-first", "shared-only"];
 
 // @public
+export const CACHE_WRITE_TIERS: readonly ["shared", "local-only", "unknown"];
+
+// @public
 export function cacheFor(tenant: {
     id: string;
 } | string): TenantCache;
@@ -36,6 +39,17 @@ export type CacheReadResult<T> = {
 export interface CacheWriteOptions {
     ttlMs?: number;
 }
+
+// @public
+export type CacheWriteResult = {
+    readonly tier: 'shared';
+} | {
+    readonly tier: 'local-only';
+    readonly reason: string;
+} | {
+    readonly tier: 'unknown';
+    readonly reason: string;
+};
 
 // @public
 export const CIRCUIT_STATES: readonly ["CLOSED", "HALF_OPEN", "OPEN"];
@@ -171,6 +185,7 @@ export interface TenantCache {
     forget(key: string): Promise<void>;
     read<T>(key: string, mode: CacheReadMode): Promise<CacheReadResult<T>>;
     write<T>(key: string, value: T, options?: CacheWriteOptions): Promise<void>;
+    writeShared<T>(key: string, value: T, options?: CacheWriteOptions): Promise<CacheWriteResult>;
 }
 
 // @public

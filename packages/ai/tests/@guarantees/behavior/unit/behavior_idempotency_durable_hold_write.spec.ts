@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { noSharedWrite } from '../../../helpers/idempotency_doubles.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   deriveAiOperationMacKey,
@@ -16,7 +17,6 @@ import {
 } from '../../../../src/config/constants.js'
 import type { RunResilient } from '../../../../src/runtime/resilience_seam.js'
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability'
-import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * `saveDurable` is the write behind the human-review hold, and the only write in the
@@ -67,10 +67,28 @@ function fakeStore() {
       if (key === EPOCH_KEY && epochValue !== undefined) return epochValue
       return data.get(`${tenantId}|${key}`)?.value
     },
-    getShared: noSharedTier,
+    // THE SHARED TIER HAS TO BE MODELLED HERE NOW, and the reason is D9-I1 rather than this file:
+    // the durable path is fail-closed, so its epoch read goes through `getShared` and its write
+    // through `setShared`. A double answering the helper's `unreachable`/`unknown` defaults refuses
+    // every hold, which is correct for a store with no shared tier and useless for a file whose
+    // whole subject is a hold that succeeds. This map is this spec's fleet, so it answers for both.
+    async getShared(tenantId, key) {
+      if (failGet(key)) return { tier: 'unreachable', reason: 'redis down' }
+      if (key === EPOCH_KEY && epochValue !== undefined)
+        return { tier: 'shared', value: epochValue }
+      return { tier: 'shared', value: data.get(`${tenantId}|${key}`)?.value ?? null }
+    },
     async set(tenantId, key, value, ttlMs) {
       if (failSet) throw new Error('redis down')
       data.set(`${tenantId}|${key}`, { value, ttlMs })
+    },
+    // `failSet` answers `unknown` rather than throwing, mirroring the real adapter, which catches
+    // the kernel's rejection and reports a tier. `unknown` and not `local-only` because a store that
+    // could not write has kept the value nowhere, and the hatch must never admit this one.
+    async setShared(tenantId, key, value, ttlMs) {
+      if (failSet) return { tier: 'unknown', reason: 'redis down' }
+      data.set(`${tenantId}|${key}`, { value, ttlMs })
+      return { tier: 'shared' }
     },
   }
   return {
@@ -429,7 +447,18 @@ test.group('behavior: the durable hold write fails loudly and says which way', (
       async get(_tenantId, key) {
         return key === EPOCH_KEY ? ({ not: 'an epoch' } as unknown as string) : undefined
       },
-      getShared: noSharedTier,
+      // BOTH readers have to lie the same way for this case to keep reaching its branch, which is
+      // D9-I1's cost on it: the durable epoch read is fail-closed now and therefore goes through
+      // `getShared`, while the replay reader below is driven fail-closed by its own option and goes
+      // the same way. The cast is the point rather than a convenience: a store answering a
+      // non-string is precisely what `normaliseEpoch`'s third case exists for, and it cannot be
+      // spelled without one.
+      async getShared(_tenantId, key) {
+        return key === EPOCH_KEY
+          ? { tier: 'shared', value: { not: 'an epoch' } as unknown as string }
+          : { tier: 'shared', value: null }
+      },
+      setShared: noSharedWrite,
       async set() {},
     }
 

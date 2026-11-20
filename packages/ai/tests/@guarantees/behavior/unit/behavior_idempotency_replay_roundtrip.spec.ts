@@ -51,6 +51,16 @@ function fakeStore() {
       if (failSet) throw new Error('redis down')
       data.set(`${tenantId}|${key}`, { value, ttlMs })
     },
+    // The shared-tier write, modelled the way the real adapter maps it: this fake's map IS its
+    // fleet, so a write that lands in it landed on the shared tier, and the outage switches answer
+    // a TIER rather than throwing, because the production implementation catches sol's rejection
+    // and turns it into one. `failSet` is `unknown` and not `local-only` on purpose: a store that
+    // cannot write at all has not kept the value anywhere, and `local-only` would claim it had.
+    async setShared(tenantId, key, value, ttlMs) {
+      if (failSet) return { tier: 'unknown', reason: 'redis down' }
+      data.set(`${tenantId}|${key}`, { value, ttlMs })
+      return { tier: 'shared' }
+    },
   }
   return {
     store,

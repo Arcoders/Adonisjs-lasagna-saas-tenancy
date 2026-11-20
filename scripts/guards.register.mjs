@@ -1855,6 +1855,31 @@ export const REGISTER = [
     why: "wave 1's move commits carry no logic change, proved rather than promised. Six rules. Rules 1 to 3 hold the rename map itself: a mapped file left its old path and arrived at its new one, no file moved twice, and no two files land on one path. Rule 4 holds the map against git's OWN rename detection over the declared range in both directions, which is what stops a fabricated row pointing an anchor at an unrelated file, where exactly-once matching would find its one hit on the wrong construct and report green. Rule 5 is the subject: every modified source file under `packages/ai` compares equal once every quoted literal is blanked, so a changed specifier or path literal passes and a changed identifier, number, operator or comment does not. Rule 6 is the anti-inert counter, because a gate over a commit range goes green when the range is empty: a map with rows over a range with no renames is red rather than quiet. Rule 5 also admits the REFLOW a specifier change forces, which the second batch measured: a specifier of a different length moves a clause across Prettier's print width, so eighteen imports split or joined and gained or lost a trailing comma. A changed binding inside a reflowed clause is still red. Rule 5 also carries LOGIC_EXCEPTIONS, the files whose change in wave 1 is NOT confined to a literal, each with a reason over a 60-character floor: three sites classified a module by a directory PREFIX and the rails commit empties all three, so the controls had to be re-keyed to module membership. A declared file that turns out literal-only is red, and so is a declared path outside the subject this gate reads. 27 self-test cases",
   },
   {
+    file: 'check-ai-idempotency-one-namespace.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 15-async-idempotency.md, N1 (D9-I1)",
+    // WHAT THE TYPES ALREADY DO, so this row does not claim it. `setShared` and `getShared` are
+    // REQUIRED members of `AiIdempotencyStore`, so a store with no deliberate shared-tier answer
+    // does not compile at any of the thirty-four doubles or at the production adapter, and both
+    // verdicts are consumed through a total `Record` over a closed array. Neither needs a scan, and
+    // the compiler naming thirty-four files on the day the member arrived is what that mechanism
+    // looks like working.
+    //
+    // THIS GUARD'S OWN SELF-TEST CAUGHT ITS FIRST RULE BEFORE THE TREE DID, which is the thing
+    // worth carrying out of it. Rule 1 counted CALLS of `cacheFor(`, and the repair it exists to
+    // require PASSES the resolver to the adapter rather than calling it, so the rule was red over
+    // the correct state and would have been "fixed" by putting the adapter back in the closure. It
+    // counts uses outside the import now. That is the same class as D4's finding 1, a guard pinning
+    // a spelling rather than a rule, found one layer earlier.
+    //
+    // BOTH PLANTS WATCHED, on 2026-11-20, each restored by its inverse edit: a fifth member calling
+    // `.setShared(` turns rule 2 red naming that member, and the adapter moved back inside the
+    // container factory turns rule 1 red twice, on the second `cacheFor` use and on the resolver no
+    // longer reaching the factory.
+    why: "D9-I1's scannable half, three rules over `packages/ai/src` with comments stripped. Rule 1: ONE namespace resolver, `cacheFor` used exactly once outside its import in `boot/ai_provider.ts` and only as the sole argument to `bentoIdempotencyStore(`, plus no mention of it anywhere else in the package. That is the keyspace half, and it is the thing D9-I1 rejected a second durable store over: `ai_extract_controller` writes an entry with `save` and reads the same entry with `lookupDurable`, so two namespaces make every keyed retry a permanent miss and a second paid extraction. Rule 2 is a written CENSUS of the three members admitted to the shared tier, each with the reason it owns a fail-closed promise, held in BOTH directions: a fourth caller is red, and an admitted member that stops calling is red too, because a rule that only forbids goes green the moment its subject leaves. It anchors on the enclosing MEMBER rather than on a line, which is the lesson the AI anchor census paid 60 drifted rows for. Rule 3 is anti-inert in the sharpest way available here: the production adapter must be an exported function, because an anonymous object literal inside a container factory cannot be obtained by any spec and that, not a missing kernel seam, is why the first design judged this rail's mutant unrunnable. WHAT IT CANNOT DO, in those words: it constrains construction and never behaviour, so an adapter answering `{tier: 'shared'}` from a body that wrote nothing passes every rule, which is the known price of the `check-ai-invariant-14` idiom and why the lie now lives in one spec-reachable function instead of eleven call sites. 19 self-test cases, two of which pin `memberAt`, the attribution every rule-2 finding rests on",
+  },
+  {
     file: 'check-ai-mutants.mjs',
     state: ACTIVE,
     selfTest: true,

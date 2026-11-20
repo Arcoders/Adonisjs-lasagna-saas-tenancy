@@ -16,7 +16,7 @@ import {
 } from '../../../../src/guards/ai_guard_audit.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { AIMessage, AIProviderContract } from '../../../../src/config/ai_provider_contract.js'
-import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
+import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * Context integrity for RAG-into-chat: retrieved documents enter the prompt as
@@ -58,7 +58,7 @@ function build(retrieval: RetrievalService, config: Partial<AiConfig> = {}) {
     stream: svc,
     registry,
     idempotency: new AiIdempotencyService({
-      store: { async get() {}, getShared: noSharedTier, async set() {} },
+      store: { async get() {}, getShared: noSharedTier, setShared: noSharedWrite, async set() {} },
       macKey: deriveAiIdempotencyMacKey('test-app-key'),
     }),
     liveness: new TenantLivenessWatcher(),

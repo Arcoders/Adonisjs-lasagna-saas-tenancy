@@ -5,6 +5,7 @@ import AiIdempotencyService, {
   remainingLifetimeMs,
   type AiIdempotencyStore,
   type AiSharedRead,
+  type AiSharedWrite,
 } from '../../../../src/async/idempotency.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
@@ -34,7 +35,7 @@ import type {
   AIStreamRequest,
   StreamFragment,
 } from '../../../../src/config/ai_provider_contract.js'
-import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
+import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The extraction end to end, with the provider and the spine as doubles.
@@ -273,6 +274,7 @@ function build(options: {
       store: options.store ?? {
         get: async () => undefined,
         getShared: noSharedTier,
+        setShared: noSharedWrite,
         set: async () => {},
       },
       macKey: Buffer.alloc(32, 7),
@@ -568,7 +570,12 @@ test.group('AiExtractController', () => {
         get: (name: string) => (name === provider.name ? provider : undefined),
       } as unknown as AIProviderRegistry,
       idempotency: new AiIdempotencyService({
-        store: { get: async () => undefined, getShared: noSharedTier, set: async () => {} },
+        store: {
+          get: async () => undefined,
+          getShared: noSharedTier,
+          setShared: noSharedWrite,
+          set: async () => {},
+        },
         macKey: Buffer.alloc(32, 7),
       }),
       liveness: new TenantLivenessWatcher(),
@@ -603,7 +610,12 @@ test.group('AiExtractController', () => {
         get: (name: string) => (name === provider.name ? provider : undefined),
       } as unknown as AIProviderRegistry,
       idempotency: new AiIdempotencyService({
-        store: { get: async () => undefined, getShared: noSharedTier, set: async () => {} },
+        store: {
+          get: async () => undefined,
+          getShared: noSharedTier,
+          setShared: noSharedWrite,
+          set: async () => {},
+        },
         macKey: Buffer.alloc(32, 7),
       }),
       liveness: new TenantLivenessWatcher(),
@@ -1211,6 +1223,28 @@ function memoryStore(
       ttls.push(ttlMs)
       deaths.push(Date.now() + ttlMs)
       map.set(`${tenantId}:${key}`, payload)
+    },
+    // The shared-tier write, which is the one the durable hold path takes now. It records the same
+    // ttl and the same death as `set`, because the lifetime assertions in this file are about what
+    // the WRITE was told and must not care which of the two methods the policy selected; a double
+    // that recorded only through `set` would have left every one of those cases green over a hold
+    // nobody wrote. `failSet` answers `unknown` rather than throwing, mirroring the real adapter,
+    // and `unknown` rather than `local-only` because a store that could not write has kept the
+    // value nowhere.
+    setShared: async (
+      tenantId: string,
+      key: string,
+      payload: string,
+      ttlMs: number
+    ): Promise<AiSharedWrite> => {
+      if (options.delaySetMs !== undefined) {
+        await new Promise((resolve) => setTimeout(resolve, options.delaySetMs))
+      }
+      if (options.failSet?.() === true) return { tier: 'unknown', reason: 'redis down' }
+      ttls.push(ttlMs)
+      deaths.push(Date.now() + ttlMs)
+      map.set(`${tenantId}:${key}`, payload)
+      return { tier: 'shared' }
     },
     ttls,
     deaths,
