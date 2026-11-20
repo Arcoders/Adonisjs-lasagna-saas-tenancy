@@ -1571,6 +1571,38 @@ export const REGISTER = [
     why: "W4's scan, four rules over `packages/ai/src` with comments AND string literals stripped. It deliberately does NOT enumerate the host callbacks: `check-ai-host-seams-raced.mjs` derives that corpus for Q6, and a guard holding what another guard already holds is the redundant device this bundle punishes. Rule 1: `invokeSeam` is declared exactly once, in `runtime/host_seam.ts`, is not exported, and is called exactly once, so the one place a host hook is APPLIED is four lines inside the function that composes the deadline and races the wait. Rule 2 has two halves over a DERIVED subject, the fields of `define_config.ts` whose type resolves transitively to `HostSeam`: every such field must be read at least once in a brace span that reaches `callHostSeam(`, directly or through a function declared in the same file that does, which is the R4 half and is red both when nothing runs a hook and when everything that runs it bypasses the door; and a seam must never be applied or cast, since the type is a union whose arms are not all callable and a cast is the only route left open. Rule 3: every `new AbortController()` carries a row with a reason, held in both directions, which is a CENSUS and not the two-entry allowlist W4 predicted, because the tree has eighteen and most of them are correct; the one site the review accepted as a violation carries a ticket rather than being quietly allowed. Rule 4: the two scope mints are called only in declared producer files, both directions, which is the scan the invariant says stands in for a type it cannot have. WHAT IT CANNOT DO, in those words: it cannot tell whether a host honours the signal it is handed, which nothing in this process can; it cannot see a seam a host supplies by some route other than `config.ai`; rule 2 is one hop deep inside one file, so a reader that hands its seam to a helper in another module reads as not reaching the door, which is the safe direction; and rule 3 says only that somebody wrote down why a controller is there. 33 self-test cases",
   },
   {
+    file: 'check-ai-catalog-bounds.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 05-egress.md, W5",
+    // THE DEFECT WAS A BOUND ON THE CONTAINER AND NONE ON THE LEAVES. The catalog refused more
+    // than 512 rows before walking one, and then admitted a row carrying a megabyte in its id,
+    // or in the single element of a `capabilities` array whose LENGTH passed because it held one
+    // item. Both axes reached the router, the guard metadata and a refusal detail.
+    //
+    // WHY A SCAN AND NOT A TYPE, since this bundle prefers the type: `ModelCatalogEntry` is
+    // published with `readonly id: string`, so branding the leaves breaks every host that builds
+    // a row, which W5 considered and rejected in those words. What a scan can do instead is make
+    // the corpus derived.
+    //
+    // TWO OF ITS FIVE PLANTS SURVIVED THE FIRST RUN AND BOTH WERE HOLES IN THIS FILE. A string
+    // blinder ate rule 4’s own subject, because the refusal messages are template literals
+    // carrying `("${named}")` and a blinder that knows `'` and `"` but not a backtick blanks
+    // everything from that quote to the next one, `${row.id}` included. And rule 3, which says a
+    // judge is declared ONCE, was reading the two-file corpus the other rules need, so a second
+    // `boundedString` planted in the router was invisible. Both are recorded where a reader
+    // meets them.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, five plants and one null arm, each restored by the
+    // inverse edit: the capabilities ELEMENT call removed turns rule 1 red naming the array; a
+    // `vendorNote?: string` added to the published row type turns it red UNEDITED, which is the
+    // mutant the invariant asks for; the acceptedFormats length bound removed turns rule 2 red;
+    // a second `boundedString` in the router turns rule 3 red; and the raw id back in a provider
+    // refusal turns rule 4 red. Renaming the element local throughout and adding a comment that
+    // interpolates `${row.id}` inside it leaves every rule silent.
+    why: "W5's derived corpus of string leaves, four rules. The subject is DERIVED from the `ModelCatalogEntry` declaration rather than listed, which is the whole reason it is worth having: a field added to a published row type next year is a red build until it is bounded. Rule 1: every string-shaped leaf reaches `boundedString(` inside the brace span of `admitEntry`, where an ARRAY leaf is satisfied by a call on a local the file binds from it with `for (const x of row.f)`, because the ELEMENT is the leaf and that is the distinction the invariant's own mutant tests; a leaf bounded by another mechanism carries a row in `BOUNDED_ELSEWHERE` with its reason, held in both directions, and two do: `status` is bounded by membership of a four-word vocabulary and `statusOn` by a real-calendar-date test, both tighter than a ceiling. A leaf whose type this scan cannot resolve is reported UNDECIDABLE rather than assumed to be a number, which is the posture `check-ai-host-seams-raced.mjs` had to be taught after it answered \"not a callback\" to everything it could not read. Rule 2: every array leaf is ALSO bounded in length, because bounding each element and leaving the array free moves the same megabyte into a list of short words. Rule 3: `boundedString` is declared exactly once, over the whole package and not over the two files this scan is about. Rule 4: no refusal interpolates the raw `row.id`, since `admitEntry` put it into seven messages and a megabyte in an id became a megabyte in an operator's log; the id length is admitted, because a count is not a value. WHAT IT CANNOT DO, in those words: it cannot say the ceiling is RIGHT, only that one is applied; it reads the declaration syntactically rather than through a checker; and it says nothing about the dedupe, because the pair key is data and W5 states that. 26 self-test cases",
+  },
+  {
     file: 'check-ai-queue-dispatch-choke.mjs',
     state: ACTIVE,
     selfTest: true,

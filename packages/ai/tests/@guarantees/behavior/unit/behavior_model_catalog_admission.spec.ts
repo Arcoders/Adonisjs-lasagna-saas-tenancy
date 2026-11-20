@@ -1,6 +1,10 @@
 import { test } from '@japa/runner'
-import { admitModelCatalog } from '../../../../src/egress/model_catalog.js'
-import { MAX_AI_MODEL_CATALOG_ENTRIES } from '../../../../src/config/constants.js'
+import { admitModelCatalog, catalogRowKey } from '../../../../src/egress/model_catalog.js'
+import {
+  MAX_AI_CATALOG_LIST_ENTRIES,
+  MAX_AI_CATALOG_STRING_CHARS,
+  MAX_AI_MODEL_CATALOG_ENTRIES,
+} from '../../../../src/config/constants.js'
 
 /**
  * What the package will and will not route on, after the host's resolver has
@@ -110,13 +114,91 @@ test.group('behavior: what the model catalog admits', () => {
     assert.equal(reasonOf({ models: [{ ...good, acceptedFormats: 'image/png' }] }), 'entry_invalid')
   })
 
-  test('two rows for one id are refused: whichever won would depend on typing order', ({
+  test('two rows for one id ON ONE PROVIDER are refused: whichever won would depend on typing order', ({
     assert,
   }) => {
     assert.equal(
       reasonOf({ models: [good, { ...good, capabilities: ['vision'] }] }),
       'duplicate_model'
     )
+  })
+
+  test('a routing identity is the pair, and the separator cannot be written into either half', ({
+    assert,
+  }) => {
+    // One producer of a routing identity, which is W5's whole mechanism on this half: the dedupe
+    // and any later reader cannot disagree about what "the same row" means. The separator is a NUL
+    // rather than a colon because both halves are host-authored strings, and a provider called
+    // `a` serving `b:c` and a provider called `a:b` serving `c` must not collide.
+    assert.notEqual(
+      catalogRowKey({ provider: 'a', id: 'b:c' }),
+      catalogRowKey({ provider: 'a:b', id: 'c' })
+    )
+    assert.equal(
+      catalogRowKey({ provider: 'claude', id: 'm-1' }),
+      catalogRowKey({ provider: 'claude', id: 'm-1' })
+    )
+  })
+
+  test('two rows for one id on DIFFERENT providers are two routable models', ({ assert }) => {
+    // W5, and the shape the old spec could not seed: its duplicate was a same-provider spread.
+    // An OpenAI-compatible mirror of the same weights is the ordinary way a second provider
+    // serves one id, and the id-only dedupe refused the whole catalog over it, with a message
+    // arguing that the winner would depend on write order. That argument is wrong about this
+    // case and the message said so against itself: the tie-break at the end of `compare` makes
+    // the outcome deterministic whatever order they were written in.
+    //
+    // A deliberate loosening of a fail-closed default, taken by the user on 2026-11-20.
+    const outcome = admitModelCatalog({
+      models: [good, { ...good, provider: 'openai-compatible' }],
+    })
+    assert.isTrue(outcome.ok)
+    assert.lengthOf(outcome.ok ? outcome.models : [], 2)
+  })
+
+  test('a string leaf past its ceiling refuses the row, and the ARRAY ELEMENT is a leaf', ({
+    assert,
+  }) => {
+    // THE MUTANT THAT MATTERS, in the invariant’s own words. The container had a bound and the
+    // leaves did not, so a `capabilities` array of LENGTH ONE carrying five megabytes in its
+    // only element passed every container bound there was. The element is a leaf.
+    const huge = 'x'.repeat(5_000_000)
+    assert.equal(reasonOf({ models: [{ ...good, capabilities: [huge] }] }), 'entry_too_large')
+    assert.equal(reasonOf({ models: [{ ...good, id: huge }] }), 'entry_too_large')
+    assert.equal(reasonOf({ models: [{ ...good, provider: huge }] }), 'entry_too_large')
+    assert.equal(reasonOf({ models: [{ ...good, acceptedFormats: [huge] }] }), 'entry_too_large')
+  })
+
+  test('a leaf exactly at the ceiling is admitted, so the bound is a ceiling and not a decade', ({
+    assert,
+  }) => {
+    const exact = 'x'.repeat(MAX_AI_CATALOG_STRING_CHARS)
+    assert.isTrue(admitModelCatalog({ models: [{ ...good, id: exact }] }).ok)
+    assert.equal(reasonOf({ models: [{ ...good, id: exact + 'x' }] }), 'entry_too_large')
+  })
+
+  test('both lists are bounded in LENGTH too, so short strings cannot carry the megabyte', ({
+    assert,
+  }) => {
+    // The other axis of the same defect: bounding each element and leaving the array unbounded
+    // moves the same memory into a list of short words.
+    const many = Array.from({ length: MAX_AI_CATALOG_LIST_ENTRIES + 1 }, (_, at) => `c-${at}`)
+    assert.equal(reasonOf({ models: [{ ...good, capabilities: many }] }), 'entry_too_large')
+    assert.equal(reasonOf({ models: [{ ...good, acceptedFormats: many }] }), 'entry_too_large')
+  })
+
+  test('a refusal detail never carries the raw id, however long it is', ({ assert }) => {
+    // `admitEntry` interpolated `row.id` RAW into seven messages, so a row carrying a megabyte
+    // in its id put that megabyte into a detail string which reaches an operator’s log and,
+    // through `model_catalog_invalid`, towards a caller. The id is clipped once now, into a
+    // local every message reads.
+    const long = 'y'.repeat(200)
+    const outcome = admitModelCatalog({ models: [{ ...good, id: long, provider: 42 }] })
+    assert.isFalse(outcome.ok)
+    const detail = outcome.ok ? '' : outcome.detail
+    assert.notInclude(detail, long, 'the whole id reached the message')
+    assert.include(detail, 'y'.repeat(64), 'and the clipped head of it did')
+    assert.include(detail, '\u2026', 'with the ellipsis that says it was cut')
   })
 
   test('one bad row refuses the whole catalog rather than being dropped', ({ assert }) => {

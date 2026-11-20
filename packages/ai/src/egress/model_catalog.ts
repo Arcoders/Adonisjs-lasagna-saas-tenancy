@@ -42,9 +42,13 @@ import type { AiModelStatus, ModelCatalogEntry } from '../config/model_catalog.j
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 import {
   DEFAULT_AI_MODEL_CATALOG_TIMEOUT_MS,
+  AI_MESSAGE_NAME_MAX_CHARS,
+  MAX_AI_CATALOG_LIST_ENTRIES,
+  MAX_AI_CATALOG_STRING_CHARS,
   MAX_AI_MODEL_CATALOG_ENTRIES,
   MAX_AI_MODEL_CATALOG_TIMEOUT_MS,
 } from '../config/constants.js'
+import { clipName } from './model_text.js'
 
 /**
  * Why a catalog could not be read.
@@ -66,6 +70,7 @@ export type ModelCatalogRejectReason =
   | 'catalog_empty'
   | 'catalog_too_large'
   | 'entry_invalid'
+  | 'entry_too_large'
   | 'duplicate_model'
   | (string & {})
 
@@ -151,6 +156,34 @@ export async function resolveModelCatalog(options: {
   }
 }
 
+/**
+ * The routing identity of a catalog row: the (provider, id) PAIR.
+ *
+ * W5 of `05-egress.md`. The dedupe used to be `seen.has(entry.id)`, so a catalog declaring
+ * one id on two providers was refused WHOLE, with a message arguing that two rows for one id
+ * would make the winner depend on write order. That argument is wrong about this case and the
+ * message said so against itself: an OpenAI-compatible mirror of the same weights is the
+ * ordinary way a second provider serves one id, those are two routable models, and the
+ * tie-break at the end of `compare` already makes the outcome deterministic whatever order they
+ * were written in. By the user’s decision of 2026-11-20 the relaxation is taken: it is a
+ * deliberate loosening of a fail-closed default, and what it buys is that the catalogs most
+ * likely to hold a mirrored id stop being refused outright.
+ *
+ * **THE PAIR KEY IS DATA AND NOT A TYPE, and this says so rather than claiming otherwise.**
+ * `seen.add(entry.id)` is still writable by anybody who wants to write it. What makes the fix
+ * stick is that there is one producer of a routing identity and the spec seeds the shape
+ * today’s could not: two rows, one id, two providers. Branding the strings was rejected,
+ * because `ModelCatalogEntry` is published with `readonly id: string` and a brand there is a
+ * break for every host that builds a row.
+ */
+export function catalogRowKey(entry: { readonly provider: string; readonly id: string }): string {
+  // A NUL between the halves, so a provider called `a` with the model `b:c` and a provider
+  // called `a:b` with the model `c` are two identities rather than one. A colon would not be:
+  // both halves are host-authored strings and a separator either cannot occur in them or is a
+  // collision waiting for the host that uses it.
+  return `${entry.provider}\u0000${entry.id}`
+}
+
 /** Every status the router knows how to act on. Anything else is an entry this package cannot read. */
 const KNOWN_STATUSES: readonly AiModelStatus[] = ['active', 'preview', 'deprecated', 'sunset']
 
@@ -201,14 +234,20 @@ export function admitModelCatalog(returned: unknown): ModelCatalogOutcome {
     const outcome = admitEntry(candidate, index)
     if (!outcome.ok) return refuse(outcome.reason, outcome.detail)
     const entry = outcome.entry
-    if (seen.has(entry.id)) {
+    // The PAIR, through the one function that mints a routing identity. Two providers serving
+    // one id are two routable models; the same provider declaring one id twice is still a row
+    // nobody chose between, and that is what this refuses.
+    const key = catalogRowKey(entry)
+    if (seen.has(key)) {
       return refuse(
         'duplicate_model',
-        `the model catalog declares "${entry.id}" more than once, and two rows for one id ` +
-          `would make which one wins depend on the order they were written in`
+        `the model catalog declares "${clipName(entry.id, AI_MESSAGE_NAME_MAX_CHARS)}" on ` +
+          `provider "${clipName(entry.provider, AI_MESSAGE_NAME_MAX_CHARS)}" more than once, ` +
+          `and two rows for one (provider, id) pair would make which one wins depend on the ` +
+          `order they were written in`
       )
     }
-    seen.add(entry.id)
+    seen.add(key)
     admitted.push(entry)
   }
   return { ok: true, models: admitted }
@@ -230,32 +269,57 @@ function admitEntry(candidate: unknown, index: number): EntryOutcome {
   if (!isNonEmptyString(row.id)) {
     return badEntry(`${at} declares no model id`)
   }
+  // EVERY STRING LEAF IS BOUNDED, AND THE ELEMENTS ARE LEAVES TOO. The container had a bound
+  // and the leaves did not, so one row could carry a megabyte in its id, and a `capabilities`
+  // array of length one could carry it in its only element while every container bound passed.
+  // `boundedString` is the one judge and `check-ai-catalog-bounds.mjs` derives its subject from
+  // the type, so a leaf added to `ModelCatalogEntry` later cannot be admitted unbounded.
+  if (boundedString(row.id, MAX_AI_CATALOG_STRING_CHARS) === undefined) {
+    return oversize(`${at} declares a model id of ${row.id.length} characters`)
+  }
+  const named = clipName(row.id, AI_MESSAGE_NAME_MAX_CHARS)
   if (!isNonEmptyString(row.provider)) {
-    return badEntry(`${at} ("${row.id}") declares no provider`)
+    return badEntry(`${at} ("${named}") declares no provider`)
+  }
+  if (boundedString(row.provider, MAX_AI_CATALOG_STRING_CHARS) === undefined) {
+    return oversize(`${at} ("${named}") declares a provider of ${row.provider.length} characters`)
   }
   if (!Array.isArray(row.capabilities) || !row.capabilities.every(isNonEmptyString)) {
     return badEntry(
-      `${at} ("${row.id}") declares no capabilities array; a model that claims nothing ` +
+      `${at} ("${named}") declares no capabilities array; a model that claims nothing ` +
         `can be routed to for nothing, so an empty list is written [] rather than left out`
     )
   }
+  if (row.capabilities.length > MAX_AI_CATALOG_LIST_ENTRIES) {
+    return oversize(
+      `${at} ("${named}") declares ${row.capabilities.length} capabilities, past the ` +
+        `${MAX_AI_CATALOG_LIST_ENTRIES} this package will hold on a row`
+    )
+  }
+  for (const capability of row.capabilities) {
+    if (boundedString(capability, MAX_AI_CATALOG_STRING_CHARS) === undefined) {
+      return oversize(`${at} ("${named}") declares a capability of ${capability.length} characters`)
+    }
+  }
   if (typeof row.status !== 'string' || !KNOWN_STATUSES.includes(row.status as AiModelStatus)) {
     return badEntry(
-      `${at} ("${row.id}") declares status ${JSON.stringify(row.status)}, which is none of ` +
-        `${KNOWN_STATUSES.join(', ')}`
+      `${at} ("${named}") declares status ${JSON.stringify(clipName(String(row.status), AI_MESSAGE_NAME_MAX_CHARS))}, ` +
+        `which is none of ${KNOWN_STATUSES.join(', ')}`
     )
   }
   if (row.statusOn !== undefined && !isCalendarDate(row.statusOn)) {
     return badEntry(
-      `${at} ("${row.id}") declares statusOn ${JSON.stringify(row.statusOn)}, which is not a ` +
-        `YYYY-MM-DD date`
+      `${at} ("${named}") declares statusOn ` +
+        `${JSON.stringify(clipName(String(row.statusOn), AI_MESSAGE_NAME_MAX_CHARS))}, which ` +
+        `is not a YYYY-MM-DD date`
     )
   }
   for (const key of ['maxInputTokens', 'maxOutputTokens'] as const) {
     const value = row[key]
     if (value !== undefined && (!Number.isInteger(value) || value < 1)) {
       return badEntry(
-        `${at} ("${row.id}") declares ${key} ${JSON.stringify(value)}, which is not a positive integer`
+        `${at} ("${named}") declares ${key} ${JSON.stringify(value)}, which is not a ` +
+          `positive integer`
       )
     }
   }
@@ -264,8 +328,23 @@ function admitEntry(candidate: unknown, index: number): EntryOutcome {
     (!Array.isArray(row.acceptedFormats) || !row.acceptedFormats.every(isNonEmptyString))
   ) {
     return badEntry(
-      `${at} ("${row.id}") declares acceptedFormats that are not a list of media types`
+      `${at} ("${named}") declares acceptedFormats that are not a list of media types`
     )
+  }
+  if (row.acceptedFormats !== undefined) {
+    if (row.acceptedFormats.length > MAX_AI_CATALOG_LIST_ENTRIES) {
+      return oversize(
+        `${at} ("${named}") declares ${row.acceptedFormats.length} accepted formats, past ` +
+          `the ${MAX_AI_CATALOG_LIST_ENTRIES} this package will hold on a row`
+      )
+    }
+    for (const format of row.acceptedFormats) {
+      if (boundedString(format, MAX_AI_CATALOG_STRING_CHARS) === undefined) {
+        return oversize(
+          `${at} ("${named}") declares an accepted format of ${format.length} characters`
+        )
+      }
+    }
   }
 
   // Rebuilt field by field rather than passed through, so a host object carrying
@@ -290,6 +369,30 @@ function admitEntry(candidate: unknown, index: number): EntryOutcome {
 
 function badEntry(detail: string): EntryOutcome {
   return { ok: false, reason: 'entry_invalid', detail }
+}
+
+/**
+ * A row refused for its SIZE rather than its shape, which is a different incident.
+ *
+ * `entry_invalid` means somebody wrote a row this package cannot read. `entry_too_large` means
+ * they wrote one it can read and will not carry, which on the request path is a host whose
+ * catalog table has a column somebody pasted into. Different incidents, so they are never
+ * merged, which is the same split `resolver_*` and `catalog_*` already have.
+ */
+function oversize(detail: string): EntryOutcome {
+  return { ok: false, reason: 'entry_too_large', detail }
+}
+
+/**
+ * A string leaf within its ceiling, or `undefined` when it is past it.
+ *
+ * The one judge of a leaf’s length, and it answers rather than throwing so each call site names
+ * the field in its own refusal. `check-ai-catalog-bounds.mjs` derives the leaves of
+ * `ModelCatalogEntry` from the type and requires every one of them to reach this function,
+ * array elements included, so the next field somebody adds cannot be admitted unbounded.
+ */
+function boundedString(value: string, max: number): string | undefined {
+  return value.length > max ? undefined : value
 }
 
 function isNonEmptyString(value: unknown): value is string {

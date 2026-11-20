@@ -1183,7 +1183,7 @@ export interface ModelCatalogEntry {
 }
 
 // @public
-export type ModelCatalogRejectReason = 'resolver_timeout' | 'resolver_failed' | 'resolver_returned_junk' | 'catalog_empty' | 'catalog_too_large' | 'entry_invalid' | 'duplicate_model' | (string & {});
+export type ModelCatalogRejectReason = 'resolver_timeout' | 'resolver_failed' | 'resolver_returned_junk' | 'catalog_empty' | 'catalog_too_large' | 'entry_invalid' | 'entry_too_large' | 'duplicate_model' | (string & {});
 
 // @public
 export interface ModelCatalogRequest {

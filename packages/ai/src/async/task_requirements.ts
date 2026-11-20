@@ -45,6 +45,7 @@ import type { AIModelsConfig, AITaskDeclaration } from '../config/define_config.
 import type { AiModelCapability } from '../config/model_catalog.js'
 import type { AiOperationName } from './idempotency.js'
 import { MAX_AI_TASK_NAME_CHARS } from '../config/constants.js'
+import { clipName } from '../egress/model_text.js'
 
 /**
  * The task a request declares.
@@ -171,9 +172,7 @@ function admit(
 
 /** A caller-supplied name, bounded before it reaches a message an operator reads. */
 function clip(value: string): string {
-  return value.length > MAX_AI_TASK_NAME_CHARS
-    ? `${value.slice(0, MAX_AI_TASK_NAME_CHARS)}…`
-    : value
+  return clipName(value, MAX_AI_TASK_NAME_CHARS)
 }
 
 function refuse(reason: TaskRejectReason, detail: string): TaskResolution {

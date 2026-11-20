@@ -94,7 +94,8 @@ import type { ProviderCircuitState } from './provider_circuit.js'
 // The vocabulary stays with the module that owns the price question by I10.
 import type { AiPriceVerdict } from '../cost/cost_gate.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
-import { MAX_AI_ROUTE_PRICE_PROBES } from '../config/constants.js'
+import { AI_MESSAGE_NAME_MAX_CHARS, MAX_AI_ROUTE_PRICE_PROBES } from '../config/constants.js'
+import { clipName } from './model_text.js'
 
 /**
  * The order applied when a host declares none: the catalog's own.
@@ -1035,11 +1036,7 @@ function refusalDetail(
  * keep visible. That one bounds what a guard payload carries; this one bounds a sentence, and the
  * day a message gets wider there is no reason for an event payload to follow.
  */
-const MESSAGE_NAME_MAX_CHARS = 64
-
 /** A catalog- or caller-supplied name, bounded before it reaches a message somebody reads. */
 function clip(value: string): string {
-  return value.length > MESSAGE_NAME_MAX_CHARS
-    ? `${value.slice(0, MESSAGE_NAME_MAX_CHARS)}…`
-    : value
+  return clipName(value, AI_MESSAGE_NAME_MAX_CHARS)
 }
