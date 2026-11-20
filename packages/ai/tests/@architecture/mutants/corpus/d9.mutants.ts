@@ -98,5 +98,65 @@ export const D9_MUTANTS = {
         'extra callers would have gone green here, because the plant removes a call rather than ' +
         'adding one, and that is exactly how a census outlives its subject.',
     },
+    {
+      id: 'mut.ai_d9_i1_the_fail_closed_read_disagrees_with_its_writer',
+      pattern: 'D9-I1',
+      location: 'packages/ai/src/gateway/idempotency.ts',
+      anchor:
+        '        if (!(await store.hasSharedTier(tenantId))) {\n' +
+        '          return normaliseEpoch(await store.get(tenantId, key))\n' +
+        '        }',
+      replacement: '        // the fail-closed read asks the shared tier whatever this host is',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: the case `A HOST WITH NO SHARED TIER COMPLETES WITHOUT ANY GUARD, and its holds are purged` in `security_idempotency_epoch_readback.spec.ts` goes red with this planted, watched on 2026-11-20, and no exported auditor under `scripts/` reads this branch. A rule holding that a fail-closed reader must agree with its own writer about which layer is the fleet would have to know a deployment shape from source, which is what the predicate exists to answer at runtime',
+      },
+      severity: 'high',
+      reviewed: '2026-11-20',
+      closedBy: 'abd7abf',
+      why:
+        'THE DEFECT THE CLOSING ROUND FOUND FROM FOUR SIDES, and the one it is worth keeping a ' +
+        'mutant for even though no scan sees it. The fail-closed epoch read asked the shared tier ' +
+        'unconditionally. On a host with no cache peer that answers a confirmed ABSENCE, because sol ' +
+        'folds "there is no shared layer" into a miss rather than making an optional peer a hard ' +
+        'dependency, so `normaliseEpoch` returned the never-bumped epoch and that host`s ' +
+        'fail-closed keyspace was PINNED there: no purge could move it, `bumpEpoch` reported ' +
+        'success, and a paid PII-bearing review hold stayed collectable for the rest of its TTL ' +
+        'after a certified erasure. Two lenses proved it by restoring exactly this line and watching ' +
+        'the hold come back. The plant is the removal of the agreement, because the defect was never ' +
+        'a wrong comparison: it was the writer and the reader disagreeing about which layer this ' +
+        'deployment`s answers live in, and the one fact they now both read is what removes the ' +
+        'disagreement rather than patching either side.',
+    },
+  ],
+  'D9-I6': [
+    {
+      id: 'mut.ai_d9_i6_a_cancelled_run_reports_completed',
+      pattern: 'D9-I6',
+      location: 'packages/ai/src/jobs/ai_batch_job.ts',
+      anchor:
+        "      if (ending.kind === 'walked' && deps.signal.aborted) ending = { kind: 'cancelled' }",
+      replacement: '      // the revocation is read and thrown away, which is the shipped defect',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: `behavior_batch_job_cancelled_run_is_not_completed.spec.ts` goes red with this planted, watched on 2026-11-20. A scan could hold that the abort arm ASSIGNS something, which is one spelling of the repair rather than the property, and the property is that a run cannot reach its emit without having produced an ending value. That is what the union and the total `Record` force at compile time, and a mutant restoring the nullable would not compile at all',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-20',
+      closedBy: 'abd7abf',
+      why:
+        'THE SHIPPED SHAPE EXACTLY, which is why the plant is a deletion. `stopped: string | null` ' +
+        'carried three outcomes in two values, and the arm that skips the remaining documents READ ' +
+        '`deps.signal.aborted` and never assigned the field, so a run revoked after item 1 of 50 ' +
+        'skipped the rest correctly and then emitted `ai_batch_job_completed` having fetched ' +
+        'nothing, embedded nothing and stored nothing. An operator watching the completed series saw ' +
+        'a successful batch. Removing the observation restores that precisely, because the ending ' +
+        'then stays `walked` through a revocation, and the `Record` over the closed ending array ' +
+        'maps `walked` to the completed counter. The other half of the invariant cannot be a mutant ' +
+        'at all: reaching the emit requires an ending value, so the nullable is not expressible, and ' +
+        'a compile error cannot be planted into a source the gate reads as text.',
+    },
   ],
 } as const satisfies Readonly<Record<string, readonly [Mutant, ...Mutant[]]>>

@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 136,
-    "closed": 47,
-    "byHand": 58,
+    "open": 134,
+    "closed": 49,
+    "byHand": 60,
     "repaired": 16
   },
   "rows": [
@@ -504,10 +504,12 @@
     {
       "location": "packages/ai/src/gateway/idempotency.ts:1099",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "'provider_unavailable',",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "abd7abf",
+      "reason": "The literal `provider_unavailable`, the code `bumpEpoch` constructed when its epoch read-back disagreed: a Redis fault reported under the name of the MODEL VENDOR, so an operator chasing a failed erasure step was sent to the provider rail and the compliance run recorded the step with a code from a vocabulary that has nothing to do with the store. The closing round of 2026-11-20 rewrote that whole comparison for a different reason, its finding 4: it asked whether the shared tier holds the value THIS call wrote, an exclusivity question, so two concurrent purges of one tenant made the loser refuse and the three stores declaring `requires: [epoch]` skip, erasing nothing while the rotation was in place. The comparison is against the pre-purge epoch now and the code is `idempotency_store_unavailable`, the rail that actually failed, so the expression is gone and the defect with it. D9-I2 inherits a closed location it did not close; what it still owes here is the code-space spec that makes the whole literal set a rule rather than this one spelling."
     },
     {
       "location": "packages/ai/src/gateway/idempotency.ts:187",
@@ -524,8 +526,8 @@
       "anchorSource": "derived",
       "anchor": "set(tenantId: string, key: string, value: string, ttlMs: number): Promise<void>",
       "lines": 1,
-      "repairedBy": "1083b0ecfc94e47e35ccea8c0496f123ced84bc7",
-      "reason": "D9-I1, and this row is a REPAIR rather than a closure because its line is deliberately unchanged. The anchor is the seam `set(tenantId, key, value, ttlMs): Promise<void>`, and the filed defect is that a fail-closed write path had no failure detector: `void` says nothing, and the wired adapter is a cache measured on `bentocache@1.6.1` to swallow a dead shared layer exactly when it has a local one to fall back on, so a `saveDurable` that told a client to come back may have kept the answer in one pod memory. The repair is `setShared`, a REQUIRED member answering a three-member tier verdict, with `#writeEntry` selecting its write out of a `Record<FailurePolicy, StoreWrite>` whose fail-closed arm is the only one that reaches it. `set` STAYS, with this exact signature, and that is a decision rather than a leftover: for a fail-open writer the outcome of a cache write is deliberately ignored and `void` is the honest spelling of that, so a best-effort write reporting a tier would invite a caller to act on one, which `save` own post-success contract forbids. What was wrong was never this return type but that the fail-closed writers had nothing else to reach for, so \"we have no way to tell\" was the store shape rather than anybody decision. Closing this row would have claimed the line went; leaving it bare would have claimed the defect stayed. It is the floor-in-both-directions case D4 measured and T7 met from the other side, and only this reason tells them apart."
+      "repairedBy": "abd7abf",
+      "reason": "D9-I1, and a repair that leaves its line alone. The anchor is the seam declaration `set(tenantId, key, value, ttlMs): Promise<void>`, and the filed defect is that a fail-closed write path had no failure detector: `void` says nothing, and the wired adapter is a cache measured on `bentocache@1.6.1` to swallow a dead shared layer exactly when it has a local one to fall back on, so a `saveDurable` that told a client to come back may have kept the answer in one pod memory. The repair is `setShared`, a REQUIRED member answering a three-member tier, with `#writeEntry` selecting its write out of a `Record<FailurePolicy, StoreWrite>` whose fail-closed arm is the only one that reaches it. `set` STAYS, with this exact signature, and that is a decision rather than a leftover: for a fail-open writer the outcome of a cache write is deliberately ignored and `void` is the honest spelling of that, so a best-effort write reporting a tier would invite a caller to act on one, which `save` own post-success contract forbids. What was wrong was never this return type but that the fail-closed writers had nothing else to reach for, so \"we have no way to tell\" was the store shape rather than anybody decision. Closing the row would claim the line went; leaving it bare would claim the defect stayed."
     },
     {
       "location": "packages/ai/src/gateway/idempotency.ts:598",
@@ -838,10 +840,12 @@
     {
       "location": "packages/ai/src/jobs/ai_batch_job.ts:226",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "stopped === null ? AI_BATCH_COMPLETED_METRIC : AI_BATCH_FAILED_METRIC,",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "abd7abf",
+      "reason": "The run-level ternary `stopped === null ? AI_BATCH_COMPLETED_METRIC : AI_BATCH_FAILED_METRIC`, which selected one of two series from a nullable carrying three outcomes. The third had no spelling, so the arm that skips the remaining documents READ `deps.signal.aborted` and never assigned the field: a run revoked after item 1 of 50 skipped the rest, correctly, and then emitted `ai_batch_job_completed` having fetched nothing, embedded nothing and stored nothing, which contradicts those constants' own docblock about partitioning a finished run. D9-I6 replaces it with a `BatchRunEnding` union and a `Record` over the closed ending array, so a fourth ending is a compile error at the one place that decides what it means and no nullable is left whose absence reads as success. The expression is gone and cannot be written back without reintroducing the nullable, which no longer typechecks."
     },
     {
       "location": "packages/ai/src/jobs/index.ts:77",

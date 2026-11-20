@@ -90,8 +90,8 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-20',
-  atSpecFiles: 327,
-  sol: { tests: 796, passed: 791, failedByDeclaredFloor: 5 },
+  atSpecFiles: 329,
+  sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
   // for could not have reported this one: a harvest can fall behind the suite without
@@ -150,7 +150,13 @@ export const HARVEST = {
   // 2754 after W8, over one new spec file, `behavior_doctor_reports_an_empty_population.spec.ts`,
   // plus four cases in the stop-reason spec. That closes D1: thirteen rails to go in the bundle
   // and eight of this one landed. sol is at its declared floor of five with the same five names.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2754 },
+  // 2770 after D9-I1, its closing round and D9-I6, over four new spec files: the whole-number
+  // predicate's witness, the cancelled-run witness, and sol's two cases for the write tier and the
+  // shared-tier predicate, which land in sol's own suite rather than this count. sol moves to 809
+  // and is at its declared floor of five with the same five names. The round is the reason this
+  // number moved twice: eight of the cases it added exist because a lens reproduced a defect no
+  // tier here could see, and four of those drive hosts the suite had no shape for.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2770 },
 }
 
 /**

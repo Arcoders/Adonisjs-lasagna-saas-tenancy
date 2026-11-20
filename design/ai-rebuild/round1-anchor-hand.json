@@ -443,6 +443,24 @@
       "status": "closed",
       "closedBy": "11d01cd",
       "reason": "B3. The anchor was `const confirmed = await this.#store.get(tenantId, EPOCH_KEY)`, the read-back that made the GDPR purge gate \"fail-closed verifiably\", and the line is gone because the confirmation now goes through `getShared`, which sol serves with a cache stack built with no local layer. The defect was that BOTH halves of the old claim ran against this process own memory: the write landed in an L1 that absorbs an L2 fault, and the read-back was `local-first`, so it was answered by the entry the line above had just written and `confirmed === epoch` held for any store in any state. This closes rather than repairs in place, because the expression the location named does not exist any more. **D9-I1 IS NOT CLOSED BY THIS**: its other location, `:514`, is the write seam and is untouched and open, so the pattern keeps a filed defect and the closed count must not be read as the invariant landing."
+    },
+    "packages/ai/src/gateway/idempotency.ts:1099": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "abd7abf",
+      "reason": "The literal `provider_unavailable`, the code `bumpEpoch` constructed when its epoch read-back disagreed: a Redis fault reported under the name of the MODEL VENDOR, so an operator chasing a failed erasure step was sent to the provider rail and the compliance run recorded the step with a code from a vocabulary that has nothing to do with the store. The closing round of 2026-11-20 rewrote that whole comparison for a different reason, its finding 4: it asked whether the shared tier holds the value THIS call wrote, an exclusivity question, so two concurrent purges of one tenant made the loser refuse and the three stores declaring `requires: [epoch]` skip, erasing nothing while the rotation was in place. The comparison is against the pre-purge epoch now and the code is `idempotency_store_unavailable`, the rail that actually failed, so the expression is gone and the defect with it. D9-I2 inherits a closed location it did not close; what it still owes here is the code-space spec that makes the whole literal set a rule rather than this one spelling."
+    },
+    "packages/ai/src/jobs/ai_batch_job.ts:226": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "abd7abf",
+      "reason": "The run-level ternary `stopped === null ? AI_BATCH_COMPLETED_METRIC : AI_BATCH_FAILED_METRIC`, which selected one of two series from a nullable carrying three outcomes. The third had no spelling, so the arm that skips the remaining documents READ `deps.signal.aborted` and never assigned the field: a run revoked after item 1 of 50 skipped the rest, correctly, and then emitted `ai_batch_job_completed` having fetched nothing, embedded nothing and stored nothing, which contradicts those constants' own docblock about partitioning a finished run. D9-I6 replaces it with a `BatchRunEnding` union and a `Record` over the closed ending array, so a fourth ending is a compile error at the one place that decides what it means and no nullable is left whose absence reads as success. The expression is gone and cannot be written back without reintroducing the nullable, which no longer typechecks."
+    },
+    "packages/ai/src/gateway/idempotency.ts:514": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "abd7abf",
+      "reason": "D9-I1, and a repair that leaves its line alone. The anchor is the seam declaration `set(tenantId, key, value, ttlMs): Promise<void>`, and the filed defect is that a fail-closed write path had no failure detector: `void` says nothing, and the wired adapter is a cache measured on `bentocache@1.6.1` to swallow a dead shared layer exactly when it has a local one to fall back on, so a `saveDurable` that told a client to come back may have kept the answer in one pod memory. The repair is `setShared`, a REQUIRED member answering a three-member tier, with `#writeEntry` selecting its write out of a `Record<FailurePolicy, StoreWrite>` whose fail-closed arm is the only one that reaches it. `set` STAYS, with this exact signature, and that is a decision rather than a leftover: for a fail-open writer the outcome of a cache write is deliberately ignored and `void` is the honest spelling of that, so a best-effort write reporting a tier would invite a caller to act on one, which `save` own post-success contract forbids. What was wrong was never this return type but that the fail-closed writers had nothing else to reach for, so \"we have no way to tell\" was the store shape rather than anybody decision. Closing the row would claim the line went; leaving it bare would claim the defect stayed."
     }
   }
 }
