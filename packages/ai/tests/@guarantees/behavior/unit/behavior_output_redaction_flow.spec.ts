@@ -18,6 +18,7 @@ import type {
 } from '../../../../src/config/define_config.js'
 import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 import { AI_DLP_MASK, AI_OUTPUT_DLP_METRICS } from '../../../../src/config/constants.js'
+import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The `redactOutput` coherence proofs (the enterprise
@@ -37,6 +38,7 @@ function mapStore(): { store: AiIdempotencyStore; data: Map<string, string> } {
       async get(tenantId, key) {
         return data.get(`${tenantId}|${key}`)
       },
+      getShared: noSharedTier,
       async set(tenantId, key, value) {
         data.set(`${tenantId}|${key}`, value)
       },

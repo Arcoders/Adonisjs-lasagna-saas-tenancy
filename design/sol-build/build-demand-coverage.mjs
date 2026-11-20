@@ -477,9 +477,12 @@ for (const id of [...demands.keys()].sort((a, b) => a - b)) {
 lines.push('')
 lines.push('## Closed rows that carry a note')
 lines.push('')
-lines.push('A closed row prints no note in the ledger, which is why row 48 stayed partial rather than hide a')
-lines.push('contingency. The rows below are closed and carry a note anyway, written when a verdict was re-read')
-lines.push('and kept, so the re-reading is a line here rather than a field only the map\'s author sees.')
+lines.push('A closed row prints no note in the table above, and row 48 stayed PARTIAL for that reason alone:')
+lines.push('its mode waited on a consumer, and a closed row would have hidden the contingency in the only table')
+lines.push('anyone reads. It closed on 2026-11-20 when the consumer landed, and it is in the list below rather')
+lines.push('than silent, which is what this section is for. The rows here are closed and carry a note anyway,')
+lines.push('written when a verdict was re-read and kept or promoted, so the re-reading is a line a reviewer')
+lines.push("reads rather than a field only the map's author sees.")
 lines.push('')
 for (const id of [...demands.keys()].sort((a, b) => a - b)) {
   const e = map.demands[String(id)]

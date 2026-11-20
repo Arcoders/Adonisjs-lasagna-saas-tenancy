@@ -16,6 +16,7 @@ import type {
 import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
+import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * End to end at the controller: a TenantSuspended event mid-stream fires
@@ -74,7 +75,7 @@ test.group('suspend mid-stream (controller)', () => {
       stream: svc,
       registry,
       idempotency: new AiIdempotencyService({
-        store: { get: async () => undefined, set: async () => {} },
+        store: { get: async () => undefined, getShared: noSharedTier, set: async () => {} },
         macKey: deriveAiIdempotencyMacKey('test-app-key'),
       }),
       liveness: watcher,

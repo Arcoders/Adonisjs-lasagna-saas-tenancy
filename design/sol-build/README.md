@@ -37,9 +37,10 @@ zero.** That is a smaller claim than it sounds, and section 6 says why. Twenty-o
 the other eight are `partial`, meaning an invariant exists and answers part of the ask, with the
 residue written down. Read the partial list before believing the zero, because a partial row is the
 one that reads as covered. Two of the original eighteen `closed` rows, 11 and 43, were lowered to
-`partial` by the audit of 2026-09-14, and row 57 was promoted to `closed` on 2026-11-01 when the
-ABI-03 allowlist question it waited on was answered, so the split now reads 38 closed and 26 partial,
-and the gate
+`partial` by the audit of 2026-09-14, row 57 was promoted to `closed` on 2026-11-01 when the
+ABI-03 allowlist question it waited on was answered, and row 48 was promoted on 2026-11-20 when
+CTR-09's `shared-only` mode landed with the consumer its guard field waited for, so the split now
+reads 39 closed and 25 partial, and the gate
 reports a row whose closer lives outside the document owning its surface, five of which are declared.
 
 `21-demand-coverage.md` carries how that was measured and why no other table in this bundle could
@@ -166,7 +167,7 @@ could not be followed without guessing. `23-invariant-anchors.md` section 2 carr
 | `CROSSWALK.md` | 166 symbols mapped to their sol entry point, plus 12 withheld with a reason. | **generated** |
 | `BUNDLE-IMPACT.md` | The 72 documents in the three finished design bundles that name a moved symbol. | **generated** |
 | `INVARIANTS.md` | All 139 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
-| `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 38 closed, 26 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
+| `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 39 closed, 25 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
 | `CARRY-MANIFEST.md` | The 368 files of the package frozen at `e861abd` that wave 2 has to decide about, each with its destination under `packages/sol`, its entry point or the word unpublished, and one of carried, rewritten, dropped or departs, the fourth added 2026-09-24 so that a file leaving for a package wave 10 builds stops reading as a file nothing needs. 0 have no row today: the 368 were taken on 2026-09-29 by `DECISION-2026-09-29-carry-rows.md`, 280 landing, 62 departing and 26 dropped, and each `rewritten` row names why. | **generated** |
 
 `_evidence/` holds the scanners, the JSON they produce, and `MEASUREMENTS.md`, which records what

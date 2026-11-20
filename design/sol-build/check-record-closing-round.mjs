@@ -268,6 +268,71 @@ export function roundOf(text) {
   }
 }
 
+/**
+ * WHY A BODY'S HASH IS ALLOWED TO BE WHAT IT IS, as ONE function both the judgement and the
+ * recorder read, which is the repair of 2026-11-20 and not a tidy-up.
+ *
+ * `--record` used to recompute every hash and write unconditionally, so the documented remedy had a
+ * third branch nobody wrote down: an author could move any body, run `--record`, and leave no reason
+ * anywhere, with this gate green for ever after, because once the ledger matched the body rule 3
+ * could never fire again. That is verbatim the class the ledger exists to close, surviving in the
+ * one command that writes it, and it is the same defect the provenance repair of 2026-11-01 found in
+ * the judgement half: that pass closed it for a block that cites a record and left it open in the
+ * writer. It was measured the honest way, by using it: B3's own editorial correction to CTR-09 went
+ * green through `--record` with no declaration anywhere before this was written.
+ *
+ * So the two documented branches are the only two now. A moved hash is written when the move is
+ * `editorial` (a declaration pinned to the NEW hash) or `unledgered` (a record newer than the date
+ * the ledger accounted for), and refused otherwise. Both callers reading one function is the point:
+ * two readers of one rule is how the gate and its own writer came to disagree.
+ */
+export function moveVerdict({ id, hash, newest, row, editorialByHash }) {
+  if (row.hash === hash) return { kind: 'unmoved' }
+  if (editorialByHash.has(`${id}:${hash}`)) return { kind: 'editorial' }
+  if (!newest) return { kind: 'no-record' }
+  if (row.provenance && newest.date <= row.provenance) {
+    return { kind: 'stale-record', date: newest.date }
+  }
+  return { kind: 'unledgered' }
+}
+
+/**
+ * The ledger `--record` would write, and the moves it refuses to write. Pure, so a case drives it.
+ *
+ * It writes nothing when anything is refused, which is the posture `check-api-report.mjs`'s
+ * `--update` already takes: a partial rewrite of a ledger whose job is to be a readable diff is
+ * worse than no rewrite, because the next run reads the half that landed as accounted for.
+ */
+export function recordedLedger({ docs, prev }) {
+  const editorialByHash = new Map((prev.editorial ?? []).map((e) => [`${e.id}:${e.hash}`, e]))
+  const hashes = {}
+  const refusals = []
+  for (const [doc, text] of docs) {
+    for (const b of blocksOf(text)) {
+      // The provenance recorded beside the hash is the newest date the body attaches to a record, or
+      // null for the hundred-odd original blocks that attach to none. Writing it is what makes the
+      // next in-place edit visible: the hash alone cannot distinguish an edit that named its record
+      // from one that reused a sentence written a month earlier.
+      const hash = bodyHash(b.body)
+      const named = provenanceOf(b.body).filter((p) => p.record)
+      const newest = named.length ? named.reduce((a, p) => (p.date > a.date ? p : a)) : null
+      const row = rowOf((prev.hashes ?? {})[b.id])
+      const verdict = moveVerdict({ id: b.id, hash, newest, row, editorialByHash })
+      if (verdict.kind === 'no-record' || verdict.kind === 'stale-record') {
+        refusals.push(
+          `${doc}'s ${b.id} moved to ${hash} and nothing accounts for the move: ` +
+            (verdict.kind === 'no-record'
+              ? 'the body names no record'
+              : `the newest record it names is dated ${verdict.date}, which this ledger already accounted for`) +
+            `. Name a record, or add {"id": "${b.id}", "hash": "${hash}", "reason": "..."} to the editorial list.`
+        )
+      }
+      hashes[b.id] = { hash, provenance: newest ? newest.date : null }
+    }
+  }
+  return { hashes, refusals }
+}
+
 export function validate({ records, docs, hashes = {}, editorial = [], exempt = NO_CLOSING_ROUND }) {
   const v = []
   let roundsRead = 0
@@ -315,15 +380,19 @@ export function validate({ records, docs, hashes = {}, editorial = [], exempt = 
       const newest = named.length ? named.reduce((a, p) => (p.date > a.date ? p : a)) : null
       const row = rowOf(hashes[b.id])
 
-      if (row.hash !== hash) {
-        if (editorialByHash.has(`${b.id}:${hash}`)) {
-          // Declared editorial, and the declaration is the diff a reviewer sees.
-        } else if (!newest) {
+      const verdict = moveVerdict({ id: b.id, hash, newest, row, editorialByHash })
+      switch (verdict.kind) {
+        case 'unmoved':
+        case 'editorial':
+          // Unchanged, or declared editorial and the declaration is the diff a reviewer sees.
+          break
+        case 'no-record':
           v.push(
             `${doc}'s ${b.id} body does not match the hash ledger and names no record: an invariant change is ` +
               'recorded or declared editorial, and the ledger is rewritten in the same commit',
           )
-        } else if (row.provenance && newest.date <= row.provenance) {
+          break
+        case 'stale-record':
           // THE BRANCH BELOW USED TO SWALLOW THIS, measured on 2026-11-01 by the anchor re-point,
           // which moved thirteen bodies and watched ten of them ask for nothing but a hash rewrite.
           // A block that cites ANY record, however old, named one, so the gate's remedy was to
@@ -332,12 +401,12 @@ export function validate({ records, docs, hashes = {}, editorial = [], exempt = 
           // records the provenance date it accounted for beside the hash, so a body that moved while
           // its newest record-naming date stood still is a change that declares itself or is red.
           v.push(
-            `${doc}'s ${b.id} body moved and the newest record it names is still dated ${newest.date}, which the ` +
+            `${doc}'s ${b.id} body moved and the newest record it names is still dated ${verdict.date}, which the ` +
               'ledger already accounted for: declare the edit editorial with a reason, or name the record that made it',
           )
-        } else {
+          break
+        default:
           v.push(`${doc}'s ${b.id} body does not match the hash ledger; rewrite it with --record in the same commit`)
-        }
       }
 
       for (const p of named) {
@@ -576,6 +645,82 @@ function selfTest() {
   if (!okFresh) bad++
   console.log(`${okFresh ? 'ok  ' : 'FALLA'}  con una fecha posterior la queja vuelve a ser reescribir el ledger  (${fresh.violations[0] ?? 'sin violaciones'})`)
 
+  // `--record` IS NOT A BLESS, which it was until 2026-11-20. These five drive `recordedLedger`
+  // rather than `validate`, because the hole was in the writer and every case above reads the
+  // judgement: all of them stayed green while one command made any edit disappear.
+  // A body naming NO record, which is what the refusal's first arm needs: `edited` above names the
+  // review dated 2026-09-20, so against a ledger row with no provenance it reaches `unledgered` and
+  // is written, correctly. Writing the first two cases with it was a wrong premise rather than a
+  // finding, and they threw instead of failing, which is why they read as a crash and not as a red.
+  const editedBare = [
+    'It holds, and now it permits something.',
+    '',
+    '*Mechanism.* A choke.',
+    '',
+    '*Altitude.* Replaces nothing.',
+  ].join('\n')
+  const recordCases = [
+    [
+      'a moved body with no record is REFUSED rather than written',
+      () => {
+        const docs = new Map([['a.md', doc(editedBare)]])
+        const prev = { hashes: { 'AAA-01': { hash: hashFor(bodyA), provenance: null } }, editorial: [] }
+        const { refusals } = recordedLedger({ docs, prev })
+        return refusals.length === 1 && refusals[0].includes('names no record')
+      },
+    ],
+    [
+      'and the refusal carries the new hash, so the declaration can be written',
+      () => {
+        const docs = new Map([['a.md', doc(editedBare)]])
+        const prev = { hashes: { 'AAA-01': { hash: hashFor(bodyA), provenance: null } }, editorial: [] }
+        const { refusals } = recordedLedger({ docs, prev })
+        return refusals[0].includes(hashFor(editedBare))
+      },
+    ],
+    [
+      'a move whose newest record the ledger already counted is REFUSED too',
+      () => {
+        const docs = new Map([['a.md', doc(edited)]])
+        const prev = {
+          hashes: { 'AAA-01': { hash: hashFor(bodyA), provenance: '2026-09-20' } },
+          editorial: [],
+        }
+        const { refusals } = recordedLedger({ docs, prev })
+        return refusals.length === 1 && refusals[0].includes('already accounted for')
+      },
+    ],
+    [
+      'a move declared editorial against the NEW hash is written',
+      () => {
+        const docs = new Map([['a.md', doc(editedBare)]])
+        const prev = {
+          hashes: { 'AAA-01': { hash: hashFor(bodyA), provenance: null } },
+          editorial: [{ id: 'AAA-01', hash: hashFor(editedBare), reason: 'a rewording' }],
+        }
+        const { hashes, refusals } = recordedLedger({ docs, prev })
+        return refusals.length === 0 && hashes['AAA-01'].hash === hashFor(editedBare)
+      },
+    ],
+    [
+      'a declaration pinned to the OLD hash does not license the new body',
+      () => {
+        const docs = new Map([['a.md', doc(editedBare)]])
+        const prev = {
+          hashes: { 'AAA-01': { hash: hashFor(bodyA), provenance: null } },
+          editorial: [{ id: 'AAA-01', hash: hashFor(bodyA), reason: 'an earlier edit of the same block' }],
+        }
+        const { refusals } = recordedLedger({ docs, prev })
+        return refusals.length === 1
+      },
+    ],
+  ]
+  for (const [name, run] of recordCases) {
+    const ok = run()
+    if (!ok) bad++
+    console.log(`${ok ? 'ok  ' : 'FALLA'}  ${name}`)
+  }
+
   // THE LEDGER'S SHAPE, ROUND-TRIPPED AGAINST THE COMMITTED FILE. `--record` wrote at two spaces
   // over a file committed at one, so the one hash that moved sat inside a 396-line reformat and the
   // ledger stopped being the diff it exists to be. This case fails on the next drift instead.
@@ -612,21 +757,18 @@ if (process.argv.includes('--self-test')) {
 } else if (process.argv.includes('--record')) {
   const { docs } = readTree()
   const prev = existsSync(HASHES) ? JSON.parse(readFileSync(HASHES, 'utf8')) : {}
-  const hashes = {}
-  for (const [, text] of docs) {
-    for (const b of blocksOf(text)) {
-      // The provenance recorded beside the hash is the newest date the body attaches to a record, or
-      // null for the hundred-odd original blocks that attach to none. Writing it is what makes the
-      // next in-place edit visible: the hash alone cannot distinguish an edit that named its record
-      // from one that reused a sentence written a month earlier.
-      const named = provenanceOf(b.body).filter((p) => p.record)
-      const newest = named.length ? named.reduce((a, p) => (p.date > a.date ? p : a)) : null
-      hashes[b.id] = { hash: bodyHash(b.body), provenance: newest ? newest.date : null }
-    }
+  const { hashes, refusals } = recordedLedger({ docs, prev })
+  if (refusals.length > 0) {
+    // Nothing is written, and the refusal carries the hash the declaration needs. See
+    // `recordedLedger`: this command was the third, undocumented branch of the remedy.
+    console.log(`RECHAZADO  ${refusals.length} cuerpo(s) movido(s) sin nada que lo explique:`)
+    for (const x of refusals) console.log(`  - ${x}`)
+    process.exitCode = 1
+  } else {
+    const next = { _: prev._ ?? [], editorial: prev.editorial ?? [], hashes }
+    writeFileSync(HASHES, renderLedger(next))
+    console.log(`escritas ${Object.keys(hashes).length} huellas en ${HASHES}`)
   }
-  const next = { _: prev._ ?? [], editorial: prev.editorial ?? [], hashes }
-  writeFileSync(HASHES, renderLedger(next))
-  console.log(`escritas ${Object.keys(hashes).length} huellas en ${HASHES}`)
 } else {
   const { records, docs } = readTree()
   const ledger = existsSync(HASHES) ? JSON.parse(readFileSync(HASHES, 'utf8')) : { hashes: {}, editorial: [] }

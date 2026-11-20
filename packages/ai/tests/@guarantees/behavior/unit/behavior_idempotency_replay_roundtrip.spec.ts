@@ -38,6 +38,15 @@ function fakeStore() {
       if (failEpochOnly && key === 'ai:idem:epoch') throw new Error('redis flaky')
       return data.get(`${tenantId}|${key}`)?.value
     },
+    // The shared-tier read, modelled the way the real adapter maps it: a store that cannot answer
+    // past the local layer reports `unreachable` rather than throwing, because the production
+    // implementation catches sol's rejection and turns it into this verdict.
+    async getShared(tenantId, key) {
+      if (failGet || (failEpochOnly && key === 'ai:idem:epoch')) {
+        return { tier: 'unreachable', reason: 'redis down' }
+      }
+      return { tier: 'shared', value: data.get(`${tenantId}|${key}`)?.value ?? null }
+    },
     async set(tenantId, key, value, ttlMs) {
       if (failSet) throw new Error('redis down')
       data.set(`${tenantId}|${key}`, { value, ttlMs })

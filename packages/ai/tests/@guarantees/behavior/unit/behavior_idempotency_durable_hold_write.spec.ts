@@ -16,6 +16,7 @@ import {
 } from '../../../../src/config/constants.js'
 import type { RunResilient } from '../../../../src/runtime/resilience_seam.js'
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability'
+import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * `saveDurable` is the write behind the human-review hold, and the only write in the
@@ -66,6 +67,7 @@ function fakeStore() {
       if (key === EPOCH_KEY && epochValue !== undefined) return epochValue
       return data.get(`${tenantId}|${key}`)?.value
     },
+    getShared: noSharedTier,
     async set(tenantId, key, value, ttlMs) {
       if (failSet) throw new Error('redis down')
       data.set(`${tenantId}|${key}`, { value, ttlMs })
@@ -427,6 +429,7 @@ test.group('behavior: the durable hold write fails loudly and says which way', (
       async get(_tenantId, key) {
         return key === EPOCH_KEY ? ({ not: 'an epoch' } as unknown as string) : undefined
       },
+      getShared: noSharedTier,
       async set() {},
     }
 

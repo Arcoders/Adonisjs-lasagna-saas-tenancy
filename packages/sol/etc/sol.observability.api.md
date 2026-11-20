@@ -14,7 +14,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 export const breaker: TenantBreaker;
 
 // @public
-export const CACHE_READ_MODES: readonly ["local-first"];
+export const CACHE_READ_MODES: readonly ["local-first", "shared-only"];
 
 // @public
 export function cacheFor(tenant: {

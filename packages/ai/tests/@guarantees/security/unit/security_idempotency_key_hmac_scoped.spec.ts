@@ -3,6 +3,7 @@ import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyScope,
 } from '../../../../src/async/idempotency.js'
+import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * Key scoping: the cache key is an HMAC binding tenant + principal + session + header
@@ -16,6 +17,7 @@ function service(): AiIdempotencyService {
       async get() {
         return undefined
       },
+      getShared: noSharedTier,
       async set() {},
     },
     macKey: deriveAiIdempotencyMacKey('app-key-under-test'),
@@ -111,11 +113,11 @@ test.group('idempotency key scoping', () => {
 
   test('different APP_KEYs derive unrelated keyspaces', ({ assert }) => {
     const a = new AiIdempotencyService({
-      store: { get: async () => undefined, set: async () => {} },
+      store: { get: async () => undefined, getShared: noSharedTier, set: async () => {} },
       macKey: deriveAiIdempotencyMacKey('app-key-a'),
     })
     const b = new AiIdempotencyService({
-      store: { get: async () => undefined, set: async () => {} },
+      store: { get: async () => undefined, getShared: noSharedTier, set: async () => {} },
       macKey: deriveAiIdempotencyMacKey('app-key-b'),
     })
     assert.notEqual(a.entryKey(base, '0'), b.entryKey(base, '0'))

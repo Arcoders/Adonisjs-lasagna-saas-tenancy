@@ -4,6 +4,7 @@ import AiIdempotencyService, {
   type AiIdempotencyStore,
 } from '../../../../src/async/idempotency.js'
 import { encodeQueryVector } from '../../../../src/cost/semantic_cache.js'
+import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The similarity index is an optimisation, so every way it can fail resolves to "no
@@ -45,6 +46,7 @@ test.group('resilience | a broken index is a cache miss, never a refusal', () =>
       async get() {
         throw new Error('redis is down')
       },
+      getShared: noSharedTier,
       async set() {},
     })
     assert.deepEqual([...(await idem.readSemanticIndex(TENANT))], [])
@@ -59,6 +61,7 @@ test.group('resilience | a broken index is a cache miss, never a refusal', () =>
         async get() {
           throw new Error('redis is down')
         },
+        getShared: noSharedTier,
         async set() {},
       },
       'fail-closed'
@@ -82,6 +85,7 @@ test.group('resilience | a broken index is a cache miss, never a refusal', () =>
         async get() {
           return undefined
         },
+        getShared: noSharedTier,
         async set() {},
       },
       macKey: MAC_KEY,
@@ -115,6 +119,7 @@ test.group('resilience | a broken index is a cache miss, never a refusal', () =>
         async get() {
           return undefined
         },
+        getShared: noSharedTier,
         async set() {},
       },
       macKey: MAC_KEY,
@@ -135,6 +140,7 @@ test.group('resilience | a broken index is a cache miss, never a refusal', () =>
       async get() {
         return undefined
       },
+      getShared: noSharedTier,
       async set() {
         throw new Error('redis is down')
       },
@@ -152,6 +158,7 @@ test.group('resilience | a broken index is a cache miss, never a refusal', () =>
       async get(tenantId, key) {
         return map.get(`${tenantId}:${key}`)
       },
+      getShared: noSharedTier,
       async set(tenantId, key, value) {
         map.set(`${tenantId}:${key}`, value)
       },

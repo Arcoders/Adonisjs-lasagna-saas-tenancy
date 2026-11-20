@@ -1,7 +1,11 @@
 import { test } from '@japa/runner'
 import AiExtractController from '../../../../src/extraction/ai_extract_controller.js'
 import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
-import AiIdempotencyService, { remainingLifetimeMs } from '../../../../src/async/idempotency.js'
+import AiIdempotencyService, {
+  remainingLifetimeMs,
+  type AiIdempotencyStore,
+  type AiSharedRead,
+} from '../../../../src/async/idempotency.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   AI_REVIEW_HOLD_TTL_MS,
@@ -30,6 +34,7 @@ import type {
   AIStreamRequest,
   StreamFragment,
 } from '../../../../src/config/ai_provider_contract.js'
+import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The extraction end to end, with the provider and the spine as doubles.
@@ -226,14 +231,18 @@ function build(options: {
   answers: readonly (string | null)[]
   ai?: AiConfig
   audits?: AiExtractionAuditEvent[]
-  /** A store with a memory, for the tests where an answer is held and collected later. */
-  store?: {
-    get: (tenantId: string, key: string) => Promise<string | undefined>
-    // The ttl is in the signature on purpose. It used to be dropped here, which made
-    // every entry's lifetime unobservable in the whole package and hid a challenge
-    // saved at the 60-second replay window while its token advertised 300.
-    set: (tenantId: string, key: string, payload: string, ttlMs: number) => Promise<void>
-  }
+  /**
+   * A store with a memory, for the tests where an answer is held and collected later.
+   *
+   * THE SEAM'S OWN TYPE and not a structural copy of it, as of 2026-11-20. The copy declared `get`
+   * and `set` only, so when the seam gained `getShared` this option went on accepting a double
+   * without one and the compiler had nothing to say: a shape written out by hand beside an
+   * interface is a shape that stops matching it in silence. The ttl stays in the signature it
+   * always had, which is the interface's own: it used to be dropped here, and that made every
+   * entry's lifetime unobservable in the whole package and hid a challenge saved at the 60-second
+   * replay window while its token advertised 300.
+   */
+  store?: AiIdempotencyStore
   /** Present only where human review is meant to be wired. */
   macKey?: Buffer
   ledger?: AiActionLedger
@@ -261,7 +270,11 @@ function build(options: {
       get: (name: string) => (name === provider.name ? provider : undefined),
     } as unknown as AIProviderRegistry,
     idempotency: new AiIdempotencyService({
-      store: options.store ?? { get: async () => undefined, set: async () => {} },
+      store: options.store ?? {
+        get: async () => undefined,
+        getShared: noSharedTier,
+        set: async () => {},
+      },
       macKey: Buffer.alloc(32, 7),
     }),
     ...(options.macKey ? { confirmationMacKey: options.macKey } : {}),
@@ -555,7 +568,7 @@ test.group('AiExtractController', () => {
         get: (name: string) => (name === provider.name ? provider : undefined),
       } as unknown as AIProviderRegistry,
       idempotency: new AiIdempotencyService({
-        store: { get: async () => undefined, set: async () => {} },
+        store: { get: async () => undefined, getShared: noSharedTier, set: async () => {} },
         macKey: Buffer.alloc(32, 7),
       }),
       liveness: new TenantLivenessWatcher(),
@@ -590,7 +603,7 @@ test.group('AiExtractController', () => {
         get: (name: string) => (name === provider.name ? provider : undefined),
       } as unknown as AIProviderRegistry,
       idempotency: new AiIdempotencyService({
-        store: { get: async () => undefined, set: async () => {} },
+        store: { get: async () => undefined, getShared: noSharedTier, set: async () => {} },
         macKey: Buffer.alloc(32, 7),
       }),
       liveness: new TenantLivenessWatcher(),
@@ -1177,6 +1190,13 @@ function memoryStore(
       // this way.
       if (options.failGet?.(key) === true) throw new Error('redis down')
       return map.get(`${tenantId}:${key}`)
+    },
+    // The shared tier, mirroring the same map: this double is the one with a memory, so the honest
+    // answer is what that memory holds. It honours `failGet` the way the real adapter does, which
+    // is by reporting the tier it could not reach rather than by throwing.
+    getShared: async (tenantId: string, key: string): Promise<AiSharedRead> => {
+      if (options.failGet?.(key) === true) return { tier: 'unreachable', reason: 'redis down' }
+      return { tier: 'shared', value: map.get(`${tenantId}:${key}`) ?? null }
     },
     set: async (tenantId: string, key: string, payload: string, ttlMs: number) => {
       // A write that takes real time, so a lifetime anchored at the WRITE and one

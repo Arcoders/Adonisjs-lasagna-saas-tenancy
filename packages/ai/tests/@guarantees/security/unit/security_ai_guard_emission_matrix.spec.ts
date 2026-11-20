@@ -331,6 +331,9 @@ async function idempotencyReplay(content: string): Promise<unknown> {
       async get(tenantId, key) {
         return data.get(`${tenantId}|${key}`)
       },
+      async getShared(tenantId, key) {
+        return { tier: 'shared', value: data.get(`${tenantId}|${key}`) ?? null }
+      },
       async set(tenantId, key, value) {
         data.set(`${tenantId}|${key}`, value)
       },

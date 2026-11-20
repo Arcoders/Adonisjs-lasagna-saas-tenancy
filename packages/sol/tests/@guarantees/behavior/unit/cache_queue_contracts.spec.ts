@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import {
+  SERVED_CACHE_READ_MODES,
   createCache,
   resetCacheAnnouncementForTesting,
   resetCacheFallbackForTesting,
@@ -47,24 +48,46 @@ const CONFIG = {
   },
 } as unknown as MultitenancyConfig
 
-/** A stand-in for the library's cache provider, honouring the prefix the adapter writes. */
+/**
+ * A stand-in for the library's cache provider, honouring the prefix the adapter writes.
+ *
+ * IT MODELS TWO LAYERS AND TWO STORES, because that is what CTR-09's second mode is about and a
+ * one-map fake cannot tell the two modes apart at all. `store` is the shared layer, the L2 every
+ * process sees, and it keeps that name because every case written before the mode existed asserts
+ * against it. `local` is the one layer this process has in front of it. The configured store reads
+ * local first and writes both; the shared store reads and writes only the shared layer, and
+ * `failShared` makes its reads throw the way a dead Redis does.
+ *
+ * WHAT A FAKE OF THIS SHAPE CAN AND CANNOT PROVE, since it encodes the thing under question. The
+ * four behaviours it models are readings of `bentocache@1.6.1`'s compiled build, recorded line by
+ * line in the adapter's module docblock: the local layer is constructed only when a store declares
+ * one, a read of a store with none consults and populates nothing local, a remote fault throws
+ * rather than falls back exactly when there is no local layer to fall back on, and both stores
+ * address one keyspace. What these cases prove is that the ADAPTER routes each mode to the store it
+ * names and lets a fault out rather than swallowing it. That the library behaves as modelled is
+ * owed to the fault-injection tier, which this package still does not have.
+ */
 function fakeProvider() {
   const store = new Map<string, unknown>()
-  const api = {
+  const local = new Map<string, unknown>()
+  const state = { failShared: false }
+
+  const sharedLayer = {
     namespace(ns: string) {
       return {
-        ...api,
+        ...sharedLayer,
         async clear() {
           for (const key of [...store.keys()]) if (key.startsWith(`${ns}:`)) store.delete(key)
         },
       }
     },
     async get<T>({ key }: { key: string }): Promise<T> {
-      // The library answers `undefined` for a key it does not hold, which is exactly the ambiguity
-      // the adapter's envelope exists to resolve.
+      // No local layer to fall back on, so a fault leaves rather than resolving to a value.
+      if (state.failShared) throw new Error('E_L2_CACHE_ERROR')
       return store.get(key) as T
     },
     async set({ key, value }: { key: string; value: unknown }) {
+      if (state.failShared) throw new Error('E_L2_CACHE_ERROR')
       store.set(key, value)
       return true
     },
@@ -75,7 +98,50 @@ function fakeProvider() {
       store.clear()
     },
   }
-  return { api, store }
+
+  const configured = {
+    namespace(ns: string) {
+      return {
+        ...configured,
+        async clear() {
+          for (const map of [local, store]) {
+            for (const key of [...map.keys()]) if (key.startsWith(`${ns}:`)) map.delete(key)
+          }
+        },
+      }
+    },
+    async get<T>({ key }: { key: string }): Promise<T> {
+      // The library answers `undefined` for a key it does not hold, which is exactly the ambiguity
+      // the adapter's envelope exists to resolve. Local first, and the shared fault is swallowed
+      // here because there IS a local layer to answer from.
+      if (local.has(key)) return local.get(key) as T
+      if (state.failShared) return undefined as T
+      const found = store.get(key)
+      if (found !== undefined) local.set(key, found)
+      return found as T
+    },
+    async set({ key, value }: { key: string; value: unknown }) {
+      local.set(key, value)
+      if (!state.failShared) store.set(key, value)
+      return true
+    },
+    async delete({ key }: { key: string }) {
+      local.delete(key)
+      return store.delete(key)
+    },
+    async clear() {
+      local.clear()
+      store.clear()
+    },
+  }
+
+  const api = {
+    ...configured,
+    use(name: 'cache' | 'shared') {
+      return name === 'shared' ? sharedLayer : configured
+    },
+  }
+  return { api, store, local, state }
 }
 
 /** A stand-in for one engine queue handle, recording what the adapter asked of it. */
@@ -222,12 +288,72 @@ test.group('CTR-02 and CTR-09: the tenant cache', (group) => {
     assert.isTrue((await cache.shared.read('process-wide')).hit)
   })
 
-  test('the mode vocabulary is closed, and shared-only is NOT in it yet', ({ assert }) => {
-    // CTR-09's guard field: `shared-only` lands in the wave that lands a consumer that enters it,
-    // carries no `@publishedFor` tag, and is deleted rather than tagged if none ever does. The one
-    // entrant the ledger names is in the AI satellite, which this repository has not carried.
-    assert.deepEqual([...CACHE_READ_MODES], ['local-first'])
-    assert.notInclude([...CACHE_READ_MODES] as string[], 'shared-only')
+  test('the mode vocabulary is closed and the adapter serves every member of it', ({ assert }) => {
+    // This case read `assert.notInclude([...CACHE_READ_MODES], 'shared-only')` until 2026-11-20,
+    // pinning the absence under CTR-09's guard field: the mode lands in the wave that lands a
+    // consumer entering it and is deleted rather than tagged if none ever does. The AI satellite's
+    // `bumpEpoch` is that consumer and landed with it, so the pin moves to the state that now
+    // holds. The second assertion is the one worth having: `SERVED_CACHE_READ_MODES` is derived
+    // from the adapter's catalogue, so this compares the contract against the thing that can
+    // actually be missing an entry. Until the same day it was literally `= CACHE_READ_MODES`, and
+    // an assertion like this one would have compared the array with itself.
+    assert.deepEqual([...CACHE_READ_MODES], ['local-first', 'shared-only'])
+    assert.deepEqual([...SERVED_CACHE_READ_MODES], [...CACHE_READ_MODES])
+  })
+
+  test('SHARED-ONLY PASSES THE LOCAL LAYER, which is CTR-09 first mutant', async ({ assert }) => {
+    const { api, store, local } = fakeProvider()
+    const cache = createCache({ loadLibrary: async () => api })
+    const key = `${TENANT_CACHE_PREFIX}t1:epoch`
+
+    // A poisoned local layer: the state a process is in whenever it wrote a value the shared layer
+    // never took, which is the whole subject of the AI's purge read-back.
+    local.set(key, { v: 'stale-local' })
+    store.set(key, { v: 'real-shared' })
+
+    const localFirst = await cache.cacheFor('t1').read<string>('epoch', 'local-first')
+    const sharedOnly = await cache.cacheFor('t1').read<string>('epoch', 'shared-only')
+
+    assert.equal(localFirst.hit ? localFirst.value : null, 'stale-local')
+    assert.equal(
+      sharedOnly.hit ? sharedOnly.value : null,
+      'real-shared',
+      'the mode is worth nothing unless the local value cannot supply the answer'
+    )
+    // The null arm CTR-09 asks for: the two paths are distinguishable in the environment the case
+    // runs in, rather than merely differently named.
+    assert.notEqual(localFirst.hit ? localFirst.value : null, sharedOnly.hit ? sharedOnly.value : 0)
+  })
+
+  test('a shared-only read leaves nothing behind for the next local read', async ({ assert }) => {
+    const { api, store, local } = fakeProvider()
+    const cache = createCache({ loadLibrary: async () => api })
+    store.set(`${TENANT_CACHE_PREFIX}t1:k`, { v: 'from-shared' })
+
+    await cache.cacheFor('t1').read<string>('k', 'shared-only')
+
+    assert.lengthOf(
+      [...local.keys()],
+      0,
+      'a mode that warmed the local layer would answer its own next question'
+    )
+  })
+
+  test('A DEAD SHARED LAYER REJECTS A SHARED-ONLY READ while local-first answers', async ({
+    assert,
+  }) => {
+    const { api, local, state } = fakeProvider()
+    const cache = createCache({ loadLibrary: async () => api })
+    local.set(`${TENANT_CACHE_PREFIX}t1:k`, { v: 'local-copy' })
+    state.failShared = true
+
+    const localFirst = await cache.cacheFor('t1').read<string>('k', 'local-first')
+    assert.equal(localFirst.hit ? localFirst.value : null, 'local-copy')
+
+    // Section 4's fifth row, fail-closed, and the adapter catching this would be the defect: a
+    // caller asking what the fleet can see must not be told "nothing" when the answer is "I could
+    // not look".
+    await assert.rejects(() => cache.cacheFor('t1').read('k', 'shared-only'))
   })
 })
 
@@ -275,6 +401,27 @@ test.group('CTR-02: the cache without its optional peer', (group) => {
     await cache.cacheFor('t2').read('b', 'local-first')
     await cache.cacheFor('t2').forget('b')
     assert.lengthOf(said, 1, 'an operator who filters a repeated line has not been told anything')
+  })
+
+  test('SHARED-ONLY MISSES HERE while local-first hits, which is CTR-09 second mutant', async ({
+    assert,
+  }) => {
+    const said: string[] = []
+    const cache = createCache({ loadLibrary: async () => null, announce: (m) => said.push(m) })
+
+    await cache.cacheFor('t1').write('a', 'value')
+    const localFirst = await cache.cacheFor('t1').read<string>('a', 'local-first')
+    const sharedOnly = await cache.cacheFor('t1').read<string>('a', 'shared-only')
+
+    assert.isTrue(localFirst.hit, 'the in-process map is the whole of this host cache')
+    assert.isFalse(
+      sharedOnly.hit,
+      'and it is not a shared layer, so the mode answers a miss rather than this value'
+    )
+    // The miss is attributable to the absent shared layer rather than to an empty store, which is
+    // why both reads are in one case against one written key. And it still announces: a process
+    // entering the mode on a host with no peer is exactly the operator who needs to be told.
+    assert.lengthOf(said, 1)
   })
 
   test('a stored null is still a hit on the degraded store', async ({ assert }) => {

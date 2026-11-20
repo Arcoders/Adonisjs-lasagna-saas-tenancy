@@ -505,13 +505,48 @@ export interface AiCachedResponseExpectation<K extends CachedResponseKind> {
 }
 
 /**
+ * The tiers a shared-tier read can come back from, closed so neither can be invented.
+ *
+ * `shared` means the shared layer answered, and its `value` is what the other processes in the
+ * fleet can see, `null` included. `unreachable` means the shared layer could not be consulted at
+ * all, which is a different fact from an absent value and the whole reason this is a verdict rather
+ * than a `string | undefined`. D9-I1 declares both and names the reason: a fail-closed caller whose
+ * only failure detector is a throw has nothing to throw when the cache under it is built to
+ * swallow, so the tier is returned instead of inferred.
+ */
+export const AI_SHARED_READ_TIERS = ['shared', 'unreachable'] as const
+
+/** What {@link AiIdempotencyStore.getShared} answers. D9-I1's `AiSharedRead`, verbatim. */
+export type AiSharedRead =
+  | { readonly tier: 'shared'; readonly value: string | null }
+  | { readonly tier: 'unreachable'; readonly reason: string }
+
+/**
  * The tenant-aware storage seam the provider backs with the kernel's
  * `cacheFor(tenant)` namespace (memory L1 + Redis L2). Kept narrow and
  * injected so gateway modules never value-import the eager `/services`
  * barrel, and so unit specs run against a Map.
+ *
+ * `get` AND `getShared` ARE TWO QUESTIONS AND NOT TWO SPEEDS, which is the distinction this seam
+ * exists to make spellable. `get` is the fail-open read every replay path wants: whatever this
+ * process can answer fastest, and a store outage resolves to nothing rather than to an error.
+ * `getShared` is the fail-closed one: it passes the local layer, so what it answers is a fact about
+ * what the OTHER processes can see, and it says `unreachable` rather than inventing an absence when
+ * the shared layer is down. Only `bumpEpoch` reaches it today, and the reason it has to is that its
+ * own predecessor was a `get` whose answer the same call had just written.
+ *
+ * WHAT A `shared` TIER WITH A NULL VALUE DOES NOT PROVE, stated here because a future caller will
+ * want it to. A host running without the kernel's optional cache peer has no shared layer at all,
+ * and sol's contract folds that into a miss by CTR-09's fail posture, so this seam reports it as
+ * `{tier: 'shared', value: null}`. That answer is safe to compare against a value the caller itself
+ * just wrote, which is what the purge does, and unsafe to read as an answer in its own right: a
+ * caller treating it as "no purge has happened" would be reading a fleet-wide fact off a process
+ * that cannot see the fleet. Splitting that out is D9-I1's `Record<FailurePolicy, StoreRead>`, where
+ * `#currentEpoch` picks its read by policy, and it is deliberately not done here.
  */
 export interface AiIdempotencyStore {
   get(tenantId: string, key: string): Promise<string | undefined | null>
+  getShared(tenantId: string, key: string): Promise<AiSharedRead>
   set(tenantId: string, key: string, value: string, ttlMs: number): Promise<void>
 }
 
@@ -1113,11 +1148,38 @@ export default class AiIdempotencyService {
    * cache ops this is FAIL-CLOSED: a GDPR purge that silently did nothing would
    * be a compliance bug, so the caller must see it.
    *
-   * Fail-closed VERIFIABLY: a `set` that a misbehaving store
-   * silently no-ops resolves without throwing, leaving the old epoch resolving
-   * and pre-purge responses replayable. So we read the epoch back and confirm
-   * the new value landed; a store outage (the `set` or the read-back throws) or
-   * an unconfirmed value both throw, never a false success.
+   * WHAT THIS DOCBLOCK CLAIMED UNTIL 2026-11-20 AND WHY IT WAS FALSE, which is worth more than the
+   * repair. It said the rotation was "fail-closed VERIFIABLY", on the argument that a `set` a
+   * misbehaving store silently no-ops resolves without throwing, so the epoch is read back and
+   * "a store outage (the `set` or the read-back throws) or an unconfirmed value both throw, never a
+   * false success". Every clause of that was true of the code and false of the deployment, because
+   * BOTH halves of it ran against the same process's local memory layer:
+   *
+   *   - The `set` reached `cacheFor(tenant).write`, whose stack has an L1 in front of Redis.
+   *     Measured on `bentocache@1.6.1`: a remote fault is swallowed into a fallback exactly when
+   *     the stack has a local layer to fall back on, so with Redis down the write RESOLVED, having
+   *     landed in this process and nowhere else.
+   *   - The read-back was `get`, which is `local-first`, so it was answered by the very L1 entry
+   *     the line above had just written. `confirmed === epoch` was therefore true by construction,
+   *     for any store, in any state, including a dead one.
+   *
+   * So the one path in this package that a compliance obligation hangs off reported success having
+   * rotated an epoch that no other pod could see, while every other process went on serving
+   * pre-purge answers under the old one. Nothing could notice: this is round 1's location 61, and
+   * the three cases in `security_idempotency_epoch_readback.spec.ts` were green throughout because
+   * all three drove it with a store whose `get` does not reflect its own `set`, which is a state the
+   * real wiring cannot be in.
+   *
+   * WHAT MAKES IT TRUE NOW is that the confirmation is a read the local layer cannot answer.
+   * `getShared` goes through sol's `shared-only` mode, a stack built with no local driver at all, so
+   * a confirmed rotation means the bytes are in the tier the rest of the fleet reads. A dead shared
+   * layer comes back `unreachable` and refuses rather than confirming, and a value that is absent or
+   * is not the one just written refuses as before. The price is declared rather than hidden: on a
+   * host running without the cache peer there is no shared tier to confirm anything, so this call
+   * refuses every time, and a purge on such a host cannot be completed until the peer is installed.
+   * That is the posture `TenantQueue`'s row in `12-contracts.md` section 4 already took for the same
+   * reason, and the alternative was to let one process's own memory certify a fleet-wide erasure,
+   * which is the defect above.
    */
   async bumpEpoch(tenantId: string): Promise<void> {
     // Epoch lives well past any entry so a mid-window expiry cannot resurrect
@@ -1125,12 +1187,20 @@ export default class AiIdempotencyService {
     const epochTtl = Math.max(24 * 60 * 60 * 1000, this.#ttlMs * 10)
     const epoch = this.#newEpoch()
     await this.#store.set(tenantId, EPOCH_KEY, epoch, epochTtl)
-    const confirmed = await this.#store.get(tenantId, EPOCH_KEY)
-    if (confirmed !== epoch) {
+    const confirmed = await this.#store.getShared(tenantId, EPOCH_KEY)
+    if (confirmed.tier === 'unreachable') {
+      throw new AIException(
+        'idempotency_store_unavailable',
+        'Refusing to confirm the AI response-cache purge: the idempotency store could not be read ' +
+          `past this process's own memory, so the rotation cannot be shown to have reached the ` +
+          `other processes serving this tenant (${confirmed.reason}). Retry the purge.`
+      )
+    }
+    if (confirmed.value !== epoch) {
       throw new AIException(
         'provider_unavailable',
         'Refusing to confirm the AI response-cache purge: the idempotency epoch did not rotate ' +
-          'verifiably (the store did not read back the new value). Retry the purge.'
+          'verifiably (the shared store did not read back the new value). Retry the purge.'
       )
     }
   }

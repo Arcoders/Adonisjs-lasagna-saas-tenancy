@@ -17,6 +17,7 @@ import type {
   AIStreamRequest,
   StreamFragment,
 } from '../../../../src/config/ai_provider_contract.js'
+import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * Registering a provider is wiring. Allow-listing it is permission. The router has to
@@ -108,7 +109,7 @@ function build(options: { allowedProviders: readonly string[]; catalogProvider: 
       get: (name: string) => (name === 'acme' ? provider : undefined),
     } as unknown as AIProviderRegistry,
     idempotency: new AiIdempotencyService({
-      store: { get: async () => undefined, set: async () => {} },
+      store: { get: async () => undefined, getShared: noSharedTier, set: async () => {} },
       macKey: Buffer.alloc(32, 7),
     }),
     liveness: new TenantLivenessWatcher(),

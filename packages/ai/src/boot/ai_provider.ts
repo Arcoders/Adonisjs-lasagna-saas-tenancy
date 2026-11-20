@@ -288,12 +288,31 @@ export default definePlugin({
       // CTR-09's door has two forms now, and neither is `get`/`set`. A read names its mode, so a
       // caller cannot be vague about whether a local answer will do, and a miss is `{hit: false}`
       // rather than `undefined`, so "no value" and "the value is undefined" stop being one thing.
-      // `'local-first'` is the only mode the kernel publishes today and it is what the frozen
-      // `get` asked for implicitly.
+      // `'local-first'` is what the frozen `get` asked for implicitly; `'shared-only'` landed in the
+      // kernel on 2026-11-20 with `getShared` below as its one entrant in the workspace, so if this
+      // literal ever stops entering it, CTR-09's guard field has the mode deleted rather than tagged.
       const store: AiIdempotencyStore = {
         async get(tenantId, key) {
           const found = await cacheFor(tenantId).read<string>(key, 'local-first')
           return found.hit ? found.value : undefined
+        },
+        // The fail-closed read, and the ONLY place in this package that enters `shared-only`. The
+        // try is the whole point rather than defensive habit: that mode's stack has no local layer,
+        // which per CTR-09 is also why a dead L2 rejects there instead of resolving to a local
+        // value, and swallowing the rejection here would hand the purge an absence it would read as
+        // a confirmed one. A miss is reported as the shared tier's `null` and not as a failure,
+        // because the caller compares it against a value it wrote itself; the seam's docblock
+        // carries what that costs on a host with no shared layer at all.
+        async getShared(tenantId, key) {
+          try {
+            const found = await cacheFor(tenantId).read<string>(key, 'shared-only')
+            return { tier: 'shared', value: found.hit ? found.value : null }
+          } catch (error) {
+            return {
+              tier: 'unreachable',
+              reason: error instanceof Error ? error.message : String(error),
+            }
+          }
         },
         async set(tenantId, key, value, ttlMs) {
           await cacheFor(tenantId).write(key, value, { ttlMs })

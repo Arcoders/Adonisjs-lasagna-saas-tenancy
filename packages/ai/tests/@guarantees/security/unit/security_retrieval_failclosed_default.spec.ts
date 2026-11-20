@@ -19,6 +19,7 @@ import {
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { AIMessage, AIProviderContract } from '../../../../src/config/ai_provider_contract.js'
+import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The fail-closed retrieval default, mirroring the mount gate.
@@ -126,7 +127,7 @@ test.group('retrieval fail-closed default', (group) => {
       stream: svc,
       registry,
       idempotency: new AiIdempotencyService({
-        store: { async get() {}, async set() {} },
+        store: { async get() {}, getShared: noSharedTier, async set() {} },
         macKey: deriveAiIdempotencyMacKey('test-app-key'),
       }),
       liveness: new TenantLivenessWatcher(),
@@ -164,7 +165,7 @@ test.group('retrieval fail-closed default', (group) => {
         stream: svc,
         registry,
         idempotency: new AiIdempotencyService({
-          store: { async get() {}, async set() {} },
+          store: { async get() {}, getShared: noSharedTier, async set() {} },
           macKey: deriveAiIdempotencyMacKey('test-app-key'),
         }),
         liveness: new TenantLivenessWatcher(),

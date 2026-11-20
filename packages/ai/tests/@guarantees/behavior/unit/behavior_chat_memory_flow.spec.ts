@@ -12,6 +12,7 @@ import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helper
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { FakeRedisLists } from '../../../helpers/fake_redis_lists.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
+import { noSharedTier } from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The conversation-memory flow through the real chat controller: turn 1
@@ -29,6 +30,7 @@ function mapStore(): { store: AiIdempotencyStore; data: Map<string, string> } {
       async get(tenantId, key) {
         return data.get(`${tenantId}|${key}`)
       },
+      getShared: noSharedTier,
       async set(tenantId, key, value) {
         data.set(`${tenantId}|${key}`, value)
       },

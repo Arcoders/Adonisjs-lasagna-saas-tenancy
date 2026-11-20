@@ -68,6 +68,11 @@
    "id": "ABI-03",
    "hash": "5a2bb7688fb2d560",
    "reason": "a sentence of FACT about this tree became false when the gate it said did not exist was written, on 2026-11-04: the block read \"it is not written, it is not scheduled\" and the scan it names now sits in scripts/ with a register row and an array for it to read. Three counts the block quoted were re-measured in the same pass and were stale by three commits, 23 pairs over 15 modules against the 20 over 14 of 2026-11-01, and the partition gained a third shape it had not predicted, one node: builtin that engines.node declares. Nothing the invariant REQUIRES changed: the two classes, the shrink rule, the rule that a class-two entry names a substantiating invariant, and the fail posture are all as they were, which is why this is editorial rather than a record owing a round"
+  },
+  {
+   "id": "CTR-09",
+   "hash": "3df702e04c929f19",
+   "reason": "two sentences that reported the state of the world rather than a requirement, corrected on 2026-11-20 when the mode landed with its entrant. The guard field said the read-back at idempotency.ts:1096 \"is not a current entrant at all, because AI's IDN-01 deletes it\", and it IS the entrant now, because with the mode in hand that read was repaired rather than deleted, which is the outcome this block's own altitude field claims for itself. And it said demand 48 \"is routed partial rather than closed\" on the contingency, which is discharged, so the row is closed and keeps its note in the ledger's closed-rows-with-a-note section. NOTHING THE BLOCK REQUIRES MOVED: the statement, the mechanism, the fail posture, the mutants and the rule that a mode no consumer enters is deleted rather than tagged are untouched, which is why this is editorial and owes no round. It is the same class as this block's own earlier row and as ISO-06's, a block whose citation of another document's state went stale while what it demands stood still"
   }
  ],
  "hashes": {

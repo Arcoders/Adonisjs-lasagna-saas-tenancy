@@ -44,21 +44,35 @@ export const TENANT_CACHE_PREFIX = 'tenant:'
 /**
  * The staleness a tenant-scoped read is willing to accept, closed so no read can leave it unstated.
  *
- * ONE MEMBER TODAY, AND THE MISSING ONE IS A COMMITMENT RATHER THAN AN OVERSIGHT. CTR-09 describes
- * two modes, `local-first` and `shared-only`, and its own guard field records the decision that
- * governs the second: "`shared-only` lands in the wave that lands a consumer that enters it, it
- * carries no `@publishedFor` tag, and if no consumer enters it the mode is deleted rather than
- * tagged". Sol has no reader of its own that needs it. The one entrant the ledger names is the
- * `AiIdempotencyStore` literal in the AI satellite, which this repository has not carried yet, so
- * the mode is NOT here. Landing it now would be the eleventh way a guard goes inert: a published
- * mode, a stack built to serve it, and nobody on earth entering it, with a tag to keep it alive.
+ * TWO MEMBERS, AND THE SECOND LANDED ON 2026-11-20 WITH THE ENTRANT THAT EARNS IT. CTR-09's guard
+ * field is the rule this array answers to: "`shared-only` lands in the wave that lands a consumer
+ * that enters it, it carries no `@publishedFor` tag, and if no consumer enters it the mode is
+ * deleted rather than tagged". The entrant is the AI satellite's `bumpEpoch`, which rotates a
+ * tenant's idempotency epoch on a GDPR purge and then reads the epoch back to confirm the rotation
+ * landed. Sol still has no reader of its own that needs the mode, so the rule has not expired: if
+ * that read-back ever leaves `packages/ai`, this member is deleted rather than tagged, and the
+ * deletion is cheap because the adapter's catalogue makes it a compile error to leave a reader
+ * behind.
  *
- * A one-member union still does the invariant's work, which is the part worth understanding. The
+ * WHAT THIS DOCBLOCK SAID FOR NINE DAYS, BECAUSE THE CORRECTION IS WORTH MORE THAN THE MODE. It
+ * said the entrant was "the `AiIdempotencyStore` literal in the AI satellite, which this repository
+ * has not carried yet, so the mode is NOT here". The satellite was carried on 2026-11-11 and the
+ * literal has been sitting in `packages/ai/src/boot/ai_provider.ts` ever since, calling this
+ * contract's `read` with `'local-first'`. So the condition sol itself set for landing the mode was
+ * met for nine days while two documents went on reading as though it were not, and nobody noticed,
+ * because a condition written as a measurement goes stale the moment the thing it measured moves.
+ * That is the third time in this repository that a finished piece of work outlived its own
+ * description, which is the subject of `CLAUDE.md`'s opening section. The reading to carry from it
+ * is that a contingency naming another package's state is a claim about today and has to be
+ * re-measured, not inherited.
+ *
+ * WHY THE SECOND MODE COULD BE ADDITIVE, which is the half the one-member version got right. The
  * argument is required and has no default, so a read cannot inherit a staleness nobody chose, and
- * the adapter's catalogue is a `Record` over this array, so adding `shared-only` fails to compile
- * until a reader for it exists. That is what makes the second mode additive rather than a rewrite.
+ * the adapter's catalogue is a `Record` over this array, so adding a member fails to compile until
+ * a reader for it exists. Landing `shared-only` was therefore one tuple member, one catalogue entry
+ * and one store, with the compiler naming the one place that had to change.
  */
-export const CACHE_READ_MODES = ['local-first'] as const
+export const CACHE_READ_MODES = ['local-first', 'shared-only'] as const
 
 /** The staleness a read accepts. A caller cannot invent one, which is what closes the vocabulary. */
 export type CacheReadMode = (typeof CACHE_READ_MODES)[number]
@@ -101,6 +115,34 @@ export interface TenantCache {
    * `.get`, which is the READ, and putting the mode on the handle instead would have let one handle
    * serve many reads under a staleness chosen once somewhere else, which is the thing the required
    * argument exists to prevent.
+   *
+   * WHAT THE TWO MODES MEAN, in the terms a caller has to decide between.
+   * `local-first` reads the process's own layer first and the shared layer only on a local miss,
+   * which is what a cache is for. `shared-only` reads the shared layer and never the local one, so
+   * what it answers is a fact about what the other processes in the fleet can see. The second is
+   * not a faster or slower version of the first: it is the only way to ask a question whose answer
+   * a value this process wrote a microsecond ago must not be allowed to supply.
+   *
+   * THREE OUTCOMES, AND A `shared-only` CALLER HAS TO HANDLE ALL THREE. A hit is the shared layer's
+   * value. A miss is `{hit: false}`. And this promise REJECTS where the shared layer could not be
+   * consulted at all, which on the stack serving `shared-only` is what a dead L2 produces by
+   * default: measured against `bentocache@1.6.1`, `RemoteCache#tryCacheOperation` swallows an L2
+   * fault into a fallback value only when the stack has a local layer to fall back on, so the stack
+   * built without one throws `E_L2_CACHE_ERROR` instead, with no option passed and nothing
+   * configured. That is why the fail-closed posture of section 4's fifth row is structural in the
+   * same sense the bypass is, and why a `shared-only` caller gets a rejection rather than a cheerful
+   * miss when Redis is down.
+   *
+   * THE ONE THING A MISS DOES NOT TELL YOU, stated here because it is the trap. A host without the
+   * optional peer has no shared layer at all, and on that host every `shared-only` read is a miss,
+   * by CTR-09's own fail posture: the one thing the mode must never do is answer with the local
+   * value. So `{hit: false}` means "the shared layer has no value for this key, OR this process has
+   * no shared layer", and a caller that treats a miss as a VALUE (the absence of a purge, say, or a
+   * zero) has written the R6 shape the result object exists to remove. A miss is safe to compare
+   * against something the caller itself wrote, which is what the entrant does, and unsafe to read as
+   * an answer. Refusing the read instead was considered and rejected: a cache read that throws on a
+   * host that simply has not installed `bentocache` would turn an optional peer into a hard
+   * dependency, which is the whole of CTR-01.
    */
   read<T>(key: string, mode: CacheReadMode): Promise<CacheReadResult<T>>
 

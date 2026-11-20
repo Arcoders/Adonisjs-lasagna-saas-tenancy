@@ -24,6 +24,25 @@ Breaking:
   decision of 2026-11-20. `05-egress.md`'s W8 is the invariant; the api-extractor goldens move in
   the same change.
 
+Fixed:
+- **An AI response-cache purge can now FAIL, and before this it could not.** `bumpEpoch`, the step
+  `tenant:ai:purge` and the compliance erasure run to make every cached answer for a tenant
+  unreachable, confirmed its own rotation by reading the epoch back. Both halves of that ran against
+  the serving process's own memory: the write lands in the cache stack's local layer and that layer
+  absorbs a Redis fault, and the read-back asked for `local-first`, so it was answered by the entry
+  the write had just made. The confirmation was therefore true for any store in any state, a dead
+  one included, and a purge reported success having rotated an epoch no other process could see,
+  while every other pod went on serving pre-purge answers under the old one.
+
+  The confirmation now goes through the kernel's `shared-only` cache read, which is served by a
+  stack built with no local layer at all, so what it confirms is that the rotation reached the tier
+  the rest of the fleet reads. **What this costs an operator, stated plainly**: where Redis is down
+  the purge now refuses with `idempotency_store_unavailable` (503, retryable) instead of reporting a
+  success it could not verify, and on a host running WITHOUT the optional `bentocache` peer there is
+  no shared tier to confirm anything, so the purge refuses every time until the peer is installed.
+  That is the same posture the kernel's queue contract already takes for a missing peer, and the
+  alternative was to let one process's memory certify a fleet-wide erasure.
+
 Added:
 - **`ai_endpoint_no_providers`** and **`ai_model_sunset_announced` / `ai_model_sunset_unread`**
   doctor codes, plus the `ai_model_lifecycle_total{event="sunset_announced"}` counter. Between

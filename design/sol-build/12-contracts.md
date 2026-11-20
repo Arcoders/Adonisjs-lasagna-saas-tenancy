@@ -774,17 +774,23 @@ uncomfortable and is given plainly, and an earlier revision gave it wrongly. Sol
 own that needs `shared-only`. The entrant the ledger names is the `AiIdempotencyStore` literal at
 `ai_provider.ts:230-238`, which calls `cacheFor(tenantId).get` and `.set` and is the one measured
 `cacheFor` import site; that is the call site the required mode argument breaks, and it is where the
-mode is chosen in production. The read-back at `idempotency.ts:1096` is not a current entrant at all,
-because AI's IDN-01 deletes it; it is the read this seam makes repairable, which is why the demand exists
-and not evidence that anyone enters the mode today. `03-abi.md`'s ABI-04 does not settle reachability and
+mode is chosen in production. The read-back at `idempotency.ts:1096` was not a current entrant when this
+block was written, because AI's IDN-01 deletes it; it is the read this seam makes repairable, which is why
+the demand exists. **It is the entrant now, as of 2026-11-20**: with the mode in hand that read was
+REPAIRED rather than deleted, which is the choice this block's altitude field claims for itself, and
+`bumpEpoch` confirms a purge through `shared-only` instead of through a `local-first` read its own write
+had just answered. `03-abi.md`'s ABI-04 does not settle reachability and
 this block does not claim it does: ABI-04 fails only when a published symbol has no importer **and** no
 `@publishedFor` tag, and "a documented extension point" is one of its accepted reasons, so a tag
 would keep this seam alive forever with nobody entering it, which is the eleventh way a guard goes
 inert applied to the guard that was supposed to catch it. The commitment instead is a decision
 recorded here and checkable in a diff: `shared-only` lands in the wave that lands a consumer that
 enters it, it carries no `@publishedFor` tag, and if no consumer enters it the mode is deleted rather
-than tagged. That contingency is why demand 48 is routed `partial` rather than `closed`, since a
-`closed` row prints no note and the contingency would vanish from the only table anyone reads. It
+than tagged. That contingency is why demand 48 was routed `partial` rather than `closed`, since a
+`closed` row prints no note in the main table and the contingency would have vanished from the only
+table anyone reads. **It was discharged on 2026-11-20 and the row is `closed`**, carrying its note in
+the ledger's closed-rows-with-a-note section; the RULE above it is not discharged and does not expire,
+so if the entrant ever leaves, the mode goes with it. It
 pins nothing about the default tenant stack's L1, which is demand 29 and stays partial.
 
 *Additive or breaking.* Breaking for the one measured `cacheFor` call site, `ai_provider.ts:230-238`,
@@ -813,19 +819,51 @@ exactly the R6 family `01-diagnosis.md` is about.
 of edit 2.3, landed with CTR-08 and before any rule reads them.** Until then the cache row read
 "fail-open, announced at boot", which is a sentence and not a member, so a membership rule over this
 column had nothing to check and the prose moved to the Why column where the rest of the argument
-already lives. The rule itself is CTR-04's and is not here yet: `check-policy-matrix.mjs` does not
-exist in this repository, so what the rewrite buys today is that the column is CHECKABLE and not
-that it is checked, and saying which of those two is true is cheaper than a reader assuming the
-second.
+already lives. The rule itself is CTR-04's, and when this
+paragraph was written it said the gate "does not exist in this repository, so what the rewrite buys
+today is that the column is CHECKABLE and not that it is checked". **It was written the day before
+the gate landed.** `scripts/check-policy-matrix.mjs` has judged this table since 2026-11-11, with
+eight rules over the parse tree, both directions on three of them and a self-test; the column is
+checked, and the correction is dated 2026-11-20 because that is when somebody ran it while changing
+the table.
 
-**The fifth row edit 2.3 asks for does NOT land, and the reason is CTR-09's own decision rather than
-an omission.** That edit gives `TenantCache`'s `shared-only` read a row of its own with `fail-closed`
-in the posture cell, so that a second posture is not hidden inside the cache row's cell. Measured on
-2026-11-10: `shared-only` is not in this tree. CTR-09's `Guard` field admits the mode only in the
-wave that lands a consumer entering it, the only candidate is the AI satellite, which has not been
-carried, and the field is explicit that with no consumer "the mode is deleted rather than tagged".
-So the row would describe a posture no code can take, which is the one thing `CLAUDE.md` forbids
-outright. It lands with the mode or not at all.
+**The fifth row edit 2.3 asked for HAS landed, on 2026-11-20, and it landed in a table of its own
+rather than in the matrix, which the gate decided and not the author.** The row is in section 4b
+below. Until that date this paragraph said the row does not land, on
+CTR-09's own decision rather than as an omission: the mode is admitted only in the wave that lands a
+consumer entering it, with no consumer "the mode is deleted rather than tagged", and a row for a
+posture no code can take is the one thing `CLAUDE.md` forbids outright. That argument stands and the
+row lands because its condition was met, not because the rule was relaxed. `shared-only` is in
+`contracts/cache.ts`, the adapter serves it from a store built with no local driver, and the AI
+satellite's `bumpEpoch` enters it to confirm a response-cache purge.
+
+**THE MEASUREMENT THIS PARAGRAPH RESTED ON HAD BEEN STALE FOR NINE DAYS, which is the part to carry
+rather than the row.** It read "Measured on 2026-11-10: `shared-only` is not in this tree ... the only
+candidate is the AI satellite, which has not been carried". The satellite was carried on 2026-11-11,
+one day later, and `contracts/cache.ts` carried the same sentence in its own docblock, so two
+documents went on stating a precondition that the tree had already discharged, and the node sat
+unopened until somebody asked whether the AI's L2 layering was ready. A contingency that names
+another package's state is a claim about today: it has to be re-measured, and the cheapest place to
+notice is wherever the next wave reads first.
+
+**`check-policy-matrix.mjs` EXISTS, AND THIS DOCUMENT SAID IT DID NOT, which is the third stale
+statement about the tree found in section 4 in one pass.** The paragraph below the matrix still read
+"the rule itself is CTR-04's and is not here yet: `check-policy-matrix.mjs` does not exist in this
+repository, so what the rewrite buys today is that the column is CHECKABLE and not that it is
+checked". It was written on 2026-11-10 and the gate landed on 2026-11-11, with eight rules, a
+register row and a self-test, and it has been judging this table ever since. The column is checked.
+
+**THE FIFTH ROW CANNOT LIVE IN THE MATRIX, and that is a measurement rather than a preference.**
+Writing it there was tried first and the gate refused it twice over. Rule 2 wants the first column to
+be ONE code span naming an exported interface of exactly one module under `src/contracts/`, so a cell
+reading "`TenantCache`, the `shared-only` read" resolves to no declaration at all. And rule 3 is the
+one that settles it: every contract has EXACTLY ONE ROW, held in both directions, because a module
+with two rows is a contract declaring two postures and that is the shape CTR-04's own mutant plants.
+So the instruction edit 2.3 gives, "a row of its own in section 4's matrix", is unachievable as
+written, and the reason is the same one that put the capability postures in 4a: the matrix's axis is
+an OPTIONAL PEER and its adapter, and this row's subject is neither. The peer is the same
+`bentocache` for both cache rows. What is honoured is the substance of the edit, which is that a
+second posture is not hidden inside the cache row's cell, and 4b is where it is not hidden.
 
 ### 4a. The capability postures, which are BND-03's and not CTR-04's
 
@@ -843,15 +881,30 @@ install, not a library an adapter wraps. The gate reads the two tables with two 
 their own first column, so neither rule reaches the other's subject.
 
 **The row lands WITH the code that can take the posture, which section 4 has already paid for once.**
-The fifth row that edit 2.3 asked for did not land because `shared-only` is not in this tree and the
+The fifth row that edit 2.3 asked for did not land because `shared-only` was not in this tree and the
 row would have described a posture no code can take. This one is in the same position and passes it:
 `METERING_CAPABILITY` declares `fail-closed` from `/metering`, the quotas satellite PROVIDES the
 capability through `defineCapability`, and the AI satellite RESOLVES it through
 `requireCapability`, which is the path that throws. Before MTR-05 the AI imported the engine's
 package and asked the container for its class, so there was no capability to be absent and this row
-would have been prose.
+would have been prose. That row's own condition was met on 2026-11-20 and it is in 4b below.
 
-## 5. Fix order
+### 4b. The read-mode postures, which are CTR-09's and not CTR-04's either
+
+| Read | Without a shared layer | Posture | Why |
+|---|---|---|---|
+| `TenantCache.read` with `shared-only` | a miss, every time, because there is no shared layer to answer from | `fail-closed` | Edit 2.3's fifth row, landed 2026-11-20 with the mode and its entrant. The cache row in the matrix asks "what can this process answer", and this read asks "what can the OTHER processes see", so the degraded answer that is right for the first is a lie in the second: serving the in-process map here would tell a caller that a value is visible fleet-wide when the fleet cannot see it, and the only caller that exists is confirming a GDPR erasure. A miss is therefore the answer, and a caller must not read a miss as a value, which `contracts/cache.ts` says at the method itself. Refusing the read instead was considered and rejected, because a cache read that throws on a host that simply has not installed `bentocache` turns an optional peer into a hard dependency, which is the whole of CTR-01. Where the peer IS installed and its L2 is down the read REJECTS rather than missing, and that took nothing to arrange: measured on `bentocache@1.6.1`, `RemoteCache#tryCacheOperation` swallows a remote fault into a fallback value exactly when the stack has a local layer to fall back on, and this stack is built without one. |
+
+**THIS IS A THIRD TABLE FOR THE SAME REASON 4a IS A SECOND, and the reason is a rule rather than
+tidiness.** The matrix above is about an optional peer and its adapter, and both of its cache rows
+would name the same peer and the same adapter, so rule 3 of `check-policy-matrix.mjs` refuses them:
+every contract has exactly one row, held in both directions. The axis here is a READ MODE of one
+contract, which that matrix cannot express, and `readCapabilityMatrix` and the matrix reader both
+stop at the next `###` heading, so neither rule reaches this table. **What that costs is stated
+rather than hidden: no rule reads this table.** A posture cell here could name something
+`FAILURE_POLICIES` does not contain and nothing would notice, which is exactly what section 4 said
+about its own column before its gate was written. The honest bound is that the cell is CHECKABLE, by
+the rule CTR-09 would have to acquire, and that it is not checked today.
 
 Wave 0 (`03-abi.md`'s instrument) before anything here, because `bentocache`'s leak is invisible until
 `/services` has a golden, and "we removed the leak" is unverifiable without a baseline showing it was

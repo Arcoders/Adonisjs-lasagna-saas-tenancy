@@ -1,7 +1,7 @@
 import { getConfig } from '../config.js'
+import { assertNever } from '../sdk/assert_never.js'
 import { assertSafeIdentifier } from '../sdk/guarded_identifier.js'
 import {
-  CACHE_READ_MODES,
   TENANT_CACHE_PREFIX,
   type CacheReadMode,
   type CacheReadResult,
@@ -29,6 +29,38 @@ import {
  * version of the configured stack, it is a different stack with different correctness. A partial
  * resolution is therefore treated as absence.
  *
+ * TWO STORES IN ONE PROVIDER, WHICH IS HOW CTR-09'S SECOND MODE IS SERVED. `local-first` reads the
+ * configured stack, local layer first. `shared-only` reads a second store built with NO L1 LAYER AT
+ * ALL, which is what makes the bypass structural rather than a flag the library may or may not
+ * honour. Four readings of `bentocache@1.6.1`'s compiled build say the same thing from four sides
+ * and all four are load-bearing here, so they are written down rather than remembered:
+ *
+ *   1. `CacheStackDrivers` declares `l1Driver` and `l2Driver` both optional (`:969-970`) and
+ *      `CacheStack` constructs a local cache only inside `if (drivers.l1Driver)` (`index.js:1450`),
+ *      so a store entry with no `useL1Layer` call produces a stack whose `l1` is `undefined`.
+ *   2. `Cache#get` (`:561-574`) reads `this.#stack.l1?.get` first and, on an L2 hit, warms the local
+ *      layer through `this.#stack.l1?.set`. Both are optional chains, so on the shared store the
+ *      read consults no local layer AND populates none, which is the half a flag could not buy: a
+ *      `shared-only` read does not leave a value behind for the next `local-first` read to hit.
+ *   3. `RemoteCache#tryCacheOperation` (`:1352`) swallows an L2 fault into a fallback value when
+ *      `suppressL2Errors` is undefined and the stack HAS a local backup, and throws
+ *      `E_L2_CACHE_ERROR` otherwise. The flag is `!!this.l1`, passed at construction (`:1457`). So
+ *      the two stores take opposite postures towards a dead Redis with nothing configured and no
+ *      option passed: the configured stack serves its local value, and the shared store refuses.
+ *      That is section 4's fifth row, fail-closed, and it is structural in the same sense as 1.
+ *   4. A key is `prefix:key` from `BaseDriver.getItemKey`, and the prefix comes from the OPTIONS
+ *      rather than from the store name (`index.js:1799-1810`). Neither store sets one, so both
+ *      address the same Redis keys and a value written through the configured stack is what the
+ *      shared store reads. Without that the mode would be a different keyspace wearing the name of
+ *      a bypass, which would miss in silence for ever.
+ *
+ * The shared store takes NO BUS, and that is the one place these two stores differ for a reason
+ * that is not about L1. A bus exists to tell other processes to drop a local copy; a store with no
+ * local copy has nothing to be told and nothing to tell, and `CacheStack` only wires one up to a
+ * cache it has (`:1459`). Giving it one would open a second Redis subscription that manages
+ * nothing. Writes still go through the configured stack, which still publishes, so the invalidation
+ * the fleet depends on is unchanged.
+ *
  * THE DEGRADED STACK IS SECTION 4'S THIRD POSTURE, fail-open ANNOUNCED, and the announcement is the
  * mechanism rather than a courtesy. Without the peer the cache is an in-process map with expiry: one
  * pod stays correct, and several pods have no bus, so a write on one is invisible to the others and
@@ -53,14 +85,41 @@ interface Envelope<T> {
   v: T
 }
 
-/** The slice of the library's cache provider this adapter uses. Narrow on purpose. */
-interface CacheProviderLike {
-  namespace(namespace: string): CacheProviderLike
+/** The slice of ONE of the library's stores this adapter uses. Narrow on purpose. */
+interface CacheStoreLike {
+  namespace(namespace: string): CacheStoreLike
   get<T>(options: { key: string }): Promise<T>
   set(options: { key: string; value: unknown; ttl?: number }): Promise<boolean>
   delete(options: { key: string }): Promise<boolean>
   clear(options?: { prefix?: string }): Promise<void>
 }
+
+/**
+ * The slice of the library's cache provider this adapter uses.
+ *
+ * It carries `use` and nothing else of its own, because EVERY OTHER MEMBER IT HAS IS A PROXY TO ITS
+ * DEFAULT STORE (`index.js:1856-1871`, each one `return this.use().<member>`). Before the second
+ * store existed that proxy was convenient and invisible; with two stores it is the place a bug
+ * would live, since `library.get(...)` reads whichever store the config happens to name as default
+ * and says so nowhere. So this adapter never calls a proxied member: every path names its store
+ * through `use`, including the configured one.
+ */
+interface CacheProviderLike extends CacheStoreLike {
+  use(store: CacheStoreName): CacheStoreLike
+}
+
+/**
+ * The two stores one process builds, and the only two names `use` is ever given.
+ *
+ * `cache` is the configured stack and the provider's default. `shared` is the L2-only one serving
+ * `shared-only`. They are constants rather than literals at the call sites because the name appears
+ * in the construction, in the catalogue and in the read, and three spellings of one string is how a
+ * third store arrives by accident.
+ */
+const DEFAULT_STORE = 'cache'
+const SHARED_STORE = 'shared'
+
+type CacheStoreName = typeof DEFAULT_STORE | typeof SHARED_STORE
 
 /** The seams a spec injects. `loadLibrary` is how a case reaches the degraded posture. */
 export interface CacheSeams {
@@ -155,13 +214,17 @@ function loadBentocache(): Promise<CacheProviderLike | null> {
         db: conn.db ?? 0,
       }
       return new core.BentoCache({
-        default: 'cache',
+        default: DEFAULT_STORE,
         stores: {
-          cache: core
+          [DEFAULT_STORE]: core
             .bentostore()
             .useL1Layer(memory.memoryDriver({ maxSize: l1MaxSizeBytes }))
             .useL2Layer(redis.redisDriver({ connection }))
             .useBus(redis.redisBusDriver({ connection })),
+          // CTR-09's `shared-only`. No `useL1Layer` call and no `useBus` call, for the reasons the
+          // module docblock measures: the absent local layer is what makes the bypass structural and
+          // what makes a dead L2 throw here while the stack above serves its local value.
+          [SHARED_STORE]: core.bentostore().useL2Layer(redis.redisDriver({ connection })),
         },
       }) as unknown as CacheProviderLike
     } catch {
@@ -232,18 +295,48 @@ export function resetCacheFallbackForTesting(): void {
 }
 
 /**
+ * What a process with no library answers for one mode, as a word rather than as a comment.
+ *
+ * `local-fallback` reads the in-process map, which is the whole of a degraded host's cache and the
+ * right answer for a mode whose name promises a local layer first. `miss` is CTR-09's fail posture
+ * for `shared-only`: a host with no peer has no shared layer, and the one thing that mode must never
+ * do is answer with the local value, so it answers `{hit: false}`. Refusing instead would make an
+ * optional peer a hard dependency for anybody entering the mode, which is the whole of CTR-01.
+ */
+type DegradedAnswer = 'local-fallback' | 'miss'
+
+/**
  * How each read mode is served, as a `Record` over the closed array.
  *
  * THIS IS CTR-09'S FIRST MECHANISM and the reason it is a `Record` and not a `switch` with a
  * default: adding a member to `CACHE_READ_MODES` fails to compile HERE until a reader exists for it,
- * where a default arm would silently serve the new mode as whatever the default happened to be. The
- * one entry today reads through the full stack, local layer first, which is what `local-first` names.
- * When `shared-only` lands with its consumer it is a second entry built on a stack with no local
- * driver at all, which CTR-09 measured as structural in `bentocache@1.6.1` rather than optional:
- * `CacheStack` constructs a local cache only inside `if (drivers.l1Driver)` and one branch is
- * written explicitly for `l2 && !l1`.
+ * where a default arm would silently serve the new mode as whatever the default happened to be. A
+ * mode names BOTH facts that distinguish it, which is the shape the second member taught: the store
+ * that answers it, and what a process with no library answers. The first version of this catalogue
+ * mapped a mode to a reader function and had to live inside the factory closure, which is why
+ * `SERVED_CACHE_READ_MODES` below could only ever restate the contract instead of measuring the
+ * adapter.
  */
-type ModeReader = (namespaced: string) => Promise<CacheReadResult<unknown>>
+const MODE_SERVICE: Record<CacheReadMode, { store: CacheStoreName; degraded: DegradedAnswer }> = {
+  'local-first': { store: DEFAULT_STORE, degraded: 'local-fallback' },
+  'shared-only': { store: SHARED_STORE, degraded: 'miss' },
+}
+
+/**
+ * The modes this adapter serves, DERIVED FROM THE CATALOGUE rather than from the contract.
+ *
+ * It was `= CACHE_READ_MODES` until 2026-11-20, and its docblock said it was "exported so a case can
+ * assert the catalogue is total". A case asserting that would have compared the contract's array
+ * with itself: the value could not disagree with the thing it was meant to be checked against, so
+ * the only honest result was a tautology, and the symbol had no reader anywhere in the workspace to
+ * discover that with. A table is not proof of itself, which is the third instrument in this
+ * repository to be caught restating its subject instead of measuring it. Reading the keys of
+ * `MODE_SERVICE` makes the assertion worth making, because the catalogue is the thing that can
+ * actually be missing an entry, and the compiler is what stops it.
+ */
+export const SERVED_CACHE_READ_MODES: readonly CacheReadMode[] = Object.keys(
+  MODE_SERVICE
+) as readonly CacheReadMode[]
 
 function createCache(seams: CacheSeams = {}): {
   cacheFor: (tenant: { id: string } | string) => TenantCache
@@ -252,15 +345,34 @@ function createCache(seams: CacheSeams = {}): {
   const now = seams.now ?? (() => Date.now())
   const load = seams.loadLibrary ?? loadBentocache
 
-  /** Read one fully qualified key through whichever store this process has. */
-  async function readKey(key: string): Promise<CacheReadResult<unknown>> {
+  /**
+   * Read one fully qualified key through the store a mode names.
+   *
+   * The degraded arm is a total switch over `DegradedAnswer` and not an `if`, because this is the
+   * one place where the two modes have to differ in a process that has no shared layer to differ
+   * about, and a third mode arriving with a third answer must not inherit either of these two.
+   */
+  async function readKey(
+    key: string,
+    service: { store: CacheStoreName; degraded: DegradedAnswer }
+  ): Promise<CacheReadResult<unknown>> {
     const library = await load()
     if (library === null) {
       announceDegradation(seams.announce)
-      const hit = sharedFallback(now).get(key)
-      return hit.found ? { hit: true, value: (hit.value as Envelope<unknown>).v } : { hit: false }
+      switch (service.degraded) {
+        case 'local-fallback': {
+          const hit = sharedFallback(now).get(key)
+          return hit.found
+            ? { hit: true, value: (hit.value as Envelope<unknown>).v }
+            : { hit: false }
+        }
+        case 'miss':
+          return { hit: false }
+        default:
+          return assertNever(service.degraded, 'cache degraded answer')
+      }
     }
-    const stored = await library.get<Envelope<unknown> | undefined>({ key })
+    const stored = await library.use(service.store).get<Envelope<unknown> | undefined>({ key })
     return stored === undefined ? { hit: false } : { hit: true, value: stored.v }
   }
 
@@ -272,7 +384,12 @@ function createCache(seams: CacheSeams = {}): {
       sharedFallback(now).set(key, envelope, options?.ttlMs)
       return
     }
-    await library.set({ key, value: envelope, ...(options?.ttlMs ? { ttl: options.ttlMs } : {}) })
+    // The configured stack, which is the only store anything writes through. Both stores address
+    // the same keys, so this write is what a `shared-only` read answers with once the L2 has it,
+    // and it keeps the bus publish that tells the other processes to drop their local copy.
+    await library
+      .use(DEFAULT_STORE)
+      .set({ key, value: envelope, ...(options?.ttlMs ? { ttl: options.ttlMs } : {}) })
   }
 
   async function forgetKey(key: string): Promise<void> {
@@ -282,11 +399,7 @@ function createCache(seams: CacheSeams = {}): {
       sharedFallback(now).delete(key)
       return
     }
-    await library.delete({ key })
-  }
-
-  const MODE_READERS: Record<CacheReadMode, ModeReader> = {
-    'local-first': (namespaced) => readKey(namespaced),
+    await library.use(DEFAULT_STORE).delete({ key })
   }
 
   /**
@@ -309,9 +422,10 @@ function createCache(seams: CacheSeams = {}): {
       return {
         async read<T>(key: string, mode: CacheReadMode): Promise<CacheReadResult<T>> {
           // The catalogue rather than a branch, so an unserved mode cannot reach a default. The
-          // lookup is total over the closed array by construction.
-          const reader = MODE_READERS[mode]
-          return (await reader(`${prefix}${key}`)) as CacheReadResult<T>
+          // lookup is total over the closed array by construction. Nothing is caught here: where
+          // the shared store cannot reach its L2 the library throws, and a caller that asked for
+          // `shared-only` is asking a question a swallowed fault would answer wrongly.
+          return (await readKey(`${prefix}${key}`, MODE_SERVICE[mode])) as CacheReadResult<T>
         },
         write<T>(key: string, value: T, options?: CacheWriteOptions): Promise<void> {
           return writeKey(`${prefix}${key}`, value, options)
@@ -326,14 +440,19 @@ function createCache(seams: CacheSeams = {}): {
             sharedFallback(now).clearPrefix(prefix)
             return
           }
-          await library.namespace(namespaceFor(id)).clear()
+          // The configured stack clears the keys and its own local layer, and publishes so the
+          // other processes drop theirs. The shared store needs no second clear: it holds no local
+          // copy of anything and it addresses the very keys this call just removed.
+          await library.use(DEFAULT_STORE).namespace(namespaceFor(id)).clear()
         },
       }
     },
 
     shared: {
       read<T>(key: string): Promise<CacheReadResult<T>> {
-        return readKey(key) as Promise<CacheReadResult<T>>
+        // The process-wide cache has no mode and takes the configured stack's posture, which is the
+        // posture it has always had: this is not tenant data and no caller of it is fail-closed.
+        return readKey(key, MODE_SERVICE['local-first']) as Promise<CacheReadResult<T>>
       },
       write<T>(key: string, value: T, options?: CacheWriteOptions): Promise<void> {
         return writeKey(key, value, options)
@@ -344,8 +463,5 @@ function createCache(seams: CacheSeams = {}): {
     },
   }
 }
-
-/** The modes this adapter serves, exported so a case can assert the catalogue is total. */
-export const SERVED_CACHE_READ_MODES: readonly CacheReadMode[] = CACHE_READ_MODES
 
 export { createCache }

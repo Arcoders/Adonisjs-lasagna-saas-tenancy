@@ -46,6 +46,9 @@ function service(): AiIdempotencyService {
     async get(tenantId, key) {
       return map.get(`${tenantId}:${key}`)
     },
+    async getShared(tenantId, key) {
+      return { tier: 'shared', value: map.get(`${tenantId}:${key}`) ?? null }
+    },
     async set(tenantId, key, value) {
       map.set(`${tenantId}:${key}`, value)
     },

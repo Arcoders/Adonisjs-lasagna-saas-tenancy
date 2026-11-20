@@ -425,11 +425,11 @@
       "surface": "extensions"
     },
     "48": {
-      "verdict": "partial",
+      "verdict": "closed",
       "invariants": [
         "CTR-09"
       ],
-      "note": "Changed from closed. The shared-only mode has no live entrant: the ledger's consumer is the cacheFor literal at ai_provider.ts:230-238, which the required mode argument breaks but which need not choose shared-only, and the read the mode exists for was deleted by AI's IDN-01 at idempotency.ts:1096. CTR-09's own guard says the mode is deleted rather than tagged if no consumer lands, and the generator prints no note for a closed row, so a closed verdict would hide the contingency in the only table anyone reads. Promotes to closed in the commit that lands the consumer.",
+      "note": "Promoted from partial on 2026-11-20, which is what this row's own note said would happen \"in the commit that lands the consumer\". The shared-only mode is in contracts/cache.ts, the adapter serves it from a store built with no local driver, and the AI satellite's bumpEpoch enters it to confirm a response-cache purge, which is the read AI's IDN-01 had deleted for want of this seam and which is repaired rather than deleted now. The contingency the partial verdict existed to keep visible is discharged; the RULE it rested on is not, and lives in CTR-09's guard field and in the contract's own docblock: if that entrant ever leaves, the mode is deleted rather than tagged. The note stays on a closed row for that reason, which is what this section of the ledger is for.",
       "surface": "contracts"
     },
     "49": {
