@@ -129,6 +129,74 @@ export type AiModelStatus = 'active' | 'preview' | 'deprecated' | 'sunset'
  */
 export type AiRouteCriterion = 'preference' | 'status' | 'context' | 'capabilities' | (string & {})
 
+/**
+ * Every numeric bound a catalog row may declare.
+ *
+ * W7 of `05-egress.md`. The defect this closes is one of the two R shapes this whole rebuild
+ * is named after: `maxOutputTokens` was documented, validated at admission as a positive
+ * integer, carried on the admitted row, and then read by nobody on the way to the wire. "A
+ * request asking for more is bounded to it" was a sentence in a docblock with no code behind
+ * it, so a tenant routed to a 4k model under a 32k ask reserved and dialled for 32k.
+ *
+ * A CLOSED TUPLE, so {@link BOUND_CONSUMERS} can be a total `Record` over it, and
+ * `check-ai-catalog-bound-consumers.mjs` holds the tuple against the optional NUMERIC fields of
+ * {@link ModelCatalogEntry} in both directions. A bound added to the row type is therefore a
+ * red build until somebody says where it is applied.
+ *
+ * **THIS IS AN HONEST WEAK MECHANISM AND W7 WILL NOT PRETEND OTHERWISE.** A future field can
+ * still be validated and never read: what the table buys is that the DETECTION corpus is
+ * generated rather than hand-kept, which is strictly better than the withdrawn version that
+ * parsed TSDoc prose for a phrase and would have missed a bound documented in other words.
+ */
+export const CATALOG_DECLARED_BOUNDS = ['maxInputTokens', 'maxOutputTokens'] as const
+
+/** One bound of {@link CATALOG_DECLARED_BOUNDS}. */
+export type CatalogDeclaredBound = (typeof CATALOG_DECLARED_BOUNDS)[number]
+
+/**
+ * Where each declared bound is applied, and what applies it.
+ *
+ * The file and the symbol are both named because a file is not an answer: `model_router.ts`
+ * applies plenty of things. A spec asserts each named file contains its named symbol, so a
+ * rename that moves the consumer without moving the row is red.
+ *
+ * `maxInputTokens` is applied by the router’s `context` criterion, which is a RANKING and not a
+ * filter, and that is the honest statement of it: the field’s own docblock promises only that
+ * an ABSENT window is not filtered on, so nothing here claims a request is refused for
+ * exceeding a declared one. W6 carries that half in the criterion’s published description.
+ */
+export const BOUND_CONSUMERS: Readonly<
+  Record<CatalogDeclaredBound, { readonly file: string; readonly symbol: string }>
+> = Object.freeze({
+  maxInputTokens: {
+    file: 'packages/ai/src/egress/model_router.ts',
+    symbol: 'contextKey',
+  },
+  maxOutputTokens: {
+    file: 'packages/ai/src/config/model_catalog.ts',
+    symbol: 'clampToModelBound',
+  },
+})
+
+/**
+ * The chosen model's own output ceiling, applied to a worst case the deployment already clamped.
+ *
+ * W7 names this function in {@link BOUND_CONSUMERS}, which is what ties a declared bound to the
+ * code that applies it: a spec asserts the named file contains the named symbol, so moving this
+ * without moving the row is red. It lives HERE, beside the tuple that declares the bound, rather
+ * than in either controller that calls it, because `AI_MODULE_GRAPH` admits no edge between the
+ * chat rail and the extraction rail and both of them import `config/`. Declaration and
+ * application in one file is also the arrangement that makes the row readable.
+ *
+ * It can only LOWER. An absent bound is a row that declared none, or a selection that came from
+ * the provider registry rather than a catalog row, and in both cases there is nothing to apply: a
+ * bound nobody stated is not one this package invents, which is the same rule the router's
+ * `context` criterion follows about the input window.
+ */
+export function clampToModelBound(worstCase: number, declared: number | undefined): number {
+  return declared === undefined ? worstCase : Math.min(worstCase, declared)
+}
+
 /** The criteria this version implements. Boot validates a declared order against it. */
 export const AI_ROUTE_CRITERIA = ['preference', 'status', 'context', 'capabilities'] as const
 

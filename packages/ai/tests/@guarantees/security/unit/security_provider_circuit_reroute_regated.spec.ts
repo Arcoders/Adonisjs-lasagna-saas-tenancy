@@ -395,6 +395,96 @@ test.group('security: the deployment may re-route, this tenant has to agree to i
     )
   })
 
+  test('the chosen row\u2019s own output ceiling is what the second vendor is asked for', async ({
+    assert,
+  }) => {
+    // W7, and this harness is the only place in the suite where the whole path is observable:
+    // the catalog names the destination, the controller dials it, and the mock records the
+    // request it was handed.
+    //
+    // THE DEFECT WAS A FIELD WITH NO READER, which is the R4 shape this rebuild is named after.
+    // `maxOutputTokens` was documented ("a request asking for more is bounded to it"), validated
+    // at admission as a positive integer, carried on the admitted row, and read by nobody on the
+    // way to the wire. `RouteChoice` carried the whole entry and the re-route helper dropped it,
+    // returning a provider and a model id, so a tenant routed to a 4k model under a 32k ask
+    // reserved and dialled for 32k.
+    const { controller, secondary } = build({
+      reroute: true,
+      rerouteResolver: () => true,
+      config: {
+        residency: () => ({ allowedProviders: ['claude', 'deepseek'] }),
+        // The deployment ceiling is generous, so the only thing that can lower the ask is the
+        // row's own bound. Without it the clamp would be indistinguishable from `ai.maxTokens`.
+        maxTokens: 32_000,
+        models: {
+          catalog: {
+            resolve: () => ({
+              models: [
+                { id: 'claude-a', provider: 'claude', capabilities: [], status: 'active' },
+                {
+                  id: 'deepseek-b',
+                  provider: 'deepseek',
+                  capabilities: [],
+                  status: 'active',
+                  maxOutputTokens: 4_096,
+                },
+              ],
+            }),
+          },
+        },
+      } as unknown as Partial<AiConfig>,
+    })
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { ...body, maxTokens: 32_000 },
+    })
+
+    await controller.chat(ctx)
+
+    assert.lengthOf(secondary.calls, 1)
+    assert.equal(
+      secondary.calls[0]!.request.maxTokens,
+      4_096,
+      'the ask is clamped to what the chosen row declares, not to the deployment ceiling'
+    )
+  })
+
+  test('a row that declares no ceiling leaves the ask where the deployment put it', async ({
+    assert,
+  }) => {
+    // The other direction, and the one that stops the clamp from becoming an invented bound: a
+    // row declaring nothing is a host that has not said anything about this model’s output, and
+    // "I do not know" must not be folded into a number. Same rule the router’s `context`
+    // criterion follows about the input window.
+    const { controller, secondary } = build({
+      reroute: true,
+      rerouteResolver: () => true,
+      config: {
+        residency: () => ({ allowedProviders: ['claude', 'deepseek'] }),
+        maxTokens: 32_000,
+        models: {
+          catalog: {
+            resolve: () => ({
+              models: [
+                { id: 'claude-a', provider: 'claude', capabilities: [], status: 'active' },
+                { id: 'deepseek-b', provider: 'deepseek', capabilities: [], status: 'active' },
+              ],
+            }),
+          },
+        },
+      } as unknown as Partial<AiConfig>,
+    })
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { ...body, maxTokens: 32_000 },
+    })
+
+    await controller.chat(ctx)
+
+    assert.lengthOf(secondary.calls, 1)
+    assert.equal(secondary.calls[0]!.request.maxTokens, 32_000)
+  })
+
   test('with a catalog that offers nowhere else to go, it stays put', async ({ assert }) => {
     // The catalog is the authority on both paths. One that names only the provider
     // that is down is a catalog saying there is no alternative, and inventing one from

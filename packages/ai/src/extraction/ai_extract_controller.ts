@@ -121,6 +121,7 @@ import { buildDerivationTrace, type DerivationReference } from './derivation_tra
 import type { PredicateOutcome } from './field_predicates.js'
 import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../config/constants.js'
 import { httpStatusForAiCode } from '../runtime/ai_exception.js'
+import { clampToModelBound } from '../config/model_catalog.js'
 import type { HostSeamScope } from '../runtime/host_seam.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import type AiActionLedger from '../tools/action_ledger.js'
@@ -296,6 +297,14 @@ function unreportedCostMicros(
 interface ExtractSelection {
   readonly provider: AIProviderContract
   readonly model: string
+  /**
+   * The output ceiling the chosen catalog row declared, carried out of `#route`.
+   *
+   * W7. It rides the chain from `select` to `cost`, which is the shape the chain exists for:
+   * the routing decision knows the bound and the pricing stage is what has to apply it, and
+   * before this the two could not talk because the entry was dropped in between.
+   */
+  readonly maxOutputTokens: number | undefined
 }
 
 /** What `cost` resolved: the pictures as they will be sent, and the price of sending them. */
@@ -521,7 +530,7 @@ export default class AiExtractController {
               `this model cannot be sent images: ${verdict.detail}`
             )
           }
-          return { provider, model }
+          return { provider, model, maxOutputTokens: routed.maxOutputTokens }
         },
         residency: ({ scope, tenant, policy, selection }) =>
           enforceChatResidency(scope, tenant, selection.provider.name, ai, policy, selection.model),
@@ -556,7 +565,15 @@ export default class AiExtractController {
               // input charge in again every time, so a request allowed four attempts
               // can commit four fees and four input charges while an output-scaled
               // estimate had reserved one of each.
-              maxOutputTokens: resolveWorstCase(body.body.maxTokens, ai),
+              // W7: the deployment ceiling, then the chosen model’s own. The clamp can only
+              // lower, and until now nothing read the row’s bound at all: it was documented,
+              // validated at admission as a positive integer, carried on the admitted row and
+              // consumed by nobody, so an extraction routed to a 4k model under a 32k ask
+              // reserved and dialled for 32k, once per attempt.
+              maxOutputTokens: clampToModelBound(
+                resolveWorstCase(body.body.maxTokens, ai),
+                selection.maxOutputTokens
+              ),
               calls: totalAttempts,
             },
             ai
@@ -736,6 +753,15 @@ export default class AiExtractController {
     readonly model: string
     /** Whether the catalog answered the vision question, and what it said. */
     readonly modelCanSee: boolean | undefined
+    /**
+     * The output ceiling the chosen catalog row declared, or undefined when there is no row.
+     *
+     * W7. `RouteChoice` carried the whole entry and this method dropped it, so the one field
+     * on the row that bounds what a request may cost never left the routing phase. Undefined
+     * here means the provider came from the registry because the deployment declares no
+     * catalog, so there is no declared bound and nothing is invented.
+     */
+    readonly maxOutputTokens: number | undefined
   }> {
     const ai = this.deps.config
     const models = ai?.models
@@ -745,6 +771,7 @@ export default class AiExtractController {
         provider,
         model: body.model ?? provider.defaultModel ?? '',
         modelCanSee: undefined,
+        maxOutputTokens: undefined,
       }
     }
 
@@ -865,6 +892,10 @@ export default class AiExtractController {
       // `vision` before this point, so a chosen entry either has it or the request
       // carried no pictures at all.
       modelCanSee: true,
+      // W7: carried out rather than dropped. Extraction routes through the catalog on its
+      // ORDINARY path, not only on a re-route, so this is where the clamp earns most of what
+      // it is worth.
+      maxOutputTokens: outcome.choice.entry.maxOutputTokens,
     }
   }
 

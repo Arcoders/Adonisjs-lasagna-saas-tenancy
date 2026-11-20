@@ -65,6 +65,7 @@ import {
 } from '../egress/residency_gate.js'
 import { resolveModelPriceVerdict } from '../cost/cost_gate.js'
 import { resolveTaskRequirements } from '../async/task_requirements.js'
+import { clampToModelBound } from '../config/model_catalog.js'
 import { resolveModelCatalog, resolveModelCatalogSettings } from '../egress/model_catalog.js'
 import { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../egress/model_router.js'
 import { resolveRerouteConsent } from '../egress/reroute_consent.js'
@@ -273,6 +274,16 @@ interface ToolLoopPlan {
 interface ChatSelection {
   readonly provider: AIProviderContract
   readonly model?: string | undefined
+  /**
+   * The output ceiling the catalog row declared, carried out of the routing decision.
+   *
+   * W7. `RouteChoice` already carried the whole entry and the re-route helper DROPPED it,
+   * returning a provider and a model id, so the one field on the row that bounds what this
+   * request may cost never left the routing phase. Absent means the selection came from the
+   * provider registry rather than from a catalog row, which is the ordinary chat path: there
+   * is no row, so there is no declared bound, and nothing is invented.
+   */
+  readonly maxOutputTokens?: number | undefined
 }
 
 /**
@@ -561,6 +572,15 @@ export default class AiChatController {
     // the body: on the paths where they differ, the body names a model belonging to
     // a provider this request is no longer going to.
     const chosenModel = selection.model ?? body.model
+    // W7. `resolveWorstCase` ran at step 2, before anything had been routed, so it could only
+    // clamp the request against the DEPLOYMENT ceiling. The model that was then chosen may
+    // declare a lower one, and until now nothing read it: the field was documented, validated
+    // at admission as a positive integer, carried on the admitted row and consumed by nobody,
+    // so a tenant routed to a 4k model under a 32k ask reserved and dialled for 32k. The clamp
+    // can only LOWER, which is why it is safe to apply after the idempotency MAC was taken
+    // over the ask: the MAC describes what the caller requested and this describes what the
+    // chosen model will be asked for.
+    const dialWorstCase = clampToModelBound(worstCase, selection.maxOutputTokens)
     const circuitKey = circuitKeyFor(provider)
 
     // Attribution base, shared by the RAG-preflight failure paths and the
@@ -889,12 +909,12 @@ export default class AiChatController {
                 // round. A tool loop also grows its own prompt, re-sending the model's
                 // answers and the tool results it collected, so the carry is what the
                 // ceilings this host set allow one round to leave for the next.
-                maxOutputTokens: worstCase,
+                maxOutputTokens: dialWorstCase,
                 ...(toolPlan
                   ? {
                       calls: resolveMaxRounds(toolPlan.toolsConfig.maxRounds),
                       carryPerCall: {
-                        outputTokens: worstCase,
+                        outputTokens: dialWorstCase,
                         chars:
                           resolveMaxToolsPerRound(toolPlan.toolsConfig.maxToolsPerRound) *
                           resolveMaxToolResultChars(toolPlan.toolsConfig.maxToolResultChars),
@@ -953,7 +973,7 @@ export default class AiChatController {
       // solely to a session a turn actually reached.
       if (mintedSessionToken) ctx.response.response.setHeader('X-Ai-Session', mintedSessionToken)
 
-      const request: AIStreamRequest = { messages, model: chosenModel, maxTokens: worstCase }
+      const request: AIStreamRequest = { messages, model: chosenModel, maxTokens: dialWorstCase }
       startedAt = Date.now()
 
       // The producer + reservation. A tool request runs the multi-round loop
@@ -963,13 +983,13 @@ export default class AiChatController {
       // case. A plain chat keeps the byte-for-byte provider.stream closure and the
       // single per-request reservation.
       let produce: StreamProducer = (signal) => provider.stream(request, signal)
-      let reservationWorstCase = worstCase
+      let reservationWorstCase = dialWorstCase
       // What the loop actually did, filled in as it runs and read once at settle. A
       // plain chat leaves it null and is metered as the single call it is.
       let toolUsage: ToolLoopUsage | null = null
       if (toolPlan) {
         const maxRounds = resolveMaxRounds(toolPlan.toolsConfig.maxRounds)
-        reservationWorstCase = worstCase * maxRounds
+        reservationWorstCase = dialWorstCase * maxRounds
         toolUsage = { calls: 0, extraPromptChars: 0 }
         produce = buildToolLoopProducer({
           usage: toolUsage,
@@ -978,7 +998,7 @@ export default class AiChatController {
           baseRequest: request,
           tools: toolPlan.advertised,
           executor: toolPlan.executor,
-          perRoundMaxTokens: worstCase,
+          perRoundMaxTokens: dialWorstCase,
           maxRounds,
           maxToolsPerRound: toolPlan.toolsConfig.maxToolsPerRound,
           maxToolCallsPerRequest: toolPlan.toolsConfig.maxToolCallsPerRequest,
@@ -1440,7 +1460,14 @@ export default class AiChatController {
 
     const provider = this.deps.registry.get(outcome.choice.entry.provider)
     if (!provider) return undefined
-    return { provider, model: outcome.choice.entry.id }
+    return {
+      provider,
+      model: outcome.choice.entry.id,
+      // W7: carried out rather than dropped here. This return is the line the invariant names.
+      ...(outcome.choice.entry.maxOutputTokens !== undefined
+        ? { maxOutputTokens: outcome.choice.entry.maxOutputTokens }
+        : {}),
+    }
   }
 
   /** The circuit state for a provider by name, or `closed` when it is not registered. */

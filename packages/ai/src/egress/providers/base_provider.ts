@@ -238,9 +238,32 @@ export abstract class HttpAiProvider implements AIProviderContract {
     yield* this.parseBody(readProviderBody(res, new WireBudget()))
   }
 
-  /** The request model, defaulted from config then the built-in, checked against the allow-list. */
+  /**
+   * The request model, defaulted from config then the built-in, checked against the allow-list.
+   *
+   * IT USED TO RETURN THE EMPTY STRING AND DIAL WITH IT. `builtinDefaultModel` defaults to `''`,
+   * so a subclass that passes no built-in, on a deployment whose config names no `defaultModel`,
+   * for a request that names no model, resolved to `''` and sent `model: ''` to the vendor. What
+   * came back was whatever that vendor does with an empty model field, classified as a provider
+   * failure, after the request had reached the wire and been charged for.
+   *
+   * It refuses locally now, mirroring `openai_compatible_embedding_provider.ts`'s own
+   * `#resolveModel`, which has always refused: the same defect in the same shape, one layer over,
+   * and only one of the two had the guard. `invalid_request` rather than `config_missing`, for
+   * the reason the embedding provider's comment gives, because a request that names no model on a
+   * deployment that declares none is a bad request and not a broken box.
+   *
+   * W7 is explicit that this is DETECTION for this package's providers only. `resolveModel` is
+   * `protected` and `requestBody` is `protected abstract`, so the population this cannot reach
+   * is precisely the host subclass that overrides either, and the real fix for that one is an
+   * assertion in `stream` between `resolveModel` and `post`, which belongs to the wave that
+   * brings the conformance harness.
+   */
   protected resolveModel(request: AIStreamRequest): string {
     const model = request.model ?? this.cfg.defaultModel ?? this.builtinDefaultModel
+    if (model.length === 0) {
+      throw new AIException('invalid_request', `${this.name} requires a model`)
+    }
     assertModelAllowed(this.name, model, this.cfg.allowedModels, 'stream')
     return model
   }

@@ -1603,6 +1603,33 @@ export const REGISTER = [
     why: "W5's derived corpus of string leaves, four rules. The subject is DERIVED from the `ModelCatalogEntry` declaration rather than listed, which is the whole reason it is worth having: a field added to a published row type next year is a red build until it is bounded. Rule 1: every string-shaped leaf reaches `boundedString(` inside the brace span of `admitEntry`, where an ARRAY leaf is satisfied by a call on a local the file binds from it with `for (const x of row.f)`, because the ELEMENT is the leaf and that is the distinction the invariant's own mutant tests; a leaf bounded by another mechanism carries a row in `BOUNDED_ELSEWHERE` with its reason, held in both directions, and two do: `status` is bounded by membership of a four-word vocabulary and `statusOn` by a real-calendar-date test, both tighter than a ceiling. A leaf whose type this scan cannot resolve is reported UNDECIDABLE rather than assumed to be a number, which is the posture `check-ai-host-seams-raced.mjs` had to be taught after it answered \"not a callback\" to everything it could not read. Rule 2: every array leaf is ALSO bounded in length, because bounding each element and leaving the array free moves the same megabyte into a list of short words. Rule 3: `boundedString` is declared exactly once, over the whole package and not over the two files this scan is about. Rule 4: no refusal interpolates the raw `row.id`, since `admitEntry` put it into seven messages and a megabyte in an id became a megabyte in an operator's log; the id length is admitted, because a count is not a value. WHAT IT CANNOT DO, in those words: it cannot say the ceiling is RIGHT, only that one is applied; it reads the declaration syntactically rather than through a checker; and it says nothing about the dedupe, because the pair key is data and W5 states that. 26 self-test cases",
   },
   {
+    file: 'check-ai-catalog-bound-consumers.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 05-egress.md, W7",
+    // THE DEFECT WAS A FIELD WITH NO READER, which is the R4 shape this rebuild is named after.
+    // `ModelCatalogEntry.maxOutputTokens` was documented ("a request asking for more is bounded
+    // to it"), validated at admission as a positive integer, carried on the admitted row, and
+    // read by nobody on the way to the wire: `RouteChoice` carried the whole entry and the
+    // re-route helper dropped it, so a tenant routed to a 4k model under a 32k ask reserved and
+    // dialled for 32k. The second half is the same shape one layer over: `resolveModel` returned
+    // the empty string and sent it, while the embedding provider had refused that state all
+    // along.
+    //
+    // ONE OF ITS THREE PLANTS SURVIVED THE FIRST RUN AND THE HOLE WAS MY OWN DESIGN. The clamp
+    // lives in `config/model_catalog.ts` because `AI_MODULE_GRAPH` admits no edge between the
+    // chat rail and the extraction rail, which is the same file `BOUND_CONSUMERS` is declared
+    // in, so a row renamed off its consumer still found the new name: in the row. The table is
+    // removed from the searched text now, and the case that pins it drives the real shape.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, three plants: `maxImageBytes?: number` added to the
+    // published row type turns rule 1 red UNEDITED, which is the mutant the invariant asks for;
+    // the consumer row renamed turns rule 2 red; the refusal removed from the streaming base
+    // turns rule 3 red. The two witnesses were watched too, the clamp term deleted and the
+    // refusal removed, each reddening its own case by name.
+    why: "W7's generated corpus, three rules, and an HONEST WEAK MECHANISM in those words: nothing here can tell \"applied\" from \"named in a file somebody pointed at\". Rule 1: `CATALOG_DECLARED_BOUNDS` is the optional NUMERIC fields of `ModelCatalogEntry`, held in both directions, so a bound added to the published row type is a red build until somebody says where it is applied, and a tuple member the type lost is red too. Rule 2: every bound names a file that exists and a SYMBOL that file contains, which is the weak half, because a file is not an answer; the `BOUND_CONSUMERS` declaration is removed from the searched text first, since the clamp lives in the same file as the table and a row renamed off its consumer was otherwise satisfied by its own text. Rule 3: both provider bases that resolve a model refuse an empty one, scoped to `providers/**` and saying why, because `builtinDefaultModel` defaults to the empty string and the streaming base used to SEND it while the embedding provider had refused all along. WHAT IT CANNOT DO, in those words: it cannot say a bound is applied; it reads the declaration syntactically, so an optional numeric field hidden behind a type alias falls out of the corpus, which is why the tuple is `as const` rather than derived at runtime; and rule 3 is a text rule over two files, so a provider resolving its model somewhere other than a function called `resolveModel` is outside it. The population none of this reaches is the host subclass that overrides `resolveModel` or `requestBody`, which W7 states and which the conformance harness wave closes. 22 self-test cases",
+  },
+  {
     file: 'check-ai-queue-dispatch-choke.mjs',
     state: ACTIVE,
     selfTest: true,
