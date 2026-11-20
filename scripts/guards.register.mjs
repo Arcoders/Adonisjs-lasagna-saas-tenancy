@@ -1538,6 +1538,39 @@ export const REGISTER = [
     why: "Q6's derived corpus, three rules over `define_config.ts` and the one file I10 proves is the only `.priceBook(` caller. Rule 1: every function-typed or method-bearing field of a host-config interface has a row in `HOST_CALLBACKS`, held in BOTH directions, so a callback the config grows tomorrow is a red build until somebody classifies it and a row whose field is gone is red too. The corpus is DERIVED, and the derivation declares its reach: a field whose type is a name imported from another module is resolved ONE hop through the relative import map, which covers every such field in the tree, and a name that resolves no further is reported UNDECIDABLE rather than assumed to be data, because \"not a callback\" is the answer that would make this scan decorative. Rule 2: a row declares its mechanism from a closed four, `raceDeadline`, `own-race`, `not-awaited` or `none`; a raced row says WHERE so a reader can check rather than believe, and an unbounded one carries a ticket naming the rail that closes it. SIX rows are unbounded today and that is the scan doing its job: three of them are this rail's by the fold decision of 2026-11-18 and three belong to the egress, config and companion rails. Rule 3 is DECLARED CRUDE: a proximity read that every `.priceBook(` sits inside a `raceDeadline(` and that the file composes a deadline at all. WHAT IT CANNOT DO, in those words: it cannot tell whether a host honours the signal, which nothing in this process can, since racing frees the request, the connection and the liveness handle but cannot stop code already running; it cannot see a callback a host passes other than through `config.ai`; and rule 3 is one file deep because I10 is what makes that file the only one worth reading. The measurement also corrected the invariant: the split is seven raced by deadline, two by their own race, five not awaited and six unbounded, where the document says nine and four. 31 self-test cases, six of which failed first because the reverse direction read a module-level constant, so a fixture could never be judged alone; the table is an argument with the shipped one as its default now, which is the arrangement `check-ai-wire-bound.mjs` already uses for its ledger",
   },
   {
+    file: 'check-ai-host-seam.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 05-egress.md, W4",
+    // THE DEFECT WAS THAT A HOOK WAS A FUNCTION. Nine seams in this package already raced a
+    // host callback correctly by hand and one memoized correctly by hand, so the reason a tenth
+    // was being written was that "wrap it yourself" was the contract. `HostSeam` is a union
+    // whose arms are not all callable, which makes `await resolver(tenant)` a compile error and
+    // is what enumerated all eleven call sites when the field changed. This scan holds only the
+    // three things a compiler cannot say: where a seam is run, where a scope is minted, and
+    // which abort controllers in this package are the real source of a signal.
+    //
+    // RULE 2 WAS WRONG TWICE ON ITS FIRST RUNS AND BOTH ARE RECORDED IN ITS DOCBLOCK. Written
+    // as "every textual read of a seam field must reach the door" it reported NINETEEN
+    // violations over the real tree, all of them presence tests: the mount gate asking whether
+    // the hook exists, the compliance posture reporting whether residency is configured, boot
+    // validating its type. A presence test is the opposite of the defect, since it is what makes
+    // an absent hook a decision. Then, narrowed to applications, THE PLANT THAT MATTERS
+    // SURVIVED: restoring the shipped defect as `await (resolver as (t: unknown) => unknown)
+    // (tenant)` left the guard green, because every reader binds the hook to a local first and
+    // the rule watched `ai.residency(` only. So a local bound to a seam field is tracked now,
+    // within its own brace span rather than the file, which a short local name reused three
+    // functions down had already made necessary.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, five plants and two null arms, each restored by the
+    // inverse edit rather than by `git checkout --`: a second `invokeSeam` turns rule 1 red; the
+    // cast-and-apply and the cast-at-the-binding-and-apply both turn rule 2 red, naming the
+    // local; a spare controller turns rule 3 red; a scope minted in the gate turns rule 4 red.
+    // Renaming the local throughout and adding a comment that says "do NOT new
+    // AbortController() here" leaves every rule silent.
+    why: "W4's scan, four rules over `packages/ai/src` with comments AND string literals stripped. It deliberately does NOT enumerate the host callbacks: `check-ai-host-seams-raced.mjs` derives that corpus for Q6, and a guard holding what another guard already holds is the redundant device this bundle punishes. Rule 1: `invokeSeam` is declared exactly once, in `runtime/host_seam.ts`, is not exported, and is called exactly once, so the one place a host hook is APPLIED is four lines inside the function that composes the deadline and races the wait. Rule 2 has two halves over a DERIVED subject, the fields of `define_config.ts` whose type resolves transitively to `HostSeam`: every such field must be read at least once in a brace span that reaches `callHostSeam(`, directly or through a function declared in the same file that does, which is the R4 half and is red both when nothing runs a hook and when everything that runs it bypasses the door; and a seam must never be applied or cast, since the type is a union whose arms are not all callable and a cast is the only route left open. Rule 3: every `new AbortController()` carries a row with a reason, held in both directions, which is a CENSUS and not the two-entry allowlist W4 predicted, because the tree has eighteen and most of them are correct; the one site the review accepted as a violation carries a ticket rather than being quietly allowed. Rule 4: the two scope mints are called only in declared producer files, both directions, which is the scan the invariant says stands in for a type it cannot have. WHAT IT CANNOT DO, in those words: it cannot tell whether a host honours the signal it is handed, which nothing in this process can; it cannot see a seam a host supplies by some route other than `config.ai`; rule 2 is one hop deep inside one file, so a reader that hands its seam to a helper in another module reads as not reaching the door, which is the safe direction; and rule 3 says only that somebody wrote down why a controller is there. 33 self-test cases",
+  },
+  {
     file: 'check-ai-queue-dispatch-choke.mjs',
     state: ACTIVE,
     selfTest: true,

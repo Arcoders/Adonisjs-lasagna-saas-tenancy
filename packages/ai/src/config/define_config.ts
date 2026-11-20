@@ -1,9 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
-import type {
-  MultitenancyConfig,
-  TenantAccessAuthorizer,
-  TenantModelContract,
-} from '@adonisjs-lasagna/sol/types'
+import type { MultitenancyConfig, TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability'
 import { resolveAiPreset } from './config_preset.js'
 import type { AiDlpAction, AiDlpDetector, AiPreset } from './constants.js'
@@ -136,7 +132,7 @@ export interface AIEmbeddingConfig extends AIProviderConfig {
    * Distinct from {@link AiConfig.authorizeAIAccess} (which gates "may this
    * caller use AI at all"); this gates "may this caller write to the index".
    */
-  authorizeIngestion?: TenantAccessAuthorizer
+  authorizeIngestion?: TenantAccessSeam
   /**
    * Encrypt the `content` column at rest under a per-tenant DEK (gated).
    * Default false (plaintext, today's behavior). Turning it on is a SEPARATE per-host
@@ -327,7 +323,7 @@ export interface AIAuditConfig {
    * to the wrong reader is itself a disclosure, so the safe default is deny). Return
    * `false` or throw to deny with a 403.
    */
-  authorizeAudit?: TenantAccessAuthorizer
+  authorizeAudit?: TenantAccessSeam
   /**
    * The anomaly watcher: sliding-window guard-trip velocity per
    * `(tenant, principal, guard)`. Absent means the watcher runs with named-constant
@@ -1282,6 +1278,74 @@ export interface AIModelRouteConfig {
 }
 
 /**
+ * A host callback declared as an object with a `run` method.
+ *
+ * The composed abort signal is the LAST argument, always, so a host that wants to pass it down to
+ * its own database driver has it and a host that does not care writes a shorter parameter list and
+ * stays assignable.
+ */
+export interface HostSeamRunner<A extends readonly unknown[], R> {
+  /** The callback. Its last argument is the composed abort signal, which this package appends. */
+  readonly run: (...args: [...A, AbortSignal]) => R | Promise<R>
+}
+
+/** The same callback written as a plain function, which is what every host writes today. */
+export type HostSeamFunction<A extends readonly unknown[], R> = (
+  ...args: [...A, AbortSignal]
+) => R | Promise<R>
+
+/**
+ * A host callback this package executes.
+ *
+ * W4 of `design/ai-rebuild/05-egress.md`: a host callback is not a callable value. This is a union
+ * whose arms are not all callable, and a union like that cannot be called, so `await
+ * resolver(tenant)` is a compile error at every site the compiler can find. The ONE place a seam is
+ * invoked is `invokeSeam` in `runtime/host_seam.ts`, reached only through `callHostSeam`, which
+ * composes the request's signal with this seam's deadline, hands the result to the callback and
+ * races the wait against it.
+ *
+ * The function arm is not a shim nobody reads. It is what keeps the field assignable from exactly
+ * what a host writes today while making it non-callable here, and `invokeSeam` is its reader. A host
+ * that would rather name its seam writes `hostSeam(fn)` or its own `{ run }` object.
+ *
+ * `A` is what the CALLER supplies. The signal is appended by `callHostSeam` and is never the
+ * caller's to pass, which is what stops a site inventing one.
+ */
+export type HostSeam<A extends readonly unknown[], R> =
+  | HostSeamRunner<A, R>
+  | HostSeamFunction<A, R>
+
+/**
+ * Name a plain function as a seam.
+ *
+ * Published for a host that would rather declare one, and used by this package's own doubles. It is
+ * deliberately not applied by `defineAiConfig`: both arms are read at the one invocation site, so
+ * normalising at authoring time would buy nothing and would leave a host who never came through
+ * that helper with a field this package could not run.
+ */
+export function hostSeam<A extends readonly unknown[], R>(
+  run: HostSeamFunction<A, R>
+): HostSeamRunner<A, R> {
+  return { run }
+}
+
+/**
+ * An access authorizer, as a seam: "may this caller do this at all", asked of the host.
+ *
+ * Three fields carry it, {@link AiConfig.authorizeAIAccess}, {@link AIAuditConfig.authorizeAudit}
+ * and {@link AIEmbeddingConfig.authorizeIngestion}, and before W4 all three were awaited bare at
+ * three sites in one file. They are the same type asked the same question about the same caller at
+ * the same point in a request, so they share one deadline,
+ * `config.ai.accessAuthorizerTimeoutMs`, rather than three fields that are three chances to tune
+ * one of them into a hole.
+ *
+ * Additive: a function of the kernel's `TenantAccessAuthorizer` shape, `(ctx, tenant) => boolean`,
+ * is assignable to this, and the third parameter is the composed abort signal for a host that
+ * wants it.
+ */
+export type TenantAccessSeam = HostSeam<[HttpContext, TenantModelContract], boolean>
+
+/**
  * A tenant's data-residency posture, resolved per tenant. Either
  * `local-only` (no remote egress: every provider and embedding backend whose
  * effective endpoint is not loopback is refused) or an explicit per-tenant
@@ -1300,10 +1364,26 @@ export type ResidencyPosture =
  * with a 403 `residency_denied`. Absent means residency is unconstrained (the global
  * allow-list still applies). Provider identity is checked, not endpoint
  * geography: a documented honest limit (a BYOK `baseUrl` is the host's to place).
+ *
+ * Since W4 it is the FUNCTION ARM of {@link AiConfig.residency}'s seam, which is additive: a
+ * resolver written `(tenant) => posture` is still exactly what it was, and the second parameter is
+ * the composed abort signal, offered so a resolver that queries a database can hand it down. The
+ * signal fires on client disconnect, on the request's own deadline and on
+ * `config.ai.residencyResolverTimeoutMs`, and the wait is raced against it rather than delegated to
+ * it, so a resolver that ignores it cannot hold the request.
  */
-export type ResidencyResolver = (
-  tenant: TenantModelContract
-) => ResidencyPosture | Promise<ResidencyPosture>
+export type ResidencyResolver = HostSeamFunction<[TenantModelContract], ResidencyPosture>
+
+/**
+ * The residency hook as {@link AiConfig.residency} declares it: either a {@link ResidencyResolver}
+ * or an object naming one.
+ *
+ * It is not callable, which is the mechanism. Before W4 the resolver was awaited bare at three
+ * sites, once per provider candidate on a chat re-route, so one request asked the host's database
+ * up to three times, a flaky resolver was three chances at a 403 and a hung one held the request
+ * before a model had been chosen. `callHostSeam` is the only door and it both memoizes and races.
+ */
+export type ResidencySeam = HostSeam<[TenantModelContract], ResidencyPosture>
 
 /**
  * An optional host hook to redact or transform the model's streamed output, as
@@ -1660,7 +1740,7 @@ export interface AiConfig {
    * this hook unless {@link acknowledgeNoMembershipGate} is explicitly true:
    * AI routes are tenant-scoped and cost-bearing, so default-deny.
    */
-  authorizeAIAccess?: TenantAccessAuthorizer
+  authorizeAIAccess?: TenantAccessSeam
   /**
    * Explicit acknowledgement that the host mounts AI routes WITHOUT a
    * membership gate (its own middleware chain is the only access control).
@@ -1817,7 +1897,26 @@ export interface AiConfig {
    * outside the tenant's posture is refused with a 403 `residency_denied` before
    * any reservation. See {@link ResidencyResolver}.
    */
-  residency?: ResidencyResolver
+  residency?: ResidencySeam
+  /**
+   * Deadline in ms for the {@link residency} seam. Default 2000, must be a positive
+   * integer <= 30000.
+   *
+   * The resolver is host code asked before anything is reserved or dialled, and the wait is RACED
+   * against this rather than only cancelled at it, because a callback that ignores a signal keeps
+   * the request for as long as it likes. A fired deadline is the same `residency_denied` 403 a
+   * throwing resolver already produces, with `resolver_timeout` in the guard metadata rather than
+   * `resolver_error`, so an operator can tell a slow rail from a broken one.
+   */
+  residencyResolverTimeoutMs?: number
+  /**
+   * Deadline in ms for the three {@link TenantAccessSeam} authorizers. Default 2000, must be a
+   * positive integer <= 30000.
+   *
+   * One field for three seams, for the reason {@link TenantAccessSeam} gives. A fired deadline is
+   * the same 403 a throwing authorizer already produces, which is default-deny in both cases.
+   */
+  accessAuthorizerTimeoutMs?: number
   /**
    * The regulation-as-data policy engine. Host-supplied, effective-dated regulatory
    * profiles are evaluated at the same egress choke points residency uses, and are

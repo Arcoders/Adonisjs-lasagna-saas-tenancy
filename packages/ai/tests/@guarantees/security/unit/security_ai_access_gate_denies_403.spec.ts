@@ -1,8 +1,10 @@
 import { test } from '@japa/runner'
+import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
 import { TenantAccessForbiddenException } from '@adonisjs-lasagna/sol/exceptions'
 import { authorizeAiAccess } from '../../../../src/access/access_gate.js'
+import { seamReadableCtx } from '../../../helpers/host_seam_scope.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
@@ -18,7 +20,16 @@ import type { AiConfig } from '../../../../src/config/define_config.js'
  */
 
 const tenant = { id: 'tenant-1' } as unknown as TenantModelContract
-const ctx = {} as never
+/**
+ * A context the W4 seam scope can read its disconnect off, FRESH PER CASE.
+ *
+ * It used to be one module-level `{} as never`, which stopped being a context the day every
+ * host callback started running under the request's own signal. Sharing one across the group
+ * then broke in the more interesting way: the seam memo is keyed on the context, so one shared
+ * object is one request, and every case after the first was handed the first case's answer. A
+ * context is a request, and each case here is a different one.
+ */
+const ctx = (): HttpContext => seamReadableCtx()
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 function aiWith(overrides: Partial<AiConfig>): AiConfig {
@@ -46,7 +57,7 @@ test.group('AI access gate', (group) => {
   test('a hook returning false denies with 403 and reason "denied"', async ({ assert }) => {
     let threw: unknown
     try {
-      await authorizeAiAccess(ctx, tenant, aiWith({ authorizeAIAccess: () => false }))
+      await authorizeAiAccess(ctx(), tenant, aiWith({ authorizeAIAccess: () => false }))
     } catch (err) {
       threw = err
     }
@@ -63,7 +74,7 @@ test.group('AI access gate', (group) => {
   test('an async hook resolving false denies the same way', async ({ assert }) => {
     let threw: unknown
     try {
-      await authorizeAiAccess(ctx, tenant, aiWith({ authorizeAIAccess: async () => false }))
+      await authorizeAiAccess(ctx(), tenant, aiWith({ authorizeAIAccess: async () => false }))
     } catch (err) {
       threw = err
     }
@@ -77,7 +88,7 @@ test.group('AI access gate', (group) => {
     let threw: unknown
     try {
       await authorizeAiAccess(
-        ctx,
+        ctx(),
         tenant,
         aiWith({
           authorizeAIAccess: () => {
@@ -98,13 +109,13 @@ test.group('AI access gate', (group) => {
   })
 
   test('a hook returning true passes without emitting', async ({ assert }) => {
-    await authorizeAiAccess(ctx, tenant, aiWith({ authorizeAIAccess: () => true }))
+    await authorizeAiAccess(ctx(), tenant, aiWith({ authorizeAIAccess: () => true }))
     await settle()
     assert.lengthOf(captured, 0)
   })
 
   test('no hook + explicit acknowledgement passes without emitting', async ({ assert }) => {
-    await authorizeAiAccess(ctx, tenant, aiWith({ acknowledgeNoMembershipGate: true }))
+    await authorizeAiAccess(ctx(), tenant, aiWith({ acknowledgeNoMembershipGate: true }))
     await settle()
     assert.lengthOf(captured, 0)
   })
@@ -114,7 +125,7 @@ test.group('AI access gate', (group) => {
   }) => {
     let threw: unknown
     try {
-      await authorizeAiAccess(ctx, tenant, aiWith({}))
+      await authorizeAiAccess(ctx(), tenant, aiWith({}))
     } catch (err) {
       threw = err
     }
@@ -128,7 +139,7 @@ test.group('AI access gate', (group) => {
   test('an absent ai block denies (nothing to authorize against)', async ({ assert }) => {
     let threw: unknown
     try {
-      await authorizeAiAccess(ctx, tenant, undefined)
+      await authorizeAiAccess(ctx(), tenant, undefined)
     } catch (err) {
       threw = err
     }

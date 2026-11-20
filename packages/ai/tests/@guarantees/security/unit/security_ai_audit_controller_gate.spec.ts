@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { TenantAccessForbiddenException } from '@adonisjs-lasagna/sol/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
+import { seamReadableCtx } from '../../../helpers/host_seam_scope.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import AiAuditController from '../../../../src/audit/ai_audit_controller.js'
 import type AiAuditReader from '../../../../src/audit/ai_audit_reader.js'
@@ -28,11 +29,15 @@ function fakeReader() {
   return { reader, calls }
 }
 
-/** A minimal HttpContext with the input()/response surface the controller uses. */
+/**
+ * A minimal HttpContext with the input()/response surface the controller uses, plus the raw
+ * request and response W4's seam scope reads the client disconnect off, because the audit read
+ * gate is one of the three authorizers that now runs under it.
+ */
 function fakeCtx(query: Record<string, unknown> = {}) {
   let sentStatus: number | undefined
   let sentBody: unknown
-  const ctx = {
+  const ctx = seamReadableCtx({
     request: {
       tenant: async () => tenant,
       input: (name: string) => query[name],
@@ -43,7 +48,7 @@ function fakeCtx(query: Record<string, unknown> = {}) {
         sentBody = body
       },
     },
-  } as unknown as HttpContext
+  })
   return { ctx, sent: () => ({ sentStatus, sentBody }) }
 }
 

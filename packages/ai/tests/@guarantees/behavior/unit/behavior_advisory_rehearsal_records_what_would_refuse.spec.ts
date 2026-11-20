@@ -4,6 +4,7 @@ import { evaluateEgress } from '../../../../src/compliance/evaluate.js'
 import type { PolicyResolution } from '../../../../src/compliance/policy_engine.js'
 import type { Obligation } from '../../../../src/compliance/types.js'
 import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'
+import { seamScope } from '../../../helpers/host_seam_scope.js'
 import {
   snapshotAiGuardCounters,
   __resetAiGuardCounters,
@@ -108,6 +109,7 @@ test.group('behaviour: an advisory obligation is rehearsed, not skipped', (group
     const seen = captureGuards()
     // The deployment dials `model-b` while the advisory rule permits only `model-a`.
     await enforceChatResidency(
+      seamScope(),
       tenant,
       'claude',
       AI,
@@ -132,6 +134,7 @@ test.group('behaviour: an advisory obligation is rehearsed, not skipped', (group
     // No throw. `enforceChatResidency` raises the 403 off `refusedBy`, and an advisory
     // verdict never lands there, so this resolving IS the assertion.
     await enforceChatResidency(
+      seamScope(),
       tenant,
       'claude',
       AI,
@@ -169,6 +172,7 @@ test.group('behaviour: an advisory obligation is rehearsed, not skipped', (group
     // than information.
     const seen = captureGuards()
     await enforceChatResidency(
+      seamScope(),
       tenant,
       'claude',
       AI,
@@ -187,6 +191,7 @@ test.group('behaviour: an advisory obligation is rehearsed, not skipped', (group
     await assert.rejects(
       () =>
         enforceChatResidency(
+          seamScope(),
           tenant,
           'claude',
           AI,
@@ -210,6 +215,7 @@ test.group('behaviour: an advisory obligation is rehearsed, not skipped', (group
     // rehearsal only once its window opens, and it is easy to break by moving the split.
     const seen = captureGuards()
     await enforceChatResidency(
+      seamScope(),
       tenant,
       'claude',
       AI,
@@ -239,7 +245,7 @@ test.group('behaviour: an advisory obligation is rehearsed, not skipped', (group
     )
 
     // And one enforcement of the same request emits exactly once.
-    await enforceChatResidency(tenant, 'claude', AI, resolution, 'model-b')
+    await enforceChatResidency(seamScope(), tenant, 'claude', AI, resolution, 'model-b')
     assert.lengthOf(
       seen.filter((p) => p.id === 'guard.ai_advisory_would_refuse'),
       1

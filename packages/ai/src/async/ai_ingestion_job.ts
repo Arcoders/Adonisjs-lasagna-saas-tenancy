@@ -1,5 +1,6 @@
 import AIException from '../runtime/ai_exception.js'
 import { enforceEmbeddingResidency } from '../egress/residency_gate.js'
+import { jobHostSeamScope } from '../runtime/host_seam.js'
 import { parseIngestionJobPayload } from './ingestion_offload.js'
 import { AI_INGESTION_COMPLETED_METRIC, AI_INGESTION_FAILED_METRIC } from '../config/constants.js'
 import {
@@ -127,7 +128,7 @@ export async function runAiIngestionJob(
     try {
       const policy = await deps.policyEngine?.forTenant(tenant)
       policyDigest = policy?.ok === true ? policy.policy.digest : null
-      await enforceEmbeddingResidency(tenant, deps.config, policy)
+      await enforceEmbeddingResidency(jobHostSeamScope(deps.signal), tenant, deps.config, policy)
 
       started = true
       const result = await deps.ingestion.runOffloaded(

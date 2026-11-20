@@ -85,7 +85,8 @@ export default class AiRetrieveController {
         // Residency refuses shipping the query to a remote embedding backend when
         // the tenant is `local-only`, before the rate limiter, so a refused caller
         // spends nothing.
-        residency: ({ tenant, policy }) => enforceEmbeddingResidency(tenant, ai, policy),
+        residency: ({ scope, tenant, policy }) =>
+          enforceEmbeddingResidency(scope, tenant, ai, policy),
         rateLimit: ({ tenant }) =>
           (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
             op: 'retrieve',

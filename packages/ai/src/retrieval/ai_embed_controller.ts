@@ -137,7 +137,7 @@ export default class AiEmbedController {
         // The ingestion WRITE gate, past the membership gate: may this caller write
         // to the tenant's vector index at all.
         authorize: async ({ tenant }) => {
-          await authorizeIngestion(ctx, tenant, ai?.embedding)
+          await authorizeIngestion(ctx, tenant, ai)
           return null
         },
         validate: () => {
@@ -165,7 +165,8 @@ export default class AiEmbedController {
         // Residency refuses shipping documents to a remote embedding backend when
         // the tenant is `local-only`, before the rate limiter, so a refused caller
         // spends nothing.
-        residency: ({ tenant, policy }) => enforceEmbeddingResidency(tenant, ai, policy),
+        residency: ({ scope, tenant, policy }) =>
+          enforceEmbeddingResidency(scope, tenant, ai, policy),
         rateLimit: ({ tenant }) =>
           (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
             op: 'embed',
@@ -323,7 +324,7 @@ export default class AiEmbedController {
     const ai = this.deps.config
     const tenant = await resolveRequestTenant(ctx)
     await authorizeAiAccess(ctx, tenant, ai)
-    await authorizeIngestion(ctx, tenant, ai?.embedding)
+    await authorizeIngestion(ctx, tenant, ai)
 
     const queue = this.deps.ingestionQueue
     if (!queue || !resolveIngestionOffload(ai?.embedding?.ingestion).enabled) {

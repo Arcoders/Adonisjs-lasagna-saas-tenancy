@@ -7,6 +7,7 @@ import AiPolicyEngine, {
   policyDigestOf,
 } from '../../../../src/compliance/policy_engine.js'
 import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'
+import { seamScope } from '../../../helpers/host_seam_scope.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   snapshotAiGuardCounters,
@@ -137,7 +138,14 @@ test.group('security: policy resolution is fail-closed', (group) => {
     const resolution = await engine.forRequest(fakeCtx(), tenant)
     let threw: unknown
     try {
-      await enforceChatResidency(tenant, 'claude', cfg(compliance), resolution, 'model-x')
+      await enforceChatResidency(
+        seamScope(),
+        tenant,
+        'claude',
+        cfg(compliance),
+        resolution,
+        'model-x'
+      )
     } catch (error) {
       threw = error
     }
@@ -173,7 +181,14 @@ test.group('security: policy resolution is fail-closed', (group) => {
     const resolution = await engine.forRequest(fakeCtx(), tenant)
     let threw: AIException | undefined
     try {
-      await enforceChatResidency(tenant, 'claude', cfg(compliance), resolution, 'model-x')
+      await enforceChatResidency(
+        seamScope(),
+        tenant,
+        'claude',
+        cfg(compliance),
+        resolution,
+        'model-x'
+      )
     } catch (error) {
       threw = error as AIException
     }

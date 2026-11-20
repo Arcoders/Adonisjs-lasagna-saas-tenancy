@@ -860,6 +860,26 @@
     "tests/@integration/fault_injection/provider_brownout_trips_circuit.spec.ts": {
       "node": "05-egress.md's W3 (D1-I3)",
       "why": "W3: the brownout driver records through a minted admission."
+    },
+    "src/gateway/access_gate.ts": {
+      "node": "05-egress.md's W4 (D1-I4)",
+      "why": "W4. The three access authorizers stop being callable values. `authorizeAIAccess`, `audit.authorizeAudit` and `embedding.authorizeIngestion` are all `TenantAccessSeam` now, and all three ask through one `askAuthorizer` helper that builds the request's seam scope and hands the call to `callHostSeam`, which composes the deadline with the client disconnect, gives the composed signal to the host and races the wait against it. Before this they were awaited bare at three sites in this file, so a membership service that hung held the request before the body was read, for as long as the host’s own database would wait, and the only thing that could end it was the client giving up. `authorizeAIAccess` is deferral U1 of `11-host-seams.md`, which named no owner at all; the other two were nobody’s either, because the corpus that exists to enumerate host callbacks could not SEE any of the three: its reader mapped relative import specifiers only, and `TenantAccessAuthorizer` comes from the kernel. `authorizeIngestion` also takes the whole config rather than the embedding block, because the deadline lives on `AiConfig`."
+    },
+    "src/gateway/gate_chain.ts": {
+      "node": "05-egress.md's W4 (D1-I4)",
+      "why": "W4. `AiGateBase` gains `scope`, the request’s host-seam scope, and the chain builds it beside the tenant and the policy. On the BASE and not past `liveness`, which is the point: every stage before the liveness handle, `residency` among them, had no signal at all and the one caller that needed one minted it from a fresh controller that could never fire. The liveness signal still arrives where it always did and is still what downstream work shares. The `finally` that disposes the liveness handle also releases the scope’s disconnect latch, for the same reason it disposes the handle: this is the one place that owns the whole request, and a latch nobody detaches is a listener on the raw socket for as long as the request object lives, which `resilience_chat_client_disconnect_mid_stream.spec.ts` pins."
+    },
+    "tests/@guarantees/security/unit/security_ai_access_gate_denies_403.spec.ts": {
+      "node": "05-egress.md's W4 (D1-I4)",
+      "why": "W4. Every call takes a context the seam scope can read its disconnect off, and a FRESH one per case. It used to be one module-level `{} as never`, which stopped being a context the day every host callback started running under the request’s own signal, and sharing one across the group then broke in the more interesting way: the memo is keyed on the context, so one shared object is one request and every case after the first was handed the first case’s answer. A context is a request, and each case here is a different one. The boot refusal’s wording moved too, since a seam is admitted in either of its two shapes now."
+    },
+    "tests/@guarantees/security/unit/security_ai_policy_cannot_widen_residency.spec.ts": {
+      "node": "05-egress.md's W4 (D1-I4)",
+      "why": "W4. The residency entry points take a `HostSeamScope` first, which the compiler enumerated at every call site in the package the moment the field stopped being callable, so each case passes `seamScope()`. Nothing about what these cases assert changes: the scope is what the seam runs under and the posture is still the host’s answer."
+    },
+    "tests/@guarantees/security/unit/security_ai_policy_default_deny.spec.ts": {
+      "node": "05-egress.md's W4 (D1-I4)",
+      "why": "W4. The same mechanical change as the file above, for the same reason."
     }
   }
 }

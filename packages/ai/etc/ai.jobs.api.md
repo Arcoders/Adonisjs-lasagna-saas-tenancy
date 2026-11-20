@@ -11,7 +11,6 @@ import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering';
 import type { RunExtension } from '@adonisjs-lasagna/sol/sdk';
 import { SafeFetchOptions } from '@adonisjs-lasagna/sol/egress';
 import type { TableLocation } from '@adonisjs-lasagna/sol/isolation';
-import type { TenantAccessAuthorizer } from '@adonisjs-lasagna/sol/types';
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
 
 // @public
@@ -98,7 +97,7 @@ export type AiAuditAnchorMode = (typeof AI_AUDIT_ANCHOR_MODES)[number];
 export interface AIAuditConfig {
     anchorMode?: AiAuditAnchorMode;
     anomaly?: AIAnomalyConfig;
-    authorizeAudit?: TenantAccessAuthorizer;
+    authorizeAudit?: TenantAccessSeam;
     enabled?: boolean;
     onAnomaly?: (anomaly: AIAnomalySummary) => void | Promise<void>;
     replication?: AIAuditReplicationConfig;
@@ -256,13 +255,14 @@ export interface AIComplianceConfig {
 
 // @public
 export interface AiConfig {
+    accessAuthorizerTimeoutMs?: number;
     acknowledgeNoMembershipGate?: boolean;
     acknowledgeUnattributedPurge?: boolean;
     acknowledgeUnbudgetedAiTokens?: boolean;
     acknowledgeUnscopedRetrieval?: boolean;
     allowedProviders: AIProviderName[];
     audit?: AIAuditConfig;
-    authorizeAIAccess?: TenantAccessAuthorizer;
+    authorizeAIAccess?: TenantAccessSeam;
     claude?: AIProviderConfig;
     companion?: AICompanionConfig;
     compliance?: AIComplianceConfig;
@@ -289,7 +289,8 @@ export interface AiConfig {
         windowSeconds: number;
     };
     redactOutput?: RedactOutput;
-    residency?: ResidencyResolver;
+    residency?: ResidencySeam;
+    residencyResolverTimeoutMs?: number;
     resilience?: AIResilienceConfig;
     resolvePrincipal?: (ctx: HttpContext) => string | number | null | undefined;
     retrieval?: AIRetrievalConfig;
@@ -364,7 +365,7 @@ export interface AIEmbeddingCapabilities {
 
 // @public
 export interface AIEmbeddingConfig extends AIProviderConfig {
-    authorizeIngestion?: TenantAccessAuthorizer;
+    authorizeIngestion?: TenantAccessSeam;
     dimension?: number;
     encryptContent?: boolean;
     encryptMetadata?: boolean;
@@ -913,6 +914,17 @@ export interface ExtractSchema {
 }
 
 // @public
+export type HostSeam<A extends readonly unknown[], R> = HostSeamRunner<A, R> | HostSeamFunction<A, R>;
+
+// @public
+export type HostSeamFunction<A extends readonly unknown[], R> = (...args: [...A, AbortSignal]) => R | Promise<R>;
+
+// @public
+export interface HostSeamRunner<A extends readonly unknown[], R> {
+    readonly run: (...args: [...A, AbortSignal]) => R | Promise<R>;
+}
+
+// @public
 export interface ImagePreparer {
     readonly contractVersion?: number | undefined;
     // (undocumented)
@@ -1195,7 +1207,10 @@ export type ResidencyPosture = {
 };
 
 // @public
-export type ResidencyResolver = (tenant: TenantModelContract) => ResidencyPosture | Promise<ResidencyPosture>;
+export type ResidencyResolver = HostSeamFunction<[TenantModelContract], ResidencyPosture>;
+
+// @public
+export type ResidencySeam = HostSeam<[TenantModelContract], ResidencyPosture>;
 
 // @public
 export type RetrievalFilter = (ctx: HttpContext, tenant: TenantModelContract) => RetrievalScope | Promise<RetrievalScope>;
@@ -1224,6 +1239,9 @@ export function runAiIngestionJob(deps: AiIngestionJobDeps, raw: unknown): Promi
 export type SourceMac = string & {
     readonly [SOURCE_MAC]: true;
 };
+
+// @public
+export type TenantAccessSeam = HostSeam<[HttpContext, TenantModelContract], boolean>;
 
 // @public
 export interface ToolContext {

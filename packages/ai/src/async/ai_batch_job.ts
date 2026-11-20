@@ -1,5 +1,6 @@
 import AIException from '../runtime/ai_exception.js'
 import { enforceEmbeddingResidency } from '../egress/residency_gate.js'
+import { jobHostSeamScope } from '../runtime/host_seam.js'
 import {
   batchStopsOn,
   parseBatchJobPayload,
@@ -129,7 +130,7 @@ export async function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise
     try {
       const policy = await deps.policyEngine?.forTenant(tenant)
       policyDigest = policy?.ok === true ? policy.policy.digest : null
-      await enforceEmbeddingResidency(tenant, deps.config, policy)
+      await enforceEmbeddingResidency(jobHostSeamScope(deps.signal), tenant, deps.config, policy)
     } catch (error) {
       return abandon(deps, payload, policyDigest, error)
     }

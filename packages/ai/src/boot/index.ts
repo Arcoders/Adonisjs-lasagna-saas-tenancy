@@ -4,6 +4,7 @@ export {
   defineModelCatalog,
   defineObligation,
   defineRegulatoryProfile,
+  hostSeam,
 } from '../config/define_config.js'
 // The preset table and its names. Exported so a host can read what a preset name
 // actually turns on from its own editor, instead of taking a docs table on trust.
@@ -337,9 +338,14 @@ export type {
   AIIngestionConfig,
   AIResilienceConfig,
   CompanionHandoffAuthorizer,
+  HostSeam,
+  HostSeamFunction,
+  HostSeamRunner,
   RedactOutput,
   ResidencyPosture,
   ResidencyResolver,
+  ResidencySeam,
+  TenantAccessSeam,
 } from '../config/define_config.js'
 /**
  * A7's key seam. The provider installs the material from `AI_AUDIT_PRINCIPAL_MAC_KEY` at boot, and

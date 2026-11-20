@@ -1,4 +1,7 @@
 import { isLoopbackUrl } from '@adonisjs-lasagna/sol/egress'
+import { DEFAULT_AI_RESIDENCY_RESOLVER_TIMEOUT_MS } from '../config/constants.js'
+import { callHostSeam, HostSeamFailure } from '../runtime/host_seam.js'
+import type { HostSeamFailureKind, HostSeamScope } from '../runtime/host_seam.js'
 import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
 import { deployPosture } from '../compliance/posture.js'
@@ -73,6 +76,21 @@ function isResidencyPosture(value: unknown): value is ResidencyPosture {
 }
 
 /**
+ * What the guard metadata says when the seam failed for a reason that is OURS rather than the
+ * host’s.
+ *
+ * A total `Record` over `HostSeamFailureKind`, so a third kind of seam failure is a compile error
+ * here rather than a refusal that silently reads `resolver_error`. The distinction is the whole
+ * operator-visible gain of W4 on this path: before it, a resolver that was slow and a resolver
+ * that was broken produced the same word, and the first is a rail to tune while the second is a
+ * rail to fix.
+ */
+const SEAM_FAILURE_REASONS: Record<HostSeamFailureKind, string> = {
+  deadline: 'resolver_timeout',
+  disconnected: 'resolver_abandoned',
+}
+
+/**
  * Resolve the tenant's posture, fail-closed. Absent resolver ⇒ undefined
  * (residency unconstrained). A throw or malformed return refuses remote egress.
  *
@@ -82,8 +100,16 @@ function isResidencyPosture(value: unknown): value is ResidencyPosture {
  * request be judged against two different answers. Resolve once, judge many, and a
  * broken resolver still refuses the whole request here rather than quietly
  * shrinking the candidate set.
+ *
+ * SINCE W4 THAT PARAGRAPH HAS A MECHANISM AND NOT ONLY AN ARGUMENT. "Resolve once" was a rule
+ * every caller had to remember and three callers did not: the chat re-route path asked the host
+ * three times for one request. The memo lives in the scope now, so a second ask inside one
+ * request is the first ask's promise, which makes two answers in one request unreachable
+ * rather than merely discouraged, and makes the deadline the operator configures the number they
+ * actually get rather than that number times the call count.
  */
 export async function resolveResidencyPosture(
+  scope: HostSeamScope,
   tenant: TenantModelContract,
   ai: AiConfig | undefined
 ): Promise<ResidencyPosture | undefined> {
@@ -91,9 +117,18 @@ export async function resolveResidencyPosture(
   if (resolver === undefined) return undefined
   let result: unknown
   try {
-    result = await resolver(tenant)
-  } catch {
-    denyResidency(tenant, 'resolver_error')
+    result = await callHostSeam({
+      scope,
+      name: 'residency',
+      timeoutMs: ai?.residencyResolverTimeoutMs ?? DEFAULT_AI_RESIDENCY_RESOLVER_TIMEOUT_MS,
+      seam: resolver,
+      args: [tenant],
+    })
+  } catch (error) {
+    denyResidency(
+      tenant,
+      error instanceof HostSeamFailure ? SEAM_FAILURE_REASONS[error.kind] : 'resolver_error'
+    )
   }
   if (!isResidencyPosture(result)) {
     denyResidency(tenant, 'invalid_posture')
@@ -139,13 +174,14 @@ function providerBaseUrl(providerName: string, ai: AiConfig | undefined): string
  * posture refuses a provider name outside the tenant's list.
  */
 export async function enforceChatResidency(
+  scope: HostSeamScope,
   tenant: TenantModelContract,
   providerName: string,
   ai: AiConfig | undefined,
   policy?: PolicyResolution | undefined,
   model?: string | null
 ): Promise<void> {
-  const posture = await resolveResidencyPosture(tenant, ai)
+  const posture = await resolveResidencyPosture(scope, tenant, ai)
   // The sink is passed HERE and nowhere else on the chat path: this is the one call that
   // represents a request rather than a candidate being considered.
   const reason = judgeChatEgress(posture, ai, policy, providerName, model ?? null, (decision) =>
@@ -208,11 +244,12 @@ export function judgeChatEgress(
  * posture constrains it.
  */
 export async function enforceEmbeddingResidency(
+  scope: HostSeamScope,
   tenant: TenantModelContract,
   ai: AiConfig | undefined,
   policy?: PolicyResolution | undefined
 ): Promise<void> {
-  const posture = await resolveResidencyPosture(tenant, ai)
+  const posture = await resolveResidencyPosture(scope, tenant, ai)
   if (posture !== undefined && 'mode' in posture) {
     if (!isLoopbackEndpoint(ai?.embedding?.baseUrl)) {
       denyResidency(tenant, 'local_only_remote_embedding')

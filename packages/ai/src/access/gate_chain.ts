@@ -51,6 +51,8 @@ import type { AiConfig } from '../config/define_config.js'
 import type { AiOperationName } from '../async/idempotency.js'
 import AIException from '../runtime/ai_exception.js'
 import { authorizeAiAccess, resolveRequestTenant } from './access_gate.js'
+import { disposeHostSeamScope, hostSeamScopeFor } from '../runtime/host_seam.js'
+import type { HostSeamScope } from '../runtime/host_seam.js'
 
 /**
  * The chain, in the order it runs. This constant IS the order: the composer walks
@@ -130,12 +132,23 @@ export type AiGateOpStage = Exclude<AiGateStage, (typeof AI_GATE_FIXED_STAGES)[n
  */
 type Awaitable<T> = T | Promise<T>
 
-/** What every stage knows: the request, who it is for, and what governs it. */
+/** What every stage knows: the request, who it is for, what governs it, and its seam scope. */
 export interface AiGateBase {
   readonly ctx: HttpContext
   readonly tenant: TenantModelContract
   /** The resolved regulatory obligations, or undefined when no engine is wired. */
   readonly policy: PolicyResolution | undefined
+  /**
+   * The request's host-seam scope: the real client-disconnect signal, and the memo that makes a
+   * second ask of one host question free.
+   *
+   * On the base rather than past `liveness`, which is the point of W4's wiring half: every stage
+   * BEFORE the liveness handle, `residency` among them, had no signal at all and had to mint one
+   * from a fresh controller that could never fire. The liveness signal is still what downstream
+   * work shares, and it still arrives where it always did; this is the one every host callback runs
+   * under, and it exists from the first stage because that is where the first host callback is.
+   */
+  readonly scope: HostSeamScope
 }
 
 /** Past `authorize`: whatever that stage resolved rides along, typed. */
@@ -302,7 +315,7 @@ export async function runAiGateChain<TAuth, TBody, TSel, TCost>(
   // request whose governing obligations were never established. It surfaces as the
   // 500 it is, which is what chat does with the same failure.
   const policy = await chain.policyEngine?.forRequest(ctx, tenant)
-  const base: AiGateBase = { ctx, tenant, policy }
+  const base: AiGateBase = { ctx, tenant, policy, scope: hostSeamScopeFor(ctx) }
 
   let liveness: { signal: AbortSignal; dispose: () => void } | undefined
   try {
@@ -344,5 +357,9 @@ export async function runAiGateChain<TAuth, TBody, TSel, TCost>(
     throw error
   } finally {
     liveness?.dispose()
+    // The seam scope's disconnect latch, released here for the same reason the handle is: this is
+    // the one place that owns the whole request, and a latch nobody detaches is a listener on the
+    // raw socket for as long as the request object lives.
+    disposeHostSeamScope(ctx)
   }
 }

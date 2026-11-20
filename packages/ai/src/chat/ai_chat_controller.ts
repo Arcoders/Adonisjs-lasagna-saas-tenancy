@@ -108,6 +108,8 @@ import {
   type AiRetrievalAuditSink,
 } from '../audit/audit_seam.js'
 import AIException, { httpStatusForAiCode } from '../runtime/ai_exception.js'
+import { disposeHostSeamScope, hostSeamScopeFor } from '../runtime/host_seam.js'
+import type { HostSeamScope } from '../runtime/host_seam.js'
 import { aiMessage, requestImageParts } from '../runtime/content_parts.js'
 import { admitVisionRequest, resolveVisionSettings } from '../images/image_gate.js'
 import { assertNever } from '@adonisjs-lasagna/sol/sdk'
@@ -303,8 +305,14 @@ export default class AiChatController {
    * phase below sets `tenant.id` itself, which is where a trace search for a
    * tenant actually lands.
    */
-  chat(ctx: HttpContext): Promise<void> {
-    return this.#span(AI_SPAN.request, { op: 'chat' }, () => this.#chat(ctx))
+  async chat(ctx: HttpContext): Promise<void> {
+    try {
+      await this.#span(AI_SPAN.request, { op: 'chat' }, () => this.#chat(ctx))
+    } finally {
+      // Chat is not on the gate chain, so it releases its own seam-scope latch. Without this the
+      // raw-socket `close` listener outlives the request, which the disconnect spec pins.
+      disposeHostSeamScope(ctx)
+    }
   }
 
   /**
@@ -1244,7 +1252,10 @@ export default class AiChatController {
     // second time and risking two answers inside one request.
     const policy = await this.deps.policyEngine?.forRequest(ctx, tenant)
     const selected = this.deps.registry.forTenant(tenant, ai)
-    await enforceChatResidency(tenant, selected.name, ai, policy, model)
+    // The request’s seam scope, built once here and handed down the re-route path, which is
+    // what makes the three resolver calls this method used to make into one.
+    const scope = hostSeamScopeFor(ctx)
+    await enforceChatResidency(scope, tenant, selected.name, ai, policy, model)
 
     // Health first, and only then consent. A healthy request must not pay for a
     // lookup in the host's database to answer a question it never asks: whether this
@@ -1262,12 +1273,13 @@ export default class AiChatController {
       return { provider: selected }
     }
 
-    const candidate = await this.#rerouteCandidate(tenant, selected, ai, policy, model)
+    const candidate = await this.#rerouteCandidate(scope, tenant, selected, ai, policy, model)
     if (!candidate) return { provider: selected }
 
     // The whole chain again, from the top, for the candidate. Residency throws its own
     // 403 here and that refusal is the client's answer.
     await enforceChatResidency(
+      scope,
       tenant,
       candidate.provider.name,
       ai,
@@ -1307,6 +1319,7 @@ export default class AiChatController {
    * re-enters the whole gate chain either way.
    */
   async #rerouteCandidate(
+    scope: HostSeamScope,
     tenant: TenantModelContract,
     selected: AIProviderContract,
     ai: AiConfig | undefined,
@@ -1315,7 +1328,7 @@ export default class AiChatController {
   ): Promise<ChatSelection | undefined> {
     const models = ai?.models
     if (models !== undefined)
-      return this.#catalogRerouteCandidate(tenant, selected, ai, policy, model)
+      return this.#catalogRerouteCandidate(scope, tenant, selected, ai, policy, model)
 
     if (model !== null) return undefined
     for (const name of ai?.allowedProviders ?? []) {
@@ -1345,6 +1358,7 @@ export default class AiChatController {
    * from. It is resolved before the catalog so that refusal costs nothing.
    */
   async #catalogRerouteCandidate(
+    scope: HostSeamScope,
     tenant: TenantModelContract,
     selected: AIProviderContract,
     ai: AiConfig | undefined,
@@ -1360,15 +1374,15 @@ export default class AiChatController {
     // Before the catalog read, not after. It is the one call here that can refuse the
     // request outright, so paying for a catalog fetch first would be buying data for a
     // decision that is not going to be made.
-    const posture = await resolveResidencyPosture(tenant, ai)
+    const posture = await resolveResidencyPosture(scope, tenant, ai)
 
-    // ONE signal for the whole routing phase, named rather than minted twice. It never aborts,
-    // which is what the catalog read has always passed and is the honest state of this path: the
-    // request's own signal is not threaded into routing, so a client hanging up does not stop a
-    // catalog read or a price-book probe, and each is bounded by its own deadline instead. Q6
-    // bounds the price book; the catalog has had `resolverTimeoutMs` since it was written. Naming
-    // the signal is what makes threading the real one later a one-line change rather than a hunt.
-    const routingSignal = new AbortController().signal
+    // ONE signal for the whole routing phase, and since W4 it is the REQUEST'S. It was a fresh
+    // controller's signal that could never fire, which made `ModelCatalogRequest.signal`'s own
+    // contract ("it fires on client disconnect") false for the only caller there is, and left a
+    // catalog read and up to eight price-book probes running for a client that had hung up. Each
+    // is still bounded by its own deadline; this is the other half, and it is the half the seam
+    // documented and did not have.
+    const routingSignal = scope.signal
     const catalog = await resolveModelCatalog({
       tenant,
       models,
@@ -1550,6 +1564,7 @@ export default class AiChatController {
       // The RAG query embed is a remote egress too: enforce residency before it,
       // audited as a preflight failure if refused.
       await enforceEmbeddingResidency(
+        hostSeamScopeFor(ctx),
         tenant,
         ai,
         await this.deps.policyEngine?.forRequest(ctx, tenant)
@@ -1773,6 +1788,7 @@ export default class AiChatController {
     let embedded: QueryEmbedding
     try {
       await enforceEmbeddingResidency(
+        hostSeamScopeFor(ctx),
         tenant,
         ai,
         await this.deps.policyEngine?.forRequest(ctx, tenant)

@@ -9,7 +9,6 @@ import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability';
 import type { HttpContext } from '@adonisjs/core/http';
 import type { MultitenancyConfig } from '@adonisjs-lasagna/sol/types';
 import { SafeFetchOptions } from '@adonisjs-lasagna/sol/egress';
-import type { TenantAccessAuthorizer } from '@adonisjs-lasagna/sol/types';
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
 
 // @public
@@ -102,7 +101,7 @@ export type AiAuditAnchorMode = (typeof AI_AUDIT_ANCHOR_MODES)[number];
 export interface AIAuditConfig {
     anchorMode?: AiAuditAnchorMode;
     anomaly?: AIAnomalyConfig;
-    authorizeAudit?: TenantAccessAuthorizer;
+    authorizeAudit?: TenantAccessSeam;
     enabled?: boolean;
     onAnomaly?: (anomaly: AIAnomalySummary) => void | Promise<void>;
     replication?: AIAuditReplicationConfig;
@@ -225,13 +224,14 @@ export interface AIComplianceConfig {
 
 // @public
 export interface AiConfig {
+    accessAuthorizerTimeoutMs?: number;
     acknowledgeNoMembershipGate?: boolean;
     acknowledgeUnattributedPurge?: boolean;
     acknowledgeUnbudgetedAiTokens?: boolean;
     acknowledgeUnscopedRetrieval?: boolean;
     allowedProviders: AIProviderName[];
     audit?: AIAuditConfig;
-    authorizeAIAccess?: TenantAccessAuthorizer;
+    authorizeAIAccess?: TenantAccessSeam;
     claude?: AIProviderConfig;
     companion?: AICompanionConfig;
     compliance?: AIComplianceConfig;
@@ -258,7 +258,8 @@ export interface AiConfig {
         windowSeconds: number;
     };
     redactOutput?: RedactOutput;
-    residency?: ResidencyResolver;
+    residency?: ResidencySeam;
+    residencyResolverTimeoutMs?: number;
     resilience?: AIResilienceConfig;
     resolvePrincipal?: (ctx: HttpContext) => string | number | null | undefined;
     retrieval?: AIRetrievalConfig;
@@ -309,7 +310,7 @@ export interface AIEmbeddingCapabilities {
 
 // @public
 export interface AIEmbeddingConfig extends AIProviderConfig {
-    authorizeIngestion?: TenantAccessAuthorizer;
+    authorizeIngestion?: TenantAccessSeam;
     dimension?: number;
     encryptContent?: boolean;
     encryptMetadata?: boolean;
@@ -1056,6 +1057,20 @@ export const FIELD_PREDICATE_CONTRACT_VERSION = 1;
 export type HostEvidencedCapabilityId = Exclude<CapabilityId, DecidedCapabilityId>;
 
 // @public
+export type HostSeam<A extends readonly unknown[], R> = HostSeamRunner<A, R> | HostSeamFunction<A, R>;
+
+// @public
+export function hostSeam<A extends readonly unknown[], R>(run: HostSeamFunction<A, R>): HostSeamRunner<A, R>;
+
+// @public
+export type HostSeamFunction<A extends readonly unknown[], R> = (...args: [...A, AbortSignal]) => R | Promise<R>;
+
+// @public
+export interface HostSeamRunner<A extends readonly unknown[], R> {
+    readonly run: (...args: [...A, AbortSignal]) => R | Promise<R>;
+}
+
+// @public
 export abstract class HttpAiProvider implements AIProviderContract {
     protected constructor(cfg: AIProviderConfig, deps?: AIProviderDeps,
     builtinDefaultModel?: string);
@@ -1371,7 +1386,10 @@ export type ResidencyPosture = {
 };
 
 // @public
-export type ResidencyResolver = (tenant: TenantModelContract) => ResidencyPosture | Promise<ResidencyPosture>;
+export type ResidencyResolver = HostSeamFunction<[TenantModelContract], ResidencyPosture>;
+
+// @public
+export type ResidencySeam = HostSeam<[TenantModelContract], ResidencyPosture>;
 
 // @public
 export function resolveTenantProviderSelection(tenant: TenantModelContract, config: AiConfig | undefined): TenantProviderSelection;
@@ -1431,6 +1449,9 @@ export type StructuredOutputRejection = 'no_tool_call' | 'schema_invalid' | 'exa
 
 // @public
 export type TaskRejectReason = 'malformed_task' | 'unknown_task' | (string & {});
+
+// @public
+export type TenantAccessSeam = HostSeam<[HttpContext, TenantModelContract], boolean>;
 
 // @public
 export interface TenantProviderSelection {

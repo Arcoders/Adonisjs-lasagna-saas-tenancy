@@ -85,6 +85,8 @@ import VectorStoreService from '../../../../src/retrieval/vector_store_service.j
 import AiAuditWriter from '../../../../src/audit/ai_audit_writer.js'
 import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
 import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'
+import { seamReadableCtx } from '../../../helpers/host_seam_scope.js'
+import { seamScope } from '../../../helpers/host_seam_scope.js'
 import { evaluateEgress } from '../../../../src/compliance/evaluate.js'
 import { tenantIntent, UNATTRIBUTED } from '../../../helpers/purge_intents.js'
 import type { PolicyResolution } from '../../../../src/compliance/policy_engine.js'
@@ -675,13 +677,13 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
   },
   'guard.ai_access': {
     trip: () =>
-      authorizeAiAccess({} as never, tenant, {
+      authorizeAiAccess(seamReadableCtx(), tenant, {
         allowedProviders: ['claude'],
         authorizeAIAccess: () => false,
       } as AiConfig),
     expectThrow: /Not authorized for this tenant/,
     happy: () =>
-      authorizeAiAccess({} as never, tenant, {
+      authorizeAiAccess(seamReadableCtx(), tenant, {
         allowedProviders: ['claude'],
         authorizeAIAccess: () => true,
       } as AiConfig),
@@ -801,10 +803,16 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
   },
   'guard.ai_ingestion_denied': {
     trip: () =>
-      authorizeIngestion({} as never, tenant, { authorizeIngestion: () => false } as never),
+      authorizeIngestion(seamReadableCtx(), tenant, {
+        allowedProviders: ['claude'],
+        embedding: { authorizeIngestion: () => false },
+      } as unknown as AiConfig),
     expectThrow: /Refusing the ingest/,
     happy: () =>
-      authorizeIngestion({} as never, tenant, { authorizeIngestion: () => true } as never),
+      authorizeIngestion(seamReadableCtx(), tenant, {
+        allowedProviders: ['claude'],
+        embedding: { authorizeIngestion: () => true },
+      } as unknown as AiConfig),
   },
   'guard.ai_retrieval_denied': {
     trip: () =>
@@ -844,13 +852,13 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
   },
   'guard.ai_residency_denied': {
     trip: () =>
-      enforceChatResidency(tenant, 'deepseek', {
+      enforceChatResidency(seamScope(), tenant, 'deepseek', {
         allowedProviders: ['claude', 'deepseek'],
         residency: () => ({ allowedProviders: ['claude'] }),
       } as AiConfig),
     expectThrow: /does not permit this egress/,
     happy: () =>
-      enforceChatResidency(tenant, 'claude', {
+      enforceChatResidency(seamScope(), tenant, 'claude', {
         allowedProviders: ['claude'],
         residency: () => ({ allowedProviders: ['claude'] }),
       } as AiConfig),
@@ -862,10 +870,24 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     // concession, and the `happy` case is the same advisory obligation holding, which
     // proves the emission tracks the verdict and not merely the presence of a profile.
     trip: () =>
-      enforceChatResidency(tenant, 'claude', ADVISORY_AI, advisoryPolicy(['model-a']), 'model-b'),
+      enforceChatResidency(
+        seamScope(),
+        tenant,
+        'claude',
+        ADVISORY_AI,
+        advisoryPolicy(['model-a']),
+        'model-b'
+      ),
     expectThrow: null,
     happy: () =>
-      enforceChatResidency(tenant, 'claude', ADVISORY_AI, advisoryPolicy(['model-b']), 'model-b'),
+      enforceChatResidency(
+        seamScope(),
+        tenant,
+        'claude',
+        ADVISORY_AI,
+        advisoryPolicy(['model-b']),
+        'model-b'
+      ),
   },
   'guard.ai_purge_unattributed': {
     // A SIGNAL guard, and a fail-OPEN one: the erasure runs and the row is written with

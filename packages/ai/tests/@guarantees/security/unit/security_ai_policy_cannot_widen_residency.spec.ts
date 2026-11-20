@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { enforceChatResidency } from '../../../../src/egress/residency_gate.js'
+import { seamScope } from '../../../helpers/host_seam_scope.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   __resetAiGuardCounters,
@@ -134,7 +135,12 @@ async function residencyOnlyAllows(
   provider: string
 ): Promise<boolean> {
   try {
-    await enforceChatResidency(tenant, provider, cfg({ ...AI_BASE, ...withResidency(residency) }))
+    await enforceChatResidency(
+      seamScope(),
+      tenant,
+      provider,
+      cfg({ ...AI_BASE, ...withResidency(residency) })
+    )
     return true
   } catch (error) {
     if (error instanceof AIException && error.aiCode === 'residency_denied') return false
@@ -155,7 +161,14 @@ async function bothAllow(
     compliance: { profiles: [], applicableProfiles: () => [] },
   })
   try {
-    await enforceChatResidency(tenant, provider, ai, resolutionOf(obligations), 'model-x')
+    await enforceChatResidency(
+      seamScope(),
+      tenant,
+      provider,
+      ai,
+      resolutionOf(obligations),
+      'model-x'
+    )
     return true
   } catch (error) {
     if (error instanceof AIException && error.aiCode === 'residency_denied') return false
@@ -222,6 +235,7 @@ test.group('security: a regulatory profile can never widen residency', (group) =
     const restrictive = PROFILES.find((p) => p.label === 'restrictive')!
     // Same refusing profile, but no compliance block: byte-for-byte the old behavior.
     await enforceChatResidency(
+      seamScope(),
       tenant,
       'deepseek',
       cfg({ ...AI_BASE }),

@@ -4,6 +4,7 @@ import {
   enforceChatResidency,
   enforceEmbeddingResidency,
 } from '../../../../src/egress/residency_gate.js'
+import { seamScope } from '../../../helpers/host_seam_scope.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   snapshotAiGuardCounters,
@@ -50,7 +51,7 @@ test.group('security: residency gate', (group) => {
 
   test('local-only refuses a remote chat provider and emits the guard', async ({ assert }) => {
     const ai = cfg({ residency: () => ({ mode: 'local-only' }), claude: { apiKey: 'k' } })
-    await assertResidencyDenied(() => enforceChatResidency(tenant, 'claude', ai))
+    await assertResidencyDenied(() => enforceChatResidency(seamScope(), tenant, 'claude', ai))
     assert.include(
       snapshotAiGuardCounters().rejected.map((r) => r.id),
       'guard.ai_residency_denied'
@@ -62,7 +63,7 @@ test.group('security: residency gate', (group) => {
       residency: () => ({ mode: 'local-only' }),
       claude: { apiKey: 'k', baseUrl: 'https://127.0.0.1:8443' },
     })
-    await enforceChatResidency(tenant, 'claude', ai)
+    await enforceChatResidency(seamScope(), tenant, 'claude', ai)
     assert.isEmpty(snapshotAiGuardCounters().rejected)
   })
 
@@ -79,7 +80,7 @@ test.group('security: residency gate', (group) => {
       residency: () => ({ mode: 'local-only' }),
       claude: { apiKey: 'k', baseUrl: 'https://127.0.0.1.attacker.example/v1' },
     })
-    await assertResidencyDenied(() => enforceChatResidency(tenant, 'claude', ai))
+    await assertResidencyDenied(() => enforceChatResidency(seamScope(), tenant, 'claude', ai))
     assert.include(
       snapshotAiGuardCounters().rejected.map((r) => r.id),
       'guard.ai_residency_denied'
@@ -103,14 +104,14 @@ test.group('security: residency gate', (group) => {
         residency: () => ({ mode: 'local-only' }),
         claude: { apiKey: 'k', baseUrl },
       })
-      await assertResidencyDenied(() => enforceChatResidency(tenant, 'claude', ai))
+      await assertResidencyDenied(() => enforceChatResidency(seamScope(), tenant, 'claude', ai))
     }
     assert.isNotEmpty(snapshotAiGuardCounters().rejected)
   })
   test('an allowedProviders posture refuses a provider outside the list', async () => {
     const ai = cfg({ residency: () => ({ allowedProviders: ['claude'] }) })
-    await enforceChatResidency(tenant, 'claude', ai) // in the list: allowed
-    await assertResidencyDenied(() => enforceChatResidency(tenant, 'deepseek', ai))
+    await enforceChatResidency(seamScope(), tenant, 'claude', ai) // in the list: allowed
+    await assertResidencyDenied(() => enforceChatResidency(seamScope(), tenant, 'deepseek', ai))
   })
 
   test('a resolver that throws is fail-closed', async () => {
@@ -119,17 +120,18 @@ test.group('security: residency gate', (group) => {
         throw new Error('residency backend down')
       },
     })
-    await assertResidencyDenied(() => enforceChatResidency(tenant, 'claude', ai))
+    await assertResidencyDenied(() => enforceChatResidency(seamScope(), tenant, 'claude', ai))
   })
 
   test('a malformed resolver return is fail-closed', async () => {
     const ai = cfg({ residency: () => 42 as never })
-    await assertResidencyDenied(() => enforceChatResidency(tenant, 'claude', ai))
+    await assertResidencyDenied(() => enforceChatResidency(seamScope(), tenant, 'claude', ai))
   })
 
   test('an absent residency resolver is unconstrained', async ({ assert }) => {
-    await enforceChatResidency(tenant, 'claude', cfg({}))
+    await enforceChatResidency(seamScope(), tenant, 'claude', cfg({}))
     await enforceEmbeddingResidency(
+      seamScope(),
       tenant,
       cfg({ embedding: { apiKey: 'k', baseUrl: 'https://api.x' } as never })
     )
@@ -141,7 +143,7 @@ test.group('security: residency gate', (group) => {
       residency: () => ({ mode: 'local-only' }),
       embedding: { apiKey: 'k', baseUrl: 'https://api.openai.com/v1' } as never,
     })
-    await assertResidencyDenied(() => enforceEmbeddingResidency(tenant, ai))
+    await assertResidencyDenied(() => enforceEmbeddingResidency(seamScope(), tenant, ai))
   })
 
   test('local-only allows a loopback embedding backend', async ({ assert }) => {
@@ -149,7 +151,7 @@ test.group('security: residency gate', (group) => {
       residency: () => ({ mode: 'local-only' }),
       embedding: { apiKey: 'k', baseUrl: 'http://localhost:11434/v1' } as never,
     })
-    await enforceEmbeddingResidency(tenant, ai)
+    await enforceEmbeddingResidency(seamScope(), tenant, ai)
     assert.isEmpty(snapshotAiGuardCounters().rejected)
   })
 
@@ -160,7 +162,7 @@ test.group('security: residency gate', (group) => {
       residency: () => ({ allowedProviders: ['claude'] }),
       embedding: { apiKey: 'k', baseUrl: 'https://api.openai.com/v1' } as never,
     })
-    await enforceEmbeddingResidency(tenant, ai)
+    await enforceEmbeddingResidency(seamScope(), tenant, ai)
     assert.isEmpty(snapshotAiGuardCounters().rejected)
   })
 })

@@ -1,9 +1,40 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { TenantAccessForbiddenException } from '@adonisjs-lasagna/sol/exceptions'
-import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../config/define_config.js'
+import type { AiConfig, RetrievalScope, TenantAccessSeam } from '../config/define_config.js'
+import { DEFAULT_AI_ACCESS_AUTHORIZER_TIMEOUT_MS } from '../config/constants.js'
 import AIException from '../runtime/ai_exception.js'
+import { callHostSeam, hostSeamScopeFor } from '../runtime/host_seam.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+
+/**
+ * Ask one of the three access authorizers, once per request, raced against its deadline.
+ *
+ * W4 of `05-egress.md`. All three were awaited bare at three sites in this file, which is
+ * deferral U1 of `11-host-seams.md` plus the two siblings nobody had filed: a membership service
+ * that hangs held the request before the body was read, for as long as the host’s own database
+ * would wait, and the only thing that could end it was the client giving up.
+ *
+ * The caller still decides what a failure MEANS, which is why this returns the host’s answer and
+ * throws the host’s error. All three callers already treat a throw as a denial, so a fired
+ * deadline becomes the same 403 with no new arm: default-deny was already the posture and this
+ * just makes "it never answered" one of the cases it covers.
+ */
+function askAuthorizer(
+  ctx: HttpContext,
+  ai: AiConfig | undefined,
+  name: string,
+  seam: TenantAccessSeam,
+  tenant: TenantModelContract
+): Promise<boolean> {
+  return callHostSeam({
+    scope: hostSeamScopeFor(ctx),
+    name,
+    timeoutMs: ai?.accessAuthorizerTimeoutMs ?? DEFAULT_AI_ACCESS_AUTHORIZER_TIMEOUT_MS,
+    seam,
+    args: [ctx, tenant],
+  })
+}
 
 /**
  * The per-request AI membership gate, the runtime backstop behind the
@@ -60,7 +91,7 @@ export async function authorizeAiAccess(
 
   let allowed: unknown
   try {
-    allowed = await hook(ctx, tenant)
+    allowed = await askAuthorizer(ctx, ai, 'authorizeAIAccess', hook, tenant)
   } catch (error) {
     emitAiGuardEvent('guard.ai_access', {
       tenantId: tenant.id,
@@ -105,7 +136,7 @@ export async function authorizeAuditRead(
 
   let allowed: unknown
   try {
-    allowed = await hook(ctx, tenant)
+    allowed = await askAuthorizer(ctx, ai, 'audit.authorizeAudit', hook, tenant)
   } catch (error) {
     emitAiGuardEvent('guard.ai_access', {
       tenantId: tenant.id,
@@ -137,14 +168,14 @@ export async function authorizeAuditRead(
 export async function authorizeIngestion(
   ctx: HttpContext,
   tenant: TenantModelContract,
-  embedding: AIEmbeddingConfig | undefined
+  ai: AiConfig | undefined
 ): Promise<void> {
-  const hook = embedding?.authorizeIngestion
+  const hook = ai?.embedding?.authorizeIngestion
   if (!hook) return
 
   let allowed: unknown
   try {
-    allowed = await hook(ctx, tenant)
+    allowed = await askAuthorizer(ctx, ai, 'embedding.authorizeIngestion', hook, tenant)
   } catch (error) {
     emitAiGuardEvent('guard.ai_ingestion_denied', {
       tenantId: tenant.id,

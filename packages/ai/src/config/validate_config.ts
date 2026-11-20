@@ -70,7 +70,9 @@ import {
   MAX_AI_TASK_NAME_CHARS,
   MAX_AI_COST_CURRENCY_CHARS,
   MAX_AI_COST_REQUEST_MICROS,
+  MAX_AI_ACCESS_AUTHORIZER_TIMEOUT_MS,
   MAX_AI_PRICE_BOOK_TIMEOUT_MS,
+  MAX_AI_RESIDENCY_RESOLVER_TIMEOUT_MS,
   MAX_AI_PROVIDER_CIRCUIT_OPEN_MS,
   MAX_AI_PROVIDER_CIRCUIT_WINDOW_MS,
   MAX_AI_SELF_HOSTED_ORIGINS,
@@ -226,6 +228,8 @@ export const AI_CONFIG_KEYS: readonly string[] = [
   'companion',
   'models',
   'residency',
+  'residencyResolverTimeoutMs',
+  'accessAuthorizerTimeoutMs',
   'compliance',
   'redactOutput',
   'outputDlp',
@@ -318,10 +322,18 @@ export function assertAiConfig(config: AiConfig | undefined): void {
     MAX_PURGE_STATEMENT_TIMEOUT_MS
   )
   assertResidencyConfig(config.residency)
+  assertBoundedInteger(
+    'residencyResolverTimeoutMs',
+    config.residencyResolverTimeoutMs,
+    MAX_AI_RESIDENCY_RESOLVER_TIMEOUT_MS
+  )
+  assertBoundedInteger(
+    'accessAuthorizerTimeoutMs',
+    config.accessAuthorizerTimeoutMs,
+    MAX_AI_ACCESS_AUTHORIZER_TIMEOUT_MS
+  )
 
-  if (config.authorizeAIAccess !== undefined && typeof config.authorizeAIAccess !== 'function') {
-    fail('[ai] config.ai.authorizeAIAccess, when set, must be a function (ctx, tenant) => boolean')
-  }
+  assertHostSeam('authorizeAIAccess', config.authorizeAIAccess, '(ctx, tenant) => boolean')
   if (
     config.acknowledgeNoMembershipGate !== undefined &&
     typeof config.acknowledgeNoMembershipGate !== 'boolean'
@@ -2067,11 +2079,7 @@ function assertAuditConfig(audit: AIAuditConfig | undefined): void {
   }
   // The read/query gate: a function, boot-checked for its TYPE only; its
   // return value is the request-time fail-closed gate, never inspected here.
-  if (audit.authorizeAudit !== undefined && typeof audit.authorizeAudit !== 'function') {
-    fail(
-      '[ai] config.ai.audit.authorizeAudit, when set, must be a function (ctx, tenant) => boolean'
-    )
-  }
+  assertHostSeam('audit.authorizeAudit', audit.authorizeAudit, '(ctx, tenant) => boolean')
   if (audit.onAnomaly !== undefined && typeof audit.onAnomaly !== 'function') {
     fail('[ai] config.ai.audit.onAnomaly, when set, must be a function (anomaly) => void')
   }
@@ -2352,12 +2360,11 @@ function assertEmbeddingConfig(
       fail('[ai] config.ai.embedding.allowedModels must be an array of strings')
     }
   }
-  if (
-    embedding.authorizeIngestion !== undefined &&
-    typeof embedding.authorizeIngestion !== 'function'
-  ) {
-    fail('[ai] config.ai.embedding.authorizeIngestion, when set, must be a function (ctx, tenant)')
-  }
+  assertHostSeam(
+    'embedding.authorizeIngestion',
+    embedding.authorizeIngestion,
+    '(ctx, tenant) => boolean'
+  )
   // Content-at-rest flags: booleans, default false. Enabling either requires the
   // crypto peer; the provider asserts that at boot (fail-closed) since this pure validator
   // cannot resolve the container. `encryptMetadata` additionally disables metadata-scoped
@@ -2651,14 +2658,35 @@ function assertBoundedInteger(label: string, value: unknown, max: number): void 
 }
 
 /**
- * The per-tenant residency hook, when present, must be a
- * function. Its return shape (`{mode:'local-only'}` | `{allowedProviders}`) is
- * resolved and validated at request time, fail-closed, by the residency gate; a
- * malformed return there refuses remote egress rather than aborting the boot.
+ * A host seam, when present, is one of its two shapes: a function, or an object with a `run`
+ * method. One judge for all four seam fields, because four copies of this test are four chances
+ * for one of them to admit a shape the invocation site cannot run.
+ *
+ * W4 is why it is no longer `typeof === 'function'`. The seam type is a union precisely so that
+ * the field is NOT callable, and a boot check admitting only the function arm would refuse the
+ * shape `hostSeam()` mints, which is the one this package’s own doubles use. Both arms are run
+ * at the single invocation site, so both are admitted here, and nothing else is: a bare object
+ * with no `run` is exactly the state worth refusing at boot, because at request time it is a
+ * `seam.run is not a function` 500 in the middle of an authorization decision.
+ */
+function assertHostSeam(label: string, value: unknown, shape: string): void {
+  if (value === undefined) return
+  if (typeof value === 'function') return
+  if (typeof value === 'object' && value !== null) {
+    if (typeof Reflect.get(value, 'run') === 'function') return
+  }
+  fail(
+    `[ai] config.ai.${label}, when set, must be a host seam: a function ${shape}, or an ` +
+      'object with a `run` method of that shape (see `hostSeam()`)'
+  )
+}
+
+/**
+ * The per-tenant residency hook, when present, must be a host seam. Its return shape
+ * (`{mode:'local-only'}` | `{allowedProviders}`) is resolved and validated at request time,
+ * fail-closed, by the residency gate; a malformed return there refuses remote egress rather than
+ * aborting the boot.
  */
 function assertResidencyConfig(residency: AiConfig['residency']): void {
-  if (residency === undefined) return
-  if (typeof residency !== 'function') {
-    fail('[ai] config.ai.residency, when set, must be a function (tenant) => residency posture')
-  }
+  assertHostSeam('residency', residency, '(tenant) => residency posture')
 }

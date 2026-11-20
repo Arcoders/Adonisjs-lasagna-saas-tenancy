@@ -121,6 +121,7 @@ import { buildDerivationTrace, type DerivationReference } from './derivation_tra
 import type { PredicateOutcome } from './field_predicates.js'
 import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../config/constants.js'
 import { httpStatusForAiCode } from '../runtime/ai_exception.js'
+import type { HostSeamScope } from '../runtime/host_seam.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import type AiActionLedger from '../tools/action_ledger.js'
 import {
@@ -491,8 +492,8 @@ export default class AiExtractController {
             ? this.#replay(ctx, tenant.id, body.body, principal, auditEvent)
             : this.#release(ctx, tenant, body.schema, body.body, release, auditEvent)
         },
-        select: async ({ tenant, policy, body }) => {
-          const routed = await this.#route(tenant, policy, body.body)
+        select: async ({ scope, tenant, policy, body }) => {
+          const routed = await this.#route(scope, tenant, policy, body.body)
           const provider = routed.provider
           providerName = provider.name
           const model = routed.model
@@ -522,8 +523,8 @@ export default class AiExtractController {
           }
           return { provider, model }
         },
-        residency: ({ tenant, policy, selection }) =>
-          enforceChatResidency(tenant, selection.provider.name, ai, policy, selection.model),
+        residency: ({ scope, tenant, policy, selection }) =>
+          enforceChatResidency(scope, tenant, selection.provider.name, ai, policy, selection.model),
         rateLimit: ({ tenant, selection }) =>
           (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
             op: 'extract',
@@ -726,6 +727,7 @@ export default class AiExtractController {
    * steps could not be satisfied.
    */
   async #route(
+    scope: HostSeamScope,
     tenant: TenantModelContract,
     policy: PolicyResolution | undefined,
     body: ExtractBody
@@ -759,10 +761,10 @@ export default class AiExtractController {
     // choice and there is nothing to judge until one is made, and moving the handle
     // earlier would mean holding it across a host call that has its own bound
     // anyway. The bound is what keeps it honest (2s by default, 30s ceiling).
-    // ONE signal for the whole routing phase, for the reason the chat controller states where it
-    // does the same: it never aborts, which is what this read has always passed, and naming it is
-    // what makes threading the request own signal later a one-line change rather than a hunt.
-    const routingSignal = new AbortController().signal
+    // ONE signal for the whole routing phase, and since W4 it is the REQUEST'S, for the reason
+    // the chat controller states where it does the same: the fresh controller it used to be could
+    // never fire, so the catalog seam's documented disconnect was false for both of its callers.
+    const routingSignal = scope.signal
     const catalog = await resolveModelCatalog({
       tenant,
       models,
@@ -785,7 +787,7 @@ export default class AiExtractController {
     // candidates in one request be judged against two different answers. A broken
     // resolver still refuses the whole request in here, fail-closed, exactly as it
     // does at the residency stage.
-    const posture = await resolveResidencyPosture(tenant, ai)
+    const posture = await resolveResidencyPosture(scope, tenant, ai)
 
     const outcome = await routeModel({
       models: catalog.models,

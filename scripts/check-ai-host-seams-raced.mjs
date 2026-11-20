@@ -135,11 +135,39 @@ export const HOST_CALLBACKS = Object.freeze({
     mechanism: 'not-awaited',
     why: 'Synchronous by type.',
   },
+  // The two rows below are the price of the reader being honest about its reach. Widening the
+  // import map to see bare specifiers also made two DATA fields undecidable, because their types
+  // come from the kernel and from AdonisJS and this scan reads neither. The header's own rule is
+  // that an undecidable field needs a row, so they get one, and `not-a-callback` is a fifth
+  // mechanism rather than a silent skip: a field nobody can read is a judgement somebody made,
+  // and a judgement recorded as an exemption list is the thing S5 forbids.
+  'ToolContext.tenant': {
+    mechanism: 'not-a-callback',
+    why: "The resolved tenant row, `TenantModelContract` from the kernel's `/types`. A data field on the argument object a tool handler is given, not a callback: there is nothing here for a deadline to bound.",
+  },
+  'ToolContext.ctx': {
+    mechanism: 'not-a-callback',
+    why: "The request context, `HttpContext` from AdonisJS. The same judgement as the row above and for the same reason: it is what the handler is given, not something this package calls.",
+  },
   'AiConfig.residency': {
-    mechanism: 'none',
-    ticket:
-      "`05-egress.md`'s W4 owns it. MEASURED, not inherited: `residency_gate.ts` contains no `raceDeadline` at all and `gate_chain.ts:320` awaits the stage bare, so a residency resolver that hangs holds the request before anything is chosen.",
-    why: 'Awaited, unbounded, owned by the egress rail.',
+    mechanism: 'raceDeadline',
+    where: 'packages/ai/src/runtime/host_seam.ts',
+    why: "W4 closed it. Raced against `residencyResolverTimeoutMs` inside `callHostSeam`, which is the only door a seam can be run through, and memoized per request so the three resolver calls the chat re-route path used to make are one. Not raced at the gate, deliberately: the gate is one of eleven call sites and a race at each of them is the convention this invariant replaced.",
+  },
+  'AiConfig.authorizeAIAccess': {
+    mechanism: 'raceDeadline',
+    where: 'packages/ai/src/runtime/host_seam.ts',
+    why: "Deferral U1 of `11-host-seams.md`, which named no owner at all, closed by W4 because its declaration site is `AiConfig` itself and that is W4's corpus. Raced against `accessAuthorizerTimeoutMs` through `askAuthorizer`, and a fired deadline is the 403 a throwing authorizer already produced.",
+  },
+  'AIAuditConfig.authorizeAudit': {
+    mechanism: 'raceDeadline',
+    where: 'packages/ai/src/runtime/host_seam.ts',
+    why: "The same type asked the same question at the third of three sites in one file, and a sibling NO deferral had filed, because the reader below could not see any of the three. Raced with `authorizeAIAccess` under one field, through one helper.",
+  },
+  'AIEmbeddingConfig.authorizeIngestion': {
+    mechanism: 'raceDeadline',
+    where: 'packages/ai/src/runtime/host_seam.ts',
+    why: "The second of the three, and the one whose call site had to grow the whole config rather than the embedding block, because the deadline lives on `AiConfig`. The compiler found both call sites; one of them had been hidden behind an `as never` in a spec and was silently finding no hook at all.",
   },
   'AIInjectionConfig.classifier': {
     mechanism: 'none',
@@ -194,7 +222,7 @@ export function functionAliases(source) {
   const found = new Set()
   let at = 0
   while (at < lines.length) {
-    const head = /^export type (\w+)\s*=(.*)$/.exec(lines[at])
+    const head = /^export type (\w+)(?:<.*>)?\s*=(.*)$/.exec(lines[at])
     if (head === null) {
       at += 1
       continue
@@ -227,14 +255,82 @@ export function functionAliases(source) {
       found.add(block[1])
     }
   }
+  // A LOCAL ALIAS MAY NAME ANOTHER LOCAL ALIAS, which W4 made true of the two that matter:
+  // `ResidencySeam = HostSeam<...>` and `TenantAccessSeam = HostSeam<...>`, where `HostSeam`
+  // is itself a union of two aliases and only the innermost one carries a `=>`. A one-level
+  // read lost all four fields that use them, and lost them SILENTLY in the direction that
+  // empties the corpus, which is the same failure the bare-specifier hole had. So the walk is
+  // transitive, to a fixed point, and a cycle cannot extend it because a name already in the
+  // set is never re-examined.
+  const aliasBodies = new Map()
+  let at2 = 0
+  const lines2 = bare.split('\n')
+  while (at2 < lines2.length) {
+    const head = /^export type (\w+)(?:<.*>)?\s*=(.*)$/.exec(lines2[at2])
+    if (head === null) {
+      at2 += 1
+      continue
+    }
+    const body = [head[2]]
+    let next = at2 + 1
+    while (next < lines2.length && !/^(export |declare )/.test(lines2[next])) {
+      body.push(lines2[next])
+      next += 1
+    }
+    aliasBodies.set(head[1], body.join(' '))
+    at2 = next
+  }
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const [name, body] of aliasBodies) {
+      if (found.has(name)) continue
+      for (const other of body.matchAll(/\b([A-Z]\w*)\b/g)) {
+        if (found.has(other[1])) {
+          found.add(name)
+          grew = true
+          break
+        }
+      }
+    }
+  }
   return found
 }
 
-/** The relative import map of one source: every imported name to the specifier it came from. */
+/**
+ * Declarations in the config module that are the SEAM VOCABULARY rather than a host's config.
+ *
+ * `HostSeamRunner` carries a `run` method, so the reader above correctly calls it seam-shaped,
+ * and `interfaceFields` then offers `HostSeamRunner.run` as a host-config field needing a row.
+ * It is not one: it is the shape a host callback is DECLARED with, one level up from any
+ * particular callback, and a row for it would name a seam nobody can configure. Declared here
+ * rather than skipped by a name pattern, so a second vocabulary interface with a method is a red
+ * run until somebody says which it is.
+ */
+export const SEAM_VOCABULARY = Object.freeze({
+  HostSeamRunner: 'The object arm of `HostSeam`, not a configurable seam: it is what a seam IS.',
+})
+
+/**
+ * The import map of one source: every imported name to the specifier it came from.
+ *
+ * IT USED TO READ RELATIVE SPECIFIERS ONLY, AND THAT WAS A HOLE THIS SCAN DECLARED IT DID NOT
+ * HAVE. The header promises that a type name it cannot read is reported as UNDECIDABLE rather
+ * than assumed either way, and for a name imported from a BARE specifier the caller silently
+ * took the other branch and answered "not a callback". Measured on 2026-11-20, while W4 was
+ * being built: `AiConfig.authorizeAIAccess`, `AIAuditConfig.authorizeAudit` and
+ * `AIEmbeddingConfig.authorizeIngestion` were all typed `TenantAccessAuthorizer`, imported from
+ * the kernel's `@adonisjs-lasagna/sol/types`, and all three were awaited bare at three sites in
+ * one file. The enumeration that exists so that no host callback ships unclassified was green
+ * over three of them, and one was `11-host-seams.md`'s deferral U1.
+ *
+ * Every specifier is captured now. A relative one is read; a bare one cannot be, so the caller
+ * reports it undecidable and it needs a row like any other.
+ */
 export function importedFrom(source) {
   const map = new Map()
   for (const hit of stripComments(source).matchAll(
-    /import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+'(\.[^']+)'/g
+    /import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+'([^']+)'/g
   )) {
     for (const name of hit[1].split(',')) {
       const bare = name.replace(/\btype\b/, '').trim()
@@ -311,6 +407,7 @@ export function checkCorpusIsDeclared(configSource, read, table = HOST_CALLBACKS
   const undecidable = []
 
   for (const row of interfaceFields(configSource)) {
+    if (Object.hasOwn(SEAM_VOCABULARY, row.iface)) continue
     const key = `${row.iface}.${row.field}`
     const base = row.type.replace(/[|?\s,<].*$/, '')
     if (row.type.includes('=>')) {
@@ -323,7 +420,7 @@ export function checkCorpusIsDeclared(configSource, read, table = HOST_CALLBACKS
     }
     const from = imports.get(base)
     if (from === undefined) continue
-    if (!resolved.has(from)) resolved.set(from, read(from))
+    if (!resolved.has(from)) resolved.set(from, from.startsWith('.') ? read(from) : null)
     const source = resolved.get(from)
     if (source === null || source === undefined) {
       // One hop and no further. Reported rather than assumed, because "not a callback" is the
@@ -372,7 +469,7 @@ export function checkCorpusIsDeclared(configSource, read, table = HOST_CALLBACKS
 /** Rule 2: an unraced row names who closes it. */
 export function checkUnracedRowsHaveOwners(table = HOST_CALLBACKS) {
   const problems = []
-  const mechanisms = ['raceDeadline', 'own-race', 'not-awaited', 'none']
+  const mechanisms = ['raceDeadline', 'own-race', 'not-awaited', 'none', 'not-a-callback']
   for (const [key, row] of Object.entries(table)) {
     if (!mechanisms.includes(row.mechanism)) {
       problems.push(
@@ -468,7 +565,8 @@ function run() {
   console.log(
     `check-ai-host-seams-raced: ${rows.length} declared host callback(s), ` +
       `${count('raceDeadline')} raced by deadline, ${count('own-race')} by their own race, ` +
-      `${count('not-awaited')} not awaited, ${count('none')} unbounded with a ticket.`
+      `${count('not-awaited')} not awaited, ${count('none')} unbounded with a ticket, ` +
+      `${count('not-a-callback')} declared not a callback.`
   )
   if (problems.length > 0) {
     console.error(
@@ -523,14 +621,54 @@ function selfTest() {
     'alias: a comment naming => is not a function type',
     !functionAliases('/** a => b */\nexport type O = {\n  readonly a: string\n}\n').has('O')
   )
+  // THIS CASE USED TO PIN THE HOLE. It asserted `!map.has('C')`, that a name imported from a
+  // bare specifier is absent from the map, which is what let the caller answer "not a callback"
+  // to three real host authorizers for as long as this scan has existed. Both are mapped now and
+  // the caller decides: a relative one is read, a bare one is undecidable.
   check(
-    'imports: relative names are mapped and bare specifiers are not',
+    'imports: every specifier is mapped, relative and bare alike',
     (() => {
       const map = importedFrom(
         "import type { A, B } from './x.js'\nimport type { C } from '@scope/pkg'\n"
       )
-      return map.get('A') === './x.js' && map.get('B') === './x.js' && !map.has('C')
+      return (
+        map.get('A') === './x.js' && map.get('B') === './x.js' && map.get('C') === '@scope/pkg'
+      )
     })()
+  )
+  check(
+    'alias: a GENERIC head is read, which W4 is why',
+    functionAliases(
+      "export type F<A extends readonly unknown[], R> = (\n  ...args: A\n) => R\n"
+    ).has('F')
+  )
+  check(
+    'alias: a chain of aliases reaches the one that carries the arrow',
+    (() => {
+      const found = functionAliases(
+        "export type Fn<A, R> = (a: A) => R\n" +
+          "export type Seam<A, R> = { readonly run: (a: A) => R } | Fn<A, R>\n" +
+          "export type Mine = Seam<string, number>\n"
+      )
+      return found.has('Fn') && found.has('Seam') && found.has('Mine')
+    })()
+  )
+  check(
+    'corpus: a bare-specifier type is UNDECIDABLE and needs a row',
+    checkCorpusIsDeclared(
+      "import type { Foreign } from '@scope/pkg'\n" +
+        "export interface AiConfig {\n  hook?: Foreign\n}\n",
+      noRead,
+      {}
+    ).some((problem) => problem.includes('UNDECIDABLE'))
+  )
+  check(
+    'corpus: the seam vocabulary is not a host-config interface',
+    checkCorpusIsDeclared(
+      "export interface HostSeamRunner<A, R> {\n  readonly run: (a: A) => R\n}\n",
+      noRead,
+      {}
+    ).length === 0
   )
   check(
     'imports: an inline `type` qualifier is stripped',

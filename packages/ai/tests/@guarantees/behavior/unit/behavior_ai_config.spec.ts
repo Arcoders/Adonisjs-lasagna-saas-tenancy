@@ -226,7 +226,7 @@ test.group('assertAiConfig', () => {
           ...validClaudeOnly(),
           authorizeAIAccess: true,
         } as unknown as AiConfig),
-      /authorizeAIAccess, when set, must be a function/
+      /authorizeAIAccess, when set, must be a host seam/
     )
     assert.throws(
       () =>
@@ -327,7 +327,7 @@ test.group('assertAiConfig: the embedding block', () => {
             authorizeIngestion: 'yes',
           })
         ),
-      /authorizeIngestion, when set, must be a function/
+      /authorizeIngestion, when set, must be a host seam/
     )
   })
 
@@ -627,7 +627,7 @@ test.group('assertAiConfig: the audit consumption block', () => {
   }) => {
     assert.throws(
       () => assertAiConfig(withAudit({ authorizeAudit: 'yes' })),
-      /config\.ai\.audit\.authorizeAudit, when set, must be a function/
+      /config\.ai\.audit\.authorizeAudit, when set, must be a host seam/
     )
   })
 
