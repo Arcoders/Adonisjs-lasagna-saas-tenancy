@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { clientScopeFor } from '../../../helpers/idempotency_doubles.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   deriveAiOperationMacKey,
@@ -83,13 +84,12 @@ function makeService(store: AiIdempotencyStore, overrides: { maxBytes?: number }
   })
 }
 
-const scope: AiIdempotencyScope = {
-  domain: 'client',
+const scope: AiIdempotencyScope = clientScopeFor({
   tenantId: 'tenant-a',
   principal: 'user-1',
   sessionId: 's1',
   headerKey: 'retry-1',
-}
+})
 
 /** The one operation every round-trip case below replays: same ask, same MAC. */
 const operation: AiOperationDescriptor = {

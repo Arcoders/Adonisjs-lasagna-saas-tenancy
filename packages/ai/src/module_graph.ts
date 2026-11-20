@@ -138,7 +138,16 @@ export const AI_MODULE_GRAPH: Readonly<Record<AiModule, readonly AiModule[]>> = 
   ],
   compliance: ['audit', 'guards', 'retrieval', 'runtime'],
   config: ['compliance', 'extraction', 'guards'],
-  cost: ['access', 'config', 'guards', 'runtime'],
+  // `async` since N4 of `15-async-idempotency.md`, and the edge is the invariant rather than a
+  // convenience. `AiIdempotencyScope` carries a brand keyed on a non-exported `unique symbol`, so a
+  // scope cannot be written as an object literal anywhere: the only route to one is a mint in the
+  // module that owns the carrier. `cost/semantic_cache.ts` had a literal, which is one of the five
+  // N4 names, and it keeps everything that was actually ITS business, the choice of the shared
+  // principal and the proof that the request was principal-invariant before an entry was written or
+  // read. What crosses here is the carrier and nothing else. Before this the edge was type-only and
+  // therefore erased, which is why the manifest did not carry it: a brand turns a type-only
+  // dependency into a runtime one, and that is the price of making the literal unspellable.
+  cost: ['access', 'async', 'config', 'guards', 'runtime'],
   // `egress` since W8 of `05-egress.md`: the `ai_model_sunset` check reports catalog models whose
   // announced end has not arrived, which means reading the catalog, and the admission that makes a
   // resolver's answer safe to read lives in `egress/model_catalog.ts`. The alternative was a second

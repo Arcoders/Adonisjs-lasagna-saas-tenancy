@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { clientScopeFor } from '../../../helpers/idempotency_doubles.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyScope,
@@ -55,15 +56,22 @@ function service(): AiIdempotencyService {
 
 const OP_MAC = 'f'.repeat(64)
 
-function clientScope(overrides: Partial<AiIdempotencyScope> = {}): AiIdempotencyScope {
-  return {
-    domain: 'client',
+/**
+ * The one client scope this file forges with, through N4's mint.
+ *
+ * It took `Partial<AiIdempotencyScope>` overrides and spread them over a literal, which is the
+ * shape the brand makes impossible: the brand key is a non-exported symbol, so a spread cannot
+ * carry it and a `Partial` of a branded type makes the brand optional, which is the one way a
+ * forged scope could still have typechecked. The only override any case here used was none at all,
+ * so the parameter goes with the literal.
+ */
+function clientScope(): AiIdempotencyScope {
+  return clientScopeFor({
     tenantId: TENANT,
     principal: 'user-1',
     sessionId: null,
     headerKey: OP_MAC,
-    ...overrides,
-  }
+  })
 }
 
 test.group('semantic cache keyspace separation', () => {

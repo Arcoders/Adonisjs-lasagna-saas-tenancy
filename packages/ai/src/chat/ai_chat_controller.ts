@@ -28,7 +28,7 @@ import type AiRateLimiter from '../cost/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../cost/ai_rate_limiter.js'
 import type AiIdempotencyService from '../async/idempotency.js'
 import {
-  validateIdempotencyKeyHeader,
+  clientScope,
   type AiIdempotencyScope,
   type AiOperationDescriptor,
   type CachedSseResponse,
@@ -418,20 +418,18 @@ export default class AiChatController {
     //    (a cached response must never be shareable across unknown callers, so
     //    principal-less requests get no idempotency at all) AND no confirmation token
     //    presented (a confirming request is never cache-served and never cached).
-    const headerKey = ctx.request.header('idempotency-key')
-    let scope: AiIdempotencyScope | null = null
-    if (headerKey !== undefined && confirmations.length === 0) {
-      const validated = validateIdempotencyKeyHeader(headerKey, tenant.id)
-      if (principal !== null) {
-        scope = {
-          domain: 'client',
-          tenantId: tenant.id,
-          principal,
-          sessionId: body.sessionId ?? null,
-          headerKey: validated,
-        }
-      }
-    }
+    // N4. The validation used to sit inside `headerKey !== undefined && confirmations.length === 0`,
+    // so a request carrying a confirmation header never validated its key and never emitted
+    // `guard.ai_idempotency_key`: the counter read zero on the path somebody was probing. The
+    // suppression is a parameter now and the mint decides nothing, because a controller deciding
+    // when to validate is the whole of the defect.
+    const scope = clientScope({
+      tenantId: tenant.id,
+      principal,
+      headerKey: ctx.request.header('idempotency-key'),
+      sessionId: body.sessionId ?? null,
+      suppressed: confirmations.length > 0,
+    })
 
     // 3c. The SHARED answer cache. A separate decision from the client's own replay
     //     scope above, and a stricter one: that scope hands a caller back their own

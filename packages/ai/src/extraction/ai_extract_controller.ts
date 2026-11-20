@@ -45,7 +45,8 @@ import type AiRateLimiter from '../cost/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../cost/ai_rate_limiter.js'
 import type AiIdempotencyService from '../async/idempotency.js'
 import {
-  validateIdempotencyKeyHeader,
+  clientScope,
+  holdScope,
   type AiEntryLifetime,
   type AiIdempotencyScope,
   type CachedJsonResponse,
@@ -1433,13 +1434,7 @@ export default class AiExtractController {
       // keyspace this address would be one the caller could type into an
       // `Idempotency-Key` header and collect through the ordinary replay path,
       // skipping the ledger claim and the release row.
-      {
-        domain: 'hold',
-        tenantId: tenant.id,
-        principal,
-        sessionId: null,
-        headerKey: minted.effectKey,
-      },
+      holdScope({ tenantId: tenant.id, principal, effectKey: minted.effectKey }),
       {
         v: 5,
         kind: 'json',
@@ -1635,13 +1630,7 @@ export default class AiExtractController {
     // answer sat in the store for another four minutes. An outage now raises a
     // retryable 503 and the same token works a moment later.
     const held = await this.deps.idempotency.lookupDurable(
-      {
-        domain: 'hold',
-        tenantId: tenant.id,
-        principal,
-        sessionId: null,
-        headerKey: verified.effectKey,
-      },
+      holdScope({ tenantId: tenant.id, principal, effectKey: verified.effectKey }),
       this.#opMac(body),
       { op: 'extract', kind: 'json' }
     )
@@ -1921,15 +1910,15 @@ export default class AiExtractController {
    * key. A cached response must never be shareable across unknown callers.
    */
   #scope(ctx: HttpContext, tenantId: string, principal: string | null): AiIdempotencyScope | null {
-    const headerKey = ctx.request.header('idempotency-key')
-    if (headerKey === undefined || principal === null) return null
-    return {
-      domain: 'client',
+    // N4. This used to `return null` on an absent principal BEFORE validating, so a malformed key
+    // on a request with no resolvable principal was never refused and never counted, and this
+    // endpoint's own confirmation header did not gate the validation at all. The mint validates
+    // first and decides afterwards.
+    return clientScope({
       tenantId,
       principal,
-      sessionId: null,
-      headerKey: validateIdempotencyKeyHeader(headerKey, tenantId),
-    }
+      headerKey: ctx.request.header('idempotency-key'),
+    })
   }
 
   /** What the client actually asked for, as opposed to the scope it may be shared within. */

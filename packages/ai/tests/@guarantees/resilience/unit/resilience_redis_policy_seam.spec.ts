@@ -17,6 +17,7 @@ import {
 } from '../../../../src/config/constants.js'
 import {
   claimsSharedTier,
+  clientScopeFor,
   noSharedTier,
   noSharedWrite,
 } from '../../../helpers/idempotency_doubles.js'
@@ -75,7 +76,7 @@ test.group('resilience: the four request-path reads share one policy seam', () =
     })
     assert.isNull(
       await idem.lookup(
-        { domain: 'client', tenantId: 't-1', principal: 'p', headerKey: 'k' },
+        clientScopeFor({ tenantId: 't-1', principal: 'p', headerKey: 'k' }),
         'op-mac',
         {
           op: 'chat',
@@ -117,7 +118,7 @@ test.group('resilience: the four request-path reads share one policy seam', () =
       resiliencePolicy: 'fail-closed',
     })
     await assert.rejects(() =>
-      idem.lookup({ domain: 'client', tenantId: 't-1', principal: 'p', headerKey: 'k' }, 'op-mac', {
+      idem.lookup(clientScopeFor({ tenantId: 't-1', principal: 'p', headerKey: 'k' }), 'op-mac', {
         op: 'chat',
         kind: 'sse',
       })
@@ -184,7 +185,7 @@ test.group('resilience: the four request-path reads share one policy seam', () =
       runResilient: spy,
     })
     await idem.lookup(
-      { domain: 'client', tenantId: 't-2', principal: 'p', headerKey: 'k' },
+      clientScopeFor({ tenantId: 't-2', principal: 'p', headerKey: 'k' }),
       'op-mac',
       {
         op: 'chat',

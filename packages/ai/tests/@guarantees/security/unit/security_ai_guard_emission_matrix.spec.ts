@@ -1,4 +1,5 @@
 import { admissionFor } from '../../../../src/egress/provider_circuit.js'
+import { clientScopeFor } from '../../../helpers/idempotency_doubles.js'
 import { classifyEgressFailure } from '../../../../src/egress/egress_outcome.js'
 import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
 import { test } from '@japa/runner'
@@ -30,7 +31,7 @@ import {
 } from '../../../../src/access/access_gate.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
-  validateIdempotencyKeyHeader,
+  clientScope,
   type AiOperationDescriptor,
 } from '../../../../src/async/idempotency.js'
 import {
@@ -348,13 +349,12 @@ async function idempotencyReplay(content: string): Promise<unknown> {
     },
     macKey: deriveAiIdempotencyMacKey('matrix-idempotency-app-key'),
   })
-  const scope = {
-    domain: 'client',
+  const scope = clientScopeFor({
     tenantId: 'tenant-1',
     principal: 'user-1',
     sessionId: null,
     headerKey: 'retry-1',
-  } as const
+  })
   await service.save(scope, {
     v: 5,
     kind: 'sse',
@@ -700,9 +700,14 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       } as AiConfig),
   },
   'guard.ai_idempotency_key': {
-    trip: () => validateIdempotencyKeyHeader('', 'tenant-1'),
+    // N4. This called the validator DIRECTLY, so the recipe was green while `/ai/extract` never
+    // reached the function: it asserted that calling a validator emits a guard, which is true and
+    // says nothing about the endpoint. It goes through the mint now, which is the only route a
+    // controller has, so the recipe witnesses the entry point rather than the helper.
+    trip: () => clientScope({ tenantId: 'tenant-1', principal: 'user-1', headerKey: '' }),
     expectThrow: /malformed Idempotency-Key/,
-    happy: () => validateIdempotencyKeyHeader('retry-abc-123', 'tenant-1'),
+    happy: () =>
+      clientScope({ tenantId: 'tenant-1', principal: 'user-1', headerKey: 'retry-abc-123' }),
   },
   'guard.ai_idempotency_conflict': {
     // One Idempotency-Key, two different asks. Each recipe seeds its own store, so

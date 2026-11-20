@@ -16,7 +16,7 @@ import type {
   AIToolsConfig,
 } from '../../src/config/define_config.js'
 import type { StreamFragment } from '../../src/config/ai_provider_contract.js'
-import { claimsSharedTier, noSharedTier, noSharedWrite } from '../helpers/idempotency_doubles.js'
+import { claimsSharedTier, noSharedTier, noSharedWrite } from './idempotency_doubles.js'
 
 /**
  * The controller-level tool-loop harness: a REAL

@@ -5,6 +5,7 @@ import AiIdempotencyService, {
 } from '../../../../src/async/idempotency.js'
 import {
   claimsSharedTier,
+  clientScopeFor,
   noSharedTier,
   noSharedWrite,
 } from '../../../helpers/idempotency_doubles.js'
@@ -30,13 +31,12 @@ function service(): AiIdempotencyService {
   })
 }
 
-const base: AiIdempotencyScope = {
-  domain: 'client',
+const base: AiIdempotencyScope = clientScopeFor({
   tenantId: 'tenant-a',
   principal: 'user-1',
   sessionId: 'session-1',
   headerKey: 'retry-123',
-}
+})
 
 test.group('idempotency key scoping', () => {
   test('every scope component moves the key', ({ assert }) => {

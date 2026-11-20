@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { clientScopeFor } from '../../../helpers/idempotency_doubles.js'
 import app from '@adonisjs/core/services/app'
 import AiProvider from '../../../../src/boot/ai_provider.js'
 import AiIdempotencyService, {
@@ -46,13 +47,12 @@ function completedFor(service: AiIdempotencyService): CachedSseResponse {
 }
 
 function scopeFor(tenantId: string): AiIdempotencyScope {
-  return {
-    domain: 'client',
+  return clientScopeFor({
     tenantId,
     principal: 'user-1',
     sessionId: 's1',
     headerKey: 'retry-int-1',
-  }
+  })
 }
 
 /** Every lookup below replays frames, so every one of them declares that shape. */
@@ -101,20 +101,18 @@ test.group('idempotency cache on real Redis (integration)', (group) => {
     assert,
   }) => {
     const tenantId = '11111111-1111-4111-8111-11111111e001'
-    const userA: AiIdempotencyScope = {
-      domain: 'client',
+    const userA: AiIdempotencyScope = clientScopeFor({
       tenantId,
       principal: 'user-A',
       sessionId: 's1',
       headerKey: 'retry-int-1',
-    }
-    const userB: AiIdempotencyScope = {
-      domain: 'client',
+    })
+    const userB: AiIdempotencyScope = clientScopeFor({
       tenantId,
       principal: 'user-B',
       sessionId: 's1',
       headerKey: 'retry-int-1',
-    }
+    })
 
     const completed = completedFor(service)
     await service.save(userA, completed)

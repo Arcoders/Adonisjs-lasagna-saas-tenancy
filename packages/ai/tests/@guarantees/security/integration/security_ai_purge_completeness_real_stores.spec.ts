@@ -1,4 +1,5 @@
 import { realReader } from '../../../helpers/real_audit_pg.js'
+import { clientScopeFor } from '../../../helpers/idempotency_doubles.js'
 import { test } from '@japa/runner'
 import { createAiPurgeLeaseSeam } from '../../../../src/compliance/purge_lease.js'
 import { tenantIntent } from '../../../helpers/purge_intents.js'
@@ -98,13 +99,12 @@ const idemOperation: AiOperationDescriptor = {
 }
 /** Filled in once the container-made service (and its APP_KEY-derived MAC) exists. */
 let cached: CachedSseResponse
-const idemScope: AiIdempotencyScope = {
-  domain: 'client',
+const idemScope: AiIdempotencyScope = clientScopeFor({
   tenantId: tenant.id,
   principal: 'user-1',
   sessionId: 's1',
   headerKey: 'retry-1e',
-}
+})
 
 /** A stand-in owner MAC: this spec exercises the sweep, not the key schedule. */
 const COMPANION_OWNER = 'c'.repeat(64)

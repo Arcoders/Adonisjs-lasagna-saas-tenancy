@@ -187,7 +187,7 @@ export function deriveAiOperationMacKey(idempotencyMacKey: Buffer): Buffer {
  * no idempotency). Empty, oversized or non-printable keys are a malformed
  * request: emit `guard.ai_idempotency_key` and reject with a 400.
  */
-export function validateIdempotencyKeyHeader(header: string, tenantId?: string): string {
+function validateIdempotencyKeyHeader(header: string, tenantId?: string): string {
   if (
     header.length === 0 ||
     header.length > AI_IDEMPOTENCY_KEY_MAX_LENGTH ||
@@ -301,7 +301,33 @@ export interface AiSemanticIndexEntry {
 }
 
 /** The scope one cached response is shared within. All five parts feed the MAC. */
+
+/**
+ * The brand that makes {@link AiIdempotencyScope} unforgeable, and it is NOT exported.
+ *
+ * N4's mechanism, the idiom copied from the kernel's own brands module and its
+ * single-sanctioned-cast rule. A plain structural interface is satisfied by an object literal
+ * anywhere, which is the foundation's fourth trap, and that is exactly what the five scope
+ * literals in this tree were. With the brand keyed on a symbol no other module can name, the only
+ * route to a scope is one of the three mints below.
+ */
+declare const SCOPE_BRAND: unique symbol
 export interface AiIdempotencyScope {
+  /**
+   * The brand, so a structurally identical literal cannot be forged at a call site.
+   *
+   * N4. The symbol is not exported, so outside this module the key cannot be named and the only
+   * route to a scope is `clientScope`, `holdScope` or `semanticScope`. Five object literals in this
+   * tree satisfied the unbranded interface, and two of them reached the client keyspace through a
+   * controller that had decided for itself when to validate the header.
+   *
+   * It is a PHANTOM: nothing ever assigns it, and each mint ends in a single sanctioned `as`. That
+   * is the kernel's own idiom and it is not a style choice. `declare const` declares a type and no
+   * runtime value, so a literal that writes this key throws a `ReferenceError` on the first mint,
+   * which is what the first version of this invariant did: the compiler was satisfied, all 26 call
+   * sites were correctly refused, and the suite died on the first scope anybody built.
+   */
+  readonly [SCOPE_BRAND]: 'AiIdempotencyScope'
   /**
    * REQUIRED, with no default, so the compiler names every construction site. A
    * default would silently put a new internal use back in the client's keyspace,
@@ -315,6 +341,109 @@ export interface AiIdempotencyScope {
   readonly sessionId?: string | null
   /** The validated Idempotency-Key header value, or the satellite-derived key for a non-client domain. */
   readonly headerKey: string
+}
+
+/**
+ * Mint the scope a cached answer may be shared within, or answer null when this request gets none.
+ *
+ * **THE ORDER OF THE TWO STATEMENTS IS THE INVARIANT.** The header is validated FIRST, before the
+ * eligibility test, unconditionally, whenever one is present. Then, and only then, a request with no
+ * resolvable principal or with a suppressing condition gets no idempotency.
+ *
+ * WHAT THE TWO CALL SITES DID INSTEAD, and they did it differently, which is why a per-site fix
+ * would have left a third way to be wrong. This module's contract says an empty, oversized or
+ * non-printable key is a malformed request: emit `guard.ai_idempotency_key` and reject with a 400.
+ * Chat gated the validation on `confirmations.length === 0`, so a request carrying a confirmation
+ * header never validated and never emitted; extract returned BEFORE validating when the principal
+ * was null, and its own `x-ai-extract-confirmation` header did not gate it at all. Both are "the
+ * controller decides when to validate", and after this a controller has nothing left to decide: it
+ * hands over a raw header and a principal and receives a scope or null.
+ *
+ * **THE HONEST IMPACT IS THE GUARD SIGNAL AND THE DOCTRINE, NOT A BYPASS**, which both panel lenses
+ * corrected in the same direction: without a principal the header is inert, so what was lost is the
+ * 400 and a counter reading zero on the endpoint being probed. That is worth closing because the
+ * counter is what an operator alerts on, and a guard that cannot fire on the path somebody is
+ * probing is the eleventh way a guard goes inert.
+ *
+ * A brand forces a shape and never a behaviour. It forces every call site to obtain a scope from
+ * here; it does not force this function to have validated anything, and the four-cell spec is the
+ * only thing standing there.
+ */
+export function clientScope(input: {
+  readonly tenantId: string
+  readonly principal: string | null
+  readonly headerKey: string | undefined
+  readonly sessionId?: string | null
+  /**
+   * A caller's own reason this request may not be cached, evaluated AFTER the validation.
+   *
+   * Chat passes `confirmations.length > 0` here: a confirming request is never cache-served and
+   * never cached. It is a parameter rather than a condition the caller applies itself, because the
+   * caller applying it is exactly how the validation came to be skipped.
+   */
+  readonly suppressed?: boolean
+}): AiIdempotencyScope | null {
+  const validated =
+    input.headerKey === undefined
+      ? null
+      : validateIdempotencyKeyHeader(input.headerKey, input.tenantId)
+  if (validated === null || input.principal === null || input.suppressed === true) return null
+  // THE ONE SANCTIONED ASSERTION FOR THIS DOMAIN, reached only after the header has been
+  // validated and the eligibility decided. The brand is a phantom the type carries and nothing
+  // assigns: writing it into the literal is a `ReferenceError`, because `declare const` declares a
+  // type and no value, and the suite is what found that rather than the compiler.
+  return {
+    domain: 'client',
+    tenantId: input.tenantId,
+    principal: input.principal,
+    sessionId: input.sessionId ?? null,
+    headerKey: validated,
+  } as AiIdempotencyScope
+}
+
+/**
+ * Mint the scope a parked answer is held under. Never client-addressable.
+ *
+ * `effectKey` is the confirmation token's MAC and the client holds the whole token, so in the client
+ * keyspace this address would be one a caller could type into an `Idempotency-Key` header and
+ * collect through the ordinary replay path, skipping the ledger claim and the release row. That is
+ * why the domain is load-bearing rather than decoration, and why this mint takes no client-supplied
+ * string at all.
+ */
+export function holdScope(input: {
+  readonly tenantId: string
+  readonly principal: string
+  readonly effectKey: string
+}): AiIdempotencyScope {
+  return {
+    domain: 'hold',
+    tenantId: input.tenantId,
+    principal: input.principal,
+    sessionId: null,
+    headerKey: input.effectKey,
+  } as AiIdempotencyScope
+}
+
+/**
+ * Mint the scope a SHARED answer is addressed by, where the address is a digest of the ask.
+ *
+ * The only domain whose entries cross principals, which is why `cost/semantic_cache.ts` owns the
+ * proof that the request was principal-invariant before an entry was written or read. This mint is
+ * the carrier only; that module's own wrapper stays the one place the proof is made and the one
+ * place the shared principal is chosen.
+ */
+export function semanticScope(input: {
+  readonly tenantId: string
+  readonly principal: string
+  readonly operationMac: string
+}): AiIdempotencyScope {
+  return {
+    domain: 'semantic',
+    tenantId: input.tenantId,
+    principal: input.principal,
+    sessionId: null,
+    headerKey: input.operationMac,
+  } as AiIdempotencyScope
 }
 
 /**

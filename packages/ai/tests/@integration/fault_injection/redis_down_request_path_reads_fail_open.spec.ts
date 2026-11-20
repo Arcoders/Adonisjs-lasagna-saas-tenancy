@@ -5,7 +5,12 @@ import { randomUUID } from 'node:crypto'
 import { ResilienceService } from '@adonisjs-lasagna/sol/observability'
 import ConversationMemoryService from '../../../src/chat/conversation_memory_service.js'
 import AiIdempotencyService, { type AiIdempotencyStore } from '../../../src/async/idempotency.js'
-import { claimsSharedTier, noSharedTier, noSharedWrite } from '../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  clientScopeFor,
+  noSharedTier,
+  noSharedWrite,
+} from '../../helpers/idempotency_doubles.js'
 
 /**
  * Fault-injection tier: with Redis DOWN, the two fail-open request-path reads
@@ -107,7 +112,7 @@ test.group(
       })
       assert.isNull(
         await idem.lookup(
-          { domain: 'client', tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' },
+          clientScopeFor({ tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' }),
           'op-mac',
           {
             op: 'chat',
@@ -133,7 +138,7 @@ test.group(
       // A never-cached scope reads as no-replay on healthy Redis.
       assert.isNull(
         await idem.lookup(
-          { domain: 'client', tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' },
+          clientScopeFor({ tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' }),
           'op-mac',
           {
             op: 'chat',

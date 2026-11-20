@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { holdScope } from '../../../../src/async/idempotency.js'
 import { claimsSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
@@ -125,13 +126,11 @@ function makeService(
   })
 }
 
-const HOLD: AiIdempotencyScope = {
-  domain: 'hold',
+const HOLD: AiIdempotencyScope = holdScope({
   tenantId: 'tenant-a',
   principal: 'user-1',
-  sessionId: null,
-  headerKey: 'effect-key-1',
-}
+  effectKey: 'effect-key-1',
+})
 
 const operation: AiOperationDescriptor = {
   op: 'extract',

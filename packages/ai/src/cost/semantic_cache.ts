@@ -5,6 +5,7 @@ import {
   DEFAULT_AI_SEMANTIC_INDEX_ENTRIES,
 } from '../config/constants.js'
 import type { AiSemanticCacheConfig } from '../config/define_config.js'
+import { semanticScope } from '../async/idempotency.js'
 import type {
   AiIdempotencyScope,
   AiSemanticIndexEntry,
@@ -146,13 +147,14 @@ export function semanticCacheScope(options: {
   readonly tenantId: string
   readonly operationMac: string
 }): AiIdempotencyScope {
-  return {
-    domain: 'semantic',
+  // N4. The literal becomes the mint, and this wrapper keeps what it always owned: the choice of
+  // the shared principal, and the proof that the request was principal-invariant before an entry
+  // was written or read. The mint is the carrier and nothing more.
+  return semanticScope({
     tenantId: options.tenantId,
     principal: AI_SEMANTIC_CACHE_SHARED_PRINCIPAL,
-    sessionId: null,
-    headerKey: options.operationMac,
-  }
+    operationMac: options.operationMac,
+  })
 }
 
 /**

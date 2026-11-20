@@ -1037,6 +1037,16 @@
       "node": "D9-I1",
       "landedCommit": "8209a23eef5e7e758bd0202670abf654757b9897",
       "why": "D9-I1. This case is the one that CAUGHT the repair, which is why its edit is a declaration rather than a consequence. It scans the seam for every write into the store and reads the last argument of each as that write's lifetime, asserting two writers of which exactly one carries the epoch exemption. D9-I1 split the write in two, a fail-open caller reaching `set` and a fail-closed one reaching `setShared`, selected out of a `Record<FailurePolicy, StoreWrite>`, so `#store.set(` stopped appearing in `#writeEntry` at all and the scan found ZERO writers where it reasons about two. Its `lengthOf` is the only reason that was a red run rather than a vacuous green one, and the case says so in place now. The subject is the three spellings a write can take and the count is four, three arms plus the epoch. AND THE BOUND MOVED ONE FRAME UP, which is the half a count could not have noticed: the three arms carry the PARAMETER `ttlMs`, so reading them no longer shows a bounded value reaching the store, and the property is carried now by a second assertion over the one dispatch site, which must exist exactly once and must pass `bounded`. Without that line this case would have gone on reading as proof of something it had stopped being able to see."
+    },
+    "src/gateway/semantic_cache.ts": {
+      "node": "N4 (D9-I4)",
+      "landedCommit": "9b1645aae2bf69a3c5036b050ff93b855e2371b3",
+      "why": "N4. `semanticCacheScope` built an `AiIdempotencyScope` as an object literal, which is one of the five literals the brand makes unspellable: the carrier now carries a phantom keyed on a non-exported `unique symbol`, so the only route to a scope is a mint in the module that owns it. This wrapper keeps everything that was actually its business, the choice of the shared principal and the proof that the request was principal-invariant before an entry was written or read, and hands the carrier over to `semanticScope`. **It also adds a RUNTIME module edge where there was a type-only one**, `cost` to `async`, which the module manifest now declares with its reason: a brand turns an erased dependency into a real one, and that is the price of making the literal impossible rather than merely discouraged."
+    },
+    "tests/@guarantees/security/unit/security_idempotency_header_tamper_rejected.spec.ts": {
+      "node": "N4 (D9-I4)",
+      "landedCommit": "9b1645aae2bf69a3c5036b050ff93b855e2371b3",
+      "why": "N4, and this file is the reason the un-export and its rewrites are ONE commit. It drove `validateIdempotencyKeyHeader` directly, so every case in it was green while `/ai/extract` never reached that function at all: it asserted that calling a validator refuses a malformed key, which is true and says nothing about either endpoint. The function is module-private now and the three call sites go through `clientScope`, the only route a controller has, so the same refusals are witnessed at the entry point. **Edited with `readFileSync` and a before-and-after control-byte count**, because this is the spec that drives a non-printable header: grep calls it binary and prints no lines while `grep -c` still answers, which is how a verification pass reads green over a file it never opened."
     }
   }
 }

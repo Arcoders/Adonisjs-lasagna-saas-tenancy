@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { holdScope } from '../../../../src/async/idempotency.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   deriveAiOperationMacKey,
@@ -58,13 +59,11 @@ const EPOCH_KEY = 'ai:idem:epoch'
  * but whether a HOLD written before a purge is still collectable after it: that is what four lenses
  * measured, and asserting on the epoch alone is what let the defect sit under a green suite.
  */
-const HOLD: AiIdempotencyScope = {
-  domain: 'hold',
+const HOLD: AiIdempotencyScope = holdScope({
   tenantId: TENANT,
   principal: 'user-1',
-  sessionId: null,
-  headerKey: 'effect-key-1',
-}
+  effectKey: 'effect-key-1',
+})
 
 const OPERATION: AiOperationDescriptor = {
   op: 'extract',

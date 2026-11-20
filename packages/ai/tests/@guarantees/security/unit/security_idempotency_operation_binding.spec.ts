@@ -11,6 +11,7 @@ import AiIdempotencyService, {
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   claimsSharedTier,
+  clientScopeFor,
   noSharedTier,
   noSharedWrite,
 } from '../../../helpers/idempotency_doubles.js'
@@ -54,13 +55,12 @@ function service(store: AiIdempotencyStore): AiIdempotencyService {
   return new AiIdempotencyService({ store, macKey: deriveAiIdempotencyMacKey(APP_KEY) })
 }
 
-const scope: AiIdempotencyScope = {
-  domain: 'client',
+const scope: AiIdempotencyScope = clientScopeFor({
   tenantId: 'tenant-a',
   principal: 'user-1',
   sessionId: 's1',
   headerKey: 'retry-1',
-}
+})
 
 const askOne: AiOperationDescriptor = {
   op: 'chat',

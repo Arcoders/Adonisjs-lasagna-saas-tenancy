@@ -1,4 +1,40 @@
-import type { AiSharedRead, AiSharedWrite } from '../../src/async/idempotency.js'
+import { clientScope } from '../../src/async/idempotency.js'
+import type {
+  AiIdempotencyScope,
+  AiSharedRead,
+  AiSharedWrite,
+} from '../../src/async/idempotency.js'
+
+/**
+ * A client scope for a fixture, with the null answer turned into a loud failure.
+ *
+ * N4 brands `AiIdempotencyScope` on a non-exported `unique symbol`, so a spec cannot write the
+ * object literal any more and that is the mechanism: the five literals in `src` were the defect and
+ * the twenty in `tests` were how nobody noticed. `clientScope` answers `null` for a request that
+ * gets no idempotency, which is the right shape for a controller and the wrong one for a fixture
+ * that means to have a scope, so this unwraps it and says why it could not.
+ *
+ * It does NOT bypass the validation, deliberately. A fixture passing a malformed header still gets
+ * the 400 and the guard emission, because that is what the spec driving the malformed case needs to
+ * observe, and a helper that skipped it would be a second route to a scope: exactly the thing the
+ * brand removes.
+ */
+export function clientScopeFor(input: {
+  readonly tenantId: string
+  readonly principal: string
+  readonly headerKey: string
+  readonly sessionId?: string | null
+}): AiIdempotencyScope {
+  const scope = clientScope(input)
+  if (scope === null) {
+    throw new Error(
+      `clientScopeFor: no scope for tenant ${input.tenantId}. A fixture asked for one with a ` +
+        'principal and a header, so this is the mint refusing the header rather than the fixture ' +
+        'being ineligible.'
+    )
+  }
+  return scope
+}
 
 /**
  * The shared-tier answer a double with no shared tier gives, in one place rather than in fifty.
