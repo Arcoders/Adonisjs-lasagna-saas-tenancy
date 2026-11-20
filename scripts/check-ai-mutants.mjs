@@ -97,6 +97,7 @@ import { checkCappedOnce, checkOneMint } from './check-ai-invariant-18.mjs'
 import { checkNoForeignCast } from './check-ai-invariant-17.mjs'
 import { checkNoForeignCast as checkNoMoneyCast } from './check-ai-money-mint.mjs'
 import { checkReserveOwners } from './check-ai-reserve-choke.mjs'
+import { checkSharedTierCallers } from './check-ai-idempotency-one-namespace.mjs'
 import {
   checkPriceBookIsRaced,
   PRICE_BOOK_CALLER,
@@ -190,6 +191,16 @@ export const AUDITOR_ADAPTERS = {
   // mutant in the corpus drives them, and an adapter nothing drives makes the sweep look wider
   // than it is while the `none` arm quietly gets harder to satisfy.
   'check-ai-reserve-choke.mjs:checkReserveOwners': (files) => checkReserveOwners(files),
+  // D9-I1's census of shared-tier callers, and the one adapter here driven by a mutant that REMOVES
+  // a call rather than adding one. That is why the rule it names is the half held in the direction
+  // which forbids nothing: an admitted member that stops calling the shared tier is red, so the
+  // plant turning the fail-closed write back into a void-returning `set` is caught by the absence
+  // it leaves rather than by anything it writes. `checkOneNamespace` and `checkAdapterIsObtainable`
+  // are deliberately NOT here, for the reason the comments above give: no mutant in the corpus
+  // drives them, and an adapter nothing drives makes the sweep look wider than it is while the
+  // `none` arm quietly gets harder to satisfy.
+  'check-ai-idempotency-one-namespace.mjs:checkSharedTierCallers': (files) =>
+    checkSharedTierCallers(files),
   // Q6's raced-ness rule, and the only adapter here that takes a SOURCE rather than a file list,
   // because the rule's subject is ONE file that I10 already proves is the only `.priceBook(`
   // caller.

@@ -65,5 +65,38 @@ export const D9_MUTANTS = {
         'went on serving pre-purge answers under the old epoch. The plant is the old line restored, ' +
         'because the defect was the tier the question was asked of and not the shape of the check.',
     },
+    {
+      id: 'mut.ai_d9_i1_the_fail_closed_write_has_no_detector',
+      pattern: 'D9-I1',
+      location: 'packages/ai/src/gateway/idempotency.ts',
+      anchor:
+        "      'fail-closed': async (store, tenantId, key, payload, ttlMs) => {\n" +
+        '        const landed = await store.setShared(tenantId, key, payload, ttlMs)',
+      replacement:
+        "      'fail-closed': async (store, tenantId, key, payload, ttlMs) => {\n" +
+        '        await store.set(tenantId, key, payload, ttlMs)\n' +
+        "        const landed: AiSharedWrite = { tier: 'shared' }",
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-idempotency-one-namespace.mjs',
+        auditor: 'checkSharedTierCallers',
+      },
+      severity: 'high',
+      reviewed: '2026-11-20',
+      closedBy: '1083b0e',
+      why:
+        'THE OTHER HALF OF THE PATTERN, and the one the floor exception existed for. `:514` is the ' +
+        'store seam whose `set` resolves `void` over a cache measured to swallow a dead shared ' +
+        'layer when it has a local one to fall back on, so a fail-closed write had no failure ' +
+        'detector at all: a `saveDurable` that told a client to come back may have kept the answer ' +
+        'in one pod memory. This plant is that shape wearing the new type, which is the only way ' +
+        'to express it now that the arms are selected out of a `Record`: the fail-closed arm writes ' +
+        'through the void-returning `set` and then names the verdict itself. WHAT CATCHES IT IS THE ' +
+        'DIRECTION OF THE RULE THAT FORBIDS NOTHING, which is worth more than the plant: ' +
+        '`check-ai-idempotency-one-namespace` holds its census of shared-tier callers in BOTH ' +
+        'directions, so an admitted member that STOPS calling is red. A rule that only forbade ' +
+        'extra callers would have gone green here, because the plant removes a call rather than ' +
+        'adding one, and that is exactly how a census outlives its subject.',
+    },
   ],
 } as const satisfies Readonly<Record<string, readonly [Mutant, ...Mutant[]]>>

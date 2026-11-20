@@ -13,7 +13,7 @@
     "open": 136,
     "closed": 47,
     "byHand": 58,
-    "repaired": 15
+    "repaired": 16
   },
   "rows": [
     {
@@ -523,7 +523,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "set(tenantId: string, key: string, value: string, ttlMs: number): Promise<void>",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "1083b0ecfc94e47e35ccea8c0496f123ced84bc7",
+      "reason": "D9-I1, and this row is a REPAIR rather than a closure because its line is deliberately unchanged. The anchor is the seam `set(tenantId, key, value, ttlMs): Promise<void>`, and the filed defect is that a fail-closed write path had no failure detector: `void` says nothing, and the wired adapter is a cache measured on `bentocache@1.6.1` to swallow a dead shared layer exactly when it has a local one to fall back on, so a `saveDurable` that told a client to come back may have kept the answer in one pod memory. The repair is `setShared`, a REQUIRED member answering a three-member tier verdict, with `#writeEntry` selecting its write out of a `Record<FailurePolicy, StoreWrite>` whose fail-closed arm is the only one that reaches it. `set` STAYS, with this exact signature, and that is a decision rather than a leftover: for a fail-open writer the outcome of a cache write is deliberately ignored and `void` is the honest spelling of that, so a best-effort write reporting a tier would invite a caller to act on one, which `save` own post-success contract forbids. What was wrong was never this return type but that the fail-closed writers had nothing else to reach for, so \"we have no way to tell\" was the store shape rather than anybody decision. Closing this row would have claimed the line went; leaving it bare would have claimed the defect stayed. It is the floor-in-both-directions case D4 measured and T7 met from the other side, and only this reason tells them apart."
     },
     {
       "location": "packages/ai/src/gateway/idempotency.ts:598",
