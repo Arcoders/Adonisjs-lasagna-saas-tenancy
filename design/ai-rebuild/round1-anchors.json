@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 133,
-    "closed": 50,
-    "byHand": 61,
+    "open": 132,
+    "closed": 51,
+    "byHand": 62,
     "repaired": 16
   },
   "rows": [
@@ -542,10 +542,12 @@
     {
       "location": "packages/ai/src/gateway/idempotency.ts:878",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "await this.#writeEntry(\n      tenantId,",
-      "lines": 2
+      "lines": 2,
+      "closedBy": "2dccefc",
+      "reason": "The two-line `await this.#writeEntry(` opener of `appendSemanticIndex`, which is the write that put the index document back under a FRESH ttl on every append. That is the defect: a row's age was bounded by the LAST append rather than by its own, while the answer it addressed was written once by a separate call at a site that resolved the same TTL twice. So a dead row at distance 0.01 shadowed a live one at 0.05, the caller paid for an embedding and the provider to learn nothing, and the depressed near-hit rate fed the tuning guidance a number that argues for WIDENING the sharing ceiling. D9-I5 replaces the method with `rememberShareable`, which writes the answer and the row in one call off one clock read and stamps a required `notAfter` a caller cannot supply, so the method the anchor named does not exist and the shape it named cannot be written back: an append with its own ttl would need a second lifetime parameter, which is a visible design act."
     },
     {
       "location": "packages/ai/src/gateway/image_gate.ts:375",

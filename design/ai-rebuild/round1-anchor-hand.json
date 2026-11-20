@@ -467,6 +467,12 @@
       "status": "closed",
       "closedBy": "dd62521",
       "reason": "The line was `export function validateIdempotencyKeyHeader(header: string, tenantId?: string)`, and the `export` is what the location was about. The filed defect is that the function documents an UNCONDITIONAL refusal, an empty, oversized or non-printable key being a malformed request, and neither caller implemented it: chat gated the validation on `confirmations.length === 0`, extract returned before validating when the principal was null, and extract own confirmation header did not gate it at all. Two different skips at two sites, which is why N4 removes the DECISION rather than fixing either: the function is module-private now and the only route to a scope is `clientScope`, which validates a present header first and takes the suppression as a parameter evaluated afterwards. A controller hands over a raw header and a principal and has nothing left to order. The anchor matches nothing because the keyword is gone, and the keyword leaving is also what forced the two specs that drove this function directly onto the entry point: both were green while /ai/extract never reached it at all."
+    },
+    "packages/ai/src/gateway/idempotency.ts:878": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "2dccefc",
+      "reason": "The two-line `await this.#writeEntry(` opener of `appendSemanticIndex`, which is the write that put the index document back under a FRESH ttl on every append. That is the defect: a row's age was bounded by the LAST append rather than by its own, while the answer it addressed was written once by a separate call at a site that resolved the same TTL twice. So a dead row at distance 0.01 shadowed a live one at 0.05, the caller paid for an embedding and the provider to learn nothing, and the depressed near-hit rate fed the tuning guidance a number that argues for WIDENING the sharing ceiling. D9-I5 replaces the method with `rememberShareable`, which writes the answer and the row in one call off one clock read and stamps a required `notAfter` a caller cannot supply, so the method the anchor named does not exist and the shape it named cannot be written back: an append with its own ttl would need a second lifetime parameter, which is a visible design act."
     }
   }
 }

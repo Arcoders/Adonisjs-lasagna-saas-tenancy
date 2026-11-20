@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-20',
-  atSpecFiles: 331,
+  atSpecFiles: 332,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -162,7 +162,10 @@ export const HARVEST = {
   // 2779 after N4, over one new spec file, `security_idempotency_header_validated_before_eligibility.spec.ts`,
   // whose five cases are the four cells plus the null arm. sol is unchanged at 809 and at its
   // declared floor of five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2779 },
+  // 2783 after N5, over one new spec file, `behavior_semantic_index_rows_do_not_outlive_answers.spec.ts`,
+  // whose four cases are the ring's length, one row's deadline across a later write, the drop on
+  // read, and the single call that writes both. sol unchanged at 809 and at its floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2783 },
 }
 
 /**

@@ -204,6 +204,36 @@ export const D9_MUTANTS = {
         'be planted into a source the gate reads as text.',
     },
   ],
+  'D9-I5': [
+    {
+      id: 'mut.ai_d9_i5_the_ring_refreshes_every_rows_clock',
+      pattern: 'D9-I5',
+      location: 'packages/ai/src/gateway/idempotency.ts',
+      anchor: '    const existing = await this.readSemanticIndex(scope.tenantId)',
+      replacement:
+        '    const existing = (await this.readSemanticIndex(scope.tenantId)).map((row) => ({\n' +
+        '      ...row,\n' +
+        '      notAfter: stampedAt + options.ttlMs,\n' +
+        '    }))',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          "the witness and not a scan: `behavior_semantic_index_rows_do_not_outlive_answers.spec.ts` reddens on two of its four cases with this planted, watched on 2026-11-20, and no exported auditor under `scripts/` reads this expression. `check-ai-notafter-single-producer` is the nearest guard and it is deliberately NOT named: it holds who may MINT a deadline and who may call the thrower, and it has nothing to say about whether a mint reuses one row's deadline for another. Naming it would be a guard named because it is nearby, which this field exists to refuse",
+      },
+      severity: 'medium',
+      reviewed: '2026-11-20',
+      closedBy: '2dccefc',
+      why:
+        'THE SHIPPED SHAPE, expressed in the repaired code. The old append read the ring and wrote ' +
+        'it back under a fresh ttl, so every row in the document inherited the newest deadline and a ' +
+        "row's age was bounded by the last append rather than by its own. Re-stamping `existing` is " +
+        'that exactly: it cannot be reproduced by deleting anything, because the deadline is a ' +
+        'required field now and the restart has to be written out. It reddens the thirty-question ' +
+        'case and the one that pins a single row across a later write, and NOT the read case, which ' +
+        'is the discrimination worth having: the expiry filter and the stamping are different halves ' +
+        'and a plant that reddened all four would be testing neither.',
+    },
+  ],
   'D9-I6': [
     {
       id: 'mut.ai_d9_i6_a_cancelled_run_reports_completed',
