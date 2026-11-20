@@ -350,6 +350,43 @@ test.group('behavior: the model router', () => {
     }
   })
 
+  test('a criterion after context still runs when neither entry declares a window', async ({
+    assert,
+  }) => {
+    // W6. THE DEFECT WAS A NaN AND IT WAS INVISIBLE. `contextKey` answered `-Infinity` for an
+    // undeclared window and the criterion was `contextKey(b) - contextKey(a)`, so two entries
+    // that both declared none gave `-Infinity - -Infinity`, which is NaN. `compare` tested
+    // `verdict !== 0`, NaN is not 0, so it RETURNED the NaN and every criterion after `context`
+    // was skipped. Nothing looked wrong afterwards: the engine coerces NaN to +0 and the sort is
+    // stable, so the pair tied and ranked by catalog position, which is a plausible answer and
+    // the wrong one.
+    //
+    // Here `plain` is written SECOND and must still win, because `status` is consulted: a
+    // deprecation in effect ranks behind an active model. Under the shipped arithmetic the answer
+    // was `retiring`, on catalog order, with the operator’s second criterion never read.
+    const outcome = await route({
+      models: [
+        entry({ id: 'retiring', status: 'deprecated', statusOn: '2020-01-01' }),
+        entry({ id: 'plain' }),
+      ],
+      order: ['context', 'status'],
+    })
+    assert.equal(chosen(outcome), 'plain', 'status was consulted after context tied')
+  })
+
+  test('a tie on context is a tie and not a verdict, in both directions', async ({ assert }) => {
+    // The same property from the other side: with two windowless entries and NO second
+    // criterion, catalog order is the last word and the first-written entry wins. That answer is
+    // the same one the defect produced, which is exactly why the case above is the witness and
+    // this one is the guard against over-correcting: `descending(undefined, undefined)` has to be
+    // 0, not a preference.
+    const outcome = await route({
+      models: [entry({ id: 'first' }), entry({ id: 'second' })],
+      order: ['context'],
+    })
+    assert.equal(chosen(outcome), 'first')
+  })
+
   test('status ranks on the status in EFFECT, not the word in the file', async ({ assert }) => {
     // Every filter judges the effective status, so the comparator has to as well. A
     // model declared deprecated from a date next year is active today by every other

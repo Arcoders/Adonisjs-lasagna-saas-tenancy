@@ -99,19 +99,33 @@ export type AiModelStatus = 'active' | 'preview' | 'deprecated' | 'sunset'
  * is one the host already holds, since it wrote both the price book and the order
  * of this catalog.
  *
- * - `preference`: the order the entries appear in. Always applied last as well,
- *   whatever the host declared, so the result is a total order rather than
- *   whatever the engine's sort happens to do with a tie.
- * - `status`: `active` before `deprecated`.
- * - `context`: larger {@link ModelCatalogEntry.maxInputTokens} first. An entry
- *   declaring none is neutral, never last: a bound nobody stated is not one this
- *   package invents.
- * - `capabilities`: fewer declared capabilities first, i.e. the least capable
- *   model that still cleared every filter. The only price-shaped preference
- *   available without asking the price book, and opt-in, which is the difference
- *   between a criterion and a weight.
+ * Each bullet below is the published account of what a configured order will do, and it is
+ * the SAME STRING the router carries as data: `ROUTE_CRITERIA[name].description`, held against
+ * this prose in both directions by `contracts_ai_route_criteria_documented.spec.ts`. A sentence
+ * here that no criterion carries is red, and a criterion whose sentence is not here is red too.
  *
- * Open, so a criterion added in a later version reaches a host's default branch.
+ * - `preference`: the order the entries appear in, which is always applied last as well,
+ *   whatever the host declared, so the result is a total order rather than whatever the
+ *   engine’s sort happens to do with a tie.
+ * - `status`: active before deprecated, on the EFFECTIVE status rather than the declared one.
+ * - `context`: larger declared context window first, and an entry declaring none sorts LAST
+ *   rather than neutral, because neutral is not a transitive ordering.
+ * - `capabilities`: fewer declared capabilities first, which is the least capable model that
+ *   still cleared every filter: the only price-shaped preference available without asking the
+ *   price book, and opt-in, which is the difference between a criterion and a weight.
+ *
+ * THE `context` BULLET SAID THE OPPOSITE OF WHAT THE CODE DOES, from the day the implementation
+ * was repaired until W6. It promised a host that an undeclared window is "neutral, never last",
+ * while the router had already been changed to sort undeclared last and its own docblock argued,
+ * at length, that neutral is intransitive and had produced an 8k model outranking a 200k one.
+ * So the one criterion whose behaviour had been fixed was the one the published prose was wrong
+ * about, in the direction a host would plan around. That is why the descriptions are data now:
+ * prose and code cannot drift when there is one string.
+ *
+ * Open, so a criterion added in a later version reaches a host’s default branch. {@link
+ * AI_ROUTE_CRITERIA} is the closed twin, and it is what the router’s table is keyed on: a
+ * `Record` over this type would degenerate to an index signature and make its own totality
+ * vacuous.
  */
 export type AiRouteCriterion = 'preference' | 'status' | 'context' | 'capabilities' | (string & {})
 

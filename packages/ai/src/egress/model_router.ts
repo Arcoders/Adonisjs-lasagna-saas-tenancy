@@ -80,8 +80,10 @@
  * incidents, different codes, different operator actions, and neither one is this
  * module inventing a status for a condition it only observed second-hand.
  */
+import { type AI_ROUTE_CRITERIA } from '../config/model_catalog.js'
 import type {
   AiModelCapability,
+  AiModelStatus,
   AiRouteCriterion,
   ModelCatalogEntry,
 } from '../config/model_catalog.js'
@@ -694,15 +696,24 @@ function effectiveStatus(entry: ModelCatalogEntry, today: string): ModelCatalogE
 }
 
 /**
- * The window an entry declares, or `-Infinity` when it declares none.
+ * The window an entry declares, or `undefined` when it declares none.
  *
- * A single total key rather than a branch, because the branch is what made the
- * `context` criterion intransitive. Everything undeclared compares equal to
- * everything else undeclared and below everything declared, which is the property
- * a comparator has to have and the old "return 0 if either is missing" did not.
+ * IT USED TO ANSWER `-Infinity`, AND THAT IS WHERE THE NaN CAME FROM. The reasoning behind
+ * the sentinel was right and is kept: everything undeclared compares equal to everything else
+ * undeclared and below everything declared, which is the property a comparator has to have and
+ * the older "return 0 if either is missing" did not. What was wrong is the ARITHMETIC that
+ * followed, `contextKey(b) - contextKey(a)`, because two entries that both declare no window
+ * give `-Infinity - -Infinity`, which is NaN, and `compare` returned it as a verdict. NaN is not
+ * 0, so the loop stopped there and EVERY CRITERION AFTER `context` WAS SKIPPED. The engine then
+ * coerced NaN to +0 and the sort is stable, so the two tied and nothing looked wrong: an order
+ * of `['context', 'status']` over two windowless entries ranked by catalog position and the
+ * operator never learned that status had not been consulted.
+ *
+ * The absence is a value now and {@link descending} is total over it, so there is no
+ * subtraction left to produce a NaN and no sentinel to subtract from itself.
  */
-function contextKey(entry: ModelCatalogEntry): number {
-  return entry.maxInputTokens ?? Number.NEGATIVE_INFINITY
+function contextKey(entry: ModelCatalogEntry): number | undefined {
+  return entry.maxInputTokens
 }
 
 /** `YYYY-MM-DD` in UTC, which is the same alphabet the catalog's `statusOn` is written in. */
@@ -712,78 +723,163 @@ function isoDay(epochMs: number): string {
 
 /** How the criteria rank two eligible entries. Catalog order is always the last word. */
 function compare(
-  a: { readonly entry: ModelCatalogEntry; readonly index: number },
-  b: { readonly entry: ModelCatalogEntry; readonly index: number },
+  a: Ranked,
+  b: Ranked,
   order: readonly AiRouteCriterion[],
   today: string
-): number {
+): Ordering {
   for (const criterion of order) {
-    const verdict = criterionVerdict(criterion, a.entry, b.entry, a.index, b.index, today)
+    const verdict = criterionVerdict(criterion, a, b, today)
     if (verdict !== 0) return verdict
   }
   // Appended unconditionally, whatever the host declared. Without it two entries
   // that tie on every declared criterion would sort by whatever the engine's sort
   // happens to do, and "deterministic routing" would be a claim that held until a
   // Node release changed its mind.
-  return a.index - b.index
+  return ascending(a.index, b.index)
 }
 
-/** Where a `deprecated` model sorts against an `active` one. `preview` is only ever reached by name. */
-const STATUS_RANK: Readonly<Record<string, number>> = {
+/**
+ * Where a `deprecated` model sorts against an `active` one. `preview` is only ever reached by
+ * name.
+ *
+ * Keyed on {@link AiModelStatus} rather than on `string`, so the `?? 9` the two lookups carried is
+ * gone: a fifth status is a compile error here instead of a silent rank nobody chose.
+ */
+const STATUS_RANK: Readonly<Record<AiModelStatus, number>> = {
   active: 0,
   preview: 1,
   deprecated: 2,
   sunset: 3,
 }
 
+/**
+ * What a ranking criterion may answer. Three values, and a subtraction is not one of them.
+ *
+ * W6 of `05-egress.md`. The criteria used to return `number`, so every one of them was a
+ * subtraction, and a subtraction can answer NaN. `return contextKey(b) - contextKey(a)` does not
+ * compile against this type, which is what makes the repair hold rather than the comment above
+ * the line that used to carry it.
+ */
+export type Ordering = -1 | 0 | 1
+
+/** Two entries being ranked, with where each sat in the catalog the host wrote. */
+interface Ranked {
+  readonly entry: ModelCatalogEntry
+  readonly index: number
+}
+
+/**
+ * Smaller first, total over `number | undefined`.
+ *
+ * The combinators are the only producers of an {@link Ordering} from numbers, which is how the
+ * NaN becomes unwritable rather than merely absent: there is no arithmetic left at a call site
+ * to get wrong.
+ */
+function ascending(a: number | undefined, b: number | undefined): Ordering {
+  if (a === b) return 0
+  if (a === undefined) return 1
+  if (b === undefined) return -1
+  return a < b ? -1 : 1
+}
+
+/**
+ * Larger first, total over `number | undefined`, with an undeclared value sorting LAST.
+ *
+ * Undefined ties with undefined and loses to every declared number, in both directions, which
+ * is a strict weak ordering. Calling an undeclared window "neutral" is not: with an 8k entry,
+ * an undeclared one and a 200k one, the first two tie, the last two tie, the outer pair does
+ * not, and `Array.prototype.sort` is entitled to produce anything from that. What it produced
+ * was the 8k model outranking the 200k one.
+ */
+function descending(a: number | undefined, b: number | undefined): Ordering {
+  if (a === b) return 0
+  if (a === undefined) return 1
+  if (b === undefined) return -1
+  return a > b ? -1 : 1
+}
+
+/** One criterion: how it ranks, and the sentence a host reads about it. */
+interface RouteCriterion {
+  /**
+   * The published description, which is DATA here and prose on {@link AiRouteCriterion}.
+   *
+   * `contracts_ai_route_criteria_documented.spec.ts` holds the two against each other in both
+   * directions, because the sentence a host reads is the only account they get of what their
+   * configured order will do.
+   */
+  readonly description: string
+  readonly rank: (a: Ranked, b: Ranked, today: string) => Ordering
+}
+
+/** The criteria this version implements, keyed on the closed tuple. */
+export type RouteCriterionName = (typeof AI_ROUTE_CRITERIA)[number]
+
+/**
+ * Every criterion the router can evaluate, total over the closed tuple.
+ *
+ * KEYED ON THE TUPLE AND NOT ON {@link AiRouteCriterion}, which is the whole construct. That
+ * type carries `(string & {})` so a host’s default branch stays reachable, and a `Record` over it
+ * degenerates to an index signature: every key would be admitted, the totality would be
+ * vacuous, and adding a criterion to the tuple would compile with no comparator and no
+ * description. Keyed on the tuple, that addition is a compile error here, which is the
+ * foundation’s second trap answered in one line.
+ */
+export const ROUTE_CRITERIA: Readonly<Record<RouteCriterionName, RouteCriterion>> = {
+  preference: {
+    description:
+      'the order the entries appear in, which is always applied last as well, whatever the host ' +
+      'declared, so the result is a total order rather than whatever the engine\u2019s sort happens ' +
+      'to do with a tie',
+    rank: (a, b) => ascending(a.index, b.index),
+  },
+  status: {
+    description: 'active before deprecated, on the EFFECTIVE status rather than the declared one',
+    // The EFFECTIVE status, the same one every filter judges. Reading the raw declaration here
+    // made the comparator disagree with the filters that had just admitted these entries: a
+    // model declared `deprecated` from a date next year is active today by every other rule in
+    // this file, and this line was still ranking it behind a genuinely active one on the
+    // strength of a word that has not taken effect.
+    rank: (a, b, today) =>
+      ascending(
+        STATUS_RANK[effectiveStatus(a.entry, today)],
+        STATUS_RANK[effectiveStatus(b.entry, today)]
+      ),
+  },
+  context: {
+    description:
+      'larger declared context window first, and an entry declaring none sorts LAST rather than ' +
+      'neutral, because neutral is not a transitive ordering',
+    rank: (a, b) => descending(contextKey(a.entry), contextKey(b.entry)),
+  },
+  capabilities: {
+    description:
+      'fewer declared capabilities first, which is the least capable model that still cleared ' +
+      'every filter: the only price-shaped preference available without asking the price book, ' +
+      'and opt-in, which is the difference between a criterion and a weight',
+    rank: (a, b) => ascending(a.entry.capabilities.length, b.entry.capabilities.length),
+  },
+}
+
+/**
+ * How one criterion ranks two entries, or 0 when this version cannot evaluate it.
+ *
+ * THE LOOKUP MISS SURVIVES, which is the old `default:` arm and is deliberate. The key comes
+ * from host config, boot refuses a name outside the tuple, so reaching the miss means somebody
+ * bypassed validation, and a silent no-op beats a `TypeError` on the request path. What changed
+ * is that the four arms are no longer a switch a fifth criterion can fall out of: they are a
+ * table the compiler holds total against the tuple.
+ */
 function criterionVerdict(
   criterion: AiRouteCriterion,
-  a: ModelCatalogEntry,
-  b: ModelCatalogEntry,
-  aIndex: number,
-  bIndex: number,
+  a: Ranked,
+  b: Ranked,
   today: string
-): number {
-  switch (criterion) {
-    case 'preference':
-      return aIndex - bIndex
-    case 'status':
-      // The EFFECTIVE status, the same one every filter judges. Reading the raw
-      // declaration here made the comparator disagree with the filters that had just
-      // admitted these entries: a model declared `deprecated` from a date next year
-      // is active today by every other rule in this file, and this line was still
-      // ranking it behind a genuinely active one on the strength of a word that has
-      // not taken effect.
-      return (
-        (STATUS_RANK[effectiveStatus(a, today)] ?? 9) -
-        (STATUS_RANK[effectiveStatus(b, today)] ?? 9)
-      )
-    case 'context':
-      // Bigger window first, and an entry that declares none sorts LAST.
-      //
-      // The first version called an undeclared window neutral and returned 0, on the
-      // reasoning that a bound nobody stated is not a bound this package invents.
-      // The reasoning was fine and the implementation was not a comparator: with an
-      // 8k model, an undeclared one and a 200k one, the first two tie, the last two
-      // tie, and the outer pair does not, which is not a strict weak ordering.
-      // `Array.prototype.sort` is entitled to produce anything from that, and what
-      // it produced was the 8k model outranking the 200k one.
-      //
-      // Sorting undeclared last invents no number. It says only that a model which
-      // states no window cannot win a comparison about window size, which is the
-      // honest reading, and it is transitive.
-      return contextKey(b) - contextKey(a)
-    case 'capabilities':
-      // Fewer first: the least capable model that still cleared every filter. It is
-      // the only price-shaped preference available without asking the price book,
-      // and it is opt-in, which is the difference between a criterion and a weight.
-      return a.capabilities.length - b.capabilities.length
-    default:
-      // A criterion this version cannot evaluate contributes nothing. Boot refuses
-      // an unknown name, so reaching here means a host bypassed validation, and a
-      // silent no-op beats reordering on a word we cannot read.
-      return 0
-  }
+): Ordering {
+  const known: RouteCriterion | undefined = Object.hasOwn(ROUTE_CRITERIA, criterion)
+    ? ROUTE_CRITERIA[criterion as RouteCriterionName]
+    : undefined
+  return known === undefined ? 0 : known.rank(a, b, today)
 }
 
 /** What a detail sentence may read. Nothing else is in scope, so a sentence cannot invent a fact. */

@@ -880,6 +880,10 @@
     "tests/@guarantees/security/unit/security_ai_policy_default_deny.spec.ts": {
       "node": "05-egress.md's W4 (D1-I4)",
       "why": "W4. The same mechanical change as the file above, for the same reason."
+    },
+    "src/types/model_catalog.ts": {
+      "node": "05-egress.md's W6 (D1-I6)",
+      "why": "W6. The published description of each ranking criterion becomes the sentence the router carries as data, verbatim, and `contracts_ai_route_criteria_documented.spec.ts` holds the two against each other in both directions. THE `context` BULLET SAID THE OPPOSITE OF WHAT THE CODE DOES, and had done since the implementation was repaired: it promised a host that an entry declaring no window is \"neutral, never last\", while the router sorted undeclared LAST and its own docblock argued at length that neutral is intransitive and had produced an 8k model outranking a 200k one. So the one criterion whose behaviour had been fixed was the one the published prose was wrong about, in the direction an operator would plan around, and nothing in the repository could see it, because a docblock is not a control. The docblock also records that `AI_ROUTE_CRITERIA` is the CLOSED twin the router keys its table on, and why: a `Record` over `AiRouteCriterion` degenerates to an index signature, because that type carries `(string & {})` so a host’s default branch stays reachable, and a record whose keys are all admitted makes its own totality vacuous. Measured rather than argued: adding `latency` to the tuple with no table entry was planted and watched failing the typecheck by name."
     }
   }
 }
