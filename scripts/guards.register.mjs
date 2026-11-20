@@ -1855,6 +1855,31 @@ export const REGISTER = [
     why: "wave 1's move commits carry no logic change, proved rather than promised. Six rules. Rules 1 to 3 hold the rename map itself: a mapped file left its old path and arrived at its new one, no file moved twice, and no two files land on one path. Rule 4 holds the map against git's OWN rename detection over the declared range in both directions, which is what stops a fabricated row pointing an anchor at an unrelated file, where exactly-once matching would find its one hit on the wrong construct and report green. Rule 5 is the subject: every modified source file under `packages/ai` compares equal once every quoted literal is blanked, so a changed specifier or path literal passes and a changed identifier, number, operator or comment does not. Rule 6 is the anti-inert counter, because a gate over a commit range goes green when the range is empty: a map with rows over a range with no renames is red rather than quiet. Rule 5 also admits the REFLOW a specifier change forces, which the second batch measured: a specifier of a different length moves a clause across Prettier's print width, so eighteen imports split or joined and gained or lost a trailing comma. A changed binding inside a reflowed clause is still red. Rule 5 also carries LOGIC_EXCEPTIONS, the files whose change in wave 1 is NOT confined to a literal, each with a reason over a 60-character floor: three sites classified a module by a directory PREFIX and the rails commit empties all three, so the controls had to be re-keyed to module membership. A declared file that turns out literal-only is red, and so is a declared path outside the subject this gate reads. 27 self-test cases",
   },
   {
+    file: 'check-ai-notafter-single-producer.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 15-async-idempotency.md, N2 and N5 (D9-I2, D9-I5)",
+    // IT LANDS BEFORE BOTH INVARIANTS IT SERVES, which is D9's fix order and not a preference. The
+    // reason is a human: D9-I5's first design routed `appendSemanticIndex` through
+    // `remainingLifetimeMs`, which THROWS on a backwards clock step, out of a call the module
+    // documents as best-effort and which the chat controller awaits unguarded AFTER the SSE stream
+    // has ended. A reviewer caught it by reading, and the answer to "caught by a human" is a build
+    // failure. With this landed first the same mistake is red before anybody argues about it.
+    //
+    // THE PLANT FOUND A DEFECT IN MY OWN SPLITTER, which is the thing to carry out of this row. The
+    // value capture ran to the next comma, newline or `}`, and a PARAMETER annotation
+    // (`remainingLifetimeMs(notAfter: number, now: number)`) therefore captured
+    // `number): Promise<void> {`, which is not the word `number` and was read as a MINT. So planting
+    // a second CALLER made rule 1 report a second PRODUCER that did not exist: the right run for the
+    // wrong reason, which is a guard reporting on something other than its subject. Fixed by
+    // stopping the capture at `)`, with a case pinning the parameter shape.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: a second
+    // `remainingLifetimeMs` caller added beside `appendSemanticIndex`, which is the D9-I5 mistake
+    // itself, turns rule 3 red naming the file and the count.
+    why: "the deadline-shaped lifetime has ONE producer and ONE reader, three rules over `packages/ai/src` with comments stripped. The distinction that makes it a rule rather than a count is that `notAfter:` appears at two production sites and only one MINTS: the other forwards a deadline its caller already minted, so a site whose value ends in `.notAfter` is a forward, every forward is declared with its reason, and the census is held in BOTH directions, since a census that only forbids goes green the moment its subject leaves. Rule 1 is exactly one mint and anti-inert in both directions, zero mints being red rather than quiet. Rule 2 is the forward census. Rule 3 is exactly one production CALLER of `remainingLifetimeMs`, which is a different question from rule 1 because a caller can reach the thrower without constructing a lifetime, and it is the half D9-I2's code-space reason rests on: `tool_action_unavailable` stays in a closed literal as DECLARED rather than blessed on the ground that the thrower runs only on the review-hold path, and a reason like that is a measurement with a date on it unless something holds it. Tests are deliberately out of subject, because a spec calling the thrower directly is how its throw is witnessed at all. 21 self-test cases, and the all-rules-together case asserts THREE where I had reasoned four: rule 3 reports its missing file and returns, so its zero-caller count is never reached, which is said out loud because the number is only worth having if it was derived by running it",
+  },
+  {
     file: 'check-ai-idempotency-one-namespace.mjs',
     state: ACTIVE,
     selfTest: true,

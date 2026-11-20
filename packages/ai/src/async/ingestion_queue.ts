@@ -335,6 +335,26 @@ function readBatch(value: unknown): BatchSummary | null {
   }
 }
 
+/**
+ * The one narrowing a reported count goes through: a whole number, not negative, or a substituted 0.
+ *
+ * `Number.isInteger` AND NOT `Number.isFinite`, which is the repair and is D9-I8's prerequisite
+ * rather than part of it. The predicate admitted `1.5` and returned it unchanged, so a count a
+ * client was handed could be fractional, and the retraction worth recording is that the first
+ * design's row claimed the predicate already required integrality: it did not, and no spec asserting
+ * integrality over this function could have discriminated anything, so the spec would have been red
+ * before the fix, after the fix and under the mutant alike. **The predicate has to be true before a
+ * type is allowed to mean it**, which is why the tightening lands on its own with its own case ahead
+ * of the branding that will certify it.
+ *
+ * The tightening is safe rather than merely desirable, measured: the only writers in this repository
+ * are `summarizeBatch`'s `items.length` and the three item tallies it counts, all of them integers by
+ * construction. What the change reaches is a value from a hand-edited Redis key or a different build,
+ * which is exactly the threat model the narrowing around it was written against.
+ *
+ * `Number.isInteger` already implies finite and already refuses `NaN`, so the old `isFinite` clause
+ * is subsumed rather than dropped.
+ */
 function countOf(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0
 }
