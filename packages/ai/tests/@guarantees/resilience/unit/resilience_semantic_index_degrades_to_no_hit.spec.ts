@@ -1,9 +1,12 @@
 import { test } from '@japa/runner'
+import type { CachedAiResponse } from '../../../../src/async/idempotency.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
+  semanticScope,
   type AiIdempotencyStore,
 } from '../../../../src/async/idempotency.js'
 import { encodeQueryVector } from '../../../../src/cost/semantic_cache.js'
+import { AI_SEMANTIC_CACHE_SHARED_PRINCIPAL as SHARED } from '../../../../src/config/constants.js'
 import {
   claimsSharedTier,
   noSharedTier,
@@ -106,7 +109,12 @@ test.group('resilience | a broken index is a cache miss, never a refusal', () =>
 
     assert.deepEqual([...(await idem.readSemanticIndex(TENANT))], [])
     await assert.doesNotReject(() =>
-      idem.appendSemanticIndex(TENANT, ENTRY, { ttlMs: 60_000, maxEntries: 8 })
+      idem.rememberShareable(
+        semanticScope({ tenantId: TENANT, principal: SHARED, operationMac: ENTRY.mac }),
+        sharedAnswer(),
+        ENTRY,
+        { ttlMs: 60_000, maxEntries: 8 }
+      )
     )
   })
 
@@ -160,7 +168,12 @@ test.group('resilience | a broken index is a cache miss, never a refusal', () =>
       },
     })
     await assert.doesNotReject(() =>
-      idem.appendSemanticIndex(TENANT, ENTRY, { ttlMs: 60_000, maxEntries: 8 })
+      idem.rememberShareable(
+        semanticScope({ tenantId: TENANT, principal: SHARED, operationMac: ENTRY.mac }),
+        sharedAnswer(),
+        ENTRY,
+        { ttlMs: 60_000, maxEntries: 8 }
+      )
     )
   })
 
@@ -180,7 +193,12 @@ test.group('resilience | a broken index is a cache miss, never a refusal', () =>
       },
     }
     const idem = service(store)
-    await idem.appendSemanticIndex(TENANT, ENTRY, { ttlMs: 60_000, maxEntries: 8 })
+    await idem.rememberShareable(
+      semanticScope({ tenantId: TENANT, principal: SHARED, operationMac: ENTRY.mac }),
+      sharedAnswer(),
+      ENTRY,
+      { ttlMs: 60_000, maxEntries: 8 }
+    )
 
     const key = [...map.keys()].find((k) => k.includes('sem'))!
     for (const corrupt of [
@@ -198,3 +216,23 @@ test.group('resilience | a broken index is a cache miss, never a refusal', () =>
     }
   })
 })
+
+/**
+ * The shared answer every remembered question now points at.
+ *
+ * N5 replaced `appendSemanticIndex` with `rememberShareable`, which writes the answer and the row
+ * in one call off one clock read, so a case that wants a row in the ring has to supply the answer
+ * the row addresses. That is not ceremony: a row pointing at nothing is exactly the state the
+ * deadline exists to prevent, one step earlier.
+ */
+function sharedAnswer(): CachedAiResponse {
+  return {
+    v: 5,
+    kind: 'sse',
+    op: 'f'.repeat(64),
+    frames: ['id: 1\nevent: token\ndata: hola\n\n'],
+    lastEventId: '1',
+    sessionToken: undefined,
+    result: { tokensSettled: 11, fragments: 1 },
+  }
+}

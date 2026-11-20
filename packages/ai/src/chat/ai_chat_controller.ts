@@ -1166,18 +1166,22 @@ export default class AiChatController {
           // token riding along: a shareable request carries no `sessionId`, so memory
           // mints one for it, and replaying that token to the next caller would hand
           // them somebody else's conversation rather than somebody else's answer.
+          // N5. This was TWO calls, `save` for the shared answer and `appendSemanticIndex` for the
+          // row that points at it, and this site resolved the TTL separately for each: two facts
+          // that have to agree, computed independently, three lines apart. One call now, off one
+          // clock read inside the seam, and the row carries the deadline that read produced.
+          //
+          // Still gated on `remember` rather than on the config, for the reason it always was:
+          // without a vector this request actually paid for there is nothing honest to file the
+          // question under. What changed is that a shared answer with no filable question is now a
+          // plain `save`, which is the honest shape, rather than the first half of a pair whose
+          // second half was skipped.
           if (sharedScope !== null) {
-            await this.deps.idempotency.save(sharedScope, shareableEntry(entry), {
-              ttlMs: resolveSemanticCacheTtlMs(ai?.semanticCache),
-            })
-            // And remember the question, so the NEXT person wording it differently can
-            // find this answer. Under the same TTL as the entry it points at, because an
-            // index row that outlived its answer would cost a lookup to learn nothing.
-            // Gated on `remember` rather than on the config: without a vector this
-            // request actually paid for, there is nothing honest to file it under.
+            const sharedTtlMs = resolveSemanticCacheTtlMs(ai?.semanticCache)
             if (remember !== null && probeBucket !== null) {
-              await this.deps.idempotency.appendSemanticIndex(
-                tenant.id,
+              await this.deps.idempotency.rememberShareable(
+                sharedScope,
+                shareableEntry(entry),
                 {
                   mac: opMac,
                   model: remember.model,
@@ -1185,10 +1189,14 @@ export default class AiChatController {
                   vector: encodeQueryVector(remember.vector),
                 },
                 {
-                  ttlMs: resolveSemanticCacheTtlMs(ai?.semanticCache),
+                  ttlMs: sharedTtlMs,
                   maxEntries: resolveSemanticIndexEntries(ai?.semanticCache),
                 }
               )
+            } else {
+              await this.deps.idempotency.save(sharedScope, shareableEntry(entry), {
+                ttlMs: sharedTtlMs,
+              })
             }
           }
         }

@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
+import type { CachedAiResponse } from '../../../../src/async/idempotency.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
+  semanticScope,
   type AiIdempotencyStore,
   type AiSemanticIndexEntry,
 } from '../../../../src/async/idempotency.js'
@@ -10,7 +12,10 @@ import {
   semanticProbeText,
   semanticSimilarityCeiling,
 } from '../../../../src/cost/semantic_cache.js'
-import { AI_SEMANTIC_PROBE_MAX_CHARS } from '../../../../src/config/constants.js'
+import {
+  AI_SEMANTIC_CACHE_SHARED_PRINCIPAL as SHARED,
+  AI_SEMANTIC_PROBE_MAX_CHARS,
+} from '../../../../src/config/constants.js'
 
 /**
  * THREAT: one user of a tenant arranges for their answer to be served to a colleague.
@@ -35,6 +40,7 @@ import { AI_SEMANTIC_PROBE_MAX_CHARS } from '../../../../src/config/constants.js
  */
 
 const TENANT_A = '11111111-1111-4111-8111-111111111111'
+const MAC = 'a'.repeat(64)
 const TENANT_B = '22222222-2222-4222-8222-222222222222'
 const MAC_KEY = deriveAiIdempotencyMacKey('a'.repeat(32))
 const MODEL = 'embed-small'
@@ -70,12 +76,23 @@ function atAngle(degrees: number): number[] {
   return [Math.cos(radians), Math.sin(radians)]
 }
 
+/**
+ * A full index row, including the deadline N5 made required.
+ *
+ * It answers an ENTRY rather than a draft because most cases here feed `nearestNeighbour`, which
+ * reads rows, and a full entry is assignable where a draft is wanted. The deadline is far in the
+ * future on purpose: these cases are about the distance bound and the keyspace, and a row expiring
+ * mid-case would make them fail for a reason they are not about.
+ * `behavior_semantic_index_rows_do_not_outlive_answers.spec.ts` is where the deadline itself is the
+ * subject.
+ */
 function entry(overrides: Partial<AiSemanticIndexEntry> = {}): AiSemanticIndexEntry {
   return {
     mac: 'c'.repeat(64),
     model: MODEL,
     bucket: BUCKET,
     vector: encodeQueryVector(atAngle(0)),
+    notAfter: Date.now() + 3_600_000,
     ...overrides,
   }
 }
@@ -193,7 +210,12 @@ test.group('security | the similarity tier is bounded on every axis it widens', 
 
   test('the index is per tenant, so nothing planted can cross one', async ({ assert }) => {
     const idem = service()
-    await idem.appendSemanticIndex(TENANT_A, entry(), { ttlMs: 60_000, maxEntries: 8 })
+    await idem.rememberShareable(
+      semanticScope({ tenantId: TENANT_A, principal: SHARED, operationMac: MAC }),
+      sharedAnswer(),
+      entry(),
+      { ttlMs: 60_000, maxEntries: 8 }
+    )
 
     assert.lengthOf(await idem.readSemanticIndex(TENANT_A), 1)
     assert.lengthOf(
@@ -208,7 +230,12 @@ test.group('security | the similarity tier is bounded on every axis it widens', 
     // them. It rides the SAME epoch segment as the answers it points at, which is why
     // this needs no purge step of its own to remember.
     const idem = service()
-    await idem.appendSemanticIndex(TENANT_A, entry(), { ttlMs: 60_000, maxEntries: 8 })
+    await idem.rememberShareable(
+      semanticScope({ tenantId: TENANT_A, principal: SHARED, operationMac: MAC }),
+      sharedAnswer(),
+      entry(),
+      { ttlMs: 60_000, maxEntries: 8 }
+    )
     assert.lengthOf(await idem.readSemanticIndex(TENANT_A), 1)
 
     await idem.bumpEpoch(TENANT_A)
@@ -226,10 +253,15 @@ test.group('security | the similarity tier is bounded on every axis it widens', 
     // questions alive in, and a way to crowd every genuine question out by repeating one.
     const idem = service()
     for (let i = 0; i < 10; i += 1) {
-      await idem.appendSemanticIndex(TENANT_A, entry({ mac: String(i).padStart(64, '0') }), {
-        ttlMs: 60_000,
-        maxEntries: 4,
-      })
+      await idem.rememberShareable(
+        semanticScope({ tenantId: TENANT_A, principal: SHARED, operationMac: MAC }),
+        sharedAnswer(),
+        entry({ mac: String(i).padStart(64, '0') }),
+        {
+          ttlMs: 60_000,
+          maxEntries: 4,
+        }
+      )
     }
     const ring = await idem.readSemanticIndex(TENANT_A)
     assert.lengthOf(ring, 4, 'the ring never grows past what the host allowed')
@@ -237,10 +269,12 @@ test.group('security | the similarity tier is bounded on every axis it widens', 
 
     const idem2 = service()
     for (let i = 0; i < 5; i += 1) {
-      await idem2.appendSemanticIndex(TENANT_A, entry({ mac: 'f'.repeat(64) }), {
-        ttlMs: 60_000,
-        maxEntries: 4,
-      })
+      await idem2.rememberShareable(
+        semanticScope({ tenantId: TENANT_A, principal: SHARED, operationMac: MAC }),
+        sharedAnswer(),
+        entry({ mac: 'f'.repeat(64) }),
+        { ttlMs: 60_000, maxEntries: 4 }
+      )
     }
     assert.lengthOf(
       await idem2.readSemanticIndex(TENANT_A),
@@ -249,3 +283,23 @@ test.group('security | the similarity tier is bounded on every axis it widens', 
     )
   })
 })
+
+/**
+ * The shared answer every remembered question now points at.
+ *
+ * N5 replaced `appendSemanticIndex` with `rememberShareable`, which writes the answer and the row
+ * in one call off one clock read, so a case that wants a row in the ring has to supply the answer
+ * the row addresses. That is not ceremony: a row pointing at nothing is exactly the state the
+ * deadline exists to prevent, one step earlier.
+ */
+function sharedAnswer(): CachedAiResponse {
+  return {
+    v: 5,
+    kind: 'sse',
+    op: 'f'.repeat(64),
+    frames: ['id: 1\nevent: token\ndata: hola\n\n'],
+    lastEventId: '1',
+    sessionToken: undefined,
+    result: { tokensSettled: 11, fragments: 1 },
+  }
+}

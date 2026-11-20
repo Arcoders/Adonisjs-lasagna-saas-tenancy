@@ -32,7 +32,9 @@
 // Three rules:
 //
 //   1. EXACTLY ONE PRODUCER, and it is the declared one. A second is the D9-I5 mistake.
-//   2. EVERY OTHER `notAfter:` SITE IS A DECLARED FORWARD, held in both directions.
+//   2. EVERY OTHER `notAfter:` SITE IS A DECLARED FORWARD, held in both directions, or a declared
+//      NON-LIFETIME field: a deadline stamped on a stored VALUE rather than handed to a writer,
+//      which never reaches `resolveEntryLifetimeMs` and so never makes the thrower run.
 //   3. EXACTLY ONE PRODUCTION CALLER of `remainingLifetimeMs`, and it is the declared one. This is
 //      the half D9-I2's code-space reason rests on, and it is a different question from rule 1: a
 //      caller could reach the thrower without constructing a lifetime at all.
@@ -68,6 +70,33 @@ export const DECLARED_FORWARDS = Object.freeze({
   'packages/ai/src/extraction/ai_extract_controller.ts': [
     'the collect path hands `saveDurable` whichever lifetime shape its caller already built, so its ' +
       '`notAfter` is read off `response` rather than minted: one mint, two writes through it',
+  ],
+})
+
+
+/**
+ * Every production site that mints a `notAfter` which is NOT an entry lifetime, with its reason.
+ *
+ * THIS CENSUS EXISTS BECAUSE THE RULE WAS RED OVER ITS OWN SUBJECT. Rule 1 read every non-forward
+ * `notAfter:` as a lifetime mint, and D9-I5 writes one onto a semantic-index ROW: that field never
+ * becomes an `AiEntryLifetime`, never reaches `resolveEntryLifetimeMs`, and therefore never makes
+ * `remainingLifetimeMs` run, which is the only thing this guard is about. The row's own write is a
+ * plain `{ttlMs}` duration, which is exactly what D9-I5 requires. A guard that refuses the state it
+ * exists to require is worse than no guard, and counting was the wrong shape here for the second
+ * time in one pass.
+ *
+ * A row here says "this is a deadline on a VALUE, not a lifetime for a write". Held in both
+ * directions, like the forwards: a declared site that stops minting is red, because a census that
+ * only forbids goes green the moment its subject leaves.
+ */
+export const DECLARED_NON_LIFETIME = Object.freeze({
+  'packages/ai/src/async/idempotency.ts': [
+    'D9-I5 stamps `notAfter` on a semantic-index row inside `rememberShareable`, from the same clock ' +
+      'read that wrote the answer the row addresses. It is a field on a stored value and not a ' +
+      'lifetime handed to a writer: the row document is written under `{kind: content, lifetime: ' +
+      '{ttlMs}}`, and routing it through a deadline is precisely the mistake D9-I5 was corrected for, ' +
+      'because `remainingLifetimeMs` throws on a backwards clock step and that path is awaited ' +
+      'unguarded after the SSE stream has ended.',
   ],
 })
 
@@ -119,9 +148,15 @@ export function checkOneProducer(files) {
     return problems
   }
   let total = 0
+  const seenNonLifetime = new Set()
   for (const file of files) {
     const { mints } = notAfterSites(file.source)
     if (mints.length === 0) continue
+    // A declared non-lifetime mint is not a lifetime producer and is not counted as one.
+    if (file.path in DECLARED_NON_LIFETIME) {
+      seenNonLifetime.add(file.path)
+      continue
+    }
     total += mints.length
     if (file.path !== PRODUCER) {
       problems.push(
@@ -129,6 +164,15 @@ export function checkOneProducer(files) {
           `admitted to is ${PRODUCER}. A second deadline producer is D9-I5's own mistake: it puts ` +
           '`remainingLifetimeMs`, which throws on a backwards clock step, on whatever path this is, ' +
           'and the first design put it on one that is awaited unguarded after the response has gone.'
+      )
+    }
+  }
+  // Both directions, for the same reason the forwards are held both ways.
+  for (const path of Object.keys(DECLARED_NON_LIFETIME)) {
+    if (!seenNonLifetime.has(path)) {
+      problems.push(
+        `${path} is declared a non-lifetime \`notAfter\` mint and carries none. Either the field moved ` +
+          'and this row moves with it, or it is gone and the row is a census outliving its subject.'
       )
     }
   }
@@ -238,7 +282,9 @@ function run() {
   }
   console.log(
     `check-ai-notafter-single-producer: OK (${files.length} AI source file(s); one deadline mint, ` +
-      `${Object.keys(DECLARED_FORWARDS).length} declared forward(s) held both ways, one reader).`
+      `${Object.keys(DECLARED_FORWARDS).length} declared forward(s) and ` +
+      `${Object.keys(DECLARED_NON_LIFETIME).length} declared non-lifetime mint(s), held both ways, ` +
+      'one reader).'
   )
 }
 
@@ -263,6 +309,11 @@ function selfTest() {
     'export function remainingLifetimeMs(notAfter: number, now: number): number {\n' +
       '  return notAfter - now\n}\n' +
       "type AiEntryLifetime = { readonly ttlMs: number } | { readonly notAfter: number }\n" +
+      // The declared NON-LIFETIME mint, which the clean fixture has to carry because rule 1 holds
+      // that census in both directions. Without it the fixture describes a tree where D9-I5's row
+      // stamp has been deleted, and every case over the clean corpus fails for that reason rather
+      // than for the one it is testing.
+      '  const entry = { ...draft, notAfter: stampedAt + options.ttlMs }\n' +
       "  return 'ttlMs' in lifetime ? lifetime.ttlMs : remainingLifetimeMs(lifetime.notAfter, Date.now())\n"
   )
   const clean = [goodProducer, goodReader]

@@ -298,7 +298,41 @@ export interface AiSemanticIndexEntry {
   readonly bucket: string
   /** The encoded query vector, written and read only by the semantic cache. */
   readonly vector: string
+  /**
+   * The instant this row stops being true, stamped by the one call that wrote the answer it points
+   * at. REQUIRED, which is N5's mechanism.
+   *
+   * A ROW'S CLOCK USED TO RESTART AND ITS ANSWER'S DID NOT. `appendSemanticIndex` read the whole
+   * ring, prepended, sliced and wrote the document back under a fresh `options.ttlMs`, so a row's age
+   * was bounded by `min(maxEntries x inter-arrival, last append + ttlMs)`: roughly 48 minutes at the
+   * defaults and two hours at the ceiling, while the answer it addressed was written once under a
+   * TTL nothing refreshed. A dead row at distance 0.01 then shadowed a live one at 0.05 in
+   * `nearestNeighbour`, `#nearReplay` received `cached === null`, and the request paid for an
+   * embedding and the provider anyway. Worse than the wasted call, the depressed `near_hit` fed the
+   * tuning guidance a number that pushes an operator to WIDEN the sharing ceiling to compensate for
+   * a bug.
+   *
+   * Required and minted only inside {@link AiIdempotencyService.rememberShareable}, so no caller can
+   * stamp or restart a deadline: what a caller may build is an {@link AiSemanticIndexDraft}, which
+   * has no such field. Filing a row whose deadline differs from its answer's would need a second
+   * `ttlMs` parameter on that method, which is a visible design act rather than an oversight.
+   *
+   * **Retention is deliberately NOT claimed here**, which the panel took off this defect:
+   * `AI_MAX_RESIDUAL_TTL_MS` holds because the epoch bump orphans the whole ring and it is reaped
+   * within its own `ttlMs`. This field is about the hit rate and about a row never occupying a slot
+   * it cannot honour.
+   */
+  readonly notAfter: number
 }
+
+/**
+ * What a CALLER may build: an index row without its deadline.
+ *
+ * N5's "field required at construction", in the direction that matters. The service stamps
+ * `notAfter` from the same clock read that wrote the answer, so a draft is the only shape a caller
+ * can produce and there is no argument anywhere for restarting a row's clock.
+ */
+export type AiSemanticIndexDraft = Omit<AiSemanticIndexEntry, 'notAfter'>
 
 /** The scope one cached response is shared within. All five parts feed the MAC. */
 
@@ -863,6 +897,14 @@ export interface AiIdempotencyServiceOptions {
    */
   resiliencePolicy?: FailurePolicy | undefined
   /**
+   * The clock, injected so N5's deadline is drivable at all.
+   *
+   * `resolveEntryLifetimeMs` called `Date.now()` directly, which means the module had two clocks
+   * the moment anything else needed one and the semantic-index mutant could not be written: a spec
+   * cannot advance a deadline it has no way to move. One clock, defaulting to the real one.
+   */
+  now?: () => number
+  /**
    * The single-pod hatch: a host declaring that `local-only` is as shared as its fleet gets.
    *
    * It exists because D9-I1 makes the fail-closed write REAL for the first time, and a deployment
@@ -901,6 +943,7 @@ export default class AiIdempotencyService {
   readonly #runResilient: RunResilient
   readonly #outagePolicy: FailurePolicy
   readonly #singlePodAcknowledged: boolean
+  readonly #now: () => number
 
   constructor(options: AiIdempotencyServiceOptions) {
     this.#store = options.store
@@ -912,6 +955,7 @@ export default class AiIdempotencyService {
     this.#runResilient = options.runResilient ?? runResilientPassthrough
     this.#outagePolicy = options.resiliencePolicy ?? DEFAULT_AI_RESILIENCE_IDEMPOTENCY_POLICY
     this.#singlePodAcknowledged = options.acknowledgeSinglePodIdempotency ?? false
+    this.#now = options.now ?? (() => Date.now())
   }
 
   /**
@@ -1335,7 +1379,7 @@ export default class AiIdempotencyService {
       return []
     }
     if (typeof raw !== 'string') return []
-    return parseSemanticIndex(raw)
+    return parseSemanticIndex(raw, this.#now())
   }
 
   /**
@@ -1353,14 +1397,46 @@ export default class AiIdempotencyService {
    * Best-effort like {@link save} and for the same reason: this runs after a response
    * the client already received, so nothing it does may fail that request.
    */
-  async appendSemanticIndex(
-    tenantId: string,
-    entry: AiSemanticIndexEntry,
+  /**
+   * Write the shared answer and the row that addresses it, in one call, off one clock read.
+   *
+   * N5. These were two calls at one site, and the site evaluated `resolveSemanticCacheTtlMs` TWICE,
+   * once for each. Two facts that must agree, computed independently, next to each other: the kind
+   * of thing that stays correct exactly as long as nobody edits one line. Collapsing them here is
+   * the difference between installing the pattern at the seam that owns it and installing it at the
+   * site that happens to call it.
+   *
+   * ONE CLOCK READ, and it is the injected one. `notAfter` is `now() + ttlMs` for the row, and the
+   * answer is written under a plain `{ttlMs}` duration rather than a deadline, which is deliberate:
+   * routing this through `remainingLifetimeMs` would add a typed throw to a path that runs AFTER the
+   * client already has its answer and that the chat controller awaits unguarded once the SSE stream
+   * has ended. That was the first design's mistake, it was caught by a human, and
+   * `check-ai-notafter-single-producer` makes it a red build now.
+   *
+   * FAIL-OPEN, UNCHANGED, AND DELIBERATELY NOT MADE THROWABLE. The one thing this mechanism must not
+   * do is add a failure mode to a best-effort path. Both writes go through the fail-open writer and
+   * both swallow, exactly as the two calls did.
+   *
+   * **What this does not close**, stated rather than implied: the expiry filter is behaviour and not
+   * a type, since nothing at the type level forces a reader to apply it, so the mutant spec is its
+   * whole enforcement. And the read-modify-write lost update on the ring is untouched, which is an
+   * accepted trade with a written argument one method up.
+   */
+  async rememberShareable(
+    scope: AiIdempotencyScope,
+    response: CachedAiResponse,
+    draft: AiSemanticIndexDraft,
     options: { readonly ttlMs: number; readonly maxEntries: number }
   ): Promise<void> {
-    const epoch = await this.#epochBestEffort(tenantId)
+    // The one read. Everything below is stamped from it, so the answer and the row that points at
+    // it cannot disagree about when they stop being true.
+    const stampedAt = this.#now()
+    await this.save(scope, response, { ttlMs: options.ttlMs })
+
+    const epoch = await this.#epochBestEffort(scope.tenantId)
     if (epoch === null) return
-    const existing = await this.readSemanticIndex(tenantId)
+    const entry: AiSemanticIndexEntry = { ...draft, notAfter: stampedAt + options.ttlMs }
+    const existing = await this.readSemanticIndex(scope.tenantId)
     // Newest first, and the same question re-asked REPLACES its old row rather than
     // adding a second one. Without that, a popular question would fill the ring with
     // copies of itself and evict every other question in the tenant, which is the one
@@ -1378,7 +1454,7 @@ export default class AiIdempotencyService {
     // written after the bound was deleted from the best-effort writer and nothing
     // turned red.
     await this.#writeEntry(
-      tenantId,
+      scope.tenantId,
       semanticIndexKey(epoch),
       payload,
       { kind: 'content', lifetime: { ttlMs: options.ttlMs } },
@@ -1804,7 +1880,7 @@ function semanticIndexKey(epoch: string): string {
  * one about the shape, and keeping the rows it happened to understand would mean
  * comparing vectors against half a document. Dropping it costs one round of misses.
  */
-function parseSemanticIndex(raw: string): readonly AiSemanticIndexEntry[] {
+function parseSemanticIndex(raw: string, now: number): readonly AiSemanticIndexEntry[] {
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
@@ -1817,11 +1893,12 @@ function parseSemanticIndex(raw: string): readonly AiSemanticIndexEntry[] {
   const out: AiSemanticIndexEntry[] = []
   for (const row of doc.entries) {
     if (typeof row !== 'object' || row === null) return []
-    const { mac, model, bucket, vector } = row as {
+    const { mac, model, bucket, vector, notAfter } = row as {
       mac?: unknown
       model?: unknown
       bucket?: unknown
       vector?: unknown
+      notAfter?: unknown
     }
     if (
       typeof mac !== 'string' ||
@@ -1832,9 +1909,14 @@ function parseSemanticIndex(raw: string): readonly AiSemanticIndexEntry[] {
       return []
     }
     if (mac.length === 0 || bucket.length === 0 || vector.length === 0) return []
-    out.push({ mac, model, bucket, vector })
+    if (typeof notAfter !== 'number' || !Number.isFinite(notAfter)) return []
+    out.push({ mac, model, bucket, vector, notAfter })
   }
-  return out
+  // N5's read half. A row whose deadline has passed is DROPPED rather than returned, because a dead
+  // row at distance 0.01 shadows a live one at 0.05 in `nearestNeighbour` and the caller then pays
+  // for an embedding and the provider to learn nothing. This is behaviour and not a type: nothing
+  // forces a reader to apply it, which is why the mutant spec is its whole enforcement.
+  return out.filter((row) => row.notAfter > now)
 }
 
 /**
