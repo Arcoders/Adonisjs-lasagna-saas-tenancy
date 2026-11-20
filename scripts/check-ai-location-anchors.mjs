@@ -391,8 +391,16 @@ const CLOSED_FLOOR = 46
  * per-element judge around it, so the anchor matches once and the row stays open. Four of the
  * last eight repairs are this shape, which is worth knowing before reading either count as the
  * amount of work done.
+ *
+ * ELEVEN SINCE 86e46ef, AND W7 CLOSED NOTHING AT ALL, which is the fourth rail in a row whose
+ * repair leaves its anchored lines quiet and the clearest case yet of why this pair of counts has
+ * to be read together. All three of W7's rows are declarations that were ALWAYS RIGHT:
+ * `base_provider.ts:134` is the empty-string default the invariant deliberately keeps, and
+ * `types/model_catalog.ts:139` and `:140` are an optional number whose only problem was that
+ * nothing read it, which is the R4 shape this rebuild is named after. A repair that gives a field
+ * a READER cannot move a text ratchet, by construction.
  */
-const REPAIRED_FLOOR = 8
+const REPAIRED_FLOOR = 11
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

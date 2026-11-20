@@ -111,6 +111,7 @@ import {
   TYPE_MODULE as CATALOG_TYPE_MODULE,
   ADMIT_MODULE as CATALOG_ADMIT_MODULE,
 } from './check-ai-catalog-bounds.mjs'
+import { checkEmptyModelIsRefused } from './check-ai-catalog-bound-consumers.mjs'
 import {
   checkDispatchIsCornered,
   checkMintBounds,
@@ -237,6 +238,11 @@ export const AUDITOR_ADAPTERS = {
       readFileSync(join(ROOT, CATALOG_TYPE_MODULE), 'utf8'),
       files.find((file) => file.path === CATALOG_ADMIT_MODULE)?.source ?? ''
     ),
+  // W7's rule 3, which reads two declared provider bases. The planter hands over one file, so
+  // the other reads as empty and reports `resolves no model` naming ITS path: that message does
+  // not carry the planted path, so rule 5 filters it out and only the real finding counts.
+  'check-ai-catalog-bound-consumers.mjs:checkEmptyModelIsRefused': (files) =>
+    checkEmptyModelIsRefused((path) => files.find((file) => file.path === path)?.source ?? ''),
   'check-ai-host-seam.mjs:checkAbortControllersAreDeclared': (files) =>
     checkAbortControllersAreDeclared(
       files.map((file) => file.path),

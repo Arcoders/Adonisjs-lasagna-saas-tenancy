@@ -97,7 +97,8 @@
       "derivation": "prose",
       "status": "open",
       "anchor": "readonly maxOutputTokens?: number",
-      "reason": "The line is the one-line docblock claiming a request asking for more output is bounded to this field. Finding 150 is that the field is validated and carried and read by nothing, so the documented bound never applies. The field declaration is the subject: the repair makes it read, and the defect is plantable by making it unread again."
+      "reason": "The line is the one-line docblock claiming a request asking for more output is bounded to this field. Finding 150 is that the field is validated and carried and read by nothing, so the documented bound never applies. The field declaration is the subject: the repair makes it read, and the defect is plantable by making it unread again. REPAIRED IN PLACE BY W7. The anchored declaration is unchanged and was always right: the field is an optional number and the problem was that NOTHING READ IT, which is the R4 shape this rebuild is named after. Its own docblock promised \"a request asking for more is bounded to it\"; it was validated at admission as a positive integer, carried on the admitted row, and consumed by nobody, because `RouteChoice` carried the whole entry and the re-route helper dropped it. Both selections carry the bound out of routing now and `clampToModelBound` applies it, with the clamp living beside the tuple that declares it because `AI_MODULE_GRAPH` admits no edge between the two rails that call it. Watched: deleting the clamp term reddens the re-route case asserting a 32000 ask becomes 4096.",
+      "repairedBy": "86e46ef"
     },
     "packages/ai/src/types/model_catalog.ts:183": {
       "derivation": "prose",
@@ -400,6 +401,18 @@
       "status": "open",
       "repairedBy": "d78850d",
       "reason": "The anchor is the capabilities shape check, and what was wrong with it is what it did NOT do: it admitted a list of non-empty strings with no ceiling on the list or on any element. The container had a bound at 512 rows and the leaves had none, so one row could carry a megabyte in its id and a `capabilities` array of LENGTH ONE could carry it in its only element while every container bound passed. That one-item list is the mutant the invariant names and the spec plants it at five megabytes. THE LINE IS UNTOUCHED AND THE ROW CANNOT CLOSE: the shape check is still exactly what it was and is still right, with a length bound and a per-element `boundedString`, which is the one judge, and `check-ai-catalog-bounds.mjs` derives its subject from the `ModelCatalogEntry` declaration so a leaf added later cannot be admitted unbounded: a `vendorNote?: string` added to the published type turns the scan red UNEDITED, watched. This row also carries the `clip` half COVERAGE.md names: the raw id reached seven refusal messages and reaches none now."
+    },
+    "packages/ai/src/providers/base_provider.ts:134": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "86e46ef",
+      "reason": "THE ANCHORED DEFAULT STAYS AND W7 SAYS SO. The anchor is `protected readonly builtinDefaultModel: string = ''`, and the invariant keeps that default for source compatibility: what closes is not the declaration but that the empty string can no longer reach the wire. `resolveModel` used to resolve to it and DIAL, so a subclass passing no built-in, on a deployment naming no `defaultModel`, for a request naming no model, sent `model: ‘’` and was charged for whatever the vendor did with it. It refuses locally now with `invalid_request`, mirroring `openai_compatible_embedding_provider.ts`’s own `#resolveModel`, which had refused that exact state since it was written: the same defect in the same shape one layer over with the guard on one side only. Watched: `security_provider_refuses_an_empty_model.spec.ts` asserts `deps.fetch` was never called, and removing the throw reddens it by name. DETECTION for this package’s providers only, which W7 states: `resolveModel` is `protected` and `requestBody` is `protected abstract`, so the population it cannot reach is precisely the host subclass that overrides either, and the assertion inside `stream` that would reach that one belongs to the conformance-harness wave."
+    },
+    "packages/ai/src/types/model_catalog.ts:140": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "86e46ef",
+      "reason": "W7. REPAIRED IN PLACE BY W7, the same field from the other row’s side. Both rows anchor the same declaration and neither can close, because a repair that gives a field a READER leaves the field exactly as it was. `CATALOG_DECLARED_BOUNDS` and `BOUND_CONSUMERS` are what make the absence detectable next time: the tuple is derived from the optional numeric fields of `ModelCatalogEntry` in both directions, so a bound added later is a red build until somebody says where it is applied, and `maxImageBytes?: number` added to the type was planted and watched reddening the scan UNEDITED. An honest weak mechanism, in those words: nothing in it can tell \"applied\" from \"named in a file somebody pointed at\"."
     }
   }
 }

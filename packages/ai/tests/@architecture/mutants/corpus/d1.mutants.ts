@@ -1,4 +1,59 @@
 export const D1_MUTANTS = {
+  'D1-I7': [
+    {
+      id: 'mut.ai_d1_i7_model_bound_is_never_applied',
+      pattern: 'D1-I7',
+      location: 'packages/ai/src/types/model_catalog.ts',
+      anchor: '  return declared === undefined ? worstCase : Math.min(worstCase, declared)',
+      replacement: '  void declared' + String.fromCharCode(10) + '  return worstCase',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scanner, and `check-ai-catalog-bound-consumers.mjs` is honest about why: it can ' +
+          'tell that a bound NAMES a consumer and that the named symbol is there, and it cannot ' +
+          'tell that the consumer applies anything. This plant leaves the function, the name and ' +
+          'the row exactly where they are and empties the body, which is precisely the state the ' +
+          'rule admits. The oracle is the spec: ' +
+          'security_provider_circuit_reroute_regated.spec.ts, the case named \u201cthe chosen ' +
+          'row\u2019s own output ceiling is what the second vendor is asked for\u201d, which goes red ' +
+          'on 32000 where it wants 4096.',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-20',
+      closedBy: '86e46ef',
+      why:
+        'The shipped defect restored in one line. `maxOutputTokens` was documented, validated ' +
+        'at admission as a positive integer, carried on the admitted row and read by nobody, so ' +
+        'a tenant routed to a 4k model under a 32k ask reserved and dialled for 32k. The plant ' +
+        'is the emptied clamp rather than the dropped field, because the field now has three ' +
+        'readers and a single anchor cannot delete all of them: what it reproduces is the ' +
+        'PROPERTY the defect had, a declared bound that reaches the wire unapplied.',
+    },
+    {
+      id: 'mut.ai_d1_i7_empty_model_reaches_the_wire',
+      pattern: 'D1-I7',
+      location: 'packages/ai/src/providers/base_provider.ts',
+      anchor: "      throw new AIException('invalid_request', `${this.name} requires a model`)",
+      replacement: '      void 0',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-catalog-bound-consumers.mjs',
+        auditor: 'checkEmptyModelIsRefused',
+      },
+      why:
+        'The second site, and the second half of the same R4 shape: `builtinDefaultModel` ' +
+        'defaults to the empty string, so a subclass passing no built-in, on a deployment ' +
+        'naming no `defaultModel`, for a request naming no model, resolved to it and SENT it. ' +
+        'What came back was whatever the vendor does with an empty model field, classified as a ' +
+        'provider failure, after the request had reached the wire and been charged for. Rule 3 ' +
+        'of the scan is a text rule and declared crude, so what it catches is the refusal ' +
+        'disappearing; that the refusal is LOCAL is the spec\u2019s job, and its case asserts ' +
+        'deps.fetch was never called.',
+      severity: 'low',
+      reviewed: '2026-11-20',
+      closedBy: '86e46ef',
+    },
+  ],
   'D1-I5': [
     {
       id: 'mut.ai_d1_i5_capability_element_unbounded',
