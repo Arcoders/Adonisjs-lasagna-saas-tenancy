@@ -26,7 +26,11 @@ import {
 } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig, AIInjectionConfig } from '../../../../src/config/define_config.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * Exercises the input-side `InjectionClassifier` seam through the real controller
@@ -61,6 +65,7 @@ function build(opts: BuildOpts = {}) {
         get: async () => undefined,
         getShared: noSharedTier,
         setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
         set: async () => {},
       },
       macKey: deriveAiIdempotencyMacKey('test-app-key'),

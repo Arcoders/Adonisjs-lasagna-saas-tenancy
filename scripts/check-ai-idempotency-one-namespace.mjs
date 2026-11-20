@@ -118,18 +118,26 @@ export function checkOneNamespace(files) {
   const mentions = [...bare.matchAll(/\bcacheFor\b/g)]
   const imported = /import\s*\{[^}]*\bcacheFor\b/.test(bare) ? 1 : 0
   const uses = mentions.length - imported
-  if (uses !== 1) {
+  const throughFactory = [...bare.matchAll(new RegExp(`\\b${ADAPTER_FACTORY}\\(cacheFor\\)`, 'g'))]
+  // EVERY USE BOUND TO THE FACTORY, AND NOT A COUNT OF USES, which is the second time this rule has
+  // had to stop counting. It admitted exactly one use, and the closing round of 2026-11-20 added a
+  // legitimate second one: the `ai_idempotency_shared_tier` doctor check asks the seam's own
+  // shared-tier question through the same adapter, so that the check cannot drift from what the seam
+  // will see. That is one resolver reached twice through one factory, which is the property this
+  // rule is about, where a count said it was two keyspaces. A count is not a rule, and the number
+  // that matters is how many uses escape the factory.
+  if (uses === 0) {
     problems.push(
-      `${PROVIDER_MODULE}: \`cacheFor\` is used ${uses} time(s) outside its import and D9-I1 ` +
-        'admits exactly one. Two namespace resolvers in one process are two keyspaces, and the ' +
-        'entry one path writes is a permanent miss for the path that reads it.'
+      `${PROVIDER_MODULE}: \`cacheFor\` is not used at all, so the idempotency store is built over ` +
+        'something else or over nothing, and this rule would report OK over a seam that no longer ' +
+        'exists.'
     )
-  }
-  if (uses > 0 && !new RegExp(`\\b${ADAPTER_FACTORY}\\(cacheFor\\)`).test(bare)) {
+  } else if (throughFactory.length !== uses) {
     problems.push(
-      `${PROVIDER_MODULE}: \`cacheFor\` is used but not as the sole argument to ` +
-        `\`${ADAPTER_FACTORY}(cacheFor)\`. The resolver is handed to the adapter; a site that ` +
-        'reaches a namespace directly is a write or a read that skipped the seam.'
+      `${PROVIDER_MODULE}: \`cacheFor\` is used ${uses} time(s) and only ${throughFactory.length} ` +
+        `of those is \`${ADAPTER_FACTORY}(cacheFor)\`. Every use is handed to the adapter; a site ` +
+        'that reaches a namespace directly is a write or a read that skipped the seam, and two ' +
+        'resolvers in one process are two keyspaces whose entries cannot see each other.'
     )
   }
   for (const file of files) {
@@ -291,15 +299,30 @@ function selfTest() {
 
   // Rule 1.
   check(
-    '1 a second cacheFor in the provider fails',
+    '1 a second cacheFor OUTSIDE the factory fails',
     checkOneNamespace([
       provider('bentoIdempotencyStore(cacheFor)\nconst other = cacheFor(id).write(k, v)\n'),
-    ]).some((p) => p.includes('used 2 time(s)'))
+    ]).some((p) => p.includes('only 1 of those'))
+  )
+  check(
+    '1 A SECOND USE THROUGH THE FACTORY PASSES, which a count refused',
+    checkOneNamespace([
+      provider(
+        'const store = bentoIdempotencyStore(cacheFor)\n' +
+          'doctor.register(check(() => bentoIdempotencyStore(cacheFor).hasSharedTier(id)))\n'
+      ),
+    ]).length === 0
+  )
+  check(
+    '1 ANTI-INERT: no use at all fails rather than passing over nothing',
+    checkOneNamespace([provider('const store = somethingElse()\n')]).some((p) =>
+      p.includes('not used at all')
+    )
   )
   check(
     '1 cacheFor NOT handed to the factory fails',
     checkOneNamespace([provider('const store = { get: (t) => cacheFor(t).read(k) }\n')]).some((p) =>
-      p.includes('sole argument')
+      p.includes('only 0 of those')
     )
   )
   check(

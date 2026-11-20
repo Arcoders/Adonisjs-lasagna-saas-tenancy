@@ -6,7 +6,11 @@ import AiIdempotencyService, {
   type AiOperationDescriptor,
   type CachedSseResponse,
 } from '../../../../src/async/idempotency.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The idempotency cache against the REAL kernel cache stack (memory L1 +
@@ -142,6 +146,7 @@ test.group('idempotency cache on real Redis (integration)', (group) => {
         },
         getShared: noSharedTier,
         setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
         async set(tenantId, key, value, ttlMs) {
           const { cacheFor } = await import('@adonisjs-lasagna/sol/observability')
           await cacheFor(tenantId).write(key, value, { ttlMs })

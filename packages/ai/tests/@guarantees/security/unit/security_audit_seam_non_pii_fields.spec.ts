@@ -14,7 +14,11 @@ import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The forward contract on the audit seam: the event field set is pinned EXACTLY (a new
@@ -75,6 +79,7 @@ function buildController(sink: AiGatewayAuditSink) {
         get: async () => undefined,
         getShared: noSharedTier,
         setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
         set: async () => {},
       },
       macKey: deriveAiIdempotencyMacKey('test-app-key'),

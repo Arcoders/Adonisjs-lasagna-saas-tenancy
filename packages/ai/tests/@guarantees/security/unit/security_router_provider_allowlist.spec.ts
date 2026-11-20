@@ -17,7 +17,11 @@ import type {
   AIStreamRequest,
   StreamFragment,
 } from '../../../../src/config/ai_provider_contract.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * Registering a provider is wiring. Allow-listing it is permission. The router has to
@@ -113,6 +117,7 @@ function build(options: { allowedProviders: readonly string[]; catalogProvider: 
         get: async () => undefined,
         getShared: noSharedTier,
         setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
         set: async () => {},
       },
       macKey: Buffer.alloc(32, 7),

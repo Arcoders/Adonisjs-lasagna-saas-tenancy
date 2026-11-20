@@ -1,9 +1,14 @@
 import { test } from '@japa/runner'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
+  deriveAiOperationMacKey,
+  operationMac,
+  type AiIdempotencyScope,
   type AiIdempotencyStore,
+  type AiOperationDescriptor,
   type AiSharedRead,
   type AiSharedWrite,
+  type CachedJsonResponse,
 } from '../../../../src/async/idempotency.js'
 
 /**
@@ -47,6 +52,45 @@ const macKey = deriveAiIdempotencyMacKey('test-app-key')
 const EPOCH_KEY = 'ai:idem:epoch'
 
 /**
+ * A review hold and the ask it answers, so a case can drive the whole round trip.
+ *
+ * The no-shared-tier case needs them because the observable that matters there is not the epoch key
+ * but whether a HOLD written before a purge is still collectable after it: that is what four lenses
+ * measured, and asserting on the epoch alone is what let the defect sit under a green suite.
+ */
+const HOLD: AiIdempotencyScope = {
+  domain: 'hold',
+  tenantId: TENANT,
+  principal: 'user-1',
+  sessionId: null,
+  headerKey: 'effect-key-1',
+}
+
+const OPERATION: AiOperationDescriptor = {
+  op: 'extract',
+  model: 'test-model',
+  maxTokens: 256,
+  messages: [{ role: 'user', content: 'hola' }],
+  retrieve: undefined,
+  schema: undefined,
+  images: [],
+  task: undefined,
+}
+
+const OP_MAC = operationMac(deriveAiOperationMacKey(macKey), OPERATION)
+
+function held(body: string): CachedJsonResponse {
+  return {
+    v: 5,
+    kind: 'json',
+    op: OP_MAC,
+    status: 200,
+    body,
+    result: { tokensSettled: 11, fragments: 0 },
+  }
+}
+
+/**
  * A store modelling the two layers the real one has, with a switch for the shared one.
  *
  * `local` is this process's memory, which both writes always populate. `shared` is what the rest of
@@ -59,13 +103,23 @@ const EPOCH_KEY = 'ai:idem:epoch'
  * rather than an outage. That is the host the hatch is for, and modelling it separately is what
  * stops the hatch cases from passing for the wrong reason.
  */
-function twoLayerStore(options: { sharedReachable?: boolean; noPeer?: boolean } = {}) {
+function twoLayerStore(
+  options: { sharedReachable?: boolean; noPeer?: boolean; sharedWriteOnlyFails?: boolean } = {}
+) {
   const local = new Map<string, string>()
   const shared = new Map<string, string>()
   const reachable = options.sharedReachable !== false && options.noPeer !== true
   const store: AiIdempotencyStore = {
     async get(_tenantId, key) {
       return local.get(key)
+    },
+    // The fact the closing round of 2026-11-20 added, and the reason this fake needed it: with
+    // `noPeer` the process has no shared layer AT ALL, which is a different state from a shared
+    // layer that cannot be reached, and the two were one answer until four lenses measured what
+    // that cost. A host with no peer now takes the local layer on the fail-closed arms, because
+    // there the local layer IS the fleet.
+    async hasSharedTier() {
+      return options.noPeer !== true
     },
     async getShared(_tenantId, key): Promise<AiSharedRead> {
       if (options.noPeer === true) return { tier: 'shared', value: null }
@@ -78,6 +132,10 @@ function twoLayerStore(options: { sharedReachable?: boolean; noPeer?: boolean } 
     },
     async setShared(_tenantId, key, value): Promise<AiSharedWrite> {
       local.set(key, value)
+      // The narrower state the hatch is about: the tier reads and will not take a write.
+      if (options.sharedWriteOnlyFails === true) {
+        return { tier: 'local-only', reason: 'the shared store refused the write' }
+      }
       if (!reachable) {
         return {
           tier: 'local-only',
@@ -98,12 +156,16 @@ test.group('security: idempotency epoch rotation, both halves', () => {
     const { store, local, shared } = twoLayerStore({ sharedReachable: false })
     const svc = new AiIdempotencyService({ store, macKey })
 
-    await assert.rejects(() => svc.bumpEpoch(TENANT), /kept the value in this process/)
+    // IT REFUSES BEFORE IT WRITES NOW, and that is the closing round's repair rather than a
+    // change of mind. The rotation is confirmed against the PRE-PURGE epoch, so that value is read
+    // first, and a shared tier that cannot be read at all is refused there: nothing is written, the
+    // abort is clean, and `#runPlan`'s "nothing half-done" is true at the cache layer. Before the
+    // repair the write went in and the refusal came afterwards, leaving the epoch rotated for every
+    // fail-open reader of a purge the operator was told had failed.
+    await assert.rejects(() => svc.bumpEpoch(TENANT), /could not be read before the rotation/)
 
-    // The state that made the old gate green is still true here and is asserted on purpose: the
-    // write DID land locally and a local read DOES reflect it. Only the question changed.
-    assert.isTrue(local.has(EPOCH_KEY), 'the write landed in this process')
-    assert.isFalse(shared.has(EPOCH_KEY), 'and nowhere else, which is why it was refused')
+    assert.isFalse(local.has(EPOCH_KEY), 'nothing was written, which is what makes the abort clean')
+    assert.isFalse(shared.has(EPOCH_KEY), 'and nothing reached the shared tier either')
   })
 
   test('bumpEpoch confirms the rotation against a healthy store', async ({ assert }) => {
@@ -123,6 +185,9 @@ test.group('security: idempotency epoch rotation, both halves', () => {
     const store: AiIdempotencyStore = {
       async get() {
         return undefined
+      },
+      async hasSharedTier() {
+        return true
       },
       async getShared() {
         return { tier: 'shared', value: 'some-older-epoch' }
@@ -145,6 +210,9 @@ test.group('security: idempotency epoch rotation, both halves', () => {
       async get() {
         return undefined
       },
+      async hasSharedTier() {
+        return true
+      },
       async getShared() {
         return { tier: 'shared', value: null }
       },
@@ -166,6 +234,9 @@ test.group('security: idempotency epoch rotation, both halves', () => {
       async get() {
         return undefined
       },
+      async hasSharedTier() {
+        return true
+      },
       async getShared() {
         return { tier: 'unreachable', reason: 'redis went down between the write and the read' }
       },
@@ -175,7 +246,7 @@ test.group('security: idempotency epoch rotation, both halves', () => {
       },
     }
     const svc = new AiIdempotencyService({ store, macKey })
-    await assert.rejects(() => svc.bumpEpoch(TENANT), /could not be read past/)
+    await assert.rejects(() => svc.bumpEpoch(TENANT), /could not be read before the rotation/)
   })
 
   test('A WRITE NOTHING CAN ACCOUNT FOR IS REFUSED, and the hatch never admits it', async ({
@@ -185,8 +256,12 @@ test.group('security: idempotency epoch rotation, both halves', () => {
       async get() {
         return undefined
       },
+      async hasSharedTier() {
+        return true
+      },
       async getShared() {
-        return { tier: 'unreachable', reason: 'redis down' }
+        // Readable, so the pre-purge epoch is knowable and the refusal below is the WRITE's.
+        return { tier: 'shared', value: 'epoch-before' }
       },
       async set() {
         throw new Error('redis down')
@@ -207,30 +282,136 @@ test.group('security: idempotency epoch rotation, both halves', () => {
     await assert.rejects(() => svc.bumpEpoch(TENANT), /could not account for the write at all/)
   })
 
-  test('WITHOUT THE HATCH a single-pod host is refused, which is the declared price', async ({
+  test('A HOST WITH NO SHARED TIER COMPLETES WITHOUT ANY HATCH, and its holds are purged', async ({
     assert,
   }) => {
-    const { store } = twoLayerStore({ noPeer: true })
+    // THE CASE THE CLOSING ROUND OF 2026-11-20 EXISTS IN THIS FILE FOR, found by four lenses
+    // independently and the worst thing in the pass. This host answered `local-only` on every
+    // write by construction, so the fail-closed write refused for ever: every review hold became a
+    // permanent 503 on a configuration sol advertises as supported. And with the hatch set it was
+    // worse than refusing, because the READ still asked the shared tier, which on this host answers
+    // a confirmed ABSENCE for every key, so the fail-closed keyspace was pinned to the never-bumped
+    // epoch: the purge reported success and the held answer stayed collectable FOR EVER.
+    //
+    // Both halves read one fact now. There is no shared tier, so the local layer is the fleet, the
+    // write is admitted without any acknowledgement, and the read takes the same layer the write
+    // landed in. The assertion that matters is the last one.
+    const { store, local } = twoLayerStore({ noPeer: true })
+    const svc = new AiIdempotencyService({ store, macKey })
+
+    await svc.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
+    assert.isNotNull(
+      await svc.lookupDurable(HOLD, OP_MAC, { op: 'extract', kind: 'json' }),
+      'the hold is collectable before the purge, which is this host working'
+    )
+
+    await svc.bumpEpoch(TENANT)
+
+    assert.isTrue(local.has(EPOCH_KEY), 'the rotation is where this deployment can see it')
+    assert.isNull(
+      await svc.lookupDurable(HOLD, OP_MAC, { op: 'extract', kind: 'json' }),
+      'AND THE HOLD IS GONE, which is the half that did not move before: the fail-closed keyspace ' +
+        'followed the rotation instead of staying pinned to the never-bumped epoch'
+    )
+  })
+
+  test('A HOST WITH A SHARED TIER THAT REFUSED IS STILL REFUSED, which is what the hatch is for', async ({
+    assert,
+  }) => {
+    // The other deployment that answers `local-only`, and the one where it IS a failure: the peer
+    // is installed, so a fleet exists and cannot see the value. Without the acknowledgement this
+    // refuses, which is the posture, and the sentence names the way out.
+    // Driven through a shared tier that READS but will not take a write, because that is the
+    // state the hatch is about: a fleet exists, the pre-purge epoch is knowable, and the write is
+    // the thing that failed. A tier that cannot be read at all is refused one step earlier, which
+    // the first case in this file pins.
+    const { store } = twoLayerStore({ sharedWriteOnlyFails: true })
     const svc = new AiIdempotencyService({ store, macKey })
     await assert.rejects(() => svc.bumpEpoch(TENANT), /acknowledgeSinglePodIdempotency/)
   })
 
-  test('WITH THE HATCH the same host completes, and the read-back does not undo it', async ({
+  test('WITH THE HATCH that host completes, and the read-back does not undo it', async ({
     assert,
   }) => {
-    const { store, local } = twoLayerStore({ noPeer: true })
+    const { store, local } = twoLayerStore({ sharedWriteOnlyFails: true })
     const svc = new AiIdempotencyService({
       store,
       macKey,
       acknowledgeSinglePodIdempotency: true,
     })
 
-    // The whole point of this case. The write is admitted by the acknowledgement, and the read-back
-    // is SKIPPED rather than consulted, because on this host `getShared` answers a confirmed absence
-    // for every key: consulting it would refuse the purge the acknowledgement just admitted and the
-    // hatch would be a config field that does nothing. A hatch nobody can use is worse than no
-    // hatch, because the operator stops looking for another way out.
+    // The write is admitted by the acknowledgement and the read-back is SKIPPED rather than
+    // consulted, because the shared tier did not take the bytes and asking it whether it serves
+    // them would refuse the purge the acknowledgement just admitted. A confirmation is owed by a
+    // write that CLAIMED the shared tier and by nothing else.
     await svc.bumpEpoch(TENANT)
     assert.isTrue(local.has(EPOCH_KEY), 'the rotation is where this deployment can see it')
+  })
+
+  test('A ROTATION A CONCURRENT PURGE WON IS A SUCCESS FOR BOTH CALLERS', async ({ assert }) => {
+    // The round's second root. This compared the read-back against the value THIS call wrote, which
+    // asks whether the shared tier holds MINE: an exclusivity question. Driven through the real
+    // compliance service, two concurrent purges of one tenant made the loser report
+    // `epoch: failed`, and because memory, companion sessions and embeddings all declare
+    // `requires: ['epoch']`, a right-to-erasure run then deleted NOTHING of the person's data while
+    // the rotation it needed was already in place. On the tenant-deleted path no retry can succeed,
+    // because the schema is gone.
+    //
+    // The question a purge needs is whether the PRE-PURGE epoch is still being served, since any
+    // rotation orphans every pre-purge entry whoever wrote it. So a store that answers the read-back
+    // with somebody else's fresh epoch is a success here.
+    const { shared } = twoLayerStore()
+    shared.set(EPOCH_KEY, 'epoch-before')
+    const store: AiIdempotencyStore = {
+      async get(_tenantId, key) {
+        return shared.get(key)
+      },
+      async hasSharedTier() {
+        return true
+      },
+      async getShared(_tenantId, key): Promise<AiSharedRead> {
+        return { tier: 'shared', value: shared.get(key) ?? null }
+      },
+      async set(_tenantId, key, value) {
+        shared.set(key, value)
+      },
+      async setShared(_tenantId, key, value): Promise<AiSharedWrite> {
+        shared.set(key, value)
+        // The concurrent purge, landing between this write and the read-back below.
+        shared.set(key, 'epoch-from-the-other-purge')
+        return { tier: 'shared' }
+      },
+    }
+
+    await new AiIdempotencyService({ store, macKey }).bumpEpoch(TENANT)
+    assert.equal(shared.get(EPOCH_KEY), 'epoch-from-the-other-purge')
+  })
+
+  test('and a store that rotated NOTHING is still refused, which is what the read-back is for', async ({
+    assert,
+  }) => {
+    // The null arm of the case above: the comparison moved to the pre-purge value, and it has to
+    // keep catching the store that accepts a write and serves the same epoch afterwards.
+    const shared = new Map<string, string>([[EPOCH_KEY, 'epoch-before']])
+    const store: AiIdempotencyStore = {
+      async get(_tenantId, key) {
+        return shared.get(key)
+      },
+      async hasSharedTier() {
+        return true
+      },
+      async getShared(_tenantId, key): Promise<AiSharedRead> {
+        return { tier: 'shared', value: shared.get(key) ?? null }
+      },
+      async set() {},
+      async setShared(): Promise<AiSharedWrite> {
+        return { tier: 'shared' }
+      },
+    }
+
+    await assert.rejects(
+      () => new AiIdempotencyService({ store, macKey }).bumpEpoch(TENANT),
+      /still serves the epoch it served before/
+    )
   })
 })

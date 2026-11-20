@@ -35,7 +35,11 @@ import type {
   AIStreamRequest,
   StreamFragment,
 } from '../../../../src/config/ai_provider_contract.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The extraction end to end, with the provider and the spine as doubles.
@@ -275,6 +279,7 @@ function build(options: {
         get: async () => undefined,
         getShared: noSharedTier,
         setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
         set: async () => {},
       },
       macKey: Buffer.alloc(32, 7),
@@ -574,6 +579,7 @@ test.group('AiExtractController', () => {
           get: async () => undefined,
           getShared: noSharedTier,
           setShared: noSharedWrite,
+          hasSharedTier: claimsSharedTier,
           set: async () => {},
         },
         macKey: Buffer.alloc(32, 7),
@@ -614,6 +620,7 @@ test.group('AiExtractController', () => {
           get: async () => undefined,
           getShared: noSharedTier,
           setShared: noSharedWrite,
+          hasSharedTier: claimsSharedTier,
           set: async () => {},
         },
         macKey: Buffer.alloc(32, 7),
@@ -1231,6 +1238,7 @@ function memoryStore(
     // nobody wrote. `failSet` answers `unknown` rather than throwing, mirroring the real adapter,
     // and `unknown` rather than `local-only` because a store that could not write has kept the
     // value nowhere.
+    hasSharedTier: async () => true,
     setShared: async (
       tenantId: string,
       key: string,

@@ -337,6 +337,9 @@ async function idempotencyReplay(content: string): Promise<unknown> {
       async set(tenantId, key, value) {
         data.set(`${tenantId}|${key}`, value)
       },
+      async hasSharedTier() {
+        return true
+      },
       // This map is the whole fleet this case has, so a write into it IS the shared tier.
       async setShared(tenantId, key, value) {
         data.set(`${tenantId}|${key}`, value)

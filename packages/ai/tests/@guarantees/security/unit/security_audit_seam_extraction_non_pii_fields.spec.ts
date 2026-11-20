@@ -20,7 +20,11 @@ import type {
   AIProviderContract,
   StreamFragment,
 } from '../../../../src/config/ai_provider_contract.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The extraction choke point's forward contract, and the one that carries the most
@@ -142,6 +146,7 @@ function buildController(sink: AiExtractionAuditSink) {
         get: async () => undefined,
         getShared: noSharedTier,
         setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
         set: async () => {},
       },
       macKey: Buffer.alloc(32, 9),

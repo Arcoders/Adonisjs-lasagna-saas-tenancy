@@ -26,6 +26,7 @@ import {
   AI_ERRORS_METRIC,
   AI_INJECTION_DETECTED_METRIC,
   AI_INJECTION_DETECTOR_ERROR_METRIC,
+  AI_BATCH_ABORTED_METRIC,
   AI_INGESTION_COMPLETED_METRIC,
   AI_BATCH_COMPLETED_METRIC,
   AI_BATCH_FAILED_METRIC,
@@ -313,6 +314,13 @@ const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
     labels: { outcome: 'batch_completed' },
   },
   [AI_BATCH_FAILED_METRIC]: { family: 'ai_ingestion_total', labels: { outcome: 'batch_failed' } },
+  // D9-I6's third run ending, and it lands in the SAME commit as the emission for the reason this
+  // table's own docblock gives one row above: `countAiMetric` returns silently on an unmapped name,
+  // so a constant emitted before it is bound here is a counter born inert on the fleet rail while
+  // reporting itself as emitted. The three run-level series partition a finished run exactly now,
+  // which is what the two of them claimed and could not do: `batch_completed` was emitted for a run
+  // that was cancelled before it fetched anything.
+  [AI_BATCH_ABORTED_METRIC]: { family: 'ai_ingestion_total', labels: { outcome: 'batch_aborted' } },
   [AI_BATCH_ITEM_COMPLETED_METRIC]: {
     family: 'ai_ingestion_total',
     labels: { outcome: 'batch_item_completed' },

@@ -9,7 +9,11 @@ import AiIdempotencyService, {
   type CachedSseResponse,
 } from '../../../../src/async/idempotency.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * Operation binding: a cached response replays only for the operation that
@@ -38,6 +42,7 @@ function fakeStore() {
     },
     getShared: noSharedTier,
     setShared: noSharedWrite,
+    hasSharedTier: claimsSharedTier,
     async set(tenantId, key, value) {
       data.set(`${tenantId}|${key}`, value)
     },

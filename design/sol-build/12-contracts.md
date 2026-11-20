@@ -802,8 +802,10 @@ claiming the crosswalk already carries a rename would be a mention that resolves
 **CTR-10. A tenant-scoped write a caller's correctness rests on reports which tier took it, and "it wrote" stops meaning "the fleet can see it".**
 
 *Statement.* `TenantCache` exposes a second write, `writeShared`, answering with a result object whose
-`tier` is a member of `CACHE_WRITE_TIERS`, three words: `shared`, `local-only` and `unknown`. The
-ordinary `write` is unchanged and keeps its fail-open posture. `writeShared` writes the configured
+`tier` is a member of `CACHE_WRITE_TIERS`, three words: `shared`, `local-only` and `unknown`. It also
+exposes `sharedTier()`, which answers whether this process has a shared layer AT ALL, so a fail-closed
+caller's write and its read can agree about where this deployment's answers live. The ordinary
+`write` is unchanged and keeps its fail-open posture. `writeShared` writes the configured
 stack first and the shared store second, and the tier it names is the conjunction of the two
 acknowledgements. **Observed on `bentocache@1.6.1`**, and this is the measurement the invariant rests
 on rather than a reading of its documentation: `CacheStack.set` writes the local layer, computes
@@ -811,7 +813,9 @@ on rather than a reading of its documentation: `CacheStack.set` writes the local
 (`index.js:1551-1568`), and `RemoteCache#tryCacheOperation` swallows a remote fault into a fallback
 exactly when the stack has a local layer to fall back on (`:1352`). So on the configured stack a dead
 shared layer produces a resolved write that landed in one process, silently, and nothing a caller can
-read distinguishes it from a write the whole fleet can see.
+read distinguishes it from a write the whole fleet can see. Added 2026-11-20 by the write-tier pass
+(`RECORD-2026-11-20-write-tier-and-the-reader-that-disagreed.md`), whose behaviour-only closing round
+moved three of the fields below before any of them was allowed to stand.
 
 *Altitude.* This is the write half of the axis CTR-09 opened, and the reason it is a second invariant
 rather than a widening of that one is that CTR-09's statement, mechanism and mutant are all about a
@@ -835,17 +839,44 @@ sentence rather than a code. The asymmetry with the read is deliberate and is ar
 look has no answer to give, while a write that cannot reach the shared tier HAS a partial outcome and
 the caller's next move depends on which one happened, so the outcome is a value. The order of the two
 writes is itself part of the mechanism: the configured stack first, so a tier-reporting write keeps
-the local warm and keeps the bus publish that tells other processes to drop their copies, and the
+the local warm and gives the invalidation bus its chance to publish, and the
 shared store second, whose dead-L2 posture is a rejection rather than a fallback and is therefore the
 only acknowledgement worth having. Both stores address one keyspace, measured, so the second write is
-an idempotent re-put rather than a second value. A `false` return is read as a refusal in both
+an idempotent re-put rather than a second value.
+
+**AND THE PREDICATE IS PART OF THE MECHANISM, NOT A CONVENIENCE, which the closing round of
+2026-11-20 established by measuring its absence.** Four lenses found the same defect independently and
+all four reproduced it. A `shared-only` READ on a host with no peer answers a MISS, by CTR-09's own
+fail posture, and that method's docblock names the trap in those words: a miss means "the shared layer
+has no value for this key, OR this process has no shared layer", so it is safe to compare against
+something the caller wrote and never safe to read as an answer. The AI satellite's first fail-closed
+reader did the forbidden thing and read it as "this tenant's cache epoch has never been rotated", so
+on a no-peer host its fail-closed keyspace was pinned to the never-bumped epoch and no purge could
+move it: `bumpEpoch` reported success and a paid, PII-bearing review hold stayed collectable for the
+rest of its TTL. On a host that had chosen `fail-closed` replays, one purge attempt also killed
+`Idempotency-Key` replay protection permanently. The writer obeyed the rule and the reader did not,
+and the thing that was missing was not a second vocabulary but one fact: does a shared layer exist.
+Where it does, a fail-closed caller must not accept a local answer; where it does not, the local layer
+IS the fleet, the degradation is already announced, and refusing is a refusal to operate rather than a
+control. A `false` return is read as a refusal in both
 positions, which no reading of the library says it produces and which is the conservative direction:
 a library that starts reporting a refused write through its return value must not be read as having
 stored anything.
 
 *Why this is a partial mechanism.* The three tiers are a closed array and the consumer reads them
 through a total `Record`, so a fourth tier is a compile error at the consumer rather than a silent
-default. What no construct here forces is that the ADAPTER tells the truth: it is hand written, and a
+default. **Two things about those tiers were measured by the closing round and neither is what this
+field claimed.** `unknown` is effectively DEAD with the library as installed: reaching it needs the
+configured stack's `set` to reject or answer `false`, and `CacheStack.set` does neither, since it
+never awaits the local write, swallows every remote fault when an L1 exists, and `return true` is its
+only exit, which a ten megabyte value into a five megabyte L1 confirmed. The arm stays because the
+conservative reading demands it, and the tier earns its keep one layer up in the consumer's own
+`catch`. And a `shared` tier is NOT a promise that the other processes have been told: the publish
+is gated on the configured stack's own remote leg succeeding and `set` hides that by resolving
+`true` either way, so bytes can be on the shared tier with no invalidation sent and nothing here can
+observe the difference. What `shared` means is that a process which READS the shared layer will see
+them, which is why a reader whose correctness depends on the answer reads that layer rather than
+trusting it was told. What no construct here forces is that the ADAPTER tells the truth: it is hand written, and a
 future author can return `{tier: 'shared'}` in one line from a body that wrote nothing. What the
 design buys is that the lie would live in one extracted function with seven cases on it instead of at
 every writer, which `00-foundation.md` calls an honest weak mechanism in those words. And every member
@@ -856,9 +887,14 @@ rather than a type.
 *Fail posture.* Fail-closed for the caller and fail-open for the contract, which is a pair rather than
 a contradiction. The method never throws on an absent peer: a host without `bentocache` gets
 `local-only` with a reason, because a write that refused there would turn an optional peer into a hard
-dependency for anybody who wanted a tier, which is the whole of CTR-01. What the caller does with
-`local-only` is the caller's posture, and the one caller that exists refuses, so on a single-pod host
-an AI response-cache purge cannot be completed until the peer is installed. That consequence is the
+dependency for anybody who wanted a tier, which is the whole of CTR-01. **What a caller may do with
+`local-only` depends on `sharedTier()`, and an earlier version of this field got that wrong in a way
+the closing round measured as a bricked feature.** It said the one caller refuses, so a single-pod host
+could not complete a purge until the peer was installed. Two deployments answer `local-only` and only
+one of them is a failure: a host with no shared layer answers it on every write for ever, nothing
+having failed, and refusing there made every review hold a permanent 503 on a configuration this
+kernel advertises as supported, asymmetrically, since the collect still worked. A host WITH a shared
+layer that answered `local-only` is the real failure, and that is what a fail-closed caller refuses. That consequence is the
 one `AUDIT-2026-09-14.md`'s finding 22 predicted in those words, it is section 4c's row, and the
 satellite's hatch is where an operator acknowledges it rather than discovering it. **The one false
 answer the method can give is declared**: where the configured stack's remote leg succeeds and the
@@ -898,15 +934,24 @@ same debt, not a second one.
 - `result` `packages/sol/src/contracts/cache.ts` must contain `CACHE_WRITE_TIERS = [`
 - `spec` `packages/sol/tests/@guarantees/behavior/unit/cache_queue_contracts.spec.ts` must contain `CTR-10`
 
-*Additive or breaking.* Additive, and measurably so: a new const, a new type and a new member on
+
+*Additive or breaking.* Additive, and measurably so: a new const, a new type and two new members on
 `TenantCache`, with `npm run typecheck` clean across all five workspaces on the landing commit because
 nothing in the workspace implements that interface outside the adapter. The golden for
-`/observability` moves by fifteen lines. One behaviour DOES change for every existing caller and it is
-named rather than buried: the Redis connection gains `connectTimeout` and `maxRetriesPerRequest`, so a
-read or a write against an unreachable server now fails in bounded time instead of queueing through
-twenty reconnection attempts. That is a correctness requirement of this invariant, since a verdict
-that cannot be produced in bounded time is not a verdict, and it is an improvement for the ordinary
-cache paths that inherit it.
+`/observability` moves by sixteen lines. **ONE BEHAVIOUR CHANGE FOR EVERY EXISTING CALLER WAS CLAIMED
+HERE AS AN IMPROVEMENT AND THE CLOSING ROUND WITHDREW HALF OF IT.** The connection gains
+`connectTimeout: 5000`, which bounds a blackholed connect and which no lens found a cost for. It also
+gained `maxRetriesPerRequest: 1`, on the argument that a verdict which cannot be produced in bounded
+time is not a verdict, and that is withdrawn: measured, an ordinary `TenantCache.write` spanning a 1.5
+second Redis blip went from slow and correct, 1534 ms with the value on the shared tier and the publish
+sent, to fast and silently wrong, 76 ms with nothing on the shared tier, no publish, no return value
+and no announcement. That is host application code diverging its own fleet on a half-second hiccup. It
+also moved the window for a pre-existing floating `MaxRetriesPerRequestError` from about 11.3 seconds
+of outage to about half a second, and Node's default for an unhandled rejection is fatal. What it
+bought was real and is given up deliberately: a degraded local-first read answered in 125 ms with it
+and 10831 ms without. The trade taken is that a cache read may be slow during an outage, which is the
+posture every path in this product has always had, rather than every host acquiring a new silent
+failure mode so that one fail-closed caller gets a faster refusal.
 
 ## 4. The four postures
 
@@ -1019,7 +1064,7 @@ the rule CTR-09 would have to acquire, and that it is not checked today.
 
 | Write | Without a shared layer | Posture | Why |
 |---|---|---|---|
-| `TenantCache.writeShared` | `local-only` with a reason, never a rejection | `fail-open` at the contract, `fail-closed` at the caller | The two halves are not a hedge. The contract must not refuse, because a write that threw on a host which simply has not installed `bentocache` would turn an optional peer into a hard dependency for anybody who wanted a tier, which is the whole of CTR-01 and the same argument 4b's row makes for answering a miss. The caller must refuse, because `local-only` is the one fact a fail-closed writer exists to act on, and the only caller that exists is confirming a GDPR erasure. So the posture is a pair, and putting it in one cell would have meant choosing which half to hide. What it costs on a single-pod host is stated rather than discovered: that host's AI response-cache purge cannot complete until the peer is installed, which is what `AUDIT-2026-09-14.md`'s finding 22 predicted and what the satellite's `ai.acknowledgeSinglePodIdempotency` hatch exists to let an operator acknowledge deliberately. |
+| `TenantCache.writeShared` | `local-only` with a reason, never a rejection | `fail-open` at the contract, `fail-closed` at the caller **where a shared layer exists** | The two halves are not a hedge. The contract must not refuse, because a write that threw on a host which simply has not installed `bentocache` would turn an optional peer into a hard dependency for anybody who wanted a tier, which is the whole of CTR-01 and the same argument 4b's row makes for answering a miss. The caller must refuse where a shared layer EXISTS and answered `local-only`, because there a fleet is real and cannot see the value, and the only caller that exists is confirming a GDPR erasure. **The qualifier is the closing round of 2026-11-20's and it replaces a sentence that bricked a supported host.** This cell used to say the caller refuses full stop, and that a single-pod host's purge could not complete until the peer was installed. Two deployments answer `local-only` and only one is a failure: a host with no shared layer answers it on every write for ever with nothing having failed, so refusing there made every review hold a permanent 503 on a configuration this kernel advertises as supported, and asymmetrically, since the collect still worked. Worse, with the satellite's hatch set that host passed the write and was then refused by a read asking a tier that does not exist whether it held the value, so the acknowledgement did nothing at all. `sharedTier()` is the fact both sides read now, and `ai.acknowledgeSinglePodIdempotency` narrows to the host it was always about: a peer installed, one process, and a shared layer that will not take the write. |
 
 **THIS IS A FOURTH TABLE AND THE SAME RULE PUT IT HERE.** Rule 3 of `check-policy-matrix.mjs` gives
 every contract exactly one row in section 4's matrix, held in both directions, and `TenantCache`

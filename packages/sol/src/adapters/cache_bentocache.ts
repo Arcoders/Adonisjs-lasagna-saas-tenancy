@@ -59,8 +59,18 @@ import {
  * that is not about L1. A bus exists to tell other processes to drop a local copy; a store with no
  * local copy has nothing to be told and nothing to tell, and `CacheStack` only wires one up to a
  * cache it has (`:1459`). Giving it one would open a second Redis subscription that manages
- * nothing. Writes still go through the configured stack, which still publishes, so the invalidation
- * the fleet depends on is unchanged.
+ * nothing. Writes still go through the configured stack, so the invalidation the fleet depends on is
+ * unchanged by the second store's existence.
+ *
+ * WHAT THE SENTENCE ABOVE USED TO CLAIM AND WHY IT WAS TOO STRONG, corrected by the closing round of
+ * 2026-11-20. It read "which still publishes", as though a write through the configured stack were a
+ * published invalidation. The publish is CONDITIONAL: `CacheStack.set` sets `l2Success` from its own
+ * remote leg (`:1562`) and publishes only `if (this.l2 && l2Success || !this.l2)` (`:1564`), then
+ * returns `true` regardless (`:1568`). So a remote leg that failed is swallowed twice over, once
+ * into the local value and once into a publish that does not happen, and nothing a caller can read
+ * says so. That is a property this adapter inherits rather than introduces, and it is the reason a
+ * reader whose correctness depends on what the fleet can see reads the shared store instead of
+ * trusting that it was told.
  *
  * THE DEGRADED STACK IS SECTION 4'S THIRD POSTURE, fail-open ANNOUNCED, and the announcement is the
  * mechanism rather than a courtesy. Without the peer the cache is an in-process map with expiry: one
@@ -214,7 +224,6 @@ function loadBentocache(): Promise<CacheProviderLike | null> {
         password: conn.password ?? undefined,
         db: conn.db ?? 0,
         connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
-        maxRetriesPerRequest: REDIS_MAX_RETRIES_PER_REQUEST,
       }
       return new core.BentoCache({
         default: DEFAULT_STORE,
@@ -246,31 +255,39 @@ export function resetCacheLibraryMemoForTesting(): void {
 const DEFAULT_L1_MAX_BYTES = 5 * 1024 * 1024
 
 /**
- * How long the client waits for a socket, and how many times it retries one command.
+ * How long the client waits for a socket.
  *
- * These two are CTR-10's and not the cache's, which is why they arrive with the tier-reporting
- * write rather than having been here all along. The AI bundle asked for them as an option on a
- * `CacheStackOptions.connection` that this contract withdrew, so this is where they land instead,
- * as constants beside the stack they bound.
+ * It is CTR-10's and not the cache's, which is why it arrives with the tier-reporting write rather
+ * than having been here all along. The AI bundle asked for it as an option on a
+ * `CacheStackOptions.connection` that this contract withdrew, so this is where it lands instead.
+ * Against a blackholed server, where packets are dropped rather than refused, ioredis waits its
+ * default ten seconds per connect attempt; five bounds that at no measured cost, since nothing on a
+ * local-network Redis needs longer to answer a SYN.
  *
- * WHAT THEY BUY IS A BOUND ON A REFUSAL. `writeShared` promises a caller a tier, and a caller that
- * is fail-closed about the answer blocks on it: a GDPR purge on a request path, a worker tick. With
- * ioredis defaults a command issued against an unreachable server does not fail, it QUEUES while the
- * client reconnects, twenty times over, so "the shared tier refused" arrives as a hang rather than
- * as a verdict and the fail-closed caller holds whatever it is holding for the duration. A verdict
- * that cannot be produced in bounded time is not a verdict, which is the same reason the fault
- * injection tier needs a closed port to fail fast rather than hang: a chaos spec that hangs is one
- * that gets skipped.
+ * **IT ARRIVED WITH A SECOND CONSTANT, `maxRetriesPerRequest: 1`, AND THAT ONE IS WITHDRAWN.** The
+ * closing round of 2026-11-20 measured it from four sides and the argument for it did not survive:
  *
- * ONE RETRY AND NOT ZERO. Zero makes a single dropped packet a `local-only` verdict and therefore a
- * refused purge, which trades a hang for a false negative on the one path that cannot afford either.
- * One retry covers the blip and still bounds the wait. The ordinary `write` and every read inherit
- * the same bound, which is a behaviour change for them too and the right one: a cache read waiting
- * out twenty reconnection attempts has already lost the race it exists to win, and on the configured
- * stack a bounded failure is served from the local layer.
+ *   - An ordinary `TenantCache.write` spanning a 1.5 second Redis blip went from **slow and
+ *     correct** (1534 ms, the value on the shared tier, the bus publish sent) to **fast and silently
+ *     wrong** (76 ms, nothing on the shared tier, NO publish, no return value and no announcement,
+ *     because `write` answers `void` and `CacheStack.set` returns `true` regardless). That is host
+ *     application code diverging its own fleet on a half-second hiccup, and it is not the AI path.
+ *   - The window for a floating `MaxRetriesPerRequestError`, which is `bentocache`'s own un-awaited
+ *     promise and is PRE-EXISTING, moved from about 11.3 seconds of outage to about half a second.
+ *     Node's default for an unhandled rejection is fatal and nothing in this workspace registers a
+ *     handler.
+ *   - The AI satellite's 428 review hold, which mints AFTER the provider has been paid, went from
+ *     riding out a two second blip to a 503 whose documented retry re-runs the extraction at full
+ *     price.
+ *
+ * What it bought was real and is given up deliberately: a degraded `local-first` read answered in
+ * 125 ms with it and 10831 ms without. The trade taken is that a cache read may be slow during an
+ * outage, which is the posture every path in this product has always had, rather than every host
+ * acquiring a new silent failure mode so that one fail-closed caller gets a faster refusal. The
+ * bound a fail-closed caller still has is ioredis's own retry budget, which is the same budget the
+ * rest of the cache has always run on.
  */
 const REDIS_CONNECT_TIMEOUT_MS = 5_000
-const REDIS_MAX_RETRIES_PER_REQUEST = 1
 
 /** A failure's own sentence, for the `reason` CTR-10's two failing tiers carry. */
 function reasonOf(error: unknown): string {
@@ -419,9 +436,11 @@ function createCache(seams: CacheSeams = {}): {
       sharedFallback(now).set(key, envelope, options?.ttlMs)
       return
     }
-    // The configured stack, which is the only store anything writes through. Both stores address
-    // the same keys, so this write is what a `shared-only` read answers with once the L2 has it,
-    // and it keeps the bus publish that tells the other processes to drop their local copy.
+    // The configured stack, which is the only store the ordinary write goes through. Both stores
+    // address the same keys, so this write is what a `shared-only` read answers with once the L2 has
+    // it, and it is where the invalidation bus gets its chance to publish. Its chance and not its
+    // promise: the publish is gated on this stack's own remote leg succeeding, and `set` hides that
+    // by resolving `true` either way, which the module docblock measures.
     await library
       .use(DEFAULT_STORE)
       .set({ key, value: envelope, ...(options?.ttlMs ? { ttl: options.ttlMs } : {}) })
@@ -439,6 +458,14 @@ function createCache(seams: CacheSeams = {}): {
    * `false` at all and this is the conservative reading rather than a live branch: a library that
    * starts reporting a refused write through its return value must not be read as having stored
    * anything. That is the one direction this method is not allowed to get wrong.
+   *
+   * **THE `unknown` TIER IS EFFECTIVELY DEAD HERE AND THAT IS RECORDED RATHER THAN HIDDEN**, which
+   * the closing round of 2026-11-20 measured from two sides. Reaching it needs the CONFIGURED
+   * stack's `set` to reject or answer `false`, and with this library it does neither: it never
+   * awaits the local write, it swallows every remote fault when an L1 exists, and `return true` is
+   * its only exit. A ten megabyte value into a five megabyte L1 still resolved `true`. So the arm
+   * stays because the reading above says it must, and the tier earns its place one layer up, in the
+   * AI satellite's adapter, whose outer `catch` is the live producer of it.
    *
    * The degraded arm answers `local-only` rather than rejecting, which the contract argues from
    * CTR-01, and it writes the fallback map first so the answer stays true of where the bytes are.
@@ -526,6 +553,14 @@ function createCache(seams: CacheSeams = {}): {
           options?: CacheWriteOptions
         ): Promise<CacheWriteResult> {
           return writeSharedKey(`${prefix}${key}`, value, options)
+        },
+        async sharedTier(): Promise<'present' | 'absent'> {
+          // The peer's PRESENCE and never its reachability, which the contract says in those words.
+          // `load()` answers null for an absent package or a configuration the drivers refuse, and
+          // both of those are "this process has no shared layer"; a server that is down is a present
+          // layer that cannot be reached, and that is what the write's tier and the read's rejection
+          // are for. Reading this as health is how the defect the round found gets rebuilt backwards.
+          return (await load()) === null ? 'absent' : 'present'
         },
         forget(key: string): Promise<void> {
           return forgetKey(`${prefix}${key}`)

@@ -527,6 +527,33 @@ test.group('CTR-10: the write that names its tier', (group) => {
     assert.lengthOf(announced, 1, 'the degradation is announced on this path too')
   })
 
+  test('THE SHARED TIER IS REPORTED AS PRESENCE AND NEVER AS HEALTH', async ({ assert }) => {
+    // THE CASE THE CLOSING ROUND OF 2026-11-20 ADDED THIS MEMBER FOR, and the second assertion is
+    // the one that matters. Four lenses found the same defect independently: a `shared-only` read on
+    // a host with no peer answers a MISS, which is indistinguishable from "this key is not there",
+    // and the AI satellite's fail-closed reader read that as "no purge has ever happened". So its
+    // keyspace was pinned to the never-bumped epoch, a purge reported success, and a paid,
+    // PII-bearing review hold stayed collectable for ever.
+    //
+    // One predicate answers it, and it reports the peer's PRESENCE. A dead Redis is a present layer
+    // that cannot be reached, which is what the write's tier and the read's rejection are for, and a
+    // caller that read this as health would rebuild the defect with the arrow reversed.
+    const { api, state } = fakeProvider()
+    const withPeer = createCache({ loadLibrary: async () => api })
+    assert.equal(await withPeer.cacheFor('t1').sharedTier(), 'present')
+
+    state.failShared = true
+    assert.equal(
+      await withPeer.cacheFor('t1').sharedTier(),
+      'present',
+      'a dead shared layer is a PRESENT one that cannot be reached, and this member must not ' +
+        'conflate the two: that conflation is the same defect in the other direction'
+    )
+
+    const withoutPeer = createCache({ loadLibrary: async () => null })
+    assert.equal(await withoutPeer.cacheFor('t1').sharedTier(), 'absent')
+  })
+
   test('the ordinary write is unchanged, which is the null arm of the whole invariant', async ({
     assert,
   }) => {

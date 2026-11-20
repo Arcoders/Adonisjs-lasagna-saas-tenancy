@@ -11,7 +11,11 @@ import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helper
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { AI_SPAN } from '../../../../src/config/constants.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The phase taxonomy as the controller actually emits it. Before it, the single
@@ -45,7 +49,13 @@ function buildController() {
     stream: svc,
     registry,
     idempotency: new AiIdempotencyService({
-      store: { async get() {}, getShared: noSharedTier, setShared: noSharedWrite, async set() {} },
+      store: {
+        async get() {},
+        getShared: noSharedTier,
+        setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
+        async set() {},
+      },
       macKey: deriveAiIdempotencyMacKey('test-app-key'),
     }),
     liveness: new TenantLivenessWatcher(),
@@ -87,7 +97,13 @@ function buildBrokenTracerController(
     stream: svc,
     registry,
     idempotency: new AiIdempotencyService({
-      store: { async get() {}, getShared: noSharedTier, setShared: noSharedWrite, async set() {} },
+      store: {
+        async get() {},
+        getShared: noSharedTier,
+        setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
+        async set() {},
+      },
       macKey: deriveAiIdempotencyMacKey('test-app-key'),
     }),
     liveness: new TenantLivenessWatcher(),
@@ -273,6 +289,7 @@ test.group('AI span phases', () => {
           async get() {},
           getShared: noSharedTier,
           setShared: noSharedWrite,
+          hasSharedTier: claimsSharedTier,
           async set() {},
         },
         macKey: deriveAiIdempotencyMacKey('test-app-key'),

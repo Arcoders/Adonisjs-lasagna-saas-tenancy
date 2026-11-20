@@ -18,7 +18,7 @@ import { makeService, fakeTenant, testCircuit } from '../../helpers/stream_doubl
 import { fakeHttpContext } from '../../helpers/fake_http_context.js'
 import { setupRealAudit, centralConn, rowsOfResult } from '../../helpers/real_audit_pg.js'
 import type { AiConfig } from '../../../src/config/define_config.js'
-import { noSharedTier, noSharedWrite } from '../../helpers/idempotency_doubles.js'
+import { claimsSharedTier, noSharedTier, noSharedWrite } from '../../helpers/idempotency_doubles.js'
 
 /**
  * Fault-injection tier: the AUDIT DB is down when a chat is about to call its
@@ -96,6 +96,7 @@ function controllerWith(schemaName: string) {
         get: async () => undefined,
         getShared: noSharedTier,
         setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
         set: async () => {},
       },
       macKey: deriveAiIdempotencyMacKey(`audit-fault-app-key-${SUFFIX}`),
@@ -236,6 +237,7 @@ test.group('AI chat audit DB down: no durable intent, no egress (real Postgres)'
           get: async () => undefined,
           getShared: noSharedTier,
           setShared: noSharedWrite,
+          hasSharedTier: claimsSharedTier,
           set: async () => {},
         },
         macKey: deriveAiIdempotencyMacKey(`audit-fault-app-key-${SUFFIX}`),

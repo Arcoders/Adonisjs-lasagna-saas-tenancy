@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import { claimsSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   deriveAiOperationMacKey,
@@ -85,6 +85,9 @@ function fakeStore() {
     // `failSet` answers `unknown` rather than throwing, mirroring the real adapter, which catches
     // the kernel's rejection and reports a tier. `unknown` and not `local-only` because a store that
     // could not write has kept the value nowhere, and the hatch must never admit this one.
+    async hasSharedTier() {
+      return true
+    },
     async setShared(tenantId, key, value, ttlMs) {
       if (failSet) return { tier: 'unknown', reason: 'redis down' }
       data.set(`${tenantId}|${key}`, { value, ttlMs })
@@ -459,6 +462,7 @@ test.group('behavior: the durable hold write fails loudly and says which way', (
           : { tier: 'shared', value: null }
       },
       setShared: noSharedWrite,
+      hasSharedTier: claimsSharedTier,
       async set() {},
     }
 

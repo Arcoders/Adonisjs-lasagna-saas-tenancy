@@ -184,6 +184,7 @@ export interface TenantCache {
     clear(): Promise<void>;
     forget(key: string): Promise<void>;
     read<T>(key: string, mode: CacheReadMode): Promise<CacheReadResult<T>>;
+    sharedTier(): Promise<'present' | 'absent'>;
     write<T>(key: string, value: T, options?: CacheWriteOptions): Promise<void>;
     writeShared<T>(key: string, value: T, options?: CacheWriteOptions): Promise<CacheWriteResult>;
 }

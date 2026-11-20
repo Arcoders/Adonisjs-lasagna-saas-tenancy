@@ -36,6 +36,20 @@ export function bentoIdempotencyStore(
     },
 
     /**
+     * Whether this process has a shared layer at all, straight off the kernel's own answer.
+     *
+     * The answer is the same for every tenant, because the fact is the presence of the cache peer in
+     * THIS process. It takes a tenant id anyway, and that is deliberate rather than incidental: the
+     * kernel's handle is per tenant and its id is validated, so a probe id invented here would be a
+     * second spelling of a tenant and the one guard `cacheFor` has would be judging a value no
+     * tenant owns. Every caller of this member already holds the tenant it is acting for. A caller
+     * must not read the answer as health, which the contract says on both sides of this boundary.
+     */
+    async hasSharedTier(tenantId) {
+      return (await namespaceFor(tenantId).sharedTier()) === 'present'
+    },
+
+    /**
      * The fail-closed read, and the ONLY place in this package that enters `shared-only`.
      *
      * The try is the whole point rather than defensive habit: that mode's stack has no local layer,

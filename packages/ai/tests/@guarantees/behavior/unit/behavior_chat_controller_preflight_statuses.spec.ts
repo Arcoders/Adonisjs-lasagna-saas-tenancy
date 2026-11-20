@@ -20,7 +20,11 @@ import {
 } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The pre-flight status map, pinned end to end at the controller: over_budget
@@ -58,6 +62,7 @@ function buildController(deps: {
         get: async () => undefined,
         getShared: noSharedTier,
         setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
         set: async () => {},
       },
       macKey: deriveAiIdempotencyMacKey('test-app-key'),
@@ -274,6 +279,7 @@ test.group('chat controller pre-flight statuses', () => {
           get: async () => undefined,
           getShared: noSharedTier,
           setShared: noSharedWrite,
+          hasSharedTier: claimsSharedTier,
           set: async () => {},
         },
         macKey: deriveAiIdempotencyMacKey('test-app-key'),

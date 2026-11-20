@@ -10,7 +10,11 @@ import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * A dead idempotency store must cost the caller ONLY the replay convenience:
@@ -34,6 +38,7 @@ test.group('idempotency store outage (controller)', () => {
           },
           getShared: noSharedTier,
           setShared: noSharedWrite,
+          hasSharedTier: claimsSharedTier,
           set: async () => {
             throw new Error('redis down')
           },

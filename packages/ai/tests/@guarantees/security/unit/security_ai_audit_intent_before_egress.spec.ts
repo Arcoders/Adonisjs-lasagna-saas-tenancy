@@ -11,7 +11,11 @@ import { makeService, fakeTenant, testCircuit } from '../../../helpers/stream_do
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { AiGatewayAuditEvent, AiGatewayAuditSink } from '../../../../src/audit/audit_seam.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The audit-completeness guarantee: a durable intent BEFORE the effect.
@@ -85,6 +89,7 @@ function build(sink: AiGatewayAuditSink, opts: { auditDown?: boolean } = {}) {
         get: async () => undefined,
         getShared: noSharedTier,
         setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
         set: async () => {},
       },
       macKey: deriveAiIdempotencyMacKey('test-app-key'),
@@ -200,6 +205,7 @@ test.group('security: the AI audit intent lands before any egress', () => {
           get: async (tenantId, key) => store.get(`${tenantId}|${key}`),
           getShared: noSharedTier,
           setShared: noSharedWrite,
+          hasSharedTier: claimsSharedTier,
           set: async (tenantId, key, value) => void store.set(`${tenantId}|${key}`, value),
         },
         macKey: deriveAiIdempotencyMacKey('test-app-key'),
@@ -251,6 +257,7 @@ test.group('security: the AI audit intent lands before any egress', () => {
           get: async () => undefined,
           getShared: noSharedTier,
           setShared: noSharedWrite,
+          hasSharedTier: claimsSharedTier,
           set: async () => {},
         },
         macKey: deriveAiIdempotencyMacKey('test-app-key'),

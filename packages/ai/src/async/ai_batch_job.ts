@@ -12,6 +12,7 @@ import {
   type BatchProgress,
 } from './batch_offload.js'
 import {
+  AI_BATCH_ABORTED_METRIC,
   AI_BATCH_COMPLETED_METRIC,
   AI_BATCH_FAILED_METRIC,
   AI_BATCH_ITEM_COMPLETED_METRIC,
@@ -30,6 +31,48 @@ import type AiPolicyEngine from '../compliance/policy_engine.js'
 import type { AiEmbeddingAuditSink } from '../audit/audit_seam.js'
 import type { AiConfig } from '../config/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
+
+/**
+ * The endings a run can observe about itself, closed so none can be invented.
+ *
+ * D9-I6's vocabulary. `walked` means every document was reached; `stopped` means a document failed
+ * with a code the batch stops on, and it carries that code; `cancelled` means the tenant's liveness
+ * watcher revoked the run while it was in flight.
+ *
+ * THREE WORDS BECAUSE THE PREVIOUS TWO WERE A PAIR PLUS A SILENCE. The run carried
+ * `stopped: string | null`, and the abort arm READ `deps.signal.aborted` without ever assigning it,
+ * so a run cancelled after item 1 of 50 reached the run-level emit with `stopped === null` and
+ * reported itself COMPLETED having fetched nothing, embedded nothing and stored nothing. The two
+ * constants' own docblock presents them as partitioning a finished run's outcomes, which is the claim
+ * this array makes true.
+ */
+const BATCH_RUN_ENDINGS = ['walked', 'stopped', 'cancelled'] as const
+
+/**
+ * How a run ended, as a value rather than as an interpretation of a nullable.
+ *
+ * The stop code rides on the member that has one, which is what collapses the two places the old
+ * nullable was read: "why was this item skipped" and "how did the run end" were two readings of one
+ * field, and `const reason = stopped ?? 'request_aborted'` was the second one guessing.
+ */
+type BatchRunEnding =
+  | { readonly kind: 'walked' }
+  | { readonly kind: 'stopped'; readonly code: string }
+  | { readonly kind: 'cancelled' }
+
+/**
+ * The run-level counter each ending emits, as a `Record` over the closed array.
+ *
+ * A `Record` and not a `switch` with a `default:` arm, which is D9-I6's mechanism: a fourth ending
+ * is a compile error HERE, at the one place that has to decide what it means, where a default would
+ * have absorbed it into whichever series happened to be the default. Keyed on
+ * `(typeof BATCH_RUN_ENDINGS)[number]` rather than on the union, per the foundation's second trap.
+ */
+const BATCH_RUN_METRIC: Record<(typeof BATCH_RUN_ENDINGS)[number], string> = {
+  walked: AI_BATCH_COMPLETED_METRIC,
+  stopped: AI_BATCH_FAILED_METRIC,
+  cancelled: AI_BATCH_ABORTED_METRIC,
+}
 
 /**
  * The worker half of a batched ingest: one job, N documents, each run through
@@ -138,9 +181,14 @@ export async function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise
     const audit = deps.makeAudit(policyDigest)
     const reports: BatchItemReport[] = []
     const totals = { count: 0, inserted: 0, model: '', dimension: 0 }
-    let stopped: string | null = null
+    let ending: BatchRunEnding = { kind: 'walked' }
 
     for (const [index, item] of items.entries()) {
+      // The cancellation is OBSERVED here, which is where the old code read the same flag and threw
+      // the reading away. `walked` is the only ending a cancellation may overwrite, so a stop code
+      // that already landed keeps its place: a run that stopped on `doc_fetch_blocked` and was then
+      // revoked ended because of the code, which is the one an operator has to act on.
+      if (ending.kind === 'walked' && deps.signal.aborted) ending = { kind: 'cancelled' }
       const startedAt = Date.now()
       const auditBase = {
         tenantId: payload.tenantId,
@@ -153,8 +201,11 @@ export async function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise
         sourceHash: auditSourceMac(payload.tenantId, item.source),
       }
 
-      if (stopped !== null || deps.signal.aborted) {
-        const reason = stopped ?? 'request_aborted'
+      if (ending.kind !== 'walked') {
+        // One READING of the ending rather than a second interpretation of the field. The old
+        // `stopped ?? 'request_aborted'` had to guess which of three outcomes it was looking at,
+        // and the guess was wrong in exactly the case the nullable could not express.
+        const reason = ending.kind === 'stopped' ? ending.code : 'request_aborted'
         // Never dialed, so its holds were never released by a run that owns them.
         await deps.ingestion.releaseOffloadHolds(holdsOf(item)).catch(() => {})
         // And its intent row is still open. An intent with nothing closing it is
@@ -204,7 +255,7 @@ export async function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise
           })
         } catch (error) {
           unattributed = codeOf(error)
-          stopped = unattributed
+          ending = { kind: 'stopped', code: unattributed }
         }
 
         reports.push({
@@ -222,17 +273,16 @@ export async function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise
         await auditItemFailure(audit, auditBase, payload.model, code)
         reports.push({ index, outcome: 'failed', reason: code, inserted: 0 })
         deps.emitMetric(payload.tenantId, AI_BATCH_ITEM_FAILED_METRIC, 1)
-        if (batchStopsOn(code)) stopped = code
+        if (batchStopsOn(code)) ending = { kind: 'stopped', code }
       }
 
       await report(deps, progressOf(items.length, reports))
     }
 
-    deps.emitMetric(
-      payload.tenantId,
-      stopped === null ? AI_BATCH_COMPLETED_METRIC : AI_BATCH_FAILED_METRIC,
-      1
-    )
+    // The one run-level emit, out of the total map. There is no nullable left whose absence could
+    // be read as success: reaching this line requires an ending value, and every ending names its
+    // own series.
+    deps.emitMetric(payload.tenantId, BATCH_RUN_METRIC[ending.kind], 1)
     return summarizeBatch(reports, totals)
   })
 }

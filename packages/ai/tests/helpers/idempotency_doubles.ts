@@ -42,6 +42,27 @@ export async function noSharedWrite(): Promise<AiSharedWrite> {
 }
 
 /**
+ * What a double says when asked whether this deployment HAS a shared tier, and it says yes.
+ *
+ * READ THE DIRECTION BEFORE COPYING THIS, because it is the opposite of the two answers above and
+ * the asymmetry is the point. `hasSharedTier` is not a health check: it reports whether a shared
+ * layer is CONFIGURED in this process, never whether it can be reached. Those two were one fact
+ * until the closing round of 2026-11-20 measured what that costs, so keeping them apart here is
+ * the whole purpose of this helper.
+ *
+ * A double claiming a shared tier it then answers `unreachable` and `unknown` for is modelling the
+ * ordinary state "the peer is installed and Redis is down", which is a real deployment and the one
+ * the fail-closed arms exist for. Claiming NO shared tier would model a host with no cache peer, on
+ * which the fail-closed arms deliberately fall back to the local layer, so every spec written
+ * against a refusal would quietly start passing instead. That is why the default is `true`: it
+ * keeps each of these doubles in the state its own cases were written against, and a spec that
+ * wants the no-peer host says so itself.
+ */
+export async function claimsSharedTier(): Promise<boolean> {
+  return true
+}
+
+/**
  * The shared-tier write a map-backed double gives: the map is the fleet, so a write to it is shared.
  *
  * It exists so the doubles that drive a durable write do not each spell the same three lines, which

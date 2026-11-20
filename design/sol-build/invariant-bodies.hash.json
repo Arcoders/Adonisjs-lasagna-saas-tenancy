@@ -361,8 +361,12 @@
    "provenance": null
   },
   "CTR-09": {
-   "hash": "1c656f03a9233192",
+   "hash": "3df702e04c929f19",
    "provenance": null
+  },
+  "CTR-10": {
+   "hash": "84873afa1ef37285",
+   "provenance": "2026-11-20"
   },
   "WRM-01": {
    "hash": "9fd38d3971e5aed7",

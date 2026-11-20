@@ -15,7 +15,11 @@ import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helper
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { AIMessage, AIProviderContract } from '../../../../src/config/ai_provider_contract.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * RAG into /ai/chat: a `retrieve` ask embeds the query, searches under
@@ -75,7 +79,13 @@ function build(opts: {
     stream: svc,
     registry,
     idempotency: new AiIdempotencyService({
-      store: { async get() {}, getShared: noSharedTier, setShared: noSharedWrite, async set() {} },
+      store: {
+        async get() {},
+        getShared: noSharedTier,
+        setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
+        async set() {},
+      },
       macKey: deriveAiIdempotencyMacKey('test-app-key'),
     }),
     liveness: new TenantLivenessWatcher(),

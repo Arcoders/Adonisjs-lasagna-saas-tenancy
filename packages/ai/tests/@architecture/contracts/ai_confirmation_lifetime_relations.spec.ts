@@ -157,7 +157,11 @@ test.group('architectural: nothing outlives the published retention bound', () =
     // `bounded`, and there is exactly one of it, which is what carries the property the three
     // arms used to carry each. Without this line the case above would have gone on reading as
     // proof of something it had stopped being able to see.
-    const dispatches = codeLines(source).filter((line) => line.includes('#writerFor(policy)('))
+    // Matched on the NAME and not on the argument list, which the closing round of 2026-11-20
+    // taught this line: the dispatch grew a second argument, the out-of-band refusal slot, and a
+    // filter keyed on `#writerFor(policy)(` then found zero dispatches and failed over a repair.
+    // That is the same class as pinning a spelling rather than a rule, in a case written to catch it.
+    const dispatches = codeLines(source).filter((line) => line.includes('this.#writerFor('))
     assert.lengthOf(dispatches, 1, 'one dispatch, so one place decides what lifetime is written')
     assert.isTrue(
       dispatches[0]!.includes('bounded'),

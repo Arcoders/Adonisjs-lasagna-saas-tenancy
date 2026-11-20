@@ -638,6 +638,37 @@ export interface AiIdempotencyStore {
   getShared(tenantId: string, key: string): Promise<AiSharedRead>
   set(tenantId: string, key: string, value: string, ttlMs: number): Promise<void>
   setShared(tenantId: string, key: string, value: string, ttlMs: number): Promise<AiSharedWrite>
+
+  /**
+   * Whether this process has a shared tier AT ALL, which is a fact about the deployment.
+   *
+   * IT EXISTS BECAUSE THE CLOSING ROUND OF 2026-11-20 FOUND THE SAME DEFECT FROM FOUR SIDES, and
+   * this member is the one fact that closes all of them. Without it the fail-closed READ asked
+   * `getShared` unconditionally, and on a host with no cache peer that answers a confirmed
+   * ABSENCE rather than a failure, because sol folds "there is no shared layer" into a miss so an
+   * optional peer does not become a hard dependency. So `normaliseEpoch` turned that into `'0'`,
+   * the epoch meaning never bumped, and the fail-closed keyspace was pinned there: a purge
+   * reported success, rotated the epoch for every fail-open reader, and **the review hold stayed
+   * collectable for ever**, because no purge could move the epoch the hold path addressed by. On a
+   * host that had chosen `fail-closed` replays, one purge attempt also killed `Idempotency-Key`
+   * replay protection permanently, so every retry paid the provider again.
+   *
+   * The reading that was wrong is exactly the one `getShared`'s own docblock forbids two paragraphs
+   * up: a `shared` tier with a null value is safe to compare against something the caller itself
+   * wrote and unsafe to read as an answer. The writer obeyed that rule and the reader did not.
+   *
+   * SO THE RULE IS ONE SENTENCE AND BOTH SIDES READ IT. Where a shared tier exists, a fail-closed
+   * caller must not accept a local answer, because the fleet is real and cannot see it. Where none
+   * exists, the local layer IS the fleet, sol has already announced the degradation loudly, and
+   * refusing is a refusal to operate rather than a control. A single predicate consulted by the
+   * write and by the read is what stops the two from disagreeing about where this deployment's
+   * answers live, which is the state every one of those findings was.
+   *
+   * **It is not a health check.** `true` says a shared layer is configured in this process, never
+   * that it is reachable; reachability is what `setShared`'s tier and `getShared`'s `unreachable`
+   * answer, and conflating the two rebuilds the defect with the arrow reversed.
+   */
+  hasSharedTier(tenantId: string): Promise<boolean>
 }
 
 export interface AiIdempotencyServiceOptions {
@@ -728,16 +759,30 @@ export default class AiIdempotencyService {
    * union a later release widens does not fail to compile here, and an array that gains a member
    * does.
    */
-  #judgeSharedWrite(landed: AiSharedWrite): {
+  #judgeSharedWrite(
+    landed: AiSharedWrite,
+    sharedTier: boolean
+  ): {
     readonly refuse: string | null
     readonly reachedSharedTier: boolean
   } {
     const verdicts: Record<(typeof AI_SHARED_WRITE_TIERS)[number], () => string | null> = {
       'shared': () => null,
-      // The hatch reaches HERE and nowhere else, which is what keeps it from being a relaxation of
-      // the posture rather than an acknowledgement of one deployment's shape.
+      // TWO DEPLOYMENTS ANSWER `local-only` AND ONLY ONE OF THEM IS A FAILURE, which the closing
+      // round of 2026-11-20 measured and which the first version of this arm conflated.
+      //
+      // A host with NO shared tier answers `local-only` by construction, on every write, for ever:
+      // nothing failed, the deployment simply has no second layer. Refusing there made every review
+      // hold a permanent 503 on a configuration sol advertises as supported, and asymmetrically,
+      // since the collect still worked. It was also pointless: there is no fleet to be invisible to,
+      // sol has already announced the degradation loudly, and that host's pre-repair behaviour was
+      // correct by this hatch's own argument, one pod, local IS the fleet.
+      //
+      // A host WITH a shared tier that answered `local-only` is the real failure: the fleet exists
+      // and cannot see the value. That is what refuses, and that is what the hatch admits, on the
+      // deployment's own word that it runs one process.
       'local-only': () =>
-        this.#singlePodAcknowledged
+        !sharedTier || this.#singlePodAcknowledged
           ? null
           : 'the idempotency store kept the value in this process and the shared layer refused it, ' +
             `so another process serving this tenant cannot see it (${describeTier(landed)}). Retry, ` +
@@ -765,7 +810,7 @@ export default class AiIdempotencyService {
    * the hatch, which is instance state, and a module constant would have had to take the service as
    * an argument to reach it, which is a closure wearing a constant's name.
    */
-  #writerFor(policy: FailurePolicy): StoreWrite {
+  #writerFor(policy: FailurePolicy, refusal: { reason: string | null }): StoreWrite {
     const writers: Record<FailurePolicy, StoreWrite> = {
       // The two open postures share the void-returning write, and that is the honest spelling of
       // best effort: there is no tier to report because nobody is going to act on one.
@@ -775,15 +820,19 @@ export default class AiIdempotencyService {
         store.set(tenantId, key, payload, ttlMs),
       'fail-closed': async (store, tenantId, key, payload, ttlMs) => {
         const landed = await store.setShared(tenantId, key, payload, ttlMs)
-        const { refuse } = this.#judgeSharedWrite(landed)
+        const { refuse } = this.#judgeSharedWrite(landed, await store.hasSharedTier(tenantId))
         if (refuse !== null) {
-          // Thrown from inside `run`, so the resilience seam sees it. Its own contract is to let a
-          // fail-closed failure out rather than route it through `fallback`, and `#writeEntry`'s
-          // catch rethrows an `AIException` unchanged under this policy, so the tier's own sentence
-          // survives both frames. A seam that swallowed it would hit the fallback above, which
-          // refuses with the generic message rather than with this one: the code is the same either
-          // way and only the sentence is poorer, which is the right direction for the doubt this
-          // package carries about an injected collaborator.
+          // THE REASON IS RECORDED BEFORE IT IS THROWN, and that is a repair rather than a
+          // belt-and-braces. The first version argued that the resilience seam lets a fail-closed
+          // throw out unchanged, so the tier's own sentence would survive both frames. The closing
+          // round of 2026-11-20 ran it against the REAL `ResilienceService` and it does not: that
+          // seam catches ANY throw from `run`, reads `recovers: false` for this policy, and throws a
+          // `DependencyUnavailableException` of its own, so `#writeEntry`'s catch sees a
+          // non-`AIException` and produces the generic sentence. The code was right and the only
+          // operator-facing pointer to the escape hatch was unreachable in every wiring but the test
+          // double, on exactly the path the hatch exists for. So the sentence travels out of band,
+          // where no collaborator can discard it.
+          refusal.reason = refuse
           throw new AIException(
             'idempotency_store_unavailable',
             `Refusing to hold the answer: ${refuse}`
@@ -801,13 +850,27 @@ export default class AiIdempotencyService {
    * nobody has bumped this" instead of "this process has not seen a bump". Reached only through
    * {@link #currentEpoch}, so the two arms cannot drift from the write's.
    */
-  #readerFor(policy: FailurePolicy): StoreRead {
+  #readerFor(policy: FailurePolicy, cause: { reason: string | null }): StoreRead {
     const readers: Record<FailurePolicy, StoreRead> = {
       'fail-open': async (store, tenantId, key) => normaliseEpoch(await store.get(tenantId, key)),
       'fail-open-announced': async (store, tenantId, key) =>
         normaliseEpoch(await store.get(tenantId, key)),
       'fail-closed': async (store, tenantId, key) => {
+        // THE ONE FACT, READ ON BOTH SIDES. Where this process has no shared tier the local layer
+        // IS the fleet, so the fail-closed read takes it, which is what the fail-closed WRITE
+        // already does on such a host. The first version of this arm asked `getShared`
+        // unconditionally, and the closing round of 2026-11-20 found what that costs from four
+        // sides: on a no-peer host the shared read answers a confirmed ABSENCE, which became `'0'`,
+        // which pinned the fail-closed keyspace to the never-bumped epoch, so a purge reported
+        // success while the review hold stayed collectable for ever and a `fail-closed` replay
+        // policy lost its replay protection permanently. The two halves of one keyspace disagreed
+        // about which layer this deployment's answers live in, and `hasSharedTier` is the sentence
+        // they now both read.
+        if (!(await store.hasSharedTier(tenantId))) {
+          return normaliseEpoch(await store.get(tenantId, key))
+        }
         const found = await store.getShared(tenantId, key)
+        if (found.tier === 'unreachable') cause.reason = found.reason
         // `unreachable` is NOT an absence and must not become `'0'`: a fail-closed reader that
         // turned "I could not look" into "never bumped" would address entries under the pre-purge
         // epoch, which is the privacy-critical direction `#currentEpoch`'s docblock names.
@@ -971,7 +1034,8 @@ export default class AiIdempotencyService {
     // rides the resilience path. Fail-open resolves an outage to no replay; fail-closed
     // lets the outage throw, which is the whole point of routing this through a policy
     // instead of a swallow-everything catch.
-    const epoch = await this.#currentEpoch(scope.tenantId, policy)
+    const readCause: { reason: string | null } = { reason: null }
+    const epoch = await this.#currentEpoch(scope.tenantId, policy, readCause)
     if (epoch === null) {
       // Under fail-closed this is the store answering with something that is not an
       // epoch. Returning null would hand the durable caller the one answer it must
@@ -980,7 +1044,9 @@ export default class AiIdempotencyService {
         case 'fail-closed':
           throw new AIException(
             'idempotency_store_unavailable',
-            `${message} (the store answered with something that is not an epoch)`
+            readCause.reason === null
+              ? `${message} (the store answered with something that is not an epoch)`
+              : `${message} (the shared tier could not be read: ${readCause.reason})`
           )
         // The two open postures share this arm, which is sol's own shape in
         // `middleware/rate_limit_middleware.ts`: `fail-open-announced` is fail-open plus who gets
@@ -1239,9 +1305,16 @@ export default class AiIdempotencyService {
 
   /** The epoch read of a durable write, with the seam's throw mapped into the AI code space. */
   async #epochForHold(tenantId: string): Promise<string> {
+    // WHY THE SLOT: the fail-closed reader folds a shared tier it could not reach into the same
+    // `null` a non-string stored value produces, so the branch below used to tell an operator
+    // meeting a Redis outage to go looking for a corrupt value. The closing round of 2026-11-20
+    // measured it: on a blip this refused with "answered with something that is not an epoch" while
+    // nothing had answered with anything. Before this rail the store's throw reached the catch and
+    // the message was accurate, so this is a diagnostic the repair itself broke.
+    const cause: { reason: string | null } = { reason: null }
     let epoch: string | null
     try {
-      epoch = await this.#currentEpoch(tenantId, 'fail-closed')
+      epoch = await this.#currentEpoch(tenantId, 'fail-closed', cause)
     } catch {
       throw new AIException(
         'idempotency_store_unavailable',
@@ -1255,8 +1328,11 @@ export default class AiIdempotencyService {
     if (epoch === null) {
       throw new AIException(
         'idempotency_store_unavailable',
-        'Refusing to hold the answer: the idempotency store answered with something that ' +
-          'is not an epoch, so the held answer could not be addressed.'
+        cause.reason === null
+          ? 'Refusing to hold the answer: the idempotency store answered with something that ' +
+              'is not an epoch, so the held answer could not be addressed.'
+          : 'Refusing to hold the answer: the idempotency store could not be read past this ' +
+              `process's own memory, so the held answer could not be addressed (${cause.reason}).`
       )
     }
     return epoch
@@ -1302,6 +1378,11 @@ export default class AiIdempotencyService {
     policy: FailurePolicy
   ): Promise<void> {
     const bounded = assertResidualBound(resolveEntryLifetimeMs(lifetime))
+    // The fail-closed arm's own sentence, carried out of band so no collaborator can discard it.
+    // The real resilience seam does discard the exception: measured on 2026-11-20, it catches any
+    // throw from `run` and raises a `DependencyUnavailableException` of its own under this policy,
+    // which left the catch below producing a generic message and the escape hatch undiscoverable.
+    const refusal: { reason: string | null } = { reason: null }
     try {
       await this.#runResilient<void>({
         dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
@@ -1334,7 +1415,7 @@ export default class AiIdempotencyService {
               return assertNever(policy, 'ai idempotency durable-write failure policy')
           }
         },
-        run: () => this.#writerFor(policy)(this.#store, tenantId, key, payload, bounded),
+        run: () => this.#writerFor(policy, refusal)(this.#store, tenantId, key, payload, bounded),
       })
     } catch (error) {
       // `save` promises never to fail a stream that already succeeded, and that promise
@@ -1352,7 +1433,9 @@ export default class AiIdempotencyService {
           if (error instanceof AIException) throw error
           throw new AIException(
             'idempotency_store_unavailable',
-            'Refusing to hold the answer: the idempotency store rejected the write.'
+            refusal.reason === null
+              ? 'Refusing to hold the answer: the idempotency store rejected the write.'
+              : `Refusing to hold the answer: ${refusal.reason}`
           )
         default:
           return assertNever(policy, 'ai idempotency save failure policy')
@@ -1425,11 +1508,24 @@ export default class AiIdempotencyService {
     // pre-purge entries under the default epoch.
     const epochTtl = Math.max(24 * 60 * 60 * 1000, this.#ttlMs * 10)
     const epoch = this.#newEpoch()
+    const sharedTier = await this.#store.hasSharedTier(tenantId)
+    // THE PRE-PURGE EPOCH, READ BEFORE ANYTHING IS WRITTEN, and it is what makes the confirmation
+    // below ask the right question. See the comparison itself for what asking the wrong one cost.
+    // Read only where a shared tier exists, because that is the only host whose confirmation is owed.
+    const before = sharedTier ? await this.#store.getShared(tenantId, EPOCH_KEY) : null
+    if (before !== null && before.tier === 'unreachable') {
+      throw new AIException(
+        'idempotency_store_unavailable',
+        'Refusing to rotate the AI response-cache epoch: the shared tier could not be read before ' +
+          `the rotation, so nothing here can tell afterwards whether it moved (${before.reason}). ` +
+          'Retry the purge.'
+      )
+    }
     // D9-I1. The write is the first half of the confirmation and no longer a `set` whose `void` said
     // nothing: `setShared` answers which tier took the bytes, and anything but `shared` refuses here
     // rather than being discovered by the read below.
     const landed = await this.#store.setShared(tenantId, EPOCH_KEY, epoch, epochTtl)
-    const { refuse, reachedSharedTier } = this.#judgeSharedWrite(landed)
+    const { refuse, reachedSharedTier } = this.#judgeSharedWrite(landed, sharedTier)
     if (refuse !== null) {
       throw new AIException(
         'idempotency_store_unavailable',
@@ -1454,11 +1550,34 @@ export default class AiIdempotencyService {
           `other processes serving this tenant (${confirmed.reason}). Retry the purge.`
       )
     }
-    if (confirmed.value !== epoch) {
+    // THE QUESTION IS "DID IT MOVE", NOT "IS IT MINE", and the difference is three person-data
+    // deletes per occurrence. This compared `confirmed.value !== epoch`, which asks whether the
+    // shared tier holds the value THIS call wrote: an exclusivity question. The closing round of
+    // 2026-11-20 drove two concurrent purges of one tenant through the real `AiComplianceService`
+    // and measured what that costs. Both rotations reach the shared tier, the loser reads the
+    // winner's epoch, refuses, and `#runPlan` then skips memory, companion sessions and embeddings
+    // with `precondition_failed` because all three declare `requires: ['epoch']`. So a
+    // right-to-erasure run deleted NOTHING of the person's data while the rotation it needed was
+    // already in place, and on the `tenant_deleted` path there is no retry that can succeed because
+    // the schema is already gone. Two subject-access deletions in the same second reach it, or an
+    // operator purge concurrent with the lifecycle hook.
+    //
+    // What the purge actually needs is that the pre-purge epoch is no longer the one being served,
+    // because any rotation orphans every pre-purge entry whoever wrote it. So the comparison is
+    // against `before`, and a concurrent purge is a success for both callers rather than a failure
+    // for all but one. An absent value is still refused: a store that accepted the write and holds
+    // nothing has not rotated anything, which is the silent no-op this read-back exists for.
+    const rotated =
+      confirmed.value !== null && confirmed.value !== (before === null ? null : before.value)
+    if (!rotated) {
       throw new AIException(
-        'provider_unavailable',
+        'idempotency_store_unavailable',
         'Refusing to confirm the AI response-cache purge: the idempotency epoch did not rotate ' +
-          'verifiably (the shared store did not read back the new value). Retry the purge.'
+          'verifiably. The shared store still serves ' +
+          (confirmed.value === null
+            ? 'no epoch at all, so the value this call wrote was not kept'
+            : 'the epoch it served before the rotation') +
+          '. Retry the purge.'
       )
     }
   }
@@ -1469,7 +1588,11 @@ export default class AiIdempotencyService {
    * privacy-critical direction: after a purge, a store that cannot confirm the
    * epoch must yield NO replays rather than risk serving pre-purge entries.
    */
-  async #currentEpoch(tenantId: string, policy: FailurePolicy): Promise<string | null> {
+  async #currentEpoch(
+    tenantId: string,
+    policy: FailurePolicy,
+    cause: { reason: string | null } = { reason: null }
+  ): Promise<string | null> {
     const stored = await this.#runResilient<string | null | typeof EPOCH_STORE_OUTAGE>({
       dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
       operation: AI_RESILIENCE_OP_IDEMPOTENCY_LOOKUP,
@@ -1478,7 +1601,7 @@ export default class AiIdempotencyService {
       fallback: () => EPOCH_STORE_OUTAGE,
       // D9-I1's `Record<FailurePolicy, StoreRead>`. The three cases a stored value can be are
       // normalised inside the arm now, so what comes back here is already an epoch or `null`.
-      run: () => this.#readerFor(policy)(this.#store, tenantId, EPOCH_KEY),
+      run: () => this.#readerFor(policy, cause)(this.#store, tenantId, EPOCH_KEY),
     })
     return stored === EPOCH_STORE_OUTAGE ? null : stored
   }

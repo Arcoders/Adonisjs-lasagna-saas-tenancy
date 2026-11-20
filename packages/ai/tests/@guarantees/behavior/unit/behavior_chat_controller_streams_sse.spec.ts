@@ -11,7 +11,11 @@ import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * The happy chat path through the REAL StreamExtensionService (quota/breaker
@@ -30,6 +34,7 @@ function mapStore(): { store: AiIdempotencyStore; data: Map<string, string> } {
       },
       getShared: noSharedTier,
       setShared: noSharedWrite,
+      hasSharedTier: claimsSharedTier,
       async set(tenantId, key, value) {
         data.set(`${tenantId}|${key}`, value)
       },

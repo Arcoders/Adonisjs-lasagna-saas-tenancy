@@ -3,7 +3,11 @@ import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyScope,
 } from '../../../../src/async/idempotency.js'
-import { noSharedTier, noSharedWrite } from '../../../helpers/idempotency_doubles.js'
+import {
+  claimsSharedTier,
+  noSharedTier,
+  noSharedWrite,
+} from '../../../helpers/idempotency_doubles.js'
 
 /**
  * Key scoping: the cache key is an HMAC binding tenant + principal + session + header
@@ -19,6 +23,7 @@ function service(): AiIdempotencyService {
       },
       getShared: noSharedTier,
       setShared: noSharedWrite,
+      hasSharedTier: claimsSharedTier,
       async set() {},
     },
     macKey: deriveAiIdempotencyMacKey('app-key-under-test'),
@@ -118,6 +123,7 @@ test.group('idempotency key scoping', () => {
         get: async () => undefined,
         getShared: noSharedTier,
         setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
         set: async () => {},
       },
       macKey: deriveAiIdempotencyMacKey('app-key-a'),
@@ -127,6 +133,7 @@ test.group('idempotency key scoping', () => {
         get: async () => undefined,
         getShared: noSharedTier,
         setShared: noSharedWrite,
+        hasSharedTier: claimsSharedTier,
         set: async () => {},
       },
       macKey: deriveAiIdempotencyMacKey('app-key-b'),

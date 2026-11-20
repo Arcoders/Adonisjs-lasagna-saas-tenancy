@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { ResilienceService } from '@adonisjs-lasagna/sol/observability'
 import ConversationMemoryService from '../../../src/chat/conversation_memory_service.js'
 import AiIdempotencyService, { type AiIdempotencyStore } from '../../../src/async/idempotency.js'
-import { noSharedTier, noSharedWrite } from '../../helpers/idempotency_doubles.js'
+import { claimsSharedTier, noSharedTier, noSharedWrite } from '../../helpers/idempotency_doubles.js'
 
 /**
  * Fault-injection tier: with Redis DOWN, the two fail-open request-path reads
@@ -46,6 +46,7 @@ const outageStore: AiIdempotencyStore = {
   },
   getShared: noSharedTier,
   setShared: noSharedWrite,
+  hasSharedTier: claimsSharedTier,
   async set() {
     throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })
   },
@@ -58,6 +59,7 @@ const healthyStore: AiIdempotencyStore = {
   },
   getShared: noSharedTier,
   setShared: noSharedWrite,
+  hasSharedTier: claimsSharedTier,
   async set(_tenantId, key, value, ttlMs) {
     await redis.set(`ai:idem:test:${suffix}:${key}`, value, 'PX', ttlMs)
   },

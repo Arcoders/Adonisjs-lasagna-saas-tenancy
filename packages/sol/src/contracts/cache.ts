@@ -224,14 +224,24 @@ export interface TenantCache {
    * the R6 shape, an absence of knowledge wearing the shape of success, and the one it costs money.
    *
    * WHAT IT DOES, in order, because the order is the mechanism. The configured stack is written
-   * FIRST, so a tier-reporting write keeps everything the ordinary one buys: the local layer is
-   * warmed and the invalidation bus still publishes, which is what tells the other processes to drop
-   * their copies. Then the same key and the same value go through the shared store, the one built
-   * with no local layer, whose dead-L2 posture is a rejection rather than a fallback. The tier is
-   * the conjunction: both acknowledge and the answer is `shared`; the configured stack acknowledges
-   * and the shared store refuses and the answer is `local-only`, which is then literally true of
-   * where the bytes are; the configured stack refuses and the answer is `unknown`, because a process
-   * whose own local write failed cannot account for anything.
+   * FIRST, so a tier-reporting write keeps what the ordinary one buys: the local layer is warmed and
+   * the invalidation bus is given its chance to publish. Then the same key and the same value go
+   * through the shared store, the one built with no local layer, whose dead-L2 posture is a rejection
+   * rather than a fallback. The tier is the conjunction: both acknowledge and the answer is `shared`;
+   * the configured stack acknowledges and the shared store refuses and the answer is `local-only`,
+   * which is then literally true of where the bytes are; the configured stack refuses and the answer
+   * is `unknown`, because a process whose own local write failed cannot account for anything.
+   *
+   * **A `shared` TIER IS NOT A PROMISE THAT THE OTHER PROCESSES HAVE BEEN TOLD, and an earlier
+   * version of this paragraph said it was.** The closing round of 2026-11-20 measured the bus:
+   * `CacheStack.set` gates its publish on its OWN L2 client's success (`index.js:1564`), and that
+   * success is swallowed into a `false` the method then hides by returning `true` regardless. So
+   * where the configured stack's remote leg fails while the shared store's succeeds, the bytes are
+   * on the shared tier and no invalidation was published, and nothing in this method can observe the
+   * difference. What a `shared` tier means is exactly what it says: the shared layer holds these
+   * bytes, so a process that READS that layer will see them. A peer still holding an older value in
+   * its own local layer learns nothing from this call, which is why a reader whose correctness
+   * depends on the answer reads the shared layer rather than its own.
    *
    * THE SECOND WRITE IS THE SAME BYTES TO THE SAME KEY, which is only sound because both stores
    * address one keyspace: the key is `prefix:key` from the OPTIONS rather than from the store name,
@@ -253,6 +263,35 @@ export interface TenantCache {
    * records and the reason the AI satellite's single-pod hatch exists.
    */
   writeShared<T>(key: string, value: T, options?: CacheWriteOptions): Promise<CacheWriteResult>
+
+  /**
+   * Whether this process has a shared cache layer at all, which is a fact about the DEPLOYMENT.
+   *
+   * IT EXISTS BECAUSE THE CLOSING ROUND OF 2026-11-20 MEASURED WHAT HAPPENS WITHOUT IT, and four
+   * lenses found the same thing independently. A `shared-only` READ on a host with no peer answers a
+   * MISS, by CTR-09's fail posture, and a miss is indistinguishable from "the shared layer has no
+   * value for this key". CTR-09's own method docblock names that as the trap and says a caller may
+   * compare a miss against something it wrote itself and must never read it as an answer. The AI
+   * satellite's first fail-closed reader did exactly the forbidden thing: it read the miss as "this
+   * tenant's cache epoch has never been rotated", so on a host with no peer its fail-closed keyspace
+   * was pinned to the never-bumped epoch and NO purge could ever move it, while a purge reported
+   * success. A paid, PII-bearing answer stayed collectable after a certified erasure.
+   *
+   * The repair needs one fact and not a second vocabulary: whether a shared layer EXISTS. Where it
+   * does, a fail-closed caller must not accept a local answer, because the fleet is real and cannot
+   * see it. Where it does not, the local layer IS the fleet, sol has already announced that loudly
+   * through {@link TenantCache.read}'s degraded posture, and refusing is a refusal to operate rather
+   * than a control. One predicate, read by both the write and the read, is what keeps the two from
+   * disagreeing about which layer this deployment's answers live in.
+   *
+   * It is `Promise`-shaped because the peer is resolved lazily, once per process, exactly as every
+   * other member here resolves it. The answer cannot change during a process's life: it is the
+   * presence of a package and a parseable configuration, not the reachability of a server. **A
+   * caller must not read `'present'` as "the shared layer is up"**: that is what `writeShared`'s
+   * tier and `read`'s rejection answer, and conflating the two would rebuild the defect above with
+   * the arrow reversed.
+   */
+  sharedTier(): Promise<'present' | 'absent'>
 
   /** Drop one key. Resolves whether or not it was there. */
   forget(key: string): Promise<void>

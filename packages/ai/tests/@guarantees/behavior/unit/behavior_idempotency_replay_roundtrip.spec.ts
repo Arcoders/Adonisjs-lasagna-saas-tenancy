@@ -56,6 +56,9 @@ function fakeStore() {
     // a TIER rather than throwing, because the production implementation catches sol's rejection
     // and turns it into one. `failSet` is `unknown` and not `local-only` on purpose: a store that
     // cannot write at all has not kept the value anywhere, and `local-only` would claim it had.
+    async hasSharedTier() {
+      return true
+    },
     async setShared(tenantId, key, value, ttlMs) {
       if (failSet) return { tier: 'unknown', reason: 'redis down' }
       data.set(`${tenantId}|${key}`, { value, ttlMs })

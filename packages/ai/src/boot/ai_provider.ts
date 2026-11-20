@@ -102,6 +102,19 @@ import AiIdempotencyService, {
   type AiIdempotencyStore,
 } from '../async/idempotency.js'
 import { bentoIdempotencyStore } from '../async/idempotency_store.js'
+
+/**
+ * The tenant id the shared-tier probe asks under, and the reason it is a constant rather than a
+ * tenant.
+ *
+ * `hasSharedTier` answers a fact about THIS PROCESS, the presence of the cache peer, and the answer
+ * is the same for every tenant. It takes a tenant id anyway because the kernel's handle is per
+ * tenant and validates its id, so inventing one here is cheaper than widening that guard or giving
+ * the kernel a second door. It is never used to address a key: the probe reads no value and writes
+ * none. It satisfies the kernel's identifier rule, which admits letters, digits, hyphen and
+ * underscore, and it is deliberately not a UUID so that it cannot be mistaken for a tenant in a log.
+ */
+const SHARED_TIER_PROBE_TENANT = 'ai-shared-tier-probe'
 import ConversationMemoryService, {
   deriveMemoryMacKey,
   type ConversationMemoryDeps,
@@ -847,7 +860,12 @@ export default definePlugin({
     // set, which is the right state for every multi-pod host.
     doctor.register(
       aiIdempotencySharedTierCheck(
-        () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+        () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
+        // The same question the idempotency seam asks on every fail-closed write and read, asked
+        // through the same adapter, so the check cannot drift from what the seam will actually see.
+        // A tenant id is required by the kernel's handle and the answer is the same for every
+        // tenant; the platform's own id is the one this process always has.
+        () => bentoIdempotencyStore(cacheFor).hasSharedTier(SHARED_TIER_PROBE_TENANT)
       )
     )
     // Keep the cost-metering posture visible too: an unbudgeted aiTokens quota
