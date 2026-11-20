@@ -189,8 +189,7 @@ export type AiAuditVerifyResult = {
 export interface AiBatchJobDeps {
     // (undocumented)
     readonly config: AiConfig | undefined;
-    // (undocumented)
-    readonly emitMetric: (tenantId: string, name: string, value: number) => void;
+    readonly emitMetric: AiMetricEmitter;
     // (undocumented)
     readonly ingestion: EmbeddingIngestionService;
     readonly makeAudit: (policyDigest: string | null) => AiEmbeddingAuditSink;
@@ -504,8 +503,7 @@ export interface AIIngestionConfig {
 export interface AiIngestionJobDeps {
     // (undocumented)
     readonly config: AiConfig | undefined;
-    // (undocumented)
-    readonly emitMetric: (tenantId: string, name: string, value: number) => void;
+    readonly emitMetric: AiMetricEmitter;
     // (undocumented)
     readonly ingestion: EmbeddingIngestionService;
     readonly makeAudit: (policyDigest: string | null) => AiEmbeddingAuditSink;
@@ -541,6 +539,11 @@ export interface AIMemoryConfig {
     maxTurns?: number;
     ttlMs?: number;
 }
+
+// @public
+export type AiMetricEmitter = ((tenantId: string, name: string, value: number) => void) & {
+    readonly [EMITTER_BRAND]: 'AiMetricEmitter';
+};
 
 // @public
 export type AiModelCapability = 'vision' | 'tools' | 'jsonMode' | 'reasoning' | 'longContext' | 'embeddings' | (string & {});
@@ -777,6 +780,9 @@ export interface BatchProgress {
     // (undocumented)
     readonly total: number;
 }
+
+// @public
+export function bridgeAiMetrics(emit: (tenantId: string, name: string, value: number) => unknown): AiMetricEmitter;
 
 // @public (undocumented)
 export type CapabilityId = (typeof AI_CAPABILITY_IDS)[number];

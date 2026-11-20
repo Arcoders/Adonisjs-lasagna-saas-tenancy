@@ -1,4 +1,5 @@
 import AIException from '../runtime/ai_exception.js'
+import type { AiMetricEmitter } from '../guards/ai_metric_counters.js'
 import { enforceEmbeddingResidency } from '../egress/residency_gate.js'
 import { jobHostSeamScope } from '../runtime/host_seam.js'
 import {
@@ -126,7 +127,20 @@ export interface AiBatchJobDeps {
   readonly policyEngine?: AiPolicyEngine | undefined
   /** Build the audit sink for this job, given the digest of the policy that governed it. */
   readonly makeAudit: (policyDigest: string | null) => AiEmbeddingAuditSink
-  readonly emitMetric: (tenantId: string, name: string, value: number) => void
+  /**
+   * The fleet-and-tenant metric sink, BRANDED since N7, so a plain arrow does not compile here.
+   *
+   * The type used to be the bare signature, and `=> void` in TypeScript is not "returns nothing",
+   * it is "return value ignored": the one signature that makes assigning an async function legal and
+   * its rejection silent. So `emitMetric: (t, n, v) => metrics.emitMetric(t, n, v)` typechecked at
+   * every wiring site while handing this job a promise nobody attaches a catch to, and inside a
+   * BullMQ worker an unhandled rejection is a thrown job, a thrown job is a retried job, and
+   * retrying a half-finished batch re-pays for every document that already succeeded.
+   *
+   * The only route to one is `bridgeAiMetrics`, whose body owns the catch, so there is no promise at
+   * any wiring site left to forget.
+   */
+  readonly emitMetric: AiMetricEmitter
   /**
    * Publish the running counts. Live: BullMQ's `job.updateProgress`.
    *

@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { bridgeAiMetrics } from '../../../../src/guards/ai_metric_counters.js'
 import { heldReservation } from '../../../helpers/quota_holds.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { runAiIngestionJob } from '../../../../src/async/ai_ingestion_job.js'
@@ -108,7 +109,7 @@ function harness(overrides: Partial<AiIngestionJobDeps> = {}): {
     signal: new AbortController().signal,
     config: {} as unknown as AiConfig,
     makeAudit: () => ({ append: () => void timeline.push('audit') }),
-    emitMetric: () => {},
+    emitMetric: bridgeAiMetrics(() => {}),
     ...overrides,
   }
 

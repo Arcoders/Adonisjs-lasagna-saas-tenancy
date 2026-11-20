@@ -15,6 +15,22 @@ import {
 import { PgEmbeddingAuditSink } from '../audit/audit_sinks.js'
 import { noopEmbeddingAuditSink } from '../audit/audit_seam.js'
 import { bridgeAiMetrics } from '../guards/ai_metric_counters.js'
+
+/**
+ * N7's brand and its sole minter, published from this entry by the user's decision of 2026-11-20.
+ *
+ * `AiBatchJobDeps.emitMetric` and `AiIngestionJobDeps.emitMetric` are in this entry's golden, and
+ * they are `AiMetricEmitter` now, so a host that hand-builds a deps object cannot satisfy them
+ * without the minter. Publishing the type without the minter would be a published requirement no
+ * host could meet, which is the shape this repository calls an unreachable control: the brand's
+ * whole purpose is that the only route to an emitter is the body that owns the catch, so that body
+ * has to come with it.
+ *
+ * Every host going through `processAiBatchJob` or `processAiIngestionJob`, which is this package's
+ * own wiring, is unaffected: the barrel mints the emitter itself, a few lines below.
+ */
+export { bridgeAiMetrics } from '../guards/ai_metric_counters.js'
+export type { AiMetricEmitter } from '../guards/ai_metric_counters.js'
 import { runAiIngestionJob, type AiIngestionJobResult } from './ai_ingestion_job.js'
 import { runAiBatchJob } from './ai_batch_job.js'
 import {

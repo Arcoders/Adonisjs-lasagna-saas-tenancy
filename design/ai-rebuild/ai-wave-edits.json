@@ -1047,6 +1047,11 @@
       "node": "N4 (D9-I4)",
       "landedCommit": "9b1645aae2bf69a3c5036b050ff93b855e2371b3",
       "why": "N4, and this file is the reason the un-export and its rewrites are ONE commit. It drove `validateIdempotencyKeyHeader` directly, so every case in it was green while `/ai/extract` never reached that function at all: it asserted that calling a validator refuses a malformed key, which is true and says nothing about either endpoint. The function is module-private now and the three call sites go through `clientScope`, the only route a controller has, so the same refusals are witnessed at the entry point. **Edited with `readFileSync` and a before-and-after control-byte count**, because this is the spec that drives a non-printable header: grep calls it binary and prints no lines while `grep -c` still answers, which is how a verification pass reads green over a file it never opened."
+    },
+    "tests/@guarantees/behavior/unit/behavior_ai_metric_families.spec.ts": {
+      "node": "N7 (D9-I7)",
+      "landedCommit": "bb6155695f9effeee4f44b22968cba84af013d26",
+      "why": "N7, and this file is why the inversion and the brand are ONE commit. It carried the only two cases in the suite that made a metric sink fail, and both asserted the TRANSPARENT contract: that the minter hands a rejection back so a caller can attach the catch, and that a synchronous throw escapes. N7 inverts exactly that, so both cases asserted the opposite of the new invariant and left alone would have been a green suite pinning a contract that no longer exists. One of them also had a NAME that said the old thing, which is renamed. **It also refutes N7's own measurement** that of the 36 specs mentioning `emitMetric`, zero make one reject or throw: two did, here, which makes the rail’s proposed anti-inert spec the second witness for the class rather than the first."
     }
   }
 }

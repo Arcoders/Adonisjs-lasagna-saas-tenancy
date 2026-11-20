@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { settleRejectionBookkeeping } from '../../../helpers/settle_rejection.js'
 import {
   AI_METRICS_SATELLITE,
   aiBoundFamilyNames,
@@ -212,7 +213,7 @@ test.group('AI Prometheus families', (group) => {
     assert.lengthOf(aiMetricFamilies(), 0)
   })
 
-  test('the bridge forwards the sink promise so a caller can still swallow a failure', async ({
+  test('the bridge SWALLOWS the sink failure itself, so no caller has a promise to forget', async ({
     assert,
   }) => {
     // The streaming spine writes `void Promise.resolve(emit(...)).catch(() => {})` on
@@ -220,12 +221,30 @@ test.group('AI Prometheus families', (group) => {
     // A bridge that discarded the promise would hand it `undefined` to attach that catch
     // to and leave the real rejection floating, which under Node's default
     // --unhandled-rejections=throw takes the process down mid-stream.
+    // N7 INVERTED THIS CASE'S CONTRACT, and it is the only case in the suite that had one to
+    // invert. It asserted that the minter is TRANSPARENT: that it hands the sink's promise back so
+    // the caller can write `void Promise.resolve(...).catch(() => {})`. That requirement on callers
+    // was honoured at one wiring site out of twenty-four, and `=> void` is "return value ignored",
+    // so every other site assigned an async function and left the rejection floating. The catch
+    // lives in the minter now, so what this case asserts is the opposite and stronger thing: the
+    // emitter answers `undefined`, the fleet count still moved, and the rejection never escapes.
+    //
+    // It also refutes N7's own measurement that "of the 36 specs mentioning emitMetric today, zero
+    // make one reject or throw". This one did, which is why the design's proposed anti-inert spec is
+    // not the first witness for the class but the second.
     const sink = bridgeAiMetrics(async () => {
       throw new Error('metrics backend down')
     })
-    const returned = sink('t1', AI_REQUESTS_METRIC, 1)
-    assert.instanceOf(returned, Promise)
-    await assert.rejects(() => returned as Promise<void>, /metrics backend down/)
+    const captured: unknown[] = []
+    const onUnhandled = (reason: unknown) => captured.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      assert.isUndefined(sink('t1', AI_REQUESTS_METRIC, 1))
+      await settleRejectionBookkeeping()
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+    assert.lengthOf(captured, 0, 'the backend failure never reaches the caller or the process')
     assert.deepEqual(familyNamed(aiMetricFamilies(), 'ai_requests_total')!.samples, [
       { labels: {}, value: 1 },
     ])
@@ -369,10 +388,18 @@ test.group('AI Prometheus families', (group) => {
   test('a failing per-tenant sink still counts on the fleet rail', ({ assert }) => {
     // The bridge runs the counter FIRST, so the fleet number survives a metrics
     // backend that is having a bad day.
+    //
+    // N7 INVERTED THE SECOND HALF OF THIS CASE TOO. It asserted that a SYNCHRONOUS throw from the
+    // sink escapes, which is the sibling of the rejection the case above used to let through, and
+    // it escapes for the same reason it used to: nothing between the sink and the caller caught
+    // anything. Inside a BullMQ worker that is a thrown job, a thrown job is a retried job, and
+    // retrying a half-finished batch re-pays for every document that already succeeded. The
+    // minter's try owns it now, and the two paths stay distinct in the body: a synchronous throw is
+    // the `catch`, a rejection is the `.catch`.
     const sink = bridgeAiMetrics(() => {
       throw new Error('metrics backend down')
     })
-    assert.throws(() => sink('t1', AI_REQUESTS_METRIC, 1))
+    assert.doesNotThrow(() => sink('t1', AI_REQUESTS_METRIC, 1))
     assert.deepEqual(familyNamed(aiMetricFamilies(), 'ai_requests_total')!.samples, [
       { labels: {}, value: 1 },
     ])

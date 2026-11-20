@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { bridgeAiMetrics } from '../../../../src/guards/ai_metric_counters.js'
 import { runAiBatchJob, type AiBatchJobDeps } from '../../../../src/async/ai_batch_job.js'
 import { buildBatchJobPayload, type AiBatchJobItem } from '../../../../src/async/batch_offload.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
@@ -97,7 +98,10 @@ function harness(
         }
       },
     }),
-    emitMetric: (_tenantId, name) => metrics.push(name),
+    // N7. A plain arrow is not assignable to a branded emitter, which is the mechanism: the
+    // only route to one is the minter whose body owns the catch. The fixture gets its emitter the
+    // same way production does, so a double cannot be in a state the wiring cannot be in.
+    emitMetric: bridgeAiMetrics((_tenantId: string, name: string) => metrics.push(name)),
     reportProgress: (snapshot) => {
       progress.push({ ...snapshot })
     },

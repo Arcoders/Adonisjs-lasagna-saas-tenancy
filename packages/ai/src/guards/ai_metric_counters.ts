@@ -401,28 +401,80 @@ export function countAiMetric(name: string, value: number): void {
 }
 
 /**
+ * The brand that makes an `AiMetricEmitter` unforgeable, and it is NOT exported.
+ *
+ * N7's mechanism. `AiMetricEmitter` was `(t, n, v) => void`, and in TypeScript `=> void` is not
+ * "returns nothing", it is "return value ignored": the ONE signature that makes assigning an async
+ * function legal and its rejection silent. So `emitMetric: (t, n, v) => metrics.emitMetric(t, n, v)`
+ * typechecked at every wiring site while handing the job a promise nobody would ever attach a catch
+ * to, and a thrown job is a RETRIED job, which for a half-finished batch is a money bug.
+ *
+ * The docblock below used to turn that into a requirement on CALLERS, honoured at exactly one wiring
+ * out of twenty-four. A requirement on callers is a control at the consumption site instead of at
+ * the seam that owns it, and the brand moves it to the seam once: a plain arrow function is not
+ * assignable to a branded function type, so no wiring site can build its own emitter closure and the
+ * only route to one is the minter whose body owns the catch. That reaches every site a rename cannot
+ * escape, which is why the first design's name-keyed scan was withdrawn: keyed on the literal
+ * `metrics.emitMetric(`, a differently named service defeats it textually.
+ */
+declare const EMITTER_BRAND: unique symbol
+
+/**
+ * A metric emitter: synchronous, total, and obtainable only from {@link bridgeAiMetrics}.
+ *
+ * The brand is a PHANTOM the type carries and nothing assigns, with the single sanctioned `as` in
+ * the minter. That is the kernel's own idiom; writing the key into a literal would be a
+ * `ReferenceError`, because `declare const` declares a type and no value.
+ */
+export type AiMetricEmitter = ((tenantId: string, name: string, value: number) => void) & {
+  readonly [EMITTER_BRAND]: 'AiMetricEmitter'
+}
+
+/**
  * Wrap a per-tenant metric sink so every write also lands on the fleet counters.
  *
- * This is the ONE place the two rails are joined. Wiring the Prometheus counter
- * at each call site instead would mean every new metric needs remembering twice,
- * and the one that gets forgotten is always the one an operator needed at 3am.
+ * This is the ONE place the two rails are joined, and since N7 it is also the one place an emitter
+ * comes from. Wiring the Prometheus counter at each call site instead would mean every new metric
+ * needs remembering twice, and the one that gets forgotten is always the one an operator needed at
+ * 3am.
  *
- * The wrapper is TRANSPARENT: it counts first, then returns whatever the sink
- * returned, promise included. That matters more than it looks. Callers like the
- * streaming spine deliberately write
- * `void Promise.resolve(emit(...)).catch(() => {})` so a metrics-backend failure
- * is swallowed rather than surfacing as an unhandled rejection; a bridge that
- * discarded the promise would hand them `undefined` to attach the catch to and
- * leave the real rejection floating. Counting first is what keeps the fleet
- * number correct even when the backend is down.
+ * **IT COUNTS FIRST AND THEN SWALLOWS THE BACKEND ITSELF**, which is the change. It used to be
+ * TRANSPARENT: it counted and then returned whatever the sink returned, promise included, and its
+ * docblock argued that callers deliberately write `void Promise.resolve(emit(...)).catch(() => {})`
+ * so a metrics-backend failure is swallowed rather than surfacing as an unhandled rejection. That
+ * was honoured at one wiring site out of twenty-four. The catch lives here now, so there is no
+ * promise at any wiring site to forget, and `<TReturn>` is GONE: the generic is what let a caller
+ * receive a promise at all, and keeping it while branding the type would have left the brand
+ * describing a function whose return value still mattered.
+ *
+ * Counting BEFORE the backend call keeps the fleet number correct when the backend is down, which
+ * the previous docblock already argued for and which is now a property of this body rather than of
+ * each caller's memory.
+ *
+ * **Fail-open by an explicit policy attached to the seam**, and the load-bearing half is not the
+ * request path: a metrics failure must never take a BullMQ worker down, because a thrown job is a
+ * retried job and retrying a half-finished batch re-pays for every document that already succeeded.
+ *
+ * What this does not close: the brand forces a shape and never a behaviour. It forces every site to
+ * obtain its emitter here; it does not force this body to keep the `.catch()`, which is what the
+ * mutant spec is for.
  */
-export function bridgeAiMetrics<TReturn>(
-  emit: (tenantId: string, name: string, value: number) => TReturn
-): (tenantId: string, name: string, value: number) => TReturn {
-  return (tenantId, name, value) => {
+export function bridgeAiMetrics(
+  emit: (tenantId: string, name: string, value: number) => unknown
+): AiMetricEmitter {
+  const emitter = (tenantId: string, name: string, value: number): void => {
     countAiMetric(name, value)
-    return emit(tenantId, name, value)
+    try {
+      // `void` plus a catch, not an await: this is synchronous by contract and the backend's
+      // outcome is nobody's business above this line. A sink that throws synchronously is caught by
+      // the try; one that rejects is caught by the `.catch`, and the two are different paths.
+      void Promise.resolve(emit(tenantId, name, value)).catch(() => {})
+    } catch {
+      // Deliberately empty. The alternative is that a metrics backend decides whether a tenant's
+      // batch job gets retried.
+    }
   }
+  return emitter as AiMetricEmitter
 }
 
 /** Test seam: forget the fleet counters so a spec asserts absolute values. */
