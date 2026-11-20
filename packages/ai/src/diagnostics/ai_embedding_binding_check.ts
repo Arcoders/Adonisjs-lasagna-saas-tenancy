@@ -64,6 +64,24 @@ export function aiEmbeddingBindingCheck(deps: AiEmbeddingBindingCheckDeps): Doct
     async run(ctx): Promise<DiagnosisIssue[]> {
       if (!deps.getAiConfig()?.embedding) return []
 
+      // W8 OF `05-egress.md`, FOUND BY ITS OWN SCAN. This loop over zero tenants returned
+      // `[]`, and in a doctor report `[]` is the shape of "I looked and found nothing wrong".
+      // A `--tenant` filter that matches nothing produces exactly that, which is when an
+      // operator is least able to tell the two apart.
+      if (ctx.tenants.length === 0) {
+        return [
+          {
+            code: 'ai_embedding_binding_unread',
+            severity: 'info',
+            message:
+              'No tenant was in scope, so no embeddings binding was probed. This is not a ' +
+              'clean result: run `node ace tenant:doctor --check=ai_embedding_binding` ' +
+              'without a tenant filter.',
+            scope: 'platform',
+          },
+        ]
+      }
+
       const issues: DiagnosisIssue[] = []
       for (const tenant of ctx.tenants) {
         // Only a live tenant has a placement to probe; a suspended, failed or

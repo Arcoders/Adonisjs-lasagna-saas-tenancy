@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import {
   STOP_EVENT,
+  STOP_FATALITY,
   classifyStopReason,
   isFatalStop,
   sanitizeStopReason,
@@ -40,6 +41,28 @@ test.group('stop reason | the classifier', () => {
     // is exactly the silent-pass this module exists to prevent.
     assert.equal(classifyStopReason('anthropic', 'stop'), 'unknown')
     assert.equal(classifyStopReason('openai', 'end_turn'), 'unknown')
+  })
+
+  test('isFatalStop is the fatality table read, for every member of the union', ({ assert }) => {
+    // W8. `isFatalStop` was `disposition === 'refused' || disposition === 'unknown'`, which
+    // compiles clean for a union that has grown a member and classifies the new one as non-fatal
+    // BY DEFAULT: the silent absorption the invariant exists to stop, planted by the fix itself.
+    // The fix-order row says to land the table before adding `tool_calls_empty` for exactly that
+    // reason.
+    //
+    // WHAT THIS CASE CANNOT DO, measured rather than assumed: reverting `isFatalStop` to the old
+    // boolean was planted and the typecheck stayed CLEAN and this case stayed GREEN, because the
+    // two agree on every member that exists today. The compiler holds the TABLE's totality and
+    // nothing holds that `isFatalStop` reads it. So this is a derivation rather than a guard: it
+    // makes the day they disagree visible, and that day is the day somebody adds a member.
+    for (const disposition of Object.keys(STOP_FATALITY) as AiStopDisposition[]) {
+      assert.equal(
+        isFatalStop(disposition),
+        STOP_FATALITY[disposition] === 'fatal',
+        `${disposition} is classified once, in STOP_FATALITY`
+      )
+    }
+    assert.equal(STOP_FATALITY.tool_calls_empty, 'recorded', "W8's stated fail posture")
   })
 
   test('a word from neither table is unknown, and unknown is fatal', ({ assert }) => {
@@ -134,6 +157,34 @@ test.group('stop reason | anthropic', () => {
     assert.equal(fragments[0]?.tokens, 12)
   })
 
+  test('a tool_use round that finalized NO call gets its own disposition', async ({ assert }) => {
+    // W8. The vendor sends `tool_use` whether or not a usable call came with it, so before this a
+    // round that announced a call and produced none ended exactly like a clean answer: the
+    // fragment count was the same, the audit row said `completed`, the tool loop had nothing to
+    // run, and no event anywhere said so. "Nothing was looked at" was spelled exactly like
+    // "nothing was wrong".
+    //
+    // Here the block is opened and never completed, so `finalizeToolCalls` yields nothing.
+    const fragments = await collect(
+      parseAnthropicStream(
+        byteSource(
+          `event: content_block_start\ndata: ${JSON.stringify({
+            index: 0,
+            content_block: { type: 'tool_use', id: 'c1', name: 'read' },
+          })}\n\n`,
+          anthropicStop('tool_use')
+        )
+      )
+    )
+    assert.deepEqual(
+      fragments.map((fragment) => fragment.event),
+      [STOP_EVENT],
+      'no tool_call, and a stop fragment where there used to be silence'
+    )
+    assert.equal(fragments[0]?.stopReason, 'tool_calls_empty')
+    assert.equal(fragments[0]?.data, 'tool_use', 'the vendor word is still carried out')
+  })
+
   test('a tool_use stop still emits its tool calls and no stop fragment', async ({ assert }) => {
     const fragments = await collect(
       parseAnthropicStream(
@@ -155,6 +206,49 @@ test.group('stop reason | anthropic', () => {
 })
 
 test.group('stop reason | openai-compatible', () => {
+  test('a tool_calls round that finalized NO call gets its own disposition', async ({ assert }) => {
+    // The same defect in the other dialect, and `openai_sse.ts` is where it is cheapest to reach:
+    // an entry with no id is DISCARDED on purpose and documented as such, so a round whose only
+    // tool entry was id-less finalized nothing, and the case that covered it asserted
+    // `assert.lengthOf(calls, 0)` and said nothing at all about the outcome.
+    const idless = `data: ${JSON.stringify({
+      choices: [
+        { delta: { tool_calls: [{ index: 0, function: { name: 'read', arguments: '{}' } }] } },
+      ],
+    })}\n\n`
+    const fragments = await collect(
+      parseOpenAiStream(byteSource(idless, openAiFinish('tool_calls')))
+    )
+    assert.deepEqual(
+      fragments.map((fragment) => fragment.event),
+      [STOP_EVENT]
+    )
+    assert.equal(fragments[0]?.stopReason, 'tool_calls_empty')
+  })
+
+  test('a tool_calls round that DID finalize a call still emits no stop', async ({ assert }) => {
+    // The anti-inert half: a disposition that fired whatever the round did would pass the case
+    // above while reporting every real tool round as empty, and the whole point is that the two
+    // are now different.
+    const named = `data: ${JSON.stringify({
+      choices: [
+        {
+          delta: {
+            tool_calls: [{ index: 0, id: 'c1', function: { name: 'read', arguments: '{}' } }],
+          },
+        },
+      ],
+    })}\n\n`
+    const fragments = await collect(
+      parseOpenAiStream(byteSource(named, openAiFinish('tool_calls')))
+    )
+    assert.deepEqual(
+      fragments.map((fragment) => fragment.event),
+      ['tool_call'],
+      'a round that called a tool is still a clean end'
+    )
+  })
+
   test('a clean end emits nothing extra', async ({ assert }) => {
     const fragments = await collect(parseOpenAiStream(byteSource(openAiFinish('stop'))))
     assert.lengthOf(fragments, 0)
@@ -211,6 +305,7 @@ test.group('stop reason | totality', () => {
       paused: false,
       refused: true,
       unknown: true,
+      tool_calls_empty: false,
     }
     for (const [disposition, fatal] of Object.entries(decided)) {
       assert.equal(isFatalStop(disposition as AiStopDisposition), fatal, disposition)

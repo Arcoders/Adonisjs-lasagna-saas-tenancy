@@ -151,6 +151,7 @@ import {
   DEFAULT_MEMORY_MAX_TURNS,
   DEFAULT_RETRIEVAL_LIMIT,
   MAX_RETRIEVAL_LIMIT,
+  AI_MODEL_SUNSET_ANNOUNCED_METRIC,
   AI_PROVIDER_CIRCUIT_REROUTED_METRIC,
   AI_BUDGET_REMAINING_HEADER,
   AI_BUDGET_WARNING_HEADER,
@@ -1460,6 +1461,16 @@ export default class AiChatController {
 
     const provider = this.deps.registry.get(outcome.choice.entry.provider)
     if (!provider) return undefined
+    // W8. The one fact `effectiveStatus` hides: this model is announced to disappear and the
+    // date has not come, so every filter reads it as active. Counted once per routed request
+    // rather than guarded, because a guard here would fire for the whole window.
+    if (outcome.choice.sunsetOn !== undefined) {
+      try {
+        this.deps.emitMetric?.(tenant.id, AI_MODEL_SUNSET_ANNOUNCED_METRIC, 1)
+      } catch {
+        /* metrics are best-effort */
+      }
+    }
     return {
       provider,
       model: outcome.choice.entry.id,

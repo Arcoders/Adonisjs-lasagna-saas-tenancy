@@ -170,6 +170,22 @@ export interface RouteChoice {
   readonly admitted: boolean
   /** The vendor has announced this model's end and the date has arrived. */
   readonly deprecated: boolean
+  /**
+   * The date this model is announced to disappear, when that date has NOT arrived yet.
+   *
+   * W8 of `05-egress.md`. `effectiveStatus` answers `'active'` for a `sunset` entry dated in
+   * the future, which is the entire point of announcing one: the operator gets a window
+   * instead of a model disappearing on the morning the vendor turns it off. But nothing read
+   * that window, so the masked state was spelled exactly like an ordinary active model and the
+   * window passed in silence. Undefined means there is nothing announced, which is the usual
+   * case and is not the same fact as "announced for a date that has come", which is
+   * {@link deprecated}.
+   *
+   * It is a VALUE here and a doctor check plus a counter downstream, deliberately NOT a
+   * per-request guard: `ai_guard_registry.ts` refused a guard that would cry on every request
+   * for as long as the window lasts, and that refusal is right.
+   */
+  readonly sunsetOn: string | undefined
 }
 
 /** What came of routing. A union, so a caller cannot read a choice off a refusal. */
@@ -643,7 +659,25 @@ function choose(
       metadata: { model: clip(entry.id), provider: clip(entry.provider) },
     })
   }
-  return { entry, admitted, deprecated }
+  return { entry, admitted, deprecated, sunsetOn: announcedSunset(entry, today) }
+}
+
+/**
+ * The announced end date of a model that has not reached it, or undefined.
+ *
+ * W8. This is the one fact `effectiveStatus` deliberately hides: it answers `'active'` for a
+ * future-dated `sunset`, which is correct for every filter and for the comparator, and leaves
+ * the window itself unreadable by anything downstream. A model announced to disappear in three
+ * weeks was indistinguishable from one with no end announced at all.
+ *
+ * Not emitted here. A guard on this path would fire once per request for the whole window,
+ * which `ai_guard_registry.ts` refused, so the value travels and a doctor check and a counter
+ * are what read it.
+ */
+function announcedSunset(entry: ModelCatalogEntry, today: string): string | undefined {
+  if (entry.status !== 'sunset') return undefined
+  if (entry.statusOn === undefined || entry.statusOn <= today) return undefined
+  return entry.statusOn
 }
 
 /**

@@ -896,6 +896,26 @@
     "tests/@guarantees/behavior/unit/behavior_model_catalog_admission.spec.ts": {
       "node": "05-egress.md's W5 (D1-I5)",
       "why": "W5. Five new cases and one renamed. The renamed one is the point: its duplicate was a SAME-PROVIDER spread, which is the shape the old dedupe and the new one both refuse, so it could never have seen the defect. The new cases seed two rows with one id on two providers, the element bound with a one-item list carrying five megabytes, which is the mutant the invariant names, the exact-ceiling boundary in both directions, both array length bounds, the row key’s separator, and that a refusal detail carries the clipped head of an id and not the whole of it."
+    },
+    "CHANGELOG.md": {
+      "node": "05-egress.md's W8 (D1-I8)",
+      "why": "W8. The release note for the one BREAKING movement of published text this rail takes: `AiStopDisposition` gains `'tool_calls_empty'`, a member a host switching exhaustively on it will have to handle. The note says why the additive dodge was refused: giving the union the `(string & {})` tail nine other published unions carry would dissolve the compile gates on `ABORT_REASON_BY_STOP` and `STOP_FATALITY` into index signatures, which is the trap the member exists to avoid rather than enter. Taken by the user’s decision of 2026-11-20. It also records the three new doctor codes and the lifecycle counter."
+    },
+    "src/providers/wire/stop_reason.ts": {
+      "node": "05-egress.md's W8 (D1-I8)",
+      "why": "W8. Three changes and the order between them is the fix-order row. First `STOP_FATALITY`, a total `Record` over the disposition union, replacing `isFatalStop`’s boolean `||`: that condition compiles clean for a union that has grown a member and classifies the new one as non-fatal BY DEFAULT, which is the silent absorption this invariant exists to stop and which the fix itself would have planted. THEN the member: `tool_calls_empty`, for a round that said it was calling a tool and called none. The vendor sends the same word either way, which classified as `normal`, so that round ended with the same fragment count, an audit row reading `completed`, nothing for the tool loop to run and no event anywhere saying so. And `stopFragment` takes the finalized call count as a REQUIRED fourth parameter, which is the whole mechanism: the decision lives once and neither dialect compiles without handing the number over, where a default would have put it back in two places and made the one that forgot look correct. `TOOL_CALL_STOP_REASONS` is a total `Record` over the dialects, so a third dialect is a compile error rather than a parser whose empty round goes back to looking clean."
+    },
+    "src/services/ai_endpoint_check.ts": {
+      "node": "05-egress.md's W8 (D1-I8)",
+      "why": "W8. Zero registered providers is reported rather than returned as `[]`. The loop iterated nothing and the check answered with an empty list, which in a doctor report is the shape of \"I looked and found nothing wrong\". It is a reachable state: a host that allow-lists a provider name whose registration never ran gets exactly this, and the endpoint probe was the one check positioned to notice. `ai_endpoint_no_providers` at `warn`, because nothing on that deployment is reachable."
+    },
+    "src/services/ai_embedding_binding_check.ts": {
+      "node": "05-egress.md's W8 (D1-I8)",
+      "why": "W8, AND ITS OWN SCAN FOUND THIS ONE. The check walked `ctx.tenants` with no length test, so a `--tenant` filter matching nothing produced `[]`, the same ambiguity one file over. `ai_embedding_binding_unread` at `info` says what was read instead. Found by `check-ai-doctor-nonempty-verdict.mjs` on its first run over the tree rather than by reading, which is the only reason it is in this commit."
+    },
+    "tests/@guarantees/behavior/unit/behavior_model_stop_reason.spec.ts": {
+      "node": "05-egress.md's W8 (D1-I8)",
+      "why": "W8. Four new cases. Two are the empty-call round in each dialect, and the Anthropic one is the cheapest reproduction there is: open a tool block and never complete it. The third is the ANTI-INERT half, a round that did finalize a call and must still end clean, because a disposition that fired whatever the round did would pass the first two and report every real tool round as empty. The fourth reads `isFatalStop` against `STOP_FATALITY` for every member, and says in its own comment what it cannot do: reverting that function to the old boolean was planted and the typecheck stayed clean and the case stayed green, because the two agree on every member that exists today. The compiler holds the table’s totality and nothing holds that the function reads it."
     }
   }
 }

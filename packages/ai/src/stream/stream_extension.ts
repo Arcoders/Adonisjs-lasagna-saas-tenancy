@@ -238,6 +238,10 @@ export type StreamAbortReason =
   | 'model_paused'
   | 'model_refused'
   | 'model_stop_unknown'
+  // W8. A round that said it was calling a tool and called none. RECORDED rather than fatal,
+  // so the bytes that arrived still reach the caller, but it is its own word: the whole
+  // defect was that this state and a clean answer were spelled the same.
+  | 'model_tool_calls_empty'
 
 /**
  * One stop disposition to the abort reason it becomes. Total over the
@@ -252,6 +256,7 @@ const ABORT_REASON_BY_STOP: Record<AiStopDisposition, StreamAbortReason | undefi
   paused: 'model_paused',
   refused: 'model_refused',
   unknown: 'model_stop_unknown',
+  tool_calls_empty: 'model_tool_calls_empty',
 }
 
 /**

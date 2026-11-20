@@ -143,6 +143,25 @@ export function aiEndpointCheck(deps: AiEndpointCheckDeps): DoctorCheck {
         ]
       }
 
+      // W8. ZERO PROVIDERS IS NOT A CLEAN RUN, and before this it answered like one. The loop
+      // below iterated nothing and the check returned `[]`, which in a doctor report is the
+      // shape of "I looked and found nothing wrong". A deployment whose registry came back empty
+      // is reachable: a host that allow-lists a provider name whose registration never ran gets
+      // exactly this, and the endpoint probe was the one check positioned to notice.
+      if (providers.length === 0) {
+        return [
+          {
+            code: 'ai_endpoint_no_providers',
+            severity: 'warn',
+            message:
+              'No AI provider is registered, so no model endpoint was probed. Nothing here is ' +
+              'reachable: check that the providers named in config.ai.allowedProviders are ' +
+              'registered by a provider that actually ran.',
+            scope: 'platform',
+          },
+        ]
+      }
+
       const deadlineMs = deps.deadlineMs ?? AI_PROBE_DEADLINE_MS
       const issues: DiagnosisIssue[] = []
 

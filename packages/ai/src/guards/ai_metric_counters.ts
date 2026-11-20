@@ -39,6 +39,7 @@ import {
   AI_OUTPUT_REDACTED_METRIC,
   AI_PROVIDER_AUTH_REJECTED_METRIC,
   AI_PROVIDER_CIRCUIT_OPEN_METRIC,
+  AI_MODEL_SUNSET_ANNOUNCED_METRIC,
   AI_PROVIDER_CIRCUIT_REROUTED_METRIC,
   AI_REQUESTS_METRIC,
   AI_STREAM_DISCONNECTS_METRIC,
@@ -271,6 +272,20 @@ const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
     family: 'ai_provider_circuit_events_total',
     labels: { event: 'rerouted' },
   },
+  // W8. ITS OWN FAMILY, for the reason this file keeps repeating: the series over a family
+  // are supposed to PARTITION a population, and a model announcing its end is not a circuit
+  // event or a cost event. It is the LIFECYCLE of a model the host declared, and the family
+  // is named for that so the deprecation and the retirement have somewhere to go beside it.
+  //
+  // The fact it counts is the one `effectiveStatus` hides on purpose: a `sunset` entry dated
+  // in the future reads as `active`, which is right for every filter and leaves the window
+  // unreadable. It is a counter and a doctor check rather than a guard, because
+  // `ai_guard_registry.ts` refused a guard that would cry on every request for as long as
+  // the window lasts.
+  [AI_MODEL_SUNSET_ANNOUNCED_METRIC]: {
+    family: 'ai_model_lifecycle_total',
+    labels: { event: 'sunset_announced' },
+  },
   // The offload lifecycle, as one family partitioned by outcome. `submitted` counts
   // requests that were queued; `completed` and `failed` count jobs that finished, and
   // they do NOT sum to `submitted` while jobs are in flight, which is the whole
@@ -331,6 +346,8 @@ const FAMILY_HELP: Readonly<Record<string, string>> = {
   ai_output_guarded_total: 'Output and injection guard actions by kind.',
   ai_output_dlp_total:
     'Built-in output detector matches, by detector. Counts matches, not streams: one answer can carry several. The configured onMatch decides whether a match masked, blocked or only counted, so this family is the same number under all three and the block rate is read from ai_guard_rejections_total{guard="guard.ai_output_dlp_blocked"}.',
+  ai_model_lifecycle_total:
+    'Lifecycle events of the models a host declares in its catalog, by event. `sunset_announced` counts routed requests that landed on a model whose end is announced for a date that has NOT arrived yet, which is the state `effectiveStatus` reports as `active` and which no other signal can see: the window is the point of announcing one, and before this nothing read it. The arrived case is a guard, `guard.ai_model_deprecated`.',
   ai_provider_auth_rejected_total:
     'Provider credential rejections (401 or 403) that real traffic met, as opposed to the probe.',
   ai_provider_circuit_events_total: 'Provider circuit refusals and re-routes.',

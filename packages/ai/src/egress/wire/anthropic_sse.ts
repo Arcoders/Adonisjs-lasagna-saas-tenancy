@@ -53,6 +53,9 @@ export async function* parseAnthropicStream(
   // Held rather than yielded where it is read, so it can be the LAST fragment of
   // the stream. See the emission below for why that placement is load-bearing.
   let pendingStop: string | undefined
+  // W8. The count `stopFragment` requires, for the reason its sibling dialect states: the vendor
+  // word for "I called a tool" is the same whether a usable call came with it or not.
+  let finalizedToolCalls = 0
 
   for await (const frame of parseSseFrames(source)) {
     if (frame.event === 'message_stop' || frame.data === '[DONE]') break
@@ -98,6 +101,7 @@ export async function* parseAnthropicStream(
       if (stopReason === 'tool_use') {
         for (const call of finalizeToolCalls(toolBlocks)) {
           yield { data: '', tokens: 0, event: 'tool_call', toolCall: call, ...stamp }
+          finalizedToolCalls += 1
         }
         toolBlocks.clear() // consumed: never re-emit a call
       }
@@ -106,7 +110,7 @@ export async function* parseAnthropicStream(
   }
 
   // Last, always: see {@link stopFragment} for why the placement is not cosmetic.
-  const stop = stopFragment('anthropic', pendingStop, modelVersion)
+  const stop = stopFragment('anthropic', pendingStop, modelVersion, finalizedToolCalls)
   if (stop) yield stop
 }
 

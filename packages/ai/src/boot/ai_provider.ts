@@ -147,6 +147,7 @@ import {
 } from '../diagnostics/ai_embedding_binding_check.js'
 import { aiInjectionCheck } from '../diagnostics/ai_injection_check.js'
 import { aiMemoryCheck } from '../diagnostics/ai_memory_check.js'
+import { aiModelSunsetCheck } from '../diagnostics/ai_model_sunset_check.js'
 import { aiProviderCircuitCheck } from '../diagnostics/ai_provider_circuit_check.js'
 import { aiToolsCheck, aiToolsPosture } from '../diagnostics/ai_tools_check.js'
 import { setAiGuardMetricSink } from '../guards/ai_guard_audit.js'
@@ -920,6 +921,14 @@ export default definePlugin({
       aiProviderCircuitCheck({
         getAiConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
         snapshot: () => providerCircuit.snapshot(),
+      })
+    )
+    // W8. Registered unconditionally, like every check on this rail: one that only appears when a
+    // catalog is configured cannot tell an operator that none is, and the check returns nothing
+    // when there is no `models` block rather than being absent.
+    doctor.register(
+      aiModelSunsetCheck({
+        getAiConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
       })
     )
     // Contribute the AI families to the operator's Prometheus scrape. Registered

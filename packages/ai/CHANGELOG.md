@@ -3,6 +3,35 @@
 All notable changes to `@adonisjs-lasagna/ai` are documented here. This project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+Breaking:
+- **`AiStopDisposition` gains `'tool_calls_empty'`.** The union is exported and reaches a host
+  through `StreamFragment.stopReason`, so a host switching exhaustively on it will stop compiling
+  until it handles the new member. It is a `recorded` disposition, not a fatal one: the bytes that
+  arrived still reach the caller, and `isFatalStop` answers false for it.
+
+  The member exists because the state it names was previously indistinguishable from a clean
+  answer. A model that says it is calling a tool and then calls none sends the same wire word
+  either way (`tool_use`, `tool_calls`), which classified as `normal`, so the round ended with the
+  same fragment count, an audit row reading `completed`, nothing for the tool loop to run, and no
+  event anywhere saying so. The additive alternative, giving the union the `(string & {})` tail
+  nine other published unions carry, was refused: it would dissolve the compile gates on
+  `ABORT_REASON_BY_STOP` and `STOP_FATALITY` into index signatures, which is the trap this member
+  exists to avoid rather than enter.
+
+  Taken deliberately as the second movement of published text in this package, by the user's
+  decision of 2026-11-20. `05-egress.md`'s W8 is the invariant; the api-extractor goldens move in
+  the same change.
+
+Added:
+- **`ai_endpoint_no_providers`** and **`ai_model_sunset_announced` / `ai_model_sunset_unread`**
+  doctor codes, plus the `ai_model_lifecycle_total{event="sunset_announced"}` counter. Between
+  them they report two states that used to be silent: a registry with no provider in it (which the
+  endpoint probe reported as an empty, clean-looking verdict) and a model whose announced end has
+  not arrived, which every filter and the router correctly read as active and nothing read as a
+  window.
+
 ## [0.1.0]
 
 **Introduced the AI satellite as experimental**: the streaming spine and the

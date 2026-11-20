@@ -138,7 +138,7 @@ export interface AIProviderProbe {
 }
 
 // @public
-export type AiStopDisposition = 'normal' | 'truncated' | 'paused' | 'refused' | 'unknown';
+export type AiStopDisposition = 'normal' | 'truncated' | 'paused' | 'refused' | 'unknown' | 'tool_calls_empty';
 
 // @public
 export interface AIStreamRequest {

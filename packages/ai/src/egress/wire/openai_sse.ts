@@ -50,6 +50,12 @@ export async function* parseOpenAiStream(
   // that frame, so a stop emitted in place would let a consumer stop before the
   // only number that says what the call cost. See {@link stopFragment}.
   let pendingStop: string | undefined
+  // W8. How many calls this round actually finalized, which `stopFragment` REQUIRES. The
+  // vendor sends `tool_calls` whether or not a usable call came with it, so this count is the
+  // only thing that can tell a round that called a tool from one that announced a call and
+  // produced nothing: the id-less fragment at the discard below is dropped on purpose, and a
+  // round made entirely of those used to end exactly like a clean answer.
+  let finalizedToolCalls = 0
 
   for await (const frame of parseSseFrames(source)) {
     if (frame.data === '[DONE]') break
@@ -72,6 +78,7 @@ export async function* parseOpenAiStream(
     if (finishReason === 'tool_calls') {
       for (const call of finalizeToolCalls(toolCalls)) {
         yield { data: '', tokens: 0, event: 'tool_call', toolCall: call, ...stamp }
+        finalizedToolCalls += 1
       }
       toolCalls.clear() // consumed: never re-emit a call
     }
@@ -86,7 +93,7 @@ export async function* parseOpenAiStream(
   }
 
   // Last, after every usage frame this stream had to offer.
-  const stop = stopFragment('openai', pendingStop, modelVersion)
+  const stop = stopFragment('openai', pendingStop, modelVersion, finalizedToolCalls)
   if (stop) yield stop
 }
 

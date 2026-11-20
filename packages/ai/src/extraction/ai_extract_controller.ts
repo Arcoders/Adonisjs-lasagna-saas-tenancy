@@ -120,6 +120,8 @@ import {
 import { buildDerivationTrace, type DerivationReference } from './derivation_trace.js'
 import type { PredicateOutcome } from './field_predicates.js'
 import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../config/constants.js'
+import { AI_MODEL_SUNSET_ANNOUNCED_METRIC } from '../config/constants.js'
+import type { EmitMetric } from '../stream/stream_extension.js'
 import { httpStatusForAiCode } from '../runtime/ai_exception.js'
 import { clampToModelBound } from '../config/model_catalog.js'
 import type { HostSeamScope } from '../runtime/host_seam.js'
@@ -329,6 +331,14 @@ export interface AiExtractControllerDeps {
   idempotency: AiIdempotencyService
   liveness: TenantLivenessWatcher
   config: AiConfig | undefined
+  /**
+   * Per-tenant integer metrics, satisfied by the kernel's `MetricsService.emitMetric`.
+   *
+   * W8 added the first reader on this rail: a routed request landing on a model whose announced
+   * end has not arrived yet is the one fact `effectiveStatus` hides, and it is counted rather than
+   * guarded because a guard would fire for the whole window.
+   */
+  emitMetric?: EmitMetric
   /** The per-key request rate limiter. Default: a disabled limiter. */
   rateLimiter?: AiRateLimiter
   /** The attribution seam. Default: the no-op sink. */
@@ -884,6 +894,15 @@ export default class AiExtractController {
         'provider_unavailable',
         `the catalog routes to provider "${outcome.choice.entry.provider}", which is not registered`
       )
+    }
+    // W8, for the reason the chat controller states where it does the same. Extraction routes
+    // through the catalog on its ORDINARY path, so this is where the window is most often seen.
+    if (outcome.choice.sunsetOn !== undefined) {
+      try {
+        this.deps.emitMetric?.(tenant.id, AI_MODEL_SUNSET_ANNOUNCED_METRIC, 1)
+      } catch {
+        /* metrics are best-effort */
+      }
     }
     return {
       provider,
@@ -1953,8 +1972,12 @@ export default class AiExtractController {
  *
  * Total over the reason union by construction, so a new abort reason is a compile
  * error here rather than a refusal that quietly reads as somebody else's fault. The
- * four `model_*` reasons are the model's own stop and share one code: re-asking buys
- * the same refusal at full price, which is why `output_stop_unexpected` is fatal.
+ * FIVE `model_*` reasons since W8, and they are the model's own stop and share one code:
+ * re-asking buys the same refusal at full price, which is why `output_stop_unexpected` is fatal.
+ * The compiler found this record when the disposition union grew, which is the third total record
+ * over that vocabulary and the one furthest from where the member was added: an extraction whose
+ * round announced a tool call and made none is a round that returned no object, which is exactly
+ * what `output_stop_unexpected` already says.
  * `budget` keeps the code the cost rail already answers with, and the transport
  * reasons say the call did not finish rather than blaming the answer.
  */
@@ -1972,6 +1995,7 @@ const CODE_BY_ABORT: Record<StreamAbortReason, AIErrorCode> = {
   model_paused: 'output_stop_unexpected',
   model_refused: 'output_stop_unexpected',
   model_stop_unknown: 'output_stop_unexpected',
+  model_tool_calls_empty: 'output_stop_unexpected',
 }
 
 /**

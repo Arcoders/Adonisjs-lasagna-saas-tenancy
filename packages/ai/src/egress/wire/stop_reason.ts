@@ -49,8 +49,27 @@ export type AiWireDialect = 'anthropic' | 'openai'
  *   do not resume, so what arrived is a fragment of an answer.
  * - `refused`: it declined, or a content filter stopped it.
  * - `unknown`: a word this package has never seen.
+ * - `tool_calls_empty`: it said it was calling a tool and then called none. W8 of
+ *   `05-egress.md` is why this is a value: the vendor word for that is the same word it
+ *   sends for a round that DID call a tool, which classifies as `normal`, so a round that
+ *   finalized zero calls ended identically to a clean answer. The audit row said `completed`,
+ *   the tool loop had nothing to run, and the client got an empty turn with no event anywhere
+ *   saying so. "Nothing was looked at" was spelled exactly like "nothing was wrong".
+ *
+ * A BREAKING MOVEMENT OF A PUBLISHED TYPE, taken as one by the user’s decision of 2026-11-20.
+ * This union is exported and reaches hosts through `StreamFragment.stopReason`, so a host
+ * switching exhaustively on it stops compiling. The tempting additive dodge, giving the union
+ * the `(string & {})` tail nine other published unions carry, would dissolve the compile gates
+ * at {@link STOP_FATALITY} and at `ABORT_REASON_BY_STOP` into index signatures, which is the
+ * foundation's second trap and the opposite of what this invariant is for.
  */
-export type AiStopDisposition = 'normal' | 'truncated' | 'paused' | 'refused' | 'unknown'
+export type AiStopDisposition =
+  | 'normal'
+  | 'truncated'
+  | 'paused'
+  | 'refused'
+  | 'unknown'
+  | 'tool_calls_empty'
 
 /**
  * The vocabularies, as `Map`s rather than object literals on purpose: the key
@@ -79,21 +98,70 @@ const OPENAI_FINISH_REASONS: ReadonlyMap<string, AiStopDisposition> = new Map([
   ['content_filter', 'refused'],
 ])
 
+/**
+ * The words each dialect sends when the model says it is calling a tool.
+ *
+ * A total `Record` over the dialects, so a third dialect is a compile error here rather than a
+ * parser whose empty-call round goes back to looking clean. The words are the vendors’ and not
+ * ours, which is why they are kept per dialect like the tables above: `function_call` is the
+ * pre-tools spelling an older or self-hosted OpenAI-compatible server still sends, and it means
+ * the same thing.
+ */
+const TOOL_CALL_STOP_REASONS: Record<AiWireDialect, ReadonlySet<string>> = {
+  anthropic: new Set(['tool_use']),
+  openai: new Set(['tool_calls', 'function_call']),
+}
+
 /** Classify one dialect's stop reason. Total: anything unlisted is `'unknown'`. */
 export function classifyStopReason(dialect: AiWireDialect, raw: string): AiStopDisposition {
   const table = dialect === 'anthropic' ? ANTHROPIC_STOP_REASONS : OPENAI_FINISH_REASONS
   return table.get(raw) ?? 'unknown'
 }
 
+/** What a disposition does to the request, as opposed to what it says about the answer. */
+export type AiStopFatality = 'clean' | 'recorded' | 'fatal'
+
 /**
- * Whether this disposition ends the request rather than the answer. A refusal
- * and an unrecognized word are both fatal; a truncation and a pause are recorded
- * and handed to the caller, because for a chat the bytes that did arrive are
- * still the answer the tenant paid for, and only the caller knows whether a
- * partial answer is usable.
+ * Every disposition classified, total over the union.
+ *
+ * IT WAS A BOOLEAN `||` AND THAT FORCED NOTHING. `disposition === 'refused' ||`
+ * `disposition === 'unknown'` compiles clean for a union that has grown a member, and
+ * classifies the new one as non-fatal by DEFAULT, which is the silent absorption this invariant
+ * exists to stop and which the fix itself would have planted: W8’s fix-order row says to land
+ * this table BEFORE adding `tool_calls_empty` for exactly that reason, and that is the order
+ * taken.
+ *
+ * - `clean`: the model finished, including finishing in order to call a tool.
+ * - `recorded`: handed to the caller with the reason attached, because for a chat the bytes
+ *   that did arrive are still the answer the tenant paid for and only the caller knows whether
+ *   a partial answer is usable.
+ * - `fatal`: the request ends. A refusal and a word this package has never seen are both
+ *   fatal, because neither is an answer.
+ *
+ * `tool_calls_empty` is RECORDED and not fatal, which is W8’s stated fail posture on both
+ * surfaces. The chat-versus-extraction split an earlier design proposed is not expressible:
+ * `isFatalStop` has exactly one consumer, the shared spine, and there is no surface parameter,
+ * so rather than invent one the split is dropped, because extraction's own zero-field refusal
+ * already covers the case it was invented for.
+ */
+export const STOP_FATALITY: Record<AiStopDisposition, AiStopFatality> = {
+  normal: 'clean',
+  truncated: 'recorded',
+  paused: 'recorded',
+  refused: 'fatal',
+  unknown: 'fatal',
+  tool_calls_empty: 'recorded',
+}
+
+/**
+ * Whether this disposition ends the request rather than the answer.
+ *
+ * One reader of {@link STOP_FATALITY} rather than a condition of its own, so the question "is
+ * this fatal" has one answer and a disposition added to the union cannot be answered by
+ * omission.
  */
 export function isFatalStop(disposition: AiStopDisposition): boolean {
-  return disposition === 'refused' || disposition === 'unknown'
+  return STOP_FATALITY[disposition] === 'fatal'
 }
 
 /** How much of a vendor's word is kept for the operator who has to look it up. */
@@ -156,11 +224,33 @@ export function sanitizeModelVersion(raw: string | undefined): string | undefine
 export function stopFragment(
   dialect: AiWireDialect,
   raw: string | undefined,
-  modelVersion: string | undefined
+  modelVersion: string | undefined,
+  /**
+   * How many tool calls this round actually finalized.
+   *
+   * REQUIRED, which is the whole of W8’s mechanism on this arm: the decision lives once, here,
+   * and neither dialect can drift from it, because neither parser compiles without handing the
+   * number over. A default would have put the decision back in two places and made the one
+   * that forgot look correct.
+   */
+  finalizedToolCalls: number
 ): StreamFragment | undefined {
   if (raw === undefined) return undefined
   const disposition = classifyStopReason(dialect, raw)
-  if (disposition === 'normal') return undefined
+  if (disposition === 'normal') {
+    // THE ROUND THAT SAID IT WAS CALLING A TOOL AND CALLED NONE. The vendor sends the same
+    // word either way, so this is the only place the two can be told apart: the count is what
+    // the parser finalized, and zero means the model announced a call and then produced no
+    // usable one, which the id-less fragment at `openai_sse.ts` quietly drops.
+    if (!TOOL_CALL_STOP_REASONS[dialect].has(raw) || finalizedToolCalls > 0) return undefined
+    return {
+      data: sanitizeStopReason(raw),
+      tokens: 0,
+      event: STOP_EVENT,
+      stopReason: 'tool_calls_empty',
+      ...(modelVersion === undefined ? {} : { modelVersion }),
+    }
+  }
   return {
     data: sanitizeStopReason(raw),
     tokens: 0,

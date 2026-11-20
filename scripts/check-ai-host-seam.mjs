@@ -99,6 +99,9 @@ export const ABORT_CONTROLLERS = Object.freeze({
   'packages/ai/src/stream/one_shot.ts': {
     why: "The documented default of an optional `disconnect` parameter, whose own docblock says a unit spec passes nothing and gets a signal that never fires. The request path always passes a real one, which W4's review rebutted the finding about, with the line.",
   },
+  'packages/ai/src/diagnostics/ai_model_sunset_check.ts': {
+    why: "W8's sunset check reads a host catalog from a doctor run, which has no HTTP request to disconnect from, so a fresh controller is the correct base for the job-shaped scope it mints. Same judgement as the endpoint probe one file over, and the catalog's own `resolverTimeoutMs` is what bounds the read.",
+  },
   'packages/ai/src/egress/reroute_consent.ts': {
     ticket:
       "ACCEPTED AS A VIOLATION by W4's review and NOT closed by W4. `signal ?? new AbortController().signal` is a dead signal substituted for an absent one, so the consent seam's deadline is real and its disconnect is not. Closing it means the consent resolver taking the request's scope, which is `17-chat-retrieval.md`'s re-route work and not this rail's: the only caller that passes no signal is the chat re-route path, which now HAS a scope to pass.",
@@ -118,6 +121,9 @@ export const SCOPE_PRODUCERS = Object.freeze({
   },
   'packages/ai/src/access/access_gate.ts': {
     why: "The three access authorizers ask from here, through one helper, and all three have only a request to go on. It mints rather than taking a scope because two of its three callers are controllers that have no chain base to read one off.",
+  },
+  'packages/ai/src/diagnostics/ai_model_sunset_check.ts': {
+    why: "A doctor run is not a request and not a job, and it still has to run one host seam: the catalog resolver. It mints a job-shaped scope per tenant it reads, which is right rather than regrettable here, because each tenant’s catalog is a different question and sharing one memo across them would answer the second tenant with the first tenant’s models.",
   },
   'packages/ai/src/async/ai_batch_job.ts': {
     why: 'The same, for the batch job. Both re-gate residency before the fetch, so both need a scope before anything is embedded.',

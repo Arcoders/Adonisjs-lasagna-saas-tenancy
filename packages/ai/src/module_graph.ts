@@ -139,7 +139,23 @@ export const AI_MODULE_GRAPH: Readonly<Record<AiModule, readonly AiModule[]>> = 
   compliance: ['audit', 'guards', 'retrieval', 'runtime'],
   config: ['compliance', 'extraction', 'guards'],
   cost: ['access', 'config', 'guards', 'runtime'],
-  diagnostics: ['audit', 'boot', 'compliance', 'config', 'guards', 'retrieval', 'runtime'],
+  // `egress` since W8 of `05-egress.md`: the `ai_model_sunset` check reports catalog models whose
+  // announced end has not arrived, which means reading the catalog, and the admission that makes a
+  // resolver's answer safe to read lives in `egress/model_catalog.ts`. The alternative was a second
+  // admission inside `diagnostics/`, which is the shape `admitModelCatalog`'s own docblock refuses:
+  // a conformance suite that agrees with a paraphrase of the validator eventually certifies
+  // something the router then refuses. Same kind of edge as the `retrieval` and `audit` ones above
+  // it, which exist for the same reason: a check about a rail has to read that rail.
+  diagnostics: [
+    'audit',
+    'boot',
+    'compliance',
+    'config',
+    'egress',
+    'guards',
+    'retrieval',
+    'runtime',
+  ],
   egress: ['compliance', 'config', 'guards', 'runtime'],
   extraction: [
     'access',

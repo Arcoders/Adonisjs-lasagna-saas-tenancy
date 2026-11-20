@@ -1630,6 +1630,37 @@ export const REGISTER = [
     why: "W7's generated corpus, three rules, and an HONEST WEAK MECHANISM in those words: nothing here can tell \"applied\" from \"named in a file somebody pointed at\". Rule 1: `CATALOG_DECLARED_BOUNDS` is the optional NUMERIC fields of `ModelCatalogEntry`, held in both directions, so a bound added to the published row type is a red build until somebody says where it is applied, and a tuple member the type lost is red too. Rule 2: every bound names a file that exists and a SYMBOL that file contains, which is the weak half, because a file is not an answer; the `BOUND_CONSUMERS` declaration is removed from the searched text first, since the clamp lives in the same file as the table and a row renamed off its consumer was otherwise satisfied by its own text. Rule 3: both provider bases that resolve a model refuse an empty one, scoped to `providers/**` and saying why, because `builtinDefaultModel` defaults to the empty string and the streaming base used to SEND it while the embedding provider had refused all along. WHAT IT CANNOT DO, in those words: it cannot say a bound is applied; it reads the declaration syntactically, so an optional numeric field hidden behind a type alias falls out of the corpus, which is why the tuple is `as const` rather than derived at runtime; and rule 3 is a text rule over two files, so a provider resolving its model somewhere other than a function called `resolveModel` is outside it. The population none of this reaches is the host subclass that overrides `resolveModel` or `requestBody`, which W7 states and which the conformance harness wave closes. 22 self-test cases",
   },
   {
+    file: 'check-ai-doctor-nonempty-verdict.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 05-egress.md, W8",
+    // THE SHAPE IT WATCHES: in a doctor report `[]` means "I looked and found nothing wrong",
+    // and two checks answered it for "I looked at nothing". The endpoint probe iterated zero
+    // registered providers, which is exactly what a host that allow-lists a provider name whose
+    // registration never ran gets, and the sunset check reads a catalog per tenant, so a
+    // `--tenant` filter matching nothing read nothing. Both are fixed and both have witnesses.
+    //
+    // ITS OWN SCAN FOUND A THIRD, `ai_embedding_binding_check.ts`, which walked `ctx.tenants`
+    // with no length test and is repaired in the same commit. Four more loops are declared as
+    // needing none, each with the reason: three are nested leaves of a population the outer loop
+    // already covers, and the circuit snapshot reports its posture before the loop.
+    //
+    // THE CODE READER WAS WRONG TWICE AND BOTH ARE RECORDED IN IT. It matched `code:` followed
+    // immediately by a quoted word, so `ai_provider_circuit_half_open`, which is chosen by a
+    // ternary, was invisible to a rule whose whole subject is the set of codes. Widened to read
+    // every literal in the expression, it then reported `code: string` on three POSTURE
+    // INTERFACES as undeclared codes: a declaration says what type a field has and never what
+    // value it receives, which is the fifth time a reader of mine has confused the two. And the
+    // first DOCTOR_CODES list was written from what I expected the names to be: the rule
+    // rejected more than half of it, so the list is derived through the guard’s own exported
+    // reader now rather than a second copy of the pattern.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, four plants, each restored by the inverse edit:
+    // either zero-population verdict removed turns rule 1 red naming the population; a new
+    // issue code turns rule 2 red; the same code without its prefix turns rule 3 red.
+    why: "W8's narrow scan, three rules, and the invariant calls it an HONEST WEAK MECHANISM in those words: it prevents nothing. A later check can return `[]` for an empty population in a shape this rule does not read. What it buys is that the two checks that did it no longer do, and that the codes exist for an operator to alert on. Rule 1: a `for (const x of p)` inside a `run(` must be preceded, inside the same brace span, by a length test on THAT population; four loops carry a row saying why they need none, each naming the file and the population, and the reverse direction is held too. Rule 2: every issue code the checks can produce is in `DOCTOR_CODES`, both directions, because a code is the only thing an operator can alert on. Rule 3: a code expression yields at least one `ai_`/`app_`-shaped literal, which is what stops the shape filter rule 2 needs from being a silent skip. WHAT IT CANNOT DO, in those words: it cannot tell whether the issue a check pushes for an empty population SAYS anything useful, only that one exists; it reads `for (const … of …)` and not `.map`, `.filter`, `.forEach` or a `while`; it says nothing about a check that returns `[]` before reaching a loop, which is correct for a check whose subject is not configured; and a code computed into a local before the push is invisible to rules 2 and 3 alike, which nothing in the tree does today. 18 self-test cases",
+  },
+  {
     file: 'check-ai-queue-dispatch-choke.mjs',
     state: ACTIVE,
     selfTest: true,
