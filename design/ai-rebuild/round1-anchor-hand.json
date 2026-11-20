@@ -437,6 +437,12 @@
       "status": "open",
       "repairedBy": "d7aead6",
       "reason": "W8. The same defect from the other side, anchored on `effectiveStatus` itself, and the function is UNCHANGED because it is correct. Its docblock already argued, before W8, that a future-dated sunset is still `active` precisely so the operator gets a window; what it could not do is make the window readable, and a function whose job is to answer one question should not have been made to answer two. The second question has its own reader beside it now. This is the fourth row in this rail that is a correct line with something missing next to it, which is why W8 closes nothing at all."
+    },
+    "packages/ai/src/gateway/idempotency.ts:1096": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "11d01cd",
+      "reason": "B3. The anchor was `const confirmed = await this.#store.get(tenantId, EPOCH_KEY)`, the read-back that made the GDPR purge gate \"fail-closed verifiably\", and the line is gone because the confirmation now goes through `getShared`, which sol serves with a cache stack built with no local layer. The defect was that BOTH halves of the old claim ran against this process own memory: the write landed in an L1 that absorbs an L2 fault, and the read-back was `local-first`, so it was answered by the entry the line above had just written and `confirmed === epoch` held for any store in any state. This closes rather than repairs in place, because the expression the location named does not exist any more. **D9-I1 IS NOT CLOSED BY THIS**: its other location, `:514`, is the write seam and is untouched and open, so the pattern keeps a filed defect and the closed count must not be read as the invariant landing."
     }
   }
 }
