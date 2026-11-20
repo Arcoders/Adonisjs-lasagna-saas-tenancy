@@ -163,6 +163,47 @@ export const D9_MUTANTS = {
         'now held by something rather than having happened in passing.',
     },
   ],
+  'D9-I4': [
+    {
+      id: 'mut.ai_d9_i4_eligibility_decided_before_the_header_is_judged',
+      pattern: 'D9-I4',
+      location: 'packages/ai/src/gateway/idempotency.ts',
+      anchor:
+        '  const validated =\n' +
+        '    input.headerKey === undefined\n' +
+        '      ? null\n' +
+        '      : validateIdempotencyKeyHeader(input.headerKey, input.tenantId)\n' +
+        '  if (validated === null || input.principal === null || input.suppressed === true) return null',
+      replacement:
+        '  if (input.principal === null || input.suppressed === true) return null\n' +
+        '  const validated =\n' +
+        '    input.headerKey === undefined\n' +
+        '      ? null\n' +
+        '      : validateIdempotencyKeyHeader(input.headerKey, input.tenantId)\n' +
+        '  if (validated === null) return null',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          "the witness and not a scan: `security_idempotency_header_validated_before_eligibility.spec.ts` goes red on CELLS 1 AND 3 with this planted, watched on 2026-11-20, while cells 2 and 4 stay green, which is the discrimination that matters because those two were always right. A scan could assert that the validation appears before the eligibility test in source order, which is a line-order rule over one function and would be satisfied by any spelling that moved the test into the validation's own expression. The order is behaviour and the four cells are what hold it",
+      },
+      severity: 'low',
+      reviewed: '2026-11-20',
+      closedBy: 'dd62521',
+      why:
+        'BOTH SHIPPED SKIPS IN ONE PLANT, which is what collapsing them into a single mint makes ' +
+        'possible. The module documents an unconditional refusal for a malformed key and neither ' +
+        'caller implemented it: chat gated the validation on `confirmations.length === 0`, so a ' +
+        'request carrying a confirmation header never validated and never emitted ' +
+        '`guard.ai_idempotency_key`, and extract returned on an absent principal BEFORE validating, ' +
+        'with its own confirmation header not gating it at all. Moving the eligibility test above ' +
+        'the validation reproduces both at once, because the mint is now the only place either ' +
+        'decision can be made. The honest impact is the guard signal and not a bypass: without a ' +
+        'principal the header is inert, so what the defect cost was the 400 and a counter reading ' +
+        'zero on the endpoint being probed. The compile-time half of this invariant cannot be a ' +
+        'mutant at all, since a scope literal does not typecheck anywhere and a compile error cannot ' +
+        'be planted into a source the gate reads as text.',
+    },
+  ],
   'D9-I6': [
     {
       id: 'mut.ai_d9_i6_a_cancelled_run_reports_completed',

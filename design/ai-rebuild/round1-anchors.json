@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 134,
-    "closed": 49,
-    "byHand": 60,
+    "open": 133,
+    "closed": 50,
+    "byHand": 61,
     "repaired": 16
   },
   "rows": [
@@ -514,10 +514,12 @@
     {
       "location": "packages/ai/src/gateway/idempotency.ts:187",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "export function validateIdempotencyKeyHeader(header: string, tenantId?: string): string {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "dd62521",
+      "reason": "The line was `export function validateIdempotencyKeyHeader(header: string, tenantId?: string)`, and the `export` is what the location was about. The filed defect is that the function documents an UNCONDITIONAL refusal, an empty, oversized or non-printable key being a malformed request, and neither caller implemented it: chat gated the validation on `confirmations.length === 0`, extract returned before validating when the principal was null, and extract own confirmation header did not gate it at all. Two different skips at two sites, which is why N4 removes the DECISION rather than fixing either: the function is module-private now and the only route to a scope is `clientScope`, which validates a present header first and takes the suppression as a parameter evaluated afterwards. A controller hands over a raw header and a principal and has nothing left to order. The anchor matches nothing because the keyword is gone, and the keyword leaving is also what forced the two specs that drove this function directly onto the entry point: both were green while /ai/extract never reached it at all."
     },
     {
       "location": "packages/ai/src/gateway/idempotency.ts:514",
