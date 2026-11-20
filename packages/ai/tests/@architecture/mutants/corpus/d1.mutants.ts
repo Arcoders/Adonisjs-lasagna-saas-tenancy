@@ -1,4 +1,69 @@
 export const D1_MUTANTS = {
+  'D1-I4': [
+    {
+      id: 'mut.ai_d1_i4_residency_resolver_awaited_bare',
+      pattern: 'D1-I4',
+      location: 'packages/ai/src/services/residency_gate.ts',
+      anchor: '    result = await callHostSeam({',
+      replacement:
+        '    result = await (resolver as (t: unknown) => unknown)(tenant)' +
+        String.fromCharCode(10) +
+        '    void callHostSeam({',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-host-seam.mjs',
+        auditor: 'checkReadersGoThroughTheDoor',
+      },
+      why:
+        'The shipped defect restored, and it takes a cast because W4 made the field a union whose ' +
+        'arms are not all callable: there is no spelling of a bare await that compiles. That is ' +
+        'why the CAST is what the rule reports rather than the call. The defect itself is the ' +
+        'host residency hook awaited with nothing bounding the wait and nothing remembering the ' +
+        'answer, so a hung resolver held the request before a model was chosen and a flaky one ' +
+        'was three chances at a 403 on a re-routed chat request. THE FIRST VERSION OF THE RULE ' +
+        'LET THIS EXACT PLANT THROUGH: it watched `ai.residency(` and every reader binds the hook ' +
+        'to a local first, so the guard stayed green over the defect it exists to catch. A local ' +
+        'bound to a seam field is tracked now, inside its own brace span.',
+      severity: 'high',
+      reviewed: '2026-11-20',
+      closedBy: '5776801',
+    },
+    {
+      id: 'mut.ai_d1_i4_request_scope_built_on_a_dead_controller',
+      pattern: 'D1-I4',
+      location: 'packages/ai/src/gateway/gate_chain.ts',
+      anchor: '  const base: AiGateBase = { ctx, tenant, policy, scope: hostSeamScopeFor(ctx) }',
+      replacement:
+        '  const base: AiGateBase = {' +
+        String.fromCharCode(10) +
+        '    ctx,' +
+        String.fromCharCode(10) +
+        '    tenant,' +
+        String.fromCharCode(10) +
+        '    policy,' +
+        String.fromCharCode(10) +
+        '    scope: jobHostSeamScope(new AbortController().signal),' +
+        String.fromCharCode(10) +
+        '  }',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-host-seam.mjs',
+        auditor: 'checkAbortControllersAreDeclared',
+      },
+      why:
+        'The second site, and it is the half a type cannot hold: the brand says a scope came from ' +
+        'a mint, never that the mint was handed a live request. This plant builds the request ' +
+        'path a JOB scope over a controller nobody holds, which typechecks, runs, and silently ' +
+        'restores the state `types/model_catalog.ts:183` was filed for, a seam whose contract ' +
+        'promises it fires on client disconnect being handed a signal that cannot fire. The ' +
+        'oracle is the abort-controller census rather than the scope census, because the row for ' +
+        'this file legitimately admits a scope mint: what is wrong is where the SIGNAL came ' +
+        'from, and an undeclared `new AbortController()` is exactly that question written down.',
+      severity: 'medium',
+      reviewed: '2026-11-20',
+      closedBy: '5776801',
+    },
+  ],
   'D1-I1': [
     {
       id: 'mut.ai_d1_i1_unbounded_framer_tail',

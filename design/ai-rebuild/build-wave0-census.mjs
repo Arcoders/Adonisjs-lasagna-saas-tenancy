@@ -89,8 +89,8 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
  */
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
-  takenAt: '2026-11-19',
-  atSpecFiles: 323,
+  takenAt: '2026-11-20',
+  atSpecFiles: 324,
   sol: { tests: 796, passed: 791, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -128,7 +128,13 @@ export const HARVEST = {
   // five with the same five names.
   // 2722 after W3, over two new spec files: the admission boundary rule and the vendor-4xx
   // witness W2 owed. sol is at its declared floor of five with the same five names.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2722 },
+  // 2728 after W4, over ONE new spec file,
+  // `resilience_residency_resolver_deadline.spec.ts`, which the invariant says could not have
+  // existed before the rail: a never-settling resolver awaited bare holds the runner open until
+  // the suite times out, so there was nothing to assert against. Its six cases are the whole
+  // movement; the rest of W4 re-pointed existing specs rather than adding any. sol is at its
+  // declared floor of five with the same five names.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2728 },
 }
 
 /**

@@ -102,6 +102,11 @@ import {
   PRICE_BOOK_CALLER,
 } from './check-ai-host-seams-raced.mjs'
 import {
+  checkAbortControllersAreDeclared,
+  checkReadersGoThroughTheDoor,
+  CONFIG_MODULE as HOST_SEAM_CONFIG_MODULE,
+} from './check-ai-host-seam.mjs'
+import {
   checkDispatchIsCornered,
   checkMintBounds,
 } from './check-ai-queue-dispatch-choke.mjs'
@@ -200,6 +205,28 @@ export const AUDITOR_ADAPTERS = {
   // mutant, whose finding is about the planted file, and it means `checkMintBounds` reports its
   // "not in the scanned set" nothing rather than a false pass: it returns no problems when the
   // owner is absent, which the ceiling mutant satisfies because the owner IS the planted file.
+  // W4's two rules that a mutant drives. Both are handed the planter's one file, and both say
+  // things about files that are NOT it: the reader rule reports every seam field as unrun when
+  // the readers are absent, and the census rule reports each of its nine declared files as
+  // minting nothing. Neither message carries the planted path, so rule 5 filters them out, and
+  // that is the arrangement the price-book adapter had to learn the hard way one rail over:
+  // judge the subject or judge nothing.
+  //
+  // The config module is read from the REAL tree rather than from the planted list, because the
+  // subject of rule 2 is derived from the seam types and a planter never plants those. A mutant
+  // that widened a seam field back to a bare function would therefore not be caught here, and
+  // it does not need to be: the compiler is its oracle.
+  'check-ai-host-seam.mjs:checkReadersGoThroughTheDoor': (files) =>
+    checkReadersGoThroughTheDoor(
+      readFileSync(join(ROOT, HOST_SEAM_CONFIG_MODULE), 'utf8'),
+      files.map((file) => file.path),
+      (path) => files.find((file) => file.path === path)?.source ?? ''
+    ),
+  'check-ai-host-seam.mjs:checkAbortControllersAreDeclared': (files) =>
+    checkAbortControllersAreDeclared(
+      files.map((file) => file.path),
+      (path) => files.find((file) => file.path === path)?.source ?? ''
+    ),
   'check-ai-queue-dispatch-choke.mjs:checkDispatchIsCornered': (files) =>
     checkDispatchIsCornered(files),
   'check-ai-queue-dispatch-choke.mjs:checkMintBounds': (files) => checkMintBounds(files),

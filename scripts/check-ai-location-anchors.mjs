@@ -305,8 +305,24 @@ const TOTAL = 183
  * The first of those is the one to read twice: its witness did not exist and COULD NOT, because
  * record took a key, so the recording side had no way to tell a stale verdict from the probe. The
  * invariant said so and the pass confirmed it.
+ *
+ * FORTY-FOUR SINCE 5776801, AND W4 IS THE CLEAREST CASE YET OF THIS COUNT BEING A FLOOR. The
+ * rail closes ONE row, `residency_gate.ts:93`, where the anchor is the defect:
+ * `result = await resolver(tenant)`, the host residency hook awaited bare. That expression no
+ * longer compiles under any spelling, because the hook is a union whose arms are not all
+ * callable.
+ *
+ * Its other three rows are REPAIRED AND UNCLOSABLE, and all three for the same reason, which is
+ * new: the repair is a TYPE change plus a parameter, so the lines these rows were derived onto
+ * are untouched. `:85` is the signature line of the function that gained the memo, `:134` is a
+ * `judgeChatEgress(` call whose enclosing function gained a parameter, and
+ * `types/model_catalog.ts:183` is `readonly signal: AbortSignal`, a field whose TYPE was always
+ * right and whose DOCBLOCK was false: it promised the host that the signal fires on client
+ * disconnect, and both callers passed a controller nobody could abort. A rail that repairs by
+ * changing what a type admits leaves most of its anchored lines quiet, so four defects close and
+ * the count moves by one.
  */
-const CLOSED_FLOOR = 43
+const CLOSED_FLOOR = 44
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
@@ -334,8 +350,16 @@ const CLOSED_FLOOR = 43
  * code unbound it, `} catch {` came back, and rule 1 of this gate went red over a closed row
  * whose anchor matched once again. A row that closes because of how its repair is SPELLED was
  * never closed, and the gate reported that before anybody suspected it.
+ *
+ * SIX SINCE 5776801, AND THE THREE ARE ONE RAIL’S. W4 is the first pass where the repaired
+ * count moves further than the closed one, which is what a type-level repair looks like from
+ * here: `residency_gate.ts:85` and `:134` and `types/model_catalog.ts:183` all hold constructs
+ * that are still exactly there and are no longer the defect. The third is the one to read,
+ * because it is the first row in this census repaired by a change to a DOCBLOCK’S TRUTH rather
+ * than to any code the row names: the field promised a signal that fires on client disconnect,
+ * the two callers passed a controller nobody holds, and now they pass the request’s own latch.
  */
-const REPAIRED_FLOOR = 3
+const REPAIRED_FLOOR = 6
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60
