@@ -13,7 +13,7 @@
     "open": 132,
     "closed": 51,
     "byHand": 62,
-    "repaired": 16
+    "repaired": 17
   },
   "rows": [
     {
@@ -857,7 +857,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "emitMetric: bridgeAiMetrics((id, name, value) => metrics.emitMetric(id, name, value)),\n      },",
-      "lines": 2
+      "lines": 2,
+      "repairedBy": "1cc2f4a",
+      "reason": "D9-I7, and a repair that leaves its line alone. The anchor is this package's own wiring of the batch worker emitter, which already minted through `bridgeAiMetrics`, so the line is unchanged and will stay unchanged. The defect was never this call: it was the TYPE it satisfies. `AiMetricEmitter` was `(t, n, v) => void`, and in TypeScript that is not \"returns nothing\" but \"return value ignored\", the one signature that makes assigning an async function legal and its rejection silent, so the twenty-three OTHER wiring sites could hand a job a promise nobody attaches a catch to while this one happened to be right. Inside a BullMQ worker that is a thrown job, a thrown job is a retried job, and retrying a half-finished batch re-pays for every document that already succeeded. The type is branded now and the minter owns the catch, so this line is the only shape that compiles rather than the one site that remembered. Closing the row would claim the line went; leaving it bare would claim the defect stayed."
     },
     {
       "location": "packages/ai/src/providers/base_provider.ts:134",

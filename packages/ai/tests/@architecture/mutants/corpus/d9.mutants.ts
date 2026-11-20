@@ -234,6 +234,42 @@ export const D9_MUTANTS = {
         'and a plant that reddened all four would be testing neither.',
     },
   ],
+  'D9-I7': [
+    {
+      id: 'mut.ai_d9_i7_the_minter_hands_the_rejection_back',
+      pattern: 'D9-I7',
+      location: 'packages/ai/src/jobs/index.ts',
+      // THE ANCHOR CARRIES THE LINE ABOVE IT, because the bare wiring line appears THREE times in
+      // this file, once per job, and the gate refused it: a mutation applied to an arbitrary one of
+      // several sites tests something nobody chose. The chain-verify wiring is the one with a
+      // `verifyChain` above it, which is what makes this the row's own site rather than whichever
+      // the scanner reached first.
+      anchor:
+        '      verifyChain: (tenantId) => reader.verifyChain(tenantId, { incremental: true }),\n' +
+        '      emitMetric: bridgeAiMetrics((id, name, value) => metrics.emitMetric(id, name, value)),',
+      replacement:
+        '      verifyChain: (tenantId) => reader.verifyChain(tenantId, { incremental: true }),\n' +
+        '      emitMetric: ((id: string, name: string, value: number) =>\n' +
+        '        metrics.emitMetric(id, name, value)) as never,',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          "the witness and not a scan: `behavior_metric_sink_swallows_a_rejecting_backend.spec.ts` and the two inverted cases in `behavior_ai_metric_families.spec.ts` redden when the minter's body is made transparent, watched on 2026-11-20. This plant is the OTHER half, the wiring site escaping the brand through a cast, and what catches it is the type: the cast is what the brand cannot refuse, which is the known price of the idiom and the same residue D4-I4 and Q1 record. The first design proposed a scan keyed on the literal `metrics.emitMetric(`, and it was withdrawn because a differently named service defeats it textually",
+      },
+      severity: 'medium',
+      reviewed: '2026-11-20',
+      closedBy: '1cc2f4a',
+      why:
+        'THE SHIPPED SHAPE AT A WIRING SITE, written through the cast the brand cannot refuse, which ' +
+        'is the only way to express it now that a plain arrow does not compile. It restores exactly ' +
+        'what twenty-three of the twenty-four sites had: an arrow handing the job whatever the sink ' +
+        'returned, promise included, with nothing attached to it. The brand is what makes this a ' +
+        'cast rather than ordinary code, and the cast is the residue every brand in this repository ' +
+        'declares: it forces every site to obtain its emitter from the minter and cannot stop an ' +
+        'author asserting past it. What it buys is that the lie is one word long and visible in a ' +
+        'diff, instead of being the default spelling at every site.',
+    },
+  ],
   'D9-I6': [
     {
       id: 'mut.ai_d9_i6_a_cancelled_run_reports_completed',

@@ -473,6 +473,12 @@
       "status": "closed",
       "closedBy": "2dccefc",
       "reason": "The two-line `await this.#writeEntry(` opener of `appendSemanticIndex`, which is the write that put the index document back under a FRESH ttl on every append. That is the defect: a row's age was bounded by the LAST append rather than by its own, while the answer it addressed was written once by a separate call at a site that resolved the same TTL twice. So a dead row at distance 0.01 shadowed a live one at 0.05, the caller paid for an embedding and the provider to learn nothing, and the depressed near-hit rate fed the tuning guidance a number that argues for WIDENING the sharing ceiling. D9-I5 replaces the method with `rememberShareable`, which writes the answer and the row in one call off one clock read and stamps a required `notAfter` a caller cannot supply, so the method the anchor named does not exist and the shape it named cannot be written back: an append with its own ttl would need a second lifetime parameter, which is a visible design act."
+    },
+    "packages/ai/src/jobs/index.ts:77": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "1cc2f4a",
+      "reason": "D9-I7, and a repair that leaves its line alone. The anchor is this package's own wiring of the batch worker emitter, which already minted through `bridgeAiMetrics`, so the line is unchanged and will stay unchanged. The defect was never this call: it was the TYPE it satisfies. `AiMetricEmitter` was `(t, n, v) => void`, and in TypeScript that is not \"returns nothing\" but \"return value ignored\", the one signature that makes assigning an async function legal and its rejection silent, so the twenty-three OTHER wiring sites could hand a job a promise nobody attaches a catch to while this one happened to be right. Inside a BullMQ worker that is a thrown job, a thrown job is a retried job, and retrying a half-finished batch re-pays for every document that already succeeded. The type is branded now and the minter owns the catch, so this line is the only shape that compiles rather than the one site that remembered. Closing the row would claim the line went; leaving it bare would claim the defect stayed."
     }
   }
 }
