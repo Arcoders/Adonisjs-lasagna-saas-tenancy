@@ -69,6 +69,16 @@ export const BRANDS = Object.freeze([
     mint: 'companionPubSub',
     mintModule: 'packages/ai/src/runtime/redis_seam.ts',
     hop: '.connection(',
+    // The module the brand EXISTS for, named rather than left to a package-wide count.
+    //
+    // Rule 2 asked "does any production module name this brand" before, and that is both weaker
+    // and unattributable. Weaker, because the brand's whole job is that THIS consumer cannot be
+    // handed the wrong object, and a count is satisfied by any other file that happens to mention
+    // it. Unattributable, because the finding is an ABSENCE and an absence can only name the
+    // module it looked in, which is the mint: `check-ai-mutants.mjs` rule 5 filters a finding that
+    // does not name the planted file, so the guard caught D8-I6's mutant while the corpus read it
+    // as uncaught. Naming the consumer fixes both at once.
+    consumer: 'packages/ai/src/companion/companion_bus.ts',
   }),
 ])
 
@@ -142,14 +152,9 @@ export function checkMintsAreReached(files) {
       )
     }
     let callers = 0
-    let namers = 0
     for (const file of files) {
       const source = stripCommentsAndStrings(file.source)
       if (file.path !== row.mintModule && source.includes(`${row.mint}(`)) callers += 1
-      // A type position: a declaration, an annotation or a parameter, never a cast, which rule 1
-      // already owns and which would otherwise let a file satisfy both rules by casting alone.
-      const typePosition = new RegExp(`(?::|<|\\bPromise<)\\s*${row.brand}\\b|\\b${row.brand}\\s*[=|&]`)
-      if (file.path !== row.mintModule && typePosition.test(source)) namers += 1
     }
     if (callers === 0) {
       problems.push(
@@ -157,11 +162,29 @@ export function checkMintsAreReached(files) {
           `nothing and the hop it exists to force happens nowhere`
       )
     }
-    if (namers === 0) {
+
+    // The consumer half. A type position: a declaration, an annotation or a parameter, never a
+    // cast, which rule 1 already owns and which would otherwise let a file satisfy both rules by
+    // breaking one.
+    const consumer = files.find((file) => file.path === row.consumer)
+    if (consumer === undefined) {
       problems.push(
-        `no module outside ${row.mintModule} names ${row.brand} in a type position, so the mint's ` +
-          `answer is thrown away and the brand constrains nobody`
+        `${row.consumer} is not among the scanned files, so the half of this rule that holds ` +
+          `${row.brand} to the module it exists for has no subject and reports nothing rather ` +
+          `than nothing being wrong`
       )
+    } else {
+      const typePosition = new RegExp(
+        `(?::|<|\\bPromise<)\\s*${row.brand}\\b|\\b${row.brand}\\s*[=|&]`
+      )
+      if (!typePosition.test(stripCommentsAndStrings(consumer.source))) {
+        problems.push(
+          `${row.consumer} does not name ${row.brand} in a type position, so the mint's answer is ` +
+            `thrown away and the module the brand exists for can be handed anything that satisfies ` +
+            `the unbranded seam. That is the defect itself: the manager satisfies every command ` +
+            `this consumer issues and silently drops the third argument of subscribe`
+        )
+      }
     }
   }
   return problems
@@ -265,6 +288,7 @@ function selfTest() {
   }
 
   const MINT = BRANDS[0].mintModule
+  const CONSUMER = BRANDS[0].consumer
   const mint = {
     path: MINT,
     source:
@@ -274,7 +298,7 @@ function selfTest() {
       '}\n',
   }
   const bus = {
-    path: 'packages/ai/src/companion/companion_bus.ts',
+    path: CONSUMER,
     source: 'export interface AiCompanionBusDeps {\n  readonly redis: () => Promise<CompanionRedis>\n}\n',
   }
   const provider = {
@@ -391,35 +415,68 @@ function selfTest() {
     })()
   )
   check(
-    '2 a brand nothing names in a type position is a finding',
+    '2 a CONSUMER that stops naming the brand is a finding, and the finding NAMES the consumer',
     (() => {
-      const problems = checkMintsAreReached([mint, provider])
-      return problems.length === 1 && problems[0].includes('names CompanionRedis in a type position')
+      // D8-I6's own mutant: the bus weakened back to the unbranded carrier. The message has to
+      // name the consumer rather than the mint, or `check-ai-mutants.mjs` rule 5 filters it and
+      // the corpus reads a caught mutant as uncaught, which is how this rule was found wrong.
+      const weakened = {
+        path: CONSUMER,
+        source:
+          'export interface AiCompanionBusDeps {\n' +
+          "  readonly redis: () => Promise<import('../runtime/redis_seam.js').AiRedisCompanion>\n" +
+          '}\n',
+      }
+      const problems = checkMintsAreReached([mint, weakened, provider])
+      return problems.length === 1 && problems[0].includes(CONSUMER)
     })()
   )
   check(
-    '2 a CAST does not count as naming the brand, or rule 1 would be satisfiable by breaking it',
+    '2 a missing CONSUMER is a finding too, so the rule cannot pass over an absent subject',
     (() => {
-      const casty = { path: 'packages/ai/src/b.ts', source: 'const r = companionPubSub(m) as CompanionRedis\n' }
-      const problems = checkMintsAreReached([mint, casty])
-      return problems.length === 1 && problems[0].includes('type position')
+      const problems = checkMintsAreReached([mint, provider])
+      return problems.length === 1 && problems[0].includes('not among the scanned files')
+    })()
+  )
+  check(
+    '2 a CAST in the consumer does not count, or rule 1 would be satisfiable by breaking it',
+    (() => {
+      const casty = {
+        path: CONSUMER,
+        source: 'const r = companionPubSub(m) as CompanionRedis\n',
+      }
+      const problems = checkMintsAreReached([mint, casty, provider])
+      return problems.length === 1 && problems[0].includes('does not name CompanionRedis')
     })()
   )
   check(
     '2 a declaration in a COMMENT does not count as naming it',
     (() => {
       const commented = {
-        path: 'packages/ai/src/b.ts',
-        source: 'const r = companionPubSub(m)\n// readonly redis: () => Promise<CompanionRedis>\n',
+        path: CONSUMER,
+        source: '// readonly redis: () => Promise<CompanionRedis>\nconst x = 1\n',
       }
-      return checkMintsAreReached([mint, commented]).length === 1
+      return checkMintsAreReached([mint, commented, provider]).length === 1
     })()
   )
   check(
-    '2 a PARAMETER position counts as naming the brand',
+    '2 a TEST naming the brand does not satisfy the consumer, which planting D8-I6’s mutant measured',
+    (() => {
+      const spec = {
+        path: 'packages/ai/tests/@guarantees/resilience/integration/resilience_companion_bus_real_redis.spec.ts',
+        source: 'async function redisOf(): Promise<CompanionRedis> {\n  return companionPubSub(m)\n}\n',
+      }
+      const weakened = { path: CONSUMER, source: 'const x = 1\n' }
+      const problems = checkMintsAreReached([mint, weakened, spec])
+      return problems.length === 1 && problems[0].includes(CONSUMER)
+    })()
+  )
+  check(
+    '2 a PARAMETER position in the consumer counts as naming the brand',
     checkMintsAreReached([
       mint,
-      { path: 'packages/ai/src/b.ts', source: 'function f(r: CompanionRedis) { return companionPubSub(r) }\n' },
+      { path: CONSUMER, source: 'function f(r: CompanionRedis) { return r }\n' },
+      provider,
     ]).length === 0
   )
   check(

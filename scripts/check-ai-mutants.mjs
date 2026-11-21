@@ -99,6 +99,10 @@ import { checkNoForeignCast as checkNoMoneyCast } from './check-ai-money-mint.mj
 import { checkReserveOwners } from './check-ai-reserve-choke.mjs'
 import { checkSharedTierCallers } from './check-ai-idempotency-one-namespace.mjs'
 import { auditNoCountCast, MINT_MODULE as COUNT_MINT_MODULE } from './check-ai-no-count-cast.mjs'
+import {
+  checkMintsAreReached as checkCompanionBrandConsumers,
+  BRANDS as COMPANION_BRANDS,
+} from './check-ai-companion-brands.mjs'
 import { checkPreimageFeedsTheMac } from './check-ai-entrykey-no-joiner.mjs'
 import {
   checkPriceBookIsRaced,
@@ -203,6 +207,27 @@ export const AUDITOR_ADAPTERS = {
   // `none` arm quietly gets harder to satisfy.
   'check-ai-idempotency-one-namespace.mjs:checkSharedTierCallers': (files) =>
     checkSharedTierCallers(files),
+  // D8-I6's consumer half, and the adapter supplies the MINT AND THE MINT'S CALLER from the real
+  // tree on the precedent the count-cast adapter set. A planter hands over one file, and this
+  // rule asks three questions: that the mint is declared, that something outside it calls the
+  // mint, and that the module the brand EXISTS for names it. The first two name the mint module,
+  // which rule 5's `includes(target)` filter drops, so without the two files from disk the only
+  // thing left would be noise and the real finding would arrive beside two that mean nothing.
+  //
+  // THE RULE IT NAMES WAS A COUNT BEFORE THIS MUTANT WAS PLANTED, and that is why it names a
+  // consumer now. It asked whether ANY production module mentions the brand, which a weakened
+  // bus satisfies through any other mention, and whose finding could only ever name the module it
+  // looked in rather than the module at fault. Planting D8-I6 caught both halves of that: the
+  // guard first stayed green over a test's annotation, and then went red with a message rule 5
+  // filtered. A rule whose finding cannot name the planted file is a rule this corpus cannot
+  // credit, however right it is.
+  'check-ai-companion-brands.mjs:checkMintsAreReached': (files) => {
+    const supplied = new Set(files.map((file) => file.path))
+    const fromDisk = [COMPANION_BRANDS[0].mintModule, 'packages/ai/src/boot/ai_provider.ts']
+      .filter((path) => !supplied.has(path))
+      .map((path) => ({ path, source: readFileSync(join(ROOT, path), 'utf8') }))
+    return checkCompanionBrandConsumers([...files, ...fromDisk])
+  },
   // D9-I8's cast rule, and it is here for the same one plant shape D4-I4's and Q1's are: the defect
   // the brand refuses, written through the assertion the brand cannot.
   //
