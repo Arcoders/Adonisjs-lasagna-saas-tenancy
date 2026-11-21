@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-21',
-  atSpecFiles: 341,
+  atSpecFiles: 342,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -221,7 +221,17 @@ export const HARVEST = {
   // emissions, it moves the decision into one exit, so a spec asserting seven lines would have
   // described the controller rather than the mechanism. sol unchanged at 809 and at its declared
   // floor of five, with the five names read rather than carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2835 },
+  // 2840 after K5, over ONE new spec file,
+  // `security_anonymous_route_never_broadcasts.spec.ts`, plus one case in the emission matrix
+  // that REPLACED a hand-named flood. The four new cases are the flood through an armed prologue,
+  // the control showing the same guard is as loud as ever outside one, the post-fence guard that
+  // proves the scope ENDS, and the precondition case: with no rate-limit policy the limiter trips
+  // nothing, so a spec written without a real one would assert the absence of an event that was
+  // never going to happen. The matrix's replacement case is a reach CENSUS held in both
+  // directions against a two-branch drive, since a refusing limiter stops the prologue before the
+  // token is claimed and one configuration cannot reach both guards. sol unchanged at 809 and at
+  // its declared floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2840 },
 }
 
 /**

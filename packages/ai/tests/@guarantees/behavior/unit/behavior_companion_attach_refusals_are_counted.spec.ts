@@ -413,7 +413,8 @@ test.group('behavior: every companion refusal is visible, or says why it is not'
     // and a row naming a function that has stopped refusing fails too, because a rule that only
     // forbids goes green the moment its subject leaves.
     const lines = readFileSync(CONTROLLER, 'utf8').split('\n')
-    const declaration = /^(?:export )?(?:async )?function ([A-Za-z_][A-Za-z0-9_]*)\(|^ {2}(?:async )?(#?[A-Za-z_][A-Za-z0-9_]*)\(/
+    const declaration =
+      /^(?:export )?(?:async )?function ([A-Za-z_][A-Za-z0-9_]*)\(|^ {2}(?:async )?(#?[A-Za-z_][A-Za-z0-9_]*)\(/
     const refusing = new Set<string>()
     let enclosing = '(module scope)'
     for (const line of lines) {

@@ -1,5 +1,8 @@
 import { test } from '@japa/runner'
-import { companionSessionKey, companionSourceHash } from '../../../../src/companion/companion_session.js'
+import {
+  companionSessionKey,
+  companionSourceHash,
+} from '../../../../src/companion/companion_session.js'
 import {
   COMPANION_TENANT,
   type CompanionHarness,

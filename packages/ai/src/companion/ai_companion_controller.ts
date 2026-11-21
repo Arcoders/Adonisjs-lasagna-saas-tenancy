@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
-import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { crossFence, emitAiGuardEvent, leaveAnonymousReach } from '../guards/ai_guard_audit.js'
 import { runAiGateChain } from '../access/gate_chain.js'
 import { httpStreamTarget } from '../stream/stream_extension.js'
 // From the kernel and no longer from the spine beside it: `stream_extension.ts` stopped declaring a
@@ -262,9 +262,7 @@ function refusalSessionId(error: AIException): string | null {
  * anonymous caller can drive is by construction one this vocabulary already names.
  */
 function companionRefusalDisposition(code: AIErrorCode): CompanionRefusalDisposition {
-  return isCompanionRefusalCode(code)
-    ? COMPANION_REFUSAL_DISPOSITION[code]
-    : 'render+count+audit'
+  return isCompanionRefusalCode(code) ? COMPANION_REFUSAL_DISPOSITION[code] : 'render+count+audit'
 }
 
 const COMPANION_REFUSAL_CODE_SET: ReadonlySet<string> = new Set(COMPANION_REFUSAL_CODES)
@@ -490,8 +488,17 @@ export default class AiCompanionController {
 
       const macKey = this.#macKey()
       const tokenMac = companionTokenMac(macKey, tenant.id, sessionId, token)
-      const burned = await this.deps.store.claimToken({ tenantId: tenant.id, sessionId, tokenMac })
-      if (!burned) {
+      // THE FENCE, and K5 of `12-conformance-and-guards.md` is what makes it one rather than a
+      // name in a comment. `crossFence` is the sole wrapper of `claimToken`, held by
+      // `check-ai-anonymous-route-scoped.mjs`, and the proof it mints on a successful claim is
+      // the only thing that can disarm the anonymous-reach scope. Everything above this line is
+      // reachable by anybody who can resolve a tenant, so its guards are counted and never
+      // broadcast; everything below it cost a single-use token this package minted, so its guards
+      // broadcast as they always did.
+      const fence = await crossFence(() =>
+        this.deps.store.claimToken({ tenantId: tenant.id, sessionId, tokenMac })
+      )
+      if (fence.kind === 'refused') {
         emitAiGuardEvent('guard.ai_companion_token_invalid', {
           tenantId: tenant.id,
           // `presented: true` and nothing else. The token itself never reaches a log
@@ -506,6 +513,7 @@ export default class AiCompanionController {
             'was never minted for this session.'
         )
       }
+      leaveAnonymousReach(fence.proof)
 
       const record = await this.deps.store.read({ tenantId: tenant.id, sessionId })
       if (record === undefined) {

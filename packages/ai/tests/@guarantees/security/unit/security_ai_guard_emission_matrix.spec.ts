@@ -12,6 +12,7 @@ import {
   AI_GUARD_METADATA_MAX_CHARS,
   AI_GUARD_REJECTIONS_METRIC,
   emitAiGuardEvent,
+  runAnonymouslyReachable,
   setAiGuardMetricSink,
   snapshotAiGuardCounters,
   __resetAiGuardCounters,
@@ -381,6 +382,30 @@ interface TripRecipe {
   expectThrow: RegExp | null
   /** A happy input that must NOT emit. */
   happy: () => unknown | Promise<unknown>
+  /**
+   * Whether this guard can be tripped BEFORE the handoff's fence, on the one route in this
+   * package an anonymous caller reaches.
+   *
+   * K5 of `12-conformance-and-guards.md`, and the field is REQUIRED rather than optional because
+   * that is the whole mechanism: `TRIP_MATRIX` is already total over `AiGuardId`, so a guard id
+   * added to the registry cannot reach this matrix without somebody saying which of the two it
+   * is. An optional field with a default would be the absence-conflated-with-a-value shape this
+   * corpus is named after, and the default that reads safe, `'guarded'`, is the one that silently
+   * drops a new anonymously-floodable guard out of the subject.
+   *
+   * THE WORD IS NOT `'authenticated'`, which `AiRouteReach` uses, and the difference is the point.
+   * A route is authenticated or it is not. A GUARD is either reachable by an unauthenticated
+   * caller before the token burn or it is not, and `'guarded'` covers both of the ways it can fail
+   * to be: sitting behind the authenticated group, like fifty-six of these, or sitting past the
+   * fence on the anonymous route itself, like `guard.ai_companion_payload_rejected`. Reusing
+   * `'authenticated'` for the second case would have been a false label on a guard an anonymous
+   * caller does trip, just not for free.
+   *
+   * `'anonymous_prologue'` is a claim about reachability and NOT about exclusivity:
+   * `guard.ai_rate_limited` is in that set and also trips on six authenticated operations, where
+   * it is exactly as loud as it ever was.
+   */
+  reach: 'guarded' | 'anonymous_prologue'
 }
 
 /** A minimal AiComplianceService for the auto-purge signal recipe; only the epoch dep matters (a failed gate emits). */
@@ -640,6 +665,7 @@ function openedCircuit(): ProviderCircuit {
 
 const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
   'guard.ai_provider_allowlist': {
+    reach: 'guarded',
     trip: () =>
       resolveTenantProviderSelection(tenant, {
         allowedProviders: ['claude'],
@@ -650,6 +676,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       resolveTenantProviderSelection(tenant, { allowedProviders: ['claude'] } as AiConfig),
   },
   'guard.ai_model_allowlist': {
+    reach: 'guarded',
     trip: () =>
       drain(
         new ClaudeProvider(
@@ -677,6 +704,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ),
   },
   'guard.ai_route_mount': {
+    reach: 'guarded',
     trip: () =>
       assertAiMountAllowed({ middleware: [] }, { allowedProviders: ['claude'] } as AiConfig),
     expectThrow: /Refusing to mount AI routes/,
@@ -687,6 +715,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       } as AiConfig),
   },
   'guard.ai_access': {
+    reach: 'guarded',
     trip: () =>
       authorizeAiAccess(seamReadableCtx(), tenant, {
         allowedProviders: ['claude'],
@@ -700,6 +729,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       } as AiConfig),
   },
   'guard.ai_idempotency_key': {
+    reach: 'guarded',
     // N4. This called the validator DIRECTLY, so the recipe was green while `/ai/extract` never
     // reached the function: it asserted that calling a validator emits a guard, which is true and
     // says nothing about the endpoint. It goes through the mint now, which is the only route a
@@ -710,6 +740,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       clientScope({ tenantId: 'tenant-1', principal: 'user-1', headerKey: 'retry-abc-123' }),
   },
   'guard.ai_idempotency_conflict': {
+    reach: 'guarded',
     // One Idempotency-Key, two different asks. Each recipe seeds its own store, so
     // the entry it conflicts against is its own.
     trip: () => idempotencyReplay('delete my account'),
@@ -718,6 +749,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => idempotencyReplay(IDEMPOTENCY_ASK.messages[0]!.content),
   },
   'guard.ai_provider_credential_rejected': {
+    reach: 'guarded',
     // A SIGNAL guard: the classifier returns a verdict and the caller decides what to throw, so
     // the emission is the whole effect here. That is the point of putting it in the classifier
     // rather than at the ten sites that consume one.
@@ -727,6 +759,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => classifyEgressFailure({ kind: 'http', status: 400 }),
   },
   'guard.ai_provider_circuit_open': {
+    reach: 'guarded',
     // Drive the real state machine to OPEN through its own arm rather than reaching in:
     // enough failures in the window, then the very next admit is the refusal.
     trip: () => {
@@ -738,6 +771,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => testCircuit().admit(CIRCUIT_KEY, tenant.id),
   },
   'guard.ai_streaming_capability': {
+    reach: 'guarded',
     trip: () =>
       new AIProviderRegistry().register(
         new MockAIProvider({ name: 'claude', contractVersion: 2, streaming: false })
@@ -747,11 +781,13 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       new AIProviderRegistry().register(new MockAIProvider({ name: 'claude', contractVersion: 2 })),
   },
   'guard.ai_config_invalid': {
+    reach: 'guarded',
     trip: () => assertAiConfig({ allowedProviders: [] } as unknown as AiConfig),
     expectThrow: /allowedProviders must be a non-empty array/,
     happy: () => assertAiConfig({ allowedProviders: ['claude'], claude: { apiKey: 'k' } }),
   },
   'guard.ai_rate_limited': {
+    reach: 'anonymous_prologue',
     trip: () =>
       new AiRateLimiter({
         consume: async () => ({ count: 99 }),
@@ -765,12 +801,14 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       }).check({ op: 'chat', tenantId: 'tenant-1', fingerprint: 'fp' }),
   },
   'guard.ai_rowscope_refused': {
+    reach: 'guarded',
     trip: () => new VectorStoreService(fakeVectorEnv({ kind: 'rowscope' }).deps).count(tenant),
     expectThrow: /rowscope isolation/,
     happy: () =>
       new VectorStoreService(fakeVectorEnv({ kind: 'schema', count: 0 }).deps).count(tenant),
   },
   'guard.ai_scope_mismatch': {
+    reach: 'guarded',
     trip: () =>
       new VectorStoreService(fakeVectorEnv({ activeScope: 'someone-else' }).deps).count(tenant),
     expectThrow: /does not match the active tenancy scope/,
@@ -778,6 +816,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       new VectorStoreService(fakeVectorEnv({ activeScope: 'tenant-1' }).deps).count(tenant),
   },
   'guard.ai_dimension_mismatch': {
+    reach: 'guarded',
     trip: () =>
       new VectorStoreService(fakeVectorEnv({ dimension: 8 }).deps).insert(tenant, 'src', [
         embChunk([1, 2, 3]),
@@ -789,6 +828,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ).insert(tenant, 'src', [embChunk([1, 2, 3])]),
   },
   'guard.ai_embedding_quota_exhausted': {
+    reach: 'guarded',
     trip: () =>
       new VectorStoreService(fakeVectorEnv({ dimension: 3, count: 5 }).deps).insert(
         tenant,
@@ -803,6 +843,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ).insert(tenant, 'src', [embChunk([1, 2, 3])], { maxCount: 5 }),
   },
   'guard.ai_embedding_metadata_scope_conflict': {
+    reach: 'guarded',
     trip: () =>
       new VectorStoreService(fakeVectorEnv({ dimension: 3, encryptMetadata: true }).deps).search(
         tenant,
@@ -818,6 +859,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ),
   },
   'guard.ai_ingestion_denied': {
+    reach: 'guarded',
     trip: () =>
       authorizeIngestion(seamReadableCtx(), tenant, {
         allowedProviders: ['claude'],
@@ -831,6 +873,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       } as unknown as AiConfig),
   },
   'guard.ai_retrieval_denied': {
+    reach: 'guarded',
     trip: () =>
       resolveRetrievalScope({} as never, tenant, {
         retrieval: {
@@ -846,12 +889,14 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       } as never),
   },
   'guard.ai_audit_write_failed': {
+    reach: 'guarded',
     trip: () =>
       new AiAuditWriter(fakeAuditEnv({ failInsert: 'always' }).deps).append(sampleAuditRow()),
     expectThrow: /audit row could not be written/,
     happy: () => new AiAuditWriter(fakeAuditEnv().deps).append(sampleAuditRow()),
   },
   'guard.ai_memory_session_invalid': {
+    reach: 'guarded',
     // mintSession/resolveSession are pure crypto (no Redis), so the fake store is never touched.
     trip: () => {
       const mem = memoryForMatrix()
@@ -867,6 +912,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     },
   },
   'guard.ai_residency_denied': {
+    reach: 'guarded',
     trip: () =>
       enforceChatResidency(seamScope(), tenant, 'deepseek', {
         allowedProviders: ['claude', 'deepseek'],
@@ -880,6 +926,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       } as AiConfig),
   },
   'guard.ai_advisory_would_refuse': {
+    reach: 'guarded',
     // A SIGNAL guard, and the only one here that signals something NOT going wrong: an
     // advisory obligation must never refuse, so the rehearsal records and returns and the
     // trip must not throw. `expectThrow: null` is therefore the honest arm rather than a
@@ -906,6 +953,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ),
   },
   'guard.ai_purge_unattributed': {
+    reach: 'guarded',
     // A SIGNAL guard, and a fail-OPEN one: the erasure runs and the row is written with
     // no operator name, which is the user's decision of 2026-11-18. So the trip must not
     // throw, and the `happy` arm is the same purge attributed to a named operator, which
@@ -915,6 +963,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => complianceForMatrix(false).purge(tenant, tenantIntent()),
   },
   'guard.ai_auto_purge_failed': {
+    reach: 'guarded',
     // A SIGNAL guard: the lifecycle auto-purge is non-throwing, so a failed gate
     // emits the guard WITHOUT throwing (expectThrow: null).
     trip: () => complianceForMatrix(true).autoPurge(tenant, 'tenant_deleted'),
@@ -922,11 +971,13 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => complianceForMatrix(false).autoPurge(tenant, 'tenant_deleted'),
   },
   'guard.ai_tool_unknown': {
+    reach: 'guarded',
     trip: () => resolveKnownTool(mintToolRegistry([]), 'ghost-tool', 'tenant-1'),
     expectThrow: /unknown tool/,
     happy: () => resolveKnownTool(mintToolRegistry([readToolDef()]), 'read', 'tenant-1'),
   },
   'guard.ai_tool_denied': {
+    reach: 'guarded',
     trip: () =>
       authorizeToolScope(
         {} as never,
@@ -948,21 +999,25 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ),
   },
   'guard.ai_tool_input_invalid': {
+    reach: 'guarded',
     trip: () => validateToolInput('{"n":"not-a-number"}', numberSchema, { tenantId: 'tenant-1' }),
     expectThrow: /Refusing the tool call/,
     happy: () => validateToolInput('{"n":5}', numberSchema, { tenantId: 'tenant-1' }),
   },
   'guard.ai_tool_scope_mismatch': {
+    reach: 'guarded',
     trip: () => assertActiveToolScope('someone-else', 'tenant-1'),
     expectThrow: /does not match the active tenancy scope/,
     happy: () => assertActiveToolScope('tenant-1', 'tenant-1'),
   },
   'guard.ai_tool_budget_exhausted': {
+    reach: 'guarded',
     trip: () => drain(budgetLoop(true)),
     expectThrow: /maximum number of rounds/,
     happy: () => drain(budgetLoop(false)),
   },
   'guard.ai_tool_action_disabled': {
+    reach: 'guarded',
     trip: () =>
       assertActionAllowed(
         {
@@ -982,6 +1037,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ),
   },
   'guard.ai_tool_confirmation_unmatched': {
+    reach: 'guarded',
     // REWRITTEN WITH T1, and the rewrite is the point. This recipe used to drive
     // `resolveActionConfirmation` and assert it THREW `does not authorize this call`,
     // which pinned the defect T1 removes: a client was refused for presenting
@@ -1009,6 +1065,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ),
   },
   'guard.ai_tool_confirmation_dropped': {
+    reach: 'guarded',
     // A SIGNAL guard, like its two siblings: the parse is fail-open, so nothing throws.
     // The trip presents one unreadable entry; the happy case presents a live token and
     // nothing else, so there is nothing to report.
@@ -1025,6 +1082,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ),
   },
   'guard.ai_tool_confirmation_replayed': {
+    reach: 'guarded',
     // A SIGNAL guard: the re-challenge emits and does NOT throw, which is the whole
     // difference from `unmatched` beside it. `expectThrow: null` says so.
     //
@@ -1042,6 +1100,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => noteReplayVerdict(claimVerdict({ kind: 'claimed' }), tenant.id, 'cancel_booking'),
   },
   'guard.ai_action_ledger_unavailable': {
+    reach: 'guarded',
     // The at-most-once fence cannot be written, so the action is refused. Each
     // recipe gets its own store, so the row it asserts on is its own.
     trip: () =>
@@ -1051,6 +1110,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ledgerWithHealthyStore().claim(LEDGER_TENANT, LEDGER_KEY, 'cancel_booking', LEDGER_PRINCIPAL),
   },
   'guard.ai_extraction_feedback_unavailable': {
+    reach: 'guarded',
     // The correction store is unreachable, so the submission is refused rather than
     // dropped: a hit rate that silently loses failures drifts toward reporting that
     // the model is fine, which is the one way this metric misleads.
@@ -1065,6 +1125,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ]),
   },
   'guard.ai_ingestion_queue_unavailable': {
+    reach: 'guarded',
     // The tenant queue will not take the offloaded ingest, so the submit is refused
     // rather than quietly running inline and re-imposing the request-path deadline.
     trip: () => ingestionQueue({ healthy: false }).submit(offloadPayload(), OFFLOAD_JOB_ID),
@@ -1072,6 +1133,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => ingestionQueue({ healthy: true }).submit(offloadPayload(), OFFLOAD_JOB_ID),
   },
   'guard.ai_audit_replication_failed': {
+    reach: 'guarded',
     // The off-site sink did not confirm the batch, so the replication checkpoint is NOT
     // advanced and the operator is told. It REPORTS rather than throws: a command that
     // threw on the first bad tenant would abandon every tenant after it, and one
@@ -1081,6 +1143,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => auditReplicator({ healthy: true }).replicateTenant(REPLICATION_TENANT),
   },
   'guard.ai_injection_structural': {
+    reach: 'guarded',
     // A neutralize-and-observe SIGNAL guard (like ai_auto_purge_failed): a retrieved
     // document forging the fence token is neutralized AND emits, WITHOUT throwing.
     // The boundary is unchanged, only made observable.
@@ -1116,6 +1179,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ),
   },
   'guard.ai_injection_detected': {
+    reach: 'guarded',
     // A host classifier returning a block verdict on an input turn: refused with a
     // 400 injection_detected before any reserve.
     trip: () =>
@@ -1130,6 +1194,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       ]),
   },
   'guard.ai_cost_price_unknown': {
+    reach: 'guarded',
     // The host price book has no price for the selected model. An unpriced egress cannot
     // be metered, so it is refused 402 before anything is reserved rather than admitted
     // as free, which is what would put invisible spend outside the budget.
@@ -1146,6 +1211,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       } as AiConfig),
   },
   'guard.ai_cost_cap_exceeded': {
+    reach: 'guarded',
     // The same priced request against a per-request cap of one micro: the worst case
     // cannot fit, so it is refused before the reservation.
     trip: () =>
@@ -1161,6 +1227,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       } as AiConfig),
   },
   'guard.ai_output_window_diverged': {
+    reach: 'guarded',
     // An inspector that rewrites the part of the window already on the wire. The
     // first fragment builds the overlap (nothing is emitted yet, so nothing can
     // diverge); the second is where the rewrite lands on bytes that are gone.
@@ -1186,6 +1253,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     },
   },
   'guard.ai_output_dlp_blocked': {
+    reach: 'guarded',
     // A decidable detector matching under onMatch:'block'. 4111111111111111 is the
     // canonical Luhn-valid test PAN.
     trip: () =>
@@ -1205,6 +1273,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       )({ overlap: '', fragment: 'order 4111111111111112 ok' }),
   },
   'guard.ai_reference_unresolved': {
+    reach: 'guarded',
     // A lookup that says the identifier names nothing. Like the schema guard below,
     // the gate answers with a verdict instead of throwing: the controller is what
     // turns it into a typed refusal, so the emit here carries no exception.
@@ -1231,6 +1300,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       }),
   },
   'guard.ai_predicate_failed': {
+    reach: 'guarded',
     // A blocking rule that does not hold. Like the two above it the runner answers
     // with a verdict rather than throwing, so the emit here carries no exception.
     trip: () =>
@@ -1257,6 +1327,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       }),
   },
   'guard.ai_extraction_review_required': {
+    reach: 'guarded',
     // A rule that says a person is needed. The runner answers with a verdict rather
     // than throwing, because holding an answer is not an error: the controller turns
     // the verdict into a 428 carrying the challenge.
@@ -1296,6 +1367,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       }),
   },
   'guard.ai_output_schema_invalid': {
+    reach: 'guarded',
     // A structured answer that does not match its schema. It emits without
     // throwing: the caller gets a typed refusal to answer with, and the loop above
     // it decides whether there is a re-ask left to spend.
@@ -1319,6 +1391,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       }),
   },
   'guard.ai_model_stop_unexpected': {
+    reach: 'guarded',
     // A model that declined reaches the spine as the reserved stop fragment. It
     // emits WITHOUT throwing: the spine resolves an outcome rather than raising,
     // exactly as it does for every other refusal that arrives mid-call.
@@ -1332,6 +1405,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       spineStop([{ data: 'max_tokens', tokens: 0, event: STOP_EVENT, stopReason: 'truncated' }]),
   },
   'guard.ai_model_deprecated': {
+    reach: 'guarded',
     // A SIGNAL guard, and the only one in this matrix that fires on a request that
     // SUCCEEDS. A deprecated model still answers; refusing would break a deployment
     // on a date the vendor picked. The event is how the operator finds out before
@@ -1345,6 +1419,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => routeTo({ status: 'deprecated', statusOn: '2999-01-01' }),
   },
   'guard.ai_audit_chain_broken': {
+    reach: 'guarded',
     // A SIGNAL guard: a scheduled/alerting verify that found a break emits WITHOUT
     // throwing (the verify already reported it).
     trip: () =>
@@ -1359,6 +1434,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => reportScheduledVerify({ verdict: 'unanchored', checked: 5, walked: new Map() }),
   },
   'guard.ai_audit_anchor_failed': {
+    reach: 'guarded',
     // A SIGNAL guard and A6's whole subject: the external fan-out had an empty catch and a
     // discarded `allSettled`, so a destination that rejects, one that hangs past the deadline and
     // a registry that throws were all indistinguishable from success. A6 calls itself an honest
@@ -1379,6 +1455,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => {},
   },
   'guard.ai_audit_unanchored': {
+    reach: 'guarded',
     // A SIGNAL guard and the second half of A2's verdict union: a chain that folded cleanly over a
     // deployment holding NO anchor, which is the state the shipped code reported as success. It
     // emits on every unanchored run whatever the exit code, because `requireAnchoredVerify` decides
@@ -1392,6 +1469,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     happy: () => {},
   },
   'guard.ai_anomaly': {
+    reach: 'guarded',
     // A SIGNAL guard: guard-trip velocity crossing the threshold within the window
     // emits WITHOUT throwing (an observer off the request path).
     trip: () => {
@@ -1412,6 +1490,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     },
   },
   'guard.ai_too_many_concurrent': {
+    reach: 'guarded',
     // A tenant at its cap: the first acquire fills the only slot, the second is
     // refused. Each recipe uses its own watcher, so the count is this test's alone.
     trip: () => {
@@ -1434,6 +1513,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
   // also the only recipes here that do not throw: both handlers answer a refusal with
   // a status rather than letting it escape, which is what `expectThrow: null` says.
   'guard.ai_companion_token_invalid': {
+    reach: 'anonymous_prologue',
     trip: async () => {
       const harness = companionHarness()
       // A well-formed token that was never minted. It addresses a key that is not
@@ -1458,6 +1538,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     },
   },
   'guard.ai_companion_session_invalid': {
+    reach: 'guarded',
     trip: async () => {
       const harness = companionHarness()
       // A handle whose MAC does not verify for this principal. Both halves are
@@ -1475,6 +1556,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     },
   },
   'guard.ai_companion_stream_cap': {
+    reach: 'guarded',
     trip: async () => {
       const harness = companionHarness({
         config: companionConfig({
@@ -1494,6 +1576,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     },
   },
   'guard.ai_companion_payload_rejected': {
+    reach: 'guarded',
     trip: async () => {
       const harness = companionHarness()
       const opened = await openCompanionSession(harness)
@@ -1681,22 +1764,83 @@ test.group('AI guard audit: budgets, drops and the metric bridge', (group) => {
     )
   })
 
+  test('every guard a prologue can trip is declared, and nothing else is', async ({ assert }) => {
+    // THE ASSERTION K5 REPLACED A HAND-TYPED GUARD ID WITH. What stood here floods
+    // `guard.ai_companion_token_invalid` BY NAME and asserts nothing was captured, and it was
+    // green with the defect present: the guard it names is the one that was already classified
+    // `count-only` by hand, while `guard.ai_rate_limited` sat on the same anonymous route
+    // broadcasting by default, which is round 1 location 220. Its own comment diagnosed that
+    // failure one level up, that a guard taking its boundary from the constant it is testing is
+    // not a guard, and then took its boundary from a hand-typed id.
+    //
+    // The subject is now the DECLARED set, read off `TRIP_MATRIX.reach`, held in both
+    // directions against what an armed prologue actually emits. The flood itself, and the
+    // starvation property it was asserting, moved to
+    // `security_anonymous_route_never_broadcasts.spec.ts`, which drives the route rather than
+    // naming a guard.
+    const declared = Object.entries(TRIP_MATRIX)
+      .filter(([, recipe]) => recipe.reach === 'anonymous_prologue')
+      .map(([id]) => id)
+      .sort()
+
+    // TWO BRANCHES AND NOT ONE, which the first version of this case got wrong and the run said
+    // so: a refusing limiter stops the prologue before the token is ever claimed, so driving
+    // both guards from one configuration is impossible by the route's own ordering. The limit
+    // comes first precisely so the token guard stays a detection signal rather than a volume
+    // knob, which is the property `security_companion_handoff_is_bounded.spec.ts` owns.
+    //
+    // The completeness of this set is therefore this drive's BRANCH COVERAGE and not static
+    // reachability, which K5 records as a residue in those words: a route-to-guard path here
+    // crosses a dynamic import and a container-resolved limiter, so no scan can decide it.
+    const observed = new Set<string>()
+    __setAiGuardDispatcherForTests(async (payload) => {
+      captured.push(payload)
+    })
+    const refusing = new AiRateLimiter({
+      consume: async () => ({ count: 1 }),
+      policy: { limit: 0, windowSeconds: 60 },
+    })
+    const branches = [
+      // The limit bites, with a token that would otherwise have been spendable.
+      { harness: companionHarness({ rateLimiter: refusing }), token: (t: string) => t },
+      // The limit is absent, so the prologue runs on to the fence and the claim fails there.
+      { harness: companionHarness(), token: () => 'aicp1.' + 'a'.repeat(64) },
+    ]
+    for (const branch of branches) {
+      const opened = await openCompanionSession(branch.harness)
+      __resetAiGuardCounters()
+      const fake = handoffContext({
+        token: branch.token(opened.token),
+        sessionId: opened.sessionId,
+        data: PNG_BASE64,
+      })
+      await runAnonymouslyReachable(() => branch.harness.controller.handoff(fake.ctx))
+      await settle()
+      for (const row of snapshotAiGuardCounters().rejected) observed.add(row.id)
+    }
+
+    // Both directions. A guard that starts tripping in the prologue with no declaration is the
+    // defect; a declaration whose guard has moved behind the fence is a census outliving its
+    // subject, which is how a rule that only permits goes green.
+    assert.deepEqual(
+      [...observed].sort(),
+      declared,
+      'the guards an armed prologue emits and the guards TRIP_MATRIX declares reachable there ' +
+        'are the same set. A new one needs a reach declaration; a departed one needs its ' +
+        'declaration removed in the commit that moves it'
+    )
+    assert.lengthOf(captured, 0, 'and none of them broadcast while the scope was armed')
+  })
+
   test('the guard on the unauthenticated route cannot starve the other high guards', async ({
     assert,
   }) => {
-    // The property the count-only classification exists for, asserted WITHOUT reading
-    // the classification. That matters: the matrix above branches on
-    // `dispatchPolicy`, so it derives its expectation from the very field under test
-    // and stays green whichever way that field is set. A guard that takes its
-    // boundary from the constant it is testing is not a guard.
-    //
-    // What is actually at stake: the dispatch budget is shared per SEVERITY across the
-    // whole satellite. `guard.ai_companion_token_invalid` is `high` and sits on the one
-    // route in this package an anonymous caller can reach, so if it broadcast, somebody
-    // could spend the entire high window on it and every other high guard on the pod
-    // would stop alerting for every tenant. The token guard is also the one control the
-    // decision to put a live credential in a QR code rests on, so burying it is not a
-    // detail.
+    // The HIGH-severity half, kept because the two budgets are separate windows and the token
+    // guard's `dispatchPolicy: 'count-only'` is a second, independent reason it never broadcasts:
+    // it holds even for a caller who reached it outside any armed scope, which is what
+    // `security_anonymous_route_never_broadcasts.spec.ts` shows is NOT true of
+    // `guard.ai_rate_limited`. Read the case above for the reach census and that file for the
+    // route-driven flood.
     const budget = ISTHMUS_BUDGETS.high
     for (let i = 0; i < budget * 3; i++) {
       emitAiGuardEvent('guard.ai_companion_token_invalid', {

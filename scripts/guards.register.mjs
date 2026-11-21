@@ -2002,6 +2002,40 @@ export const REGISTER = [
     why: "P6's scannable half, three rules over `packages/ai/src` AND `packages/ai/tests` with comments and all three string forms blanked. Rule 1: no cast to a brand outside its own mint module, in the direct, laundered and angle-bracket forms, because a brand is a claim the compiler takes from whoever asserts it. Tests are IN subject on purpose, since a fixture launders a brand as well as a reader does and the four files that reach the bus are the ones with a motive; that is also why the strip blanks string literals, because the mutant corpus writes a defect out as TEXT and a row's `replacement` quotes the forbidden spelling, which is the exact way `check-ai-no-count-cast` went red over the row that proves it works. Rule 2 holds the mint reached and the brand named in a type position, in BOTH directions, and a CAST deliberately does not count as naming it or rule 2 would be satisfiable by breaking rule 1. Rule 3 is the one that holds P6 rather than its packaging: the mint's body calls `.connection()`, because `RedisManager.subscribe(channel, handler)` is arity 2 against the connection's arity 3, a two-parameter function is assignable to a three-parameter signature and the seam's third parameter is optional besides, so the compiler cannot tell the two objects apart and a mint rewritten to brand the manager passes every other rule while reproducing the defect perfectly. Rule 3 is DECLARED a spelling rule and is the weakest of the three: it is defeated by an indirection, and what holds the behaviour is the real-Redis case asserting the `subscribed` outcome, which needs a live server. WHAT IT CANNOT DO, in those words: a `.connection()` whose `subscribe` takes three arguments and ignores the third satisfies every rule here and reproduces the defect exactly, which P6 carries as known-uncaught. The BRANDS table is a table rather than a constant because this rail lands more rows into it. 30 self-test cases, two of them pinning the two bugs above",
   },
   {
+    file: 'check-ai-anonymous-route-scoped.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 12-conformance-and-guards.md, K5",
+    // WHAT THE COMPILER AND THE BOOT ALREADY DO, so this row does not claim them.
+    // `AI_ROUTE_REACH` is `Record<AiRouteOperation, AiRouteReach>` over a seven-member union with
+    // no tail, `FenceCrossed` is branded on a `unique symbol` the mint does not export, and
+    // `mountUnauthenticated` REFUSES THE BOOT for an operation the record does not declare
+    // anonymous. The record being read at runtime is what keeps it off the
+    // resolved-validated-documented-and-unread list this bundle measured at sixty per cent of the
+    // old core.
+    //
+    // ITS OWN RUN REFUTED THE RULE THE DOCUMENT ASKS FOR, which is the finding to carry. K5 words
+    // rule 1 as "every registration lexically outside the `router.group(` callback", and that
+    // sentence is FALSE of this tree: the mount table is an object literal declared above the
+    // group, all six authenticated operations register inside it, and the group callback is what
+    // walks it. The first version was red at eight sites over correct code, which is the class
+    // `02-module-map.md` section 3 already carries five of. The rule is a declared CHAIN now, and
+    // the scan walks it one hop at a time instead of trusting the list.
+    //
+    // AND ITS RULE 5 WAS BLINDED BY ITS OWN EXPLANATION, caught by planting rather than by
+    // reading. Reading the raw source, `argumentsFrom` walked from the `mountUnauthenticated(` in
+    // this file's own PROSE and balanced deep inside `multitenancyAiRoutes`, so the span swallowed
+    // `mounted.has('companion')` and the rule reported nothing over a handoff mounted bare. With
+    // the plant in place the guard found one violation where it should have found two. Comments
+    // are blanked and strings kept for that rule now, which is the opposite split from rules 1 to
+    // 4 and is in the docblock with the reason.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: the handoff
+    // registered with a bare `router.post(` turns rules 1 and 5 red, naming the line and the
+    // operation.
+    why: "K5's scannable half, five rules over `packages/ai/src` and `packages/ai/tests` with two declared subjects and two different strips. Rule 1 holds that every `router.post(`, `router.get(` and `router.put(` in `boot/routes.ts` sits inside a DECLARED span, and the spans are a chain rather than an allowlist: the mount table is admitted because the group callback walks it, the companion attach closure because the mount table calls it, and the scan locates each invocation inside its parent rather than taking the row's word. Held in both directions, so a declared span holding neither a registration nor its child's invocation is red. Rule 2 is a sole-entrance rule over `runAnonymouslyReachable` in BOTH directions, admitting exactly `boot/routes.ts` and exempting the test tier because arming the scope by hand is how the drive observes the suppression at all; a declaration with NO caller fails too, since the scope would then be armed nowhere and every other rule here would be scanning a construct with no effect. Rule 3 holds that `store.claimToken(` appears only inside `crossFence(`, which is what makes the fence a location rather than an opinion, and its subject is `src` ONLY: the first version counted `packages/ai/tests` and went red at eight sites over two specs that drive the store directly because the store's single-use semantics are what they test, which is a subject widened until the correct state is a violation. Rule 4 is the opposite call and keeps the tests, because a fixture launders a brand as well as a reader does, and it bans `as FenceCrossed` in all three forms outside the mint with the lookbehind that keeps `Promise<FenceCrossed>` a type argument. Rule 5 holds the reach record TRUE rather than total: an operation declared `anonymous_prologue` with no `mountUnauthenticated(` call naming it is a declaration about a route that does not exist. WHAT IT CANNOT DO, in those words: it cannot decide static reachability from a route to a guard emission, which crosses a dynamic `import()` and a container-resolved limiter, so the set of guards a prologue can trip comes from a DRIVE in `security_ai_guard_emission_matrix.spec.ts` whose completeness is that drive's branch coverage; and it cannot see a route a host mounts in its own `start/routes.ts`. 26 self-test cases, over a fixture that is a faithful miniature of the real file because a fixture missing a span measures the absence arm instead of the rule",
+  },
+  {
     file: 'check-ai-companion-refusals-are-choked.mjs',
     state: ACTIVE,
     selfTest: true,

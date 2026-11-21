@@ -8,10 +8,77 @@ import {
   assertCompanionMountAllowed,
   resolveAiRouteOperations,
   type AiRouteOperation,
+  type AiRouteReach,
   type MultitenancyAiRoutesOptions,
 } from './mount_gate.js'
 import { hasExtractSchemas } from '../extraction/extract_registry.js'
+import { runAnonymouslyReachable } from '../guards/ai_guard_audit.js'
 import type { MultitenancyConfigWithAi } from '../config/define_config.js'
+import type { HttpContext } from '@adonisjs/core/http'
+
+/**
+ * Which operations register anything outside the authenticated group, declared once.
+ *
+ * K5 of `12-conformance-and-guards.md`, and it sits beside the mount table below because it is
+ * the same census read a second way: a name added to `AI_ROUTE_OPERATIONS` with no entry here
+ * does not compile, exactly as a name with no mount site does not.
+ *
+ * IT IS LOAD-BEARING AND NOT A LABEL, which is the thing to check before trusting it.
+ * {@link mountUnauthenticated} reads it and refuses the boot for an operation declared
+ * `'authenticated'`, and `check-ai-anonymous-route-scoped.mjs` holds the other direction: an
+ * operation declared `'anonymous_prologue'` with no `mountUnauthenticated(` call is red. A record
+ * that nothing read would be the resolved-validated-documented-and-unread shape this bundle
+ * measured in sixty per cent of the old core.
+ */
+const AI_ROUTE_REACH: Record<AiRouteOperation, AiRouteReach> = {
+  chat: 'authenticated',
+  embed: 'authenticated',
+  retrieve: 'authenticated',
+  extract: 'authenticated',
+  budget: 'authenticated',
+  audit: 'authenticated',
+  // The phone's handoff only. The desktop's attach is inside the group with everything else,
+  // which is why this is a property of the OPERATION and the fence is a property of the request.
+  companion: 'anonymous_prologue',
+}
+
+/**
+ * The only way to register a route outside the authenticated group.
+ *
+ * `check-ai-anonymous-route-scoped.mjs` requires every `router.post(`, `router.get(` and
+ * `router.put(` in this file that sits lexically outside the `router.group(` callback to be this
+ * function's `handler` argument, and requires `runAnonymouslyReachable` to have exactly one
+ * caller, which is here.
+ *
+ * What that buys is the thing the per-guard-id classification could not: a SECOND unauthenticated
+ * route cannot be mounted without the scope, and a guard added anywhere inside its prologue
+ * inherits the scope whether or not anybody remembered to classify it. The shipped arrangement
+ * had one hand-written `dispatchPolicy: 'count-only'` on one guard id, while
+ * `guard.ai_rate_limited` sat on the same anonymous route broadcasting by default, which is round
+ * 1 location 220.
+ *
+ * `router` is a parameter rather than the module singleton this file already imports, so the
+ * function is a function of its inputs and the scan is reading an argument rather than a closure.
+ */
+function mountUnauthenticated(
+  routerService: typeof router,
+  operation: AiRouteOperation,
+  path: string,
+  handler: (ctx: HttpContext) => Promise<void>
+): ReturnType<typeof router.post> {
+  if (AI_ROUTE_REACH[operation] !== 'anonymous_prologue') {
+    // A boot refusal and not a warning. A route mounted outside the group for an operation
+    // nobody declared anonymous is a middleware chain that silently does not run, and the
+    // alternative to refusing is serving it.
+    throw new Error(
+      `[ai] ${operation} is declared '${AI_ROUTE_REACH[operation]}' in AI_ROUTE_REACH and ` +
+        `cannot be mounted outside the authenticated group. Either the route belongs inside the ` +
+        `group, or the operation's reach declaration is wrong and changing it is a decision ` +
+        `about who may reach ${path} without a principal.`
+    )
+  }
+  return routerService.post(path, async (ctx) => runAnonymouslyReachable(() => handler(ctx)))
+}
 
 /**
  * Mount the AI gateway routes. Call from `start/routes.ts`, AFTER the kernel
@@ -90,8 +157,11 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
     const { warning: companionWarning } = assertCompanionMountAllowed(options, ai)
     if (companionWarning) logger.warn(companionWarning)
     const load = preload(() => import('../companion/routes/companion.js'))
-    const handoff = router.post(`${prefix}/companion/handoff`, async (ctx) =>
-      (await load()).handoff(ctx)
+    const handoff = mountUnauthenticated(
+      router,
+      'companion',
+      `${prefix}/companion/handoff`,
+      async (ctx) => (await load()).handoff(ctx)
     )
     ;(handoff as any).use(options.companion!.handoffMiddleware)
     mountCompanionAttach = () => {

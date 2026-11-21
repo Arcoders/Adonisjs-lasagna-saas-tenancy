@@ -37,6 +37,27 @@ export type AiRouteOperation =
   | 'companion'
 
 /**
+ * Whether an operation registers anything OUTSIDE the authenticated route group.
+ *
+ * K5 of `12-conformance-and-guards.md`. `'authenticated'` means every route the operation
+ * declares runs the host's chain, with `TenantGuard` first and their auth middleware after it.
+ * `'anonymous_prologue'` means at least one of them does not, and today exactly one operation is
+ * in that position: the companion's handoff, where the phone carries no principal and the only
+ * thing standing in for one is a single-use token.
+ *
+ * It is a vocabulary rather than a boolean because the two words are what `AI_ROUTE_REACH` in
+ * `routes.ts` is written against, and because the record is total over `AiRouteOperation`: a
+ * seventh operation cannot be added without somebody saying which of the two it is, and a route
+ * mounted unauthenticated for an operation declared `'authenticated'` refuses the boot.
+ *
+ * The totality is only as good as `AiRouteOperation` being closed, which it is: the union above
+ * has no `(string & {})` tail. If it ever grows one, this record and the mount table both
+ * degenerate into index signatures and both re-key on `(typeof AI_ROUTE_OPERATIONS)[number]` in
+ * the same change.
+ */
+export type AiRouteReach = 'authenticated' | 'anonymous_prologue'
+
+/**
  * Every operation this satellite knows how to mount, in the order the routes are
  * declared. Internal: it is the mount walk's order and the allow-list's vocabulary,
  * not something a host composes with.

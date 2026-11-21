@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createGuardAudit } from '@adonisjs-lasagna/sol/sdk'
 import type {
   GuardCountersSnapshot,
@@ -111,7 +112,103 @@ export const setAiGuardMetricSink = audit.setMetricSink
  * config-phase guards trip before the app exists.
  */
 export function emitAiGuardEvent(id: AiGuardId, options: AiGuardEmitOptions = {}): void {
-  audit.emit(id, options)
+  // The anonymous-reach scope ORs into the caller's own `dispatch: false`, and the
+  // direction is the whole safety argument: this can only ever SUPPRESS a broadcast and
+  // never enable one, so a mis-scoped region costs alerting fidelity and can never
+  // become a starvation vector. The trip is still counted and still bridged to the
+  // per-tenant metric either way, because both sit ahead of the dispatcher.
+  audit.emit(id, insideAnonymousReach() ? { ...options, dispatch: false } : options)
+}
+
+// ---------------------------------------------------------------------------
+// K5 of `12-conformance-and-guards.md`: reach is declared at the mount, and the
+// scope ends at the fence by construction.
+// ---------------------------------------------------------------------------
+
+/**
+ * Proof that an anonymous prologue reached its fence.
+ *
+ * A brand keyed on a `unique symbol` this module does not export, so no other module can write
+ * the type down and therefore none can build a value of it. {@link crossFence} is the only mint,
+ * and it mints only on a claim that SUCCEEDED, which is what makes
+ * {@link leaveAnonymousReach}'s argument a proof rather than a parameter.
+ */
+declare const fenceCrossedBrand: unique symbol
+export type FenceCrossed = { readonly [fenceCrossedBrand]: true }
+
+/** What crossing the fence answered. Two named arms, because a refused claim is not a `null`. */
+export type FenceOutcome =
+  | { readonly kind: 'crossed'; readonly proof: FenceCrossed }
+  | { readonly kind: 'refused' }
+
+/**
+ * The anonymous-reach scope.
+ *
+ * A mutable cell inside the store rather than two nested `run` calls, and that is what lets the
+ * scope be ARMED at the mount and DISARMED at the fence without the handler being split in two at
+ * the route. `12-conformance-and-guards.md` writes the mechanism as
+ * `runAnonymouslyReachable(prologue, rest)`, and this is the one place K5 diverges from it. The
+ * reason is `14-companion.md`'s P4, which landed first by the user's ordering of 2026-11-21: P4's
+ * invariant is that every companion refusal leaves through ONE exit, and that exit is inside
+ * `handoff`. Splitting the handler into a prologue and a rest at the mount puts the prologue's
+ * refusals outside it, so the two invariants cannot both hold in the literal shape. What the
+ * review's fatal correction actually asked for is honoured here and is the part worth keeping: the
+ * DECISION is at the mount and not hand-wrapped in a controller body. What the brand still buys is
+ * the half the review called a judgement: the scope cannot end at a line somebody chose, because
+ * disarming it requires a value only the fence produces.
+ */
+const anonymousReach = new AsyncLocalStorage<{ crossed: boolean }>()
+
+/**
+ * Run `handler` with the anonymous-reach scope armed. The sole caller is
+ * `mountUnauthenticated` in `boot/routes.ts`, which `check-ai-anonymous-route-scoped.mjs` holds in
+ * both directions.
+ */
+export function runAnonymouslyReachable<T>(handler: () => T): T {
+  return anonymousReach.run({ crossed: false }, handler)
+}
+
+/**
+ * Whether unauthenticated, pre-fence code is on the stack. Synchronous, and false everywhere
+ * except inside an armed scope that has not yet crossed its fence.
+ *
+ * An UNARMED scope is not suppressed, which is declared rather than hidden: a guard tripped by a
+ * route nobody mounted through `mountUnauthenticated` broadcasts exactly as it does today, and
+ * that is the fail-safe direction for an observability rail.
+ */
+export function insideAnonymousReach(): boolean {
+  const scope = anonymousReach.getStore()
+  return scope !== undefined && !scope.crossed
+}
+
+/**
+ * Run the fence and mint the proof it was crossed.
+ *
+ * `claim` is the atomic single-use token burn, which is the one operation on the anonymous route
+ * that succeeds only for a caller presenting a credential this package minted and has not yet
+ * spent. `check-ai-anonymous-route-scoped.mjs` holds that this function is the sole wrapper of
+ * `store.claimToken`, which is what makes "the fence" a location rather than an opinion.
+ */
+export async function crossFence(claim: () => Promise<boolean>): Promise<FenceOutcome> {
+  const burned = await claim()
+  // The one cast in the arrangement, and it is the mint. Rule 4 of
+  // `check-ai-anonymous-route-scoped.mjs` bans it everywhere else, because a brand is a claim the
+  // compiler accepts from whoever asserts it and `{} as FenceCrossed` written at a call site
+  // would disarm the scope with the type's blessing.
+  return burned ? { kind: 'crossed', proof: {} as FenceCrossed } : { kind: 'refused' }
+}
+
+/**
+ * Disarm the scope, which only a holder of {@link FenceCrossed} can do.
+ *
+ * Past this point a guard SHOULD broadcast, and that is the design rather than a residue. A
+ * post-fence trip is not floodable by an unauthenticated caller, because reaching it costs a
+ * single-use token, so suppressing it would cost alerting fidelity for nothing.
+ */
+export function leaveAnonymousReach(proof: FenceCrossed): void {
+  void proof
+  const scope = anonymousReach.getStore()
+  if (scope !== undefined) scope.crossed = true
 }
 
 export type AiGuardMetricSink = GuardMetricSink
