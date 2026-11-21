@@ -1,0 +1,516 @@
+#!/usr/bin/env node
+// check-ai-companion-brands: the residue every brand in `14-companion.md` has, which is the cast.
+//
+// P6 of `14-companion.md` (D8-I6): "The pub/sub handle the bus subscribes through is a value only
+// this package can mint, and minting it is the `.connection()` hop."
+//
+// THE INVARIANT IS A TYPE AND THIS IS NOT IT. `AiCompanionBusDeps.redis` answers
+// `Promise<CompanionRedis>`, whose brand is keyed on a `unique symbol` that `redis_seam.ts` does
+// not export, so no other module can write the type down and therefore none can build a value of
+// it. Binding the manager straight to the bus is `TS2322`, verified by planting it.
+//
+// WHAT IS LEFT IS THE CAST, and for this brand there is a second hole underneath it. A brand is a
+// claim the compiler accepts from whoever asserts it, so `manager as CompanionRedis` compiles and
+// reinstates the exact defect with the type's blessing. And because the mint's own body is the one
+// place a cast is legitimate, a mint REWRITTEN to brand the manager rather than the connection
+// passes every other rule here while reproducing the defect perfectly. The hop is the invariant;
+// the brand only carries it.
+//
+// Three rules:
+//
+//   1. NO CAST TO A BRAND OUTSIDE ITS MINT MODULE. `as CompanionRedis`, `as unknown as
+//      CompanionRedis` and the angle-bracket form. Inside the mint module the cast IS the mint.
+//   2. THE MINT IS REACHED AND THE BRAND IS NAMED, IN BOTH DIRECTIONS. A mint nothing calls means
+//      nothing produces the brand, so every signature naming it is unreachable; a brand named by
+//      no type position means the mint's answer is discarded, which is the R4 shape this bundle is
+//      named after applied to a type.
+//   3. THE MINT PERFORMS ITS HOP. `companionPubSub`'s body calls `.connection()`. This is the rule
+//      that holds P6 rather than its packaging: `RedisManager.subscribe(channel, handler)` is
+//      arity 2 and `AbstractConnection.subscribe(channel, handler, options?)` is arity 3, a
+//      two-parameter function is assignable to a three-parameter signature, and the seam's third
+//      parameter is optional besides, so the compiler cannot tell the two objects apart. It is
+//      declared as a SPELLING rule and it is the weakest of the three: it reads for a
+//      `.connection(` call inside the mint and is defeated by an indirection. What actually holds
+//      the behaviour is the real-Redis case asserting the `subscribed` outcome, and that case is
+//      in a tier needing a live server.
+//
+// THE SUBJECT INCLUDES `packages/ai/tests` ON PURPOSE. A fixture launders a brand exactly as well
+// as a reader does, and the four test files that reach the bus are the ones with a motive. That is
+// also what makes the strip load-bearing rather than tidiness: the mutant corpus writes a defect
+// out as TEXT, so a row's `replacement` quotes the forbidden spelling, and a guard reading raw
+// source goes red over the row that exists to prove it works. A cast inside a string literal is
+// not a cast anywhere, so all three quote forms are blanked along with the comments, and there is
+// no admitted-file list.
+//
+// WHAT THIS CANNOT DO, in those words. A `.connection()` whose `subscribe` takes three arguments
+// and ignores the third satisfies every rule here and reproduces the defect exactly. A brand
+// forces a shape and never a behaviour. P6 carries that as known-uncaught and so does this.
+//
+// Pure auditors exported for the self-test and the mutant corpus; the runner scans via git
+// ls-files.
+
+import { readFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { trackedFiles } from './lib/tracked-files.mjs'
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+
+/**
+ * The brands of this rail, each with the module whose casts are its mints.
+ *
+ * A table rather than a constant, because the rail lands more of them: P1's
+ * `AiRateLimitFingerprint` and P3's `CompanionStreamId` and `CompanionLease` each add a row in the
+ * commit that lands them, and a brand with no row here is a brand with no cast rule.
+ */
+export const BRANDS = Object.freeze([
+  Object.freeze({
+    brand: 'CompanionRedis',
+    mint: 'companionPubSub',
+    mintModule: 'packages/ai/src/runtime/redis_seam.ts',
+    hop: '.connection(',
+  }),
+])
+
+/**
+ * Blank comments and string literals, so a mention in prose or in a corpus row is never a finding.
+ *
+ * Length is preserved, so a line number is still a line number.
+ */
+export function stripCommentsAndStrings(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (hit) => hit.replace(/[^\n]/g, ' '))
+    .replace(/\/\/[^\n]*/g, (hit) => ' '.repeat(hit.length))
+    .replace(/`(?:\\[\s\S]|[^\\`])*`/g, (hit) => hit.replace(/[^\n]/g, ' '))
+    .replace(/'(?:\\.|[^\\'])*'/g, (hit) => ' '.repeat(hit.length))
+    .replace(/"(?:\\.|[^\\"])*"/g, (hit) => ' '.repeat(hit.length))
+}
+
+/** Rule 1: the cast is banned outside the brand's own mint module. */
+export function checkNoForeignCast(files) {
+  const problems = []
+  const patterns = BRANDS.map((row) => ({
+    ...row,
+    direct: new RegExp(`as\\s+${row.brand}\\b`),
+    laundered: new RegExp(`as\\s+unknown\\s+as\\s+${row.brand}\\b`),
+    // The lookbehind is not decoration: `<CompanionRedis>` without it matches
+    // `Promise<CompanionRedis>`, which is a type ARGUMENT and the very spelling the bus is
+    // required to use, so the first version of this rule went red over the clean tree and
+    // would have made rule 2's subject unwritable. An angle-bracket cast is preceded by an
+    // operator or a bracket, never by an identifier character.
+    angled: new RegExp(`(?<![A-Za-z0-9_$])<${row.brand}>`),
+  }))
+  for (const file of files) {
+    stripCommentsAndStrings(file.source)
+      .split('\n')
+      .forEach((text, index) => {
+        for (const row of patterns) {
+          if (!row.direct.test(text) && !row.laundered.test(text) && !row.angled.test(text)) {
+            continue
+          }
+          if (file.path === row.mintModule) continue
+          problems.push(
+            `${file.path}:${index + 1} casts to ${row.brand} outside ${row.mintModule}. That is ` +
+              `the cheapest escape from the compile error the brand produces, and it reinstates ` +
+              `the defect with the type's blessing: the invariant does not exist without this rule`
+          )
+        }
+      })
+  }
+  return problems
+}
+
+/** Rule 2: every mint is reached, and every brand is named in a type position. Both directions. */
+export function checkMintsAreReached(files) {
+  const problems = []
+  for (const row of BRANDS) {
+    const owner = files.find((file) => file.path === row.mintModule)
+    if (owner === undefined) {
+      problems.push(
+        `${row.mintModule} is not among the scanned files, so this rule has no subject and ` +
+          `reports nothing rather than nothing being wrong. Either the module moved, in which ` +
+          `case its row in BRANDS moves with it in the same commit, or it is new and unstaged: ` +
+          `every gate here reads git ls-files`
+      )
+      continue
+    }
+    const ownerSource = stripCommentsAndStrings(owner.source)
+    if (!ownerSource.includes(`function ${row.mint}(`)) {
+      problems.push(
+        `${row.mintModule} does not declare ${row.mint}, so nothing can produce ${row.brand} and ` +
+          `every signature naming it is unreachable`
+      )
+    }
+    let callers = 0
+    let namers = 0
+    for (const file of files) {
+      const source = stripCommentsAndStrings(file.source)
+      if (file.path !== row.mintModule && source.includes(`${row.mint}(`)) callers += 1
+      // A type position: a declaration, an annotation or a parameter, never a cast, which rule 1
+      // already owns and which would otherwise let a file satisfy both rules by casting alone.
+      const typePosition = new RegExp(`(?::|<|\\bPromise<)\\s*${row.brand}\\b|\\b${row.brand}\\s*[=|&]`)
+      if (file.path !== row.mintModule && typePosition.test(source)) namers += 1
+    }
+    if (callers === 0) {
+      problems.push(
+        `${row.mint} has no caller outside ${row.mintModule}, so ${row.brand} is produced by ` +
+          `nothing and the hop it exists to force happens nowhere`
+      )
+    }
+    if (namers === 0) {
+      problems.push(
+        `no module outside ${row.mintModule} names ${row.brand} in a type position, so the mint's ` +
+          `answer is thrown away and the brand constrains nobody`
+      )
+    }
+  }
+  return problems
+}
+
+/** Rule 3: the mint performs its hop, which is the thing the brand only carries. */
+export function checkMintPerformsHop(files) {
+  const problems = []
+  for (const row of BRANDS) {
+    if (row.hop === undefined) continue
+    const owner = files.find((file) => file.path === row.mintModule)
+    if (owner === undefined) continue
+    const source = stripCommentsAndStrings(owner.source)
+    const at = source.indexOf(`function ${row.mint}(`)
+    if (at < 0) continue
+    // The body, read to the end of the function's braces, so a `.connection(` somewhere else in
+    // the module is not mistaken for the mint doing its job.
+    //
+    // The body brace is found PAST the parameter list, and that is the fix for the second bug
+    // this rule's own fixtures caught: `companionPubSub(manager: { connection(): AiRedisCompanion })`
+    // declares an object type in its parameter, so the first `{` after the name is the
+    // PARAMETER's, the span ended at its close, and the body read was `{ connection():
+    // AiRedisCompanion `, which contains `connection(` and not `.connection(`. The rule went red
+    // over a mint that does exactly what it demands.
+    const paramsOpen = source.indexOf('(', at)
+    let parens = 0
+    let paramsEnd = -1
+    for (let i = paramsOpen; i < source.length; i += 1) {
+      if (source[i] === '(') parens += 1
+      if (source[i] === ')') {
+        parens -= 1
+        if (parens === 0) {
+          paramsEnd = i
+          break
+        }
+      }
+    }
+    const open = source.indexOf('{', paramsEnd < 0 ? at : paramsEnd)
+    let depth = 0
+    let end = -1
+    for (let i = open; i < source.length; i += 1) {
+      if (source[i] === '{') depth += 1
+      if (source[i] === '}') {
+        depth -= 1
+        if (depth === 0) {
+          end = i
+          break
+        }
+      }
+    }
+    const body = source.slice(open, end < 0 ? source.length : end)
+    if (!body.includes(row.hop)) {
+      problems.push(
+        `${row.mintModule}: ${row.mint}'s body does not call ${row.hop}), so it brands whatever ` +
+          `it was handed. That is P6's defect wearing the brand that exists to prevent it: the ` +
+          `manager satisfies every command the bus issues and silently drops subscribe's third ` +
+          `argument, so the bound object must be the CONNECTION and the hop is what makes it one`
+      )
+    }
+  }
+  return problems
+}
+
+/** All three rules. */
+export function auditCompanionBrands(files) {
+  return [
+    ...checkNoForeignCast(files),
+    ...checkMintsAreReached(files),
+    ...checkMintPerformsHop(files),
+  ]
+}
+
+function run() {
+  const files = trackedFiles(repoRoot, {
+    subject: 'ai src and tests (P6, the companion pub/sub brand)',
+    dirs: ['packages/ai/src', 'packages/ai/tests'],
+  }).map((rel) => ({ path: rel, source: readFileSync(join(repoRoot, rel), 'utf8') }))
+
+  const problems = auditCompanionBrands(files)
+  if (problems.length > 0) {
+    console.error(
+      `check-ai-companion-brands: ${problems.length} violation(s):\n  ` + problems.join('\n  ')
+    )
+    process.exit(1)
+  }
+  console.log(
+    `check-ai-companion-brands: OK (${files.length} AI file(s); ${BRANDS.length} brand(s), each ` +
+      'cast only in its mint module, reached, named, and minting through its hop).'
+  )
+}
+
+function selfTest() {
+  let pass = 0
+  let fail = 0
+  const check = (name, ok) => {
+    if (ok) pass += 1
+    else {
+      fail += 1
+      console.error(`  FAIL ${name}`)
+    }
+  }
+
+  const MINT = BRANDS[0].mintModule
+  const mint = {
+    path: MINT,
+    source:
+      'export type CompanionRedis = AiRedisCompanion & { readonly [brand]: true }\n' +
+      'export function companionPubSub(manager: { connection(): AiRedisCompanion }): CompanionRedis {\n' +
+      '  return manager.connection() as CompanionRedis\n' +
+      '}\n',
+  }
+  const bus = {
+    path: 'packages/ai/src/companion/companion_bus.ts',
+    source: 'export interface AiCompanionBusDeps {\n  readonly redis: () => Promise<CompanionRedis>\n}\n',
+  }
+  const provider = {
+    path: 'packages/ai/src/boot/ai_provider.ts',
+    source: 'const deps = { redis: async () => companionPubSub(await make()) }\n',
+  }
+  const clean = [mint, bus, provider]
+  const one = (problems) => problems.length === 1
+
+  // Rule 1.
+  check('1 the clean tree passes', checkNoForeignCast(clean).length === 0)
+  check("1 the mint's OWN cast is not a finding", checkNoForeignCast([mint]).length === 0)
+  check(
+    '1 a foreign `as CompanionRedis` is a finding',
+    one(
+      checkNoForeignCast([
+        { path: 'packages/ai/src/a.ts', source: 'const x = y as CompanionRedis' },
+      ])
+    )
+  )
+  check(
+    '1 a double cast is a finding',
+    one(
+      checkNoForeignCast([
+        { path: 'packages/ai/src/a.ts', source: 'const x = y as unknown as CompanionRedis' },
+      ])
+    )
+  )
+  check(
+    '1 the angle-bracket form is a finding',
+    one(
+      checkNoForeignCast([
+        { path: 'packages/ai/src/a.ts', source: 'const x = <CompanionRedis>y' },
+      ])
+    )
+  )
+  check(
+    '1 a TEST file casting is a finding, because a fixture launders as well as a reader',
+    one(
+      checkNoForeignCast([
+        { path: 'packages/ai/tests/helpers/companion_doubles.ts', source: 'const r = f as CompanionRedis' },
+      ])
+    )
+  )
+  check(
+    '1 a cast inside a SINGLE-quoted string is not a cast anywhere',
+    checkNoForeignCast([
+      {
+        path: 'packages/ai/tests/@architecture/mutants/corpus/d8.mutants.ts',
+        source: "const replacement = 'return manager as CompanionRedis'",
+      },
+    ]).length === 0
+  )
+  check(
+    '1 a cast inside a DOUBLE-quoted string is not either',
+    checkNoForeignCast([
+      { path: 'packages/ai/tests/x.ts', source: 'const r = "y as CompanionRedis"' },
+    ]).length === 0
+  )
+  check(
+    '1 a cast inside a TEMPLATE literal is not either',
+    checkNoForeignCast([
+      { path: 'packages/ai/tests/x.ts', source: 'const r = `y as CompanionRedis`' },
+    ]).length === 0
+  )
+  check(
+    '1 a cast in a COMMENT is not a finding',
+    checkNoForeignCast([
+      { path: 'packages/ai/src/a.ts', source: '// this used to be y as CompanionRedis' },
+    ]).length === 0
+  )
+  check(
+    '1 `Promise<CompanionRedis>` is a type ARGUMENT and not an angle-bracket cast',
+    checkNoForeignCast([
+      {
+        path: 'packages/ai/src/companion/companion_bus.ts',
+        source: 'readonly redis: () => Promise<CompanionRedis>\n',
+      },
+    ]).length === 0
+  )
+  check(
+    '1 a bare `Record<CompanionRedis, x>` argument is not a cast either',
+    checkNoForeignCast([
+      { path: 'packages/ai/src/a.ts', source: 'type M = Record<CompanionRedis, number>\n' },
+    ]).length === 0
+  )
+  check(
+    '1 a name the brand is a PREFIX of is not a finding',
+    checkNoForeignCast([
+      { path: 'packages/ai/src/a.ts', source: 'const x = y as CompanionRedisHandle' },
+    ]).length === 0
+  )
+  check(
+    '1 the message names the file and the line',
+    checkNoForeignCast([
+      { path: 'packages/ai/src/a.ts', source: 'const ok = 1\nconst x = y as CompanionRedis' },
+    ])[0].includes('packages/ai/src/a.ts:2')
+  )
+
+  // Rule 2.
+  check('2 the clean tree passes', checkMintsAreReached(clean).length === 0)
+  check(
+    '2 a missing mint module is one finding and names the module',
+    (() => {
+      const problems = checkMintsAreReached([bus, provider])
+      return problems.length === 1 && problems[0].includes(MINT)
+    })()
+  )
+  check(
+    '2 a mint with no caller is a finding',
+    (() => {
+      const problems = checkMintsAreReached([mint, bus])
+      return problems.length === 1 && problems[0].includes('has no caller')
+    })()
+  )
+  check(
+    '2 a brand nothing names in a type position is a finding',
+    (() => {
+      const problems = checkMintsAreReached([mint, provider])
+      return problems.length === 1 && problems[0].includes('names CompanionRedis in a type position')
+    })()
+  )
+  check(
+    '2 a CAST does not count as naming the brand, or rule 1 would be satisfiable by breaking it',
+    (() => {
+      const casty = { path: 'packages/ai/src/b.ts', source: 'const r = companionPubSub(m) as CompanionRedis\n' }
+      const problems = checkMintsAreReached([mint, casty])
+      return problems.length === 1 && problems[0].includes('type position')
+    })()
+  )
+  check(
+    '2 a declaration in a COMMENT does not count as naming it',
+    (() => {
+      const commented = {
+        path: 'packages/ai/src/b.ts',
+        source: 'const r = companionPubSub(m)\n// readonly redis: () => Promise<CompanionRedis>\n',
+      }
+      return checkMintsAreReached([mint, commented]).length === 1
+    })()
+  )
+  check(
+    '2 a PARAMETER position counts as naming the brand',
+    checkMintsAreReached([
+      mint,
+      { path: 'packages/ai/src/b.ts', source: 'function f(r: CompanionRedis) { return companionPubSub(r) }\n' },
+    ]).length === 0
+  )
+  check(
+    '2 a deleted mint declaration is a finding',
+    (() => {
+      const half = { path: MINT, source: 'export type CompanionRedis = X\n' }
+      const problems = checkMintsAreReached([half, bus, provider])
+      return problems.some((p) => p.includes('does not declare companionPubSub'))
+    })()
+  )
+
+  // Rule 3.
+  check('3 the clean tree passes', checkMintPerformsHop(clean).length === 0)
+  check(
+    '3 a mint that brands what it was handed is a finding',
+    (() => {
+      const flat = {
+        path: MINT,
+        source:
+          'export function companionPubSub(manager: { connection(): AiRedisCompanion }): CompanionRedis {\n' +
+          '  return manager as CompanionRedis\n' +
+          '}\n',
+      }
+      const problems = checkMintPerformsHop([flat])
+      return problems.length === 1 && problems[0].includes('does not call .connection()')
+    })()
+  )
+  check(
+    '3 a `.connection(` OUTSIDE the mint body does not satisfy it',
+    (() => {
+      const elsewhere = {
+        path: MINT,
+        source:
+          'function other(m) {\n  return m.connection()\n}\n' +
+          'export function companionPubSub(manager): CompanionRedis {\n' +
+          '  return manager as CompanionRedis\n' +
+          '}\n',
+      }
+      return one(checkMintPerformsHop([elsewhere]))
+    })()
+  )
+  check(
+    '3 a `.connection(` named only in the mint docblock does not satisfy it',
+    (() => {
+      const prose = {
+        path: MINT,
+        source:
+          'export function companionPubSub(manager): CompanionRedis {\n' +
+          '  // the .connection() hop\n  return manager as CompanionRedis\n' +
+          '}\n',
+      }
+      return one(checkMintPerformsHop([prose]))
+    })()
+  )
+  check(
+    "3 a parameter declaring an OBJECT TYPE does not hide the mint's body",
+    checkMintPerformsHop([
+      {
+        path: MINT,
+        source:
+          'export function companionPubSub(manager: { connection(): AiRedisCompanion }): CompanionRedis {\n' +
+          '  return manager.connection() as CompanionRedis\n' +
+          '}\n',
+      },
+    ]).length === 0
+  )
+  check(
+    '3 a missing mint module is not rule 3’s finding to report',
+    checkMintPerformsHop([bus, provider]).length === 0
+  )
+
+  // All three.
+  check('all pass over the clean tree', auditCompanionBrands(clean).length === 0)
+  check(
+    'the rules report together',
+    auditCompanionBrands([
+      {
+        path: MINT,
+        source:
+          'export function companionPubSub(manager): CompanionRedis {\n' +
+          '  return manager as CompanionRedis\n}\n',
+      },
+      { path: 'packages/ai/src/a.ts', source: 'const x = y as CompanionRedis' },
+    ]).length === 4
+  )
+
+  console.log(`check-ai-companion-brands self-test: ${pass}/${pass + fail} cases passed`)
+  if (fail > 0) process.exit(1)
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv.includes('--self-test')) selfTest()
+  else run()
+}

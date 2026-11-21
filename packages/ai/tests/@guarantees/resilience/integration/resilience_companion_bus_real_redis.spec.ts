@@ -4,7 +4,11 @@ import { randomUUID } from 'node:crypto'
 import AiCompanionBus from '../../../../src/companion/companion_bus.js'
 import AiCompanionLimiter from '../../../../src/companion/companion_limiter.js'
 import { companionLeaseKey } from '../../../../src/companion/companion_session.js'
-import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
+import {
+  companionPubSub,
+  type AiRedisCompanion,
+  type CompanionRedis,
+} from '../../../../src/runtime/redis_seam.js'
 
 /**
  * The companion bus and the stream cap against the REAL `@adonisjs/redis` binding.
@@ -39,8 +43,11 @@ function channelOf(name: string): string {
   return `ai:cmp:spec:${RUN}:${name}`
 }
 
-async function redisOf(): Promise<AiRedisCompanion> {
-  return app.container.make('redis')
+async function redisOf(): Promise<CompanionRedis> {
+  // The hop, exactly as the provider does it. Before this the bus was handed the
+  // MANAGER, whose two-argument `subscribe` dropped the landing callbacks, so this
+  // file's own outcome assertions could never have seen `subscribed`.
+  return companionPubSub(await app.container.make('redis'))
 }
 
 /** The full binding, for the commands a spec may issue and the satellite's seam may not. */
@@ -109,6 +116,42 @@ test.group('the companion bus returns to baseline on real Redis (integration)', 
 
     assert.equal(await redis.publish(channel, 'second'), 0, 'a receiver survived the release')
     assert.deepEqual(seen, ['first'], 'a released listener still received')
+  }).skip(() => !ready, 'redis not available; runs in CI')
+
+  test('a landed subscription reports itself as landed', async ({ assert }) => {
+    // P6's mutant (a), and the only thing in the repository that can see the residue the
+    // brand cannot: a `.connection()` whose `subscribe` takes three arguments and ignores
+    // the third passes every compile-time check here and reproduces the defect exactly.
+    //
+    // No existing case in this file reads an outcome. They assert `publish` counts and
+    // listener delivery, and BOTH are unaffected by the defect, because the manager
+    // forwards the handler correctly and drops only the landing callbacks. So the bus
+    // reported `lost` on 100 per cent of subscriptions, `subscribed` was unreachable, and
+    // every assertion in this file was green throughout.
+    const outcomes: string[] = []
+    const bus = new AiCompanionBus({
+      redis: redisOf,
+      emitMetric: (_tenantId, outcome) => outcomes.push(outcome),
+    })
+    const channel = channelOf('reports-landing')
+
+    const attachment = await bus.attach({
+      channel,
+      tenantId: TENANT,
+      listener: () => {},
+    })
+    await bus.settled(channel)
+
+    assert.deepEqual(
+      outcomes,
+      ['subscribed'],
+      'the bus did not report a landed subscription; a `lost` here means the object it ' +
+        'subscribed through dropped the landing callbacks'
+    )
+    assert.isTrue(bus.attached(channel), 'the bus does not believe it is attached')
+
+    attachment.release()
+    await bus.settled(channel)
   }).skip(() => !ready, 'redis not available; runs in CI')
 
   test('fifty streams open and close, and no channel is left with a receiver', async ({

@@ -135,10 +135,22 @@ export interface AiRedisCompanion extends RedisKeyspaceReader {
   zrem(key: string, ...members: string[]): Promise<number>
   pipeline(): AiRedisZPipeline
   publish(channel: string, message: string): Promise<number>
+  /**
+   * The three-argument form, which is the CONNECTION's and not the manager's.
+   *
+   * `RedisManager.subscribe(channel, handler)` takes two arguments and silently drops a
+   * third, so the landing callbacks never fire and `ai_companion_bus_total` reports
+   * `lost` on every subscription. {@link companionPubSub} is what makes the object
+   * reaching this method the connection; see its docblock.
+   *
+   * Both callbacks are REQUIRED, matching the framework's own `PubSubOptions`, because
+   * declaring them optional let this seam admit a call the connection would refuse. The
+   * only caller passes both.
+   */
   subscribe(
     channel: string,
     handler: (message: string) => void,
-    options?: { onSubscription?: (count: number) => void; onError?: (error: unknown) => void }
+    options?: { onSubscription(count: number): void; onError(error: unknown): void }
   ): void
   unsubscribe(channel: string, handler?: (message: string) => void): Promise<unknown>
 }
@@ -174,3 +186,58 @@ export interface AiRedisProbe {
 
 /** The full host connection surface: every slice, satisfied by the real `'redis'` binding. */
 export type AiRedisLike = AiRedisMemory & AiRedisLock & AiRedisProbe & AiRedisCompanion
+
+/**
+ * The brand that makes the bus's carrier unforgeable. Not exported, so no module outside
+ * this one can write the type down, and therefore none can produce a value of it.
+ */
+declare const companionPubSubBrand: unique symbol
+
+/**
+ * A pub/sub handle that has been through `.connection()`, which is the only object whose
+ * `subscribe` carries the landing callbacks.
+ *
+ * The type is exported so a consumer can NAME it; the brand is not, so none can MAKE one.
+ * {@link companionPubSub} is the sole producer.
+ */
+export type CompanionRedis = AiRedisCompanion & { readonly [companionPubSubBrand]: true }
+
+/**
+ * Take the host's Redis manager down to the connection the companion bus must subscribe
+ * through, and brand the result.
+ *
+ * THE HOP IS THE WHOLE INVARIANT. `RedisManager.subscribe(channel, handler)` is arity 2
+ * and `AbstractConnection.subscribe(channel, handler, options?)` is arity 3. A
+ * two-parameter function is assignable to a three-parameter signature and the seam's
+ * third parameter is optional besides, so binding the MANAGER where the bus wants a
+ * connection is invisible to the compiler: the handler lands, delivery works, `wake()`
+ * fires, and `onSubscription` and `onError` are dropped on the floor. The landing promise
+ * then settles only through its timeout, so `ai_companion_bus_total{outcome="lost"}`
+ * fires on 100 per cent of subscriptions and `subscribed` is unreachable. The metric was
+ * not slow, it was lying, and no amount of care at the binding site is a mechanism
+ * because the binding site is where the care was supposed to be.
+ *
+ * So the bus asks for a branded type instead. `RedisManager` is not branded and cannot be
+ * handed to the bus; a bare connection has no `connection()` and cannot be handed to
+ * this mint. The one cast here is the narrowing this arrangement is built around, and it
+ * is the single exemption the brand-integrity rule admits.
+ *
+ * `unsubscribe` is the same split one method down, `unsubscribe(channel)` on the manager
+ * against `unsubscribe(channel, handler?)` on the connection, so the bus's handler
+ * argument was being dropped there too. That one is harmless, and by a property of the
+ * bus rather than by anyone having checked it: the bus keeps exactly ONE stable handler
+ * per channel and only releases when its own refcount reaches zero, so "drop this
+ * handler" and "drop the channel" are the same instruction. It is recorded here because
+ * the next handler added to a channel would make them different.
+ *
+ * What this does NOT close, plainly: a brand forces a shape and never a behaviour. A
+ * `.connection()` whose `subscribe` takes three arguments and ignores the third passes
+ * everything here and reproduces the defect exactly. That residue has no compile-time or
+ * build-time mechanism, and the only thing that sees it is the real-Redis case asserting
+ * the `subscribed` outcome.
+ */
+export function companionPubSub(manager: { connection(): AiRedisCompanion }): CompanionRedis {
+  // seam-narrow-ok: the brand is a provenance claim about having been through the hop,
+  // and the hop is the line above the cast. There is no runtime shape to check.
+  return manager.connection() as CompanionRedis
+}

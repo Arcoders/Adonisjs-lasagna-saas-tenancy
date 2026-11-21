@@ -1,6 +1,10 @@
 import { test } from '@japa/runner'
 import AiCompanionBus from '../../../../src/companion/companion_bus.js'
-import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
+import {
+  companionPubSub,
+  type AiRedisCompanion,
+  type CompanionRedis,
+} from '../../../../src/runtime/redis_seam.js'
 
 /**
  * The failure mode that takes a Redis down, pinned against a double that behaves the
@@ -73,7 +77,8 @@ class FakeConnection {
 
 function makeBus(connection: FakeConnection, metrics: string[] = []) {
   return new AiCompanionBus({
-    redis: async () => connection as unknown as AiRedisCompanion,
+    redis: async () =>
+      companionPubSub({ connection: () => connection as unknown as AiRedisCompanion }),
     emitMetric: (_tenantId, outcome) => metrics.push(outcome),
   })
 }

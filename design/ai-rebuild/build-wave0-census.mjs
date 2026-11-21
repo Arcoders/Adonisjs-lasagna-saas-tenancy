@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-21',
-  atSpecFiles: 336,
+  atSpecFiles: 337,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -189,7 +189,18 @@ export const HARVEST = {
   // canonical array is the construct `entryKey` was routed onto. Nothing else in the suite moved
   // although EVERY stored address did, which is the measurement worth keeping: no spec pinned a
   // literal key value. sol unchanged at 809 and at its floor of five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2800 },
+  // 2802 after P6's PREREQUISITE, the honest host-redis binding, over one new spec file,
+  // `contracts_host_redis_binding_is_checked.spec.ts`. Its two cases are the type-only import
+  // still being type-only and the seam declaring no variadic `set`; the half that actually
+  // prevents the regression is a pair of compile-time assertions in the same file, which no test
+  // count can see and `npm run typecheck` is the gate for. **THIS NUMBER WAS STALE FOR ONE
+  // COMMIT and the reason is the note it proves**: the design gates were run while that spec was
+  // still UNTRACKED, so `git ls-files` did not list it, the census derived 336 against a
+  // committed 336, and the gate was green over a suite that already had 337 files. `d83ce9f`
+  // should have carried this bump and did not; it is fixed forward here rather than amended,
+  // because the measurement is more useful recorded than hidden. `git add` before running a
+  // census, every time. sol unchanged at 809 and at its declared floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2802 },
 }
 
 /**

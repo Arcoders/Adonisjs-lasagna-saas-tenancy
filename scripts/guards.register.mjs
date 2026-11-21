@@ -82,7 +82,7 @@ export const REGISTER = [
     // reviewer could not answer before, and the price is that the ledger reads as declaration.
     // The plane a row claims is a WORD and not a derivation until ISO-10 lands in wave 4, and the
     // one half this gate derives is `seam`, which has to sit under src/isolation/.
-    why: "SCP-04's scan over two subjects, `.transaction(` and `.connection(`, read from the TypeScript AST because a line-wise grep misses the two calls testing/factory.ts splits across lines. 61 self-test cases. The mint, src/scope/scoped_transaction.ts, is permitted in the gate's own source rather than in raw-transaction.debt.json, because a choke declared in a data file moves by editing data",
+    why: "SCP-04's scan over two subjects, `.transaction(` and `.connection(`, read from the TypeScript AST because a line-wise grep misses the two calls testing/factory.ts splits across lines. 64 self-test cases. The mint, src/scope/scoped_transaction.ts, is permitted in the gate's own source rather than in raw-transaction.debt.json, because a choke declared in a data file moves by editing data. ITS PLANE VOCABULARY GAINED A FIFTH WORD ON 2026-11-21 and the reason is that the first four were total over the wrong set: this gate reads `.connection(` by METHOD NAME on any receiver, having no checker to resolve one, which was unremarkable while every such call in the workspace was a database connection. `14-companion.md`'s P6 ended that, because the companion bus must subscribe through `RedisManager.connection()`, so `pubsub` means the call reaches no SQL plane at all. It is not a free label: rule 5 refuses it on a `.transaction(` row and refuses it in any module that opens a transaction, which are the two halves of the word this gate can derive, on the same footing as `seam` having to sit under src/isolation/. WHAT THE WORD DOES NOT BUY, measured by planting it: relabelling that same row `backoffice` is GREEN, because no rule here can tell a true plane claim from a false one for any member but `seam` and `pubsub`'s two negatives. So the word makes the honest declaration POSSIBLE and does not make the dishonest one impossible, which is the footing check-isthmus-pillar.mjs already states about a copied row, and the reason a plane claim is a diff a reviewer reads rather than a fact a gate holds",
   },
   {
     file: 'check-platform-sessions.mjs',
@@ -1968,6 +1968,38 @@ export const REGISTER = [
     // container factory turns rule 1 red twice, on the second `cacheFor` use and on the resolver no
     // longer reaching the factory.
     why: "D9-I1's scannable half, three rules over `packages/ai/src` with comments stripped. Rule 1: ONE namespace resolver, `cacheFor` used exactly once outside its import in `boot/ai_provider.ts` and only as the sole argument to `bentoIdempotencyStore(`, plus no mention of it anywhere else in the package. That is the keyspace half, and it is the thing D9-I1 rejected a second durable store over: `ai_extract_controller` writes an entry with `save` and reads the same entry with `lookupDurable`, so two namespaces make every keyed retry a permanent miss and a second paid extraction. Rule 2 is a written CENSUS of the three members admitted to the shared tier, each with the reason it owns a fail-closed promise, held in BOTH directions: a fourth caller is red, and an admitted member that stops calling is red too, because a rule that only forbids goes green the moment its subject leaves. It anchors on the enclosing MEMBER rather than on a line, which is the lesson the AI anchor census paid 60 drifted rows for. Rule 3 is anti-inert in the sharpest way available here: the production adapter must be an exported function, because an anonymous object literal inside a container factory cannot be obtained by any spec and that, not a missing kernel seam, is why the first design judged this rail's mutant unrunnable. WHAT IT CANNOT DO, in those words: it constrains construction and never behaviour, so an adapter answering `{tier: 'shared'}` from a body that wrote nothing passes every rule, which is the known price of the `check-ai-invariant-14` idiom and why the lie now lives in one spec-reachable function instead of eleven call sites. 19 self-test cases, two of which pin `memberAt`, the attribution every rule-2 finding rests on",
+  },
+  {
+    file: 'check-ai-companion-brands.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 14-companion.md, P6 (D8-I6)",
+    // WHAT THE TYPE ALREADY DOES, so this row does not claim it. `AiCompanionBusDeps.redis`
+    // answers `Promise<CompanionRedis>` over a `unique symbol` `redis_seam.ts` does not export, so
+    // binding the manager straight to the bus is TS2322. Watched: P6's own mutant (b) restores
+    // `redis: () => app.container.make('redis')` and the typecheck names
+    // `Promise<RedisService>` against `Promise<CompanionRedis>`.
+    //
+    // THAT MUTANT COMPILED CLEAN UNTIL `d83ce9f`, and the reason is the one thing to carry from
+    // this guard's neighbourhood. `app.container.make('redis')` resolved to `never` in this
+    // package, `never` is assignable to every type and therefore carries every brand, so the brand
+    // would have been a mechanism in prose only. The prerequisite that gave the binding a type is
+    // what makes this row worth a line.
+    //
+    // ITS OWN SELF-TEST CAUGHT BOTH OF ITS FIRST-VERSION BUGS BEFORE THE TREE DID, and they are
+    // opposite mistakes. Rule 1's angle-bracket pattern `<CompanionRedis>` matched
+    // `Promise<CompanionRedis>`, which is a type ARGUMENT and the exact spelling the bus is
+    // REQUIRED to use, so the rule was red over the correct state: that is the subject widened
+    // until the repair is a violation, which is what D9 measured one guard along. And rule 3 read
+    // the mint's body from the first brace after its name, which is the brace of the parameter's
+    // own object type `{ connection(): AiRedisCompanion }`, so the span it scanned was the
+    // parameter and the body it demanded `.connection(` from was never read. Both have a named
+    // case now.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: the mint rewritten
+    // to `return manager as unknown as CompanionRedis` turns rule 3 red naming the module, which
+    // is P6's defect wearing the brand that exists to prevent it.
+    why: "P6's scannable half, three rules over `packages/ai/src` AND `packages/ai/tests` with comments and all three string forms blanked. Rule 1: no cast to a brand outside its own mint module, in the direct, laundered and angle-bracket forms, because a brand is a claim the compiler takes from whoever asserts it. Tests are IN subject on purpose, since a fixture launders a brand as well as a reader does and the four files that reach the bus are the ones with a motive; that is also why the strip blanks string literals, because the mutant corpus writes a defect out as TEXT and a row's `replacement` quotes the forbidden spelling, which is the exact way `check-ai-no-count-cast` went red over the row that proves it works. Rule 2 holds the mint reached and the brand named in a type position, in BOTH directions, and a CAST deliberately does not count as naming it or rule 2 would be satisfiable by breaking rule 1. Rule 3 is the one that holds P6 rather than its packaging: the mint's body calls `.connection()`, because `RedisManager.subscribe(channel, handler)` is arity 2 against the connection's arity 3, a two-parameter function is assignable to a three-parameter signature and the seam's third parameter is optional besides, so the compiler cannot tell the two objects apart and a mint rewritten to brand the manager passes every other rule while reproducing the defect perfectly. Rule 3 is DECLARED a spelling rule and is the weakest of the three: it is defeated by an indirection, and what holds the behaviour is the real-Redis case asserting the `subscribed` outcome, which needs a live server. WHAT IT CANNOT DO, in those words: a `.connection()` whose `subscribe` takes three arguments and ignores the third satisfies every rule here and reproduces the defect exactly, which P6 carries as known-uncaught. The BRANDS table is a table rather than a constant because this rail lands more rows into it. 30 self-test cases, two of them pinning the two bugs above",
   },
   {
     file: 'check-ai-mutants.mjs',

@@ -1,5 +1,5 @@
 import { AI_COMPANION_SUBSCRIBE_TIMEOUT_MS } from '../config/constants.js'
-import type { AiRedisCompanion } from '../runtime/redis_seam.js'
+import type { CompanionRedis } from '../runtime/redis_seam.js'
 
 /**
  * The one place in this package that subscribes to Redis, and the reason it is a
@@ -40,8 +40,13 @@ export type CompanionBusListener = (message: string) => void
 export type CompanionBusOutcome = 'subscribed' | 'lost' | 'reconciled'
 
 export interface AiCompanionBusDeps {
-  /** The host's Redis connection, injected as a seam. Never value-imported. */
-  readonly redis: () => Promise<AiRedisCompanion>
+  /**
+   * The host's pub/sub CONNECTION, injected as a seam and branded.
+   *
+   * Branded rather than merely typed, because the manager satisfies every command this
+   * bus issues and silently drops `subscribe`'s third argument. See {@link companionPubSub}.
+   */
+  readonly redis: () => Promise<CompanionRedis>
   /** Per-tenant counters, so bus state is scraped from every pod rather than asked of one. */
   readonly emitMetric?: ((tenantId: string, outcome: CompanionBusOutcome) => void) | undefined
 }

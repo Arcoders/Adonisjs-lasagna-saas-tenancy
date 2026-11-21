@@ -95,6 +95,7 @@ import {
   PgToolAuditSink,
 } from '../audit/audit_sinks.js'
 import AIException from '../runtime/ai_exception.js'
+import { companionPubSub } from '../runtime/redis_seam.js'
 import StreamExtensionService from '../stream/stream_extension.js'
 import TenantLivenessWatcher, { wireAiTenantLiveness } from '../access/tenant_liveness_watcher.js'
 import AiIdempotencyService, {
@@ -382,7 +383,12 @@ export default definePlugin({
       const metrics = await resolver.make(MetricsService)
       const emit = aiMetricSink(metrics)
       return new AiCompanionBus({
-        redis: () => app.container.make('redis'),
+        // The `.connection()` hop, and the bus cannot be built without it: its `redis`
+        // wants a branded `CompanionRedis` and this mint is the only producer. Binding
+        // the manager here is what made `ai_companion_bus_total` report `lost` on every
+        // subscription, because the manager's `subscribe` is arity 2 and drops the
+        // landing callbacks the bus passes as its third argument.
+        redis: async () => companionPubSub(await app.container.make('redis')),
         emitMetric: (tenantId, outcome) => emit(tenantId, aiCompanionBusMetric(outcome), 1),
       })
     })

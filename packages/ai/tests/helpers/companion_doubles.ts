@@ -9,7 +9,7 @@ import AiCompanionBus from '../../src/companion/companion_bus.js'
 import TenantLivenessWatcher from '../../src/access/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../../src/cost/ai_rate_limiter.js'
 import type { AiCompanionAuditEvent, AiCompanionAuditSink } from '../../src/audit/audit_seam.js'
-import type { AiRedisCompanion } from '../../src/runtime/redis_seam.js'
+import { companionPubSub, type AiRedisCompanion } from '../../src/runtime/redis_seam.js'
 import type { AiConfig } from '../../src/config/define_config.js'
 import { companionUserMac, deriveAiCompanionMacKey } from '../../src/companion/companion_token.js'
 import { fakeHttpContext } from './fake_http_context.js'
@@ -315,9 +315,16 @@ export function companionHarness(
     metrics.push({ tenantId, name, value })
   }
 
+  // The bus reaches its Redis through the MINT, so the test tier goes through the same
+  // door production does. Handing it `connect` directly no longer compiles, which is the
+  // brand working: the fake stands in for the manager, and the hop is what turns a
+  // manager into the connection whose `subscribe` carries the landing callbacks.
+  const busConnect = async () =>
+    companionPubSub({ connection: () => redis as unknown as AiRedisCompanion })
+
   const store = new AiCompanionSessionStore({ redis: connect, now: () => redis.now })
   const limiter = new AiCompanionLimiter({ redis: connect, now: () => redis.now })
-  const bus = new AiCompanionBus({ redis: connect })
+  const bus = new AiCompanionBus({ redis: busConnect })
   const audit = new RecordingCompanionAudit()
 
   const controller = new AiCompanionController({

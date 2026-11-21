@@ -23,7 +23,8 @@
   ],
   "planes": {
     "tenant": "Per-tenant storage, routed by the active IsolationDriver through sol's TableLocation.",
-    "backoffice": "The shared backoffice schema, which is where this satellite's own relations live."
+    "backoffice": "The shared backoffice schema, which is where this satellite's own relations live.",
+    "pubsub": "Not a SQL plane at all. The Redis manager’s own `connection()` accessor, which no IsolationDriver routes, no TableLocation names and no statement gate sees. Rule 5 checks the word: a module claiming it may not open a transaction."
   },
   "sites": {
     "src/tools/action_ledger.ts": {
@@ -110,6 +111,15 @@
           "backoffice"
         ],
         "why": "The anchor set is minted here and nowhere else, and minting it means READING the two checkpoint tables: that is the whole of A2, since an `intact` verdict can only be produced from a reconciliation whose only producer takes an `AnchorSet`. One call, both tables in one pass, because a verdict assembled from two reads taken at different instants would report a lag that does not exist. Neither table holds a tenant row: they carry the chain’s public coordinates, a seq and a checksum, plus an opaque host receipt."
+      }
+    },
+    "src/runtime/redis_seam.ts": {
+      "connection": {
+        "count": 1,
+        "planes": [
+          "pubsub"
+        ],
+        "why": "P6 of `14-companion.md` (D8-I6). `companionPubSub` is the companion bus's sole pub/sub mint and the `.connection()` call IS the invariant rather than an implementation detail: `RedisManager.subscribe(channel, handler)` is arity 2 while `AbstractConnection.subscribe(channel, handler, options?)` is arity 3, a two-parameter function is assignable to a three-parameter signature and the seam’s third parameter is optional besides, so the bus was handed the manager, its landing callbacks were dropped, and `ai_companion_bus_total{outcome=\"lost\"}` fired on 100 per cent of subscriptions while `subscribed` was unreachable. The hop cannot move to the caller, because the mint’s parameter type is satisfied by the manager too: that is exactly why the hop lives INSIDE the mint and why this row exists. It reaches no SQL plane, opens no transaction and reads no tenant's rows, and `check-ai-companion-brands.mjs` rule 3 holds the call in place from the other direction, so deleting it is red in two gates rather than silent in both."
       }
     }
   }

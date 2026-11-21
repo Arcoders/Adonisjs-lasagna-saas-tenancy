@@ -126,8 +126,23 @@ export const MINTS = [
 /** The first mint, kept as a name because the self-test's fixtures are written against it. */
 export const MINT = MINTS[0]
 
-/** The closed vocabulary a row's `planes` is drawn from. `seam` is the member rule 5 can check. */
-export const PLANES = ['tenant', 'backoffice', 'central', 'seam']
+/**
+ * The closed vocabulary a row's `planes` is drawn from. `seam` and `pubsub` are the two members
+ * rule 5 can check.
+ *
+ * `pubsub` ARRIVED ON 2026-11-21 AND THE REASON IS THAT THE OTHER FOUR WERE TOTAL OVER THE WRONG
+ * SET. This gate reads `.connection(` by METHOD NAME off the parse tree, on any receiver, because
+ * it has no checker and cannot resolve one. That was unremarkable while every `.connection()` in
+ * the workspace was a database connection, and `14-companion.md`'s P6 ended it: the companion bus
+ * must subscribe through `RedisManager.connection()`, whose `subscribe` carries the landing
+ * callbacks the manager's own drops, so `packages/ai/src/runtime/redis_seam.ts` now calls
+ * `.connection()` on a Redis manager. None of `tenant`, `backoffice` or `central` is true of it,
+ * `seam` is refused outside `src/isolation/` and means something else entirely, and declaring it
+ * `backoffice` would fold "reaches no SQL plane at all" into the name of a real one, which is the
+ * R6 shape this repository is named after. So the vocabulary gains the word rather than a row
+ * gaining a lie.
+ */
+export const PLANES = ['tenant', 'backoffice', 'central', 'seam', 'pubsub']
 
 /** Where a `seam` row has to live, which is the derivable half of the word. */
 const SEAM_DIR = 'src/isolation/'
@@ -261,9 +276,15 @@ export function judge({ label, modules, read, rows }) {
 
   // What the source actually has: file -> subject -> [lines].
   const actual = new Map()
+  // Modules that open a SQL transaction, captured HERE rather than read back out of `actual`,
+  // because rule 4 deletes every mint key from that map before rule 5 runs. It is what makes the
+  // `pubsub` claim checkable: a module that opens transactions is a database module whatever its
+  // row says.
+  const opensTransactions = new Set()
   for (const rel of modules) {
     for (const { subject, line } of callsOf(read(rel), rel)) {
       counts.sites++
+      if (subject === 'transaction') opensTransactions.add(rel)
       const key = `${rel}\u0000${subject}`
       actual.set(key, [...(actual.get(key) ?? []), line])
     }
@@ -348,6 +369,21 @@ export function judge({ label, modules, read, rows }) {
           `rule 5: ${row.file}.${row.subject} claims plane "${plane}", which is not one of ${PLANES.join(', ')}`
         )
         continue
+      }
+      if (plane === 'pubsub' && row.subject === 'transaction') {
+        v.push(
+          `rule 5: ${row.file}.${row.subject} claims the plane "pubsub" for a .transaction( call. ` +
+            `"pubsub" means the call reaches no SQL plane at all, and a transaction is SQL by ` +
+            `definition, so the row owes a real plane`
+        )
+      }
+      if (plane === 'pubsub' && opensTransactions.has(row.file)) {
+        v.push(
+          `rule 5: ${row.file}.${row.subject} claims the plane "pubsub" and the same module opens a ` +
+            `SQL transaction. "pubsub" means the connection reaches no SQL plane at all; a module ` +
+            `that opens transactions is a database module whatever this row says, so it owes a real ` +
+            `plane and the gate cannot tell which of its connections the row is about`
+        )
       }
       if (plane === 'seam' && !row.file.startsWith(SEAM_DIR)) {
         v.push(
@@ -593,6 +629,25 @@ function selfTest() {
     sites: { 'src/a.ts': { connection: { count: 2, planes: ['central', 'tenant'], why: 'two planes in one file' } } },
   })
   say('rule 5: a row may claim a SET of planes, which is what vector_provisioning.ts needs', r5multi.violations.length === 0, JSON.stringify(r5multi.violations))
+
+  // `pubsub`, the word P6 needed, and the two halves of it this gate can derive.
+  const r5pub = judgeOf(withMint({ 'src/runtime/redis_seam.ts': 'manager.connection()\n' }), {
+    sites: { 'src/runtime/redis_seam.ts': { connection: { count: 1, planes: ['pubsub'], why: "the companion bus's pub/sub mint" } } },
+  })
+  say('rule 5: a pubsub row on a .connection( call outside any transaction is clean', r5pub.violations.length === 0, JSON.stringify(r5pub.violations))
+  const r5pubTx = judgeOf(withMint({ 'src/a.ts': 'db.transaction(cb)\n' }), {
+    sites: { 'src/a.ts': { transaction: { count: 1, planes: ['pubsub'], why: 'x' } } },
+  })
+  say('rule 5: a pubsub row on a .transaction( call is red, because a transaction is SQL by definition', r5pubTx.violations.some((x) => x.startsWith('rule 5') && x.includes('SQL by definition')), JSON.stringify(r5pubTx.violations))
+  const r5pubMixed = judgeOf(withMint({ 'src/a.ts': 'db.connection(n)\ndb.transaction(cb)\n' }), {
+    sites: {
+      'src/a.ts': {
+        connection: { count: 1, planes: ['pubsub'], why: 'claims to reach no SQL plane' },
+        transaction: { count: 1, planes: ['central'], why: 'and opens a transaction one line down' },
+      },
+    },
+  })
+  say('rule 5: a pubsub row in a module that ALSO opens a transaction is red, which is the half that stops the word being a free label', r5pubMixed.violations.some((x) => x.startsWith('rule 5') && x.includes('opens a')), JSON.stringify(r5pubMixed.violations))
 
   const r6why = judgeOf(cleanModules, { sites: { 'src/a.ts': { transaction: { count: 1, planes: ['central'], why: '  ' } } } })
   say('rule 6: a blank reason is red', r6why.violations.some((x) => x.startsWith('rule 6')), JSON.stringify(r6why.violations))

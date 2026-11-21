@@ -1062,6 +1062,21 @@
       "node": "D8-I6 (P6) prerequisite",
       "landedCommit": "030406402cd1ad07b2edc60e30317d1610315191",
       "why": "D8-I6 (P6) prerequisite, the same two casts as `tests/@guarantees/resilience/integration/resilience_companion_bus_real_redis.spec.ts` and for the same reason, which is recorded in full on that row. `realRedis()` dropped `as unknown as Promise<AiRedisCompanion>` and `rawRedis()` dropped `as never`. This file is also one of the four P3 (D8-I3) will have to revisit, because it types a `CompanionLease` literal, so it is named here once rather than twice."
+    },
+    "src/services/companion_bus.ts": {
+      "node": "D8-I6 (P6)",
+      "landedCommit": "d83ce9fb951c9c394803aeb72813eb5613fb3d37",
+      "why": "P6. `AiCompanionBusDeps.redis` stops answering `Promise<AiRedisCompanion>` and answers `Promise<CompanionRedis>`, a brand over a `unique symbol` `redis_seam.ts` does not export, so the only route to a value is `companionPubSub` and the only route through that is the `.connection()` hop. Nothing else in this file moves: the refcount, the one stable handler per channel and the per-channel promise chain are all correct and are what made the defect survivable. The bus was being handed the MANAGER, whose `subscribe` is arity 2 against the connection's arity 3, so the landing callbacks this file passes as a third argument were dropped, the landing promise settled only through its timeout, and `ai_companion_bus_total{outcome=\"lost\"}` fired on 100 per cent of subscriptions while `subscribed` was unreachable. The metric was not slow, it was lying."
+    },
+    "tests/helpers/companion_doubles.ts": {
+      "node": "D8-I6 (P6)",
+      "landedCommit": "d83ce9fb951c9c394803aeb72813eb5613fb3d37",
+      "why": "P6. The harness reaches the bus through the MINT now, `companionPubSub({ connection: () => redis })`, so the test tier goes through the same door production does; handing the bus `connect` directly no longer compiles, which is the brand working rather than a cost. The store and the limiter keep `connect` unchanged, because every command they issue is forwarded correctly by the manager and P6 deliberately does not move them. The second half of P6, where `FakeCompanionRedis` stops offering a three-argument `subscribe` by default so the double models the manager rather than something production cannot do, lands in its own commit: the fix-order row requires the brand and the mint FIRST, on the measured ground that a fake flipped ahead of the production binding leaves the unit tier red against code that is still wrong, and the natural response to a red suite is to revert the fake."
+    },
+    "tests/@guarantees/resilience/unit/resilience_companion_bus_returns_to_baseline.spec.ts": {
+      "node": "D8-I6 (P6)",
+      "landedCommit": "d83ce9fb951c9c394803aeb72813eb5613fb3d37",
+      "why": "P6. Its `FakeConnection` stands in for a connection, so it reaches the bus through `companionPubSub({ connection: () => connection })` rather than being cast straight to the seam. The spec's own cases are untouched: what changed is the door, not the property."
     }
   }
 }
