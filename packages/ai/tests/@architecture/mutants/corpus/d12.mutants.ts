@@ -47,7 +47,7 @@ export const D12_MUTANTS = {
       },
       severity: 'high',
       reviewed: '2026-11-21',
-      closedBy: 'b491449',
+      closedBy: '46034e9',
       why:
         'THE SHIPPED STATE, which is what makes this the right plant rather than a weakening of ' +
         'the repair. The handoff was registered with a bare `router.post(` outside the group, and ' +
@@ -71,7 +71,7 @@ export const D12_MUTANTS = {
       },
       severity: 'high',
       reviewed: '2026-11-21',
-      closedBy: 'b491449',
+      closedBy: '46034e9',
       why:
         'THE SECOND SITE, and it is the one that says the record is load-bearing. Re-pointing the ' +
         'declaration at `authenticated` leaves the mount call in place, so a reader sees a route ' +

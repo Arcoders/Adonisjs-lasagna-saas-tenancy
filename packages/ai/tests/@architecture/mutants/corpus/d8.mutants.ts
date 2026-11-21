@@ -89,7 +89,7 @@ export const D8_MUTANTS = {
       },
       severity: 'medium',
       reviewed: '2026-11-21',
-      closedBy: 'dc29a4b',
+      closedBy: '58a57d6',
       why:
         'THE CASE NEEDS NO ATTACKER, which is what the sibling argument misses. This guard trips ' +
         'past the token burn, so K5 scope has already ended and its rebuttal is right that an ' +
@@ -155,7 +155,7 @@ export const D8_MUTANTS = {
       },
       severity: 'medium',
       reviewed: '2026-11-21',
-      closedBy: '37bbf27',
+      closedBy: 'b3b8587',
       why:
         'THE PROPERTY WAS THE POSITION OF A `return` AND NOT A DECISION, which is round 1 ' +
         'location 114 read from the other side. The handoff ran two `try` blocks and the ' +
@@ -185,7 +185,7 @@ export const D8_MUTANTS = {
       },
       severity: 'medium',
       reviewed: '2026-11-21',
-      closedBy: '37bbf27',
+      closedBy: 'b3b8587',
       why:
         'ROUND 1 LOCATION 113: the refused counter was emitted from one of the eight attach ' +
         'refusal sites, the per-principal stream cap, so a deployment refusing one hundred per ' +
@@ -215,7 +215,7 @@ export const D8_MUTANTS = {
       },
       severity: 'low',
       reviewed: '2026-11-21',
-      closedBy: '37bbf27',
+      closedBy: 'b3b8587',
       why:
         'ROUND 1 LOCATION 116, AND THE PLANT IS THE SHIPPED CODE rather than a weakening of the ' +
         'repair. An ambient `let sessionId` carried a refusal subject, assigned after ' +
@@ -245,7 +245,7 @@ export const D8_MUTANTS = {
       },
       severity: 'low',
       reviewed: '2026-11-21',
-      closedBy: '37bbf27',
+      closedBy: 'b3b8587',
       why:
         'THE ONE ARM A SCAN CAN HOLD, and it holds the writing-down rather than the choice. A ' +
         'required discriminated argument makes "no session" a named branch instead of a nullable ' +

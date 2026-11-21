@@ -523,25 +523,25 @@
     "packages/ai/src/gateway/ai_companion_controller.ts:241": {
       "derivation": "absent",
       "status": "closed",
-      "closedBy": "37bbf27",
+      "closedBy": "b3b8587",
       "reason": "Location 116, the attach refused for owner mismatch being audited as belonging to no session though the targeted session id was in hand. The anchor is `sessionId = opened.sessionId`, the ASSIGNMENT to the ambient `let` that carried a refusal's subject out of band, and P4 deletes both the `let` and the assignment: the subject rides on the refusal now, as a required discriminated argument. So the anchored expression does not exist and cannot be written back without the compiler asking what the deleted variable is. The defect is closed and not merely moved, which `security_companion_refusal_names_its_session.spec.ts` asserts from the audit row's own `sessionHash` and mutant (c) of D8-I4 drives. ONE THING THIS CLOSURE DOES NOT BUY, recorded because the row cannot: an exception a COLLABORATOR raises after a session is open carries no subject and still lands as sha256(''), which is the price of deleting a carrier that was right for one of eight sites and wrong for seven."
     },
     "packages/ai/src/gateway/ai_companion_controller.ts:328": {
       "derivation": "absent",
       "status": "closed",
-      "closedBy": "37bbf27",
+      "closedBy": "b3b8587",
       "reason": "Location 114, the handoff's tenant resolution throwing outside both try blocks so one refusal on the route answered in a different shape with no metric and no audit row. The anchor is `const tenant = await resolveHandoffTenant(ctx)` and that line is gone rather than moved, which is the stronger half of the repair: the tenant now exists ONLY inside the `HandoffAttribution` the exit reads, so there is no way to hold one without the attribution having been set, and the refusal is caught by the single exit that renders every refusal on the route. The answer is `{ error: 'companion_session_invalid' }` with the same 400 the code's own `STATUS_BY_CODE` row pins, which is the contract every other refusal here already honoured. It writes no row and moves no counter, and that is now the `render` zone named in `COMPANION_REFUSAL_DISPOSITION` rather than an accident of where a `return` sat: a per-tenant counter has no tenant, and reaching for one would mean resolving a tenant for a request that has already failed."
     },
     "packages/ai/src/gateway/ai_companion_controller.ts:472": {
       "derivation": "absent",
       "status": "closed",
-      "closedBy": "37bbf27",
+      "closedBy": "b3b8587",
       "reason": "Location 113, `ai_companion_sessions_total{outcome=\"refused\"}` being emitted from one of the attach's refusal sites so a wholly broken deployment read as zero traffic. The anchor is the `throw new AIException(` of the `companion_denied` refusal in `#identify`, which is a `companionRefusal(` call now, and the counter is bumped by the attach's one exit for every refusal rather than at the single site that happened to have one. The count did NOT move from one site to eight by adding seven emissions: it moved by the exit reading `COMPANION_REFUSAL_DISPOSITION`, which is why the witness is a table over every function that refuses, held total against the source in both directions, and why the cap site's own `#emit` was DELETED in the same change. Reverting the exit's two emissions turns all eight attach rows red plus the shipped cap test, which is what says the deletion is compensated rather than plausible."
     },
     "packages/ai/src/isthmus/ai_guard_registry.ts:220": {
       "derivation": "unique",
       "status": "open",
-      "repairedBy": "b491449",
+      "repairedBy": "46034e9",
       "reason": "Location 220: `guard.ai_rate_limited` is anonymously trippable on the companion handoff and is not classified `count-only`, while its neighbour one step later in the same sequence is. REPAIRED IN PLACE BY K5, and the row stays open because the anchored line is the registry entry's own id and the repair does not touch it: what was wrong was never that line, and adding a second hand-written `dispatchPolicy` to it would have been the defect's own shape applied once more. The decision moved to the mount instead. `AI_ROUTE_REACH` declares each operation's reach, `mountUnauthenticated` is the only way to register outside the authenticated group and arms an AsyncLocalStorage scope around the handler, and `emitAiGuardEvent` ORs `insideAnonymousReach()` into the caller's own `dispatch: false`, so every guard tripped before the token burn is counted and never broadcast whether or not anybody classified it. The scope ends at the fence by type: `leaveAnonymousReach` takes a `FenceCrossed` that only `crossFence` mints and only on a claim that succeeded, and `crossFence` is held as the sole wrapper of `store.claimToken`. Watched both ways on 2026-11-21: removing the OR turns the flood case of `security_anonymous_route_never_broadcasts.spec.ts` red, and removing `leaveAnonymousReach` turns its post-fence case red, which is the half that says the scope is not a request-wide mute. WHAT THE ROW STILL CANNOT SEE, named here because `repairedBy` resolves to a commit and never to a behaviour: the registry entry on this line is unchanged and still carries the hand-written policy for the token guard, which is now a second and independent reason that one never broadcasts."
     }
   }
