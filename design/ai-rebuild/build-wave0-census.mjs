@@ -231,7 +231,16 @@ export const HARVEST = {
   // directions against a two-branch drive, since a refusing limiter stops the prologue before the
   // token is claimed and one configuration cannot reach both guards. sol unchanged at 809 and at
   // its declared floor of five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2840 },
+  // 2842 after P2, over NO new spec file and two cases in the emission matrix, which
+  // `atSpecFiles` cannot see: the staleness check is a file count, so cases added to an existing
+  // spec move the harvested total and leave the guard silent. Re-measured by hand here rather
+  // than left stale. The two are P2's own mutants read as witnesses, the anonymous op's flood
+  // against a total audience record and the payload guard's flood against a registry entry, and
+  // the second drives LEGITIMATE handoffs rather than an attacker because that is the case the
+  // entry exists for. Two of K5's four cases were CORRECTED rather than added, since P2 suppresses
+  // the emission one of them used as a control and the guard the other read as post-fence. sol
+  // unchanged at 809 and at its declared floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2842 },
 }
 
 /**

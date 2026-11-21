@@ -1,8 +1,22 @@
 import type { Mutant } from '../closed_patterns.js'
 
 /**
- * D8, the companion. Two patterns have mutants today, `D8-I6` and `D8-I4`, and the rail's other
- * four owe theirs to the commits that repair them.
+ * D8, the companion. Three patterns have mutants today, `D8-I2`, `D8-I4` and `D8-I6`, and the
+ * rail's other three owe theirs to the commits that repair them.
+ *
+ * ## D8-I2 GETS ONE MUTANT AND RULE 6 REFUSES ITS OTHER, for the reason K5's row records
+ *
+ * P2 names two positives. The one that lands is the registry entry, in a file the anchor census
+ * names. The other, `companion_handoff` flipped to `'principal'` in `AI_RATE_LIMIT_OP_AUDIENCE`,
+ * cannot be filed: the record lives in `src/services/ai_rate_limiter.ts` and round 1 filed no
+ * location there, so rule 6 refuses it. It was planted and watched anyway on 2026-11-21, and the
+ * case "the rate limit on the anonymous op cannot starve its co-severity guards" goes red on it
+ * alone while nothing else in the suite moves.
+ *
+ * P2 CLOSES NO LOCATION ON PURPOSE, which is why this pattern is in the crosswalk and not in
+ * `COVERAGE.md`: it is a co-landing constraint on P1 rather than a repair of a filed defect. The
+ * mutant is here all the same, because the property is real and the corpus is the only place a
+ * reader can find out that somebody watched it hold.
  *
  * ## D8-I4's FOUR ARMS ARE THE DISPOSITION TABLE READ FOUR WAYS
  *
@@ -56,6 +70,38 @@ import type { Mutant } from '../closed_patterns.js'
  * mutant.
  */
 export const D8_MUTANTS = {
+  'D8-I2': [
+    {
+      id: 'mut.ai_d8_i2_the_payload_guard_broadcasts_again',
+      pattern: 'D8-I2',
+      location: 'packages/ai/src/isthmus/ai_guard_registry.ts',
+      anchor: "    severity: 'warn',\n    dispatchPolicy: 'count-only',\n    evidence: {",
+      replacement: "    severity: 'warn',\n    evidence: {",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: the case "the payload guard cannot starve them either, ' +
+          'and no attacker is needed" in `security_ai_guard_emission_matrix.spec.ts` goes red on ' +
+          'this, watched on 2026-11-21. No exported auditor under `scripts/` reads a registry ' +
+          'entry for its dispatch policy, and a rule asserting that a guard SHOULD be count-only ' +
+          'would be the entry own argument copied into a grep: the kernel applies the field ' +
+          'centrally, so what is left to check is the effect, which is a run',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-21',
+      closedBy: 'dc29a4b',
+      why:
+        'THE CASE NEEDS NO ATTACKER, which is what the sibling argument misses. This guard trips ' +
+        'past the token burn, so K5 scope has already ended and its rebuttal is right that an ' +
+        'unauthenticated caller cannot reach it for free. What the rebuttal is silent about is a ' +
+        'deployment whose authorizeHandoff hook denies broadly, or whose acceptedMediaTypes ' +
+        'misses the format its fleet of phones actually sends: it emits one broadcast warn per ' +
+        'LEGITIMATE handoff, the warn window is shared per severity by thirty AI guards, and what ' +
+        'it buries is ai_output_dlp_blocked, ai_tool_denied and ai_rowscope_refused for every ' +
+        'tenant on the pod. The registry entry is the only mechanism for this one, which is why ' +
+        'P2 survives K5 in both halves, and this plant is the state the package shipped in.',
+    },
+  ],
   'D8-I6': [
     {
       id: 'mut.ai_d8_i6_the_bus_asks_for_the_unbranded_carrier',
