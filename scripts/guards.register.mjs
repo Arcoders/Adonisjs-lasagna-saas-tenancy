@@ -2002,6 +2002,35 @@ export const REGISTER = [
     why: "P6's scannable half, three rules over `packages/ai/src` AND `packages/ai/tests` with comments and all three string forms blanked. Rule 1: no cast to a brand outside its own mint module, in the direct, laundered and angle-bracket forms, because a brand is a claim the compiler takes from whoever asserts it. Tests are IN subject on purpose, since a fixture launders a brand as well as a reader does and the four files that reach the bus are the ones with a motive; that is also why the strip blanks string literals, because the mutant corpus writes a defect out as TEXT and a row's `replacement` quotes the forbidden spelling, which is the exact way `check-ai-no-count-cast` went red over the row that proves it works. Rule 2 holds the mint reached and the brand named in a type position, in BOTH directions, and a CAST deliberately does not count as naming it or rule 2 would be satisfiable by breaking rule 1. Rule 3 is the one that holds P6 rather than its packaging: the mint's body calls `.connection()`, because `RedisManager.subscribe(channel, handler)` is arity 2 against the connection's arity 3, a two-parameter function is assignable to a three-parameter signature and the seam's third parameter is optional besides, so the compiler cannot tell the two objects apart and a mint rewritten to brand the manager passes every other rule while reproducing the defect perfectly. Rule 3 is DECLARED a spelling rule and is the weakest of the three: it is defeated by an indirection, and what holds the behaviour is the real-Redis case asserting the `subscribed` outcome, which needs a live server. WHAT IT CANNOT DO, in those words: a `.connection()` whose `subscribe` takes three arguments and ignores the third satisfies every rule here and reproduces the defect exactly, which P6 carries as known-uncaught. The BRANDS table is a table rather than a constant because this rail lands more rows into it. 30 self-test cases, two of them pinning the two bugs above",
   },
   {
+    file: 'check-ai-companion-refusals-are-choked.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 14-companion.md, P4 (D8-I4)",
+    // WHAT THE COMPILER ALREADY DOES, so this row does not claim it. The disposition record is
+    // `Record<(typeof COMPANION_REFUSAL_CODES)[number], CompanionRefusalDisposition>`, so a new
+    // refusal code with no zone is a compile error, and both exits `switch` with `assertNever`,
+    // so a new zone nobody handles is one too. This guard is only the half no type reaches.
+    //
+    // ITS OWN SELF-TEST CAUGHT RULE 2 BEING WRONG TWICE IN OPPOSITE DIRECTIONS, which is the
+    // thing worth carrying out of this row. Read on the comment-AND-string-stripped source, the
+    // rule found nothing at all, because the discriminant it looks for IS a single-quoted string
+    // and the strip had blanked its own subject. Read on the raw source instead, it matched
+    // `RefusalSubject`'s own declaration, `{ readonly kind: 'none' }`, which is a type and not a
+    // refusal, so it was red over the clean tree. Those are the two mistakes P6 measured one
+    // guard along, from both sides at once, and the fix was to stop pinning the SPELLING and
+    // anchor on the `companionRefusal(` CALL, reading its argument text to the matching paren. A
+    // type declaration is not a call, and a `kind: 'none'` moved onto its own line inside a call
+    // still belongs to it. Two cases pin each direction.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: the owner-mismatch
+    // refusal re-pointed at `{ kind: 'none' }` turns rule 2 red naming its line, which is round 1
+    // location 116 exactly. Its three null arms were planted together and left every rule silent:
+    // the disposition record's keys reordered, the handoff catch's binding renamed to `refusal`
+    // with its uses, and `// this used to be a bare throw new AIException with { kind: 'none' }`
+    // written above the choke.
+    why: "P4's scannable half, four rules with TWO declared subjects rather than one glob, because P6 measured in this same rail that two rules in one guard wanting two subjects produces a finding that cannot name the file it is about, which `check-ai-mutants` rule 5 then filters: rules 1 to 3 are the controller named in `CHOKE`, rule 4 is `src/companion/` named in `SURFACE`. Rule 1 forbids `new AIException(` in the choke, including the form split over four lines, because the invariant is that none of the fourteen throw sites remains loose and the shipped `no_silent_ai_guard.spec.ts` cannot do this job: it is a FILE-level rule that passes as soon as the file is registered and contains one `emitAiGuardEvent(`, which is why all fourteen were green under it. Rule 2 requires every `{ kind: 'none' }` refusal to carry a `// refusal-subjectless-ok:` justification at a 20-character floor, found in the comment block immediately above the call rather than in a fixed window, because a fixed window is wrong in both directions: a three-line justification fails over a correct state and a one-line window lets the justification of the refusal ABOVE count for this one, which is a case. Rule 3 is a SOLE-CONSTRUCTOR rule in both directions, `new CompanionRefusal(` only inside `companionRefusal`'s own body read past its parameter list, and a mint with NO caller fails too, because a rule forbidding extra callers passes happily over zero. Rule 4 is what makes the disposition lookup's second arm a measurement instead of a silent default: every refusal code literal raised anywhere under `src/companion/` must be in `COMPANION_REFUSAL_CODES`, read from the choke's own array so the rule cannot disagree with the code it judges, which is how `companion_unavailable` from the session store and the stream limiter got a zone. The two strips are different because the two subjects are: rules 1 to 3 blank strings as well as comments, since a mutant row quotes the forbidden spelling as TEXT, and rule 4 blanks comments ONLY, since a code literal IS a string. WHAT IT CANNOT DO, in those words: an author who constructs the exception through an alias, and one who supplies `{ kind: 'none' }` with a plausible sentence attached, which is rule 2's whole known price and which P4 labels an honest weak mechanism. It says nothing about whether a zone is the RIGHT zone for a code. 28 self-test cases",
+  },
+  {
     file: 'check-ai-mutants.mjs',
     state: ACTIVE,
     selfTest: true,

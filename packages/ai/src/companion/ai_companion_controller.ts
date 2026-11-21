@@ -1,12 +1,13 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import AIException from '../runtime/ai_exception.js'
+import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { runAiGateChain } from '../access/gate_chain.js'
 import { httpStreamTarget } from '../stream/stream_extension.js'
 // From the kernel and no longer from the spine beside it: `stream_extension.ts` stopped declaring a
 // second `RunExtension` when wave 6 moved the seam, so this takes sol's.
 import type { RunExtension } from '@adonisjs-lasagna/sol/sdk'
+import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import type CompanionStreamRunner from './companion_stream.js'
 import { type CompanionStreamResult } from './companion_stream.js'
 import {
@@ -101,6 +102,195 @@ interface AttachIdentity {
   readonly macKey: Buffer
 }
 
+/**
+ * Every code this surface refuses with, as a closed vocabulary.
+ *
+ * Eight of them are raised by the controller itself, two arrive from the rate limiter
+ * (`check` renders them without this file ever constructing one) and `companion_unavailable`
+ * arrives from the session store and the stream limiter when Redis is not answering. All eleven
+ * reach the same exit, so all eleven have to be in the table that exit reads.
+ *
+ * `satisfies readonly AIErrorCode[]` rather than a plain `as const`, so a typo here is a compile
+ * error rather than a row that matches no code and therefore gets the unclassified arm of
+ * {@link companionRefusalDisposition} for ever. The vocabulary is package-internal and carries no
+ * `(string & {})` tail, which is why a `Record` keyed on it is total in the way the catalogue
+ * advertises.
+ */
+const COMPANION_REFUSAL_CODES = [
+  'companion_denied',
+  'companion_payload_too_large',
+  'companion_payload_unreadable',
+  'companion_payload_unsupported',
+  'companion_session_invalid',
+  'companion_token_invalid',
+  'companion_too_many_streams',
+  'companion_unavailable',
+  'config_missing',
+  'rate_limit_unavailable',
+  'rate_limited',
+] as const satisfies readonly AIErrorCode[]
+
+type CompanionRefusalCode = (typeof COMPANION_REFUSAL_CODES)[number]
+
+/**
+ * What an exit is allowed to do with a refusal, in three zones rather than two.
+ *
+ * Two zones were the first design and the review refuted them: with only `'render'` and
+ * `'render+count+audit'`, the rate-limit refusal has to choose between losing the counter an
+ * operator watches and writing an audit row per refused request, and the second is the
+ * database-write amplifier the whole point of bounding this endpoint is to avoid. A flood has to
+ * cost the deployment nothing, and a counter costs nothing while a row does not.
+ *
+ * `'render'` is live rather than decorative, and its member is not a code: it is every refusal
+ * raised before a tenant was resolved. See {@link AiCompanionController} and the exit, which names
+ * it as the zone instead of leaving "we cannot count or audit this" to an unexplained branch.
+ */
+type CompanionRefusalDisposition = 'render' | 'render+count' | 'render+count+audit'
+
+/**
+ * What the exit does with each code. Keyed on the ARRAY and not on the derived type, so adding a
+ * member to the vocabulary without saying what the exit does with it is a compile error.
+ *
+ * TWO ENTRIES CARRY A DECISION AND NOT A DESCRIPTION, and both are `'render+count'`:
+ *
+ * `rate_limited` and `rate_limit_unavailable`, because the limiter's whole job is to make a flood
+ * free, and its no-row property used to be the physical position of a `return` outside the second
+ * `try`. Any tidy that merged the two blocks would have routed it into the audit writer; this
+ * table is what makes the property survive the tidy, which is why it lands before the limiter is
+ * allowed to bite.
+ *
+ * `config_missing`, which is the SAME amplifier found at a second site while this table was being
+ * written, and this is the one behavioural change here that is not additive. `appKey` is
+ * `process.env.APP_KEY` read per request (`routes/companion.ts`, deliberately, so a rotation
+ * reaches the next request), the handoff calls `#macKey()` inside the audited path, and the route
+ * is the only one in this package an anonymous caller can reach. So a deployment in an APP_KEY
+ * rotation window, or one that never set it, let an anonymous caller append to a hash-chained
+ * audit table at whatever rate it liked, bounded only by a limiter whose default is
+ * `DISABLED_AI_RATE_LIMITER`. The row carried no session, no principal and the same reason every
+ * time, so what it bought an auditor was nothing and what it cost was the amplifier. The counter
+ * still moves, and a 500 on every request is not a signal anybody needs an audit row to find.
+ */
+const COMPANION_REFUSAL_DISPOSITION: Record<
+  (typeof COMPANION_REFUSAL_CODES)[number],
+  CompanionRefusalDisposition
+> = {
+  companion_denied: 'render+count+audit',
+  companion_payload_too_large: 'render+count+audit',
+  companion_payload_unreadable: 'render+count+audit',
+  companion_payload_unsupported: 'render+count+audit',
+  companion_session_invalid: 'render+count+audit',
+  companion_token_invalid: 'render+count+audit',
+  companion_too_many_streams: 'render+count+audit',
+  companion_unavailable: 'render+count+audit',
+  config_missing: 'render+count',
+  rate_limit_unavailable: 'render+count',
+  rate_limited: 'render+count',
+}
+
+/**
+ * What a refusal is ABOUT, carried on the refusal instead of beside it.
+ *
+ * This replaces an ambient `let sessionId` that the attach filled in as the request learned it,
+ * which was right for one of the eight attach refusal sites and wrong for the other seven: an
+ * attach refused for owner mismatch was audited as belonging to no session though the targeted
+ * session id was in hand, because the assignment sat further down the method than the refusal.
+ *
+ * `{ kind: 'none' }` is a NAMED branch and not a nullable's default value, which is this corpus's
+ * own root cause applied to its own fix. It is an **honest weak mechanism** and is labelled one:
+ * what it buys is that a future author has to type it deliberately and carry a
+ * `// refusal-subjectless-ok:` justification past `check-ai-companion-refusals-are-choked.mjs`.
+ * It does not stop them.
+ */
+type RefusalSubject =
+  | { readonly kind: 'session'; readonly sessionId: string }
+  | { readonly kind: 'none' }
+
+/**
+ * The refusal this controller raises. Minted only by {@link companionRefusal}, which is held as
+ * the sole constructor by the scan, so the subject cannot be omitted by constructing the exception
+ * directly.
+ */
+class CompanionRefusal extends AIException {
+  readonly subject: RefusalSubject
+
+  constructor(code: CompanionRefusalCode, subject: RefusalSubject, message: string) {
+    super(code, message)
+    this.subject = subject
+  }
+}
+
+/**
+ * The one way this surface refuses.
+ *
+ * Module-level rather than a `#`-private method, so `parseAttachBody` and `resolveHandoffTenant`
+ * can call it without moving into the class: `resolveHandoffTenant`'s own docblock argues it is
+ * deliberately a free function and that argument stands. The scan therefore lands with zero
+ * carve-outs rather than a two-entry allowlist.
+ *
+ * THE MESSAGE IS A PARAMETER AND NOT A TABLE ENTRY, which is a divergence from `14-companion.md`'s
+ * abbreviated `companionRefusal(code, subject)` and is deliberate. Six sites legitimately refuse
+ * with `companion_session_invalid` for six different reasons (a handle that did not verify, a
+ * session that expired, a malformed handle, a tenant that did not resolve, an owner mismatch, a
+ * write that found no session), and a message keyed on the code would have to pick one of the six
+ * and be wrong five times. The message never reaches the wire either way: every exit sends
+ * `{ error: <code> }`.
+ */
+function companionRefusal(
+  code: CompanionRefusalCode,
+  subject: RefusalSubject,
+  message: string
+): never {
+  throw new CompanionRefusal(code, subject, message)
+}
+
+/** The session a refusal named, or `null` when it named none or did not come from this file. */
+function refusalSessionId(error: AIException): string | null {
+  return error instanceof CompanionRefusal && error.subject.kind === 'session'
+    ? error.subject.sessionId
+    : null
+}
+
+/**
+ * The zone for a code, total over `AIErrorCode`.
+ *
+ * The second arm is NOT a default standing in for an absent answer. A code outside the vocabulary
+ * is one no collaborator on this surface can raise, which rule 3 of
+ * `check-ai-companion-refusals-are-choked.mjs` holds by scanning every code literal in
+ * `src/companion/`; the arm exists because the exit's input is an `AIErrorCode` and a total
+ * function cannot be written without it. It answers `'render+count+audit'` because if the
+ * measurement ever goes wrong, losing an audit row is the worse of the two failures, and a code an
+ * anonymous caller can drive is by construction one this vocabulary already names.
+ */
+function companionRefusalDisposition(code: AIErrorCode): CompanionRefusalDisposition {
+  return isCompanionRefusalCode(code)
+    ? COMPANION_REFUSAL_DISPOSITION[code]
+    : 'render+count+audit'
+}
+
+const COMPANION_REFUSAL_CODE_SET: ReadonlySet<string> = new Set(COMPANION_REFUSAL_CODES)
+
+function isCompanionRefusalCode(code: AIErrorCode): code is CompanionRefusalCode {
+  return COMPANION_REFUSAL_CODE_SET.has(code)
+}
+
+/**
+ * Whether the handoff got far enough to attribute anything.
+ *
+ * The tenant lives HERE and nowhere else in `handoff`, which is what makes the exit's reading
+ * safe: there is no way to hold a tenant without the attribution having been set, because the
+ * attribution is how you reach it. That is the difference between this and the ambient
+ * `let sessionId` it sits beside in the diff. The subject of a refusal rides on the refusal; what
+ * this carries is how far the request got, which no exception can know.
+ */
+type HandoffAttribution =
+  | {
+      readonly kind: 'tenant'
+      readonly tenant: TenantModelContract
+      readonly sessionId: string
+      readonly sessionHash: string
+    }
+  | { readonly kind: 'unresolved' }
+
 export default class AiCompanionController {
   constructor(private readonly deps: AiCompanionControllerDeps) {}
 
@@ -119,9 +309,10 @@ export default class AiCompanionController {
       ai?.companion,
       ai?.heartbeatMs ?? DEFAULT_HEARTBEAT_MS
     )
-    // Filled in as the request learns them, so the failure row can say which session
-    // a refusal was about even when the refusal happened before the stream existed.
-    let sessionId: string | null = null
+    // Filled in as the request learns it, so the failure row can say WHO a refusal was
+    // about. Its sibling `let sessionId` is gone: a refusal's subject rides on the
+    // refusal now, because tracking it out here was right for one of the eight attach
+    // refusal sites and wrong for the other seven.
     let identity: AttachIdentity | null = null
 
     await runAiGateChain<AttachIdentity, AttachBody, null, null>({
@@ -162,7 +353,6 @@ export default class AiCompanionController {
         intent: null,
         perform: async ({ tenant, auth, body, signal }) => {
           const opened = await this.#openOrResume(tenant, auth, body, settings)
-          sessionId = opened.sessionId
           const startedAt = Date.now()
 
           const admission = await this.deps.limiter.acquire({
@@ -177,9 +367,14 @@ export default class AiCompanionController {
               tenantId: tenant.id,
               metadata: { live: admission.live, cap: admission.cap },
             })
-            this.#emit(tenant.id, aiCompanionSessionMetric('refused'))
-            throw new AIException(
+            // The `refused` counter is NOT bumped here any more. It was the one attach
+            // refusal site that moved it, which is finding 113: a wholly broken
+            // deployment read as zero traffic. The exit bumps it for every refusal now,
+            // so bumping it here too would double-count the one site that used to be
+            // the only one counted at all.
+            companionRefusal(
               'companion_too_many_streams',
+              { kind: 'session', sessionId: opened.sessionId },
               'Refusing the request: this principal already holds the maximum number of ' +
                 'companion streams. Close one and try again.'
             )
@@ -201,8 +396,7 @@ export default class AiCompanionController {
           await this.#auditStream(tenant.id, auth.principalHash, opened, result, startedAt)
         },
       },
-      auditFailure: ({ tenant }, error) =>
-        this.#auditFailure(tenant.id, identity, sessionId, error),
+      auditFailure: ({ tenant }, error) => this.#exitAttach(tenant.id, identity, error),
     })
   }
 
@@ -226,6 +420,15 @@ export default class AiCompanionController {
    * Steps 4 and 7 are in that order on purpose. The design's first draft ran the
    * host's hooks before the burn, which handed an anonymous caller an amplifier for
    * whatever lookup the host wrote in them.
+   *
+   * ONE `try` AND ONE EXIT, which is new. The sequence used to run inside two `try`
+   * blocks with the tenant resolution outside both, so the route answered in three
+   * different shapes: the rate-limit refusal rendered and returned, the rest rendered
+   * with a counter and an audit row, and a tenant that did not resolve escaped to the
+   * framework's renderer with neither. Whether a refusal wrote a row was decided by
+   * which of the three it happened to be standing in, so a tidy merging the blocks
+   * would silently have turned the limiter into a database-write amplifier.
+   * `COMPANION_REFUSAL_DISPOSITION` is that decision as a table entry instead.
    */
   async handoff(ctx: HttpContext): Promise<void> {
     const ai = this.deps.config
@@ -235,46 +438,56 @@ export default class AiCompanionController {
     )
     const startedAt = Date.now()
 
-    // Syntactic bounds first, with no guard emission and no store touched. A header
-    // that is the wrong shape is not "a token that did not resolve", and treating it
-    // as one would let anybody hold the detection counter up for free.
-    const token = readCompanionToken(ctx.request.header(AI_COMPANION_HEADER))
-    const sessionId = readSessionId(ctx.request.header(AI_COMPANION_SESSION_HEADER))
-    if (token === null || sessionId === null) {
-      // Answered here rather than thrown, and with no audit row, because no tenant
-      // has been resolved yet: there is nothing to attribute a row to, and reaching
-      // for one would mean resolving a tenant for a request that has already failed
-      // the cheapest check there is.
-      ctx.response.status(403).send({ error: 'companion_token_invalid' })
-      return
-    }
+    // How far the request got, and the only thing this method tracks across its exit.
+    // Set once, immediately, and never read before it is set, because the tenant it
+    // carries has no other home: `handoff` holds no `tenant` of its own.
+    let attribution: HandoffAttribution = { kind: 'unresolved' }
 
-    const tenant = await resolveHandoffTenant(ctx)
-    const sessionHash = companionSourceHash(sessionId)
-
-    // Bounded before anything else that costs. Keyed on the session rather than on
-    // the caller, because the caller is anonymous and anything derived from them is
-    // theirs to vary; a session id is minted by this package and a legitimate one
-    // needs a handful of attempts at most.
     try {
+      // Syntactic bounds first, with no guard emission and no store touched. A header
+      // that is the wrong shape is not "a token that did not resolve", and treating it
+      // as one would let anybody hold the detection counter up for free.
+      const token = readCompanionToken(ctx.request.header(AI_COMPANION_HEADER))
+      const sessionId = readSessionId(ctx.request.header(AI_COMPANION_SESSION_HEADER))
+      if (token === null || sessionId === null) {
+        // refusal-subjectless-ok: the headers did not parse, so there is no session id
+        // for this refusal to name. It is also the one refusal on the route raised
+        // before a tenant exists, which is what puts it in the `render` zone: no row
+        // and no counter, exactly as before, and now because the exit cannot rather
+        // than because a `return` sat where it did.
+        companionRefusal(
+          'companion_token_invalid',
+          { kind: 'none' },
+          'Refusing the handoff: the companion headers are not the shape this service mints.'
+        )
+      }
+
+      const resolved: Extract<HandoffAttribution, { kind: 'tenant' }> = {
+        kind: 'tenant',
+        tenant: await resolveHandoffTenant(ctx),
+        sessionId,
+        sessionHash: companionSourceHash(sessionId),
+      }
+      attribution = resolved
+      const { tenant, sessionHash } = resolved
+
+      // Bounded before anything else that costs. Keyed on the session rather than on
+      // the caller, because the caller is anonymous and anything derived from them is
+      // theirs to vary; a session id is minted by this package and a legitimate one
+      // needs a handful of attempts at most.
+      //
+      // Its refusal writes NO audit row, and that is now `COMPANION_REFUSAL_DISPOSITION`'s
+      // entry for `rate_limited` rather than the position of a `return`. A row per
+      // refused request would turn the limiter into an amplifier for database writes,
+      // which is the exact harm it is here to prevent: the whole point of bounding this
+      // endpoint is that a flood costs the deployment nothing. The counter behind
+      // `guard.ai_rate_limited` is what an operator watches, and the limiter bumps it.
       await (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
         op: AI_COMPANION_RATE_LIMIT_OP,
         tenantId: tenant.id,
         fingerprint: sessionId,
       })
-    } catch (error) {
-      if (!(error instanceof AIException)) throw error
-      // The one refusal on this route that writes NO audit row, and the exception is
-      // deliberate. A row per refused request would turn the limiter into an
-      // amplifier for database writes, which is the exact harm it is here to prevent:
-      // the whole point of bounding this endpoint is that a flood costs the
-      // deployment nothing. The counter behind `guard.ai_rate_limited` is what an
-      // operator watches instead, and it is already bumped by the limiter itself.
-      ctx.response.status(error.httpStatus).send({ error: error.aiCode })
-      return
-    }
 
-    try {
       const macKey = this.#macKey()
       const tokenMac = companionTokenMac(macKey, tenant.id, sessionId, token)
       const burned = await this.deps.store.claimToken({ tenantId: tenant.id, sessionId, tokenMac })
@@ -286,8 +499,9 @@ export default class AiCompanionController {
           // from leaking a second time through the machinery that noticed it.
           metadata: { presented: true },
         })
-        throw new AIException(
+        companionRefusal(
           'companion_token_invalid',
+          { kind: 'session', sessionId },
           'Refusing the handoff: that pairing token has already been used, has expired, or ' +
             'was never minted for this session.'
         )
@@ -295,20 +509,22 @@ export default class AiCompanionController {
 
       const record = await this.deps.store.read({ tenantId: tenant.id, sessionId })
       if (record === undefined) {
-        throw new AIException(
+        companionRefusal(
           'companion_session_invalid',
+          { kind: 'session', sessionId },
           'Refusing the handoff: that session is not open. It expired, or it was erased.'
         )
       }
       if (record === null) {
         this.#emit(tenant.id, aiCompanionPayloadMetric('unreadable'))
-        throw new AIException(
+        companionRefusal(
           'companion_payload_unreadable',
+          { kind: 'session', sessionId },
           'The session was written by a different build of this service. Try again in a moment.'
         )
       }
 
-      const payload = this.#admitPayload(ctx, tenant, settings, ai)
+      const payload = this.#admitPayload(ctx, tenant, sessionId, settings, ai)
       await this.#askHost(ctx, tenant, record, payload, sessionId)
 
       const outcome = await this.deps.store.attachPayload({
@@ -334,8 +550,9 @@ export default class AiCompanionController {
         if (outcome === 'unreadable' || outcome === 'tombstoned') {
           this.#emit(tenant.id, aiCompanionPayloadMetric(outcome))
         }
-        throw new AIException(
+        companionRefusal(
           outcome === 'unreadable' ? 'companion_payload_unreadable' : 'companion_session_invalid',
+          { kind: 'session', sessionId },
           outcome === 'unreadable'
             ? 'The session was written by a different build of this service. Try again in a moment.'
             : 'Refusing the handoff: that session is no longer open.'
@@ -367,22 +584,62 @@ export default class AiCompanionController {
       })
       ctx.response.status(202).send({ accepted: true })
     } catch (error) {
+      // A non-AIException is re-thrown untouched, the same reading `runAiGateChain` has:
+      // a bug is not a refusal, and dressing one up as a tidy JSON error is how a 500
+      // gets mistaken for a policy decision.
       if (!(error instanceof AIException)) throw error
-      this.#emit(tenant.id, aiCompanionPayloadMetric('refused'))
-      await this.#audit().append({
-        tenantId: tenant.id,
-        principalHash: null,
-        sessionHash,
-        stage: 'handoff',
-        outcome: 'failed_preflight',
-        reason: error.aiCode,
-        mediaType: null,
-        rev: 0,
-        occurredAt: new Date().toISOString(),
-        latencyMs: Date.now() - startedAt,
-      })
-      ctx.response.status(error.httpStatus).send({ error: error.aiCode })
+      await this.#exitHandoff(ctx, attribution, error, startedAt)
     }
+  }
+
+  /**
+   * The one exit for a handoff refusal. What it does is the table's entry, not this
+   * method's shape.
+   *
+   * `unresolved` is the `render` zone and the zone is named rather than implied: there
+   * is no tenant to bump a per-tenant counter against and nothing to attribute a row
+   * to, so rendering is the only thing available, and reaching for a tenant here would
+   * mean resolving one for a request that has already failed the cheapest check there
+   * is. It is also why the zone has a live member with no code in it.
+   */
+  async #exitHandoff(
+    ctx: HttpContext,
+    attribution: HandoffAttribution,
+    error: AIException,
+    startedAt: number
+  ): Promise<void> {
+    if (attribution.kind === 'tenant') {
+      const disposition = companionRefusalDisposition(error.aiCode)
+      switch (disposition) {
+        case 'render':
+          break
+        case 'render+count':
+          this.#emit(attribution.tenant.id, aiCompanionPayloadMetric('refused'))
+          break
+        case 'render+count+audit':
+          this.#emit(attribution.tenant.id, aiCompanionPayloadMetric('refused'))
+          await this.#audit().append({
+            tenantId: attribution.tenant.id,
+            principalHash: null,
+            // The refusal's own subject first, and the request's session only when the
+            // refusal carried none, which is a collaborator's exception rather than one
+            // of this file's. Both resolve to the same digest on this route; they come
+            // apart on the attach, which is what the subject exists for.
+            sessionHash: companionSourceHash(refusalSessionId(error) ?? attribution.sessionId),
+            stage: 'handoff',
+            outcome: 'failed_preflight',
+            reason: error.aiCode,
+            mediaType: null,
+            rev: 0,
+            occurredAt: new Date().toISOString(),
+            latencyMs: Date.now() - startedAt,
+          })
+          break
+        default:
+          assertNever(disposition, 'companion refusal disposition')
+      }
+    }
+    ctx.response.status(error.httpStatus).send({ error: error.aiCode })
   }
 
   /** Who is asking, in the three forms the rest of the attach needs. */
@@ -393,8 +650,11 @@ export default class AiCompanionController {
   ): AttachIdentity {
     const principal = resolvePrincipal(ctx, ai)
     if (principal === null) {
-      throw new AIException(
+      // refusal-subjectless-ok: nothing has been opened or resumed at this point and no
+      // handle has been presented, so there is no session this refusal could be about.
+      companionRefusal(
         'companion_denied',
+        { kind: 'none' },
         'Refusing the request: a companion session belongs to a person, and this request ' +
           'carries no principal to own it. Wire config.ai.resolvePrincipal, or authenticate ' +
           'the request.'
@@ -455,8 +715,12 @@ export default class AiCompanionController {
         tenantId: tenant.id,
         metadata: { reason: 'handle_unverified' },
       })
-      throw new AIException(
+      // refusal-subjectless-ok: the handle's MAC did not verify, so the session id
+      // inside it was not minted for this principal and naming it would attribute the
+      // refusal to a session this caller has no claim on. `sha256('')` is the truth.
+      companionRefusal(
         'companion_session_invalid',
+        { kind: 'none' },
         'Refusing the request: that session handle does not verify for this principal.'
       )
     }
@@ -469,15 +733,17 @@ export default class AiCompanionController {
     // genuine, the session simply died. Only a handle that never verified is worth
     // an operator's attention.
     if (record === undefined) {
-      throw new AIException(
+      companionRefusal(
         'companion_session_invalid',
+        { kind: 'session', sessionId: resolved.sessionId },
         'That session is no longer open. Start a new one.'
       )
     }
     if (record === null) {
       this.#emit(tenant.id, aiCompanionPayloadMetric('unreadable'))
-      throw new AIException(
+      companionRefusal(
         'companion_payload_unreadable',
+        { kind: 'session', sessionId: resolved.sessionId },
         'That session was written by a different build of this service. Try again in a moment.'
       )
     }
@@ -491,8 +757,14 @@ export default class AiCompanionController {
         tenantId: tenant.id,
         metadata: { reason: 'owner_mismatch' },
       })
-      throw new AIException(
+      // The session the caller TARGETED, which is round 1 location 116: the handle's MAC
+      // verified, so the id in it is one this package minted and the record it names is
+      // the one an auditor wants to see on the row. It used to be audited as belonging
+      // to no session, because the ambient `let` that carried the subject was assigned
+      // further down the attach than this refusal is raised.
+      companionRefusal(
         'companion_session_invalid',
+        { kind: 'session', sessionId: resolved.sessionId },
         'Refusing the request: that session belongs to a different principal.'
       )
     }
@@ -523,28 +795,29 @@ export default class AiCompanionController {
   #admitPayload(
     ctx: HttpContext,
     tenant: TenantModelContract,
+    sessionId: string,
     settings: CompanionSettings,
     ai: AiConfig | undefined
   ): { mediaType: string; data: string; byteLength: number } {
     const body = ctx.request.body() as Record<string, unknown> | null | undefined
     const data = body?.data
     if (typeof data !== 'string' || data.length === 0) {
-      this.#refusePayload(tenant, 'companion_payload_unsupported', 'no_data')
+      this.#refusePayload(tenant, sessionId, 'companion_payload_unsupported', 'no_data')
     }
 
     // The base64 length bounds the decode before it happens, so an over-length body
     // is refused without allocating the buffer it describes. Four base64 characters
     // carry three bytes, so this is an upper bound on what the decode can produce.
     if (Math.ceil(((data as string).length * 3) / 4) > settings.payloadMaxBytes) {
-      this.#refusePayload(tenant, 'companion_payload_too_large', 'declared_length')
+      this.#refusePayload(tenant, sessionId, 'companion_payload_too_large', 'declared_length')
     }
 
     const bytes = Buffer.from(data as string, 'base64')
     if (bytes.length === 0) {
-      this.#refusePayload(tenant, 'companion_payload_unsupported', 'not_base64')
+      this.#refusePayload(tenant, sessionId, 'companion_payload_unsupported', 'not_base64')
     }
     if (bytes.length > settings.payloadMaxBytes) {
-      this.#refusePayload(tenant, 'companion_payload_too_large', 'decoded_length')
+      this.#refusePayload(tenant, sessionId, 'companion_payload_too_large', 'decoded_length')
     }
 
     // The host's own signature table first, then the built-ins, which is what lets a
@@ -552,7 +825,7 @@ export default class AiCompanionController {
     const signatures = resolveVisionSettings(ai?.vision).signatures
     const detected = matchImageSignature(new Uint8Array(bytes), signatures)
     if (detected === null) {
-      this.#refusePayload(tenant, 'companion_payload_unsupported', 'unknown_format')
+      this.#refusePayload(tenant, sessionId, 'companion_payload_unsupported', 'unknown_format')
     }
     const declared = (ctx.request.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase()
     if (
@@ -561,10 +834,10 @@ export default class AiCompanionController {
       declared !== 'application/json' &&
       declared !== detected
     ) {
-      this.#refusePayload(tenant, 'companion_payload_unsupported', 'declared_mismatch')
+      this.#refusePayload(tenant, sessionId, 'companion_payload_unsupported', 'declared_mismatch')
     }
     if (settings.acceptedMediaTypes.size > 0 && !settings.acceptedMediaTypes.has(detected!)) {
-      this.#refusePayload(tenant, 'companion_payload_unsupported', 'not_accepted')
+      this.#refusePayload(tenant, sessionId, 'companion_payload_unsupported', 'not_accepted')
     }
 
     return { mediaType: detected!, data: data as string, byteLength: bytes.length }
@@ -604,20 +877,25 @@ export default class AiCompanionController {
       // the reading authorizeAIAccess already has, and it matters more here: this
       // hook is the only policy standing in front of an unauthenticated write, so a
       // failing membership backend must fail closed rather than surface as a bug.
-      this.#refusePayload(tenant, 'companion_denied', 'hook_error')
+      this.#refusePayload(tenant, sessionId, 'companion_denied', 'hook_error')
     }
     if (!allowed) {
-      this.#refusePayload(tenant, 'companion_denied', 'hook_denied')
+      this.#refusePayload(tenant, sessionId, 'companion_denied', 'hook_denied')
     }
   }
 
   /** One emission site for every payload refusal, so the guard cannot be forgotten. */
-  #refusePayload(tenant: TenantModelContract, code: PayloadRefusal, reason: string): never {
+  #refusePayload(
+    tenant: TenantModelContract,
+    sessionId: string,
+    code: PayloadRefusal,
+    reason: string
+  ): never {
     emitAiGuardEvent('guard.ai_companion_payload_rejected', {
       tenantId: tenant.id,
       metadata: { reason, code },
     })
-    throw new AIException(code, REFUSAL_MESSAGES[code])
+    companionRefusal(code, { kind: 'session', sessionId }, REFUSAL_MESSAGES[code])
   }
 
   async #auditStream(
@@ -641,20 +919,54 @@ export default class AiCompanionController {
     })
   }
 
-  async #auditFailure(
+  /**
+   * The attach's exit, reached through `runAiGateChain`'s `auditFailure` for every
+   * refusal the chain renders.
+   *
+   * It COUNTS now, which it never did: `ai_companion_sessions_total{outcome="refused"}`
+   * moved from exactly one of the attach's refusal sites, the per-principal stream cap,
+   * so a deployment refusing every attach read as zero traffic. That is round 1 location
+   * 113. Which sites count and which write a row is `COMPANION_REFUSAL_DISPOSITION`'s
+   * answer rather than this method's.
+   *
+   * A non-AIException returns early and writes nothing. The chain calls this for every
+   * error, including the bugs it re-throws, and a bug has no refusal code to file.
+   */
+  async #exitAttach(
     tenantId: string,
     identity: AttachIdentity | null,
-    sessionId: string | null,
     error: unknown
   ): Promise<void> {
     if (!(error instanceof AIException)) return
+    const disposition = companionRefusalDisposition(error.aiCode)
+    switch (disposition) {
+      case 'render':
+        return
+      case 'render+count':
+        this.#emit(tenantId, aiCompanionSessionMetric('refused'))
+        return
+      case 'render+count+audit':
+        this.#emit(tenantId, aiCompanionSessionMetric('refused'))
+        break
+      default:
+        assertNever(disposition, 'companion refusal disposition')
+    }
     await this.#audit().append({
       tenantId,
       principalHash: identity?.principalHash ?? null,
-      // A refusal before a session existed still gets a row, and its hash is of the
-      // empty string so the column is never null on this op. An operator joining on
-      // it sees a refusal that belongs to no session, which is the truth.
-      sessionHash: companionSourceHash(sessionId ?? ''),
+      // The refusal's own subject. A refusal that named no session still gets a row, and
+      // its hash is of the empty string so the column is never null on this op: an
+      // operator joining on it sees a refusal that belongs to no session, which is the
+      // truth for `handle_unverified`, for a missing principal and for a missing APP_KEY.
+      //
+      // THE ONE THING THIS LOSES, named rather than left to be discovered: an exception a
+      // COLLABORATOR raised after a session was open, which is `companion_unavailable`
+      // from the stream limiter in the window where `store.open` succeeded and Redis then
+      // died, carries no subject and so lands as `sha256('')` where the ambient `let`
+      // would have had the real id. That is the price of deleting a carrier which was
+      // right for one of eight sites and wrong for seven, and it is the right side of the
+      // trade rather than a free one.
+      sessionHash: companionSourceHash(refusalSessionId(error) ?? ''),
       stage: 'delivery',
       outcome: 'failed_preflight',
       reason: error.aiCode,
@@ -668,8 +980,12 @@ export default class AiCompanionController {
   #macKey(): Buffer {
     const appKey = this.deps.appKey
     if (appKey === undefined || appKey.length === 0) {
-      throw new AIException(
+      // refusal-subjectless-ok: the key this derivation needs is missing, so no session
+      // id in hand has been bound to anything and naming one would claim otherwise. It
+      // is also why this code is in the `render+count` zone: see the disposition table.
+      companionRefusal(
         'config_missing',
+        { kind: 'none' },
         'Refusing the request: APP_KEY is absent, so there is no key to bind a companion ' +
           'session to a principal with.'
       )
@@ -722,8 +1038,11 @@ function parseAttachBody(raw: unknown): AttachBody {
   const handle = body.handle
   if (handle === undefined || handle === null) return { handle: null }
   if (typeof handle !== 'string' || handle.length === 0) {
-    throw new AIException(
+    // refusal-subjectless-ok: the body's handle is not a string this service could have
+    // minted, so there is no session id to read out of it.
+    companionRefusal(
       'companion_session_invalid',
+      { kind: 'none' },
       'Refusing the request: handle, when set, must be the string this service minted.'
     )
   }
@@ -757,8 +1076,12 @@ async function resolveHandoffTenant(ctx: HttpContext): Promise<TenantModelContra
   }
   const tenant = typeof request.tenant === 'function' ? await request.tenant() : null
   if (!tenant) {
-    throw new AIException(
+    // refusal-subjectless-ok: a session id may well have parsed, but with no tenant
+    // there is no keyspace it names and nothing to attribute a row to, which is the
+    // same reason this refusal sits in the `render` zone by way of the attribution.
+    companionRefusal(
       'companion_session_invalid',
+      { kind: 'none' },
       'Refusing the handoff: no tenant could be resolved for this request.'
     )
   }

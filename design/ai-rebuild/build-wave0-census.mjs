@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-21',
-  atSpecFiles: 338,
+  atSpecFiles: 341,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -210,7 +210,18 @@ export const HARVEST = {
   // connection double honouring it, because the end-to-end negative costs five seconds of every
   // run and the brand makes that binding a compile error anyway. sol unchanged at 809 and at its
   // declared floor of five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2808 },
+  // 2835 after P4, over THREE new spec files:
+  // `behavior_companion_attach_refusals_are_counted.spec.ts`, whose eighteen cases are a table over
+  // every function that raises a companion refusal plus the case holding that table total against
+  // the source in both directions; `security_companion_rate_limit_writes_no_row.spec.ts`, whose five
+  // cases prove the no-audit property survived the exit unification as a table entry rather than as
+  // the position of a `return`; and `security_companion_refusal_names_its_session.spec.ts`, whose
+  // four cases are the subject riding on the refusal instead of in an ambient `let`. The eighteen
+  // are a table and not eighteen hand-written cases on purpose: the repair does not add seven
+  // emissions, it moves the decision into one exit, so a spec asserting seven lines would have
+  // described the controller rather than the mechanism. sol unchanged at 809 and at its declared
+  // floor of five, with the five names read rather than carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2835 },
 }
 
 /**
