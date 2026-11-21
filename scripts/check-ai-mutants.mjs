@@ -99,6 +99,7 @@ import { checkNoForeignCast as checkNoMoneyCast } from './check-ai-money-mint.mj
 import { checkReserveOwners } from './check-ai-reserve-choke.mjs'
 import { checkSharedTierCallers } from './check-ai-idempotency-one-namespace.mjs'
 import { auditNoCountCast, MINT_MODULE as COUNT_MINT_MODULE } from './check-ai-no-count-cast.mjs'
+import { checkPreimageFeedsTheMac } from './check-ai-entrykey-no-joiner.mjs'
 import {
   checkPriceBookIsRaced,
   PRICE_BOOK_CALLER,
@@ -226,6 +227,23 @@ export const AUDITOR_ADAPTERS = {
             },
           ]
     ),
+  // D9-I3's preimage rule, FORWARDED UNCHANGED, and the first draft of this line did not do that.
+  //
+  // It re-keyed the planted file onto the seam path, on the belief that a planter hands over the
+  // FROZEN path while the rule names today's. That belief is false: `target` is `onDisk(location)`,
+  // already resolved through wave 1's rename map, so the plant arrives at the seam's current path by
+  // itself and the re-keying only relabelled every OTHER planted file as the seam. All four null
+  // arms went red, which is the price-book lesson in this very table arriving by a second route:
+  // judge the subject or judge nothing, and a rewritten path is how an adapter stops being able to
+  // tell its subject from whatever it was handed. Forwarding is enough, because the rule finds the
+  // seam by path and its anti-inert arm names the SEAM rather than the planted file, so rule 5's
+  // `includes(target)` filter drops it for every plant that is not in it.
+  //
+  // Only `checkPreimageFeedsTheMac` is wired, not `checkEncoderIsShared`. The plant reddens both,
+  // but a mutant drives one rule and an adapter nothing drives makes the sweep look wider than it
+  // is, which is the judgement the shared-tier adapter below already records.
+  'check-ai-entrykey-no-joiner.mjs:checkPreimageFeedsTheMac': (files) =>
+    checkPreimageFeedsTheMac(files),
   // Q6's raced-ness rule, and the only adapter here that takes a SOURCE rather than a file list,
   // because the rule's subject is ONE file that I10 already proves is the only `.priceBook(`
   // caller.

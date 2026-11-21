@@ -1158,6 +1158,14 @@ export default class AiIdempotencyService {
    * newline-bearing value. A promise with no mechanism is replaced by a mechanism with
    * no promise to keep, which is why there is nothing left here to enumerate.
    *
+   * `sessionId ?? null` AND NOT `?? ''`, which is the second collision this rail closed and the one
+   * no lens named. Under the old spelling an ABSENT session and an EMPTY one were the same five
+   * bytes, so a principal with no session shared an address with one carrying an empty session id,
+   * and the first reply either of them cached was replayed to the other. `null` and `""` are
+   * different JSON. It sits here rather than beside the segment it describes because the mutant that
+   * reproduces the defect has to anchor on text that survives comment stripping, so the preimage
+   * call is kept clear of prose.
+   *
    * CHANGING WHAT GOES INTO THIS MAC IS A DEPLOYMENT EVENT, not a refactor. Every
    * address moves at once, so during a rolling deploy the two binaries cannot see each
    * other's entries. For a `client` entry that is a cold cache and nobody notices. For
@@ -1184,11 +1192,6 @@ export default class AiIdempotencyService {
           scope.domain,
           scope.tenantId,
           scope.principal,
-          // `?? null` and not `?? ''`, which is the second collision this rail closed and the one
-          // the panel did not name. Under the old spelling an ABSENT session and an EMPTY one were
-          // the same five bytes, so a principal with no session shared an address with one carrying
-          // an empty session id. `null` and `""` are different JSON, which is the difference between
-          // an absence and a value that this whole repository is named after.
           scope.sessionId ?? null,
           scope.headerKey,
         ]),

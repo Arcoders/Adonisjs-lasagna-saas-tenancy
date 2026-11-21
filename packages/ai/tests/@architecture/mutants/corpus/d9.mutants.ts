@@ -270,6 +270,38 @@ export const D9_MUTANTS = {
         'diff, instead of being the default spelling at every site.',
     },
   ],
+  'D9-I3': [
+    {
+      id: 'mut.ai_d9_i3_the_joiner_restored',
+      pattern: 'D9-I3',
+      location: 'packages/ai/src/gateway/idempotency.ts',
+      anchor:
+        '        macPreimage([\n          scope.domain,\n          scope.tenantId,\n          scope.principal,\n          scope.sessionId ?? null,\n          scope.headerKey,\n        ]),',
+      replacement:
+        "        `${scope.domain}\\n${scope.tenantId}\\n${scope.principal}\\n${scope.sessionId ?? ''}\\n${scope.headerKey}`,",
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-entrykey-no-joiner.mjs',
+        auditor: 'checkPreimageFeedsTheMac',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-21',
+      closedBy: '2a1640c',
+      why:
+        'THE SHIPPED PREIMAGE, restored exactly, which is the plant the invariant names. It is the ' +
+        'one mutant in this corpus whose replacement is a VERBATIM frozen line rather than an edit ' +
+        'invented for the plant, because the defect was a spelling: five segments joined with a ' +
+        "newline none of them was checked for. The principal is `String(...)` off the host's own " +
+        '`resolvePrincipal` hook, so `org7\\nu42` with session `S` and `org7` with session ' +
+        '`u42\\nS` produced one address and the first answer either cached was replayed to the ' +
+        'other. The anchor is the whole preimage call and carries NO comment, which is deliberate: ' +
+        'the gate matches against both the raw and the stripped source, so a comment anywhere inside ' +
+        'an anchor makes it match zero times stripped, which it said in those words about this ' +
+        "mutant's first attempt one rail earlier. The scan is named rather than the property spec " +
+        'because rule 5 runs auditors and not suites; the spec reddens on the same plant and the ' +
+        'invariant records it as the PRIMARY guard, this scan being the secondary.',
+    },
+  ],
   'D9-I8': [
     {
       id: 'mut.ai_d9_i8_a_count_laundered_through_the_cast',
