@@ -1876,7 +1876,19 @@ export const REGISTER = [
     //
     // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: `total: v.total as
     // ReportedCount` at one of the two reader sites turns it red naming the file and the count.
-    why: "D9-I8's one scannable half, two rules over `packages/ai/src` AND `packages/ai/tests` with comments stripped, because a fixture can launder a count just as well as a reader can. Rule 1: `as ReportedCount` appears only in `async/reported_count.ts`, the module that owns the brand and the predicate, and the message names how many times so two casts in one file are not read as one. Rule 2 is the direction that forbids nothing: the mint must actually carry the assertion, because if it stops asserting the brand is unreachable and every count in the package is whatever the compiler inferred, and a rule that only forbids goes green the moment its subject leaves. WHAT IT CANNOT DO, in those words: it constrains construction and not behaviour, so a `Math.floor` reintroduced inside `countOf` itself is invisible to it, the brand forcing PROVENANCE while integrality is a property of the mint's body; and it reads text, so `as unknown as Reported` escapes it, which buys an author a line that reads as a lie in any diff. 8 self-test cases, two of which pin that a cast in a comment and a cast in a docblock are not casts, which this guard's own header needs since it quotes the forbidden spelling three times",
+    //
+    // ITS OWN SUBJECT WIDENED IT ONE DAY LATER, which is the part of this row worth reading. The
+    // subject deliberately includes `packages/ai/tests`, the mutant corpus lives there, and a mutant
+    // is a defect written out as TEXT: the D9-I8 row's `replacement` quotes `as ReportedCount`
+    // because that spelling is the defect it plants. So this guard went red over the corpus row that
+    // exists to prove it works, and the register caught it rather than a reader. The repair is not an
+    // exemption for that directory, which is a hole a real cast could hide in, and not a rule about
+    // the corpus either: a cast inside a string literal is not a cast ANYWHERE, since the compiler
+    // reads six words of text, so the strip now blanks the three quote forms as well as comments. No
+    // admitted-file list, which is what makes it hold for the next fixture nobody has written yet,
+    // and the blanking is held in the direction that matters by a case asserting that a mint whose
+    // only cast sits inside a string still fails rule 2.
+    why: "D9-I8's one scannable half, two rules over `packages/ai/src` AND `packages/ai/tests` with comments stripped, because a fixture can launder a count just as well as a reader can. Rule 1: `as ReportedCount` appears only in `async/reported_count.ts`, the module that owns the brand and the predicate, and the message names how many times so two casts in one file are not read as one. Rule 2 is the direction that forbids nothing: the mint must actually carry the assertion, because if it stops asserting the brand is unreachable and every count in the package is whatever the compiler inferred, and a rule that only forbids goes green the moment its subject leaves. WHAT IT CANNOT DO, in those words: it constrains construction and not behaviour, so a `Math.floor` reintroduced inside `countOf` itself is invisible to it, the brand forcing PROVENANCE while integrality is a property of the mint's body; and it reads text, so `as unknown as Reported` escapes it, which buys an author a line that reads as a lie in any diff. 13 self-test cases, five of which pin that a cast in a comment, in a docblock, in a single-quoted string, in a double-quoted string and in a template literal are not casts, which this guard's own header needs since it quotes the forbidden spelling three times and which the mutant corpus needs because a mutant's `replacement` IS the defect spelled out",
   },
   {
     file: 'check-ai-notafter-single-producer.mjs',

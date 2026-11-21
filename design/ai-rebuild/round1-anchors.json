@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 132,
-    "closed": 51,
-    "byHand": 62,
+    "open": 131,
+    "closed": 52,
+    "byHand": 63,
     "repaired": 17
   },
   "rows": [
@@ -1238,10 +1238,12 @@
     {
       "location": "packages/ai/src/services/ingestion_queue.ts:290",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "total: v.total,",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "fd7c001",
+      "reason": "The line was `total: v.total`, the one field `readBatch` passed straight through while its three siblings went through `countOf` thirty lines away. A negative or fractional value from a hand-edited key or a different build reached a client unchanged, and the honest reach is that narrow: no HTTP input produces one, because `summarizeBatch` always writes `items.length` and the queue JSON round trip turns NaN and Infinity into null, which the `typeof` gate already caught. D9-I8 brands every count as `ReportedCount`, a `number` over a non-exported unique symbol, so the expression does not compile at all: the line is gone and cannot be written back except through `as ReportedCount`, which `check-ai-no-count-cast.mjs` holds to the one mint. Five more fields in the same file were the same omission and none of them had a row, which is the census counting findings rather than defects."
     },
     {
       "location": "packages/ai/src/services/model_catalog.ts:204",

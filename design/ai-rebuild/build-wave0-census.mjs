@@ -89,8 +89,8 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
  */
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
-  takenAt: '2026-11-20',
-  atSpecFiles: 333,
+  takenAt: '2026-11-21',
+  atSpecFiles: 334,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -169,7 +169,13 @@ export const HARVEST = {
   // whose four cases are the rejection, the synchronous throw, the healthy null arm and the brand.
   // Two cases in `behavior_ai_metric_families.spec.ts` were INVERTED rather than added, because they
   // asserted the transparent contract this rail replaces. sol unchanged at 809 and at its floor.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2787 },
+  // 2792 after N8, over one new spec file, `behavior_ingestion_status_narrows_every_count.spec.ts`,
+  // whose five cases are the four counts a status endpoint hands a client plus the arm that refuses a
+  // fractional one. That is seven of D9's eight rails landed; N3 is the last and ships in its own
+  // release, which `FIXORDER.md` puts there for a rollback reason and not a correctness one. sol
+  // unchanged at 809 and at its declared floor of five, re-measured here with the five names read
+  // rather than carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2792 },
 }
 
 /**

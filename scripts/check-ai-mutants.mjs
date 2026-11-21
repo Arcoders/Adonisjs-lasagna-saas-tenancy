@@ -98,6 +98,7 @@ import { checkNoForeignCast } from './check-ai-invariant-17.mjs'
 import { checkNoForeignCast as checkNoMoneyCast } from './check-ai-money-mint.mjs'
 import { checkReserveOwners } from './check-ai-reserve-choke.mjs'
 import { checkSharedTierCallers } from './check-ai-idempotency-one-namespace.mjs'
+import { auditNoCountCast, MINT_MODULE as COUNT_MINT_MODULE } from './check-ai-no-count-cast.mjs'
 import {
   checkPriceBookIsRaced,
   PRICE_BOOK_CALLER,
@@ -201,6 +202,30 @@ export const AUDITOR_ADAPTERS = {
   // `none` arm quietly gets harder to satisfy.
   'check-ai-idempotency-one-namespace.mjs:checkSharedTierCallers': (files) =>
     checkSharedTierCallers(files),
+  // D9-I8's cast rule, and it is here for the same one plant shape D4-I4's and Q1's are: the defect
+  // the brand refuses, written through the assertion the brand cannot.
+  //
+  // THE MINT MODULE COMES FROM THE REAL TREE, on the precedent the two adapters above set, and the
+  // first version of this adapter did not do that and rule 5 caught it. The rule is held in BOTH
+  // directions: its anti-inert arm refuses a corpus with no mint module in it, because a rule that
+  // only forbids reports OK over a set that cannot contain its subject. A planter hands over one
+  // file, so that arm fired and nothing else did, and its message names the MINT rather than the
+  // planted file, which is exactly what rule 5's `includes(target)` filter is for. Supplying the
+  // mint from disk puts the rule back on the footing it has in a real run, where the plant is one
+  // file among many and the finding names it. A planter never plants the mint, and if one ever
+  // does, the file it plants is the one on the list and wins.
+  'check-ai-no-count-cast.mjs:auditNoCountCast': (files) =>
+    auditNoCountCast(
+      files.some((file) => file.path === COUNT_MINT_MODULE)
+        ? files
+        : [
+            ...files,
+            {
+              path: COUNT_MINT_MODULE,
+              source: readFileSync(join(ROOT, COUNT_MINT_MODULE), 'utf8'),
+            },
+          ]
+    ),
   // Q6's raced-ness rule, and the only adapter here that takes a SOURCE rather than a file list,
   // because the rule's subject is ONE file that I10 already proves is the only `.priceBook(`
   // caller.

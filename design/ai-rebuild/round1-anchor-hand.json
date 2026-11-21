@@ -479,6 +479,12 @@
       "status": "open",
       "repairedBy": "1cc2f4a",
       "reason": "D9-I7, and a repair that leaves its line alone. The anchor is this package's own wiring of the batch worker emitter, which already minted through `bridgeAiMetrics`, so the line is unchanged and will stay unchanged. The defect was never this call: it was the TYPE it satisfies. `AiMetricEmitter` was `(t, n, v) => void`, and in TypeScript that is not \"returns nothing\" but \"return value ignored\", the one signature that makes assigning an async function legal and its rejection silent, so the twenty-three OTHER wiring sites could hand a job a promise nobody attaches a catch to while this one happened to be right. Inside a BullMQ worker that is a thrown job, a thrown job is a retried job, and retrying a half-finished batch re-pays for every document that already succeeded. The type is branded now and the minter owns the catch, so this line is the only shape that compiles rather than the one site that remembered. Closing the row would claim the line went; leaving it bare would claim the defect stayed."
+    },
+    "packages/ai/src/services/ingestion_queue.ts:290": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "fd7c001",
+      "reason": "The line was `total: v.total`, the one field `readBatch` passed straight through while its three siblings went through `countOf` thirty lines away. A negative or fractional value from a hand-edited key or a different build reached a client unchanged, and the honest reach is that narrow: no HTTP input produces one, because `summarizeBatch` always writes `items.length` and the queue JSON round trip turns NaN and Infinity into null, which the `typeof` gate already caught. D9-I8 brands every count as `ReportedCount`, a `number` over a non-exported unique symbol, so the expression does not compile at all: the line is gone and cannot be written back except through `as ReportedCount`, which `check-ai-no-count-cast.mjs` holds to the one mint. Five more fields in the same file were the same omission and none of them had a row, which is the census counting findings rather than defects."
     }
   }
 }

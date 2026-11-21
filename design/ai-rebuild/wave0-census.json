@@ -7,12 +7,12 @@
   ],
   "derivedBy": "design/ai-rebuild/build-wave0-census.mjs",
   "suite": {
-    "specFiles": 333,
+    "specFiles": 334,
     "byTier": {
       "@architecture/boundaries": 35,
       "@architecture/contracts": 14,
       "@architecture/docs": 12,
-      "@guarantees/behavior": 115,
+      "@guarantees/behavior": 116,
       "@guarantees/isolation": 11,
       "@guarantees/performance": 5,
       "@guarantees/resilience": 26,
@@ -22,8 +22,8 @@
     },
     "harvested": {
       "command": "npm test  and  npm run test:satellites",
-      "takenAt": "2026-11-20",
-      "atSpecFiles": 333,
+      "takenAt": "2026-11-21",
+      "atSpecFiles": 334,
       "sol": {
         "tests": 809,
         "passed": 804,
@@ -33,7 +33,7 @@
         "metrics": 11,
         "compliance": 14,
         "quotas": 37,
-        "ai": 2787
+        "ai": 2792
       }
     }
   },

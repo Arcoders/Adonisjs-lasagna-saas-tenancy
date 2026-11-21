@@ -49,11 +49,32 @@ export const MINT_MODULE = 'packages/ai/src/async/reported_count.ts'
 /** The assertion this guard is about. */
 export const CAST = 'as ReportedCount'
 
-/** Strip block and line comments, so a mention in prose is never a finding. */
+/**
+ * Strip comments AND string contents, so a mention is never an assertion.
+ *
+ * THE STRINGS HALF WAS ADDED BY ITS OWN SUBJECT and the sequence is worth the note. This rule's
+ * subject deliberately includes `packages/ai/tests`, because a fixture can launder a count as well
+ * as a reader can. The MUTANT CORPUS lives there, and a mutant is a defect written out as text: the
+ * D9-I8 row's `replacement` quotes `as ReportedCount` because that spelling IS the defect it plants.
+ * So the first version of this guard went red over the corpus row that exists to prove it works.
+ *
+ * The fix is not an exemption for that directory, which would be a hole a real cast could hide in,
+ * and it is not narrower than the problem either. A cast inside a string literal is not a cast
+ * ANYWHERE: the compiler reads it as six words of text, so a rule that counts it is reading prose.
+ * That is the same judgement `check-rename-only.mjs` makes when it admits a change confined to a
+ * quoted literal, and it needs no list of admitted files, which is what makes it hold for the next
+ * fixture nobody has written yet.
+ *
+ * Quotes are blanked rather than deleted so every line number and every other hit on the line
+ * survives, and the three quote forms are all handled because a corpus row may use any of them.
+ */
 export function stripComments(text) {
   return text
     .replace(/\/\*[\s\S]*?\*\//g, (hit) => hit.replace(/[^\n]/g, ' '))
     .replace(/\/\/[^\n]*/g, '')
+    .replace(/'(?:[^'\\\n]|\\.)*'/g, (hit) => hit.replace(/[^\n]/g, ' '))
+    .replace(/"(?:[^"\\\n]|\\.)*"/g, (hit) => hit.replace(/[^\n]/g, ' '))
+    .replace(/`(?:[^`\\]|\\.)*`/g, (hit) => hit.replace(/[^\n]/g, ' '))
 }
 
 /** Rule 1: the cast appears nowhere but the mint. Rule 2: it appears there. */
@@ -174,6 +195,40 @@ function selfTest() {
       goodMint,
       other('a: v.a as ReportedCount,\nb: v.b as ReportedCount,\n'),
     ]).some((p) => p.includes('2 time(s)'))
+  )
+
+  // THE STRINGS HALF, added by this rule's own subject. Each of these three is the shape the mutant
+  // corpus actually has, and the fourth is the direction that keeps the blanking honest.
+  check(
+    'a cast inside a SINGLE-QUOTED string is not a cast, which is the mutant corpus row',
+    auditNoCountCast([
+      goodMint,
+      {
+        path: 'packages/ai/tests/@architecture/mutants/corpus/d9.mutants.ts',
+        source: "      replacement: '    total: v.total as ReportedCount,',\n",
+      },
+    ]).length === 0
+  )
+  check(
+    'a cast inside a DOUBLE-QUOTED string is not a cast',
+    auditNoCountCast([goodMint, other('const s = "v.total as ReportedCount"\n')]).length === 0
+  )
+  check(
+    'a cast inside a TEMPLATE LITERAL is not a cast',
+    auditNoCountCast([goodMint, other('const s = `v.total as ReportedCount`\n')]).length === 0
+  )
+  check(
+    'BOTH DIRECTIONS under the blanking: a mint whose only cast is inside a string still fails',
+    auditNoCountCast([mint("  const hint = 'return whole as ReportedCount'\n  return whole\n")]).some(
+      (p) => p.includes('carries no')
+    )
+  )
+  check(
+    'the blanking keeps line structure, so a real cast beside a quoted one is still found',
+    auditNoCountCast([
+      goodMint,
+      other("const s = 'as ReportedCount'\nb: v.b as ReportedCount,\n"),
+    ]).some((p) => p.includes('1 time(s)'))
   )
 
   console.log(`check-ai-no-count-cast self-test: ${pass}/${pass + fail} cases passed`)

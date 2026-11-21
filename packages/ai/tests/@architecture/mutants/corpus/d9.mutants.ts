@@ -270,6 +270,50 @@ export const D9_MUTANTS = {
         'diff, instead of being the default spelling at every site.',
     },
   ],
+  'D9-I8': [
+    {
+      id: 'mut.ai_d9_i8_a_count_laundered_through_the_cast',
+      pattern: 'D9-I8',
+      location: 'packages/ai/src/services/ingestion_queue.ts',
+      anchor:
+        '    total: countOf(v.total),\n' +
+        '    completed: countOf(v.completed),\n' +
+        '    failed: countOf(v.failed),\n' +
+        '    skipped: countOf(v.skipped),\n' +
+        '    items,',
+      replacement:
+        '    total: v.total as ReportedCount,\n' +
+        '    completed: countOf(v.completed),\n' +
+        '    failed: countOf(v.failed),\n' +
+        '    skipped: countOf(v.skipped),\n' +
+        '    items,',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-no-count-cast.mjs',
+        auditor: 'auditNoCountCast',
+      },
+      severity: 'low',
+      reviewed: '2026-11-20',
+      closedBy: 'fd7c001',
+      why:
+        'THE SHIPPED FIELD, restored through the cast the brand cannot refuse, which is the only way ' +
+        'to express it now that a raw number is not a `ReportedCount`. `total` was the one count ' +
+        '`readBatch` passed straight through while the three siblings beside it went through the ' +
+        'narrowing. IT TOOK THREE ANCHORS AND THE GATE NAMED BOTH FAILURES, which is the useful part ' +
+        'of this row. `readProgress` thirty lines above mints the same four counts in the same order, ' +
+        'so keeping one sibling beside the field matched TWICE, and a mutation applied to an ' +
+        'arbitrary one of several sites tests something nobody chose. The second attempt reached for ' +
+        "the comment recording the defect, this file's own prose and the one line that cannot be " +
+        'anywhere else, and the gate answered that it matched once RAW and zero times STRIPPED: it ' +
+        'strips comments before matching, so a comment can never disambiguate an anchor here, which ' +
+        'is right, because a mutant anchored on prose survives a reword of the prose. What ' +
+        'disambiguates is `items`, the one field `readBatch` returns and `readProgress` does not, so ' +
+        'the anchor is the whole returned shape and is code in both directions. What catches it is ' +
+        'the scan rather than a spec, which is the one ' +
+        'thing a scan is better at than a witness here: the type closes every spelling except the ' +
+        'assertion, and the assertion is text.',
+    },
+  ],
   'D9-I6': [
     {
       id: 'mut.ai_d9_i6_a_cancelled_run_reports_completed',

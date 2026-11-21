@@ -40,7 +40,7 @@
   ],
   "derivedBy": "design/ai-rebuild/COVERAGE.md, minus the patterns in the corpus",
   "patternsInCoverage": 97,
-  "patternsWithMutant": 43,
+  "patternsWithMutant": 44,
   "floorExceptions": {
     "D7-I3": "One call site, and a second would be one nobody chose. D7-I3's three filed locations collapsed into a single seam: the attester hands the obligation parameters to the shared judge in exactly one place, and that place is the mutant. Of the other two, `attest.ts:217` named `ATTESTED_CAPABILITIES`, which is DELETED, and code that no longer exists cannot carry a mutant without inventing a site the repair removed. `evaluate.ts:127` named the direct `capabilityById` lookup that skipped the deprecation alias, and reverting it is a NULL mutant wearing a mutant name: MEASURED, zero descriptors in `AI_CAPABILITY_MANIFEST` carry `deprecated`, so `resolveCapabilityId` returns on its first branch for every published id and the two spellings are behaviourally identical today. `ai_capability_negotiation.spec.ts:178` already says v1 ships nothing deprecated, and its alias loop iterates an empty list. So the alias half of this repair is correct and UNOBSERVABLE in this tree, which is the honest reading and is why it gets no mutant rather than a decorative one.",
     "D6-I2": "One call site, and a second would be one nobody chose. The repair EXTRACTED the code into a module that did not exist when the round was taken, so no location can ever name it and the corpus cannot plant at the repaired site at all: rule 6 requires a file the anchor census names. That is the class D4-I2 measured first and this rail hit three times. Both of this pattern’s filed locations are in ONE file, `ai_audit_writer.ts`, so even planting at the filed site twice would be two plants in one place rather than two call sites, which rule 4 exists to refuse. What the one plant buys is the sharpest thing available: it restores the forgery the REVIEW demonstrated, a verdict minted from evidence the fold synthesized out of its own locals, through the cast the brand cannot refuse. The other half of this invariant cannot be a mutant at all, since producing `intact` without a reconciliation is a COMPILE error and a compile error cannot be planted into a source the gate reads as text; that half is the gate mutant `09-audit-chain.md` section 6 names, run by hand against `npm run gate -- ai`.",
@@ -100,8 +100,7 @@
     "D8-I4",
     "D8-I5",
     "D8-I6",
-    "D9-I3",
-    "D9-I8"
+    "D9-I3"
   ],
   "severityOfOwed": {
     "D10-I1": "high",
@@ -156,7 +155,6 @@
     "D8-I4": "medium",
     "D8-I5": "low",
     "D8-I6": "high",
-    "D9-I3": "medium",
-    "D9-I8": "low"
+    "D9-I3": "medium"
   }
 }
