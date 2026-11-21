@@ -12,7 +12,7 @@
     "total": 183,
     "open": 131,
     "closed": 52,
-    "byHand": 63,
+    "byHand": 64,
     "repaired": 19
   },
   "rows": [
@@ -201,9 +201,10 @@
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:130",
       "severity": "critical",
       "status": "open",
-      "anchorSource": "derived",
-      "anchor": "handoffPerMinute: clamp(",
-      "lines": 1
+      "anchorSource": "hand",
+      "anchor": "    const settings = resolveCompanionSettings(\n      ai?.companion,\n      ai?.heartbeatMs ?? DEFAULT_HEARTBEAT_MS\n    )\n    const startedAt = Date.now()",
+      "lines": 5,
+      "reason": "RE-ANCHORED BY P5’S MOVE AND STILL OPEN, and the two halves of that are independent. The derivation is honestly gone: this is one of D8-I1’s two critical rows, the `handoffPerMinute: clamp(` line inside `resolveCompanionSettings`, and P5 moved that function out of the controller to `config/companion_settings.ts`, which is a file NO location in this census names. So the anchored text is not in the file the location names any more, and it cannot be: the class is the one D4 measured three times from the other direction, a control that ends up in a module the work list can never address, except that here it is a MOVE rather than a repair. The move is required before P1’s cross-field boot rule, because `validate_config.ts` has to read the resolver and may not take a boot-time value edge onto the heaviest module in the package, so this window is the bundle’s own ordering and not a choice anybody made here.\n\nTHE DEFECT IS UNTOUCHED, which is why this is `open` and names no closing commit. `companion.handoffPerMinute` is still resolved, still clamped, still boot-validated, still published at `define_config.ts` and in `docs/reference/configuration.md`, and still read by NOBODY: the control grep is unchanged at zero call sites. An operator can set the number, watch the doctor report it and be protected by nothing. P5 relocated the clamp; it did not wire the knob, and claiming this row closed because its text moved house is exactly the lie the ratchet in `check-ai-location-anchors.mjs` exists to refuse.\n\nTHE NEW ANCHOR IS THE HANDOFF’S RESOLUTION SITE and it carries its two neighbours on purpose. Both routes call `resolveCompanionSettings` with byte-identical arguments across four lines, so the call alone matches twice and no widening of it is ever unique; the fifth line, `const startedAt = Date.now()`, is what makes it the HANDOFF’s and not the attach’s. That narrows the row from the shared resolver to one route, and the narrowing is the right one rather than a convenience: a per-session handoff rate is a bound for the handoff, so the anonymous route is the only place the resolved value was ever going to be read, and it is where P1 will read it.\n\nWHAT TO EXPECT WHEN P1 LANDS, so the next reader is not surprised: P1 reads `settings.handoffPerMinute` into the `companion_handoff` policy, which ADDS a reader rather than changing these five lines. Rule 1 can only close a row whose anchor stops matching, so this row will most likely take `repairedBy` and stay open, the way `ai_audit_reader.ts:306` and `tool_input.ts:71` did. Its sibling `:336` closes cleanly in the same change, because the `?? DISABLED_AI_RATE_LIMITER` its anchor carries is deleted outright."
     },
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:240",

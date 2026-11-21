@@ -32,26 +32,16 @@ import type TenantLivenessWatcher from '../access/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../cost/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../cost/ai_rate_limiter.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
-import type { AICompanionConfig, AiConfig } from '../config/define_config.js'
+import type { AiConfig } from '../config/define_config.js'
+import { resolveCompanionSettings, type CompanionSettings } from '../config/companion_settings.js'
 import type { CompanionSessionRecord } from './companion_envelope.js'
 import {
   AI_COMPANION_HEADER,
   AI_COMPANION_HOOK_TIMEOUT_MS,
-  AI_COMPANION_LEASE_TTL_FACTOR,
   AI_COMPANION_RATE_LIMIT_OP,
   AI_COMPANION_SESSION_HEADER,
   AI_COMPANION_SESSION_ID_MAX_LENGTH,
-  DEFAULT_AI_COMPANION_HANDOFF_PER_MINUTE,
-  DEFAULT_AI_COMPANION_PAYLOAD_BYTES,
-  DEFAULT_AI_COMPANION_SESSION_TTL_MS,
-  DEFAULT_AI_COMPANION_STREAMS_PER_USER,
-  DEFAULT_AI_COMPANION_TOKEN_TTL_MS,
   DEFAULT_HEARTBEAT_MS,
-  MAX_AI_COMPANION_HANDOFF_PER_MINUTE,
-  MAX_AI_COMPANION_PAYLOAD_BYTES,
-  MAX_AI_COMPANION_SESSION_TTL_MS,
-  MAX_AI_COMPANION_STREAMS_PER_USER,
-  MAX_AI_COMPANION_TOKEN_TTL_MS,
   aiCompanionPayloadMetric,
   aiCompanionSessionMetric,
 } from '../config/constants.js'
@@ -77,76 +67,6 @@ import {
  *
  * Instantiated per request, stateless.
  */
-
-/** The resolved, clamped companion bounds. See {@link resolveCompanionSettings}. */
-export interface CompanionSettings {
-  readonly enabled: boolean
-  readonly sessionTtlMs: number
-  readonly tokenTtlMs: number
-  readonly maxStreamsPerUser: number
-  readonly payloadMaxBytes: number
-  readonly handoffPerMinute: number
-  /** Empty means every format the package can name from its leading bytes. */
-  readonly acceptedMediaTypes: ReadonlySet<string>
-  /** Derived from the heartbeat, never a second written number. */
-  readonly leaseTtlMs: number
-}
-
-/**
- * Fold `config.ai.companion` into resolved bounds.
- *
- * Every value is clamped toward strictness here as well as refused at boot, which is
- * the two-layer discipline the vision settings already use: boot validation is what
- * a host sees, and this is what holds if a value ever reaches the request path
- * without having been through it.
- *
- * The lease TTL is DERIVED from the heartbeat rather than configured. A lease that
- * expires before the interval that refreshes it would drop a live stream's slot; a
- * second number a host could set independently is exactly how those two get out of
- * step.
- */
-export function resolveCompanionSettings(
-  companion: AICompanionConfig | undefined,
-  heartbeatMs: number = DEFAULT_HEARTBEAT_MS
-): CompanionSettings {
-  return {
-    enabled: companion?.enabled === true,
-    sessionTtlMs: clamp(
-      companion?.sessionTtlMs,
-      DEFAULT_AI_COMPANION_SESSION_TTL_MS,
-      MAX_AI_COMPANION_SESSION_TTL_MS
-    ),
-    tokenTtlMs: clamp(
-      companion?.tokenTtlMs,
-      DEFAULT_AI_COMPANION_TOKEN_TTL_MS,
-      MAX_AI_COMPANION_TOKEN_TTL_MS
-    ),
-    maxStreamsPerUser: clamp(
-      companion?.maxStreamsPerUser,
-      DEFAULT_AI_COMPANION_STREAMS_PER_USER,
-      MAX_AI_COMPANION_STREAMS_PER_USER
-    ),
-    payloadMaxBytes: clamp(
-      companion?.payloadMaxBytes,
-      DEFAULT_AI_COMPANION_PAYLOAD_BYTES,
-      MAX_AI_COMPANION_PAYLOAD_BYTES
-    ),
-    handoffPerMinute: clamp(
-      companion?.handoffPerMinute,
-      DEFAULT_AI_COMPANION_HANDOFF_PER_MINUTE,
-      MAX_AI_COMPANION_HANDOFF_PER_MINUTE
-    ),
-    acceptedMediaTypes: new Set(
-      (companion?.acceptedMediaTypes ?? []).map((type) => type.toLowerCase())
-    ),
-    leaseTtlMs: heartbeatMs * AI_COMPANION_LEASE_TTL_FACTOR,
-  }
-}
-
-function clamp(value: number | undefined, fallback: number, ceiling: number): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) return fallback
-  return Math.min(value, ceiling)
-}
 
 export interface AiCompanionControllerDeps {
   store: AiCompanionSessionStore
