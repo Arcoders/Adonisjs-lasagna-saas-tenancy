@@ -67,4 +67,59 @@ export const AI_NULL_MUTANTS: readonly NullMutant[] = [
       'later reads pointing at a name that no longer exists, so the arm would be measuring whether an ' +
       'auditor notices a `ReferenceError` instead of whether it ignores a rename.',
   },
+  {
+    id: 'nul.ai_comment_names_the_forbidden_throw_and_the_subjectless_form',
+    location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+    anchor: 'function companionRefusal(',
+    replacement:
+      "// this used to be a bare throw new AIException with { kind: 'none' } and no reason\n" +
+      'function companionRefusal(',
+    why:
+      "P4's own null arm, and it names BOTH spellings its guard forbids in one comment, which is " +
+      'what makes it the sharpest available here: rule 1 of ' +
+      '`check-ai-companion-refusals-are-choked.mjs` bans `new AIException(` in this file and rule ' +
+      '2 bans an unjustified subjectless refusal, so an auditor that moved on this line would be ' +
+      'a grep reporting its own explanation twice over. It is placed above the choke rather than ' +
+      'anywhere in the file on purpose: that is where a reader would actually write this sentence.',
+  },
+  {
+    id: 'nul.ai_disposition_record_keys_reordered',
+    location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+    anchor:
+      "  companion_payload_too_large: 'render+count+audit',\n" +
+      "  companion_payload_unreadable: 'render+count+audit',",
+    replacement:
+      "  companion_payload_unreadable: 'render+count+audit',\n" +
+      "  companion_payload_too_large: 'render+count+audit',",
+    why:
+      'Two keys of `COMPANION_REFUSAL_DISPOSITION` swapped. A `Record` has no order and the ' +
+      'compiler holds it total either way, so an auditor that moved here would be reading the ' +
+      'table as a sequence, which is precisely the mistake the table exists to replace: the ' +
+      'defect it closes was a decision encoded as the ORDER of two `try` blocks and the position ' +
+      'of a `return`.',
+  },
 ]
+
+/*
+ * P4'S THIRD NULL ARM IS NOT HERE AND THE REASON IS RULE 1, not an omission.
+ *
+ * `14-companion.md` names three null mutants for D8-I4 and the third is "rename `error` to
+ * `refusal` in the catch". Two of them are above. The third cannot be expressed under this
+ * protocol, and the near miss is worth more than the arm would have been: the handoff catch holds
+ * three reads of its binding, the `catch (error)` clause and two statements, and a three-line
+ * comment sits between the clause and the statements. Rule 1 of `check-ai-mutants.mjs` requires an
+ * anchor to match in BOTH the raw and the comment-stripped source, so no contiguous anchor can
+ * cover the clause and the reads at once.
+ *
+ * I WROTE THE NARROW FORM FIRST AND IT WAS THE EXACT MISTAKE THIS FILE'S OWN DOCBLOCK WARNS
+ * ABOUT. Anchored on the two statements alone, it renames two of the three occurrences and leaves
+ * the clause declaring `error`, so the planted file does not compile and the arm measures whether
+ * a scanner ignores a broken program rather than whether it ignores a rename. It passed, because
+ * no auditor here typechecks. The `why` I had written for it argued that the narrower edit was the
+ * BETTER one, which is the negation of the rule it was breaking.
+ *
+ * Nothing is lost by the absence. `nul.ai_local_renamed_at_every_occurrence` already holds that no
+ * auditor reads an identifier, at a site whose occurrences are contiguous and where the arm is as
+ * wide as its sentence. This note is here so the next reader of P4's mutant list does not go
+ * looking for a third arm and conclude somebody forgot it.
+ */

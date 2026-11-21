@@ -103,6 +103,7 @@ import {
   checkMintsAreReached as checkCompanionBrandConsumers,
   BRANDS as COMPANION_BRANDS,
 } from './check-ai-companion-brands.mjs'
+import { checkSubjectlessRefusalsAreJustified } from './check-ai-companion-refusals-are-choked.mjs'
 import { checkPreimageFeedsTheMac } from './check-ai-entrykey-no-joiner.mjs'
 import {
   checkPriceBookIsRaced,
@@ -221,6 +222,12 @@ export const AUDITOR_ADAPTERS = {
   // guard first stayed green over a test's annotation, and then went red with a message rule 5
   // filtered. A rule whose finding cannot name the planted file is a rule this corpus cannot
   // credit, however right it is.
+  // D8-I4's justification rule, and the adapter is the identity because the rule's subject is ONE
+  // file and the planter hands over exactly that file. No sibling has to come from disk: rules 1
+  // to 3 of that guard read the choke and nothing else, which is the shape its row in the register
+  // argues for and the reason its finding can always name the planted file.
+  'check-ai-companion-refusals-are-choked.mjs:checkSubjectlessRefusalsAreJustified': (files) =>
+    checkSubjectlessRefusalsAreJustified(files),
   'check-ai-companion-brands.mjs:checkMintsAreReached': (files) => {
     const supplied = new Set(files.map((file) => file.path))
     const fromDisk = [COMPANION_BRANDS[0].mintModule, 'packages/ai/src/boot/ai_provider.ts']

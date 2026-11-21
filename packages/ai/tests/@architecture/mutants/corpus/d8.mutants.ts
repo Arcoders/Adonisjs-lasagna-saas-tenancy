@@ -1,8 +1,22 @@
 import type { Mutant } from '../closed_patterns.js'
 
 /**
- * D8, the companion. One pattern has a mutant today, `D8-I6`, and the rail's other five owe theirs
- * to the commits that repair them.
+ * D8, the companion. Two patterns have mutants today, `D8-I6` and `D8-I4`, and the rail's other
+ * four owe theirs to the commits that repair them.
+ *
+ * ## D8-I4's FOUR ARMS ARE THE DISPOSITION TABLE READ FOUR WAYS
+ *
+ * P4's three locations are one decision taken three times by accident, so its mutants are not
+ * three edits at three sites: they are four edits to the ONE table and the ONE exit that replaced
+ * them. Three of the four are caught by a witness rather than by a scan, which is declared rather
+ * than apologised for: no exported auditor under `scripts/` can know whether an audit row was
+ * written, and a rule asserting that a zone is the RIGHT zone for a code would be the table's own
+ * argument copied into a grep.
+ *
+ * THE FOURTH IS THE ONE A SCAN CAN HOLD, and it is the honest weak half by construction. A
+ * required discriminated argument does not stop an author writing a subjectless refusal; what it
+ * buys is that they must do it deliberately and write down why, so the scannable property is the
+ * writing-down and nothing more. P4 says that in those words and so does this.
  *
  * ## THE SITE IS REPAIRED AND STILL OPEN, AND THE ANCHOR IS WHY
  *
@@ -72,6 +86,130 @@ export const D8_MUTANTS = {
         'case in it reads `publish` counts and listener delivery, both unaffected. This plant ' +
         'removes the brand that forces the hop and leaves everything compiling, which is the state ' +
         'the package shipped in.',
+    },
+  ],
+  'D8-I4': [
+    {
+      id: 'mut.ai_d8_i4_the_rate_limit_refusal_starts_writing_rows',
+      pattern: 'D8-I4',
+      location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+      anchor: "  rate_limited: 'render+count',",
+      replacement: "  rate_limited: 'render+count+audit',",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: `security_companion_rate_limit_writes_no_row.spec.ts` ' +
+          'goes red on this, and so does the shipped ' +
+          '`security_companion_handoff_is_bounded.spec.ts`, both watched on 2026-11-21. No ' +
+          'exported auditor under `scripts/` can know whether an audit row was written, and a ' +
+          'rule asserting that a zone is the RIGHT zone for a code would be the disposition ' +
+          'table own argument copied into a grep. What the scan DOES hold is that the table ' +
+          'exists and is total, and that half is the compiler, so there is nothing here for a ' +
+          'second opinion to add',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-21',
+      closedBy: '37bbf27',
+      why:
+        'THE PROPERTY WAS THE POSITION OF A `return` AND NOT A DECISION, which is round 1 ' +
+        'location 114 read from the other side. The handoff ran two `try` blocks and the ' +
+        'rate-limit refusal was caught by the first, rendered, and returned four lines before ' +
+        'the block that writes the audit row. A shipped case asserted no row for it and was ' +
+        'green for that reason alone, so any tidy merging the two blocks, which is exactly what ' +
+        'unifying the exits is, would have routed an anonymous flood into a hash-chained audit ' +
+        'table while every gate stayed green. This plant is that tidy done wrong, expressed as ' +
+        'the one line it is now: the whole point of bounding this endpoint is that a flood costs ' +
+        'the deployment nothing.',
+    },
+    {
+      id: 'mut.ai_d8_i4_a_silent_refusal_goes_back_to_being_silent',
+      pattern: 'D8-I4',
+      location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+      anchor: "  companion_denied: 'render+count+audit',",
+      replacement: "  companion_denied: 'render',",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: ' +
+          '`behavior_companion_attach_refusals_are_counted.spec.ts` goes red on this in two ' +
+          'cases, the attach with no principal and the handoff the host hook declined, watched ' +
+          'on 2026-11-21. No auditor under `scripts/` reads a metric emission from a disposition ' +
+          'zone, and the table is held total by the compiler, so the only thing left to check is ' +
+          'the EFFECT, which is a run',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-21',
+      closedBy: '37bbf27',
+      why:
+        'ROUND 1 LOCATION 113: the refused counter was emitted from one of the eight attach ' +
+        'refusal sites, the per-principal stream cap, so a deployment refusing one hundred per ' +
+        'cent of its attaches read as zero traffic on the family named after them. The repair ' +
+        'did not add seven emissions, and this plant is why that matters: it removes ONE table ' +
+        'entry and two conditions on two different surfaces go dark at once, which is the ' +
+        'mechanism being one decision rather than eight. `render` is a live zone and the right ' +
+        'answer for a refusal raised before a tenant exists, so this is a plausible edit rather ' +
+        'than an absurd one, which is what makes it worth planting.',
+    },
+    {
+      id: 'mut.ai_d8_i4_the_refusal_stops_naming_its_session',
+      pattern: 'D8-I4',
+      location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+      anchor: "      sessionHash: companionSourceHash(refusalSessionId(error) ?? ''),",
+      replacement: "      sessionHash: companionSourceHash(''),",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: ' +
+          '`security_companion_refusal_names_its_session.spec.ts` goes red on this in two cases, ' +
+          'the owner mismatch and the expired resume, watched on 2026-11-21. Deliberately NOT in ' +
+          'its handoff case, which stays green because that route falls back to the request own ' +
+          'session: the two readings agree there and come apart on the attach, which is what the ' +
+          'subject exists for. No scan can tell a digest of a session id from a digest of the ' +
+          'empty string',
+      },
+      severity: 'low',
+      reviewed: '2026-11-21',
+      closedBy: '37bbf27',
+      why:
+        'ROUND 1 LOCATION 116, AND THE PLANT IS THE SHIPPED CODE rather than a weakening of the ' +
+        'repair. An ambient `let sessionId` carried a refusal subject, assigned after ' +
+        '`#openOrResume` RETURNED while every refusal that function raises happens before it ' +
+        'does, so the carrier was correct for one of the eight attach refusal sites and a digest ' +
+        'of the empty string for the other seven: an attach refused for owner mismatch was ' +
+        'audited as belonging to no session though the targeted id was in hand. Restoring the ' +
+        'whole `let` is not the mutant, because the `let` is not the defect; reading the empty ' +
+        'string where the subject is available is, and it is one line.',
+    },
+    {
+      id: 'mut.ai_d8_i4_a_subjectless_refusal_with_no_reason',
+      pattern: 'D8-I4',
+      location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+      anchor:
+        "        'companion_session_invalid',\n" +
+        "        { kind: 'session', sessionId: resolved.sessionId },\n" +
+        "        'Refusing the request: that session belongs to a different principal.'",
+      replacement:
+        "        'companion_session_invalid',\n" +
+        "        { kind: 'none' },\n" +
+        "        'Refusing the request: that session belongs to a different principal.'",
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-companion-refusals-are-choked.mjs',
+        auditor: 'checkSubjectlessRefusalsAreJustified',
+      },
+      severity: 'low',
+      reviewed: '2026-11-21',
+      closedBy: '37bbf27',
+      why:
+        'THE ONE ARM A SCAN CAN HOLD, and it holds the writing-down rather than the choice. A ' +
+        'required discriminated argument makes "no session" a named branch instead of a nullable ' +
+        'default value, which is this corpus own root cause applied to its own fix, and what it ' +
+        'buys is that a future author must write the subjectless form deliberately and carry a ' +
+        'justification past this rule. It does not stop them, and P4 labels it an honest weak ' +
+        'mechanism for exactly that reason. The anchor spans three lines because the subject ' +
+        'expression alone occurs three times in this file, at the three resume refusals, and ' +
+        'rule 1 wants exactly one: the message is what makes it the owner-mismatch site, which ' +
+        'is location 116 own.',
     },
   ],
 } as const satisfies Record<string, readonly Mutant[]>

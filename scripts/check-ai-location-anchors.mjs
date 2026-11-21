@@ -337,7 +337,13 @@ const TOTAL = 183
  * tie-break at the end of `compare` already makes the outcome deterministic. The identity is a
  * (provider, id) pair minted in one place now, and the relaxation is the user’s decision.
  */
-const CLOSED_FLOOR = 46
+/*
+ * 55 AFTER P4 (D8-I4), which closed three in one commit: `ai_companion_controller.ts:241`, `:328`
+ * and `:472`. The floor had sat at 46 over 52 real closures for several rails, which is the shape
+ * a ratchet is allowed to have and not one worth keeping: a floor nine rows below the tree cannot
+ * see the next eight regressions. Raised to the measurement.
+ */
+const CLOSED_FLOOR = 55
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

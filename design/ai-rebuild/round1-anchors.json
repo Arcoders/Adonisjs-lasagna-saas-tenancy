@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 131,
-    "closed": 52,
-    "byHand": 64,
+    "open": 128,
+    "closed": 55,
+    "byHand": 67,
     "repaired": 19
   },
   "rows": [
@@ -217,18 +217,22 @@
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:241",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "sessionId = opened.sessionId",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "37bbf27",
+      "reason": "Location 116, the attach refused for owner mismatch being audited as belonging to no session though the targeted session id was in hand. The anchor is `sessionId = opened.sessionId`, the ASSIGNMENT to the ambient `let` that carried a refusal's subject out of band, and P4 deletes both the `let` and the assignment: the subject rides on the refusal now, as a required discriminated argument. So the anchored expression does not exist and cannot be written back without the compiler asking what the deleted variable is. The defect is closed and not merely moved, which `security_companion_refusal_names_its_session.spec.ts` asserts from the audit row's own `sessionHash` and mutant (c) of D8-I4 drives. ONE THING THIS CLOSURE DOES NOT BUY, recorded because the row cannot: an exception a COLLABORATOR raises after a session is open carries no subject and still lands as sha256(''), which is the price of deleting a carrier that was right for one of eight sites and wrong for seven."
     },
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:328",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const tenant = await resolveHandoffTenant(ctx)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "37bbf27",
+      "reason": "Location 114, the handoff's tenant resolution throwing outside both try blocks so one refusal on the route answered in a different shape with no metric and no audit row. The anchor is `const tenant = await resolveHandoffTenant(ctx)` and that line is gone rather than moved, which is the stronger half of the repair: the tenant now exists ONLY inside the `HandoffAttribution` the exit reads, so there is no way to hold one without the attribution having been set, and the refusal is caught by the single exit that renders every refusal on the route. The answer is `{ error: 'companion_session_invalid' }` with the same 400 the code's own `STATUS_BY_CODE` row pins, which is the contract every other refusal here already honoured. It writes no row and moves no counter, and that is now the `render` zone named in `COMPANION_REFUSAL_DISPOSITION` rather than an accident of where a `return` sat: a per-tenant counter has no tenant, and reaching for one would mean resolving a tenant for a request that has already failed."
     },
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:336",
@@ -249,10 +253,12 @@
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:472",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "throw new AIException(\n        'companion_denied',",
-      "lines": 2
+      "lines": 2,
+      "closedBy": "37bbf27",
+      "reason": "Location 113, `ai_companion_sessions_total{outcome=\"refused\"}` being emitted from one of the attach's refusal sites so a wholly broken deployment read as zero traffic. The anchor is the `throw new AIException(` of the `companion_denied` refusal in `#identify`, which is a `companionRefusal(` call now, and the counter is bumped by the attach's one exit for every refusal rather than at the single site that happened to have one. The count did NOT move from one site to eight by adding seven emissions: it moved by the exit reading `COMPANION_REFUSAL_DISPOSITION`, which is why the witness is a table over every function that refuses, held total against the source in both directions, and why the cap site's own `#emit` was DELETED in the same change. Reverting the exit's two emissions turns all eight attach rows red plus the shipped cap test, which is what says the deletion is compensated rather than plausible."
     },
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:482",
