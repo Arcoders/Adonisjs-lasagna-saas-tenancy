@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-21',
-  atSpecFiles: 337,
+  atSpecFiles: 338,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -200,7 +200,17 @@ export const HARVEST = {
   // should have carried this bump and did not; it is fixed forward here rather than amended,
   // because the measurement is more useful recorded than hidden. `git add` before running a
   // census, every time. sol unchanged at 809 and at its declared floor of five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2802 },
+  // 2808 after P6's second half, over one new spec file,
+  // `resilience_companion_bus_double_matches_binding.spec.ts`. Its six cases are the first
+  // RUNNABLE behavioural witness this package has had for D8-I6, and they exist because the one
+  // the bundle specifies cannot run here: P6's mutant (a) lives in the integration tier, and
+  // `bin/test.integration.ts` refuses with exit 2 because sol carried the unit half of the
+  // satellite test kit and not the stack half. Two of the six are the pair that replaces it one
+  // layer down and instantly, the manager double dropping a third argument in silence against the
+  // connection double honouring it, because the end-to-end negative costs five seconds of every
+  // run and the brand makes that binding a compile error anyway. sol unchanged at 809 and at its
+  // declared floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2808 },
 }
 
 /**

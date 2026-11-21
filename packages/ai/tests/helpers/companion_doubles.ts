@@ -156,31 +156,69 @@ export class FakeCompanionRedis {
     return 1
   }
 
-  subscribe(
-    channel: string,
-    handler: (message: string) => void,
-    options?: { onSubscription?: (count: number) => void; onError?: (error: unknown) => void }
-  ): void {
+  /**
+   * TWO arguments, because that is what `RedisManager.subscribe` takes.
+   *
+   * This double used to take three and call `options?.onSubscription?.(set.size)`, so every unit
+   * bus spec observed a `subscribed` outcome production could not produce and the unit tier was
+   * structurally incapable of exhibiting P6's class. The manager's real signature is
+   * `subscribe(channel, handler): void`; the landing callbacks live on the CONNECTION, which is
+   * what {@link FakeCompanionRedis.connection} returns and what `companionPubSub` hops to.
+   *
+   * Keeping the arity honest is the whole point: a two-parameter function is assignable to the
+   * seam's three-parameter signature, so the compiler cannot tell these two objects apart and the
+   * only thing that can is a double that models both.
+   */
+  subscribe(channel: string, handler: (message: string) => void): void {
     // Landing on a later turn, exactly as the framework's connection does: it
     // registers its handler inside the round trip's continuation, which is the race
     // the bus above this seam exists to sequence.
     queueMicrotask(() => {
-      let set = this.handlers.get(channel)
-      if (!set) {
-        set = new Set()
-        this.handlers.set(channel, set)
-      }
-      set.add(handler)
-      options?.onSubscription?.(set.size)
+      this.#register(channel, handler)
     })
   }
 
-  async unsubscribe(channel: string, handler?: (message: string) => void): Promise<unknown> {
+  /**
+   * The `.connection()` hop, and the only object here whose `subscribe` reports a landing.
+   *
+   * It shares this instance's handler map, so a message published through the manager reaches a
+   * listener subscribed through the connection, which is what the real pair does: one subscriber
+   * connection multiplexed behind a manager that forwards.
+   */
+  connection(): FakeCompanionConnection {
+    return new FakeCompanionConnection(this)
+  }
+
+  /** Add a handler to a channel's fan-out set and answer the set's new size. */
+  #register(channel: string, handler: (message: string) => void): number {
+    let set = this.handlers.get(channel)
+    if (!set) {
+      set = new Set()
+      this.handlers.set(channel, set)
+    }
+    set.add(handler)
+    return set.size
+  }
+
+  /** Reached only through {@link FakeCompanionConnection}, which is the point of the split. */
+  registerFromConnection(channel: string, handler: (message: string) => void): number {
+    return this.#register(channel, handler)
+  }
+
+  /**
+   * ONE argument on the manager, which is the same split as `subscribe` one method down.
+   *
+   * `RedisManager.unsubscribe(channel)` drops every handler for the channel;
+   * `AbstractConnection.unsubscribe(channel, handler?)` can drop one. The bus passes a handler and
+   * the manager ignored it, which is harmless there only because the bus keeps exactly one handler
+   * per channel, so the two instructions coincide. Modelled rather than smoothed over, because the
+   * second handler on a channel is the day they stop coinciding.
+   */
+  async unsubscribe(channel: string): Promise<unknown> {
     const set = this.handlers.get(channel)
     if (!set) return 0
-    if (handler) set.delete(handler)
-    else set.clear()
-    if (set.size === 0) this.handlers.delete(channel)
+    set.clear()
+    this.handlers.delete(channel)
     return 1
   }
 
@@ -192,6 +230,99 @@ export class FakeCompanionRedis {
   ttlOf(key: string): number | undefined {
     const deadline = this.expiries.get(key)
     return deadline === undefined ? undefined : deadline - this.now
+  }
+}
+
+/**
+ * What `.connection()` answers: the object whose `subscribe` reports its landing.
+ *
+ * It exists so the unit tier can tell the manager from the connection, which until P6 it could
+ * not: the double offered the three-argument form on the manager itself, so every bus spec saw a
+ * `subscribed` outcome production was incapable of producing, and the defect P6 repairs had no
+ * runnable witness anywhere in the package. It delegates every command to the manager, because a
+ * connection and its manager read the same keyspace, and it carries ONLY the pub/sub pair, because
+ * that is the whole difference between them.
+ */
+export class FakeCompanionConnection {
+  constructor(private readonly manager: FakeCompanionRedis) {}
+
+  // Every command delegates, because a connection and its manager read one keyspace and the bus
+  // publishes through the object it was branded from. Written out rather than proxied: the point of
+  // this class is that exactly TWO methods differ from the manager's, and a reader should be able
+  // to see which two.
+  get(key: string): Promise<string | null> {
+    return this.manager.get(key)
+  }
+
+  set(key: string, value: string, px: 'PX', ttlMs: number): Promise<'OK'>
+  set(key: string, value: string, px: 'PX', ttlMs: number, nx: 'NX'): Promise<'OK' | null>
+  set(key: string, value: string, px: 'PX', ttlMs: number, xx: 'XX'): Promise<'OK' | null>
+  set(
+    key: string,
+    value: string,
+    px: 'PX',
+    ttlMs: number,
+    mode?: 'NX' | 'XX'
+  ): Promise<'OK' | null> {
+    return mode === undefined
+      ? this.manager.set(key, value, px, ttlMs)
+      : mode === 'NX'
+        ? this.manager.set(key, value, px, ttlMs, 'NX')
+        : this.manager.set(key, value, px, ttlMs, 'XX')
+  }
+
+  zrem(key: string, ...members: string[]): Promise<number> {
+    return this.manager.zrem(key, ...members)
+  }
+
+  pipeline(): FakeCompanionPipeline {
+    return this.manager.pipeline()
+  }
+
+  publish(channel: string, message: string): Promise<number> {
+    return this.manager.publish(channel, message)
+  }
+
+  scan(
+    cursor: string | number,
+    matchToken: 'MATCH',
+    pattern: string,
+    countToken: 'COUNT',
+    count: number
+  ): Promise<[cursor: string, elements: string[]]> {
+    return this.manager.scan(cursor, matchToken, pattern, countToken, count)
+  }
+
+  del(...keys: string[]): Promise<number> {
+    return this.manager.del(...keys)
+  }
+
+  mget(...keys: string[]): Promise<Array<string | null>> {
+    return this.manager.mget(...keys)
+  }
+
+  /** The THREE-argument form, with both callbacks required, matching `PubSubOptions`. */
+  subscribe(
+    channel: string,
+    handler: (message: string) => void,
+    options?: { onSubscription(count: number): void; onError(error: unknown): void }
+  ): void {
+    // The landing is a later turn here too: the framework registers inside the round trip's own
+    // continuation, which is the race the bus sequences rather than wishes away.
+    queueMicrotask(() => {
+      const size = this.manager.registerFromConnection(channel, handler)
+      options?.onSubscription(size)
+    })
+  }
+
+  /** TWO arguments, so a caller can drop one handler rather than the channel. */
+  async unsubscribe(channel: string, handler?: (message: string) => void): Promise<unknown> {
+    const set = this.manager.handlers.get(channel)
+    if (!set) return 0
+    if (handler) set.delete(handler)
+    else set.clear()
+    if (set.size === 0) this.manager.handlers.delete(channel)
+    return 1
   }
 }
 
@@ -315,12 +446,14 @@ export function companionHarness(
     metrics.push({ tenantId, name, value })
   }
 
-  // The bus reaches its Redis through the MINT, so the test tier goes through the same
-  // door production does. Handing it `connect` directly no longer compiles, which is the
-  // brand working: the fake stands in for the manager, and the hop is what turns a
-  // manager into the connection whose `subscribe` carries the landing callbacks.
-  const busConnect = async () =>
-    companionPubSub({ connection: () => redis as unknown as AiRedisCompanion })
+  // The bus reaches its Redis through the MINT, over the fake MANAGER, so the test tier takes
+  // the same two steps production does: `companionPubSub` calls `.connection()` and brands what
+  // comes back. Handing the bus `connect` directly no longer compiles, which is the brand
+  // working, and handing the mint the fake is what makes the hop real here rather than a wrapper
+  // written to satisfy a signature: the fake's own `subscribe` is the manager's two-argument form
+  // and reports no landing, so a bus bound to it would see `lost` on every subscription, exactly
+  // as production did.
+  const busConnect = async () => companionPubSub(redis)
 
   const store = new AiCompanionSessionStore({ redis: connect, now: () => redis.now })
   const limiter = new AiCompanionLimiter({ redis: connect, now: () => redis.now })
