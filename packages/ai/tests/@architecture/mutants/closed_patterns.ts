@@ -122,6 +122,7 @@ import { D4_I9_MUTANTS } from './corpus/d4_i9.mutants.js'
 import { D6_MUTANTS } from './corpus/d6.mutants.js'
 import { D7_MUTANTS } from './corpus/d7.mutants.js'
 import { D8_MUTANTS } from './corpus/d8.mutants.js'
+import { D12_MUTANTS } from './corpus/d12.mutants.js'
 import { D9_MUTANTS } from './corpus/d9.mutants.js'
 import { AI_NULL_MUTANTS } from './corpus/nulls.js'
 
@@ -145,6 +146,7 @@ export const MUTANTS = {
   ...D6_MUTANTS,
   ...D7_MUTANTS,
   ...D8_MUTANTS,
+  ...D12_MUTANTS,
   ...D9_MUTANTS,
 } as const satisfies Readonly<Record<PatternId, readonly [Mutant, ...Mutant[]]>>
 

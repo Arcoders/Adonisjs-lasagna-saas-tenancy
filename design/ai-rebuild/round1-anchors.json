@@ -13,7 +13,7 @@
     "open": 128,
     "closed": 55,
     "byHand": 67,
-    "repaired": 19
+    "repaired": 20
   },
   "rows": [
     {
@@ -840,7 +840,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "id: 'guard.ai_rate_limited',",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "b491449",
+      "reason": "Location 220: `guard.ai_rate_limited` is anonymously trippable on the companion handoff and is not classified `count-only`, while its neighbour one step later in the same sequence is. REPAIRED IN PLACE BY K5, and the row stays open because the anchored line is the registry entry's own id and the repair does not touch it: what was wrong was never that line, and adding a second hand-written `dispatchPolicy` to it would have been the defect's own shape applied once more. The decision moved to the mount instead. `AI_ROUTE_REACH` declares each operation's reach, `mountUnauthenticated` is the only way to register outside the authenticated group and arms an AsyncLocalStorage scope around the handler, and `emitAiGuardEvent` ORs `insideAnonymousReach()` into the caller's own `dispatch: false`, so every guard tripped before the token burn is counted and never broadcast whether or not anybody classified it. The scope ends at the fence by type: `leaveAnonymousReach` takes a `FenceCrossed` that only `crossFence` mints and only on a claim that succeeded, and `crossFence` is held as the sole wrapper of `store.claimToken`. Watched both ways on 2026-11-21: removing the OR turns the flood case of `security_anonymous_route_never_broadcasts.spec.ts` red, and removing `leaveAnonymousReach` turns its post-fence case red, which is the half that says the scope is not a request-wide mute. WHAT THE ROW STILL CANNOT SEE, named here because `repairedBy` resolves to a commit and never to a behaviour: the registry entry on this line is unchanged and still carries the hand-written policy for the token guard, which is now a second and independent reason that one never broadcasts."
     },
     {
       "location": "packages/ai/src/isthmus/ai_metric_counters.ts:514",

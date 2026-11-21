@@ -1077,6 +1077,16 @@
       "node": "D8-I6 (P6)",
       "landedCommit": "d83ce9fb951c9c394803aeb72813eb5613fb3d37",
       "why": "P6. Its `FakeConnection` stands in for a connection, so it reaches the bus through `companionPubSub({ connection: () => connection })` rather than being cast straight to the seam. The spec's own cases are untouched: what changed is the door, not the property."
+    },
+    "src/routes.ts": {
+      "node": "12-conformance-and-guards.md's K5, reach declared at the mount",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "THE MOUNT, which is where K5 moves the decision to. `AI_ROUTE_REACH` declares each operation's reach beside the mount table the carry landed, and `mountUnauthenticated` becomes the only way to register a route outside the authenticated group: it reads the record, refuses the boot for an operation declared `'authenticated'`, and arms the anonymous-reach scope around the handler. The handoff's registration, which the carry landed as a bare `router.post(` at the fully-spelled path, goes through it. The shipped arrangement decided this per GUARD ID instead, with one hand-written `dispatchPolicy: 'count-only'` while its neighbour one step earlier in the same sequence had none, which is round 1 location 220."
+    },
+    "src/routes/mount_gate.ts": {
+      "node": "12-conformance-and-guards.md's K5, reach declared at the mount",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "`AiRouteReach` only, the two-word vocabulary `AI_ROUTE_REACH` is written against. It lives here rather than beside the record because this is the module a unit spec may import: `routes.ts` imports the Adonis service singletons and is boot-unsafe by design, which its own docblock states, and the type has to be nameable from a spec that never boots an app. The record itself stays in `routes.ts`, beside the mount table whose totality argument it reuses."
     }
   }
 }

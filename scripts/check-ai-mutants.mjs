@@ -104,6 +104,10 @@ import {
   BRANDS as COMPANION_BRANDS,
 } from './check-ai-companion-brands.mjs'
 import { checkSubjectlessRefusalsAreJustified } from './check-ai-companion-refusals-are-choked.mjs'
+import {
+  checkDeclaredReachIsMounted,
+  checkRoutesOutsideTheGroupAreScoped,
+} from './check-ai-anonymous-route-scoped.mjs'
 import { checkPreimageFeedsTheMac } from './check-ai-entrykey-no-joiner.mjs'
 import {
   checkPriceBookIsRaced,
@@ -228,6 +232,13 @@ export const AUDITOR_ADAPTERS = {
   // argues for and the reason its finding can always name the planted file.
   'check-ai-companion-refusals-are-choked.mjs:checkSubjectlessRefusalsAreJustified': (files) =>
     checkSubjectlessRefusalsAreJustified(files),
+  // K5's two rules over the mount, and the adapter is the identity for the same reason the one
+  // above is: both rules read `boot/routes.ts` and nothing else, and the planter hands over
+  // exactly that file. Nothing comes from disk, so every finding names the plant.
+  'check-ai-anonymous-route-scoped.mjs:checkRoutesOutsideTheGroupAreScoped': (files) =>
+    checkRoutesOutsideTheGroupAreScoped(files),
+  'check-ai-anonymous-route-scoped.mjs:checkDeclaredReachIsMounted': (files) =>
+    checkDeclaredReachIsMounted(files),
   'check-ai-companion-brands.mjs:checkMintsAreReached': (files) => {
     const supplied = new Set(files.map((file) => file.path))
     const fromDisk = [COMPANION_BRANDS[0].mintModule, 'packages/ai/src/boot/ai_provider.ts']

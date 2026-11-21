@@ -416,7 +416,13 @@ const CLOSED_FLOOR = 55
  * bundle are now a third of the way through a work list whose closed column understates them by
  * design. Read the rows' reasons, not the numbers.
  */
-const REPAIRED_FLOOR = 15
+/*
+ * 20 AFTER K5, whose `ai_guard_registry.ts:220` is the clearest instance of the class this field
+ * exists for: the anchored line is the registry entry's own id, and the repair moved the decision
+ * to the route mount without touching it. Adding a second hand-written `dispatchPolicy` to that
+ * line would have closed the row and been the defect's own shape applied once more.
+ */
+const REPAIRED_FLOOR = 20
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60
