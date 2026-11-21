@@ -552,7 +552,7 @@ export interface AiOperationDescriptor {
  * reason the two have to move together.
  */
 export function operationMac(opMacKey: Buffer, op: AiOperationDescriptor): string {
-  const canonical = JSON.stringify([
+  const canonical = macPreimage([
     op.op,
     op.model ?? null,
     Number(op.maxTokens),
@@ -563,6 +563,49 @@ export function operationMac(opMacKey: Buffer, op: AiOperationDescriptor): strin
     op.task ?? null,
   ])
   return createHmac('sha256', opMacKey).update(canonical, 'utf8').digest('hex')
+}
+
+/**
+ * One positional segment of a MAC preimage: a string, a number, `null`, or a nested array of the
+ * same.
+ *
+ * THIS IS A SIGNATURE DECISION AND NOT A RENAME, which the first design of D9-I3 got wrong.
+ * `operationMac`'s canonical array above is
+ * `[string, string|null, number, [string,string][], string|null, string|null, string[],
+ * string|null]`, which does not fit `readonly (string | null)[]`; and widening to `readonly
+ * unknown[]` is rejected as too loose, because `JSON.stringify` renders an array `undefined` as
+ * `null` and DROPS a function, so the day an optional segment is appended the boundary hazard this
+ * type exists to close would reopen with nothing to notice. `AiMacSegment` types that array exactly,
+ * after the `?? null` and `Number(...)` normalisation already present, and forbids `undefined`,
+ * objects and symbols.
+ *
+ * Not exported. Both callers live in this module, so publishing the name would add ABI surface no
+ * host can use and no demand asked for.
+ */
+type AiMacSegment = string | number | null | readonly AiMacSegment[]
+
+/**
+ * The ONE preimage encoder every MAC in this module goes through.
+ *
+ * WHAT IT BUYS, and it is a property of the encoder rather than a promise in a docblock:
+ * `JSON.stringify` escapes newlines, quotes and backslashes inside every element and emits an
+ * unambiguous element boundary, so no value of any segment can shift a boundary; and a segment
+ * appended to a call's array literal inherits that for free, which is the part a hand-rolled
+ * separator never does.
+ *
+ * WHY THIS IS A BUILD-TIME CONSTRUCT AND NOT A COMPILE-TIME ONE, stated in those words because the
+ * adversarial review was right that the first version delivered a property spec dressed as a type:
+ * nothing in TypeScript makes this the only preimage constructor. What holds it is
+ * `security_idempotency_key_preimage_is_injective.spec.ts` as the primary guard, which stays red for
+ * any future ad-hoc joiner rather than only for the one removed here, and
+ * `check-ai-entrykey-no-joiner.mjs` as the secondary, which stays red for that one.
+ *
+ * WHAT IT DOES NOT CLOSE: injectivity, not SIZE. Nothing bounds the length of the host-supplied
+ * principal, and bounding it would be a refusal on a value a host has already deployed, so it is
+ * recorded as known-uncaught rather than quietly fixed.
+ */
+function macPreimage(parts: readonly AiMacSegment[]): string {
+  return JSON.stringify(parts)
 }
 
 /**
@@ -1101,11 +1144,19 @@ export default class AiIdempotencyService {
    * The entry key for a scope under an epoch. Pure; exposed for key-scoping specs.
    *
    * The domain leads the MAC input, so two scopes that agree on every other field
-   * still hash apart. `\n` separates the segments and none of them may contain one:
-   * the domain is a closed internal union, `tenantId` is a validated UUID, the
-   * principal is a hash, and `validateIdempotencyKeyHeader` rejects any header that
-   * is not printable ASCII. Without that, the separator itself would be the
-   * injection.
+   * still hash apart. The preimage comes from {@link macPreimage} and the segments
+   * are positional, so no value of any of them can reach into its neighbour.
+   *
+   * THE ENUMERATION THAT USED TO SIT HERE IS DELETED RATHER THAN CORRECTED, and that
+   * is D9-I3. It said `\n` separated the segments and that none of them could contain
+   * one, then listed why: a closed union, a validated UUID, "the principal is a hash",
+   * and a printable-ASCII header check. Two of those four were false. The principal is
+   * `String(...)` off the host's own `resolvePrincipal` hook, which this package does
+   * not own and does not validate, and `sessionId` was not in the list at all although
+   * it is the one segment a CLIENT writes, checked only for type and a 1-to-200 length.
+   * So the separator WAS the injection, for any host whose hook returns a
+   * newline-bearing value. A promise with no mechanism is replaced by a mechanism with
+   * no promise to keep, which is why there is nothing left here to enumerate.
    *
    * CHANGING WHAT GOES INTO THIS MAC IS A DEPLOYMENT EVENT, not a refactor. Every
    * address moves at once, so during a rolling deploy the two binaries cannot see each
@@ -1129,7 +1180,19 @@ export default class AiIdempotencyService {
   entryKey(scope: AiIdempotencyScope, epoch: string): string {
     const mac = createHmac('sha256', this.#macKey)
       .update(
-        `${scope.domain}\n${scope.tenantId}\n${scope.principal}\n${scope.sessionId ?? ''}\n${scope.headerKey}`
+        macPreimage([
+          scope.domain,
+          scope.tenantId,
+          scope.principal,
+          // `?? null` and not `?? ''`, which is the second collision this rail closed and the one
+          // the panel did not name. Under the old spelling an ABSENT session and an EMPTY one were
+          // the same five bytes, so a principal with no session shared an address with one carrying
+          // an empty session id. `null` and `""` are different JSON, which is the difference between
+          // an absence and a value that this whole repository is named after.
+          scope.sessionId ?? null,
+          scope.headerKey,
+        ]),
+        'utf8'
       )
       .digest('hex')
     return `${KEY_PREFIX}:${epoch}:${mac}`

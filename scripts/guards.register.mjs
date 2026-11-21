@@ -1891,6 +1891,35 @@ export const REGISTER = [
     why: "D9-I8's one scannable half, two rules over `packages/ai/src` AND `packages/ai/tests` with comments stripped, because a fixture can launder a count just as well as a reader can. Rule 1: `as ReportedCount` appears only in `async/reported_count.ts`, the module that owns the brand and the predicate, and the message names how many times so two casts in one file are not read as one. Rule 2 is the direction that forbids nothing: the mint must actually carry the assertion, because if it stops asserting the brand is unreachable and every count in the package is whatever the compiler inferred, and a rule that only forbids goes green the moment its subject leaves. WHAT IT CANNOT DO, in those words: it constrains construction and not behaviour, so a `Math.floor` reintroduced inside `countOf` itself is invisible to it, the brand forcing PROVENANCE while integrality is a property of the mint's body; and it reads text, so `as unknown as Reported` escapes it, which buys an author a line that reads as a lie in any diff. 13 self-test cases, five of which pin that a cast in a comment, in a docblock, in a single-quoted string, in a double-quoted string and in a template literal are not casts, which this guard's own header needs since it quotes the forbidden spelling three times and which the mutant corpus needs because a mutant's `replacement` IS the defect spelled out",
   },
   {
+    file: 'check-ai-entrykey-no-joiner.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 15-async-idempotency.md, N3 (D9-I3)",
+    // THE SECONDARY GUARD, AND THE INVARIANT SAYS SO IN THOSE WORDS. The primary is
+    // `security_idempotency_key_preimage_is_injective.spec.ts`, because what the construct buys is a
+    // property of the ENCODER: `JSON.stringify` escapes newlines, quotes and backslashes inside every
+    // element and emits an unambiguous boundary, so no segment value can shift a boundary and a
+    // segment appended to a call's array literal inherits that for free. The spec stays red for any
+    // future ad-hoc joiner; this scan stays red for the one that shipped. N3 is a BUILD-TIME
+    // construct and the design says so, because nothing in TypeScript makes `macPreimage` the only
+    // preimage constructor, so this file is not pretending to close the class.
+    //
+    // THE FIRST VERSION OF THIS GUARD WOULD HAVE REFUSED ITS OWN REPAIR, which is why its rule reads
+    // the preimage and not the body. It tested `entryKey`'s whole body for a backtick, and that
+    // function legitimately ends in a template composing the stored key from its prefix, the epoch
+    // and the digest. That composition is no hazard: the digest is fixed-width hex and the epoch is
+    // minted by this service, so neither is a value a client writes. Pinning a spelling rather than a
+    // rule is what D4 measured in two of my guards; widening a subject until the repair is a
+    // violation is the same mistake from the other side, and the clean self-test fixture now carries
+    // that template on purpose so it cannot regress quietly.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: reverting `entryKey`'s
+    // preimage to the v1 template literal turns both rules red, rule 1 naming the text that feeds
+    // the MAC and rule 3 reporting that the encoder has dropped to one caller, and it reddens three
+    // of the property spec's four cases at the same time.
+    why: "D9-I3's scannable half, three rules over `packages/ai/src` with comments stripped. Rule 1 is the subject: the argument of `.update(` inside `entryKey` must OPEN with `macPreimage(`, which refuses the shipped template literal, refuses the concatenation that is the obvious way to satisfy a rule reading only for backticks, and refuses a preimage assembled into a local above the call, while leaving the key's own format alone. Rule 2 is anti-inert in two directions at once: exactly one `.update(` in the minter, because a body that stopped MACing anything satisfies rule 1 vacuously and two `.update(` calls mean a second preimage in the one function rule 1 reads, which it would read only the first of. Rule 3 holds the encoder at one definition and at two or more callers, in both directions, so a second copy is red and so is an encoder only one minter reaches: a shared seam one caller uses is a rename rather than a seam, and this is a signature decision rather than a rename because `operationMac`'s canonical array does not fit a narrower segment type. WHAT IT CANNOT DO, in those words: `legacyEntryKeyV1` is a SECOND address minter, alive for exactly one release so a rolling deploy can read a hold the previous binary wrote, and it is out of reach by CONSTRUCTION rather than by an exemption, because the scan names `entryKey` and that is not it; an exemption list would have hollowed the rule out. Nothing in the build knows when a rolling deploy finished, so a dated comment would be a promise with nothing forcing it and the answer is a ticket deleting the function and widening rule 3's caller count in the release after. And the encoder fixes injectivity, not SIZE: nothing bounds the length of the host-supplied principal, which would be a refusal on a value a host has already deployed, so it is recorded as known-uncaught. 14 self-test cases, one of which is the regression that the key's own template is not a joiner, and one of which pins that `memberBody` stops at the next member so the frozen v1 reader next door is never read as this one",
+  },
+  {
     file: 'check-ai-notafter-single-producer.mjs',
     state: ACTIVE,
     selfTest: true,

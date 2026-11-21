@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-21',
-  atSpecFiles: 335,
+  atSpecFiles: 336,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -182,7 +182,14 @@ export const HARVEST = {
   // outage on the current address refuses instead of falling through to the v1 address, where a
   // fallthrough would have SUCCEEDED and looked correct. sol unchanged at 809 and at its floor of
   // five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2796 },
+  // 2800 after N3, which CLOSES D9, over one new spec file,
+  // `security_idempotency_key_preimage_is_injective.spec.ts`. Its four cases are the newline in the
+  // principal borrowing the session segment, the absent session against the empty one, a pairwise
+  // property over a hostile corpus of 110 scopes, and the same property over `operationMac`, whose
+  // canonical array is the construct `entryKey` was routed onto. Nothing else in the suite moved
+  // although EVERY stored address did, which is the measurement worth keeping: no spec pinned a
+  // literal key value. sol unchanged at 809 and at its floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2800 },
 }
 
 /**

@@ -9,6 +9,7 @@ import AiIdempotencyService, {
   type AiOperationDescriptor,
   type CachedJsonResponse,
 } from '../../../../src/async/idempotency.js'
+import { createHmac } from 'node:crypto'
 import AIException from '../../../../src/runtime/ai_exception.js'
 
 /**
@@ -94,24 +95,27 @@ function makeService(store: AiIdempotencyStore): AiIdempotencyService {
 }
 
 /**
- * The next binary: the same service with a DIFFERENT current address.
+ * The PREVIOUS binary's address, reimplemented here on purpose.
  *
- * It stands in for what D9-I3's write change does, one release later. The spelling it returns does
- * not matter and is deliberately not the real v2 preimage, because what is under test is that a
- * second address is tried at all, not what that address is.
+ * THIS IS THE RETIRED JOINER AND IT IS SPELLED OUT RATHER THAN BORROWED, which is the one thing in
+ * this file that had to change when the write landed. While the write change was still owed, these
+ * cases reached the divergent state by overriding the public `entryKey` and the v1 address was just
+ * `super.entryKey(...)`. Now that `entryKey` has moved, the v1 address is what
+ * `#legacyEntryKeyV1` returns, and that is private.
+ *
+ * Deriving it independently is STRONGER than exposing it would have been: production's legacy
+ * minter is now checked against a second implementation of the same retired preimage rather than
+ * against itself, so a typo in either is a red test. If this helper and that method ever disagree,
+ * every hold written by the old binary is unreadable and this is the file that says so.
  */
-class MigratedService extends AiIdempotencyService {
-  override entryKey(scope: AiIdempotencyScope, epoch: string): string {
-    return `v2:${super.entryKey(scope, epoch)}`
-  }
-}
-
-function migratedService(store: AiIdempotencyStore): MigratedService {
-  return new MigratedService({
-    store,
-    macKey: deriveAiIdempotencyMacKey('app-key-under-test'),
-    ttlMs: 60_000,
-  })
+function v1AddressOf(scope: AiIdempotencyScope, epoch: string): string {
+  const mac = createHmac('sha256', deriveAiIdempotencyMacKey('app-key-under-test'))
+    .update(
+      `${scope.domain}\n${scope.tenantId}\n${scope.principal}\n${scope.sessionId ?? ''}\n${scope.headerKey}`,
+      'utf8'
+    )
+    .digest('hex')
+  return `ai:idem:${epoch}:${mac}`
 }
 
 const HOLD: AiIdempotencyScope = holdScope({
@@ -150,12 +154,14 @@ function held(body: string): CachedJsonResponse {
 }
 
 test.group('behavior: a hold is read under both addresses while the rollout crosses', () => {
-  test('the fallback is INERT while the two mints agree, so this release reads nothing extra', async ({
+  test('a hit at the CURRENT address stops there, so the common read costs one lookup', async ({
     assert,
   }) => {
-    // THE SELF-DISARMING CLAIM, and the reason this ships on its own. If this case ever reports two
-    // reads while the write change has not landed, every durable read on the fleet has silently
-    // doubled its store traffic for a migration that is not happening yet.
+    // The loop breaks on the first address that answers, and the overwhelmingly common case is that
+    // the current address answers. This is what keeps the migration's cost on the misses: while the
+    // write change was still owed this case asserted ONE read for a different reason, that the two
+    // mints agreed and the duplicate was dropped, and it is the one case in this file whose claim
+    // the write change rewrote rather than confirmed.
     const fake = recordingStore()
     const service = makeService(fake.store)
     await service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
@@ -163,34 +169,42 @@ test.group('behavior: a hold is read under both addresses while the rollout cros
     const found = await service.lookupDurable(HOLD, OP_MAC, EXPECT)
 
     assert.isNotNull(found)
-    assert.lengthOf(fake.entryReads(), 1, 'one address, because the two mints agree')
+    assert.lengthOf(fake.entryReads(), 1, 'the current address answered, so nothing else was read')
   })
 
-  test('the next binary finds a hold the previous one wrote', async ({ assert }) => {
-    // The migration itself. The hold is written by the CURRENT binary, at the v1 address, and read
-    // by one whose current address has moved. Deleting the second element of `#durableAddresses`
-    // turns this red with `tool_confirmation_invalid` in production and a null here.
+  test('a hold the PREVIOUS binary wrote is still found', async ({ assert }) => {
+    // The migration itself, and the whole reason the read change shipped a release early. The entry
+    // sits at the v1 address and nothing is at the current one. Deleting the second element of
+    // `#durableAddresses` turns this red here and turns it into a fatal 403
+    // `tool_confirmation_invalid` on the fleet, which burns an extraction the tenant paid for.
     const fake = recordingStore()
-    await makeService(fake.store).saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
+    fake.data.set(`tenant-a|${v1AddressOf(HOLD, EPOCH)}`, {
+      value: JSON.stringify(held('{"total":42}')),
+      ttlMs: 360_000,
+    })
 
-    const found = await migratedService(fake.store).lookupDurable(HOLD, OP_MAC, EXPECT)
+    const found = await makeService(fake.store).lookupDurable(HOLD, OP_MAC, EXPECT)
 
     assert.isNotNull(found)
     assert.equal(found?.body, '{"total":42}')
-    assert.lengthOf(fake.entryReads(), 2, 'the new address first, then the v1 one')
+    assert.lengthOf(fake.entryReads(), 2, 'the current address first, then the v1 one')
   })
 
-  test('the replay path reads ONE address even then, so no client read pays for the migration', async ({
+  test('the replay path reads ONE address even on a miss, so no client read pays for it', async ({
     assert,
   }) => {
     // ANTI-OVERREACH. `lookup` is the replay cache and its miss is a cold cache: a client entry that
     // cannot be found is simply run again. Giving it a second address would double the read rate of
     // the hottest path in the package to buy nothing, which is why the address list is per caller
-    // rather than a property of the read.
+    // rather than a property of the read. The entry here is at the v1 address, so a fallback would
+    // FIND it and the assertion would be on the count alone: that is why the count is asserted.
     const fake = recordingStore()
-    const migrated = migratedService(fake.store)
+    fake.data.set(`tenant-a|${v1AddressOf(HOLD, EPOCH)}`, {
+      value: JSON.stringify(held('{"total":42}')),
+      ttlMs: 360_000,
+    })
 
-    const found = await migrated.lookup(HOLD, OP_MAC, EXPECT)
+    const found = await makeService(fake.store).lookup(HOLD, OP_MAC, EXPECT)
 
     assert.isNull(found)
     assert.lengthOf(fake.entryReads(), 1, 'the replay path never falls back')
@@ -205,17 +219,16 @@ test.group('behavior: a hold is read under both addresses while the rollout cros
     // Here the entry really is at the v1 address, so a fallthrough would SUCCEED and look correct,
     // which is exactly why it has to be asserted against rather than assumed. Under fail-closed the
     // durable read must refuse, and the client is told the confirmation is still valid.
-    const fake = recordingStore()
-    const plain = makeService(fake.store)
-    await plain.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
-
-    const currentAddress = `v2:${plain.entryKey(HOLD, EPOCH)}`
-    const failing = recordingStore(currentAddress)
-    for (const [key, entry] of fake.data) failing.data.set(key, entry)
+    const probe = makeService(recordingStore().store)
+    const failing = recordingStore(probe.entryKey(HOLD, EPOCH))
+    failing.data.set(`tenant-a|${v1AddressOf(HOLD, EPOCH)}`, {
+      value: JSON.stringify(held('{"total":42}')),
+      ttlMs: 360_000,
+    })
 
     let code = 'DID NOT THROW'
     try {
-      await migratedService(failing.store).lookupDurable(HOLD, OP_MAC, EXPECT)
+      await makeService(failing.store).lookupDurable(HOLD, OP_MAC, EXPECT)
     } catch (error) {
       code = error instanceof AIException ? error.aiCode : `NOT AN AIException: ${String(error)}`
     }
