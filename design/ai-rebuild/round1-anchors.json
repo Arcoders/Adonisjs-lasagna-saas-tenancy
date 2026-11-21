@@ -12,7 +12,7 @@
     "total": 183,
     "open": 131,
     "closed": 52,
-    "byHand": 63,
+    "byHand": 64,
     "repaired": 17
   },
   "rows": [
@@ -535,9 +535,10 @@
       "location": "packages/ai/src/gateway/idempotency.ts:598",
       "severity": "medium",
       "status": "open",
-      "anchorSource": "derived",
-      "anchor": "`${scope.domain}\\n${scope.tenantId}\\n${scope.principal}\\n${scope.sessionId ?? ''}\\n${scope.headerKey}`",
-      "lines": 1
+      "anchorSource": "hand",
+      "anchor": "entryKey(scope: AiIdempotencyScope, epoch: string): string {\n    const mac = createHmac('sha256', this.#macKey)\n      .update(\n        `${scope.domain}\\n${scope.tenantId}\\n${scope.principal}\\n${scope.sessionId ?? ''}\\n${scope.headerKey}`",
+      "lines": 4,
+      "reason": "THE FIRST ROW HERE WHOSE DERIVATION WAS BROKEN BY ITS OWN RAIL, and the cause is worth the row. The derived anchor is the v1 preimage template, unique in the frozen tree, and D9-I3's PREREQUISITE reproduces it byte for byte in `#legacyEntryKeyV1` so a rolling deploy can still read a hold the previous binary wrote. That reader MUST be the same bytes or it addresses nothing, so the duplication is not avoidable and not a mistake: widening cannot separate the two either, because the two function bodies are identical for every line below the one this row names. The hand anchor therefore leads with the MINTER's signature, which is what makes it a name for `entryKey` rather than for the preimage text that now lives in two places. WHAT THIS ROW WILL SAY NEXT, so nobody has to rediscover it: when the write change lands, this anchor matches nothing and the row closes, while the derivation itself flips to `unique` on the v1 reader, which is the NARROWING failure this instrument documents against Q1, correct by construction and wrong in fact. The close is what keeps the census off that site. One release later `#legacyEntryKeyV1` is deleted by its ticket and the template is gone from the tree altogether."
     },
     {
       "location": "packages/ai/src/gateway/idempotency.ts:878",

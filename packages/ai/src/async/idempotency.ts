@@ -1135,6 +1135,60 @@ export default class AiIdempotencyService {
     return `${KEY_PREFIX}:${epoch}:${mac}`
   }
 
+  /**
+   * The v1 entry key: the address a hold written by the PREVIOUS binary sits at.
+   *
+   * DELETE THIS IN THE RELEASE AFTER THE ONE THAT SHIPS IT, together with
+   * `#durableAddresses`'s second element and `check-ai-entrykey-no-joiner.mjs`'s caller count. That
+   * sentence is a ticket and not a mechanism, and it is written as a ticket on purpose: nothing in
+   * the build knows when a rolling deploy finished, so a dated comment would be a promise with
+   * nothing forcing it. What makes the window small enough to reason about is
+   * {@link AI_MAX_RESIDUAL_TTL_MS}: a hold lives at most that long, so one window after the rollout
+   * completes there is nothing left at a v1 address for anyone to read.
+   *
+   * It exists because D9-I3 moves EVERY address at once. During a rolling deploy the two binaries
+   * cannot see each other's entries, and for a `client` entry that is a cold cache nobody notices.
+   * For a `hold` it is a fatal 403 `tool_confirmation_invalid` telling a person to submit the
+   * document again, so every approval in flight across the rollout would burn an extraction the
+   * tenant already paid for, and it would read as expired tokens rather than as a deploy. Shipping
+   * the READ first, in its own release, is the route the deployment paragraph below offers and the
+   * one that was taken.
+   *
+   * THE JOINER IS DELIBERATELY STILL HERE, which is the one place in this file where that is true.
+   * This function must reproduce the old preimage byte for byte or it addresses nothing, so it is
+   * the v1 spelling frozen rather than code anybody should copy. `check-ai-entrykey-no-joiner.mjs`
+   * does not reach it, and that is by construction rather than by an exemption: the scan names
+   * `entryKey` and this is not that function. An exemption list would have hollowed the rule out.
+   */
+  #legacyEntryKeyV1(scope: AiIdempotencyScope, epoch: string): string {
+    const mac = createHmac('sha256', this.#macKey)
+      .update(
+        `${scope.domain}\n${scope.tenantId}\n${scope.principal}\n${scope.sessionId ?? ''}\n${scope.headerKey}`
+      )
+      .digest('hex')
+    return `${KEY_PREFIX}:${epoch}:${mac}`
+  }
+
+  /**
+   * The addresses a DURABLE read tries, current first.
+   *
+   * A list rather than a flag, because a flag would make the read's shape depend on a boolean that
+   * says nothing about what it is reading, and because this is the only caller that gets a second
+   * address: `lookup`, the replay path, passes one, so a cold replay cache stays a cold replay cache
+   * and no client read pays for the migration.
+   *
+   * THE SECOND ADDRESS IS SELF-DISARMING AND THAT IS WHY THIS SHIPS GREEN. While `entryKey` still
+   * carries the v1 preimage the two mints agree, the comparison drops the duplicate, and this
+   * release performs exactly the reads it performed before: the release is deployable with no
+   * behaviour change at all, which is the whole claim a read-before-write rollout rests on. The day
+   * the write changes they diverge and the fallback starts doing work, with no second edit here.
+   */
+  #durableAddresses(scope: AiIdempotencyScope, epoch: string): readonly string[] {
+    const current = this.entryKey(scope, epoch)
+    const legacy = this.#legacyEntryKeyV1(scope, epoch)
+    return current === legacy ? [current] : [current, legacy]
+  }
+
   /** The operation MAC for a descriptor, under this service's derived operation key. */
   operationMac(op: AiOperationDescriptor): string {
     return operationMac(this.#opMacKey, op)
@@ -1170,7 +1224,8 @@ export default class AiIdempotencyService {
       expect,
       this.#outagePolicy,
       'A replay could not be checked: the idempotency store did not answer. This can be ' +
-        'tried again.'
+        'tried again.',
+      (epoch) => [this.entryKey(scope, epoch)]
     )
   }
 
@@ -1203,7 +1258,8 @@ export default class AiIdempotencyService {
       expect,
       'fail-closed',
       'The held answer could not be read: the idempotency store did not answer. The ' +
-        'confirmation is still valid, so this can be tried again.'
+        'confirmation is still valid, so this can be tried again.',
+      (epoch) => this.#durableAddresses(scope, epoch)
     )
   }
 
@@ -1218,10 +1274,11 @@ export default class AiIdempotencyService {
     opMac: string,
     expect: AiCachedResponseExpectation<K>,
     policy: FailurePolicy,
-    message: string
+    message: string,
+    addresses: (epoch: string) => readonly string[]
   ): Promise<Extract<CachedAiResponse, { kind: K }> | null> {
     try {
-      return await this.#read(scope, opMac, expect, policy, message)
+      return await this.#read(scope, opMac, expect, policy, message, addresses)
     } catch (error) {
       // A key-reuse violation is a decision this read made, not a rail that failed,
       // and it must keep its own code all the way out.
@@ -1244,7 +1301,15 @@ export default class AiIdempotencyService {
      * confirmation at all. Parameterising the mapping and not this was stopping one
      * frame short of where the sharing actually is.
      */
-    message: string
+    message: string,
+    /**
+     * The addresses to try, current first, derived from the epoch this read resolved.
+     *
+     * A function of the epoch rather than a list, because the epoch is resolved INSIDE this method
+     * and a caller cannot know it. The durable caller is the only one that passes more than one;
+     * see `#durableAddresses` for why that second address disarms itself.
+     */
+    addresses: (epoch: string) => readonly string[]
   ): Promise<Extract<CachedAiResponse, { kind: K }> | null> {
     // Only the store reads are guarded by the resilience policy; `parseCachedResponse`
     // stays outside it, so a corrupt cached JSON remains a plain miss (null) and never
@@ -1276,14 +1341,24 @@ export default class AiIdempotencyService {
           return assertNever(policy, 'ai idempotency epoch failure policy')
       }
     }
-    const raw = await this.#runResilient<string | undefined | null>({
-      dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
-      operation: AI_RESILIENCE_OP_IDEMPOTENCY_LOOKUP,
-      policy,
-      tenantId: scope.tenantId,
-      fallback: () => null,
-      run: () => this.#store.get(scope.tenantId, this.entryKey(scope, epoch)),
-    })
+    // EVERY ADDRESS GOES THROUGH THE RESILIENCE SEAM, one read each, and the loop stops at the
+    // first one that answers with an entry. It must not stop at the first one that THROWS: under
+    // fail-closed a store outage on the current address has to refuse rather than fall through to
+    // the legacy address, because falling through would turn "I could not read" into "it is not
+    // here", which is the conflation this whole rail exists to remove. `#runResilient` is what
+    // decides that, per policy, so the loop simply does not catch.
+    let raw: string | undefined | null = null
+    for (const address of addresses(epoch)) {
+      raw = await this.#runResilient<string | undefined | null>({
+        dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
+        operation: AI_RESILIENCE_OP_IDEMPOTENCY_LOOKUP,
+        policy,
+        tenantId: scope.tenantId,
+        fallback: () => null,
+        run: () => this.#store.get(scope.tenantId, address),
+      })
+      if (typeof raw === 'string') break
+    }
     if (typeof raw !== 'string') return null
     const cached = parseCachedResponse(raw)
     if (cached === null) return null

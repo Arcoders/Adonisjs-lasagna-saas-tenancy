@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-21',
-  atSpecFiles: 334,
+  atSpecFiles: 335,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -175,7 +175,14 @@ export const HARVEST = {
   // release, which `FIXORDER.md` puts there for a rollback reason and not a correctness one. sol
   // unchanged at 809 and at its declared floor of five, re-measured here with the five names read
   // rather than carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2792 },
+  // 2796 after N3's PREREQUISITE, the dual-address hold read, over one new spec file,
+  // `behavior_idempotency_hold_reads_both_addresses.spec.ts`. Its four cases are the fallback being
+  // inert while the two mints agree, the next binary finding what the previous one wrote, the replay
+  // path never paying for the migration, and the one that needed asserting rather than assuming: an
+  // outage on the current address refuses instead of falling through to the v1 address, where a
+  // fallthrough would have SUCCEEDED and looked correct. sol unchanged at 809 and at its floor of
+  // five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2796 },
 }
 
 /**
