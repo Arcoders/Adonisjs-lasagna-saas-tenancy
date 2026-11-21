@@ -79,7 +79,7 @@ const brokenPipelineRedis = {
 } as unknown as AiRedisCompanion
 
 async function realRedis(): Promise<AiRedisCompanion> {
-  return app.container.make('redis') as unknown as Promise<AiRedisCompanion>
+  return app.container.make('redis')
 }
 
 /** The full binding, for the housekeeping commands the satellite's seam does not carry. */
@@ -88,7 +88,7 @@ async function rawRedis(): Promise<{
   zcard(key: string): Promise<number>
   del(...keys: string[]): Promise<number>
 }> {
-  return app.container.make('redis') as never
+  return app.container.make('redis')
 }
 
 /** The store as the provider wires it: fail-closed, through the real kernel service. */

@@ -112,9 +112,7 @@ const companionSessionId = randomUUID()
 
 /** Every companion key of this tenant, read straight off Redis rather than through the store. */
 async function companionKeys(): Promise<string[]> {
-  // The container types this binding as `never` in a bare spec, the same reason the
-  // readiness probe below casts to reach `ping`.
-  const redis = (await app.container.make('redis')) as unknown as Pick<AiRedisCompanion, 'scan'>
+  const redis: Pick<AiRedisCompanion, 'scan'> = await app.container.make('redis')
   const found: string[] = []
   for (const family of ['s', 't', 'l', 'tomb']) {
     let cursor = '0'

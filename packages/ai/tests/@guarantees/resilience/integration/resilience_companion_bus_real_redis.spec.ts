@@ -40,7 +40,7 @@ function channelOf(name: string): string {
 }
 
 async function redisOf(): Promise<AiRedisCompanion> {
-  return app.container.make('redis') as unknown as Promise<AiRedisCompanion>
+  return app.container.make('redis')
 }
 
 /** The full binding, for the commands a spec may issue and the satellite's seam may not. */
@@ -49,7 +49,7 @@ async function rawRedis(): Promise<{
   zcard(key: string): Promise<number>
   del(...keys: string[]): Promise<number>
 }> {
-  return app.container.make('redis') as never
+  return app.container.make('redis')
 }
 
 /**

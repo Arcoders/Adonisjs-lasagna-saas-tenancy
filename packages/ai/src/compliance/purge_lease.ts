@@ -116,7 +116,10 @@ export function createAiPurgeLeaseSeam(deps: AiPurgeLeaseDeps): AiPurgeLeaseSeam
       let redis: AiRedisLock
       try {
         redis = await deps.getRedis()
-        const res = await redis.set(key, token, 'NX', 'PX', ttlMs)
+        // `PX ttl NX`, not `NX PX ttl`. Identical on the wire (the server takes SET's
+        // options in any order) and the only one of the two ioredis declares, so the
+        // old spelling could not be typechecked against the real client at all.
+        const res = await redis.set(key, token, 'PX', ttlMs, 'NX')
         if (res !== 'OK') return { kind: 'held' }
       } catch {
         // Redis down. The caller proceeds with the erasure and writes its record

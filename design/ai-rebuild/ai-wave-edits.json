@@ -1052,6 +1052,16 @@
       "node": "N7 (D9-I7)",
       "landedCommit": "bb6155695f9effeee4f44b22968cba84af013d26",
       "why": "N7, and this file is why the inversion and the brand are ONE commit. It carried the only two cases in the suite that made a metric sink fail, and both asserted the TRANSPARENT contract: that the minter hands a rejection back so a caller can attach the catch, and that a synchronous throw escapes. N7 inverts exactly that, so both cases asserted the opposite of the new invariant and left alone would have been a green suite pinning a contract that no longer exists. One of them also had a NAME that said the old thing, which is renamed. **It also refutes N7's own measurement** that of the 36 specs mentioning `emitMetric`, zero make one reject or throw: two did, here, which makes the rail’s proposed anti-inert spec the second witness for the class rather than the first."
+    },
+    "tests/@guarantees/resilience/integration/resilience_companion_bus_real_redis.spec.ts": {
+      "node": "D8-I6 (P6) prerequisite",
+      "landedCommit": "030406402cd1ad07b2edc60e30317d1610315191",
+      "why": "D8-I6 (P6) prerequisite. Both `redisOf()` and `rawRedis()` reached the container through a cast, `as unknown as Promise<AiRedisCompanion>` and `as never`, and both are deleted because the expression now has a type. They were not sloppiness: `app.container.make('redis')` resolved to `never` in this package, since `@adonisjs/redis` declares its `ContainerBindings` augmentation in `redis_provider` and nothing here imported it, deliberately, because the seam exists so no AI module value-imports ioredis. A spec author meeting a `never` writes a cast; what nobody noticed is that the same `never` is assignable to every type, so the six production bindings in `src/boot/ai_provider.ts` were typechecked against NOTHING, and the seam's own docblock claim that the real client \"satisfies every slice structurally\" was false while reading as verified. P6 needed this first: its mechanism is a brand on the bus's carrier, and its mutant (b) restores this very binding and demands the gate fail on the missing brand, which against a `never` it cannot, because `never` carries every brand. The cast removal is the measurement that the repair took: the typecheck is clean with no assertion anywhere, including `rawRedis()`'s three raw commands."
+    },
+    "tests/@integration/fault_injection/companion_redis_down_mid_session.spec.ts": {
+      "node": "D8-I6 (P6) prerequisite",
+      "landedCommit": "030406402cd1ad07b2edc60e30317d1610315191",
+      "why": "D8-I6 (P6) prerequisite, the same two casts as `tests/@guarantees/resilience/integration/resilience_companion_bus_real_redis.spec.ts` and for the same reason, which is recorded in full on that row. `realRedis()` dropped `as unknown as Promise<AiRedisCompanion>` and `rawRedis()` dropped `as never`. This file is also one of the four P3 (D8-I3) will have to revisit, because it types a `CompanionLease` literal, so it is named here once rather than twice."
     }
   }
 }

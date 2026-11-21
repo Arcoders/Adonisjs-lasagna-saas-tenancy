@@ -15,10 +15,27 @@
  * surface the shared prefix-correct sweep takes, so a family that could not be swept
  * correctly cannot compile against it. Everything else stays disjoint.
  * {@link AiRedisLike} is their union, the full surface the real binding provides.
+ *
  * ioredis's `Redis` (and the RedisManager that proxies to it) satisfies every slice
- * structurally; the signatures are deliberately the Promise-returning, callback-free
- * overloads the satellite issues.
+ * structurally, and the signatures are deliberately the Promise-returning, callback-free
+ * overloads the satellite issues. **That sentence was false for as long as it had no
+ * checker**, which is why it now names one:
+ * `tests/@architecture/contracts/contracts_host_redis_binding_is_checked.spec.ts` asserts
+ * it at compile time against the real client. The slices declared `set` with a variadic
+ * `...args: Array<string | number>` tail, which no ioredis overload is assignable to,
+ * because ioredis's `set` ends in an optional `Callback` and a variadic admitting `string`
+ * sits in that position. Nothing noticed, for the reason the import below carries.
  */
+
+// Type-only, and load-bearing: it is what puts `redis` into `ContainerBindings` for
+// this package's program. Without it `app.container.make('redis')` resolves to `never`,
+// `never` is assignable to every type, and so every binding site in `ai_provider.ts` is
+// checked against NOTHING. That is how the claim above ("satisfies every slice") stayed
+// green while it was false, and how the companion bus came to be handed a two-argument
+// `subscribe` against a three-argument seam. It is `import type` rather than a value
+// import so nothing here loads ioredis or the eager core barrel, which is the whole
+// reason this seam exists; verified by the build emitting no require for it.
+import type {} from '@adonisjs/redis/redis_provider'
 
 import type { RedisKeyspaceReader } from './redis_keyspace.js'
 
@@ -51,7 +68,7 @@ export interface AiRedisMemory extends RedisKeyspaceReader {
   /** Open a pipeline for the atomic memory append (RPUSH + LTRIM + PEXPIRE). */
   pipeline(): AiRedisPipeline
   /** SET a tombstone key with `PX ttl` (the erasure re-population guard). */
-  set(key: string, value: string, ...args: Array<string | number>): Promise<'OK' | null>
+  set(key: string, value: string, px: 'PX', ttlMs: number): Promise<'OK'>
 }
 
 /**
@@ -101,8 +118,20 @@ export interface AiRedisZPipeline {
  */
 export interface AiRedisCompanion extends RedisKeyspaceReader {
   get(key: string): Promise<string | null>
-  /** Always called as `SET key value PX ttl` (plus `NX` on a mint). */
-  set(key: string, value: string, ...args: Array<string | number>): Promise<'OK' | null>
+  /**
+   * `SET key value PX ttl`, with `NX` on a mint and `XX` on a read-modify-write.
+   *
+   * Three overloads rather than one variadic, because a variadic tail of
+   * `string | number` is what made this seam unsatisfiable by the real client: ioredis
+   * declares `set` with a trailing optional `callback`, and a variadic that admits a
+   * `string` in the callback's position is not a signature any of its overloads can
+   * be assigned to. The NX and XX tokens come AFTER `PX ttl` because that is the one
+   * ordering ioredis types; `SET key value NX PX ttl` is accepted by the server and
+   * declared by nobody, which is the form `purge_lease.ts` used to issue.
+   */
+  set(key: string, value: string, px: 'PX', ttlMs: number): Promise<'OK'>
+  set(key: string, value: string, px: 'PX', ttlMs: number, nx: 'NX'): Promise<'OK' | null>
+  set(key: string, value: string, px: 'PX', ttlMs: number, xx: 'XX'): Promise<'OK' | null>
   zrem(key: string, ...members: string[]): Promise<number>
   pipeline(): AiRedisZPipeline
   publish(channel: string, message: string): Promise<number>
@@ -124,7 +153,8 @@ export interface AiRedisCompanion extends RedisKeyspaceReader {
  * is still the releaser's own token.
  */
 export interface AiRedisLock {
-  set(key: string, value: string, ...args: Array<string | number>): Promise<'OK' | null>
+  /** `SET key token PX ttl NX`: the acquire. See {@link AiRedisCompanion.set} on the order. */
+  set(key: string, value: string, px: 'PX', ttlMs: number, nx: 'NX'): Promise<'OK' | null>
   /**
    * Lua, for the compare-and-delete and the compare-and-renew. Typed loosely because
    * every client spells the numkeys/keys/argv split differently and this seam is the slice
