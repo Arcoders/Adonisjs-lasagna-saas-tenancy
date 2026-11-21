@@ -7,30 +7,43 @@ Guidance for Claude Code working in this repository.
 Lasagna: multitenancy for AdonisJS, built around a kernel called **sol**. It replaces
 `packages/core` of an older monorepo at `C:\multitenancy-package` rather than repairing it.
 
-**THIS PARAGRAPH HAS NOW BEEN STALE TWICE, which is the one fact about it worth carrying.** It said
-there was no code for two commits after there was, and it then said sol published ONE entry point and
-that `packages/sol/src` held two files for the eleven days after the kernel landed. Both readings were
-written in good faith by somebody who had just finished the work they described, and both outlived it.
-Measured on 2026-11-11, at `7e8bfcb`:
+**THIS PARAGRAPH HAS NOW BEEN STALE THREE TIMES, which is the one fact about it worth carrying.** It
+said there was no code for two commits after there was; it then said sol published ONE entry point and
+that `packages/sol/src` held two files, for the eleven days after the kernel landed; and the table
+below was itself ten days behind when it was corrected, with `ai` reading 167 files against 192 and
+the three minimal satellites reading one entry each against two. Every reading was written in good
+faith by somebody who had just finished the work it described, and every one outlived it. Measured on
+2026-11-21, at `3b1f4c2`, by `git ls-files` and each `package.json`'s own `exports` keys, which is how
+to re-measure it:
 
 | Package | Files under `src` | Published entries |
 |---|---|---|
-| `sol` | 405 | 19 |
-| `ai` | 167 | 7 |
-| `metrics` | 5 | 1 |
-| `quotas` | 4 | 1 |
-| `compliance` | 4 | 1 |
+| `sol` | 406 | 19 |
+| `ai` | 192 | 7 |
+| `metrics` | 5 | 2 |
+| `quotas` | 4 | 2 |
+| `compliance` | 4 | 2 |
 
 So there is a workspace root with five packages, 32 committed api-extractor goldens, and the kernel is
-carried rather than owed. What is still machinery rather than product is the AI satellite's rebuild:
-its 183 confirmed defects are measured, anchored and open, which is what `design/ai-rebuild` is for.
+carried rather than owed. What is still machinery rather than product is the AI satellite's rebuild,
+which is what `design/ai-rebuild` is for; its 183 confirmed defects are measured and anchored, and
+**131 of them are still open** while 52 are closed and 18 more were repaired in place without their
+anchored line moving, a distinction only the rows' reasons carry.
 
-The rule this paragraph has always carried survives both corrections and is the reason to keep it: do
-not describe, plan against, or reference code that does not exist here. What changed is the direction
-of the error. A path under `packages/` now probably DOES exist, so the cheap mistake is no longer
-naming an absent file but trusting a count, a line number or an entry name that a later wave moved.
-Check the tree, and prefer a name to a line: 60 of the AI bundle's own 183 locations had drifted off
-their code before anybody looked.
+The rule this paragraph has always carried survives all three corrections and is the reason to keep
+it: do not describe, plan against, or reference code that does not exist here. What changed is the
+direction of the error. A path under `packages/` now probably DOES exist, so the cheap mistake is no
+longer naming an absent file but trusting a count, a line number or an entry name that a later wave
+moved. Check the tree, and prefer a name to a line: 60 of the AI bundle's own 183 locations had
+drifted off their code before anybody looked.
+
+**AND THE COUNTS IN THIS FILE ARE NOW A LAGGING INDICATOR BY CONSTRUCTION, so prefer the instrument
+to the paragraph.** Every number here is re-measurable in one command, and the commands are better
+witnesses than this file will ever be: `npm run check` prints the guard tally, `node
+design/sol-build/build-demand-coverage.mjs --check` the demand split, `node
+scripts/check-ai-location-anchors.mjs` the anchor split, `node scripts/check-ai-mutants.mjs` the
+mutant corpus and its ceiling, and `npm test` plus `npm run test:satellites` the suites. Where a
+paragraph below disagrees with one of those, the command is right.
 
 ## Where to start
 
@@ -39,10 +52,13 @@ rather than to review, read `design/sol-build/DEMAND-COVERAGE.md` first. It used
 the 68 demands were covered by nothing; those were routed in `5a8d6f4`, and it then read 39 closed,
 25 partial, 0 open, 4 declined. The audit of 2026-09-14 lowered rows 11 and 43 to partial, and the
 decision of 2026-11-01 promoted row 57 once the ABI-03 allowlist question it waited on was answered,
-so it now reads **38 closed, 26 partial, 0 open, 4 declined**.
+so it then read 38 closed, 26 partial, 0 open, 4 declined. **B3 of the AI rebuild's Fase B promoted
+demand 48 on 2026-11-20** when `shared-only` landed in sol's `CACHE_READ_MODES` with a reader for it,
+so it now reads **39 closed, 25 partial, 0 open, 4 declined**.
 
-**Read the 26 partial rows before you trust the zero.** A partial row is the one that reads as
-covered, and seven of them are one commit old: 10, 21, 23, 32, 45, 48 and 68. Two more, 11 and
+**Read the 25 partial rows before you trust the zero.** A partial row is the one that reads as
+covered, and six of them are one commit old: 10, 21, 23, 32, 45 and 68, row 48 having since closed.
+Two more, 11 and
 43, were `closed` since the first commit on a reading the audit of 2026-09-14 refuted (finding 9), and
 row 20 changed its closer in the same pass. The zero means every demand names an invariant that exists
 in the bundle. It does not mean the invariant answers the demand, and no gate here can tell the
@@ -53,8 +69,42 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**THE STATE OF THE BUILD, 2026-11-12. HEAD is `c680201`, nothing is pushed and this repository has no
-remote.** Five things landed after wave 4 and none of them is in the paragraphs below, which are kept
+**THE STATE OF THE BUILD, 2026-11-21. HEAD is `3b1f4c2`, nothing is pushed and this repository has no
+remote.** The AI rebuild's Fase C is most of the way through its thirteen rails, and what follows is
+the only paragraph in this file that is current; everything below it is history kept for its
+arguments.
+
+**SIX OF THE THIRTEEN RAILS ARE CLOSED OR ALL BUT CLOSED**, and the authority is the mutant ledger
+rather than this list, because `packages/ai/mutant-coverage.debt.json` names every pattern still
+owing a mutant and only shrinks:
+
+| Rail | Document | State |
+|---|---|---|
+| D1 | `05-egress.md` | closed, all eight |
+| D4 | `07-tools-hitl.md` | closed, all ten, plus D7's root |
+| D5 | `08-cost-quota.md` | all but **Q3 (D5-I3)**, critical, blocked until wave 10 |
+| D6 | `09-audit-chain.md` | closed, all eight |
+| D7 | `10-compliance-erasure.md` | all but **D7-I1**, high |
+| D9 | `15-async-idempotency.md` | closed, all eight, plus CTR-10 in sol |
+
+**D2, D3, D8, D10, D11, D12 and D13 have not started.** D9 closing is what unblocks **L3 (D2, D3,
+D10)** and with it **L4 (D7, D11, D12)**; **D8 is ready and needs no sol edit**; D13 stays blocked
+behind Q3. Read `project_ai_d9_complete` first, then
+`design/ai-rebuild/PLAN-2026-11-11-dag-parallel-execution.md` for the layering, remembering that the
+plan's real width is four branches and not thirteen.
+
+**FOUR SOL ROOTS WERE FOUND AND LANDED DURING FASE C, none of them in any plan**, which is the pattern
+to expect from the remaining rails rather than a run of bad luck: MTR-01 to MTR-07 and the `/egress`
+byte ceiling (the two the DAG plan named), then `shared-only` in `CACHE_READ_MODES` with a reader
+(CTR-09, B3), then the write tier and shared-tier predicate (CTR-10, D9-I1). The plan said there were
+two. Assume a rail may need a fifth.
+
+**THREE THINGS ARE OPEN AND ARE THE USER'S DECISION, not debt to close in passing**: the
+`ai.acknowledgeSinglePodIdempotency` hatch with its doctor check; that the AI purge now REFUSES on a
+host without the `bentocache` peer; and that **B3 and the D9 rails have no round** (no lens has read
+them), which is the same debt section F of the wave-4 record carries and is recorded the same way.
+
+Five things landed after wave 4 and none of them is in the paragraphs below, which are kept
 because what they measured is still the best argument in this file for how to work here:
 
 1. **Three minimal satellites**, `metrics`, `quotas` and `compliance`, so five of the kernel's guards
@@ -78,11 +128,19 @@ because what they measured is still the best argument in this file for how to wo
    and `src/sdk/` of its own, and a first scan charged 303 rows of the kernel's own frozen carry
    census to the AI move.
 
-**CADENCE AT `a32770b`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
-over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2555**,
-`npm run check` at **67 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
-`gate -- ai`, **32 goldens**, all **19** design gates, and the three commands that need the frozen
-corpus. Anchors **167 open / 16 closed**; mutant ceiling **84** over 29 mutants and thirteen patterns.
+**CADENCE AT `3b1f4c2`, 2026-11-21**: `build:all` and `typecheck` clean, sol's suite at its declared
+floor of five over **809** tests with the five printed by name, `npm run test:satellites` at
+**11 + 14 + 37 + 2800**, `npm run check` at **86 guards** with one red by declared debt, `lint`,
+`knip:deps`, `gate -- sol` and `gate -- ai`, **32 goldens**, all **19** design gates, and the three
+commands that need the frozen corpus (**234** rows declare a later edit). Anchors **131 open, 18 of
+them repaired in place, 52 closed, 63 by hand**; mutants **81 over 45 patterns, 30 caught by a named
+guard, four null arms silent, ceiling 52**. The suite spans **336** spec files over ten tiers.
+
+**THE ONE RED IS `check-docs-code.mjs` AND IT IS RED ON PURPOSE**, state `awaiting-subject`: no docs
+fence imports `@adonisjs-lasagna/*`, so its contract-conformance rule checked nothing, and a broken
+extractor reporting green is the shape this repository is named after. Do not repair it to make the
+run quiet. Every other number above is one command away, and the commands are listed at the top of
+this file.
 
 **ALL TEN OF D4 ARE LANDED, and so is D7's root.** The four that were held by your hand-back decision
 are done, in ten commits of 2026-11-15 from `dc8f26f` to `a32770b`, each rail in the two commits the
@@ -169,8 +227,9 @@ about the instruments rather than about D1: the carry gate's rule 6 reported TRU
 for any row a later node declares, a declaration row now pins its own `landedCommit` because one name
 cannot serve declarations made at different times, and **the bundle's rule that a rail writes its
 pattern's mutant IN the repairing commit is unachievable as written**, because `closedBy` names a
-commit and a commit cannot name itself. The anchor work list reads **176 open and 7 closed** now, and
-the mutant ceiling fell from 95 to **94** for the first time. Two stale numbers were found in passing
+commit and a commit cannot name itself. The anchor work list read 176 open and 7 closed at that
+commit, and the mutant ceiling fell from 95 to 94 for the first time; both numbers are that rail's and
+the headline at the top of this file carries today's. Two stale numbers were found in passing
 and neither was this rail's: `wave0-census.json` had been stale since wave 1 moved six files it
 anchors by path, and the mutants register row said 39 self-test cases over a suite of 47.
 
@@ -200,6 +259,14 @@ pattern's mutant IN the commit that repairs the pattern**, which is the ordering
 for itself. One mutant has a real guard rather than a ticket, and it was verified by PLANTING rather
 than by reading, which is what section 8's honesty bound asks for and what no claim in that bundle had
 yet received.
+
+**THE NUMBERS IN THAT PARAGRAPH ARE WAVE 0's AND THE ARGUMENT IS WHAT SURVIVES.** Measured at
+`3b1f4c2`: the corpus is **81 mutants over 45 patterns**, 30 of them caught by a named guard, with
+**52 patterns still owing one** and four null arms held silent. So the ceiling has fallen from 95 to
+52 exactly as the rule predicts, one rail at a time, and the paragraph's claim is confirmed rather
+than dated: every one of those 43 patterns got its mutant from the rail that repaired it, in the
+commit after the repair, because **`closedBy` names a commit and a commit cannot name itself**, which
+is the one thing the rule as written cannot ask for, measured by D1-I1 and true of every rail since.
 
 **WAVE 0'S FIRST ITEM SAID `done` IN THREE DOCUMENTS AND WAS NOT, which is the finding to carry out of
 `7e8bfcb`.** The 183 confirmed locations are vendored in `design/ai-rebuild/round1-locations.json` and
@@ -266,10 +333,13 @@ runs gave six failures, nine gave five, and the sixth name was the same test eve
 title ever appearing. The claim of a second flake rested on a measurement taken on a tree that still
 contained the first, which could not tell them apart.
 
-**WHAT IS NEXT: the AI bundle's thirteen rails, and sol's own waves 5 to 12 of `20-execution.md`.**
-Waves 0 and 1 are behind us; the rails are capped L1 D1/D4/D5/D6, L2 D8/D9/D13, L3 D2/D3/D10, L4
-D7/D11/D12, at a real width of four branches, with D7 outside the parallel because it is the only
-ordering whose error does not undo. This paragraph said for eleven days that the AI
+**WHAT IS NEXT: the seven AI rails that have not started, and sol's own waves 5 to 12 of
+`20-execution.md`.** The headline at the top of this file carries which rails are closed and which are
+not; this paragraph carries the LAYERING, which has not changed. The rails are capped L1
+D1/D4/D5/D6, L2 D8/D9/D13, L3 D2/D3/D10, L4 D7/D11/D12, at a real width of four branches, with D7
+outside the parallel because it is the only ordering whose error does not undo. L1 and L2 are done
+apart from Q3 and D8, so **the next thing to open is D8, which needs no sol edit, or L3 now that D9
+has unblocked it**. This paragraph said for eleven days that the AI
 satellite carry "has not started" and that "`packages/` holds only `sol/`", and both halves were false
 from `4904248` onward; it is the second place in this file that a finished piece of work outlived its
 own description, which is why the opening section now carries that as its subject. Two of wave 0's ten
@@ -788,8 +858,10 @@ node design/check-inputs-adjudicated.mjs
 node design/conto-universal-monetization/check-traceability.mjs --sources=<dir>
 ```
 
-Two more need the frozen monorepo and therefore run beside the carry gates rather than in the list
-above, with the quotes, because bash eats the backslash and the gate refuses with exit 2:
+Three more need the frozen monorepo and therefore run beside the carry gates rather than in the list
+above, with the quotes, because bash eats the backslash and the gate refuses with exit 2. This line
+said "two" over three commands from the day the AI carry gate was added, which is the cheapest
+instance in this file of the staleness its opening section is about:
 
 ```bash
 node design/ai-rebuild/build-location-anchors.mjs --check --corpus 'C:\multitenancy-package'
@@ -817,7 +889,18 @@ after the census it produced was found wrong about thirteen files, and `demand-r
 them, so a module a scanner imports from outside `_evidence/` is tested or the fence is red, and
 **rule 13 does the same for `take-census.mjs`**, which is neither a scanner nor imported by one: its
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
-2026-09-27 no register ran it. In `scripts/`, `check.mjs` has 19, every one of which spawns the
+2026-09-27 no register ran it.
+
+**THE ENUMERATION BELOW NAMES 25 OF THE 86 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
+Measured on 2026-11-21: `ls scripts/check-*.mjs` gives 86, this file names 25 of them, and the gap is
+the AI rebuild's rails, which land a scan or two each. `scripts/guards.register.mjs` is the authority
+and always was, because a guard cannot leave it without a row naming its wave and `npm run check`
+refuses a file in `scripts/` that has no row at all, which is how a guard parked there mid-rail gets
+noticed within one run. Read the register for the inventory; read what follows for the LESSONS, which
+is the only reason these particular ones are named. To find a guard's own account of itself, read its
+header: every one carries what it holds, what it cannot, and what went wrong first.
+
+In `scripts/`, `check.mjs` has 19, every one of which spawns the
 runner, `check-api-entry-coverage.mjs` 44, `check-carried-diff.mjs` 105, over which a committed campaign
 of 44 mutants leaves none alive, `check-barrel-covers-modules.mjs` 62, with a campaign of 29 at
 `_evidence/round-2026-10-31/kill-barrel-mutants.mjs`, `check-no-raw-transaction.mjs` 61, over which a campaign
@@ -834,7 +917,7 @@ than by a list, the arming in `start` and the opening in `ready`, and the close 
 `check-stubs-render.mjs` 24, whose rule 4 COMPILES every rendered migration and found three shipped
 defects on its first run because nothing here had ever compiled a stub,
 `check-config-has-reader.mjs` 21, which holds every published config block against a reader and
-knows that VALIDATING a block is not reading it, `check-ai-mutants.mjs` **39**, the AI rebuild's
+knows that VALIDATING a block is not reading it, `check-ai-mutants.mjs` **52**, the AI rebuild's
 mutant corpus, `check-rename-only.mjs` **27**, which proves wave 1's move commits carry no logic change and whose
 range is closed at `bc03576..d9fb2ca`, `check-ai-invariant-15.mjs` **18**, D4-I1's residue, a
 sole-constructor rule over `verifyToolConfirmation` held in BOTH directions plus a written census of
@@ -844,10 +927,26 @@ invariant names walked straight through it, `check-ai-invariant-16.mjs` **15**, 
 that the live-confirmation budget is a numeric LITERAL and that nothing in another domain derives from
 it, and which reads `constants.ts` through `readFileSync` because that file carries NULs and a shell
 grep calls it binary, `check-ai-module-collisions.mjs` **10**, whose second rule is the ONE thing no module graph can
-answer, that `boot/` imports every doctor check, because that is the ABSENCE of an edge, `check-ai-location-anchors.mjs` **25**, which holds
+answer, that `boot/` imports every doctor check, because that is the ABSENCE of an edge, `check-ai-location-anchors.mjs` **29**, which holds
 the AI rebuild's 183-location work list against the tree by CODE TEXT with comments stripped and makes
 the closed count a ratchet in its own source, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
+
+**TWO OF D9's GUARDS ARE NAMED HERE FOR ONE LESSON EACH, and both lessons are about the guard rather
+than its subject.** `check-ai-no-count-cast.mjs` **13** holds `as ReportedCount` to its one mint, and
+its subject deliberately includes `packages/ai/tests` because a fixture can launder a count as well as
+a reader can. That is what broke it: the mutant corpus lives there and a mutant is a defect written
+out as TEXT, so the D9-I8 row's `replacement` quotes the forbidden spelling and the guard went red
+over the row that exists to prove it works. The repair is neither an exemption for that directory,
+which is a hole a real cast could hide in, nor a rule about the corpus: **a cast inside a string
+literal is not a cast anywhere**, since the compiler reads six words of text, so the strip blanks the
+three quote forms as well as comments, with no admitted-file list. `check-ai-entrykey-no-joiner.mjs`
+**14** holds that what feeds `entryKey`'s MAC is a `macPreimage(` call, and its first version **would
+have gone red over the repair it exists to protect**, because it read the whole body for a backtick
+while that function legitimately ends in a template composing the key from its prefix, the epoch and
+the digest. Pinning a spelling rather than a rule is what D4 measured in two guards here; widening a
+subject until the repair is a violation is the same mistake from the other side, and its clean fixture
+now carries that template on purpose so it cannot regress quietly.
 
 `design/ai-rebuild/build-location-anchors.mjs` has **32**, and it is not in the list of 19 because it
 is the only generator here whose subject is a tree outside this repository: it REFUSES with exit 2
