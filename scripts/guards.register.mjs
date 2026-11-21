@@ -1855,6 +1855,30 @@ export const REGISTER = [
     why: "wave 1's move commits carry no logic change, proved rather than promised. Six rules. Rules 1 to 3 hold the rename map itself: a mapped file left its old path and arrived at its new one, no file moved twice, and no two files land on one path. Rule 4 holds the map against git's OWN rename detection over the declared range in both directions, which is what stops a fabricated row pointing an anchor at an unrelated file, where exactly-once matching would find its one hit on the wrong construct and report green. Rule 5 is the subject: every modified source file under `packages/ai` compares equal once every quoted literal is blanked, so a changed specifier or path literal passes and a changed identifier, number, operator or comment does not. Rule 6 is the anti-inert counter, because a gate over a commit range goes green when the range is empty: a map with rows over a range with no renames is red rather than quiet. Rule 5 also admits the REFLOW a specifier change forces, which the second batch measured: a specifier of a different length moves a clause across Prettier's print width, so eighteen imports split or joined and gained or lost a trailing comma. A changed binding inside a reflowed clause is still red. Rule 5 also carries LOGIC_EXCEPTIONS, the files whose change in wave 1 is NOT confined to a literal, each with a reason over a 60-character floor: three sites classified a module by a directory PREFIX and the rails commit empties all three, so the controls had to be re-keyed to module membership. A declared file that turns out literal-only is red, and so is a declared path outside the subject this gate reads. 27 self-test cases",
   },
   {
+    file: 'check-ai-no-count-cast.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 15-async-idempotency.md, N8 (D9-I8)",
+    // NARROW ON PURPOSE, and the narrowness is the whole row. The invariant is a TYPE:
+    // `ReportedCount` is a branded `number` over a non-exported `unique symbol`, so `total: v.total`
+    // is a compile error, a fifth count added later cannot be filled from `v.<field>` directly, and
+    // the brand is assignable TO `number` so every consumer and `JSON.stringify` are untouched and a
+    // client's JSON is byte-identical. None of that needs a scan.
+    //
+    // WHAT IT HOLDS IS THE HOLE EVERY BRAND IN THIS REPOSITORY HAS: the assertion. `as ReportedCount`
+    // is the one route back into the defect, and the answer is the kernel's own, a single sanctioned
+    // assertion site named by a scan, the same shape D4-I4's and Q1's casts take.
+    //
+    // THE PREDICATE WAS TIGHTENED FIRST, IN ITS OWN COMMIT, which is D9's fix order and the one
+    // ordering in that table that comes from a retraction: `countOf` tested `Number.isFinite`, so
+    // `countOf(1.5)` returned `1.5` and a brand on top would have certified a predicate that is
+    // false. The predicate has to be true before a type is allowed to mean it.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: `total: v.total as
+    // ReportedCount` at one of the two reader sites turns it red naming the file and the count.
+    why: "D9-I8's one scannable half, two rules over `packages/ai/src` AND `packages/ai/tests` with comments stripped, because a fixture can launder a count just as well as a reader can. Rule 1: `as ReportedCount` appears only in `async/reported_count.ts`, the module that owns the brand and the predicate, and the message names how many times so two casts in one file are not read as one. Rule 2 is the direction that forbids nothing: the mint must actually carry the assertion, because if it stops asserting the brand is unreachable and every count in the package is whatever the compiler inferred, and a rule that only forbids goes green the moment its subject leaves. WHAT IT CANNOT DO, in those words: it constrains construction and not behaviour, so a `Math.floor` reintroduced inside `countOf` itself is invisible to it, the brand forcing PROVENANCE while integrality is a property of the mint's body; and it reads text, so `as unknown as Reported` escapes it, which buys an author a line that reads as a lie in any diff. 8 self-test cases, two of which pin that a cast in a comment and a cast in a docblock are not casts, which this guard's own header needs since it quotes the forbidden spelling three times",
+  },
+  {
     file: 'check-ai-notafter-single-producer.mjs',
     state: ACTIVE,
     selfTest: true,

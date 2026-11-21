@@ -1,3 +1,4 @@
+import { countOf, type ReportedCount } from './reported_count.js'
 import {
   AI_BATCH_ITEM_FIELDS,
   AI_BATCH_PAYLOAD_FIELDS,
@@ -265,11 +266,21 @@ export type BatchItemOutcome = 'completed' | 'failed' | 'skipped'
  * from the single ingest's status.
  */
 export interface BatchItemReport {
-  readonly index: number
+  /**
+   * Which document this row is about, or `null` where it cannot be identified.
+   *
+   * N8 moves this from `number` to `ReportedCount | null`, which is a response-contract change on
+   * `GET /ai/embed/jobs/:id` and is named as one rather than counted as a fix. Today a corrupt item
+   * reports `-1`, which no client is documented to expect either; what matters is that it must not
+   * become a branded count, because a non-negative count would turn an unidentifiable item into a
+   * real item 0 and collide with the real item 0 in the list a client uses to know which of its
+   * fifty documents to resubmit.
+   */
+  readonly index: ReportedCount | null
   readonly outcome: BatchItemOutcome
   /** An error CODE, never a message: a raw message can carry a URL or a host name. */
   readonly reason: string | null
-  readonly inserted: number
+  readonly inserted: ReportedCount
 }
 
 /** What a finished batch stores as its return value, and what the status route reports. */
@@ -289,10 +300,10 @@ export interface AiBatchJobResult {
 
 /** The in-flight counts a running batch publishes. Counts only: a progress value is telemetry and carries no content. */
 export interface BatchProgress {
-  readonly total: number
-  readonly completed: number
-  readonly failed: number
-  readonly skipped: number
+  readonly total: ReportedCount
+  readonly completed: ReportedCount
+  readonly failed: ReportedCount
+  readonly skipped: ReportedCount
 }
 
 /**
@@ -339,15 +350,18 @@ export function summarizeBatch(
   items: readonly BatchItemReport[],
   totals: { count: number; inserted: number; model: string; dimension: number }
 ): AiBatchJobResult {
+  // N8. Every count here mints through the one narrowing, including the four that are integers by
+  // construction: the brand is about PROVENANCE, so a fifth count added next month cannot be filled
+  // from `totals.<field>` directly, which is how the loose spelling spread in the first place.
   return {
-    total: items.length,
-    completed: items.filter((item) => item.outcome === 'completed').length,
-    failed: items.filter((item) => item.outcome === 'failed').length,
-    skipped: items.filter((item) => item.outcome === 'skipped').length,
-    count: totals.count,
-    inserted: totals.inserted,
+    total: countOf(items.length),
+    completed: countOf(items.filter((item) => item.outcome === 'completed').length),
+    failed: countOf(items.filter((item) => item.outcome === 'failed').length),
+    skipped: countOf(items.filter((item) => item.outcome === 'skipped').length),
+    count: countOf(totals.count),
+    inserted: countOf(totals.inserted),
     model: totals.model,
-    dimension: totals.dimension,
+    dimension: countOf(totals.dimension),
     items,
   }
 }

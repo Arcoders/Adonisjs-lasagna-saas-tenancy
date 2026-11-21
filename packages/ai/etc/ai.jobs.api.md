@@ -760,10 +760,9 @@ export type BatchItemOutcome = 'completed' | 'failed' | 'skipped';
 
 // @public
 export interface BatchItemReport {
+    readonly index: ReportedCount | null;
     // (undocumented)
-    readonly index: number;
-    // (undocumented)
-    readonly inserted: number;
+    readonly inserted: ReportedCount;
     // (undocumented)
     readonly outcome: BatchItemOutcome;
     readonly reason: string | null;
@@ -772,13 +771,13 @@ export interface BatchItemReport {
 // @public
 export interface BatchProgress {
     // (undocumented)
-    readonly completed: number;
+    readonly completed: ReportedCount;
     // (undocumented)
-    readonly failed: number;
+    readonly failed: ReportedCount;
     // (undocumented)
-    readonly skipped: number;
+    readonly skipped: ReportedCount;
     // (undocumented)
-    readonly total: number;
+    readonly total: ReportedCount;
 }
 
 // @public
@@ -818,6 +817,9 @@ export interface ComplianceRefusal {
     // (undocumented)
     readonly reason: string;
 }
+
+// @public
+export function countOf(value: unknown): ReportedCount;
 
 // @public
 export interface DeployPosture {
@@ -1193,6 +1195,11 @@ export interface RegulatoryProfile {
     // (undocumented)
     readonly obligations: readonly Obligation[];
 }
+
+// @public
+export type ReportedCount = number & {
+    readonly [REPORTED_COUNT]: 'ReportedCount';
+};
 
 // @public
 export interface RequestPolicy {

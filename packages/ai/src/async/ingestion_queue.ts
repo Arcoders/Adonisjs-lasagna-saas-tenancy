@@ -1,4 +1,5 @@
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import { countOf, type ReportedCount } from './reported_count.js'
 import AIException from '../runtime/ai_exception.js'
 import {
   AI_BATCH_JOB_NAME,
@@ -75,19 +76,19 @@ export interface IngestionJobStatus {
 
 /** The finished batch's per-item accounting, as the status route reports it. */
 export interface BatchSummary {
-  readonly total: number
-  readonly completed: number
-  readonly failed: number
-  readonly skipped: number
+  readonly total: ReportedCount
+  readonly completed: ReportedCount
+  readonly failed: ReportedCount
+  readonly skipped: ReportedCount
   readonly items: readonly BatchItemReport[]
 }
 
 /** The completed job's reportable outcome, mirroring the inline 200 body. */
 export interface IngestionJobResult {
-  readonly count: number
-  readonly inserted: number
+  readonly count: ReportedCount
+  readonly inserted: ReportedCount
   readonly model: string
-  readonly dimension: number
+  readonly dimension: ReportedCount
 }
 
 export interface AiIngestionQueueDeps {
@@ -263,11 +264,15 @@ function readResult(value: unknown): IngestionJobResult | null {
   if (typeof value !== 'object' || value === null) return null
   const v = value as Record<string, unknown>
   if (typeof v.count !== 'number' || typeof v.inserted !== 'number') return null
+  // N8. These three used to be `v.count`, `v.inserted` and a bare `typeof` ternary, so a negative
+  // or fractional value from a hand-edited key or a different build reached the client unchanged.
+  // They mint through the one narrowing now, which is also what makes a fourth count added here
+  // impossible to fill from `v.<field>` directly.
   return {
-    count: v.count,
-    inserted: v.inserted,
+    count: countOf(v.count),
+    inserted: countOf(v.inserted),
     model: typeof v.model === 'string' ? v.model : '',
-    dimension: typeof v.dimension === 'number' ? v.dimension : 0,
+    dimension: countOf(v.dimension),
   }
 }
 
@@ -287,10 +292,10 @@ function readProgress(value: unknown): BatchProgress | null {
   const counts = [v.total, v.completed, v.failed, v.skipped]
   if (!counts.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) return null
   return {
-    total: v.total as number,
-    completed: v.completed as number,
-    failed: v.failed as number,
-    skipped: v.skipped as number,
+    total: countOf(v.total),
+    completed: countOf(v.completed),
+    failed: countOf(v.failed),
+    skipped: countOf(v.skipped),
   }
 }
 
@@ -319,42 +324,27 @@ function readBatch(value: unknown): BatchSummary | null {
     const outcome = item.outcome
     if (outcome !== 'completed' && outcome !== 'failed' && outcome !== 'skipped') continue
     items.push({
-      index: typeof item.index === 'number' ? item.index : -1,
+      // `index` is deliberately OUTSIDE the branded set and keeps its `-1` sentinel as `null`: a
+      // non-negative count would turn an unidentifiable item into a real item 0, colliding with the
+      // real item 0 in the list a client uses to know which of its fifty documents to resubmit.
+      index:
+        typeof item.index === 'number' && Number.isInteger(item.index) && item.index >= 0
+          ? countOf(item.index)
+          : null,
       outcome,
       reason: typeof item.reason === 'string' ? item.reason : null,
-      inserted: typeof item.inserted === 'number' ? item.inserted : 0,
+      inserted: countOf(item.inserted),
     })
   }
 
   return {
-    total: v.total,
+    // `total` was the one field passed straight through, which is the defect N8 is filed against:
+    // its three siblings went through the narrowing and it did not, thirty lines from the function
+    // that does it.
+    total: countOf(v.total),
     completed: countOf(v.completed),
     failed: countOf(v.failed),
     skipped: countOf(v.skipped),
     items,
   }
-}
-
-/**
- * The one narrowing a reported count goes through: a whole number, not negative, or a substituted 0.
- *
- * `Number.isInteger` AND NOT `Number.isFinite`, which is the repair and is D9-I8's prerequisite
- * rather than part of it. The predicate admitted `1.5` and returned it unchanged, so a count a
- * client was handed could be fractional, and the retraction worth recording is that the first
- * design's row claimed the predicate already required integrality: it did not, and no spec asserting
- * integrality over this function could have discriminated anything, so the spec would have been red
- * before the fix, after the fix and under the mutant alike. **The predicate has to be true before a
- * type is allowed to mean it**, which is why the tightening lands on its own with its own case ahead
- * of the branding that will certify it.
- *
- * The tightening is safe rather than merely desirable, measured: the only writers in this repository
- * are `summarizeBatch`'s `items.length` and the three item tallies it counts, all of them integers by
- * construction. What the change reaches is a value from a hand-edited Redis key or a different build,
- * which is exactly the threat model the narrowing around it was written against.
- *
- * `Number.isInteger` already implies finite and already refuses `NaN`, so the old `isFinite` clause
- * is subsumed rather than dropped.
- */
-function countOf(value: unknown): number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0
 }

@@ -31,6 +31,20 @@ import { bridgeAiMetrics } from '../guards/ai_metric_counters.js'
  */
 export { bridgeAiMetrics } from '../guards/ai_metric_counters.js'
 export type { AiMetricEmitter } from '../guards/ai_metric_counters.js'
+
+/**
+ * N8's brand and its sole minter, published from this entry for the same reason N7's pair is.
+ *
+ * `BatchProgress` is in this entry's golden and every count on it is a `ReportedCount` now, so the
+ * type is read-compatible and CONSTRUCTION-breaking: a host that builds one by hand needs the
+ * supported constructor. Publishing a branded type without its mint is a published requirement no
+ * host can meet, which is the unreachable control this repository refuses.
+ *
+ * `BatchSummary` and `IngestionJobResult` are internal, so branding them is free; `BatchProgress` is
+ * the one that costs anything, and what it costs is this export.
+ */
+export { countOf } from './reported_count.js'
+export type { ReportedCount } from './reported_count.js'
 import { runAiIngestionJob, type AiIngestionJobResult } from './ai_ingestion_job.js'
 import { runAiBatchJob } from './ai_batch_job.js'
 import {

@@ -1,4 +1,5 @@
 import AIException from '../runtime/ai_exception.js'
+import { countOf } from './reported_count.js'
 import type { AiMetricEmitter } from '../guards/ai_metric_counters.js'
 import { enforceEmbeddingResidency } from '../egress/residency_gate.js'
 import { jobHostSeamScope } from '../runtime/host_seam.js'
@@ -176,7 +177,15 @@ export async function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise
 
   return deps.runScoped(tenant, async () => {
     const items = payload.items
-    await report(deps, { total: items.length, completed: 0, failed: 0, skipped: 0 })
+    // N8. These were raw numbers, and `items.length` is one of the two in-repo writers that is an
+    // integer by construction: the brand does not doubt it, it just insists the value came from the
+    // one narrowing, so a fifth count added here cannot be filled from a payload field directly.
+    await report(deps, {
+      total: countOf(items.length),
+      completed: countOf(0),
+      failed: countOf(0),
+      skipped: countOf(0),
+    })
 
     // The re-gate, ONCE for the batch rather than once per item. A residency
     // posture is a property of the tenant, not of a document, so asking fifty
@@ -226,7 +235,7 @@ export async function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise
         // how the chain says "a worker died holding this", which is exactly the
         // wrong thing to say about a document nobody touched.
         await auditItemFailure(audit, auditBase, payload.model, reason)
-        reports.push({ index, outcome: 'skipped', reason, inserted: 0 })
+        reports.push({ index: countOf(index), outcome: 'skipped', reason, inserted: countOf(0) })
         deps.emitMetric(payload.tenantId, AI_BATCH_ITEM_SKIPPED_METRIC, 1)
         await report(deps, progressOf(items.length, reports))
         continue
@@ -273,19 +282,24 @@ export async function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise
         }
 
         reports.push({
-          index,
+          index: countOf(index),
           outcome: 'completed',
           // Non-null on a completed item means exactly one thing: the rows landed
           // and the audit row did not. Reporting it as a failure would be the
           // opposite lie to reporting it as clean.
           reason: unattributed,
-          inserted: result.inserted,
+          inserted: countOf(result.inserted),
         })
         deps.emitMetric(payload.tenantId, AI_BATCH_ITEM_COMPLETED_METRIC, 1)
       } catch (error) {
         const code = codeOf(error)
         await auditItemFailure(audit, auditBase, payload.model, code)
-        reports.push({ index, outcome: 'failed', reason: code, inserted: 0 })
+        reports.push({
+          index: countOf(index),
+          outcome: 'failed',
+          reason: code,
+          inserted: countOf(0),
+        })
         deps.emitMetric(payload.tenantId, AI_BATCH_ITEM_FAILED_METRIC, 1)
         if (batchStopsOn(code)) ending = { kind: 'stopped', code }
       }
@@ -333,7 +347,7 @@ async function abandon(
       payload.model,
       code
     )
-    reports.push({ index, outcome: 'skipped', reason: code, inserted: 0 })
+    reports.push({ index: countOf(index), outcome: 'skipped', reason: code, inserted: countOf(0) })
     deps.emitMetric(tenantId, AI_BATCH_ITEM_SKIPPED_METRIC, 1)
   }
 
@@ -383,10 +397,10 @@ async function report(deps: AiBatchJobDeps, progress: BatchProgress): Promise<vo
 
 function progressOf(total: number, reports: readonly BatchItemReport[]): BatchProgress {
   return {
-    total,
-    completed: reports.filter((item) => item.outcome === 'completed').length,
-    failed: reports.filter((item) => item.outcome === 'failed').length,
-    skipped: reports.filter((item) => item.outcome === 'skipped').length,
+    total: countOf(total),
+    completed: countOf(reports.filter((item) => item.outcome === 'completed').length),
+    failed: countOf(reports.filter((item) => item.outcome === 'failed').length),
+    skipped: countOf(reports.filter((item) => item.outcome === 'skipped').length),
   }
 }
 

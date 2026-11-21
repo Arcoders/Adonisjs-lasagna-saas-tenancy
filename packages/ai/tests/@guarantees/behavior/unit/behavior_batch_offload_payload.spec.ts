@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { countOf } from '../../../../src/async/reported_count.js'
 import { heldReservation, type HeldReservation } from '../../../helpers/quota_holds.js'
 import {
   batchPayloadBytes,
@@ -222,11 +223,14 @@ test.group('batch stop rule', () => {
 
 test.group('batch summary', () => {
   test('the three item outcomes partition the total', ({ assert }) => {
+    // N8 brands every count on a report row, so a fixture mints them the way production does. The
+    // literals would not compile, which is the mechanism rather than an inconvenience: a raw number
+    // is not a `ReportedCount`, and `countOf` is the one place one comes from.
     const reports: BatchItemReport[] = [
-      { index: 0, outcome: 'completed', reason: null, inserted: 4 },
-      { index: 1, outcome: 'failed', reason: 'doc_fetch_blocked', inserted: 0 },
-      { index: 2, outcome: 'skipped', reason: 'over_budget', inserted: 0 },
-      { index: 3, outcome: 'skipped', reason: 'over_budget', inserted: 0 },
+      { index: countOf(0), outcome: 'completed', reason: null, inserted: countOf(4) },
+      { index: countOf(1), outcome: 'failed', reason: 'doc_fetch_blocked', inserted: countOf(0) },
+      { index: countOf(2), outcome: 'skipped', reason: 'over_budget', inserted: countOf(0) },
+      { index: countOf(3), outcome: 'skipped', reason: 'over_budget', inserted: countOf(0) },
     ]
     const summary = summarizeBatch(reports, {
       count: 4,
