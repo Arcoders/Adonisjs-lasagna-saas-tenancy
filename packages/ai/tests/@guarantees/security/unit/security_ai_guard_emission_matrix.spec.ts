@@ -1764,6 +1764,85 @@ test.group('AI guard audit: budgets, drops and the metric bridge', (group) => {
     )
   })
 
+  test('the rate limit on the anonymous op cannot starve its co-severity guards', async ({
+    assert,
+  }) => {
+    // P2 of `14-companion.md`, mutant (a). `guard.ai_rate_limited` is ONE guard id reachable from
+    // five routes, four behind the host's middleware chain and one anonymous, so whether it may
+    // broadcast is not a property of the guard: the emission reads
+    // `AI_RATE_LIMIT_OP_AUDIENCE[params.op]` and computes it. Flip `companion_handoff` to
+    // `'principal'` in that record and this case goes red.
+    //
+    // ASSERTED WITHOUT AN ARMED SCOPE ON PURPOSE. K5 suppresses the same emission through the
+    // anonymous-reach scope, so driving this inside one would be green whichever way the record
+    // is set, which is the "a guard that takes its boundary from the constant it is testing" trap
+    // the case below this one was written to escape. The limiter is container-resolved and the
+    // scope is ambient, so a process whose scope was never armed is the state this record exists
+    // for.
+    const budget = ISTHMUS_BUDGETS.warn
+    const limiter = new AiRateLimiter({
+      consume: async () => ({ count: 1 }),
+      policy: { limit: 0, windowSeconds: 60 },
+    })
+    for (let i = 0; i < budget * 3; i += 1) {
+      await limiter
+        .check({ op: 'companion_handoff', tenantId: 't1', fingerprint: 'ses-1' })
+        .catch(() => {})
+    }
+    await settle()
+    assert.lengthOf(captured, 0, 'the flood never reached the dispatch window at all')
+
+    emitAiGuardEvent('guard.ai_rowscope_refused', { tenantId: 't1' })
+    await settle()
+    assert.lengthOf(captured, 1, 'a co-severity warn guard still dispatches after the flood')
+    assert.equal(captured[0]!.id, 'guard.ai_rowscope_refused')
+
+    const snapshot = snapshotAiGuardCounters()
+    assert.equal(
+      snapshot.rejected.find((row) => row.id === 'guard.ai_rate_limited')?.value,
+      budget * 3,
+      'and every refusal is on the counter, which is what an operator alerts on'
+    )
+  })
+
+  test('the payload guard cannot starve them either, and no attacker is needed', async ({
+    assert,
+  }) => {
+    // P2's second half, mutant (b). This guard trips PAST the token burn, so K5's scope has
+    // already ended and its rebuttal is right that an attacker cannot reach it for free. The case
+    // the registry entry exists for needs no attacker: a deployment whose `authorizeHandoff`
+    // denies broadly, or whose `acceptedMediaTypes` misses the format its phones send, emits one
+    // broadcast per LEGITIMATE handoff, and the `warn` window is shared by thirty AI guards.
+    //
+    // Delete `dispatchPolicy: 'count-only'` from the entry and this goes red. Every handoff here
+    // presents a real token and is refused on its bytes, which is the legitimate-traffic shape and
+    // not a flood.
+    const budget = ISTHMUS_BUDGETS.warn
+    const harness = companionHarness()
+    for (let i = 0; i < budget * 3; i += 1) {
+      const opened = await openCompanionSession(harness)
+      const fake = handoffContext({
+        token: opened.token,
+        sessionId: opened.sessionId,
+        data: NOT_AN_IMAGE_BASE64,
+      })
+      await harness.controller.handoff(fake.ctx)
+    }
+    await settle()
+    assert.lengthOf(captured, 0, 'not one of them reached the dispatch window')
+
+    emitAiGuardEvent('guard.ai_rowscope_refused', { tenantId: 't1' })
+    await settle()
+    assert.lengthOf(captured, 1, 'a co-severity warn guard still dispatches afterwards')
+
+    const snapshot = snapshotAiGuardCounters()
+    assert.equal(
+      snapshot.rejected.find((row) => row.id === 'guard.ai_companion_payload_rejected')?.value,
+      budget * 3,
+      'the RATE its own registry entry tells an operator to read is intact'
+    )
+  })
+
   test('every guard a prologue can trip is declared, and nothing else is', async ({ assert }) => {
     // THE ASSERTION K5 REPLACED A HAND-TYPED GUARD ID WITH. What stood here floods
     // `guard.ai_companion_token_invalid` BY NAME and asserts nothing was captured, and it was

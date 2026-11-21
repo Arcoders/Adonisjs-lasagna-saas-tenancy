@@ -7,6 +7,7 @@ import {
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
   emitAiGuardEvent,
+  insideAnonymousReach,
   runAnonymouslyReachable,
   snapshotAiGuardCounters,
 } from '../../../../src/guards/ai_guard_audit.js'
@@ -107,46 +108,70 @@ test.group('security: no guard before the handoff fence broadcasts', (group) => 
     assert.deepEqual(snapshot.dropped, [], 'and none of them counts as a dropped dispatch')
   })
 
-  test('the same guard DOES broadcast when no anonymous reach is armed', async ({ assert }) => {
-    // The control, and without it every assertion above would hold over a guard that had simply
-    // stopped broadcasting everywhere. `guard.ai_rate_limited` trips on six authenticated
-    // operations too, and on those it is exactly as loud as it was.
-    const harness = companionHarness({ rateLimiter: limiterThatRefuses() })
-    const opened = await openCompanionSession(harness)
+  test('the same guard DOES broadcast for an authenticated operation', async ({ assert }) => {
+    // THE CONTROL, and without it every assertion above would hold over a guard that had simply
+    // stopped broadcasting everywhere. It drives `chat` rather than the handoff, and that is a
+    // correction P2 forced: it used to drive the handoff outside an armed scope, and
+    // `AI_RATE_LIMIT_OP_AUDIENCE` now computes `dispatch: false` for `companion_handoff` from a
+    // total record, so that emission is suppressed scope or no scope. Two mechanisms agreeing
+    // about one emission from opposite ends is the design, and the price is that neither can be
+    // the other's control. `chat` is reached only behind the host's middleware chain, so it is
+    // suppressed by exactly one of the two: K5's scope and nothing else.
+    const limiter = limiterThatRefuses()
+    await assert.rejects(() =>
+      limiter.check({ op: 'chat', tenantId: 't1', fingerprint: 'provider-key-1' })
+    )
+    await settleTurns()
+    assert.lengthOf(captured, 1, 'outside an armed scope an authenticated op is as loud as ever')
+    assert.equal(captured[0]!.id, 'guard.ai_rate_limited')
 
+    // And inside one it is not, which is the half that says the scope and not the op is doing it.
+    captured.length = 0
+    await runAnonymouslyReachable(async () => {
+      await limiter
+        .check({ op: 'chat', tenantId: 't1', fingerprint: 'provider-key-1' })
+        .catch(() => {})
+    })
+    await settleTurns()
+    assert.lengthOf(captured, 0, 'the same emission, the same op, inside an armed scope')
+  })
+
+  test('the scope ENDS at the fence, so a guard past it is loud again', async ({ assert }) => {
+    // Not a residue and not a gap. Reaching past the fence costs a single-use token this package
+    // minted and has not yet burned, so a post-fence trip is not floodable by an unauthenticated
+    // caller, and suppressing it would cost alerting fidelity for nothing.
+    //
+    // OBSERVED THROUGH A CO-SEVERITY GUARD AND NOT THROUGH THE PAYLOAD GUARD, which is the second
+    // correction P2 forced. `guard.ai_companion_payload_rejected` was the one post-fence emission
+    // on this route and P2 gives it `dispatchPolicy: 'count-only'` in the registry, for a case
+    // K5's rebuttal is silent about: a deployment whose `authorizeHandoff` denies broadly emits
+    // one broadcast per LEGITIMATE phone, which needs no attacker at all. So the route no longer
+    // has a post-fence guard that broadcasts, and asserting on one would have been asserting on a
+    // guard two mechanisms suppress. What is left is the mechanism itself, driven through the real
+    // controller: a SUCCESSFUL handoff crosses the fence, and an emission after it, inside the
+    // same armed scope, gets through.
+    const harness = companionHarness()
+    const opened = await openCompanionSession(harness)
     const fake = handoffContext({
       token: opened.token,
       sessionId: opened.sessionId,
       data: PNG_BASE64,
     })
-    await harness.controller.handoff(fake.ctx)
-    await settleTurns()
 
-    assert.lengthOf(captured, 1, 'outside an armed scope the guard is as loud as it ever was')
-    assert.equal(captured[0]!.id, 'guard.ai_rate_limited')
-  })
-
-  test('a guard tripped AFTER the fence broadcasts, which is the design', async ({ assert }) => {
-    // Not a residue and not a gap. Reaching past the fence costs a single-use token this package
-    // minted and has not yet burned, so a post-fence trip is not floodable by an unauthenticated
-    // caller, and suppressing it would cost alerting fidelity for nothing. The payload guard is
-    // the one that proves the scope ENDS rather than covering the request.
-    const harness = companionHarness({ rateLimiter: limiterThatRefuses() })
-    const opened = await openCompanionSession(harness)
-
-    const unlimited = companionHarness({ redis: harness.redis })
-    const fake = handoffContext({
-      token: opened.token,
-      sessionId: opened.sessionId,
-      // Valid base64 of bytes that match no image signature, so the refusal happens in
-      // `#admitPayload`, which is two steps past the token burn.
-      data: Buffer.from('this is plain text, not an image').toString('base64'),
+    await runAnonymouslyReachable(async () => {
+      assert.isTrue(insideAnonymousReach(), 'armed before the handoff runs')
+      await harness.controller.handoff(fake.ctx)
+      assert.isFalse(
+        insideAnonymousReach(),
+        'and disarmed by the burn, which is the only thing that mints the proof'
+      )
+      emitAiGuardEvent('guard.ai_rowscope_refused', { tenantId: 't1' })
     })
-    await runAnonymouslyReachable(() => unlimited.controller.handoff(fake.ctx))
     await settleTurns()
 
-    assert.lengthOf(captured, 1, 'the scope ended at the fence, so this one is still loud')
-    assert.equal(captured[0]!.id, 'guard.ai_companion_payload_rejected')
+    assert.equal(fake.responseFacade.sentStatus, 202, 'the handoff really did cross the fence')
+    assert.lengthOf(captured, 1, 'a guard past the fence reaches the dispatch window')
+    assert.equal(captured[0]!.id, 'guard.ai_rowscope_refused')
   })
 
   test('the disabled limiter emits nothing, which is why a real one is the precondition', async ({
