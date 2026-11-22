@@ -291,7 +291,18 @@ export const HARVEST = {
   // nobody will read` passes and `a liveness abort between attempts is an abort, not a schema
   // refusal` fails, so the old case's blindness is observed instead of argued. sol unchanged at
   // 809 and at its declared floor of five, with the five names read rather than carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2887 },
+  // 2895 after X4, again over NO new spec file and eight cases in four existing ones, so
+  // `atSpecFiles` cannot see this rail either and the AI total is re-measured by hand. Two of the
+  // eight replace nothing and repair two cases the design had filed as INERT: `stops rather than
+  // following a self-referential schema forever` tests `auditExactness`'s own `MAX_AUDIT_DEPTH`
+  // and says nothing about the unbounded walk two functions below it, and `drops dangerous keys
+  // at every level, arrays included` exercised `deepSanitize` with no depth case at all. Both
+  // stayed green with the `RangeError` shipped. The depth cases are TWO because the array arm is
+  // the one `.map` left broken, and a third asserts the direction that matters more: the freeze
+  // walk sharing one counter from one root cannot refuse what validation accepted, which is the
+  // case that fails under two counters while every other one passes. sol unchanged at 809 and at
+  // its declared floor of five, with the five names read rather than carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2895 },
 }
 
 /**

@@ -149,6 +149,7 @@ import {
 import { checkBrandsAreMinted, checkSelectorIsTheSet } from './check-ai-principal-mac.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 import { checkRepairLoopDoesNotBreak } from './check-ai-total-code-maps.mjs'
+import { auditWalkDepthCast } from './check-ai-invariant-13.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -525,6 +526,24 @@ export const AUDITOR_ADAPTERS = {
   // harder to satisfy.
   'check-ai-total-code-maps.mjs:checkRepairLoopDoesNotBreak': (files) =>
     checkRepairLoopDoesNotBreak(files),
+  // X4's cast rule, and the adapter SUPPLIES THE MINT FROM DISK on the precedent the count-cast
+  // and purge-intent adapters set. The rule is held in both directions, so its anti-inert arm
+  // fires when `walk_depth.ts` is absent from the scanned set, and a planter hands over one file:
+  // without the mint the only finding would be "the mint is not in the scanned set", which names
+  // another path, rule 5's filter drops it, and the run would conclude the guard had stopped
+  // catching the defect while the guard is fine and the corpus is asking it to judge a one-file
+  // tree. `auditOutputValidation`, the older half of that guard, is deliberately NOT here: no
+  // mutant drives it, and an adapter nothing drives makes the sweep look wider than it is while
+  // the `none` arm quietly gets harder to satisfy.
+  'check-ai-invariant-13.mjs:auditWalkDepthCast': (files) => {
+    const mintPath = 'packages/ai/src/extraction/walk_depth.ts'
+    const supplied = new Map(files.map((file) => [file.path.replace(/\\/g, '/'), file.source]))
+    if (!supplied.has(mintPath)) {
+      const abs = join(ROOT, mintPath)
+      if (existsSync(abs)) supplied.set(mintPath, readFileSync(abs, 'utf8'))
+    }
+    return auditWalkDepthCast([...supplied].map(([path, source]) => ({ path, source })))
+  },
 }
 
 /**

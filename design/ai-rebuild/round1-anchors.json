@@ -10,10 +10,10 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 119,
-    "closed": 64,
-    "byHand": 76,
-    "repaired": 21
+    "open": 117,
+    "closed": 66,
+    "byHand": 78,
+    "repaired": 22
   },
   "rows": [
     {
@@ -647,15 +647,19 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "case undefined:",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "2e9f538",
+      "reason": "D3-I4's low location, a constraint keyword on a node with no type. REPAIRED IN PLACE BY X4, and the row stays open because the anchor is the `case undefined:` label itself and the repair does not touch it: what was wrong was never that line but the absence of a statement under it. The arm now opens with `assertNoUnreachableConstraint`, which throws a `SchemaCheckError` of kind `schema` naming every offending keyword on the node, and `compileExtractSchema` refuses the same shape at boot.\n\nTHE KEYWORD LIST IS FIVE AND THE THREE MISSING ONES ARE THE MEASUREMENT. `maxLength`, `minLength`, `minimum`, `maximum` and `items` are each read INSIDE a declared type's arm, so on an untyped node every one of them was enforced by nothing and a host who wrote a bound got a field this checker silently does not bound. `enum`, `properties` and `required` are deliberately absent: `enum` is checked before the type switch and the other two are honoured through `walkObject`, so all three already work untyped, and the first design of this rule refused all three and would have turned working declarations into deploy failures.\n\nTHE THROW IS IN THE WALK AND NOT ONLY AT BOOT, and that ordering is this location's real content. `validateAgainstSchema` is shared with `tool_input.ts`, whose schemas are never boot-compiled, so a boot-only rule would have left the entire tool path exactly as it was; the design's own first draft claimed the boot check covered it for free. Measured rather than asserted: removing the walk's arm reddens the walk witness AND the tool-path witness while the boot witness stays GREEN, and disarming the boot predicate reddens only the boot witness."
     },
     {
       "location": "packages/ai/src/gateway/schema_check.ts:233",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "return walkObject(node, value, path)\n      }",
-      "lines": 2
+      "lines": 2,
+      "closedBy": "2e9f538",
+      "reason": "D3-I4's high location, the untyped node that emptied its own value. The anchor is `return walkObject(node, value, path)` with its closing brace, and it is gone: the arm takes the property count first and sanitizes when there is none, and the call that remains carries the threaded depth.\n\nWHAT WAS WRONG IS NARROWER THAN THE TITLE AND THE ROW SHOULD SAY SO. `walkObject` keeps only DECLARED properties, so for an untyped node with none declared it answered `{}`: the whole value, gone, silently. An untyped node is a host declining to CONSTRAIN a field, and emptying it is not what declining means. The repair is the array arm's own rule applied to the shape beside it, which that branch's comment already argued for arrays: rebuild it prototype-safely rather than pass it through, so a polluting key is still dropped at every level. A TYPED object with no properties is deliberately UNCHANGED, because there the emptying is the documented doctrine and a host wrote `type: 'object'` to get it. Watched: removing the property-count branch reddens `an untyped node with NO properties keeps its value instead of emptying it` with `expected {} to deeply equal { po: 'PO-1', nested: { deep: 2 } }`, which is the shipped defect in the assertion message."
     },
     {
       "location": "packages/ai/src/gateway/stream_extension.ts:437",
@@ -708,10 +712,12 @@
     {
       "location": "packages/ai/src/gateway/structured_output.ts:215",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const safe = deepSanitize(parsed) as Record<string, unknown>",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "2e9f538",
+      "reason": "D3-I4's medium location, the unbounded walk over a model-authored value. The anchor is `const safe = deepSanitize(parsed) as Record<string, unknown>` and it is gone: the call takes a `WalkDepth` and sits inside a try whose catch routes through X3's classifier.\n\nTWO THINGS HAD TO HAPPEN AND ONLY ONE OF THEM IS THE BOUND. `deepSanitize` had no depth at all, so a value nested past the engine's stack arrived as an uncaught `RangeError` and left as an untyped 500. The bound is a branded `WalkDepth` rather than a `number` and that was measured both ways rather than argued: `value.map(deepSanitize)` is `TS2345` with the brand, and the identical function with a plain `number` compiles clean under the same strict settings while silently passing the array INDEX as the depth, which is the one shape the bound exists for. The second thing is this line's own: it sat outside every try, because before the bound nothing on it could throw, so the refusal would have escaped `validateStructuredOutput` and arrived as the exact 500 the bound replaces. It is classified as `shape`, so it stays re-askable: the schema is fine and what came back too deep is the answer."
     },
     {
       "location": "packages/ai/src/gateway/structured_output.ts:239",

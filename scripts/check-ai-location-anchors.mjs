@@ -369,7 +369,16 @@ const TOTAL = 183
  * case where a text ratchet and the mechanism agree for different reasons: the anchor is gone
  * because a comma left it, and the defect is gone because the compiler now refuses it.
  */
-const CLOSED_FLOOR = 64
+/*
+ * 66 AFTER X4 (D3-I4), over TWO of its three locations rather than all three.
+ * `schema_check.ts:233` closes because the untyped arm counts its properties before it walks, and
+ * `structured_output.ts:215` because the top-level sanitize carries a depth and now sits inside a
+ * try. The THIRD, `schema_check.ts:226`, is repaired in place and counted by the other ratchet:
+ * its anchor is the `case undefined:` label, and what was wrong there was never that line but the
+ * absence of a statement under it, so the repair leaves its line quiet. That is the floor being a
+ * floor in both directions, which this file already records, met once more from the same side.
+ */
+const CLOSED_FLOOR = 66
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
@@ -448,7 +457,14 @@ const CLOSED_FLOOR = 64
  * to the route mount without touching it. Adding a second hand-written `dispatchPolicy` to that
  * line would have closed the row and been the defect's own shape applied once more.
  */
-const REPAIRED_FLOOR = 20
+/*
+ * 22 AFTER X4, whose `schema_check.ts:226` is the class this field exists for seen from the
+ * cleanest angle yet: the anchored line is a `case` LABEL. A repair that adds a statement under a
+ * label cannot move the label, so no text ratchet can see it, and the only alternative would have
+ * been to re-anchor the row onto the new statement, which would make the row describe the repair
+ * instead of the defect. The reason is where the measurement lives.
+ */
+const REPAIRED_FLOOR = 22
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

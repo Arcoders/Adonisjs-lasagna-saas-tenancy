@@ -166,4 +166,94 @@ export const D3_MUTANTS = {
         'property of this controller was undrivable from that file.',
     },
   ],
+  'D3-I4': [
+    {
+      id: 'mut.ai_d3_i4_a_constraint_with_no_type_is_a_silent_no_op',
+      pattern: 'D3-I4',
+      location: 'packages/ai/src/gateway/schema_check.ts',
+      anchor: '      assertNoUnreachableConstraint(node, path)',
+      replacement: '      void node',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'two witnesses and no scan, which is the measurement this row exists for: removing this line reddens `a constraint keyword with no type is a schema fault, not a silent no-op` in `behavior_schema_check.spec.ts` AND `a constraint keyword with no type is refused on the TOOL path too` in `security_tool_args_fuzz.spec.ts`, while `refuses a constraint keyword with no type, at boot and by name` stays GREEN, watched on 2026-11-22. That green boot case is the point: it proves the boot refusal does not cover the tool path, which is the correction the design records against its own first draft. No exported auditor under `scripts/` can hold this, because the rule is "a keyword is read only inside a type’s arm", which is a fact about where the checker reads its own fields and not a shape in the text',
+      },
+      severity: 'low',
+      reviewed: '2026-11-22',
+      closedBy: '2e9f538',
+      why:
+        'A BOUND A HOST WROTE AND NOTHING READ. Five keywords are each enforced INSIDE a ' +
+        "declared type's arm: `maxLength` and `minLength` in `case 'string'`, `minimum` and " +
+        '`maximum` through `checkRange` from the two number arms, `items` in `walkArray`. On an ' +
+        'untyped node every one of them was therefore enforced by nobody, so a host who wrote ' +
+        '`{ maxLength: 200 }` and no type got a field this checker silently does not bound, ' +
+        'while believing they had constrained it. The plant removes the refusal and leaves the ' +
+        '`node` binding read, so the file still compiles and the arm reads exactly as it shipped. ' +
+        'What makes this location worth a plant rather than a type is that the repair had to go ' +
+        'in the WALK and not only in the boot compile: `validateAgainstSchema` is shared with ' +
+        '`tool_input.ts`, whose schemas are never boot-compiled, and the two witnesses above ' +
+        'split exactly on that.',
+    },
+    {
+      id: 'mut.ai_d3_i4_an_untyped_node_empties_its_own_value',
+      pattern: 'D3-I4',
+      location: 'packages/ai/src/gateway/schema_check.ts',
+      anchor:
+        '        if (Object.keys(childProperties(node)).length === 0) {\n' +
+        '          return deepSanitize(value, depth, path)\n' +
+        '        }',
+      replacement: '        void childProperties(node)',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          "the witness and not a scan: `an untyped node with NO properties keeps its value instead of emptying it` in `behavior_schema_check.spec.ts` goes red with this planted, and the assertion message is the shipped defect in words, `expected {} to deeply equal { po: 'PO-1', nested: { deep: 2 } }`, watched on 2026-11-22. A scan would have to know that `walkObject` over a node with no declared properties answers the empty object, which is a fact about that function’s body",
+      },
+      severity: 'high',
+      reviewed: '2026-11-22',
+      closedBy: '2e9f538',
+      why:
+        'THE WHOLE VALUE, GONE, SILENTLY. `walkObject` keeps only DECLARED properties, so for an ' +
+        'untyped node with none declared it returned `{}`: a host declining to constrain a field ' +
+        'got the field deleted instead. The plant restores exactly that by dropping the ' +
+        'property-count branch, and it compiles because the `walkObject` call below it is still ' +
+        'the arm’s answer. The repair is the ARRAY arm’s own rule applied to the shape ' +
+        'beside it, which that branch’s comment had already argued for arrays: rebuild it ' +
+        'prototype-safely rather than pass it through, so a polluting key is still dropped at ' +
+        'every level. A TYPED object with no properties is deliberately untouched, because there ' +
+        "the emptying is the documented doctrine and a host wrote `type: 'object'` to get it, " +
+        'which is why the witness asserts both halves and not just the repaired one.',
+    },
+    {
+      id: 'mut.ai_d3_i4_the_array_index_becomes_the_walk_depth',
+      pattern: 'D3-I4',
+      location: 'packages/ai/src/gateway/schema_check.ts',
+      anchor:
+        '    return value.map((item, i) => deepSanitize(item, next, `${path}[${i}]`))\n  }\n  if (value !== null',
+      replacement:
+        '    return value.map((item, i) => deepSanitize(item, i as WalkDepth, `${path}[${i}]`))\n  }\n  if (value !== null',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-invariant-13.mjs',
+        auditor: 'auditWalkDepthCast',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-22',
+      closedBy: '2e9f538',
+      why:
+        'THE ONE WEAKENING THE BRAND CANNOT REFUSE, and the shape it reproduces is the shipped ' +
+        'defect exactly. `deepSanitize` had no depth at all, so a value nested past the ' +
+        "engine's stack arrived as an uncaught `RangeError` and left as an untyped 500. The " +
+        'obvious repair, `depth: number`, does NOT close it and that was measured both ways ' +
+        'rather than argued: `value.map(deepSanitize)` is `TS2345` with `WalkDepth`, and the ' +
+        'identical function with a plain `number` compiles clean under the same strict settings ' +
+        'in a scratch file, silently passing the array INDEX as the depth, so every level of a ' +
+        'single-element array is charged zero and the bound never fires on the one shape it ' +
+        'exists for. A forged cast is the only route left, which is the hole every brand in this ' +
+        'repository has. TWO ORACLES AGREE ON IT and one of them is the defect in its own words: ' +
+        'the named rule goes red on the cast, and `SINGLE-ELEMENT ARRAYS are refused too` fails ' +
+        'with `Maximum call stack size exceeded`. The anchor spans the arm’s closing brace and ' +
+        'the line after it because this recursion is written identically in `walkArray`, so the ' +
+        'narrower span matches twice and rule 1 refuses it.',
+    },
+  ],
 } as const satisfies Readonly<Record<string, readonly [Mutant, ...Mutant[]]>>
