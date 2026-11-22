@@ -353,8 +353,23 @@ const TOTAL = 183
  * member was `opened.sessionId`, a resumable handle, so two attaches presenting one handle wrote
  * one member and the cap counted them as one stream. The instrument is the authority over any
  * summary of it, and `--check --corpus` is the command that answers.
+ *
+ * 64 AFTER X3 (D3-I3), the first rail of D3, over all three of its locations:
+ * `structured_output.ts:239`, the catch that filed a host's schema fault as the re-askable
+ * verdict and bought it once per configured repair; `:329`, the `break` that reported a client
+ * hang-up as whatever the previous attempt had been refused for; and
+ * `ai_extract_controller.ts:952`, the projection that named this host's total bound and this
+ * host's output gate with one code.
+ *
+ * ALL THREE CLOSE RATHER THAN REPAIRING IN PLACE, and for the three different reasons the rows
+ * carry: the first because the catch's whole body is one call into a total map now, the second
+ * because the branch returns instead of falling through, and the third because
+ * `fragment_rejected` is EXCLUDED from the map's key, so the conflated arm is not a line anybody
+ * can write. The third is the one worth reading before trusting this number, because it is the
+ * case where a text ratchet and the mechanism agree for different reasons: the anchor is gone
+ * because a comma left it, and the defect is gone because the compiler now refuses it.
  */
-const CLOSED_FLOOR = 61
+const CLOSED_FLOOR = 64
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

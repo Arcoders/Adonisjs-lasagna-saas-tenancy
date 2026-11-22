@@ -1,0 +1,169 @@
+import type { Mutant } from '../closed_patterns.js'
+
+/**
+ * D3, the extraction rail. One pattern has mutants today, `D3-I3`, and it has three.
+ *
+ * ## THREE SITES FOR ONE SENTENCE, AND THE SENTENCE IS WHY THERE ARE THREE
+ *
+ * X3 says a refusal names its own cause and a classification is total over what the catch catches.
+ * Its three filed locations are three different ways of failing that one sentence, and no one plant
+ * reproduces more than one of them: `structured_output.ts:239` files a HOST's fault as the model's
+ * and charges for it, `:329` files a CLIENT's departure as the model's and does not, and
+ * `ai_extract_controller.ts:952` files this deployment's own ceiling and its own output gate under
+ * one code that names neither. The high pattern's two-sites floor would have been met by any two;
+ * all three are here because each is a filed location with its own `closedBy`, and a pattern whose
+ * third location has no plant is a pattern whose count overstates it.
+ *
+ * ## WHAT THE COMPILER ALREADY REFUSES IS NOT IN THIS FILE, AND THAT IS MOST OF THE INVARIANT
+ *
+ * The sharpest half of X3 cannot be a mutant, which is a statement about the mechanism rather than
+ * a gap in the corpus. Deleting an arm of `CHECK_FAILURE_ARMS` is `TS2741`, and restoring the
+ * conflated abort arm, `fragment_rejected: 'output_schema_invalid'` inside `CODE_BY_ABORT`, is an
+ * excess-property error, because that map's key is
+ * `Exclude<StreamAbortReason, 'fragment_rejected'>`. Neither is a latent defect that compiles, so
+ * neither is plantable: rule 3 wants an edit that changes the file and rule 1 wants a corpus whose
+ * rows actually run, and a row whose plant does not compile measures the typecheck twice. The three
+ * below are the arms that DO compile, which is the same division of labour this bundle's other
+ * branded rails already record.
+ *
+ * ## ONE IS CAUGHT BY A SCAN AND TWO BY WITNESSES, AND THE SPLIT IS NOT AN ACCIDENT
+ *
+ * X3(b) is a control-flow change and not a type one, in the design's own words, so the `break` has
+ * a scan: `check-ai-total-code-maps.mjs` rule 3, one hit before this rail and zero after. The other
+ * two are `none`, and the reason is the same one the other `none` rows in this corpus give: a rule
+ * holding where a classification ROUTES would have to know which codes are re-askable, which is a
+ * fact about the loop's semantics rather than about the text, and a scan that guessed it would be
+ * the kind that gets silenced. Their oracles are named in their tickets and both were watched going
+ * red on 2026-11-22.
+ *
+ * ## THE SECOND ROW IS THE ONE THAT MEASURED ITS OWN GUARD
+ *
+ * `mut.ai_d3_i3_the_hang_up_falls_through_the_loop` is the shipped defect, and planting it in the
+ * real file is what found that `check-ai-total-code-maps.mjs` was GREEN over it while that guard's
+ * own self-test passed 19/19: rule 3 brace-matched from the first `{` after the function's name,
+ * which for `extractWithRepair(options: { ... })` is the parameter type, so it read a list of field
+ * declarations and never saw the loop. The guard's fixture had declared a bare `options`, a fixture
+ * unlike its subject in the one respect the subject is hard. Recorded here because this row is what
+ * a later reader runs: the plant is the instrument that caught the instrument.
+ */
+export const D3_MUTANTS = {
+  'D3-I3': [
+    {
+      id: 'mut.ai_d3_i3_a_host_schema_fault_is_the_models_problem',
+      pattern: 'D3-I3',
+      location: 'packages/ai/src/gateway/structured_output.ts',
+      // THE ANCHOR IS THE WHOLE ARM AND THE REPLACEMENT IS A WHOLE ARM, which is not
+      // tidiness: an anchor cutting into the middle of this call leaves the tail of the
+      // old one behind and the plant does not parse, so rule 5 reports that the positive
+      // control did not fire while the real cause is a plant that never compiled. That
+      // mistake has been made in this corpus before and is the reason the two spans below
+      // both start at `schema:` and end at the arm's closing `),`.
+      anchor:
+        '  schema: (error, schema, tenantId) =>\n' +
+        '    unusable(\n' +
+        '      schema,\n' +
+        '      tenantId,\n' +
+        '      error instanceof SchemaCheckError\n' +
+        '        ? error.message\n' +
+        '        : `the ${schema.name} schema cannot be enforced`\n' +
+        '    ),',
+      replacement:
+        '  schema: (error, schema, tenantId) =>\n' +
+        '    invalid(schema, tenantId, [\n' +
+        "      error instanceof SchemaCheckError ? error.message : 'the answer does not match the schema',\n" +
+        '    ]),',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: `a host schema fault is refused once, not re-asked` in `behavior_structured_output.spec.ts` goes red with this planted, on the code AND on the attempt count, watched on 2026-11-22. No exported auditor under `scripts/` reads where an arm routes, and one that did would have to carry which codes the loop re-asks, which is a fact about the loop rather than about this text; `check-ai-total-code-maps.mjs` deliberately holds the map’s ANNOTATION instead, because that is the half no type reaches',
+      },
+      severity: 'high',
+      reviewed: '2026-11-22',
+      closedBy: '8ef7f04',
+      why:
+        'THE HOST PAYING FOUR TIMES FOR A FAULT IN THEIR OWN FILE, which is round 1 location 24 ' +
+        'and the reason X3 gates X4. The catch around the shipped subset checker handled ' +
+        '`exactness` and let everything else fall to `invalid`, so it was total over what the ' +
+        'checker deliberately THROWS and not over what a catch RECEIVES. A schema declaring a ' +
+        'keyword the checker refuses by name landed there, and `pattern` is the one a host ' +
+        'actually writes: `compileExtractSchema` does not look for it, so the fault arrives on ' +
+        'the request path rather than at boot. `schema_invalid` is the RE-ASKABLE verdict, so a ' +
+        'deployment with three repairs configured bought four whole priced provider calls that ' +
+        'could not succeed, quoted the problem back to a model that had done nothing wrong, and ' +
+        'filed the trip under `guard.ai_output_schema_invalid`, whose own registry entry scopes ' +
+        'itself to "the model’s answer was not usable". So the operator reading the counter ' +
+        'went looking at a model, and the fix was in one of their own schemas. The plant is the ' +
+        'arm routed back to `invalid`, which is the shipped line exactly, and it compiles because ' +
+        'the arms all return the same union.',
+    },
+    {
+      id: 'mut.ai_d3_i3_the_hang_up_falls_through_the_loop',
+      pattern: 'D3-I3',
+      location: 'packages/ai/src/gateway/structured_output.ts',
+      // The anchor is the reflowed call as Prettier prints it, five lines, and the first
+      // version of this row was the one-line form I had written before the formatter ran.
+      // Rule 1 caught it, which is the cheap half of the same lesson the anchor census
+      // carries: a mutant row is text held against a tree, so the tree's spelling wins.
+      anchor:
+        '      return terminal(\n' +
+        "        'caller_aborted',\n" +
+        '        `the caller went away after ${attempts} attempt(s)`,\n' +
+        '        attempts\n' +
+        '      )',
+      replacement: '      break',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-total-code-maps.mjs',
+        auditor: 'checkRepairLoopDoesNotBreak',
+      },
+      severity: 'low',
+      reviewed: '2026-11-22',
+      closedBy: '8ef7f04',
+      why:
+        'THE SHIPPED LINE, AND THE ONE DEFECT IN THIS LOOP THAT IS PURELY A MISATTRIBUTION. ' +
+        '`if (attempt > 1 && signal.aborted) break` fell out of the loop into the exhaustion ' +
+        'return, which reads `repair` because it exists to report the last thing the MODEL got ' +
+        'wrong. This `signal` is only the liveness handle, so the branch means the client went ' +
+        'away, and what came back was a schema refusal with an attempt count to match. Nothing ' +
+        'downstream could tell the two apart. Reachability is thin and the misattribution is ' +
+        'total, which is the severity this row carries and the reason it is worth a plant: the ' +
+        'spec that drove this exact path, `a client that hangs up does not buy a re-ask nobody ' +
+        'will read`, asserts only `isFalse(ok)` and `attempts === 1` and never reads ' +
+        '`result.code`, so it was green over the whole thing. That spec is KEPT beside the case ' +
+        'that reads the code, and with this planted the old one passes while the new one fails, ' +
+        'which is how the inertness got measured instead of read. PLANTING THIS IS ALSO WHAT ' +
+        'CAUGHT THE GUARD: rule 3 of the named scanner was green over it, having brace-matched ' +
+        'the parameter type rather than the body, while its own self-test passed 19/19.',
+    },
+    {
+      id: 'mut.ai_d3_i3_the_cause_ignores_the_bound_it_was_given',
+      pattern: 'D3-I3',
+      location: 'packages/ai/src/gateway/ai_extract_controller.ts',
+      anchor: "    return CODE_BY_REFUSED_FRAGMENT[outcome.overBound ? 'bound' : 'gate']",
+      replacement: "    return CODE_BY_REFUSED_FRAGMENT['bound']",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: `the total bound and the output gate are two codes, not one` in `behavior_extract_controller.spec.ts` goes red on its gate arm with this planted, watched on 2026-11-22. A scan cannot hold this: whether a cause READS a field it was handed is a property of the body, and the mechanism available is the one the repair took, which is that `fragment_rejected` has no arm in `CODE_BY_ABORT` at all, so the field is the only route to a code and dropping it entirely does not compile. This plant is the one weakening that survives that, and the design named it as the honest bound of an honest weak mechanism',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-22',
+      closedBy: '8ef7f04',
+      why:
+        'THE DEFECT THE OLD MAP’S OWN COMMENT DESCRIBED, which is what makes it worth a row: ' +
+        '`fragment_rejected` mapped to `output_schema_invalid` under the words "the output gate ' +
+        'refused these bytes, or the answer crossed this host’s total bound". Both halves of ' +
+        'that sentence are this deployment’s own doing and the code names neither, so an ' +
+        'operator reading a 502 that says the model’s answer did not match a schema goes and ' +
+        'raises a limit when a detector caught something on its way out, or reads a leak where a ' +
+        'ceiling is simply too low. The spine reports that one reason for ANY refused fragment, ' +
+        'so `overBound` is the only thing that separates them. This plant keeps the field in ' +
+        'scope and ignores it, which is the shape that still compiles once the arm is excluded ' +
+        'from the total map, and it reproduces the conflation exactly: every refused fragment ' +
+        'reads as the host’s bound. It needed a repair to the spine double before it could be ' +
+        'watched at all, because `fakeSpine` answered `continue` where the real spine aborts, so ' +
+        'a refused fragment was a fragment that silently did not happen and every abort-shaped ' +
+        'property of this controller was undrivable from that file.',
+    },
+  ],
+} as const satisfies Readonly<Record<string, readonly [Mutant, ...Mutant[]]>>

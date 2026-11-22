@@ -33,12 +33,12 @@
         "metrics": 11,
         "compliance": 14,
         "quotas": 37,
-        "ai": 2881
+        "ai": 2887
       }
     }
   },
   "refusalCodes": {
-    "declared": 67,
+    "declared": 70,
     "withNoProducerInSrc": [],
     "namedByNoSpec": [
       "rowscope_unsupported",
@@ -74,7 +74,7 @@
     ]
   },
   "runtimeGuards": {
-    "declared": 58,
+    "declared": 59,
     "withNoEmitSite": []
   }
 }

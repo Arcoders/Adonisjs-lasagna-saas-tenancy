@@ -282,7 +282,16 @@ export const HARVEST = {
   // shipped scan's wall-clock stays under a reference shape's, and it failed once during this rail
   // at 810ms against 488ms while two other suites were running, then passed on an idle machine. A
   // relative timing assertion measures the machine as well as the code.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2881 },
+  // 2887 after X3, over NO new spec file and six cases in three existing ones, which
+  // `atSpecFiles` cannot see: the staleness check is a file count, so cases added to an existing
+  // spec move the harvested total and leave the guard silent. Re-measured by hand here rather
+  // than left stale, which is the third rail in a row to need that note. One of the six is a
+  // case added BESIDE an inert one rather than replacing it, and keeping both is what measures
+  // the inertness: with X3's `break` planted, `a client that hangs up does not buy a re-ask
+  // nobody will read` passes and `a liveness abort between attempts is an abort, not a schema
+  // refusal` fails, so the old case's blindness is observed instead of argued. sol unchanged at
+  // 809 and at its declared floor of five, with the five names read rather than carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2887 },
 }
 
 /**

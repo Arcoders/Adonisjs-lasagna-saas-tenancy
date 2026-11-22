@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 122,
-    "closed": 61,
-    "byHand": 73,
+    "open": 119,
+    "closed": 64,
+    "byHand": 76,
     "repaired": 21
   },
   "rows": [
@@ -356,10 +356,12 @@
     {
       "location": "packages/ai/src/gateway/ai_extract_controller.ts:952",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "CODE_BY_ABORT[outcome.reason],",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "8ef7f04",
+      "reason": "D3-I3's medium location, the abort that names the wrong subsystem. The anchor is `CODE_BY_ABORT[outcome.reason],` and it is gone: the throw reads `abortCause(outcome)`, which takes the whole aborted arm rather than a projection of its `reason`.\n\nTHE OLD MAP'S OWN COMMENT RECORDED THE DEFECT. `fragment_rejected` mapped to `output_schema_invalid` under the words \"the output gate refused these bytes, or the answer crossed this host's total bound\", which names neither of them and blames the model for both. The spine reports that one reason for ANY refused fragment, so the reason alone cannot tell this deployment's ceiling from a detector catching something on its way out, and an operator reading the single code goes and raises a limit. They are `output_bound_exceeded` and `output_gate_refused` now, told apart by `overBound`.\n\nTHE EXCLUDE IS WHY THIS CLOSES RATHER THAN BEING REPAIRED IN PLACE. `fragment_rejected` is removed from `CODE_BY_ABORT`'s key, which is `Exclude<StreamAbortReason, 'fragment_rejected'>`, so that reason has no arm anywhere except through the field, and a cause written to ignore `overBound` does not compile. The design called the mechanism an honest weak one on the reading that `abortCause` could still drop the field; the `Exclude` is what takes that reading away. Watched: the cause rewritten to return the `bound` arm unconditionally reddens `the total bound and the output gate are two codes, not one`, whose two arms needed a repair to the spine double first, since `fakeSpine` answered `continue` where the real spine aborts and therefore made every abort-shaped property of this controller undrivable."
     },
     {
       "location": "packages/ai/src/gateway/ai_retrieve_controller.ts:208",
@@ -714,18 +716,22 @@
     {
       "location": "packages/ai/src/gateway/structured_output.ts:239",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "return invalid(schema, tenantId, [\n      error instanceof SchemaCheckError ? error.message : 'the answer does not match the schema',",
-      "lines": 2
+      "lines": 2,
+      "closedBy": "8ef7f04",
+      "reason": "D3-I3's high location, the catch that files a host's fault as the model's. The anchor is `return invalid(schema, tenantId, [` followed by the `error instanceof SchemaCheckError` line, and it is gone: the catch is one line now, `CHECK_FAILURE_ARMS[classifyCheckFailure(error)](error, schema, tenantId)`, and the arm that still calls `invalid` is `shape`, which is the one failure of the four that really is the model writing something this schema refuses.\n\nWHAT WAS WRONG WAS THE DOMAIN OF THE MAP AND NOT ANY ARM OF IT. The old catch handled `exactness` and let everything else fall to `invalid`, so it was total over what the checker deliberately THROWS and not over what a catch RECEIVES. Two things landed in that last branch: a schema declaring a keyword the shipped checker refuses by name, where `pattern` is the one a host actually writes and `compileExtractSchema` does not look for it, and a throw the checker never authors at all. Both are host faults that no further call can fix, and both were filed as `schema_invalid`, which the loop re-asks: a deployment with three repairs configured bought four whole priced provider calls that could not succeed, and the reject counter an operator alerts on named the model. It is a sole classifier into a closed `CheckFailure = SchemaCheckErrorKind | 'unknown_throw'` now, with a `Record` over it, so the unexpected throw has an arm by NAME rather than by being last, and a fourth kind breaks the build on that object. Watched: deleting the `'schema'` arm is `TS2741`, and routing it back to `invalid` reddens `a host schema fault is refused once, not re-asked` on both the code and the attempt count."
     },
     {
       "location": "packages/ai/src/gateway/structured_output.ts:329",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (attempt > 1 && signal.aborted) break",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "8ef7f04",
+      "reason": "D3-I3's low location, and the one whose reachability is thin while its misattribution is total. The anchor is `if (attempt > 1 && signal.aborted) break` and it is gone: the branch returns a terminal refusal naming `caller_aborted`.\n\nTHE `break` REACHED THE EXHAUSTION RETURN, WHICH READS `repair`. That return exists to report the last thing the MODEL got wrong, so a client who went away between two attempts was reported as a schema the model could not satisfy, with an attempt count to match. This `signal` is only the liveness handle, so there was nothing else it could have meant. The code is `request_aborted` and NOT the `tenant_scope_mismatch` the document names: that one is a 500 documented as an internal invariant and never a client fault, so a reader closing a tab would raise it, while `request_aborted` is what `TOOL_ABORT_CAUSES` and the egress classifier's `aborted` row already answer an abort with.\n\nAND THE SPEC THAT WATCHED THIS PATH WAS INERT, WHICH IS MEASURED HERE RATHER THAN READ. `a client that hangs up does not buy a re-ask nobody will read` asserts only `isFalse(ok)` and `attempts === 1`, never `result.code`, so it was green over the whole defect. It is KEPT beside a new case that reads the code, and the pair is the instrument: with the bare `break` planted, the old case passes and the new one fails. The repair is a control-flow change and not a type one, in the design's own words, so what stops the `break` returning is rule 3 of `check-ai-total-code-maps.mjs`, one hit before this rail and zero after."
     },
     {
       "location": "packages/ai/src/gateway/tool_confirmation.ts:186",

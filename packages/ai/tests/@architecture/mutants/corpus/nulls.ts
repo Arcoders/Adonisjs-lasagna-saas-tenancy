@@ -159,6 +159,29 @@ export const AI_NULL_MUTANTS: readonly NullMutant[] = [
       "rail's guards reads an identifier: the single-resolver rule keys on the CONSTANT family " +
       'and the `??` operator, not on what a caller names the answer.',
   },
+  {
+    id: 'nul.ai_a_comment_and_a_string_name_the_forbidden_word',
+    location: 'packages/ai/src/gateway/structured_output.ts',
+    anchor: '    attempts = attempt',
+    replacement:
+      '    // A break here would report the previous attempt, so this loop does not break.\n' +
+      "    const forbidden = 'break'\n" +
+      '    void forbidden\n' +
+      '    attempts = attempt',
+    why:
+      "X3's arm, and it is the only shape its new scan can be fooled by. Rule 3 of " +
+      '`check-ai-total-code-maps.mjs` forbids the word `break` inside `extractWithRepair`, and ' +
+      'that word is one the loop’s own comments, this corpus and the guard’s own header all ' +
+      'write out as text. So the arm names it TWICE, once in a comment and once in a string ' +
+      'literal, because the guard strips both and a single form would leave half the stripping ' +
+      'unmeasured. The two spare lines are what keep the arm as wide as its sentence: a bare ' +
+      '`const` the compiler reads as unused is an error under this repo’s lint, so the `void` ' +
+      'reads it and the planted file still compiles. The design’s other half for this arm, ' +
+      'renaming the loop variable, is NOT here: `nul.ai_local_renamed_at_every_occurrence` ' +
+      'already holds that no auditor reads an identifier, at a site whose occurrences are ' +
+      'contiguous, while `attempt` has eight of them spread across the loop body with comments ' +
+      'between, which is the rule-1 near miss recorded below for P4.',
+  },
 ]
 
 /*

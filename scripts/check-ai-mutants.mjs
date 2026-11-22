@@ -148,6 +148,7 @@ import {
 } from './check-ai-chain-verify.mjs'
 import { checkBrandsAreMinted, checkSelectorIsTheSet } from './check-ai-principal-mac.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
+import { checkRepairLoopDoesNotBreak } from './check-ai-total-code-maps.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -513,6 +514,17 @@ export const AUDITOR_ADAPTERS = {
     for (const file of files) map[file.path.replace(/^packages\/ai\//, '')] = file.source
     return auditPurgeIntent(map)
   },
+  // X3's `break` rule, and the adapter is the identity because the rule's subject is ONE function
+  // in the file the planter hands over: `functionBody` finds `extractWithRepair` in the planted
+  // source and its finding is prefixed with that file's path, so rule 5's filter can always tell
+  // it from noise. Nothing comes from disk. `checkMapsAreTotal`, `checkNothingDefaultsPastAMap`
+  // and `checkSubjectsArePresent` are deliberately NOT here, for the reason the comments above
+  // give: no mutant drives them, because the first two are forms the compiler already refuses in
+  // this tree and the third is an anti-inert arm whose finding names no file at all. An adapter
+  // nothing drives makes the sweep look wider than it is while the `none` arm quietly gets
+  // harder to satisfy.
+  'check-ai-total-code-maps.mjs:checkRepairLoopDoesNotBreak': (files) =>
+    checkRepairLoopDoesNotBreak(files),
 }
 
 /**
