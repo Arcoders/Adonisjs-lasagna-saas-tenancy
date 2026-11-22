@@ -398,7 +398,30 @@ const TOTAL = 183
  * twenty lines above it, and what was wrong was NEITHER line. The entry was dropped by the store,
  * so all three of the things that close it live in other files.
  */
-const CLOSED_FLOOR = 71
+/*
+ * 72 AFTER X1 (D3-I1), over ONE of its three locations, and the interesting row is the one that
+ * did NOT close. `ai_extract_controller.ts:892` closes: its anchor is the local
+ * `const calls: { name: string; arguments: string }[] = []` that the producer filled and the
+ * controller read, and the collector mints the answer now, so the array and both its users are
+ * gone. The CRITICAL, `:1144`, is repaired in place and counted by the other ratchet.
+ *
+ * THE THIRD IS `one_shot.ts:89` AND IT IS D2-I1's, SO IT IS RE-ANCHORED AND LEFT OPEN. X1 rewrote
+ * the anchored line, the collector's event allow-list, because `tool_call` is the carrier an
+ * extraction answer travels on and the total bound was charging `data: ''` as zero characters. A
+ * row whose anchor is gone has to be closed or re-derived, and closing it would have claimed the
+ * carrier rail's invariant: D2-I1 wants the accounting event-classified through an
+ * `ANSWER_PAYLOAD_BY_EVENT` map, which X1 did not write, and its filing covers a second concern
+ * besides. So the row carries the new line and stays open for D2.
+ *
+ * READ IT BESIDE THE 70 BLOCK ABOVE, because the two decisions look contradictory and are not.
+ * X2 CLOSED two of D11-I3's rows and this rail REFUSES to close one of D2-I1's, and the test is
+ * not whose rail filed the row but whether the repair satisfies the sentence the row was filed
+ * under. D11-I3's own analysis says it is not building a second abort classifier and names the
+ * producer X2 landed as what feeds its arm, so removing the filed lines finished it. Nothing in
+ * `04-carrier.md` says the map is somebody else's job. A work list that understates what is left
+ * is worse than one that overstates it, because the overstatement gets found by the next rail.
+ */
+const CLOSED_FLOOR = 72
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
@@ -492,7 +515,24 @@ const CLOSED_FLOOR = 71
  * thing is an ABSENCE three files away, no text ratchet can see the repair at all. That row now
  * carries both facts, which is the only place either is recorded.
  */
-const REPAIRED_FLOOR = 23
+/*
+ * 24 AFTER X1, and this one is a CRITICAL, which is the first time this field has held one.
+ * `ai_extract_controller.ts:1144`'s anchor is the gate's own
+ * `...(ai?.extract?.inspectBody === true ? { dlp: ai.outputDlp } : {})`, the line that wires the
+ * detectors, and the repair does not touch it, because what was wrong was never where the
+ * detectors are wired but which STRING they were handed. Every output control in this package
+ * measured `fragment.data`, and a `tool_call` frame carries `data: ''` with its payload in
+ * `toolCall.arguments`, so the per-fragment bound admitted an answer of any size, the total bound
+ * charged it as zero, and a detector configured against the answer inspected the empty string.
+ * The repair is `measure`, `applyPayload` and a window that reads `bounded.payload`, all of it in
+ * two other files.
+ *
+ * So the pattern across the four blocks of this field is now legible: a `case` label, a line that
+ * was never the defect, a 200 send whose defect was an absence three files away, and now a
+ * correct wiring handed the wrong input. None of the four is a repair that failed to land, and no
+ * text ratchet can see any of them.
+ */
+const REPAIRED_FLOOR = 24
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

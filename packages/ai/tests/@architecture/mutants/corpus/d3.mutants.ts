@@ -1,7 +1,38 @@
 import type { Mutant } from '../closed_patterns.js'
 
 /**
- * D3, the extraction rail. One pattern has mutants today, `D3-I3`, and it has three.
+ * D3, the extraction rail. Five patterns have mutants today, and `D3-I1`, the critical, has two.
+ *
+ * ## D3-I1's TWO SITES ARE THE TWO WAYS AN ANSWER ESCAPES ITS GATE, AND ONLY ONE IS TEXTUAL
+ *
+ * The rail's sentence is that the answer is minted by the output gate and never captured beside
+ * it. The first plant is the shipped defect's surviving half, the capture restored inside the
+ * producer, and a scan holds it because a module reading `.toolCall` outside the measure, the mint
+ * and the declared tool loop is a fact about the text. The second is the same escape re-entered
+ * through the one door the brand cannot shut: the mint casting `measured.payload`, the fragment
+ * the gate was HANDED, instead of `admitted.payload`, what the gate RETURNED. Both are in scope,
+ * both are `string`, the plant typechecks clean, and the only honest control is the witness, for
+ * the reason its ticket gives at length: the two differ by one identifier, so a rule pinning the
+ * operand pins a local name, which is the trap three of this bundle's guards have already fallen
+ * into and two of them in this very rail.
+ *
+ * ## THE THIRD PLANT CORRECTED WHAT X1's OWN COMMIT MESSAGE CLAIMED, and rule 6 refuses it
+ *
+ * `applyPayload` was described as the half nobody would miss and everything depends on. Disarming
+ * it, `if (true as boolean) return fragment` at the top, leaves
+ * `behavior_extraction_redaction_reaches_the_answer` GREEN, all 77 cases of that file passing, and
+ * reddens two cases of `security_output_redaction.spec.ts` instead. That is not a gap, it is the
+ * arrangement being different from the sentence: the mint reads the gate's payload directly, so
+ * the ANSWER never travels through `applyPayload`, and what does travel through it is the fragment
+ * written to the socket. So there are two independent carriers with two independent controls and a
+ * witness each, the mint for the collected answer and the apply for the streamed one, and a reader
+ * who believed the commit message would look for one.
+ *
+ * Rule 6 refuses the plant as a row, because `fragment_pipeline.ts` is a file the anchor census
+ * names no location in: the round filed the defect at the controller and the collector, where the
+ * answer was captured and accounted, and the carrier is a module X1 created. That is the FIFTH
+ * instance of this class, after two in D4, one in D7 and X2's below. The plant was made and
+ * watched anyway, which is the posture those four set.
  *
  * ## THREE SITES FOR ONE SENTENCE, AND THE SENTENCE IS WHY THERE ARE THREE
  *
@@ -66,6 +97,81 @@ import type { Mutant } from '../closed_patterns.js'
  * a later reader runs: the plant is the instrument that caught the instrument.
  */
 export const D3_MUTANTS = {
+  'D3-I1': [
+    {
+      id: 'mut.ai_d3_i1_the_answer_is_captured_beside_the_gate',
+      pattern: 'D3-I1',
+      location: 'packages/ai/src/gateway/ai_extract_controller.ts',
+      anchor:
+        '            for await (const fragment of selection.provider.stream(request, streamSignal)) {\n' +
+        '              yield fragment\n' +
+        '            }',
+      replacement:
+        '            const calls: { name: string; arguments: string }[] = []\n' +
+        '            for await (const fragment of selection.provider.stream(request, streamSignal)) {\n' +
+        '              if (fragment.toolCall !== undefined) calls.push(fragment.toolCall)\n' +
+        '              yield fragment\n' +
+        '            }',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-answer-minted.mjs',
+        auditor: 'checkCaptureIsGone',
+      },
+      severity: 'critical',
+      reviewed: '2026-11-23',
+      closedBy: '9e3c9f2',
+      why:
+        'THE SHIPPED DEFECT, AND THE NARROWER HALF OF IT ON PURPOSE. The controller read ' +
+        '`calls.push(fragment.toolCall)` inside the `produce` generator, and a producer runs ' +
+        'strictly UPSTREAM of every gate: the spine builds its pipeline and admits only what the ' +
+        'producer already yielded, so the captured value was the provider’s string and not the ' +
+        'one any control could have changed. The value that became the 200 body, the idempotency ' +
+        'entry and the review hold came out of that local array, which made the output gate a ' +
+        'veto and nothing else on this path: a stage returning `null` refused the answer, and a ' +
+        'stage REWRITING a payload changed nothing at all, while the `redactOutput` docblock ' +
+        'promised masked extractions.\n\n' +
+        'THE WIDER PLANT IS THE COMPILER`S AND IS NOT IN THIS FILE. Restoring the capture AND ' +
+        'wiring it back to the answer is `TS2322` at the repair loop’s `raw:` assignment, because ' +
+        '`AdmittedPayload` is a branded string whose one constructor is the collector’s mint, so ' +
+        'the whole shipped shape cannot be written any more. What is left is the half that still ' +
+        'compiles, the capture standing beside the gate waiting for somebody to read it, and ' +
+        'that is exactly the half a scan has to hold: watched reporting it TWICE, once as a ' +
+        '`.toolCall` read in a module that is not one of the three allowed to touch the carrier ' +
+        'and once as the push itself.',
+    },
+    {
+      id: 'mut.ai_d3_i1_the_mint_reads_the_pre_gate_payload',
+      pattern: 'D3-I1',
+      location: 'packages/ai/src/gateway/one_shot.ts',
+      anchor:
+        '          admittedCalls.push({ name: call.name, arguments: admitted.payload as AdmittedPayload })',
+      replacement:
+        '          admittedCalls.push({ name: call.name, arguments: measured.payload as AdmittedPayload })',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: `behavior_extraction_redaction_reaches_the_answer` in `behavior_extract_controller.spec.ts` goes red on its FIRST assertion, `the 200 body must not carry what the hook masked`, watched on 2026-11-23 with the rest of that file’s 76 cases green. No scan can hold it honestly. Both operands are in scope at the mint and differ by one identifier, so a rule requiring `admitted.payload` pins a LOCAL NAME: rename the variable and the guard goes red over code that is strictly stronger, which is the trap this rail has already sprung three times on its own guards. The structural alternative was weighed and declined: moving the mint into a module-scope function that never receives the pre-gate value would make the plant unwritable, and it would also leave this pattern’s critical with one plantable site and a declared rule 4 exception, trading the corpus’s best witness of the sentence for a compile error over a one-line hand edit a reviewer sees anyway',
+      },
+      severity: 'critical',
+      reviewed: '2026-11-23',
+      closedBy: '9e3c9f2',
+      why:
+        'THE DEFECT X1 CLOSES, RE-ENTERED THROUGH THE ONE DOOR THE BRAND CANNOT SHUT. The brand ' +
+        'makes the collector the sole minter of an extraction’s answer, and `check-ai-answer-' +
+        'minted.mjs` holds that there is exactly one cast and that it lives here. Neither says ' +
+        'WHICH string is cast. `measured` is the fragment the gate was handed and `admitted` is ' +
+        'what the gate returned, both are in scope, both are `string`, and the plant typechecks ' +
+        'clean, which is the point: this is a latent defect rather than a shape the compiler ' +
+        'already refuses.\n\n' +
+        'AND IT RESTORES THE EXACT POSTURE THE RAIL EXISTS TO END, with none of the shipped ' +
+        'code’s shape. The gate still runs, still vetoes, still measures the right carrier, and ' +
+        'the answer is once again a value no control could have changed, so a host’s ' +
+        '`redactOutput` hook becomes inert on the 200 body, the cached idempotency entry and the ' +
+        'review hold at once. A mask that reaches none of the three is the failure the second ' +
+        'half of that witness was written for, since a mask reaching the body and not the cache ' +
+        'comes off on the retry.',
+    },
+  ],
   'D3-I3': [
     {
       id: 'mut.ai_d3_i3_a_host_schema_fault_is_the_models_problem',

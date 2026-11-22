@@ -89,7 +89,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
  */
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
-  takenAt: '2026-11-22',
+  takenAt: '2026-11-23',
   atSpecFiles: 349,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
@@ -321,7 +321,21 @@ export const HARVEST = {
   // pinned as a literal and not against the constant on purpose, since a spec that reads the
   // constant cannot tell anybody the published figure moved. sol unchanged at 809 and at its
   // declared floor of five, with the five names read rather than carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2907 },
+  // 2908 after X1, over no new spec file for the SIXTH rail running, which is now a fact about
+  // this rail rather than a coincidence: D3's invariants are nearly all re-statements of
+  // behaviour the package already had witnesses for, so the work is making an existing case
+  // assert the right thing rather than adding a case. The one net addition is the half of
+  // `behavior_extraction_redaction_reaches_the_answer` that could not exist before, the CACHED
+  // idempotency entry carrying the mask, because a mask that reaches the 200 body and not the
+  // cache comes off on the retry and nothing in this package could reach the cache from the
+  // output gate. Twelve other specs were corrected rather than added. Two of those were found
+  // BY this rail and are nobody's invariant: `security_audit_seam_extraction_non_pii_fields` and
+  // `security_router_provider_allowlist` each wrote their spine's option type out by hand, so
+  // they kept compiling against a signature that no longer exists and failed at RUNTIME, the
+  // second and third instances of a class the extract controller's own spec already documents.
+  // sol unchanged at 809 and at its declared floor of five, with the five names read rather than
+  // carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2908 },
 }
 
 /**

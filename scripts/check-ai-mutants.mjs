@@ -150,6 +150,7 @@ import { checkBrandsAreMinted, checkSelectorIsTheSet } from './check-ai-principa
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 import { checkRepairLoopDoesNotBreak } from './check-ai-total-code-maps.mjs'
 import { auditWalkDepthCast } from './check-ai-invariant-13.mjs'
+import { checkCaptureIsGone } from './check-ai-answer-minted.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -185,6 +186,16 @@ export const AUDITOR_ADAPTERS = {
   // NOT here: no mutant in the corpus names them, and an adapter nothing drives is a row that
   // makes the sweep look wider than it is while the `none` arm quietly gets harder to satisfy.
   'check-ai-invariant-18.mjs:checkCappedOnce': (files) => checkCappedOnce(files),
+  // X1's capture rule, and the NARROWEST of that guard's four that fires on the plant, which is
+  // the whole reason it is the one named. Restoring the capture also trips rule 1, the reader
+  // census, because the controller is not one of the three modules allowed to touch `.toolCall`;
+  // but handed one file rule 1 ALSO reports that its three declared readers are absent from the
+  // scanned set, and those findings name other paths. Rule 5's `includes(target)` filter drops
+  // them, so naming rule 1 would pass today and would start depending on that filter. `checkBrand
+  // IsSoleMinted` and `checkToolCallReaders` are deliberately NOT here, for the reason the
+  // comments above give: no mutant drives them, and an adapter nothing drives makes the sweep look
+  // wider than it is while the `none` arm quietly gets harder to satisfy.
+  'check-ai-answer-minted.mjs:checkCaptureIsGone': (files) => checkCaptureIsGone(files),
   'check-ai-invariant-18.mjs:checkOneMint': (files) => checkOneMint(files),
   // D4-I4's cast rule, which exists for exactly one plant shape: the truncation the brand
   // refuses, written through a cast the brand cannot refuse. `checkMintIsReached` is not here
@@ -831,6 +842,23 @@ export function auditCoverage(mutants, nulls, debt, patternsInCoverage) {
   const patterns = Object.keys(mutants)
   const all = patterns.flatMap((pattern) => mutants[pattern])
 
+  // RULE 7's OTHER HALF, AND IT WAS READ BY NOBODY UNTIL X1 LOOKED. `patternsWithMutant` sat in
+  // the ledger beside `patternsWithNoMutant`, under a docblock saying in those words that rule 7
+  // holds both in both directions, and nothing in this file ever opened it: it read 50 against a
+  // corpus of 56, so it had been wrong for several rails and the only reader was a person who
+  // would take it as a fact. That is the R4 shape this bundle is named after, in the ledger whose
+  // job is to make a number answerable, and the cheap fix is the right one. It is held by EQUALITY
+  // rather than as a floor, because unlike the ceiling it is not a quantity anybody is trying to
+  // move in one direction: it is a restatement of the corpus, and a restatement that can lag is
+  // worse than no restatement at all.
+  if (debt.patternsWithMutant !== patterns.length) {
+    problems.push(
+      `rule 7, the ledger says patternsWithMutant is ${String(debt.patternsWithMutant)} and the ` +
+        `corpus carries ${patterns.length}. The field is a restatement of the corpus, so it is ` +
+        'held by equality: bring it with the diff that adds the pattern.'
+    )
+  }
+
   // Rule 7's floors, equality on nothing, minima on everything, because the corpus only grows.
   const counts = {
     patterns: patterns.length,
@@ -1326,7 +1354,10 @@ function selfTest() {
       ],
     }
     const nulls = [1, 2, 3]
-    const floorless = { patternsWithNoMutant: [], floorExceptions: {} }
+    // `patternsWithMutant` matches both fixtures, which carry one pattern each. It is here because
+    // the equality rule it feeds fires on `undefined` otherwise, and a fixture that violates a rule
+    // it is not testing leaves every case below passing for one reason less than it looks.
+    const floorless = { patternsWithNoMutant: [], floorExceptions: {}, patternsWithMutant: 1 }
 
     const single = auditCoverage(one, nulls, floorless, ['D1-I1'])
     check('r4 a single-site critical pattern fails', only(single.problems, 'rule 4').length === 1)
@@ -1391,6 +1422,32 @@ function selfTest() {
     check(
       'r7 the floors fire under the subject',
       only(auditCoverage(one, [], floorless, ['D1-I1']).problems, 'rule 7').length >= 1
+    )
+    // The restatement, held by equality in both directions. It drifted to 50 against a corpus of
+    // 56 while nothing read it at all, so the two cases are the two ways a restatement rots: a
+    // count left behind by a pattern that arrived, and one left behind by a pattern that left.
+    check(
+      'r7 a patternsWithMutant below the corpus fails',
+      only(
+        auditCoverage(twoSites, nulls, { ...floorless, patternsWithMutant: 0 }, ['D1-I1']).problems,
+        'restatement of the corpus'
+      ).length === 1
+    )
+    check(
+      'r7 a patternsWithMutant above the corpus fails too',
+      only(
+        auditCoverage(twoSites, nulls, { ...floorless, patternsWithMutant: 2 }, ['D1-I1']).problems,
+        'restatement of the corpus'
+      ).length === 1
+    )
+    check(
+      'r7 an absent patternsWithMutant fails rather than passing',
+      only(
+        auditCoverage(twoSites, nulls, { patternsWithNoMutant: [], floorExceptions: {} }, [
+          'D1-I1',
+        ]).problems,
+        'restatement of the corpus'
+      ).length === 1
     )
 
     // The severity map, held both ways. `floorless` carries no `severityOfOwed` at all, which is

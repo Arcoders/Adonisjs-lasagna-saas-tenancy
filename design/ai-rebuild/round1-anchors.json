@@ -10,10 +10,10 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 112,
-    "closed": 71,
-    "byHand": 83,
-    "repaired": 23
+    "open": 111,
+    "closed": 72,
+    "byHand": 85,
+    "repaired": 24
   },
   "rows": [
     {
@@ -301,7 +301,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "...(ai?.extract?.inspectBody === true ? { dlp: ai.outputDlp } : {}),",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "9e3c9f2",
+      "reason": "D3-I1's CRITICAL. REPAIRED IN PLACE, and the row stays open because the anchor is the gate's own `inspectBody` line, which the repair does not touch: what was wrong was never where the detectors are wired but which STRING they were handed. Every output control in this package measured `fragment.data`, and a `tool_call` frame carries `data: ''` with its payload in `toolCall.arguments`. So on the extract path the per-fragment bound admitted an answer of any size, the total bound charged it as zero characters, a detector configured against the answer inspected the empty string, and the host hook was handed nothing to mask.\n\nWHY IT STAYED INVISIBLE is the part worth keeping: invariant I8 was green throughout, its guard was correct, and the guard delegates depth to a behavioural spec that measures `fragment.data`. Nothing in that chain could see a second carrier, and nothing in the docs tier could see a false sentence, because the docs gates check that documentation EXISTS rather than that it is true.\n\nThe repair is in `fragment_pipeline.ts` and `output_gate.ts`: `measure` is the one place that decides which carrier a payload travels on, `applyPayload` writes a rewritten payload back onto it, and the window inspects `bounded.payload`. THE CORPUS READS THIS ROW AS CRITICAL AND THIS RAIL READS IT AS HIGH, which is a panel correction carried rather than smoothed over: the failure is an advertised control that does not run, and nothing crosses a tenant boundary. Its compliance half was replaced outright, because the evidence source the first draft named cannot exist at the seam it named; what lands instead is the `output.dlp` sentence naming both carriers."
     },
     {
       "location": "packages/ai/src/gateway/ai_extract_controller.ts:1991",
@@ -332,10 +334,12 @@
     {
       "location": "packages/ai/src/gateway/ai_extract_controller.ts:892",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const calls: { name: string; arguments: string }[] = []",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "9e3c9f2",
+      "reason": "D3-I1's high location, and the line the whole invariant is about. The anchor is `const calls: { name: string; arguments: string }[] = []` and it is gone, with the `calls.push(fragment.toolCall)` that filled it and the `calls.find(...)` that read it.\n\nA PRODUCER RUNS UPSTREAM OF EVERY GATE, which is the sentence the defect rests on. The spine builds its pipeline and admits only what the producer already yielded, so a value captured inside `produce` is the PROVIDER's string and not the one any control could have changed. The value that became the 200 body, the idempotency entry and the review hold came out of that local array, so on this path the output gate was a veto and nothing else: a stage returning `null` refused the answer, and a stage REWRITING a payload changed nothing at all. Three published statements said otherwise, the `redactOutput` config docblock among them.\n\nTHE REPAIR IS A MINT AND NOT A STRONGER SIGNATURE, which is the correction the adversarial review made to this invariant's first draft. Giving the gates a `MeasuredFragment` is necessary and nowhere near sufficient: under that design a stage rewriting a payload would still have changed nothing, because the answer was captured before any gate ran. The collector MINTS the answer from `admitted.payload`, which is what the gate returned, and `AdmittedPayload` is a branded string with one constructor, so re-adding the capture is `TS2322` at the repair loop's `raw:` assignment as well as a violation of `check-ai-answer-minted.mjs`. Watched both ways by planting the shipped shape whole."
     },
     {
       "location": "packages/ai/src/gateway/ai_extract_controller.ts:896",
@@ -630,9 +634,10 @@
       "location": "packages/ai/src/gateway/one_shot.ts:89",
       "severity": "high",
       "status": "open",
-      "anchorSource": "derived",
-      "anchor": "if ((admitted.event ?? DEFAULT_EVENT) !== DEFAULT_EVENT) return admitted",
-      "lines": 1
+      "anchorSource": "hand",
+      "anchor": "if (!isAnswer) return admitted",
+      "lines": 1,
+      "reason": "D2-I1's location rather than this rail's, RE-ANCHORED by X1 and deliberately still OPEN. The old anchor was `if ((admitted.event ?? DEFAULT_EVENT) !== DEFAULT_EVENT) return admitted`, the collector's event allow-list, and X1 rewrote it: `tool_call` joins the allowed set, because that is the carrier an extraction answer travels on, and the bound is charged against `admitted.payload` for both.\n\nIT IS NOT CLOSED AND THAT IS THE POINT OF RE-ANCHORING RATHER THAN CLAIMING IT. D2-I1 wants the accounting event-classified through an `ANSWER_PAYLOAD_BY_EVENT` map, which is the carrier rail's mechanism and not this one; X1 used an inline predicate, which is enough for the extract path and is not that map. Whether the carrier invariant is satisfied is D2's judgement, and closing somebody else's row on the strength of having moved its line is exactly how a work list comes to understate what is left. The ALLOW direction is kept from the shipped version and for its own stated reason: a deny-list would make every event added later part of the answer until somebody remembered otherwise."
     },
     {
       "location": "packages/ai/src/gateway/reference_gate.ts:130",
