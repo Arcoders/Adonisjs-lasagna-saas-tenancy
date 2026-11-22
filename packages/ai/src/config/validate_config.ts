@@ -1,3 +1,4 @@
+import { admittedChars, relationById } from './bound_relations.js'
 import { isIP } from 'node:net'
 import { checkToolDefinition } from './tool_definition_shape.js'
 import { resolveCompanionSettings } from './companion_settings.js'
@@ -50,8 +51,6 @@ import {
   MAX_AI_EXTRACT_REPAIR_ATTEMPTS,
   MAX_AI_MAX_EXTRACT_CHARS,
   AI_IDEMPOTENCY_MAX_BYTES,
-  AI_HOLD_ENVELOPE_HEADROOM_BYTES,
-  AI_HOLD_ENVELOPE_BYTES_PER_CHAR,
   MAX_AI_OUTPUT_PARSE_TIMEOUT_MS,
   MAX_AI_IMAGE_PREPARE_TIMEOUT_MS,
   MAX_AI_MAX_IMAGE_BYTES,
@@ -94,6 +93,8 @@ import {
   MAX_AI_COMPANION_TOKEN_TTL_MS,
 } from './constants.js'
 import { compileExtractSchema } from '../extraction/extract_schema.js'
+import { extractSchemaLeaves } from '../extraction/extract_audit.js'
+import { traceWorstCaseChars } from '../extraction/derivation_trace.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './image_preparer.js'
 import { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './document_paginator.js'
 import {
@@ -1096,7 +1097,7 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
     }
   }
 
-  assertExtractSchemas(extract.schemas)
+  assertExtractSchemas(extract.schemas, extract)
   assertExtractPrompt(extract.prompt)
 
   if (extract.inspectBody !== undefined && typeof extract.inspectBody !== 'boolean') {
@@ -1199,18 +1200,28 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
   )
   assertExtractReviewRules(extract.review, new Set(Object.keys(extract.schemas ?? {})))
   assertExtractBound('reviewTimeoutMs', extract.reviewTimeoutMs, 1, MAX_AI_REVIEW_TIMEOUT_MS)
+  // THE RELATIONS, FROM THE TABLE RATHER THAN WRITTEN OUT HERE. Each is a pair of
+  // numbers that are fine on their own and broken together, and the deployment is
+  // broken from the moment it boots: the crossing is a fixed property of the
+  // configuration, so the first request to reach the limit is paid for and then
+  // refused. One of these was checked here in an inline `if` and the other two were
+  // checked nowhere.
+  //
+  // `admittedChars` is the one derivation, so the number in the refusal and the
+  // number `MAX_AI_MAX_EXTRACT_CHARS` advertises cannot drift apart.
+  const holdRelation = relationById('review-hold')
+  const cacheRelation = relationById('answer-cache')
+  if (holdRelation === undefined || cacheRelation === undefined) {
+    // Not a host's fault and not reachable without an edit to the table, which is
+    // exactly why it refuses rather than skipping: a relation that stopped existing
+    // is a check that stopped running, and the boot is the last place that can say so.
+    fail('[ai] the derived bound relations are missing a row this check needs')
+  }
+
   // Only when review rules exist, because only a held answer goes through the
   // idempotency store's byte cap. A host with no rules never holds anything and has
   // no business being told to shrink its output for a control it does not use.
-  //
-  // The two ceilings are independent numbers that have to relate, and they were both
-  // 262_144: at the documented maximum a review was guaranteed to fail with
-  // `held_answer_too_large` after the provider had already been paid. This refuses
-  // that at boot instead. It cannot promise the converse (escaping and multi-byte
-  // characters are not boundable here), which is why the runtime code stays fatal.
-  const holdableChars = Math.floor(
-    (AI_IDEMPOTENCY_MAX_BYTES - AI_HOLD_ENVELOPE_HEADROOM_BYTES) / AI_HOLD_ENVELOPE_BYTES_PER_CHAR
-  )
+  const holdableChars = admittedChars(holdRelation)
   if (
     Array.isArray(extract.review) &&
     extract.review.length > 0 &&
@@ -1223,6 +1234,33 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
         `person, which leaves ${holdableChars} characters at most. As written, an ` +
         `extraction at the limit is paid for and then refused with held_answer_too_large. ` +
         `Lower maxOutputChars, or remove the review rules.`
+    )
+  }
+
+  // THE SECOND RELATION DOES NOT GET A REFUSAL OF ITS OWN, and that absence is the
+  // mechanism rather than a gap. Every 200 answer is cached so an Idempotency-Key
+  // can replay it, whether or not a person ever looks at it, and an entry over the
+  // store's cap is dropped, so the retry a client was told was free pays for the
+  // whole extraction again. That pair was checked nowhere. What closes it is that
+  // `MAX_AI_MAX_EXTRACT_CHARS` is DERIVED from this relation, so
+  // `assertExtractBound('maxOutputChars', …)` above already refuses every value the
+  // cache cannot hold, with its own message and the same number. A second check
+  // beside it would be the redundant device this bundle punishes: unreachable by
+  // construction, and therefore a control nobody could ever watch fail.
+  //
+  // WHAT IS NOT REDUNDANT is whether the two still agree. The constant writes the
+  // arithmetic out inline, because importing the table there would be a cycle, so a
+  // drift between the table and the published ceiling is exactly the two-authors
+  // problem this invariant is about, one layer up. Boot is where that is cheap to
+  // catch and free to state.
+  const cacheableChars = admittedChars(cacheRelation)
+  if (cacheableChars !== MAX_AI_MAX_EXTRACT_CHARS) {
+    fail(
+      `[ai] the answer-cache relation admits ${cacheableChars} characters and ` +
+        `MAX_AI_MAX_EXTRACT_CHARS advertises ${MAX_AI_MAX_EXTRACT_CHARS}. They are the same ` +
+        `number by construction or the published ceiling is one the cache cannot honour, which ` +
+        `is the defect this relation exists for. Not a host's fault: the two are written in ` +
+        `two files because importing the table into the constants would be a cycle.`
     )
   }
   // Zero is allowed and means "one attempt, no re-asks", which is a real posture:
@@ -1248,7 +1286,7 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
  * on the request path, and keeping them here would mean a second place that decides
  * what a schema is.
  */
-function assertExtractSchemas(schemas: AIExtractConfig['schemas']): void {
+function assertExtractSchemas(schemas: AIExtractConfig['schemas'], extract: AIExtractConfig): void {
   if (schemas === undefined) return
   if (typeof schemas !== 'object' || schemas === null || Array.isArray(schemas)) {
     fail('[ai] config.ai.extract.schemas, when set, must be an object keyed by schema name')
@@ -1266,11 +1304,71 @@ function assertExtractSchemas(schemas: AIExtractConfig['schemas']): void {
           `The key is what a request names and what the audit row records, so they have to agree.`
       )
     }
+    let compiled
     try {
-      compileExtractSchema(declaration)
+      compiled = compileExtractSchema(declaration)
     } catch (error) {
       fail(`[ai] config.ai.extract.schemas.${key}: ${(error as Error).message}`)
     }
+    assertTraceFits(key, compiled, extract)
+  }
+}
+
+/**
+ * THE THIRD RELATION: can a trace for this schema ever fit its own cap.
+ *
+ * Here rather than beside the other two, because this one is per SCHEMA and they are
+ * per deployment: it needs the compiled leaves, which exist for exactly as long as
+ * the loop above runs. The figure is an exact upper bound and not an estimate, for
+ * the reason `traceWorstCaseChars` argues: nothing model-authored enters a trace, so
+ * every varying term is a host-authored name or a bounded primitive.
+ *
+ * It refuses a deployment whose EVERY answer would lose its explanation. A
+ * deployment where some answers do is the runtime event's business, and the split is
+ * what keeps the boot refusal honest: the reference count is the one term a schema
+ * does not bound, since how many identifiers an answer carries is the model's.
+ */
+function assertTraceFits(
+  key: string,
+  compiled: ReturnType<typeof compileExtractSchema>,
+  extract: AIExtractConfig
+): void {
+  const relation = relationById('derivation-trace')
+  if (relation === undefined) {
+    fail('[ai] the derived bound relations are missing the derivation-trace row')
+  }
+  const reviewNames = Array.isArray(extract.review)
+    ? extract.review.map((rule) => String((rule as { name?: unknown }).name ?? ''))
+    : []
+  const ruleNames = Array.isArray(extract.predicates)
+    ? extract.predicates.map((rule) => String((rule as { name?: unknown }).name ?? ''))
+    : []
+  const worst = traceWorstCaseChars({
+    fieldPaths: extractSchemaLeaves(compiled).map((leaf) => leaf.path),
+    ruleNames,
+    reviewRuleNames: reviewNames,
+    // THE CEILING AND NOT THE CONFIGURED VALUE, which is both more conservative and
+    // the reason this file does not import the reference gate. A boot bound has to
+    // hold for whatever a host may set, and `MAX_AI_REFERENCES_PER_ANSWER` is the
+    // most they can; reading the resolved setting would also pull `reference_gate.ts`
+    // into this validator's value closure, and with it `runtime/host_deadline.ts`,
+    // which `check-ai-validate-config-is-leaf.mjs` refuses by directory. It caught
+    // that edge on the first run, which is the rule covering the heavy module created
+    // tomorrow exactly as its own register row says.
+    maxReferences: MAX_AI_REFERENCES_PER_ANSWER,
+    longestReferenceKind: compiled.referenceFields.reduce(
+      (longest, field) => Math.max(longest, field.kind.length),
+      0
+    ),
+  })
+  if (worst > relation.ceilingBytes) {
+    fail(
+      `[ai] config.ai.extract.schemas.${key} declares enough fields, rules and references that ` +
+        `its derivation trace needs up to ${worst} characters, against a cap of ` +
+        `${relation.ceilingBytes}. Every answer for this schema would have its trace DISCARDED, ` +
+        `so the audit row that somebody asks about is the one with no account of itself. Split ` +
+        `the schema, shorten the field paths, or lower referenceBudget.`
+    )
   }
 }
 

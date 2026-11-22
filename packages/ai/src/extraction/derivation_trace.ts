@@ -1,4 +1,5 @@
 import { AI_DERIVATION_TRACE_MAX_CHARS, AI_DERIVATION_TRACE_VERSION } from '../config/constants.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import type { ExtractedFieldNote } from './extract_audit.js'
 import type { PredicateAnswer, PredicateOutcome } from './field_predicates.js'
 import type { ResolvedReference } from './reference_gate.js'
@@ -33,6 +34,63 @@ import type { ResolvedReference } from './reference_gate.js'
  * the auditable fact; the sentence was for the person deciding, and it belongs to that
  * moment rather than to the record.
  */
+
+/**
+ * The longest trace a deployment's own declarations can produce, in characters.
+ *
+ * AN EXACT UPPER BOUND AND NOT AN ESTIMATE, which is where this parts company with
+ * the review that read it as one, and the reason is that every varying term is
+ * either host-authored and known at boot or a bounded primitive. `fields` is one
+ * entry per compiled LEAF, `rules` and `review` are one per declared rule,
+ * `references` are capped by `settings.maxReferences`, and the only strings are
+ * paths and names the host wrote. Nothing model-authored enters the trace at all,
+ * which is the property the whole module exists for.
+ *
+ * So this is arithmetic over declarations rather than a serialized sample. It is
+ * deliberately NOT `JSON.stringify` of a representative trace: a representative
+ * trace is a guess about which paths are longest, and the wording "serialize a
+ * representative trace" in the first design is what invited the estimate reading.
+ *
+ * It overcounts in one direction on purpose: `JSON.stringify` escapes a quote or a
+ * backslash in a host-authored path to two characters, so each string is charged
+ * twice its length plus its quotes and separator. A host whose paths contain no
+ * quotes pays for an envelope it does not use, which is the correct direction for a
+ * bound that refuses a boot.
+ */
+export function traceWorstCaseChars(input: {
+  /** Leaf paths of every declared schema, longest first or in any order. */
+  readonly fieldPaths: readonly string[]
+  readonly ruleNames: readonly string[]
+  readonly reviewRuleNames: readonly string[]
+  /** `settings.maxReferences`: the most identifiers one answer may carry. */
+  readonly maxReferences: number
+  /** The longest `x-ref` kind any declared schema names. */
+  readonly longestReferenceKind: number
+}): number {
+  // Each string is charged twice its length, for the worst case where every
+  // character is one JSON escapes, plus the two quotes and a separator.
+  const quoted = (length: number): number => length * 2 + 3
+  const fields = input.fieldPaths.reduce(
+    // `{"path":…,"answered":false,"confidence":-1.7976931348623157e+308}` and a comma.
+    (total, path) => total + quoted(path.length) + 70,
+    0
+  )
+  const rules = input.ruleNames.reduce(
+    // `{"name":…,"onFail":"block","verdict":"no_answer"}` and a comma.
+    (total, name) => total + quoted(name.length) + 52,
+    0
+  )
+  const review = input.reviewRuleNames.reduce((total, name) => total + quoted(name.length) + 1, 0)
+  // A reference is a path and a kind, and the path is a schema leaf, so it is
+  // charged at the LONGEST leaf rather than at its own: which leaves carry `x-ref`
+  // is host-authored, and charging each at the longest is the direction a boot
+  // refusal has to err in.
+  const longestPath = input.fieldPaths.reduce((longest, p) => Math.max(longest, p.length), 0)
+  const references =
+    input.maxReferences * (quoted(longestPath) + quoted(input.longestReferenceKind) + 40)
+  // `{"v":N,"fields":[],"rules":[],"references":[],"review":[]}`.
+  return 64 + fields + rules + review + references
+}
 
 /** One field of the declared schema and what became of it. */
 export interface DerivationField {
@@ -92,6 +150,15 @@ export function buildDerivationTrace(input: {
   readonly rules: readonly PredicateOutcome[]
   readonly references: readonly DerivationReference[]
   readonly review: readonly string[]
+  /**
+   * Whose extraction this is, for the guard event when the trace is DROPPED.
+   *
+   * Optional, because this function is pure and several specs call it bare, and the
+   * event carries the tenant only when a caller knew one. It is not written into the
+   * trace: a tenant id is not part of how an answer came to be, and the row the
+   * trace lands on already carries it.
+   */
+  readonly tenantId?: string | undefined
 }): string | null {
   const trace: DerivationTrace = {
     v: AI_DERIVATION_TRACE_VERSION,
@@ -126,5 +193,28 @@ export function buildDerivationTrace(input: {
   }
 
   const serialized = JSON.stringify(trace)
-  return serialized.length > AI_DERIVATION_TRACE_MAX_CHARS ? null : serialized
+  if (serialized.length <= AI_DERIVATION_TRACE_MAX_CHARS) return serialized
+
+  // DROPPED, AND SAID OUT LOUD. The drop itself stays: an audit row has to exist and
+  // refusing a request whose answer was computed and paid for is worse than losing
+  // its explanation, which is the fail-OPEN posture `#saveDurable`'s own docblock
+  // argues for one rail over. What was wrong was never the direction, it was the
+  // silence. The one row anybody needed an explanation for was the one with none,
+  // and nothing in the package could tell you it had happened.
+  //
+  // Boot refuses the configuration this is CERTAIN to happen on, through the
+  // `derivation-trace` relation; this is the arm for the one where it merely can,
+  // because a schema's leaf paths and a host's rule names are bounded at boot while
+  // the number of references an answer carries is not.
+  emitAiGuardEvent('guard.ai_derivation_trace_dropped', {
+    ...(input.tenantId !== undefined ? { tenantId: input.tenantId } : {}),
+    metadata: {
+      chars: serialized.length,
+      cap: AI_DERIVATION_TRACE_MAX_CHARS,
+      fields: trace.fields.length,
+      rules: trace.rules.length,
+      references: trace.references.length,
+    },
+  })
+  return null
 }

@@ -2,6 +2,7 @@ import { admissionFor } from '../../../../src/egress/provider_circuit.js'
 import { clientScopeFor } from '../../../helpers/idempotency_doubles.js'
 import { classifyEgressFailure } from '../../../../src/egress/egress_outcome.js'
 import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
+import { buildDerivationTrace } from '../../../../src/extraction/derivation_trace.js'
 import { test } from '@japa/runner'
 import { leaseAlwaysAcquires } from '../../../helpers/purge_lease_doubles.js'
 import { heldReservation } from '../../../helpers/quota_holds.js'
@@ -389,6 +390,54 @@ async function idempotencyReplay(content: string): Promise<unknown> {
     service.operationMac({ ...IDEMPOTENCY_ASK, messages: [{ role: 'user', content }] }),
     { op: 'chat', kind: 'sse' }
   )
+}
+
+/**
+ * Save one JSON answer against a declared byte cap, and report whether it landed.
+ *
+ * The CAP is the parameter and the entry is fixed, which is what keeps the two arms
+ * of the recipe about one decision: whether the comparison fires, not whether a
+ * quarter of a megabyte can be allocated in a unit spec.
+ */
+async function oversizedIdempotencyEntry(maxBytes: number): Promise<boolean> {
+  const data = new Map<string, string>()
+  const service = new AiIdempotencyService({
+    store: {
+      async get(tenantId, key) {
+        return data.get(`${tenantId}|${key}`)
+      },
+      async getShared(tenantId, key) {
+        return { tier: 'shared', value: data.get(`${tenantId}|${key}`) ?? null }
+      },
+      async set(tenantId, key, value) {
+        data.set(`${tenantId}|${key}`, value)
+      },
+      async hasSharedTier() {
+        return true
+      },
+      async setShared(tenantId, key, value) {
+        data.set(`${tenantId}|${key}`, value)
+        return { tier: 'shared' }
+      },
+    },
+    macKey: deriveAiIdempotencyMacKey('matrix-oversized-app-key'),
+    maxBytes,
+  })
+  const scope = clientScopeFor({
+    tenantId: tenant.id,
+    principal: 'user-1',
+    sessionId: null,
+    headerKey: 'oversized-1',
+  })
+  await service.save(scope, {
+    v: 5,
+    kind: 'json',
+    op: service.operationMac(IDEMPOTENCY_ASK),
+    status: 200,
+    body: JSON.stringify({ total: '1'.repeat(2_000) }),
+    result: { tokensSettled: 3, fragments: 0 },
+  })
+  return data.size > 0
 }
 
 interface TripRecipe {
@@ -1326,6 +1375,46 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         schemaName: 'invoice',
         signal: new AbortController().signal,
       }),
+  },
+  'guard.ai_derivation_trace_dropped': {
+    reach: 'guarded',
+    // A trace over its cap. Driven with field NOTES rather than with one giant name,
+    // because that is the shape that actually grows: a schema with a lot of leaves,
+    // which is what the boot relation bounds and what a real deployment has.
+    trip: () =>
+      buildDerivationTrace({
+        tenantId: tenant.id,
+        fields: Array.from({ length: 400 }, (_unused, i) => ({
+          path: `invoice.lines[${i}].amount`,
+          answered: true,
+          confidence: 0.9,
+        })),
+        rules: [],
+        references: [],
+        review: [],
+      }),
+    expectThrow: null,
+    // The same trace shape, small enough to keep. The null arm varies the SIZE and
+    // nothing else, because size is the only thing this event is about.
+    happy: () =>
+      buildDerivationTrace({
+        tenantId: tenant.id,
+        fields: [{ path: 'invoice.total', answered: true, confidence: 0.9 }],
+        rules: [],
+        references: [],
+        review: [],
+      }),
+  },
+  'guard.ai_idempotency_entry_oversized': {
+    reach: 'guarded',
+    // An entry over the store's cap. The cap is lowered on the service rather than
+    // the body inflated to a quarter of a megabyte, because what is under test is
+    // the comparison and not the allocator.
+    trip: () => oversizedIdempotencyEntry(64),
+    expectThrow: null,
+    // The SAME entry against a cap it fits. Varying the cap and not the entry is
+    // what keeps the two arms about one decision.
+    happy: () => oversizedIdempotencyEntry(64_000),
   },
   'guard.ai_predicate_no_answer': {
     reach: 'guarded',

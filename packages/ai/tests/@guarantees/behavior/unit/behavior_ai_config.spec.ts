@@ -5,6 +5,7 @@ import {
   AI_IDEMPOTENCY_MAX_BYTES,
   AI_HOLD_ENVELOPE_HEADROOM_BYTES,
   AI_HOLD_ENVELOPE_BYTES_PER_CHAR,
+  MAX_AI_MAX_EXTRACT_CHARS,
 } from '../../../../src/config/constants.js'
 import { defineAiConfig, type AiConfig } from '../../../../src/config/define_config.js'
 
@@ -1249,6 +1250,11 @@ test.group('behavior: the review rules that hold an answer for a person', () => 
   // in the open, and weighs against the docs.
   const HOLDABLE_CHARS = 86_016
 
+  // The cache relation's own figure, pinned as a literal for the reason the one above
+  // is: a spec that reads the constant cannot tell anybody the published ceiling moved,
+  // and this one moved by a third. `(262144 - 1024) / 3`.
+  const CACHEABLE_CHARS = 87_040
+
   test('the holdable ceiling is the number this package has decided on', ({ assert }) => {
     // Pinned against the arithmetic so the two cannot drift apart silently, and pinned
     // as a literal so the arithmetic cannot be changed without saying so here.
@@ -1347,6 +1353,49 @@ test.group('behavior: the review rules that hold an answer for a person', () => 
     assert.doesNotThrow(() =>
       assertAiConfig(withExtract({ schemas, review: [rule()], maxOutputChars: HOLDABLE_CHARS }))
     )
+  })
+
+  test('an output ceiling too large to ever be CACHED is refused with no review rules', ({
+    assert,
+  }) => {
+    // THE SECOND RELATION, and what makes it a different one is the absent condition:
+    // the case above only fires with review rules configured, because only a HELD
+    // answer goes through the store for a person. Every 200 answer goes through it
+    // for an `Idempotency-Key`, whether or not anybody ever looks at it, and an entry
+    // over the cap is DROPPED, so the retry a client was told was free pays for the
+    // whole extraction again. That pair was checked nowhere.
+    //
+    // THE REFUSAL IS THE ORDINARY BOUND CHECK'S and that is the point rather than a
+    // compromise. The cache relation does not get a check of its own, because
+    // `MAX_AI_MAX_EXTRACT_CHARS` is DERIVED from it, so `assertExtractBound` already
+    // refuses every value the cache cannot hold, at the same number. A second check
+    // beside it would be unreachable by construction, which is a control nobody
+    // could watch fail. No review rules here, which is what separates this case from
+    // the one above: the ceiling binds a host who declared none.
+    assert.throws(
+      () => assertAiConfig(withExtract({ schemas, maxOutputChars: CACHEABLE_CHARS + 1 })),
+      /maxOutputChars/
+    )
+    assert.doesNotThrow(() =>
+      assertAiConfig(withExtract({ schemas, maxOutputChars: CACHEABLE_CHARS }))
+    )
+  })
+
+  test('the published ceiling IS the cacheable one, not an independent literal', ({ assert }) => {
+    // The documentation break, asserted where somebody reads it. `MAX_AI_MAX_EXTRACT_CHARS`
+    // was 262_144 and so was the store's cap, so the advertised maximum filled the
+    // whole store with answer characters before the envelope was written and nothing
+    // said so. The two are one number now, which is what makes the boot refusal above
+    // and the clamp a host actually gets the same decision.
+    assert.equal(MAX_AI_MAX_EXTRACT_CHARS, CACHEABLE_CHARS)
+    assert.equal(CACHEABLE_CHARS, 87_040)
+    // And it is BELOW the hold figure, which is the ordering that has to hold: a cache
+    // entry carries the answer plus the operation MAC, the settled token counts and a
+    // status, so it has less room for the answer than a hold does. Reusing the hold's
+    // envelope for the cache was the first design's actual error, and this is the
+    // assertion that would have caught it.
+    assert.isBelow(CACHEABLE_CHARS, HOLDABLE_CHARS + 1_025)
+    assert.isAbove(CACHEABLE_CHARS, HOLDABLE_CHARS)
   })
 
   test('the recommended value in the error message is one the validator accepts', ({ assert }) => {

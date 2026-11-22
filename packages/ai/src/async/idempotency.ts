@@ -1453,9 +1453,17 @@ export default class AiIdempotencyService {
   }
 
   /**
-   * Persist a completed response for replay. Silently skips when the payload
-   * exceeds the byte cap or the store misbehaves: caching is best-effort and
-   * must never fail a stream that already succeeded.
+   * Persist a completed response for replay. Skips when the payload exceeds the
+   * byte cap or the store misbehaves: caching is best-effort and must never fail a
+   * stream that already succeeded.
+   *
+   * IT USED TO SAY "SILENTLY SKIPS" AND MEANT IT, which is the half X6 removes. The
+   * skip stays, because the alternative is failing a request whose answer was
+   * computed and paid for; what is gone is the silence. An `Idempotency-Key` is a
+   * promise that a retry is free, and an entry that was never written turns it into
+   * a promise the deployment cannot keep, at full provider price, on exactly the
+   * largest answers. Boot refuses the configuration where that is CERTAIN, through
+   * the `answer-cache` relation; this reports the one where it merely happened.
    *
    * Use {@link saveDurable} instead whenever something downstream will be told the
    * entry exists. This one CANNOT report failure, by design, so a caller that acts on
@@ -1474,7 +1482,18 @@ export default class AiIdempotencyService {
     options: { readonly ttlMs?: number } = {}
   ): Promise<void> {
     const payload = JSON.stringify(response)
-    if (Buffer.byteLength(payload, 'utf8') > this.#maxBytes) return
+    const bytes = Buffer.byteLength(payload, 'utf8')
+    if (bytes > this.#maxBytes) {
+      emitAiGuardEvent('guard.ai_idempotency_entry_oversized', {
+        tenantId: scope.tenantId,
+        // Counts and the entry's SHAPE, never its body. `kind` is the discriminant,
+        // which is what tells an operator whether it is the extraction answers or
+        // the replayed SSE frames that stopped fitting, and those are different
+        // conversations with different fixes.
+        metadata: { bytes, cap: this.#maxBytes, kind: response.kind },
+      })
+      return
+    }
     // Save is best-effort by contract (it must never fail a stream that already
     // succeeded), so it stays `fail-open` regardless of the configured read policy:
     // both the epoch read and the write skip silently on an outage.

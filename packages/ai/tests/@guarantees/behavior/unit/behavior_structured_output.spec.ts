@@ -420,7 +420,18 @@ test.group('behavior: resolving the extract settings', () => {
       maxRepairAttempts: 99,
       parseTimeoutMs: 10_000_000,
     })
-    assert.equal(resolved.maxOutputChars, 262_144)
+    // 87_040 AND NOT 262_144, which is X6's documentation break landing where a
+    // reader meets it. The old figure was an independent literal whose argument was
+    // that text past it never accumulates upstream; the number that actually binds
+    // is what the idempotency store can HOLD, and an answer at the old ceiling
+    // filled the store's entire cap with its own characters before the envelope was
+    // written, so the cache entry was dropped and the retry a client was told it
+    // could make paid for the extraction again. It is derived from the cache
+    // relation now, `(262144 - 1024) / 3`, so the advertised ceiling and the boot
+    // refusal are one number. Asserted as the literal rather than against the
+    // constant on purpose: a spec that reads the constant cannot tell anybody the
+    // published figure moved.
+    assert.equal(resolved.maxOutputChars, 87_040)
     assert.equal(resolved.maxRepairAttempts, 3)
     assert.equal(resolved.parseTimeoutMs, 30_000)
   })

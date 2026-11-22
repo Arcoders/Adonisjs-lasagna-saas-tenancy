@@ -2173,6 +2173,36 @@ export const REGISTER = [
     why: "P5's import half, three rules over `packages/ai/src`, holding the property the document was reaching for in a form this tree admits. Rule 1 forbids SEVEN named modules in the TRANSITIVE value-edge closure of the entry, the controller plus the six whose load cost is the reason the leaf exists, and transitive is the whole point: the way this regresses is not `validate_config -> controller`, which a reviewer stops, but a validator reaching a rail module that reaches one of these, which no reviewer reading one diff can see. WATCHED: one planted value import of the controller produced THIRTY findings, all seven forbidden modules plus four escaped directories, which is the argument for the transitive form stated as a measurement. Type-only edges are ignored because they are erased, which is why the controller's own `import type AiRateLimiter` beside its value import of the same module is not a contradiction; a bare side-effect import IS counted, since the module runs, which is the case `carry-readers.mjs` was found blind to in the kernel bundle; a mixed named list is an edge, since one value binding loads the module. Rule 2 is the direction that forbids nothing and the state it covers is the SHIPPED one: an entry that stops reaching the resolver is a boot validator judging bounds it does not resolve, which is how the TTL defaults came to be restated by hand with no ceiling, and a deny list alone is green over it. Rule 3 is the conservative half, because rule 1 can only forbid a module somebody has already written and is blind to a heavy module created tomorrow: the closure must stay inside FOUR admitted directories, `config/` being the entry's own and the other three being exactly the TARGET_RULES rows `src/module_graph.ts` already carries for this file, so this guard agrees with the module graph rather than inventing a second opinion about it. A fifth directory is a finding, which costs a conversation rather than an incident. WHAT IT CANNOT DO, said in its own header: it prevents the import-graph regression and not the restatement, so an author who COPIES the resolver's body into this file satisfies every rule here. `check-ai-single-resolver.mjs` is the one that catches that, and the two are a pair. 21 self-test cases",
   },
   {
+    file: 'check-ai-bound-relations.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 06-extraction.md, X6 (D3-I6), extended by 13-config-boot.md's B2",
+    // NAMED HERE BECAUSE TWO DESIGN DOCUMENTS ALREADY NAME IT. `13-config-boot.md`'s B2 extends
+    // this corpus instead of writing a second scan and cites this file by name, and X6 only said
+    // "a source scan runs in `npm run check`" until the bundle-wide reconciliation. A citation
+    // nobody can resolve in the document it points at is the docs-tier failure that bundle
+    // indicts, committed inside the design bundle, so the file exists under the name both
+    // documents use.
+    //
+    // WHAT NO TYPE REACHES is the ABSENCE of a relation, which is the whole class. A new ceiling
+    // constant is a perfectly good `export const`, and the pair it forms with somebody's config
+    // is invisible in every build, every type and every spec; the deployment is broken from the
+    // moment it boots, because the crossing is a fixed property of the configuration rather than
+    // of any request. Three such pairs existed. ONE was checked, in an inline `if`, and the other
+    // two were checked nowhere.
+    //
+    // THE CACHE RELATION GETS NO REFUSAL OF ITS OWN and that absence is deliberate: because
+    // `MAX_AI_MAX_EXTRACT_CHARS` is DERIVED from it, the ordinary bound check already refuses
+    // every value the cache cannot hold, at the same number, so a second check beside it would be
+    // unreachable by construction and therefore a control nobody could watch fail. What boot does
+    // check is that the table and the published constant still AGREE, since the constant writes
+    // its arithmetic inline to avoid a cycle.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: putting the literal
+    // `262_144` back turns rule 4 red naming that exact figure, which is the number that shipped.
+    why: "X6's scan, four rules over `packages/ai/src/config`, and it is the instrument for a defect whose whole shape is an ABSENCE. Rule 1: every `AI_*_MAX_BYTES` or `AI_*_MAX_CHARS` constant either appears in `AI_DERIVED_BOUND_RELATIONS` by name or carries an `@bound-unrelated` annotation in its own docblock; the annotation lives beside the constant rather than in a table here, because that is where the next author writes the next one. Rule 2 floors that reason at 40 characters, on the floor `18-verification.md` already applies to a mutant's `why`, because a bare `unrelated` marker is the shape the rule exists to stop somebody reaching for. Rule 3 holds every `ceiling` a row names against the real exports, so a renamed constant is red rather than a row describing nothing, and refuses an empty table. Rule 4 refuses `MAX_AI_MAX_EXTRACT_CHARS` as a literal: as independent literals it and `AI_IDEMPOTENCY_MAX_BYTES` were BOTH 262_144, so the package advertised a maximum its own idempotency store could not hold and an answer at the documented ceiling was cached by nothing. Measured at eleven ceilings declared unrelated and two in relations. WHAT IT CANNOT DO, in its own header: it reads a NAME, so a ceiling called something else opts out, and it cannot tell a true `@bound-unrelated` from a plausible one, which is the footing `check-isthmus-pillar.mjs` states about copied rows. What it buys is that the next ceiling cannot be added in silence. 14 self-test cases",
+  },
+  {
     file: 'check-ai-host-seam-outcome.mjs',
     state: ACTIVE,
     selfTest: true,
