@@ -137,6 +137,17 @@ test.group('AIException', () => {
       output_exactness_violated: false,
       // The host's own validator, not the model: same family as image_prepare_failed.
       output_parse_unavailable: true,
+      // The host's own SCHEMA, not their validator and not the model. Fatal, and
+      // this is the one classification in the group that was costing money: the
+      // catch filed it as output_schema_invalid, which the loop re-asks, so a
+      // declaration no call could satisfy was bought once per repair attempt.
+      extract_schema_unusable: false,
+      // This deployment's ceiling and this deployment's gate. The same answer
+      // crosses the same bound and the same bytes meet the same detector, so
+      // neither is transient; they are two codes because the operator's move
+      // differs, raise a limit against read what the detector caught.
+      output_bound_exceeded: false,
+      output_gate_refused: false,
       // A model that declined declines the identical prompt again; an unrecognized
       // stop reason cannot be made meaningful by asking twice. Both need a change,
       // not a backoff.

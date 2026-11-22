@@ -224,6 +224,22 @@ const INVOICE_SCHEMA = compileExtractSchema({
   },
 })
 
+/**
+ * A schema that COMPILES and cannot be enforced, which is the pair this rail is about.
+ *
+ * `pattern` is a keyword the shipped subset checker refuses by name, and
+ * `compileExtractSchema` does not look for it, so the fault is a request-path
+ * throw rather than a boot refusal. That gap is why the catch could file it as
+ * the model's problem for as long as it did.
+ */
+const UNENFORCEABLE_SCHEMA = compileExtractSchema({
+  name: 'invoice',
+  schema: {
+    type: 'object',
+    properties: { iban: { type: 'string', pattern: '^[A-Z]{2}' } },
+  },
+})
+
 const LEDGER_TENANT = '11111111-1111-4111-8111-111111111111'
 const LEDGER_KEY = 'f'.repeat(64)
 /** T7: a claim records WHO approved it, so the row can be reached by a per-user erasure. */
@@ -1393,6 +1409,34 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       }),
     expectThrow: null,
     // The same amount written the way an exact field must be written.
+    happy: () =>
+      validateStructuredOutput({
+        schema: INVOICE_SCHEMA,
+        raw: '{"total":"12.30"}',
+        settings: resolveExtractSettings(undefined),
+        signal: new AbortController().signal,
+        tenantId: tenant.id,
+      }),
+  },
+  'guard.ai_extract_schema_unusable': {
+    reach: 'guarded',
+    // The host's own declaration, not the model's answer: the value offered here
+    // satisfies `type: 'string'` and the refusal is about the keyword beside it.
+    // It emits without throwing, like its neighbour, and the loop above it reads
+    // the terminal rejection and stops instead of buying a re-ask.
+    trip: () =>
+      validateStructuredOutput({
+        schema: UNENFORCEABLE_SCHEMA,
+        raw: '{"iban":"NL91"}',
+        settings: resolveExtractSettings(undefined),
+        signal: new AbortController().signal,
+        tenantId: tenant.id,
+      }),
+    expectThrow: null,
+    // The SAME answer against a schema this checker can enforce. The null arm has
+    // to vary the schema rather than the value, because the value was never what
+    // the refusal was about, and an arm that varied the value would have passed
+    // with the defect in place.
     happy: () =>
       validateStructuredOutput({
         schema: INVOICE_SCHEMA,

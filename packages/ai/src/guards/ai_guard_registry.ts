@@ -836,6 +836,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-02-03',
   },
   {
+    id: 'guard.ai_extract_schema_unusable',
+    pillar: 'guard',
+    bugClass: 'config-drift',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_extract_schema:rejected',
+    severity: 'high',
+    evidence: {
+      kind: 'invariant',
+      ref: "X3: the host's own extraction schema declares something this checker cannot enforce, or the checker itself raised something it does not throw, so no answer can be judged against it. Its own id rather than a fourth `rejection` under ai_output_schema_invalid, whose entry scopes itself in its own words to \"one class of event (the model's answer was not usable)\": this is the other class, a declaration in one of the operator's own files, and the two were byte-identical before this rail. That identity is what cost money rather than clarity. The catch classified every non-exactness failure as the re-askable verdict, so a schema fault was bought `1 + maxRepairAttempts` times per request, up to four whole priced provider calls that could not succeed, and the operator reading the counter saw a model that would not comply. Severity high and not the warn its neighbour carries, because the rate an operator should expect is zero: a model writing the wrong shape is ordinary operation, and a schema that cannot be enforced is a deployment that needs editing. It is fail-closed and non-re-askable by construction, through `CODE_BY_TERMINAL`",
+    },
+    guardFile: 'src/extraction/structured_output.ts',
+    reviewed: '2026-11-22',
+    nextReview: '2027-05-22',
+  },
+  {
     id: 'guard.ai_reference_unresolved',
     pillar: 'guard',
     bugClass: 'unverified-model-claim',

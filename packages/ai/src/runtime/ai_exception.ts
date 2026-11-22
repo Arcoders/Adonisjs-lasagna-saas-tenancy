@@ -107,6 +107,17 @@ export const AI_ERROR_CODES = [
   'output_schema_invalid',
   'output_exactness_violated',
   'output_parse_unavailable',
+  // the host's own extraction schema is unusable, so no answer can be checked against
+  // it. Kept apart from output_schema_invalid because that one says the MODEL wrote
+  // something the schema refuses, which another call can fix, and this one says the
+  // declaration itself cannot be enforced, which another call buys again at full price
+  'extract_schema_unusable',
+  // the answer crossed this deployment's total bound, and the output gate refused
+  // bytes the answer was carrying. Two codes rather than one because the fixes have
+  // nothing in common: the first is a ceiling somebody raises, the second is a leak
+  // somebody reads, and the single code they shared named the first for both
+  'output_bound_exceeded',
+  'output_gate_refused',
   // the model declined to answer, or stopped for a reason this package has never
   // seen and therefore cannot call a completed answer
   'output_stop_unexpected',
@@ -305,6 +316,18 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // 503 like image_prepare_failed and for the same reason, and deliberately NOT a
   // 502, so "our validator is down" is never read as "the vendor is misbehaving".
   output_parse_unavailable: 503,
+  // A 500, like model_catalog_invalid and for the identical reason: the deployment's
+  // own declaration is the thing that is wrong. Deliberately not the 502 its
+  // neighbours carry, because a 502 sends an operator to the vendor, and the schema
+  // this refusal is about is one of their own files.
+  extract_schema_unusable: 500,
+  // Both 502s, the same family as the three answer failures above: the request was
+  // well-formed, we were well-behaved, and what came back cannot be used. They are
+  // apart from each other because one is this host's ceiling and one is this host's
+  // gate, and an operator reading a single code for both goes and raises a limit
+  // when what happened is that a detector caught something leaving.
+  output_bound_exceeded: 502,
+  output_gate_refused: 502,
   // 422, and deliberately not a 502 like the three above. Nothing malfunctioned:
   // the model was asked something and it declined, or it stopped for a reason
   // whose meaning this package cannot vouch for. The request was well-formed and
@@ -554,6 +577,17 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // The rail, not the answer: a validator that timed out under load answers the
   // next attempt, exactly like image_prepare_failed.
   output_parse_unavailable: 'retryable',
+  // All three fatal, and the schema one is the money half of this rail: a
+  // declaration this checker cannot enforce is unenforceable on the next call too,
+  // so re-asking buys the identical refusal once per configured repair attempt.
+  // Filing it as re-askable is what charged a host up to four provider calls for a
+  // fault in one of their own files.
+  extract_schema_unusable: 'fatal',
+  // The same answer crosses the same ceiling, and the same bytes meet the same
+  // detector. Neither is a transient condition, and neither is a provider-health
+  // signal: a retryable classification here would have a client hammer a bound.
+  output_bound_exceeded: 'fatal',
+  output_gate_refused: 'fatal',
   // A model that declined declines the identical prompt again, so a backoff loop
   // buys nothing but the same refusal at full price; the client's move is a
   // different prompt or a different model. An unrecognized stop reason is fatal

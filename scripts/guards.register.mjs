@@ -2153,6 +2153,37 @@ export const REGISTER = [
     why: "P5's import half, three rules over `packages/ai/src`, holding the property the document was reaching for in a form this tree admits. Rule 1 forbids SEVEN named modules in the TRANSITIVE value-edge closure of the entry, the controller plus the six whose load cost is the reason the leaf exists, and transitive is the whole point: the way this regresses is not `validate_config -> controller`, which a reviewer stops, but a validator reaching a rail module that reaches one of these, which no reviewer reading one diff can see. WATCHED: one planted value import of the controller produced THIRTY findings, all seven forbidden modules plus four escaped directories, which is the argument for the transitive form stated as a measurement. Type-only edges are ignored because they are erased, which is why the controller's own `import type AiRateLimiter` beside its value import of the same module is not a contradiction; a bare side-effect import IS counted, since the module runs, which is the case `carry-readers.mjs` was found blind to in the kernel bundle; a mixed named list is an edge, since one value binding loads the module. Rule 2 is the direction that forbids nothing and the state it covers is the SHIPPED one: an entry that stops reaching the resolver is a boot validator judging bounds it does not resolve, which is how the TTL defaults came to be restated by hand with no ceiling, and a deny list alone is green over it. Rule 3 is the conservative half, because rule 1 can only forbid a module somebody has already written and is blind to a heavy module created tomorrow: the closure must stay inside FOUR admitted directories, `config/` being the entry's own and the other three being exactly the TARGET_RULES rows `src/module_graph.ts` already carries for this file, so this guard agrees with the module graph rather than inventing a second opinion about it. A fifth directory is a finding, which costs a conversation rather than an incident. WHAT IT CANNOT DO, said in its own header: it prevents the import-graph regression and not the restatement, so an author who COPIES the resolver's body into this file satisfies every rule here. `check-ai-single-resolver.mjs` is the one that catches that, and the two are a pair. 21 self-test cases",
   },
   {
+    file: 'check-ai-total-code-maps.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 06-extraction.md, X3 (D3-I3)",
+    // WHAT THE COMPILER ALREADY DOES, so this row does not claim it. `Record<CheckFailure, …>` is
+    // total by construction: deleting the `'schema'` arm is `TS2741`, watched. And the conflated
+    // arm that named this host's total bound and this host's output gate with ONE code is not
+    // writable any more, because `CODE_BY_ABORT`'s key is
+    // `Exclude<StreamAbortReason, 'fragment_rejected'>` and that reason has no arm except through
+    // `overBound`. The design called the cause an honest weak mechanism on the reading that it
+    // could still be written to drop the field; the `Exclude` is what takes that reading away, and
+    // a scan re-asserting any of it would be the redundant device this bundle punishes.
+    //
+    // WHAT NO TYPE REACHES is the ANNOTATION. Totality lives there, not in the object: delete
+    // `: Record<CheckFailure, …>` and the compiler infers the literal's own keys, so every member
+    // is present by definition and the map is total over nothing, with a clean build, a green
+    // suite and a map that reads exactly as it does today. That is rules 1 and 2.
+    //
+    // THIS GUARD WAS GREEN OVER THE REAL DEFECT AND ITS SELF-TEST PASSED 19/19 WHILE IT WAS, which
+    // is the finding worth the row. Rule 3 locates `extractWithRepair` and brace-matches its body;
+    // the first version took the first `{` after the name, which for every function in this
+    // package that takes one options object is the `{` of the PARAMETER TYPE. So it scanned a list
+    // of field declarations for the word `break` while the loop sat outside the span. The suite
+    // could not see it because the fixture declared `extractWithRepair(options)` with a bare
+    // identifier: a fixture unlike its subject in the one respect the subject is hard. Found by
+    // planting the `break` in the real file and watching this guard say OK; the parameter list is
+    // paren-matched first now, three cases pin it, and the fixture carries the real multi-line
+    // signature. Then WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit.
+    why: "X3's scannable half, four rules over `packages/ai/src` with comments and all three string forms blanked, because this rule's own words (`break`, `Partial<`, `CODE_BY_`) are words its header and the mutant corpus write out as text. Rule 1: every `const CODE_BY_*` or `const *_ARMS` carries a `Record<` annotation, and not `Partial<Record<…>>`, which admits the arm nobody thought of, and not `Record<string, …>`, which admits every key and covers none. Rule 2: nothing reads `MAP[x] ?? fallback`, which re-creates the default the totality exists to delete and moves the compile error a new member should cause onto a line that silently has an answer. Rule 3: `extractWithRepair` carries no `break`, which is a control-flow rule and not a type one in the design's own words, one hit before this rail and zero after; the `break` was the client-hang-up exit, and falling out of the loop reached the exhaustion return, which reports the PREVIOUS attempt's rejection, so a reader who navigated away was filed as a schema the model could not satisfy. `continue` is deliberately not forbidden, since the re-ask path is one. Rule 4 is both anti-inert halves, because rules 1 to 3 only forbid: a map census of zero and an `extractWithRepair` this scan cannot find are each a finding rather than a quiet pass. WHAT IT CANNOT DO, in its own header: rule 1 reads a NAME, so a map called something else opts out. That is narrow on a measurement, all five maps in the package matching the convention today, and the alternative, every object literal whose values look like error codes, is a judgement a text scan makes wrongly. Rule 3 is scoped to one function, so a `break` moved into a helper the loop calls is outside it, and what the loop would then be doing is returning through that helper, which is the shape being asked for. 22 self-test cases, three of them pinning the parameter-type bug above",
+  },
+  {
     file: 'check-ai-mutants.mjs',
     state: ACTIVE,
     selfTest: true,

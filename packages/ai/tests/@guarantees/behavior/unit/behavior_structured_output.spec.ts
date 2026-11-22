@@ -301,6 +301,107 @@ test.group('behavior: asking again, a bounded number of times', () => {
     assert.isFalse(result.ok)
     if (!result.ok) assert.equal(result.attempts, 1)
   })
+
+  test('a liveness abort between attempts is an abort, not a schema refusal', async ({
+    assert,
+  }) => {
+    // THE CASE ABOVE IS WHY THIS ONE EXISTS. It drives the identical path and
+    // asserts only that the call failed once, so it was green while the abort was
+    // reported as whatever the previous attempt had been refused for: the `break`
+    // fell into the exhaustion return, which reads `repair`. A spec that never
+    // reads `result.code` cannot see a misattribution, and this is the one defect
+    // in the loop that is ONLY a misattribution.
+    const controller = new AbortController()
+    const model = scripted([{ kind: 'arguments', raw: 'not json' }])
+    const result = await extractWithRepair({
+      schema: SCHEMA,
+      settings: settings({ maxRepairAttempts: 3 }),
+      signal: controller.signal,
+      call: async (input) => {
+        controller.abort()
+        return model.call(input)
+      },
+    })
+    assert.isFalse(result.ok)
+    if (result.ok) return
+    assert.equal(result.code, 'request_aborted')
+    assert.equal(result.rejection, 'caller_aborted')
+    // One call, and the detail says who left rather than what the model wrote.
+    assert.equal(result.attempts, 1)
+    assert.match(result.detail, /caller went away/)
+  })
+
+  test('a host schema fault is refused once, not re-asked', async ({ assert }) => {
+    // `pattern` is a keyword the shipped checker refuses by name, and the compile
+    // step does not look for it, so this is a fault in one of the operator's own
+    // files arriving on the request path. It used to be filed as the re-askable
+    // verdict, so a deployment with three repairs configured bought FOUR priced
+    // provider calls that could not succeed, and the counter blamed the model.
+    const unenforceable = compileExtractSchema({
+      name: 'invoice',
+      schema: {
+        type: 'object',
+        properties: { iban: { type: 'string', pattern: '^[A-Z]{2}' } },
+      },
+    })
+    const model = scripted([{ kind: 'arguments', raw: '{"iban":"NL91"}' }])
+    const result = await extractWithRepair({
+      schema: unenforceable,
+      settings: settings({ maxRepairAttempts: 3 }),
+      signal: new AbortController().signal,
+      call: model.call,
+    })
+    assert.isFalse(result.ok)
+    if (result.ok) return
+    assert.equal(result.code, 'extract_schema_unusable')
+    assert.equal(result.rejection, 'schema_unusable')
+    // The money assertion: one call, not `1 + maxRepairAttempts`.
+    assert.equal(result.attempts, 1)
+    // And nothing was quoted back to the model, because nothing it wrote was wrong.
+    assert.deepEqual(model.seen, [null])
+  })
+
+  test('a throw the checker does not raise is a host fault, not a bad answer', async ({
+    assert,
+  }) => {
+    // The arm that survived the first design. The catch was total over the three
+    // kinds the checker THROWS and the map's last branch absorbed everything
+    // else, so a bug in the checker itself was reported as the model writing the
+    // wrong shape and re-asked at full price.
+    //
+    // A throwing accessor on a compiled node is the one way to reach that arm
+    // from outside, because every refusal the checker authors is a
+    // `SchemaCheckError` by construction. It is a stand-in for a defect in the
+    // checker and not a shape a host can post: what is being asserted is the
+    // CLASSIFICATION, which is why the stand-in is honest here. The compile step
+    // refuses the simpler shapes (no `properties`, no root `type`), so there is
+    // no declaration that reaches this arm.
+    const hostile = compileExtractSchema({
+      name: 'invoice',
+      schema: { type: 'object', properties: { number: { type: 'string' } }, required: ['number'] },
+    })
+    const node = (hostile.schema as { properties: Record<string, Record<string, unknown>> })
+      .properties.number
+    Object.defineProperty(node, 'type', {
+      get() {
+        throw new TypeError('the checker blew up reading this node')
+      },
+      configurable: true,
+    })
+    const model = scripted([{ kind: 'arguments', raw: '{"number":"A-1"}' }])
+    const result = await extractWithRepair({
+      schema: hostile,
+      settings: settings({ maxRepairAttempts: 3 }),
+      signal: new AbortController().signal,
+      call: model.call,
+    })
+    assert.isFalse(result.ok)
+    if (result.ok) return
+    assert.equal(result.code, 'extract_schema_unusable')
+    assert.equal(result.rejection, 'schema_unusable')
+    assert.equal(result.attempts, 1)
+    assert.match(result.detail, /blew up reading this node/)
+  })
 })
 
 test.group('behavior: resolving the extract settings', () => {

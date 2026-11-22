@@ -52,6 +52,7 @@ import {
   auditExactness,
   deepSanitize,
   SchemaCheckError,
+  type SchemaCheckErrorKind,
   validateAgainstSchema,
 } from './schema_check.js'
 
@@ -99,6 +100,12 @@ export function resolveExtractSettings(extract: AIExtractConfig | undefined): Ex
  * Why an answer was not accepted. Published OPEN at the edge (§5D) through the
  * error codes; inside the package it is closed and total, so a reason added
  * later is a compile error here rather than a silent default.
+ *
+ * Every member here is RE-ASKABLE: each one says the model wrote something this
+ * schema refuses, and the next call may write something else. A refusal another
+ * call cannot fix is a {@link TerminalRejection} instead, and the split is the
+ * whole point rather than bookkeeping: the loop pays a provider once per member
+ * of this union and never for a member of that one.
  */
 export type StructuredOutputRejection = 'no_tool_call' | 'schema_invalid' | 'exactness_violated'
 
@@ -108,6 +115,50 @@ const CODE_BY_REJECTION: Record<StructuredOutputRejection, AIErrorCode> = {
   schema_invalid: 'output_schema_invalid',
   exactness_violated: 'output_exactness_violated',
 }
+
+/**
+ * A refusal no further priced call can repair, so the loop stops on it.
+ *
+ * `unavailable` was here alone and its early return read as a special case for
+ * the host's validator. It never was one: it is the first member of this
+ * vocabulary, and the second is what this rail adds. A host's own schema being
+ * unenforceable is the same shape as the host's own validator not answering, and
+ * the ONLY reason it used to be re-asked is that the catch below could not tell
+ * it apart from a value the model got wrong.
+ */
+export type TerminalRejection = 'unavailable' | 'schema_unusable' | 'caller_aborted'
+
+/**
+ * The code each terminal refusal answers with. Total by construction, which is
+ * what makes the loop's stop decision derive from this vocabulary rather than
+ * from a hand-written condition that a fourth member would walk straight past.
+ *
+ * `caller_aborted` is in this vocabulary rather than in a `termination` field
+ * beside it, which is where the design that specified this put it. A second field
+ * saying why the loop stopped is derivable from this one and from `ok`, so it
+ * would be the redundant device: two writers, one of which can disagree with the
+ * other, for a fact the rejection already carries. `request_aborted` is also the
+ * code the rest of this package already answers an abort with (`TOOL_ABORT_CAUSES`,
+ * the egress classifier's `aborted` row), and NOT `tenant_scope_mismatch`, which
+ * the design named: that one is a 500 documented as an internal invariant and
+ * never a client fault, so a reader closing a tab would raise it.
+ */
+const CODE_BY_TERMINAL: Record<TerminalRejection, AIErrorCode> = {
+  unavailable: 'output_parse_unavailable',
+  schema_unusable: 'extract_schema_unusable',
+  caller_aborted: 'request_aborted',
+}
+
+/**
+ * What the catch around the shipped subset checker can actually catch.
+ *
+ * Not `SchemaCheckErrorKind`, which is what the first version of this map was
+ * total over, and the difference is the defect: the checker's three kinds are
+ * what it THROWS deliberately, and a catch also receives whatever else the call
+ * raised. The map below is total over this union, so the unexpected throw has an
+ * arm of its own instead of falling into the re-askable verdict by being last.
+ */
+type CheckFailure = SchemaCheckErrorKind | 'unknown_throw'
 
 /**
  * What one call to the model produced, as the caller reports it to the loop.
@@ -133,8 +184,8 @@ export type StructuredOutputValidation =
       readonly rejection: Exclude<StructuredOutputRejection, 'no_tool_call'>
       readonly problems: readonly string[]
     }
-  /** Not a verdict on the answer: the host's own validator never answered. */
-  | { readonly ok: false; readonly rejection: 'unavailable'; readonly detail: string }
+  /** Not a verdict on the answer: the host's own rail did not give one. */
+  | { readonly ok: false; readonly rejection: TerminalRejection; readonly detail: string }
 
 /** What the caller is handed to compose the re-ask with. */
 export interface RepairInstruction {
@@ -158,7 +209,12 @@ export type StructuredOutputResult =
   | {
       readonly ok: false
       readonly code: AIErrorCode
-      readonly rejection: StructuredOutputRejection | 'unavailable'
+      /**
+       * Why it stopped, and it is the ONE field that says so. A
+       * {@link TerminalRejection} member is a refusal no further call can repair,
+       * and the rest are the model's to fix.
+       */
+      readonly rejection: StructuredOutputRejection | TerminalRejection
       readonly detail: string
       readonly attempts: number
     }
@@ -232,14 +288,71 @@ export async function validateStructuredOutput(options: {
     }) as Record<string, unknown>
     return { ok: true, value }
   } catch (error) {
-    if (error instanceof SchemaCheckError && error.kind === 'exactness') {
-      emitRejection(schema, tenantId, 'exactness_violated')
-      return { ok: false, rejection: 'exactness_violated', problems: [error.message] }
-    }
-    return invalid(schema, tenantId, [
-      error instanceof SchemaCheckError ? error.message : 'the answer does not match the schema',
-    ])
+    return CHECK_FAILURE_ARMS[classifyCheckFailure(error)](error, schema, tenantId)
   }
+}
+
+/**
+ * Say which of the four things the catch above caught, and nothing else.
+ *
+ * Sole producer of {@link CheckFailure}, so there is one place where a throw
+ * becomes a classification. The arm it cannot name is the one that matters: a
+ * throw that is not a `SchemaCheckError` is `unknown_throw` by name rather than
+ * by being whatever the last branch happened to be.
+ */
+function classifyCheckFailure(error: unknown): CheckFailure {
+  return error instanceof SchemaCheckError ? error.kind : 'unknown_throw'
+}
+
+/**
+ * What each classification means for the answer, and for the bill.
+ *
+ * Total over {@link CheckFailure} by construction, so a fourth
+ * `SchemaCheckErrorKind` breaks the build on this object rather than defaulting
+ * into the re-askable verdict. That default is the defect: `'schema'` means the
+ * HOST declared something this checker cannot enforce and `'unknown_throw'`
+ * means the checker itself broke, and neither becomes true on a second call, so
+ * both used to be bought once per configured repair attempt and blamed on the
+ * model. Only `'shape'` and `'exactness'` are the model's to fix.
+ */
+const CHECK_FAILURE_ARMS: Record<
+  CheckFailure,
+  (
+    error: unknown,
+    schema: CompiledExtractSchema,
+    tenantId: string | undefined
+  ) => StructuredOutputValidation
+> = {
+  shape: (error, schema, tenantId) =>
+    invalid(schema, tenantId, [
+      error instanceof SchemaCheckError ? error.message : 'the answer does not match the schema',
+    ]),
+  exactness: (error, schema, tenantId) => {
+    emitRejection(schema, tenantId, 'exactness_violated')
+    return {
+      ok: false,
+      rejection: 'exactness_violated',
+      problems: [error instanceof SchemaCheckError ? error.message : 'an exact field was a number'],
+    }
+  },
+  schema: (error, schema, tenantId) =>
+    unusable(
+      schema,
+      tenantId,
+      error instanceof SchemaCheckError
+        ? error.message
+        : `the ${schema.name} schema cannot be enforced`
+    ),
+  // Deliberately the same destination as `schema` and deliberately a separate
+  // arm. What they share is that no further call can fix either; what differs is
+  // who reads the detail, so folding them would be the collapse this rail exists
+  // to undo one layer down.
+  unknown_throw: (error, schema, tenantId) =>
+    unusable(
+      schema,
+      tenantId,
+      `checking the answer against ${schema.name} failed: ${messageOf(error)}`
+    ),
 }
 
 /**
@@ -326,7 +439,19 @@ export async function extractWithRepair(options: {
   let attempts = 0
 
   for (let attempt = 1; attempt <= total; attempt++) {
-    if (attempt > 1 && signal.aborted) break
+    if (attempt > 1 && signal.aborted) {
+      // A `return` and not a `break`, which is the whole repair. `signal` here is
+      // the liveness handle, so this branch means the CLIENT went away between two
+      // attempts; falling out of the loop reached the exhaustion return below,
+      // which reports whatever the PREVIOUS attempt was refused for. So a reader
+      // who navigated away was filed as a schema the model could not satisfy, with
+      // an attempt count to match, and nothing downstream could tell them apart.
+      return terminal(
+        'caller_aborted',
+        `the caller went away after ${attempts} attempt(s)`,
+        attempts
+      )
+    }
     attempts = attempt
 
     const produced = await call({ attempt, repair })
@@ -344,15 +469,12 @@ export async function extractWithRepair(options: {
       tenantId,
     })
     if (outcome.ok) return { ok: true, value: outcome.value, attempts: attempt }
-    if (outcome.rejection === 'unavailable') {
-      return {
-        ok: false,
-        code: 'output_parse_unavailable',
-        rejection: 'unavailable',
-        detail: outcome.detail,
-        attempts: attempt,
-      }
-    }
+    // One exit for every refusal another call cannot repair, and which ones those
+    // are is read off `CODE_BY_TERMINAL` rather than listed here. The condition was
+    // `=== 'unavailable'` and that is why the host-schema fault was re-asked: it
+    // was a terminal refusal with nothing to match it, so it fell through to the
+    // re-ask below and was bought once per configured attempt.
+    if (isTerminal(outcome)) return terminal(outcome.rejection, outcome.detail, attempt)
     repair = composeRepair(schema, attempt, outcome.rejection, outcome.problems)
   }
 
@@ -367,6 +489,30 @@ export async function extractWithRepair(options: {
     detail: describeExhaustion(schema, rejection, attempts, last?.problems ?? []),
     attempts,
   }
+}
+
+/**
+ * Is this refusal one no further priced call can repair?
+ *
+ * Answered from {@link CODE_BY_TERMINAL} and not from a list written here, which
+ * is what makes a new terminal member reach the loop's exit by existing. The
+ * predicate is the narrowing half: without it the `detail` arm and the
+ * `problems` arm are both `ok: false` and a caller reads whichever field the
+ * compiler lets it.
+ */
+function isTerminal(
+  outcome: Extract<StructuredOutputValidation, { ok: false }>
+): outcome is Extract<StructuredOutputValidation, { rejection: TerminalRejection }> {
+  return Object.hasOwn(CODE_BY_TERMINAL, outcome.rejection)
+}
+
+/** The one shape a terminal stop takes, so its code and its rejection cannot disagree. */
+function terminal(
+  rejection: TerminalRejection,
+  detail: string,
+  attempts: number
+): StructuredOutputResult {
+  return { ok: false, code: CODE_BY_TERMINAL[rejection], rejection, detail, attempts }
 }
 
 /** The re-ask turn: what was wrong, and the one rule a model gets wrong most. */
@@ -423,6 +569,37 @@ function invalid(
 ): StructuredOutputValidation {
   emitRejection(schema, tenantId, 'schema_invalid')
   return { ok: false, rejection: 'schema_invalid', problems }
+}
+
+/**
+ * The host's own declaration cannot be enforced, so no answer can be judged.
+ *
+ * Its own guard rather than a fourth `rejection` value under
+ * `guard.ai_output_schema_invalid`, and the registry entry for that one says why
+ * in its own words: the three reasons share it "because they are one class of
+ * event (the model's answer was not usable)". This is not that class. The bug is
+ * a deployment's declaration, the operator who reads it is whoever edits that
+ * file, and leaving it on the model's counter is what let a schema nothing could
+ * enforce look like a model that would not comply.
+ */
+function unusable(
+  schema: CompiledExtractSchema,
+  tenantId: string | undefined,
+  detail: string
+): StructuredOutputValidation {
+  emitAiGuardEvent('guard.ai_extract_schema_unusable', {
+    ...(tenantId !== undefined ? { tenantId } : {}),
+    metadata: { schema: schema.name.slice(0, AI_GUARD_METADATA_MAX_CHARS) },
+  })
+  return { ok: false, rejection: 'schema_unusable', detail }
+}
+
+/** A throw's message, bounded, for a detail a client reads. Never the value. */
+function messageOf(error: unknown): string {
+  const message = error instanceof Error ? error.message : ''
+  return message.length > 0
+    ? message.slice(0, MAX_PARSER_MESSAGE_CHARS)
+    : 'the checker raised something with no message'
 }
 
 /**

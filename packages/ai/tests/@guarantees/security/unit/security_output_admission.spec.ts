@@ -84,12 +84,19 @@ test.group('security: admitting a structured answer', () => {
     // of the document in a place nobody purges.
     const outcome = await admit('{"number":"A","total":"4111111111111111.00 SECRET"}')
     assert.isFalse(outcome.ok)
-    if (!outcome.ok && outcome.rejection !== 'unavailable') {
-      const said = outcome.problems.join(' ')
-      assert.include(said, 'invoice.total')
-      assert.notInclude(said, 'SECRET')
-      assert.notInclude(said, '4111111111111111')
+    // ASSERTED rather than guarded, and that is a repair to this case. The
+    // condition was `rejection !== 'unavailable'`, so any refusal that was not
+    // that one skipped the whole body and the case passed having read no message
+    // at all. With a second and a third terminal rejection in the vocabulary, the
+    // same shape would have gone quiet on a real one.
+    if (outcome.ok || outcome.rejection !== 'exactness_violated') {
+      assert.fail(`expected an exactness refusal carrying problems: ${JSON.stringify(outcome)}`)
+      return
     }
+    const said = outcome.problems.join(' ')
+    assert.include(said, 'invoice.total')
+    assert.notInclude(said, 'SECRET')
+    assert.notInclude(said, '4111111111111111')
   })
 
   test('a host validator cannot switch the exactness rule off', async ({ assert }) => {

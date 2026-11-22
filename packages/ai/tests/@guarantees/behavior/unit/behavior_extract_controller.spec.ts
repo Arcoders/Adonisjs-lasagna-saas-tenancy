@@ -214,9 +214,26 @@ function fakeSpine(refusal?: SpineRefusal): StreamExtensionService {
       }
       let tokens = 0
       let fragments = 0
+      // A REFUSED FRAGMENT ABORTS THE RUN, which is what the real spine does
+      // (`stream_extension.ts`: `run.reason = 'fragment_rejected'` and `break`).
+      // This double used to `continue`, so a gate that refused was a fragment that
+      // silently did not happen and the run still reported `completed`. Every
+      // abort-shaped property of this controller was therefore undrivable from
+      // here, `fragment_rejected` included, which is the one reason the single
+      // conflated code for the bound and the gate had no case against it.
       for await (const fragment of produce(new AbortController().signal)) {
         const admitted = options.validateFragment(fragment)
-        if (admitted === null) continue
+        if (admitted === null) {
+          return {
+            outcome: 'aborted' as const,
+            reason: 'fragment_rejected' as const,
+            tokensSettled: tokens,
+            fragments,
+            lastEventId: undefined,
+            modelVersion: 'claude-test-1',
+            spentMicros: settled(tokens),
+          }
+        }
         tokens += admitted.tokens
         fragments += 1
       }
@@ -397,6 +414,49 @@ test.group('AiExtractController', () => {
     const failed = audits.at(-1)!
     assert.equal(failed.outcome, 'failed_preflight')
     assert.equal(failed.reason, 'output_schema_invalid')
+  })
+
+  test('the total bound and the output gate are two codes, not one', async ({ assert }) => {
+    // ONE CODE NAMED BOTH OF THESE AND ITS OWN COMMENT SAID SO: `fragment_rejected`
+    // mapped to `output_schema_invalid` under the words "the output gate refused
+    // these bytes, or the answer crossed this host's total bound". The first is a
+    // ceiling an operator raises and the second is a detector catching something
+    // on its way out, and the code they shared named neither. Both arms are driven
+    // here because `overBound` is the only thing that tells them apart, and a
+    // cause reading the reason alone cannot see it.
+    //
+    // A prose answer, because that is the carrier the bound and the gate can
+    // actually measure today. The tool-call payload is the SECOND carrier and
+    // neither reaches it, which is X1's subject and not this case's.
+    const overBound = build({
+      answers: [null],
+      ai: config({
+        extract: { schemas: { invoice: INVOICE }, maxOutputChars: 4 },
+      } as Partial<AiConfig>),
+    })
+    const first = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'an invoice' },
+      auth: { user: { id: 'u1' } },
+    })
+    await overBound.controller.extract(first.ctx)
+    assert.equal(first.responseFacade.sentStatus, 502)
+    assert.deepEqual(first.responseFacade.sentBody, { error: 'output_bound_exceeded' })
+
+    // The same abort reason, a different cause: the host's own hook refuses the
+    // fragment, so nothing crossed a bound and what stopped the answer was a gate.
+    const refused = build({
+      answers: [null],
+      ai: config({ redactOutput: () => null } as Partial<AiConfig>),
+    })
+    const second = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'an invoice' },
+      auth: { user: { id: 'u1' } },
+    })
+    await refused.controller.extract(second.ctx)
+    assert.equal(second.responseFacade.sentStatus, 502)
+    assert.deepEqual(second.responseFacade.sentBody, { error: 'output_gate_refused' })
   })
 
   test('a model that never calls the tool is its own code', async ({ assert }) => {

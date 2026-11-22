@@ -1142,6 +1142,16 @@
       "node": "D8-I3 (P3)",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
       "why": "P3. `openOne` takes the Redis the store was built on and gets its lease from a REAL acquire over it, and the double grows the three sorted-set commands the limiter issues, kept in a `sets` map apart from `values`. That split is load-bearing rather than tidy: the cases in this file count string keys to prove what a write did, and folding leases into the same map would make a lease look like a session record. A typed-out lease would have laundered exactly the proof the signature asks for, which is the one thing that would make these cases pass with the mechanism gone."
+    },
+    "tests/@guarantees/behavior/unit/behavior_structured_output.spec.ts": {
+      "node": "06-extraction.md's X3 (D3-I3)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X3. Three cases added and the INERT one left standing beside them, which is the point rather than an oversight. `a client that hangs up does not buy a re-ask nobody will read` asserts only `isFalse(ok)` and `attempts === 1`, never `result.code`, so it was green while the abort was reported as whatever the previous attempt had been refused for. Keeping it and adding `a liveness abort between attempts is an abort, not a schema refusal` is what MEASURES that: with the bare `break` planted, the old case passes and the new one fails, so the inertness is observed rather than read off the source. The other two are the host-schema fault refused once instead of `1 + maxRepairAttempts` times, and the arm that survived the first design, a throw the checker does not raise. The second reaches its arm through a throwing accessor on a compiled node, because every refusal the checker authors is a `SchemaCheckError` by construction and the compile step refuses the simpler shapes, so no host declaration reaches it; it is a stand-in for a defect in the checker, and what is asserted is the classification."
+    },
+    "tests/@guarantees/security/unit/security_output_admission.spec.ts": {
+      "node": "06-extraction.md's X3 (D3-I3)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X3. `the refusal names the field and never echoes the value` was guarded by `rejection !== 'unavailable'`, so every assertion in it was SKIPPED for any refusal that was not that one and the case passed having read no message at all. With a second and a third terminal rejection in the vocabulary the same shape would have gone quiet on a real one, so the narrowing is asserted now and the body runs unconditionally. One case, and the change is from a conditional to a claim."
     }
   }
 }

@@ -1056,7 +1056,7 @@ export default class AiExtractController {
           // abort is partial by definition, and partial prose that was going to become
           // fields is the failure shape that looks most like an answer.
           throw new AIException(
-            CODE_BY_ABORT[outcome.reason],
+            abortCause(outcome),
             `the extraction did not complete: ${outcome.reason}`
           )
         }
@@ -1957,6 +1957,29 @@ export default class AiExtractController {
 }
 
 /**
+ * The two ways a refused fragment ends an extraction, which are one code apart.
+ *
+ * `fragment_rejected` is EXCLUDED from the map below rather than carried in it,
+ * and that exclusion is the mechanism. The spine reports that one reason for any
+ * refused fragment, so the reason alone cannot say whether this host's own total
+ * bound stopped the answer or whether the output gate caught something leaving.
+ * The old single arm named the first for both cases, and its own comment said so:
+ * "the output gate refused these bytes, or the answer crossed this host's total
+ * bound", under `output_schema_invalid`, which names neither and blames the model
+ * for both. An operator reading it went and raised a limit.
+ *
+ * Because the reason has no arm anywhere but through `overBound`, a cause that
+ * ignores that field does not compile. The design that specified this called the
+ * mechanism an honest weak one, on the reading that `abortCause` could still be
+ * written to drop the field; excluding the reason from the total map is what
+ * takes that reading away.
+ */
+const CODE_BY_REFUSED_FRAGMENT: Record<'bound' | 'gate', AIErrorCode> = {
+  bound: 'output_bound_exceeded',
+  gate: 'output_gate_refused',
+}
+
+/**
  * What an abort means to a caller who wanted an object.
  *
  * Total over the reason union by construction, so a new abort reason is a compile
@@ -1970,21 +1993,31 @@ export default class AiExtractController {
  * `budget` keeps the code the cost rail already answers with, and the transport
  * reasons say the call did not finish rather than blaming the answer.
  */
-const CODE_BY_ABORT: Record<StreamAbortReason, AIErrorCode> = {
+const CODE_BY_ABORT: Record<Exclude<StreamAbortReason, 'fragment_rejected'>, AIErrorCode> = {
   budget: 'over_budget',
   timeout: 'provider_unavailable',
   tenant_suspended: 'tenant_scope_mismatch',
   client_disconnect: 'provider_unavailable',
-  // The output gate refused these bytes, or the answer crossed this host's total
-  // bound. Either way what came back is not the whole object, and a partial object
-  // is the one thing an extraction must never return.
-  fragment_rejected: 'output_schema_invalid',
   provider_error: 'provider_unavailable',
   model_truncated: 'output_stop_unexpected',
   model_paused: 'output_stop_unexpected',
   model_refused: 'output_stop_unexpected',
   model_stop_unknown: 'output_stop_unexpected',
   model_tool_calls_empty: 'output_stop_unexpected',
+}
+
+/**
+ * The code one aborted call answers with, read off the whole outcome.
+ *
+ * Takes the aborted arm rather than its `reason`, which is the point: the
+ * projection `CODE_BY_ABORT[outcome.reason]` was the caller, and a projection
+ * cannot see a field it does not take. Everything this decides is in scope here.
+ */
+function abortCause(outcome: Extract<OneShotOutcome, { outcome: 'aborted' }>): AIErrorCode {
+  if (outcome.reason === 'fragment_rejected') {
+    return CODE_BY_REFUSED_FRAGMENT[outcome.overBound ? 'bound' : 'gate']
+  }
+  return CODE_BY_ABORT[outcome.reason]
 }
 
 /**
