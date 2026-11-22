@@ -312,7 +312,16 @@ export const HARVEST = {
   // sites and is a case now. Three OTHER specs were corrected rather than added, in three
   // different files, each named for the property this rail makes true while asserting the
   // half-measure its own title denies. sol unchanged at 809 and at its declared floor of five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2901 },
+  // 2907 after X6, over no new spec file for the fifth rail running, so `atSpecFiles` cannot see
+  // this one either and the AI total is re-measured by hand. Four of the six are the two new
+  // guard ids' matrix recipes, which the emission matrix drives as two cases each; the other two
+  // are the boot relations, and one of them exists to assert a DOCUMENTATION BREAK where somebody
+  // reads it: `MAX_AI_MAX_EXTRACT_CHARS` falls from 262_144 to 87_040, because as an independent
+  // literal it advertised a maximum the package's own idempotency store could not hold. It is
+  // pinned as a literal and not against the constant on purpose, since a spec that reads the
+  // constant cannot tell anybody the published figure moved. sol unchanged at 809 and at its
+  // declared floor of five, with the five names read rather than carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2907 },
 }
 
 /**

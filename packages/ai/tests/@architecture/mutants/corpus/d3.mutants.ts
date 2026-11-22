@@ -218,6 +218,63 @@ export const D3_MUTANTS = {
         'still looks like it distinguishes three things.',
     },
   ],
+  'D3-I6': [
+    {
+      id: 'mut.ai_d3_i6_the_trace_is_discarded_in_silence',
+      pattern: 'D3-I6',
+      location: 'packages/ai/src/gateway/derivation_trace.ts',
+      anchor: '  if (serialized.length <= AI_DERIVATION_TRACE_MAX_CHARS) return serialized',
+      replacement:
+        '  if (serialized.length > AI_DERIVATION_TRACE_MAX_CHARS) return null\n' +
+        '  if (serialized.length <= AI_DERIVATION_TRACE_MAX_CHARS) return serialized',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the emission matrix and not a scan: the `guard.ai_derivation_trace_dropped` recipe goes red with this planted, because the early return reaches the same `null` the repair reaches and emits nothing on the way, watched on 2026-11-22. No exported auditor under `scripts/` can hold it: whether a function emits before returning is a question about control flow inside one body, and the scan this rail DOES ship holds the relation TABLE, which is the half no type reaches. A rule that also demanded an emission beside every size comparison would be the redundant device, since what makes the emission right is which arm it sits in',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-22',
+      closedBy: '2e80627',
+      why:
+        'THE SHIPPED LINE, RESTORED AS AN EARLY RETURN. The trace crossed its cap and was ' +
+        'discarded, so the audit row for that extraction said nothing about how the answer came ' +
+        'to be, and the one row somebody needed an account of was the one with none. The DROP is ' +
+        'not the defect and the plant keeps it: an audit row has to exist, and refusing a request ' +
+        'whose answer was computed and paid for is worse than losing its explanation, which is ' +
+        "the fail-open posture `#saveDurable`'s own docblock argues one rail over. The defect is " +
+        'the silence, which is what all three lenses corrected this finding to, and the plant is ' +
+        'the one edit that reproduces exactly it: same return, same value, no event. It compiles ' +
+        'and it leaves the repaired arm in place below, unreachable, so the file still reads as ' +
+        'though it reports.',
+    },
+    {
+      id: 'mut.ai_d3_i6_the_cache_entry_vanishes_in_silence',
+      pattern: 'D3-I6',
+      location: 'packages/ai/src/gateway/idempotency.ts',
+      anchor: "    const bytes = Buffer.byteLength(payload, 'utf8')",
+      replacement:
+        "    if (Buffer.byteLength(payload, 'utf8') > this.#maxBytes) return\n" +
+        "    const bytes = Buffer.byteLength(payload, 'utf8')",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the emission matrix and not a scan, for the reason its sibling gives: the `guard.ai_idempotency_entry_oversized` recipe goes red with this planted, watched on 2026-11-22. This plant is the shipped line VERBATIM, which is worth saying because it is the whole of what was wrong: one `if` with a bare `return` and a docblock above it that said "silently skips" and meant it',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-22',
+      closedBy: '2e80627',
+      why:
+        'AN IDEMPOTENCY-KEY IS A PROMISE THAT A RETRY IS FREE, and a silently absent entry turns ' +
+        'it into a promise the deployment cannot keep, at full provider price, on exactly the ' +
+        'largest answers. The entry was dropped on size with no record, so a client that retried ' +
+        'under the key it was given paid for the whole extraction a second time and the only ' +
+        'trace of the cause was a byte comparison nobody could observe. The plant restores that ' +
+        'line ahead of the repaired one, which compiles, keeps the fail-open contract `save` has ' +
+        'to keep, and leaves the emission below it unreachable. The boot relation is the other ' +
+        'half and is NOT what this mutant tests: a deployment where every answer is dropped ' +
+        'cannot boot, and this is the one where some are.',
+    },
+  ],
   'D3-I4': [
     {
       id: 'mut.ai_d3_i4_a_constraint_with_no_type_is_a_silent_no_op',

@@ -390,7 +390,15 @@ const TOTAL = 183
  * Worth knowing before the images rail opens, because its work list now reads two rows shorter
  * than its document does.
  */
-const CLOSED_FLOOR = 70
+/*
+ * 71 AFTER X6 (D3-I6), over ONE of its two locations. `derivation_trace.ts:118` closes because the
+ * comparison is a statement now with an emission in its over-cap arm. The other,
+ * `ai_extract_controller.ts:631`, is repaired in place and counted by the other ratchet: its
+ * anchor is the 200 send, the filing itself cites a line in `auditFailure` while the write is
+ * twenty lines above it, and what was wrong was NEITHER line. The entry was dropped by the store,
+ * so all three of the things that close it live in other files.
+ */
+const CLOSED_FLOOR = 71
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
@@ -476,7 +484,15 @@ const CLOSED_FLOOR = 70
  * been to re-anchor the row onto the new statement, which would make the row describe the repair
  * instead of the defect. The reason is where the measurement lives.
  */
-const REPAIRED_FLOOR = 22
+/*
+ * 23 AFTER X6, whose `ai_extract_controller.ts:631` is this field's clearest case yet, past X4's
+ * `case` label: the anchor is not merely untouched by the repair, it was never the defect, and
+ * the row already SAID the filed line names a different concern from its finding. A filing can
+ * cite the line a reader would look at rather than the line that is wrong, and when the wrong
+ * thing is an ABSENCE three files away, no text ratchet can see the repair at all. That row now
+ * carries both facts, which is the only place either is recorded.
+ */
+const REPAIRED_FLOOR = 23
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

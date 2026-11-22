@@ -10,10 +10,10 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 113,
-    "closed": 70,
-    "byHand": 82,
-    "repaired": 22
+    "open": 112,
+    "closed": 71,
+    "byHand": 83,
+    "repaired": 23
   },
   "rows": [
     {
@@ -318,7 +318,8 @@
       "anchorSource": "hand",
       "anchor": "ctx.response.status(200).send(answer)",
       "lines": 1,
-      "reason": "The line is a comment about not re-auditing after an audit outage, which sits in auditFailure and is NOT finding 22's subject. Finding 22 is the 200 answer's idempotency entry, written fail-open and silently while its read was hardened fail-closed, so the anchor moves up to the 200 send itself. This is the one row of the ten where the location's line names a different concern from its finding, and saying so is cheaper than carrying a handle nobody can tie back."
+      "repairedBy": "2e80627",
+      "reason": "The line is a comment about not re-auditing after an audit outage, which sits in auditFailure and is NOT finding 22's subject. Finding 22 is the 200 answer's idempotency entry, written fail-open and silently while its read was hardened fail-closed, so the anchor moves up to the 200 send itself. This is the one row of the ten where the location's line names a different concern from its finding, and saying so is cheaper than carrying a handle nobody can tie back.\n\nREPAIRED IN PLACE BY X6, and the row stays open because the anchor is the 200 send and the repair does not touch it. This row already said the filed line names a different concern from its finding; what X6 adds is that the finding's own line is not the defect either. The entry was dropped by the STORE, silently, on size, so all three of the things that close it are in other files: `save`'s byte comparison emits `guard.ai_idempotency_entry_oversized` before returning, where its docblock used to say \"silently skips\" and mean it; the `answer-cache` relation makes the configuration that is CERTAIN to drop every answer a boot refusal; and `MAX_AI_MAX_EXTRACT_CHARS` is derived from that relation, so the published ceiling and what the store can hold are one number. As independent literals both were 262_144, which meant an answer at the package's own documented maximum filled the entire store with its own characters before the envelope was written.\n\nThe drop is still FAIL-OPEN and that is the posture rather than residue: `save` must never fail a request that already succeeded. The relation adds that a deployment where it happens to EVERY answer cannot boot; the event adds that one where it happens to some is visible. That event is classified `denial-of-wallet` and not `config-drift`, because an Idempotency-Key is a promise that a retry is free, and a silently absent entry turns it into a promise the deployment cannot keep, at full provider price, on exactly the largest answers."
     },
     {
       "location": "packages/ai/src/gateway/ai_extract_controller.ts:688",
@@ -480,10 +481,12 @@
     {
       "location": "packages/ai/src/gateway/derivation_trace.ts:118",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "return serialized.length > AI_DERIVATION_TRACE_MAX_CHARS ? null : serialized",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "2e80627",
+      "reason": "D3-I6's second location, the trace discarded without a word. The anchor is `return serialized.length > AI_DERIVATION_TRACE_MAX_CHARS ? null : serialized` and it is gone: the comparison is a statement now, and the over-cap arm emits `guard.ai_derivation_trace_dropped` before returning null.\n\nTHE DROP STAYS AND THE SILENCE DOES NOT, which is what all three lenses corrected the finding to. An audit row has to exist, and refusing a request whose answer was computed and paid for is worse than losing its explanation, which is the fail-open posture `#saveDurable`'s own docblock argues one rail over. What was wrong was never the direction: it was that the one row somebody needed an account of was the one with none, and nothing in the package could say it had happened.\n\nTHE BOOT HALF IS AN EXACT UPPER BOUND AND NOT AN ESTIMATE, which is where the design parts company with the review that read it as one, and the reason is checkable rather than asserted: nothing model-authored enters a trace, so every varying term is a host-authored path or rule name or a bounded primitive. `traceWorstCaseChars` is arithmetic over declarations and deliberately NOT `JSON.stringify` of a representative trace, because a representative trace is a guess about which paths are longest, and the phrase \"serialize a representative trace\" in the first design is what invited the estimate reading. It overcounts in one direction on purpose, charging every string twice its length for the worst case where every character is one JSON escapes, which is the direction a boot refusal has to err in. The reference count is the one term a schema does not bound, so it is charged at `MAX_AI_REFERENCES_PER_ANSWER`."
     },
     {
       "location": "packages/ai/src/gateway/document_paginate.ts:105",
