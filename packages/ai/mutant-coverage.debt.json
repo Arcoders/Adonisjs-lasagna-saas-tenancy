@@ -95,7 +95,6 @@
     "D6-I7 (referenced, not duplicated)",
     "D7-I1",
     "D7-I6 (vocabulary from D7-I2)",
-    "D8-I1",
     "D8-I3"
   ],
   "severityOfOwed": {
@@ -145,7 +144,6 @@
     "D6-I7 (referenced, not duplicated)": "medium",
     "D7-I1": "high",
     "D7-I6 (vocabulary from D7-I2)": "low",
-    "D8-I1": "critical",
     "D8-I3": "high"
   }
 }

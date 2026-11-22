@@ -68,6 +68,33 @@ import type { Mutant } from '../closed_patterns.js'
  * included, because a fixture launders a brand as well as a reader does. Two rules in one guard
  * wanting two subjects is the thing that was wrong, and the case pinning it is named after this
  * mutant.
+ *
+ * ## D8-I1 FILES THREE AND RULE 6 REFUSES ITS FOURTH, for the file P2's row already names
+ *
+ * The fourth is the audience record: `companion_handoff_tenant` flipped to `'principal'` in
+ * `AI_RATE_LIMIT_OP_AUDIENCE`. It is the row P2 could not write and P1 owes, because P2 closed the
+ * record over the ops that existed and P1 adds this one, and it is critical rather than cosmetic:
+ * `ISTHMUS_BUDGETS.warn` is fifty per ten seconds per process shared by thirty AI guards, so one
+ * word hands an unauthenticated caller the ability to silence `guard.ai_output_dlp_blocked`,
+ * `guard.ai_tool_denied` and `guard.ai_rowscope_refused` for every tenant on the pod. P2's own fix
+ * order calls landing P1 without that classification worse than the status quo.
+ *
+ * It cannot be filed. The record lives in `src/services/ai_rate_limiter.ts` and round 1 filed NO
+ * location in that file, which is the same refusal the P2 paragraph above records for the same
+ * module, so the two rows are one edit on two keys of one record and neither is fileable. IT WAS
+ * PLANTED AND WATCHED ANYWAY on 2026-11-22: the flood case of
+ * `security_anonymous_route_never_broadcasts.spec.ts` and P2's emission-matrix case both go red on
+ * it, and nothing else in the suite moves.
+ *
+ * AND THE ATTEMPT MEASURED SOMETHING ABOUT RULE 5 WORTH MORE THAN THE ROW. Filed with
+ * `caughtBy: {kind: 'none'}`, rule 5 reported that `check-ai-companion-brands.mjs`'s
+ * `checkMintsAreReached` had CAUGHT it and demanded the ticket be replaced by a named guard. It had
+ * not: the planted frozen path resolves to that brand's mint module, so the rule's anti-inert arm
+ * fires on a set that is missing it, and the message names the planted file and therefore survives
+ * rule 5's filter while saying nothing whatever about an audience record. That is the D8-I6 adapter
+ * comment's lesson from the other side, a rule whose finding names the right file for the wrong
+ * reason, and it is why this mutant is recorded here rather than filed against a guard it does not
+ * exercise.
  */
 export const D8_MUTANTS = {
   'D8-I2': [
@@ -392,6 +419,108 @@ export const D8_MUTANTS = {
         'the controller itself imports, because the way this regresses in practice is not an ' +
         'edge onto the controller, which a reviewer stops, but an edge onto a rail module a ' +
         'reviewer reading one diff cannot evaluate.',
+    },
+  ],
+  'D8-I1': [
+    {
+      id: 'mut.ai_d8_i1_the_tenant_wide_bucket_is_deleted',
+      pattern: 'D8-I1',
+      location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+      anchor:
+        '      await this.deps.rateLimiter.check({\n' +
+        '        op: AI_COMPANION_TENANT_RATE_LIMIT_OP,\n' +
+        '        tenantId: tenant.id,\n' +
+        '        fingerprint: tenantWideFingerprint(),\n' +
+        '      })\n',
+      replacement: '',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: the `rotating the session header does not escape the ' +
+          'bound` case of `security_companion_handoff_is_bounded.spec.ts` goes red on this, ' +
+          'watched on 2026-11-22. No auditor under `scripts/` can hold it, and the reason is the ' +
+          'one that matters: `check-ai-rate-limit-fingerprints.mjs` rule 2 WOULD report ' +
+          '`tenantWideFingerprint` as having no caller, which is true and is a finding about the ' +
+          'producer rather than about the route, so the message names the mint module and rule ' +
+          '5\'s filter drops it. A rule that could say "this route consults two buckets in this ' +
+          'order" would have to decide reachability from a route to a container-resolved limiter, ' +
+          'which K5 records as undecidable in those words',
+      },
+      severity: 'critical',
+      reviewed: '2026-11-22',
+      closedBy: 'a2d1a23',
+      why:
+        'ROUND 1 LOCATIONS 94 AND 119, AND THE PLANT IS A DELETION BECAUSE THE DEFECT WAS AN ' +
+        'ABSENCE. There was no tenant-wide bucket: the route consulted one window keyed on the ' +
+        'session id it had just read out of a request header, so N header rotations were N virgin ' +
+        'buckets and a configured `handoffPerMinute` was unreachable BY CONSTRUCTION rather than ' +
+        'rarely. Removing these five lines restores exactly that, and it leaves a program that ' +
+        'compiles and passes every other case in the file, because the per-session bucket is still ' +
+        'there and still bites a caller who reuses one id. That is what makes it worth planting: ' +
+        'the surviving bound looks like a bound. The case it reddens posts ' +
+        '`handoffPerTenantPerMinute + 1` handoffs each carrying a fresh random session id, which is ' +
+        'what an attacker does for free and what no spec in this package could have contained ' +
+        'before P1, since there was no bound to escape.',
+    },
+    {
+      id: 'mut.ai_d8_i1_the_bucket_is_keyed_on_the_presented_session_again',
+      pattern: 'D8-I1',
+      location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+      anchor: '        fingerprint: presentedSessionFingerprint(sessionId),',
+      replacement: '        fingerprint: sessionId as never,',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-rate-limit-fingerprints.mjs',
+        auditor: 'checkFingerprintsAreProduced',
+      },
+      severity: 'high',
+      reviewed: '2026-11-22',
+      closedBy: 'a2d1a23',
+      why:
+        'THE SHIPPED BUCKET, LAUNDERED PAST THE BRAND, which is the only form of this defect that ' +
+        'still compiles. `fingerprint: sessionId` on its own is TS2322 and was watched being ' +
+        'refused, so a mutant of that shape measures the compiler rather than this rule; `as ' +
+        'never` is assignable to everything and therefore carries every brand, which is the same ' +
+        'hole that the register row for `check-ai-companion-brands.mjs` records about ' +
+        "`app.container.make('redis')` resolving to `never`. So the plant is the cast, and rule 1 " +
+        'catches it because what feeds a bucket must be a PRODUCER CALL and not an expression a ' +
+        'reader has to go and evaluate.\n\nWATCHED WITH BOTH ARMS FIRING: planting it also turns ' +
+        'rule 2 red, saying `presentedSessionFingerprint` now has no caller, which is the ' +
+        'both-directions half doing its job on a defect that removes a derivation as well as ' +
+        'adding one. Only rule 1 is credited here, because rule 2 names the mint module rather ' +
+        "than the planted file and rule 5's filter drops it.",
+    },
+    {
+      id: 'mut.ai_d8_i1_the_policy_map_loses_its_bounded_half',
+      pattern: 'D8-I1',
+      location: 'packages/ai/src/validate_config.ts',
+      anchor: '  if (bounds.handoffPerMinute > bounds.handoffPerTenantPerMinute) {',
+      replacement: '  if (false && bounds.handoffPerMinute > bounds.handoffPerTenantPerMinute) {',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: `behavior_companion_config_bounds.spec.ts` goes red on this ' +
+          'in two cases, watched on 2026-11-22. No auditor under `scripts/` reads whether a boot ' +
+          'refusal FIRES, and a rule asserting that this particular comparison exists would be the ' +
+          'cross-field rule copied into a grep, which is the redundant device this bundle punishes',
+      },
+      severity: 'critical',
+      reviewed: '2026-11-22',
+      closedBy: 'a2d1a23',
+      why:
+        'P1 ASKS FOR A MUTANT THAT CANNOT BE WRITTEN, so this is the nearest one that can, and the ' +
+        'difference is recorded rather than smoothed over. Its mutant (d) configures ' +
+        '`handoffPerMinute: 50` against `handoffPerTenantPerMinute: 10` and expects a new boot case ' +
+        'to go red; that is a FIXTURE and not a plant, so the corpus has no way to express it, and ' +
+        'the case exists in `behavior_companion_config_bounds.spec.ts` where it belongs. Its mutant ' +
+        '(c) deletes a field from `AiRateLimitPolicies`, which the compiler refuses at ' +
+        '`resolveAiRateLimitPolicies` and at every construction site, and a mutant whose oracle is ' +
+        'the typecheck is the redundant device this bundle punishes.\n\nWhat IS plantable is the ' +
+        'rule going quiet while every type stays satisfied, and the spelling is `false &&` rather ' +
+        'than a deletion for a reason: deleting the block leaves `bounds` read only by the TTL rule ' +
+        'above, which still compiles, so the two plants would be indistinguishable to a reader of ' +
+        'the diff. This one changes a condition and nothing else, which is the shape a tidy ' +
+        'actually takes.',
     },
   ],
 } as const satisfies Record<string, readonly Mutant[]>

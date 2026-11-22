@@ -113,6 +113,7 @@ import {
   checkNothingHeavyIsReached,
   closureOf as validateConfigClosureOf,
 } from './check-ai-validate-config-is-leaf.mjs'
+import { checkFingerprintsAreProduced } from './check-ai-rate-limit-fingerprints.mjs'
 import {
   checkDeclaredReachIsMounted,
   checkRoutesOutsideTheGroupAreScoped,
@@ -232,6 +233,20 @@ export const AUDITOR_ADAPTERS = {
   // argues for and the reason its finding can always name the planted file.
   'check-ai-companion-refusals-are-choked.mjs:checkSubjectlessRefusalsAreJustified': (files) =>
     checkSubjectlessRefusalsAreJustified(files),
+  // D8-I1's bucket rule, and the adapter is the identity because the rule's subject is every file
+  // BUT the mint and the planter hands over exactly the file the plant is in. Nothing comes from
+  // disk, so the finding always names the plant.
+  //
+  // `checkProducerSetIsClosed`, `checkUntrustedProducerIsConfined` and
+  // `checkDelegatesStillDelegate` are deliberately NOT here. Each of them judges a file no mutant
+  // plants in, the mint module or a declared delegate, and handed a planted controller alone each
+  // would report its anti-inert arm, a message naming another path that rule 5's filter drops. The
+  // D8-I1 plant DOES turn rule 2 red as well, by removing the only caller of
+  // `presentedSessionFingerprint`, and that is recorded in the mutant's own `why` rather than
+  // credited: an adapter nothing drives makes the sweep look wider than it is while the `none` arm
+  // quietly gets harder to satisfy.
+  'check-ai-rate-limit-fingerprints.mjs:checkFingerprintsAreProduced': (files) =>
+    checkFingerprintsAreProduced(files),
   // D8-I5's restatement rule. Its second argument is the DERIVED family, and the derivation is the
   // reason this adapter is not the identity: the family comes from `constants.ts`'s own `export
   // const` declarations, a planter never plants that file, and a rule handed an empty family is
