@@ -75,6 +75,10 @@ export type AIImageRejectReason =
   | 'below_min_resolution'
   | 'dimensions_missing'
   | 'dimensions_unreadable'
+  // The caller went away while the preparer was running. ITS OWN MEMBER, because
+  // `preparer_failed` was the answer for this and a preparer that was working fine
+  // then read as the failing one on every counter a host keeps.
+  | 'request_aborted'
   | 'preparer_timeout'
   | 'preparer_failed'
   | 'preparer_returned_junk'

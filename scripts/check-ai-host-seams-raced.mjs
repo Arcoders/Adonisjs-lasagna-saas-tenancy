@@ -514,27 +514,60 @@ export function checkPriceBookIsRaced(callerSource) {
     )
     return problems
   }
-  if (!/composeDeadlineSignal\s*\(/.test(bare)) {
+  if (!COMPOSING_SPELLINGS.some((spelling) => spelling.test(bare))) {
     problems.push(
       `${PRICE_BOOK_CALLER}: calls the price book and never composes a deadline. Racing is what ` +
         'makes the required signal worth more than a parameter nobody fires.'
     )
   }
   for (const call of calls) {
-    // The proximity read: the enclosing expression must be a `raceDeadline(` opened within the
+    // The proximity read: the enclosing expression must be a racing call opened within the
     // preceding few lines. Crude, and declared so in the header.
     const before = bare.slice(Math.max(0, call.index - 400), call.index)
-    if (!/raceDeadline\s*\([\s\S]*$/.test(before)) {
+    if (!RACING_SPELLINGS.some((spelling) => new RegExp(spelling.source + '[\\s\\S]*$').test(before))) {
       const line = bare.slice(0, call.index).split('\n').length
       problems.push(
-        `${PRICE_BOOK_CALLER}:${line}: this \`.priceBook(\` is not inside a \`raceDeadline(\`. A ` +
-          'host callback that ignores its signal still cannot hold the request open only if the ' +
-          'wait is raced; a bare await is a promise that the host behaves.'
+        `${PRICE_BOOK_CALLER}:${line}: this \`.priceBook(\` is not inside a racing call ` +
+          `(${RACING_NAMES.join(' or ')}). A host callback that ignores its signal still cannot ` +
+          'hold the request open only if the wait is raced; a bare await is a promise that the ' +
+          'host behaves.'
       )
     }
   }
   return problems
 }
+
+/**
+ * The names that mean "this wait is raced".
+ *
+ * TWO SPELLINGS AND NOT ONE, and the second was added by X2 rather than by a refactor, which is
+ * the distinction that matters here. This rule pinned the literal `raceDeadline(`, and X2 made
+ * `raceDeadline` module-private inside `host_deadline.ts` and put the race behind
+ * `runHostCallback`, so the rule went red at two call sites over code that is strictly STRONGER
+ * than what it was written for: the race can no longer be forgotten by a caller, because there is
+ * no longer a caller that assembles it.
+ *
+ * That is the failure D4 measured in two guards of this bundle and recorded in the project's own
+ * notes: a rule that pins a SPELLING goes red over a refactor while the invariant it names stays
+ * true. It is kept as a spelling list rather than rewritten into an import-graph question because
+ * the subject is one file and one call, and a list of two names that has to be edited when the
+ * seam moves is honest about being a list; what it must not do is name only the older one.
+ */
+const RACING_SPELLINGS = [/raceDeadline\s*\(/, /runHostCallback\s*\(/]
+
+/** The same, for the message, so a reader is told what would have satisfied the rule. */
+const RACING_NAMES = ['raceDeadline(', 'runHostCallback(']
+
+/**
+ * The names that mean "this file composes a deadline at all".
+ *
+ * A SEPARATE LIST FROM THE ONE ABOVE, and the first version of this edit conflated them, which
+ * the suite caught: composing and racing are two properties, and the fixture that proves it is
+ * `raceDeadline(...)` with no composition anywhere, which must stay a finding. They coincide for
+ * `runHostCallback`, because it does both in one call, and that is precisely why it appears in
+ * both lists rather than why the lists can be one.
+ */
+const COMPOSING_SPELLINGS = [/composeDeadlineSignal\s*\(/, /runHostCallback\s*\(/]
 
 /** Every rule, given the two sources and a reader for one-hop imports. */
 export function auditHostSeams(configSource, callerSource, read) {
@@ -816,7 +849,7 @@ function selfTest() {
       const problems = checkPriceBookIsRaced(
         'const { signal: deadline } = composeDeadlineSignal(a, b)\nconst r = await cost.priceBook(t, l, { signal: deadline })\n'
       )
-      return problems.length === 1 && problems[0].includes('not inside a `raceDeadline(`')
+      return problems.length === 1 && problems[0].includes('not inside a racing call')
     })()
   )
   check(

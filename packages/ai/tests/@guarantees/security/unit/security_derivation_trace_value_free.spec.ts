@@ -43,8 +43,8 @@ test.group('security: the derivation trace cannot quote the document', () => {
         { path: 'lines[].amount', answered: false, confidence: null },
       ],
       rules: [
-        { name: 'lines-sum-to-total', onFail: 'block', held: true },
-        { name: 'vat-matches-rate', onFail: 'warn', held: false },
+        { name: 'lines-sum-to-total', onFail: 'block', verdict: 'held' },
+        { name: 'vat-matches-rate', onFail: 'warn', verdict: 'failed' },
       ],
       references: [{ path: 'po', kind: 'purchase-order', resolved: true }],
       review: ['total-over-approval-limit'],
@@ -77,7 +77,7 @@ test.group('security: the derivation trace cannot quote the document', () => {
     const trace = JSON.parse(
       buildDerivationTrace({
         fields: [{ path: 'total', answered: true, confidence: 0.5 }],
-        rules: [{ name: 'r', onFail: 'block', held: true }],
+        rules: [{ name: 'r', onFail: 'block', verdict: 'held' }],
         references: [{ path: 'po', kind: 'purchase-order', resolved: false }],
         review: ['r2'],
       })!
@@ -89,10 +89,15 @@ test.group('security: the derivation trace cannot quote the document', () => {
       'confidence',
       'path',
     ])
+    // `verdict` and NOT `answer`, which is what the structural case below forced. A
+    // rule's three-member domain had to be named something, and this package calls
+    // the extracted object "the answer", so a trace key spelled `answer` is an
+    // invitation to put the document in it. The forbidden-word scan caught that on
+    // the first run, which is the rule working rather than getting in the way.
     assert.deepEqual(Object.keys((trace.rules as Record<string, unknown>[])[0]!).sort(), [
-      'held',
       'name',
       'onFail',
+      'verdict',
     ])
     assert.deepEqual(Object.keys((trace.references as Record<string, unknown>[])[0]!).sort(), [
       'kind',

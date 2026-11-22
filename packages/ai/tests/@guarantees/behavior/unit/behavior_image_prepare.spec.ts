@@ -241,8 +241,14 @@ test.group('behavior: preparing an image through the host seam', () => {
       })),
     })
     assert.isFalse(outcome.ok)
-    assert.equal(outcome.ok === false && outcome.reason, 'preparer_failed')
-    assert.include(outcome.ok === false ? outcome.detail : '', 'aborted')
+    // THIS ASSERTION USED TO READ `'preparer_failed'`, which is this case's own
+    // title denied by its own expectation: the reason is what a host switches on
+    // and what a counter groups by, so blaming the preparer in the reason while
+    // clearing it in the English blames it everywhere that matters. The detail was
+    // the only thing that differed, which is the review's finding about all four of
+    // the sites that told the causes apart by hand.
+    assert.equal(outcome.ok === false && outcome.reason, 'request_aborted')
+    assert.include(outcome.ok === false ? outcome.detail : '', 'went away')
   })
 })
 

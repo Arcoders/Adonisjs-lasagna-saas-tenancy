@@ -104,8 +104,13 @@ test.group('resilience: an unreadable model catalog fails closed', () => {
     const outcome = await pending
 
     assert.isFalse(outcome.ok)
-    assert.equal(outcome.ok === false ? outcome.reason : '', 'resolver_failed')
-    assert.include(outcome.ok === false ? outcome.detail : '', 'aborted')
+    // WAS `'resolver_failed'`, which is this case's own title denied by its own expectation.
+    // The reason is what a host switches on and what a counter groups by, so naming
+    // the seam there while clearing it in the English named it everywhere that
+    // matters, and only the detail ever differed. That is the review's finding about
+    // all four of the sites that told the three causes apart by hand.
+    assert.equal(outcome.ok === false ? outcome.reason : '', 'request_aborted')
+    assert.include(outcome.ok === false ? outcome.detail : '', 'went away')
   })
 
   test('an empty catalog is its own refusal, never "no model is capable"', async ({ assert }) => {

@@ -1695,7 +1695,7 @@ test.group('AiExtractController: the derivation trace', () => {
     assert.isString(completed!.derivation)
     const trace = JSON.parse(completed!.derivation!) as {
       fields: { path: string }[]
-      rules: { name: string; held: boolean }[]
+      rules: { name: string; verdict: string }[]
     }
     assert.deepEqual(
       trace.fields.map((field) => field.path),
@@ -1704,9 +1704,9 @@ test.group('AiExtractController: the derivation trace', () => {
     // The warn that FAILED is on the record, which is the whole reason somebody
     // declares a warn instead of a block.
     assert.deepEqual(trace.rules, [
-      { name: 'lines-sum-to-total', onFail: 'block', held: true },
-      { name: 'vat-matches-rate', onFail: 'warn', held: false },
-    ] as unknown as { name: string; held: boolean }[])
+      { name: 'lines-sum-to-total', onFail: 'block', verdict: 'held' },
+      { name: 'vat-matches-rate', onFail: 'warn', verdict: 'failed' },
+    ] as unknown as { name: string; verdict: string }[])
     // The intent row precedes the answer, so it has nothing to account for.
     assert.isNull(audits.find((event) => event.outcome === 'intent')!.derivation)
     // And nothing the document said is anywhere in it.

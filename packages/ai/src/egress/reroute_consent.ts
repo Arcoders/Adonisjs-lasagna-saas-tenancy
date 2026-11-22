@@ -42,7 +42,7 @@
  */
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { ProviderCircuitSettings } from './provider_circuit.js'
-import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 import { MAX_AI_REROUTE_CONSENT_MS } from '../config/constants.js'
 
 /**
@@ -72,23 +72,34 @@ export async function resolveRerouteConsent(options: {
   const resolver = settings.rerouteResolver
   if (resolver === undefined) return true
 
-  const { signal: deadline, dispose } = composeDeadlineSignal(
-    signal ?? new AbortController().signal,
-    MAX_AI_REROUTE_CONSENT_MS
-  )
-  try {
-    const returned: unknown = await raceDeadline(
-      () => Promise.resolve(resolver(tenant)),
-      deadline,
-      'reroute consent resolver'
-    )
-    // An explicit `=== true`, so a resolver that answers with a truthy string, a
-    // number, or an object reads as no rather than as consent. A host that meant yes
-    // can say so exactly.
-    return returned === true
-  } catch {
-    return false
-  } finally {
-    dispose()
-  }
+  const call = await runHostCallback({
+    parent: signal ?? new AbortController().signal,
+    timeoutMs: MAX_AI_REROUTE_CONSENT_MS,
+    label: 'the reroute consent resolver',
+    work: () => Promise.resolve(resolver(tenant)),
+  })
+  if (!call.ok) return CONSENT_BY_CAUSE[call.cause]
+  // An explicit `=== true`, so a resolver that answers with a truthy string, a
+  // number, or an object reads as no rather than as consent. A host that meant yes
+  // can say so exactly.
+  return call.value === true
+}
+
+/**
+ * What a failed consent read means, per cause, total over {@link HostCallFailure}.
+ *
+ * ALL THREE ARE `false` AND THAT COLLAPSE IS DELIBERATE, which is the point of
+ * writing it out rather than leaving it as a bare `catch`. Consent is the one
+ * question here where the three causes really do have one answer: a resolver that
+ * threw, one that ran out of time and a caller that went away have all failed to
+ * say yes, and rerouting a tenant's traffic to a second region on anything short of
+ * an explicit yes is the decision this function exists to refuse. The honest bound
+ * of this whole mechanism, in the design's own words, is that nothing forbids
+ * mapping all three causes to one answer; what changes is that the collapse is a
+ * line a reviewer can object to instead of an implication of a `catch`.
+ */
+const CONSENT_BY_CAUSE: Record<HostCallFailure, boolean> = {
+  caller_aborted: false,
+  seam_deadline: false,
+  seam_threw: false,
 }

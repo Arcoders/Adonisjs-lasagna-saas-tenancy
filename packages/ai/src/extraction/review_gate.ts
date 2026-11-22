@@ -10,7 +10,7 @@ import {
   AI_GUARD_METADATA_MAX_CHARS,
   emitAiGuardEvent,
 } from '../guards/ai_guard_audit.js'
-import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 import { boundedHumanText, type WholeHumanText } from '../runtime/human_text.js'
 
 /**
@@ -65,7 +65,13 @@ export interface ReviewDemand {
 export type ReviewVerdict =
   | { readonly ok: true; readonly required: false }
   | { readonly ok: true; readonly required: true; readonly demands: readonly ReviewDemand[] }
-  | { readonly ok: false; readonly reason: 'unavailable'; readonly detail: string }
+  | {
+      readonly ok: false
+      readonly reason: 'unavailable'
+      readonly detail: string
+      /** Which of the three things happened. See the reference gate's own field. */
+      readonly cause: HostCallFailure
+    }
 
 export interface ReviewSettings {
   readonly timeoutMs: number
@@ -111,43 +117,37 @@ export async function runReviewRules(options: {
 
   if (rules.length === 0) return { ok: true, required: false }
 
-  const { signal: deadline, dispose } = composeDeadlineSignal(signal, settings.timeoutMs)
-  const context: AIExtractReviewContext = { tenantId, schemaName, signal: deadline }
-  let demands: ReviewDemand[]
-  try {
-    demands = await raceDeadline(
-      async () => {
-        const fired: ReviewDemand[] = []
-        for (const rule of rules) {
-          // `=== true` rather than `!== false`: a rule that answered with something
-          // other than a boolean has not said a person is needed, and it has not said
-          // one is unnecessary either. Reading a non-answer as "no review" is the one
-          // reading that ships the answer, so the non-answer becomes a throw below.
-          const answer = await rule.when(value, context)
-          if (typeof answer !== 'boolean') {
-            throw new Error(`the rule ${rule.name} answered with something other than a boolean`)
-          }
-          if (answer) fired.push({ rule: rule.name, summary: renderSummary(rule, value, context) })
+  const call = await runHostCallback({
+    parent: signal,
+    timeoutMs: settings.timeoutMs,
+    label: 'an extraction review rule',
+    work: async (deadline) => {
+      const context: AIExtractReviewContext = { tenantId, schemaName, signal: deadline }
+      const fired: ReviewDemand[] = []
+      for (const rule of rules) {
+        // `=== true` rather than `!== false`: a rule that answered with something
+        // other than a boolean has not said a person is needed, and it has not said
+        // one is unnecessary either. Reading a non-answer as "no review" is the one
+        // reading that ships the answer, so the non-answer becomes a throw below.
+        const answer = await rule.when(value, context)
+        if (typeof answer !== 'boolean') {
+          throw new Error(`the rule ${rule.name} answered with something other than a boolean`)
         }
-        return fired
-      },
-      deadline,
-      'extraction review rule'
-    )
-  } catch (error) {
+        if (answer) fired.push({ rule: rule.name, summary: renderSummary(rule, value, context) })
+      }
+      return fired
+    },
+  })
+  if (!call.ok) {
     // A rule that threw, a summarizer that refused, and a deadline that fired are one
-    // verdict. All three mean the set did not finish, so nothing can be said about
-    // whether a person is needed, and an answer nobody could decide about does not
-    // ship. This is the host's own code failing rather than the model's, which is why
-    // it surfaces as a 503 the operator reads as their rail.
-    return {
-      ok: false,
-      reason: 'unavailable',
-      detail: `an extraction review rule did not answer: ${(error as Error)?.message ?? 'unknown'}`,
-    }
-  } finally {
-    dispose()
+    // verdict, which is what the `catch` here already argued: all three mean the set
+    // did not finish, so nothing can be said about whether a person is needed. The
+    // fourth thing that `catch` answered for was a client going away, and that one is
+    // not the host's code failing, so it stops being reported as a 503 about their
+    // rail. The cause rides on the verdict and the controller chooses the code.
+    return { ok: false, reason: 'unavailable', detail: call.detail, cause: call.cause }
   }
+  const demands = call.value
 
   if (demands.length === 0) return { ok: true, required: false }
 

@@ -166,9 +166,14 @@ export const D5_MUTANTS = {
       id: 'mut.ai_d5_i6_the_deadline_is_absorbed_by_the_error_arm',
       pattern: 'D5-I6',
       location: 'packages/ai/src/gateway/cost_gate.ts',
-      anchor: '    const reason = input.signal.aborted',
-      replacement:
-        "    const reason = 'price_book_error' as string\n    const unusedAbort = input.signal.aborted",
+      // RE-ANCHORED BY X2, which replaced the nested ternary this used to plant into with a
+      // total `Record<HostCallFailure, AiUnpricedReason>`. The DEFECT is unchanged and still
+      // expressible: the map answers the price book's own failure reason for a deadline, so a
+      // race that gave up is filed as the book being broken. What changed is that the plant is
+      // now two arms of a map rather than one branch of a ternary, which is the repair making
+      // this harder to write and not impossible, exactly as the ticket below says.
+      anchor: "  seam_deadline: 'price_book_timeout',\n  seam_threw: 'price_book_error',",
+      replacement: "  seam_deadline: 'price_book_error',\n  seam_threw: 'price_book_error',",
       caughtBy: {
         kind: 'none',
         ticket:
@@ -193,16 +198,39 @@ export const D5_MUTANTS = {
       id: 'mut.ai_d5_i6_the_price_book_is_awaited_bare',
       pattern: 'D5-I6',
       location: 'packages/ai/src/gateway/cost_gate.ts',
-      // Widened by one line because the file has TWO raced awaits now, the gate's own and the
-      // verdict's, and rule 1 refuses an anchor that matches either: a mutation applied to an
-      // arbitrary one of several sites tests something nobody chose. This one is the verdict's,
-      // which the router's budget filter drives once per candidate.
+      // Still anchored past one line because the file has TWO raced calls, the gate's own and
+      // the verdict's, and rule 1 refuses an anchor that matches either: a mutation applied to
+      // an arbitrary one of several sites tests something nobody chose. This one is the
+      // verdict's, which the router's budget filter drives once per candidate.
+      //
+      // RE-ANCHORED BY X2: the raced call is `runHostCallback` now, because `raceDeadline`
+      // became module-private so a caller cannot assemble its own race and then decline to ask
+      // which cause it had. The plant is the same defect in the same place, the price book
+      // awaited BARE while still being handed a deadline, which is the worst version: the host
+      // is told there is a deadline and the request waits for ever. The guard that catches it
+      // had to learn the second spelling in this same commit, which is a rule that pinned a
+      // spelling going red over a refactor while its property got stronger.
+      // THE ANCHOR SPANS THE WHOLE RACED CALL and the replacement DELETES it, which took a
+      // correction: the first re-anchoring left `runHostCallback(` in place and added a bare
+      // await below it, and rule 5 reported that the positive control did not fire with the
+      // message that the replacement was the likelier cause. It was right. The guard's rule 3
+      // is a PROXIMITY read, declared crude in its own header: it looks back 400 characters for
+      // a racing call, so a bare await sitting just under a raced one is inside the window and
+      // reads as raced. A plant has to remove the race rather than sit beside it, which is also
+      // the more faithful defect: an author who awaits bare does not leave the race there.
       anchor:
-        '    resolved = await raceDeadline(\n' +
-        '      () => Promise.resolve(cost.priceBook(tenant, lookup, { signal: deadline })),',
+        '  const call = await runHostCallback({\n' +
+        '    parent: signal,\n' +
+        '    timeoutMs: settings.priceBookTimeoutMs,\n' +
+        "    label: 'the ai price book',\n" +
+        '    work: (deadline) => Promise.resolve(cost.priceBook(tenant, lookup, { signal: deadline })),\n' +
+        '  })\n' +
+        '  if (!call.ok) return PROBE_VERDICT_BY_CAUSE[call.cause]\n' +
+        '  const resolved: unknown = call.value',
       replacement:
-        '    resolved = await Promise.resolve(\n' +
-        '      cost.priceBook(tenant, lookup, { signal: deadline }),',
+        '  const resolved: unknown = await Promise.resolve(\n' +
+        '    cost.priceBook(tenant, lookup, { signal })\n' +
+        '  )',
       caughtBy: {
         kind: 'scanner',
         script: 'check-ai-host-seams-raced.mjs',

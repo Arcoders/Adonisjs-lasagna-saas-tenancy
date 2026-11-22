@@ -963,6 +963,25 @@ function toolAbort(
     dispose: () => {
       clearTimeout(timer)
       parent.removeEventListener('abort', onAbort)
+      // LAST, AND IT WAS MISSING. Clearing the timer and detaching the parent
+      // listener without aborting leaves this signal permanently DEFUSED: it can no
+      // longer fire on the tool's own timeout, because the timer is gone, nor on a
+      // client disconnect, because the listener is gone. And `#runHandler`'s own
+      // comment, twenty lines up, states the precondition that makes that matter:
+      // "a cause means the composed signal fired, which means the race rejected and
+      // the handler is still running detached". A handler still running held a
+      // signal that could never tell it to stop.
+      //
+      // This is the defect `host_deadline.ts` repaired in its own `dispose`, in a
+      // SECOND COPY of that composition, which is what the first sentence of that
+      // module predicts: "a second copy of a deadline is how one of them ends up
+      // subtly weaker than the other". The copy exists for a reason this rail does
+      // not take away, that every abort site records its own cause, so the fix is
+      // the missing line and not a merge. It is safe here because `cause()` is read
+      // inside the `try` and this runs in the `finally`, which is the same ordering
+      // every other raced seam in this package relies on; a bare abort sets no
+      // cause, so nothing downstream reads a different one.
+      controller.abort(new Error('host_seam_closed'))
     },
   }
 }

@@ -1,7 +1,7 @@
 import type { DiagnosisIssue, DoctorCheck, DoctorContext } from '@adonisjs-lasagna/sol/health'
 import { matchesDeclaredOrigin } from '@adonisjs-lasagna/sol/egress'
 import { AI_PROBE_DEADLINE_MS } from '../config/constants.js'
-import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 import type { AiConfig, AIProviderName } from '../config/define_config.js'
 import type { AIProviderContract, AIProviderProbe } from '../config/ai_provider_contract.js'
 
@@ -39,28 +39,43 @@ async function probeWithDeadline(
   const probe = provider.probe
   if (typeof probe !== 'function') throw new Error('provider does not implement probe')
 
-  const { signal, dispose } = composeDeadlineSignal(new AbortController().signal, deadlineMs)
   const startedAt = Date.now()
-  try {
-    return await raceDeadline(
-      async () => probe.call(provider, signal),
-      signal,
-      `ai probe ${provider.name}`
-    )
-  } catch {
-    // Both paths are "no answer", but they are not the same no. The deadline firing
-    // is the one the operator reads as "your box is slow or hung"; a probe that threw
-    // ran out of somewhere else entirely and never got that far. Decided on the
-    // signal rather than on the error's name, the same way the transport does it,
-    // because that is the one fact both cases agree about.
-    return {
-      reachable: false,
-      reason: signal.aborted ? 'timeout' : 'unreachable',
-      latencyMs: Date.now() - startedAt,
-    }
-  } finally {
-    dispose()
+  const call = await runHostCallback({
+    // A FRESH CONTROLLER NOBODY ABORTS, which is what makes one arm of the map below
+    // unreachable here and is worth naming rather than leaving to a reader: a doctor
+    // check has no request behind it, so there is no caller to go away.
+    parent: new AbortController().signal,
+    timeoutMs: deadlineMs,
+    label: `ai probe ${provider.name}`,
+    work: (signal) => probe.call(provider, signal),
+  })
+  if (call.ok) return call.value
+  // Both paths are "no answer", but they are not the same no. The deadline firing
+  // is the one the operator reads as "your box is slow or hung"; a probe that threw
+  // ran out of somewhere else entirely and never got that far. Decided on the
+  // CAUSE now rather than on the signal, which is the same fact read from the one
+  // place that classifies it.
+  return {
+    reachable: false,
+    reason: PROBE_REASON_BY_CAUSE[call.cause],
+    latencyMs: Date.now() - startedAt,
   }
+}
+
+/**
+ * What a probe that did not answer is reported as, total over {@link HostCallFailure}.
+ *
+ * `caller_aborted` cannot fire through `probeWithDeadline`, because the parent it
+ * composes is a fresh controller nobody holds: a doctor check runs with no request
+ * behind it. The arm exists because the map is total, and it answers `unreachable`
+ * rather than `timeout`, which is the truthful reading if this function is ever
+ * handed a real request's signal: whoever was asking stopped waiting, and nothing
+ * was learned about the box.
+ */
+const PROBE_REASON_BY_CAUSE: Record<HostCallFailure, 'timeout' | 'unreachable'> = {
+  caller_aborted: 'unreachable',
+  seam_deadline: 'timeout',
+  seam_threw: 'unreachable',
 }
 
 /**

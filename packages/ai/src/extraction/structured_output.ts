@@ -47,7 +47,11 @@ import {
 } from '../config/constants.js'
 import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import type { CompiledExtractSchema } from './extract_schema.js'
-import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import {
+  runHostCallback,
+  type HostCallFailure,
+  type HostCallOutcome,
+} from '../runtime/host_deadline.js'
 import { WALK_ROOT } from './walk_depth.js'
 import {
   auditExactness,
@@ -387,40 +391,73 @@ async function runHostParser(
   }
 ): Promise<StructuredOutputValidation> {
   const { schema, settings, signal, tenantId } = options
-  const { signal: deadline, dispose } = composeDeadlineSignal(signal, settings.parseTimeoutMs)
+  const call = await runHostCallback({
+    parent: signal,
+    timeoutMs: settings.parseTimeoutMs,
+    label: 'parseOutput',
+    work: (deadline) => parser.parse({ value: safe, schemaName: schema.name, signal: deadline }),
+  })
+  if (!call.ok) return PARSER_ARMS[call.cause](call, schema, tenantId)
+
+  const returned: unknown = call.value
+  if (returned === undefined || returned === null) return { ok: true, value: safe }
+  if (typeof returned !== 'object' || Array.isArray(returned)) {
+    return invalid(schema, tenantId, ['parseOutput must return an object'])
+  }
+  // Deep, not shallow: a host validator may build a nested object, and the
+  // whole return becomes the answer, so drop any dangerous key at EVERY level
+  // (symmetric with the sanitize applied on the way in).
+  //
+  // Inside the SAME classifier the rest of this function uses, because the walk can
+  // refuse now: a host that returns something nested past the ceiling would
+  // otherwise leave here uncaught.
   try {
-    const returned: unknown = await raceDeadline(
-      async () => parser.parse({ value: safe, schemaName: schema.name, signal: deadline }),
-      deadline,
-      'output parser'
-    )
-    if (returned === undefined || returned === null) return { ok: true, value: safe }
-    if (typeof returned !== 'object' || Array.isArray(returned)) {
-      return invalid(schema, tenantId, ['parseOutput must return an object'])
-    }
-    // Deep, not shallow: a host validator may build a nested object, and the
-    // whole return becomes the answer, so drop any dangerous key at EVERY level
-    // (symmetric with the sanitize applied on the way in).
     return { ok: true, value: deepSanitize(returned, WALK_ROOT) as Record<string, unknown> }
   } catch (error) {
-    if (signal.aborted || deadline.aborted) {
-      return {
-        ok: false,
-        rejection: 'unavailable',
-        detail: signal.aborted
-          ? 'the request was aborted while the answer was being validated'
-          : `parseOutput did not answer within ${settings.parseTimeoutMs}ms`,
-      }
-    }
-    const message = error instanceof Error ? error.message : ''
+    return CHECK_FAILURE_ARMS[classifyCheckFailure(error)](error, schema, tenantId)
+  }
+}
+
+/**
+ * What each cause means for an answer the host's validator never finished judging.
+ *
+ * Total over {@link HostCallFailure}, and the three destinations are all different,
+ * which is the argument for the union being three members rather than two. The
+ * `catch` this replaces tested `signal.aborted || deadline.aborted` and answered
+ * ONE rejection for both, varying only the sentence; the third case fell past it
+ * into the re-askable arm, which is right for a parser that refuses and wrong for
+ * anything else that could come out of the same `catch`.
+ *
+ * `caller_aborted` reaches a terminal rejection that X3 had already put in the
+ * vocabulary for the repair loop's own abort exit, so the two paths that mean "the
+ * reader left" now answer one code. `seam_deadline` is the host's rail not
+ * answering, which is what `output_parse_unavailable` was always for. And
+ * `seam_threw` stays the re-askable rejection carrying the parser's own message,
+ * because a throw is how a `parseOutput` refuses and that is this seam's
+ * documented contract.
+ */
+const PARSER_ARMS: Record<
+  HostCallFailure,
+  (
+    call: Extract<HostCallOutcome<unknown>, { ok: false }>,
+    schema: CompiledExtractSchema,
+    tenantId: string | undefined
+  ) => StructuredOutputValidation
+> = {
+  caller_aborted: (call) => ({
+    ok: false,
+    rejection: 'caller_aborted',
+    detail: call.detail,
+  }),
+  seam_deadline: (call) => ({ ok: false, rejection: 'unavailable', detail: call.detail }),
+  seam_threw: (call, schema, tenantId) => {
+    const message = call.error instanceof Error ? call.error.message : ''
     return invalid(schema, tenantId, [
       message.length > 0
         ? `parseOutput rejected the answer: ${message.slice(0, MAX_PARSER_MESSAGE_CHARS)}`
         : 'parseOutput rejected the answer',
     ])
-  } finally {
-    dispose()
-  }
+  },
 }
 
 /**

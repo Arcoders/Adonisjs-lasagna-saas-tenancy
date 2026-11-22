@@ -15,7 +15,7 @@ import {
   MAX_AI_PRICE_BOOK_TIMEOUT_MS,
 } from '../config/constants.js'
 import type { AICostConfig, AiConfig, ModelPrice } from '../config/define_config.js'
-import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 import {
   settleCostMicros,
   wholeMicros,
@@ -508,7 +508,30 @@ function isPriceComponent(value: unknown): boolean {
  * parameter so each guard id appears as a LITERAL at its emission site, which is what the
  * registry's `guardFile` contract is checked against.
  */
-function denyUnpriced(tenant: TenantModelContract, reason: string, message: string): never {
+/**
+ * Why a request could not be priced, as a closed vocabulary.
+ *
+ * It was `reason: string` on `denyUnpriced`, and the reason reaches a guard's
+ * metadata, which is what an operator alerts and groups on. A free string there is
+ * a dashboard that gains a new bucket whenever somebody types a different word, so
+ * the eight this gate actually raises are written down. X2 added the three at the
+ * top by making the price book's three causes a total map rather than a ternary.
+ */
+export type AiUnpricedReason =
+  | 'request_aborted'
+  | 'price_book_timeout'
+  | 'price_book_error'
+  | 'model_unresolved'
+  | 'model_unpriced'
+  | 'malformed_price'
+  | 'image_price_unknown'
+  | 'image_unmeasurable'
+
+function denyUnpriced(
+  tenant: TenantModelContract,
+  reason: AiUnpricedReason,
+  message: string
+): never {
   emitAiGuardEvent('guard.ai_cost_price_unknown', {
     tenantId: tenant.id,
     metadata: { reason: reason.slice(0, AI_GUARD_METADATA_MAX_CHARS) },
@@ -622,25 +645,48 @@ export async function resolveModelPriceVerdict(
   const settings = resolveCostSettings(cost)
   // Q6: raced, not delegated. The router probes this once per candidate, so an unbounded price book
   // multiplied the wait by the candidate count before anything was chosen.
-  const { signal: deadline, dispose } = composeDeadlineSignal(signal, settings.priceBookTimeoutMs)
-  let resolved: unknown
-  try {
-    resolved = await raceDeadline(
-      () => Promise.resolve(cost.priceBook(tenant, lookup, { signal: deadline })),
-      deadline,
-      'ai price book'
-    )
-  } catch {
-    // A price book that throws, or runs out of time, for one model has told us nothing about that
-    // model. It is not evidence about the others, so the walk continues rather than failing the
-    // whole route: if every candidate lands here, the cost gate refuses the request with the 402
-    // and the guard it already owns.
-    return 'unavailable'
-  } finally {
-    dispose()
-  }
+  const call = await runHostCallback({
+    parent: signal,
+    timeoutMs: settings.priceBookTimeoutMs,
+    label: 'the ai price book',
+    work: (deadline) => Promise.resolve(cost.priceBook(tenant, lookup, { signal: deadline })),
+  })
+  if (!call.ok) return PROBE_VERDICT_BY_CAUSE[call.cause]
+  const resolved: unknown = call.value
   if (resolved === null) return 'unpriced'
   return isModelPrice(resolved) ? 'priced' : 'unavailable'
+}
+
+/**
+ * What a price probe that did not answer tells the router, total over
+ * {@link HostCallFailure}.
+ *
+ * ALL THREE ARE `unavailable` AND THE COLLAPSE IS THE RIGHT ANSWER HERE, which is
+ * why it is written out. This is a per-candidate PROBE and its verdict is about one
+ * model: a price book that threw, one that ran out of time and a caller that went
+ * away have each told the router nothing about this candidate, and none of them is
+ * evidence about the others, so the walk continues either way. If every candidate
+ * lands here the cost gate refuses the request with the 402 and the guard it
+ * already owns, which is where the cause does matter and is read.
+ */
+const PROBE_VERDICT_BY_CAUSE: Record<HostCallFailure, AiPriceVerdict> = {
+  caller_aborted: 'unavailable',
+  seam_deadline: 'unavailable',
+  seam_threw: 'unavailable',
+}
+
+/**
+ * The fail-closed gate's own reason, per cause, total over {@link HostCallFailure}.
+ *
+ * Three reasons for three causes, which this site already had as a nested ternary
+ * and is the one place in the package that got the abort arm right: a client that
+ * hung up is `request_aborted` and not the price book failing, so an operator is
+ * not sent after a rail that was answering fine.
+ */
+const GATE_REASON_BY_CAUSE: Record<HostCallFailure, AiUnpricedReason> = {
+  caller_aborted: 'request_aborted',
+  seam_deadline: 'price_book_timeout',
+  seam_threw: 'price_book_error',
 }
 
 /**
@@ -675,45 +721,32 @@ export async function enforceCostGate(
     )
   }
 
-  // Q6: the race sits OUTSIDE nothing, because there is no enclosing `try` to be absorbed by any
-  // more; what the invariant asks for is that a blown deadline reads as its own reason rather than
-  // as a failure, and `deadline.aborted` is what tells them apart. It is read INSIDE the catch,
-  // before the `finally` disposes the signal, which is the same ordering every other raced seam in
-  // this package relies on.
-  const { signal: deadline, dispose } = composeDeadlineSignal(
-    input.signal,
-    settings.priceBookTimeoutMs
-  )
-  let resolved: unknown
-  try {
-    resolved = await raceDeadline(
-      () =>
-        Promise.resolve(
-          cost.priceBook(
-            input.tenant,
-            { provider: input.provider, model: input.model },
-            { signal: deadline }
-          )
-        ),
-      deadline,
-      'ai price book'
-    )
-  } catch {
-    // The caller's own abort is checked first, so an operator is not sent after a price book that
-    // was answering fine for a client that hung up.
-    const reason = input.signal.aborted
-      ? 'request_aborted'
-      : deadline.aborted
-        ? 'price_book_timeout'
-        : 'price_book_error'
+  // Q6: what the invariant asks for is that a blown deadline reads as its own reason rather than as
+  // a failure. THIS SITE IS THE PRECEDENT THE WHOLE RAIL FOLLOWS: of the four that told the three
+  // causes apart by hand, it is the only one whose abort arm answered its own reason rather than
+  // the seam's failure reason, and `request_aborted` is the answer it chose. Every map this rail
+  // added copies it.
+  const call = await runHostCallback({
+    parent: input.signal,
+    timeoutMs: settings.priceBookTimeoutMs,
+    label: 'the ai price book',
+    work: (deadline) =>
+      Promise.resolve(
+        cost.priceBook(
+          input.tenant,
+          { provider: input.provider, model: input.model },
+          { signal: deadline }
+        )
+      ),
+  })
+  if (!call.ok) {
     denyUnpriced(
       input.tenant,
-      reason,
+      GATE_REASON_BY_CAUSE[call.cause],
       'Refusing the request: the price book did not answer, so this call cannot be metered.'
     )
-  } finally {
-    dispose()
   }
+  const resolved: unknown = call.value
   if (!isModelPrice(resolved)) {
     denyUnpriced(
       input.tenant,

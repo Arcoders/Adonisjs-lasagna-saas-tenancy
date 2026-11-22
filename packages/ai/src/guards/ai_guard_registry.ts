@@ -884,6 +884,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-02-17',
   },
   {
+    id: 'guard.ai_predicate_no_answer',
+    pillar: 'guard',
+    bugClass: 'config-drift',
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_predicate_no_answer:rejected',
+    severity: 'high',
+    evidence: {
+      kind: 'invariant',
+      ref: "X2: a host cross-field rule returned something that is not a boolean, so it has not said the answer is consistent and has not said it is inconsistent either. Its own id and not a `rejection` under ai_predicate_failed, whose entry scopes itself to the model's answer being inconsistent: this is the deployment's own rule not working, and the two were the same record before this rail. The shipped reading was `(await check(...)) === true`, so every non-answer became `held: false`, and the ordinary way to get there is a JavaScript branch that lost its `return`: the rule's author then read their comparison as having run and come out false, in an append-only derivation trace, when it had not run. On a `block` rule the answer is still refused, which is the posture being preserved rather than changed; this fires for the rules that did not refuse anything, which is exactly the case nothing could see. failMode OPEN and that is the one entry here where open is right: refusing on a warn rule that did not answer would make `warn` a second spelling of `block`, and the option a lie. Severity high because the rate an operator should expect is zero: a rule either answers or it is broken",
+    },
+    guardFile: 'src/extraction/field_predicates.ts',
+    reviewed: '2026-11-22',
+    nextReview: '2027-05-22',
+  },
+  {
     id: 'guard.ai_extraction_review_required',
     pillar: 'guard',
     bugClass: 'unreviewed-consequential-output',

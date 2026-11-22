@@ -9,7 +9,7 @@ import {
   AI_GUARD_METADATA_MAX_CHARS,
   emitAiGuardEvent,
 } from '../guards/ai_guard_audit.js'
-import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 
 /**
  * Run the host's cross-field rules over a validated answer.
@@ -47,12 +47,71 @@ import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js
  * through. A rule that hangs degrades to a fail-closed refusal.
  */
 
-/** What one rule did. Content-free: a name and an outcome, never a field value. */
+/**
+ * What a rule said about the answer, as a three-member domain.
+ *
+ * `no_answer` is the member that did not exist, and its absence is the defect. A
+ * host rule is typed `=> boolean | Promise<boolean>`, and a JavaScript function
+ * whose branch lost its `return` resolves `undefined`, which is not a boolean and
+ * is not a verdict either. The gate read `(await check(...)) === true`, so every
+ * non-answer became `false`: a rule that never ran its comparison was recorded as
+ * a rule that FAILED, in an append-only derivation trace, and on an
+ * `onFail: 'warn'` rule the answer then shipped carrying that record.
+ */
+export const PREDICATE_ANSWERS = ['held', 'failed', 'no_answer'] as const
+
+/** One of {@link PREDICATE_ANSWERS}. */
+export type PredicateAnswer = (typeof PREDICATE_ANSWERS)[number]
+
+/**
+ * The ONLY producer of a {@link PredicateAnswer}.
+ *
+ * A host rule's return value is `unknown` as far as this package is concerned,
+ * whatever its declared type says, so this is where the three cases are decided
+ * once. `true` and `false` are the rule's own words; anything else, `undefined`
+ * included, is the rule not having answered, which is a different thing from the
+ * answer being no.
+ */
+export function readHostAnswer(returned: unknown): PredicateAnswer {
+  if (returned === true) return 'held'
+  if (returned === false) return 'failed'
+  return 'no_answer'
+}
+
+/**
+ * Whether a rule declared `onFail: 'block'` refuses the answer on this verdict.
+ *
+ * Total over {@link PredicateAnswer}, so a fourth member has to be decided here
+ * rather than falling on whichever side a boolean test happened to put it. And
+ * `no_answer` is `true`, which is the posture being PRESERVED rather than changed:
+ * before the rename a non-answer arrived as `held: false` and blocked, and a block
+ * rule exists to refuse what it has not cleared. Writing `answer === 'failed'`
+ * here reads better and is fail-OPEN, which is the one way this rename could have
+ * made a host worse off.
+ *
+ * What the rename does change is the `warn` rule and the trace: a warn that never
+ * answered stops being recorded as a warn that failed.
+ */
+const REFUSES_A_BLOCK: Record<PredicateAnswer, boolean> = {
+  held: false,
+  failed: true,
+  no_answer: true,
+}
+
+/**
+ * What one rule did. Content-free: a name and an outcome, never a field value.
+ *
+ * THE FIELD IS RENAMED AND THE RENAME IS THE FORCING CONSTRUCT, because widening
+ * the boolean is not one: `AIFieldPredicateCheck` returns `boolean`, so
+ * `outcome.value === true` would keep typechecking exactly as it does today. Only
+ * a field name that no longer exists makes every existing read fail to resolve,
+ * which is what forces the one-time revisit of all of them.
+ */
 export interface PredicateOutcome {
   readonly name: string
   readonly onFail: 'block' | 'warn'
-  /** `true` when the rule held. */
-  readonly held: boolean
+  /** What the rule said. See {@link PredicateAnswer}; `no_answer` is not `failed`. */
+  readonly verdict: PredicateAnswer
 }
 
 /** What running the set decided, as a verdict rather than a throw. */
@@ -70,7 +129,13 @@ export type PredicateVerdict =
       /** The names of the blocking rules that failed, for the guard and the note. */
       readonly failed: readonly string[]
     }
-  | { readonly ok: false; readonly reason: 'unavailable'; readonly detail: string }
+  | {
+      readonly ok: false
+      readonly reason: 'unavailable'
+      readonly detail: string
+      /** Which of the three things happened. See the reference gate's own field. */
+      readonly cause: HostCallFailure
+    }
 
 export interface PredicateSettings {
   readonly timeoutMs: number
@@ -118,42 +183,42 @@ export async function runFieldPredicates(options: {
 
   if (predicates.length === 0) return { ok: true, applied: [] }
 
-  const { signal: deadline, dispose } = composeDeadlineSignal(signal, settings.timeoutMs)
-  let applied: PredicateOutcome[]
-  try {
-    applied = await raceDeadline(
-      async () => {
-        const outcomes: PredicateOutcome[] = []
-        for (const predicate of predicates) {
-          // `!== true` rather than `=== false`: a rule that answered with something
-          // other than a boolean has not said the answer is consistent, and
-          // fail-closed is what the rest of this gate does with a non-answer.
-          const held =
-            (await predicate.check(value, { tenantId, schemaName, signal: deadline })) === true
-          outcomes.push({ name: predicate.name, onFail: predicate.onFail, held })
-        }
-        return outcomes
-      },
-      deadline,
-      'field predicate'
-    )
-  } catch (error) {
-    // A rule that threw and a deadline that fired are one verdict. Both mean the set
-    // did not finish, so no statement about the answer can be made, and an answer
-    // nobody could check does not ship. A rule that throws is a bug in the rule
-    // rather than an outage, but the caller's move is the same either way: look at
-    // the rule, not at the model.
-    return {
-      ok: false,
-      reason: 'unavailable',
-      detail: `a cross-field rule did not answer: ${(error as Error)?.message ?? 'unknown'}`,
-    }
-  } finally {
-    dispose()
+  const call = await runHostCallback({
+    parent: signal,
+    timeoutMs: settings.timeoutMs,
+    label: 'a cross-field rule',
+    work: async (deadline) => {
+      const outcomes: PredicateOutcome[] = []
+      for (const predicate of predicates) {
+        // Through `readHostAnswer`, which is the only producer: a rule that
+        // answered with something other than a boolean has NOT said the answer is
+        // inconsistent, and `=== true` recorded exactly that for it.
+        const returned: unknown = await predicate.check(value, {
+          tenantId,
+          schemaName,
+          signal: deadline,
+        })
+        outcomes.push({
+          name: predicate.name,
+          onFail: predicate.onFail,
+          verdict: readHostAnswer(returned),
+        })
+      }
+      return outcomes
+    },
+  })
+  if (!call.ok) {
+    // A rule that threw and a deadline that fired are one verdict, for the reason
+    // the comment on this `catch` gave: both mean the set did not finish, so no
+    // statement about the answer can be made. The caller's move is the same for
+    // those two. It is NOT the same for a client that went away, and that was the
+    // third thing this one `catch` answered for.
+    return { ok: false, reason: 'unavailable', detail: call.detail, cause: call.cause }
   }
+  const applied = call.value
 
   const failed = applied
-    .filter((outcome) => !outcome.held && outcome.onFail === 'block')
+    .filter((outcome) => REFUSES_A_BLOCK[outcome.verdict] && outcome.onFail === 'block')
     .map((outcome) => outcome.name)
 
   if (failed.length > 0) {
@@ -181,6 +246,27 @@ export async function runFieldPredicates(options: {
       applied,
       failed,
     }
+  }
+
+  // A RULE THAT NEVER ANSWERED, ON A PATH THAT SHIPS THE ANSWER. The block case is
+  // gone by here: it refused above, like it always did. What is left is a `warn`
+  // rule, or a rule on an answer nothing blocked, that returned something other
+  // than a boolean, and the shipped behaviour for that was to record `held: false`
+  // and say nothing: the rule's author read their comparison as having run and come
+  // out false, when it had not run at all. A branch that lost its `return` is the
+  // ordinary way to get here and it is invisible from the outside, so the one thing
+  // that makes it findable is this event.
+  const silent = applied.filter((outcome) => outcome.verdict === 'no_answer').map((o) => o.name)
+  if (silent.length > 0) {
+    emitAiGuardEvent('guard.ai_predicate_no_answer', {
+      tenantId,
+      metadata: {
+        schema: schemaName.slice(0, AI_GUARD_METADATA_MAX_CHARS),
+        rules: silent.join(',').slice(0, AI_GUARD_METADATA_LIST_MAX_CHARS),
+        silent: silent.length,
+        ran: applied.length,
+      },
+    })
   }
 
   return { ok: true, applied }

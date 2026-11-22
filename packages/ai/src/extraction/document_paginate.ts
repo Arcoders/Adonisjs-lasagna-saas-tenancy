@@ -3,7 +3,7 @@ import type {
   DocumentPaginator,
   PaginatedDocument,
 } from '../config/document_paginator.js'
-import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 import type { AIDocumentsConfig } from '../config/define_config.js'
 import {
   DEFAULT_AI_MAX_DOCUMENT_PAGES,
@@ -74,6 +74,11 @@ export function resolveDocumentSettings(
 /** Why a pagination was refused. Metadata only: never a page's content. */
 export type DocumentPaginateRejectReason =
   | 'paginator_not_configured'
+  // The caller went away while the paginator was running. ITS OWN MEMBER, because
+  // `paginator_failed` was the answer for this too and a paginator that was working
+  // fine then read as the failing one. This union is CLOSED, so the addition is a
+  // compile error at every reader until each has decided what to do with it.
+  | 'request_aborted'
   | 'paginator_timeout'
   | 'paginator_failed'
   | 'paginator_returned_junk'
@@ -119,37 +124,35 @@ export async function paginateDocument(options: {
     )
   }
 
-  const { signal: deadline, dispose } = composeDeadlineSignal(signal, settings.paginateTimeoutMs)
-  try {
-    const returned: unknown = await raceDeadline(
-      () =>
-        paginator.paginate({
-          bytes,
-          mediaType,
-          maxPages: settings.maxPages,
-          signal: deadline,
-        }),
-      deadline,
-      'document paginator'
-    )
-    return admitReturnedPages(returned, settings)
-  } catch (error) {
-    // The caller's own abort (a disconnected client) is not the paginator's
-    // fault, but it reaches this catch through the same rejection. Separating
-    // them keeps an operator from chasing a paginator that was working fine.
-    if (signal.aborted) {
-      return refuse('paginator_failed', 'the request was aborted while the document was paginated')
-    }
-    if (deadline.aborted) {
-      return refuse(
-        'paginator_timeout',
-        `the document paginator did not answer within ${settings.paginateTimeoutMs}ms`
-      )
-    }
-    return refuse('paginator_failed', `the document paginator threw: ${describe(error)}`)
-  } finally {
-    dispose()
-  }
+  const call = await runHostCallback({
+    parent: signal,
+    timeoutMs: settings.paginateTimeoutMs,
+    label: 'the document paginator',
+    work: (deadline) =>
+      paginator.paginate({
+        bytes,
+        mediaType,
+        maxPages: settings.maxPages,
+        signal: deadline,
+      }),
+  })
+  if (!call.ok) return refuse(PAGE_REASON_BY_CAUSE[call.cause], call.detail)
+  return admitReturnedPages(call.value, settings)
+}
+
+/**
+ * Why pagination was refused, per cause, total over {@link HostCallFailure}.
+ *
+ * The same correction `image_prepare.ts` carries, one seam over and from the same
+ * copied comment: this site also read both signals and also answered
+ * `paginator_failed` for the abort and the throw alike, so the separation it
+ * claimed existed only in the sentence. A paginator that was working fine read as
+ * the failing one on every counter.
+ */
+const PAGE_REASON_BY_CAUSE: Record<HostCallFailure, DocumentPaginateRejectReason> = {
+  caller_aborted: 'request_aborted',
+  seam_deadline: 'paginator_timeout',
+  seam_threw: 'paginator_failed',
 }
 
 /**

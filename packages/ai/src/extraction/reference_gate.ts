@@ -11,7 +11,7 @@ import type { AIExtractConfig } from '../config/define_config.js'
 import type { CompiledExtractSchema, ExtractPathStep, ReferenceField } from './extract_schema.js'
 import type { AIReference, AIReferenceResolver } from '../config/reference_resolver.js'
 import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
-import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 
 /**
  * Resolve every reference an answer carries, or refuse the answer.
@@ -53,7 +53,22 @@ export type ReferenceVerdict =
       /** The reference that failed, for the guard and the audit note. Never its value. */
       readonly at: { readonly path: string; readonly kind: string }
     }
-  | { readonly ok: false; readonly reason: 'unavailable'; readonly detail: string }
+  | {
+      readonly ok: false
+      readonly reason: 'unavailable'
+      readonly detail: string
+      /**
+       * WHICH of the three things happened to the host's rail, carried rather than
+       * collapsed. The `catch` that stood here answered one `unavailable` for all
+       * three, under a comment arguing that a throw and a deadline are the same
+       * verdict because an operator's move is the same. That argument is sound for
+       * those two and says nothing about the third: a CLIENT hanging up mid-request
+       * was reported as the host's lookup not answering, so somebody went and looked
+       * at a repository that was fine. The cause is data here and the code is the
+       * controller's, which keeps the choice of status where it already was.
+       */
+      readonly cause: HostCallFailure
+    }
 
 /** One reference and what became of it. Content-free: a path, a kind, a boolean. */
 export interface ResolvedReference {
@@ -190,34 +205,28 @@ export async function resolveReferences(options: {
     }
   }
 
-  const { signal: deadline, dispose } = composeDeadlineSignal(signal, settings.timeoutMs)
-  let outcome: readonly { reference: AIReference; resolved: unknown }[]
-  try {
-    outcome = await raceDeadline(
-      async () =>
-        mapWithConcurrency(references, settings.concurrency, async (reference) => ({
-          reference,
-          resolved: (await resolver(reference, {
-            tenantId,
-            schemaName,
-            signal: deadline,
-          })) as unknown,
-        })),
-      deadline,
-      'reference resolver'
-    )
-  } catch (error) {
-    // A throw and a deadline are the same verdict on purpose. Both mean the host's
-    // lookup did not answer, both are the host's rail rather than the model's
-    // answer, and an operator's move is the same in each case.
-    return {
-      ok: false,
-      reason: 'unavailable',
-      detail: `the reference resolver did not answer: ${(error as Error)?.message ?? 'unknown'}`,
-    }
-  } finally {
-    dispose()
+  const call = await runHostCallback({
+    parent: signal,
+    timeoutMs: settings.timeoutMs,
+    label: 'the reference resolver',
+    work: (deadline) =>
+      mapWithConcurrency(references, settings.concurrency, async (reference) => ({
+        reference,
+        resolved: (await resolver(reference, {
+          tenantId,
+          schemaName,
+          signal: deadline,
+        })) as unknown,
+      })),
+  })
+  if (!call.ok) {
+    // A throw and a deadline really are the same verdict here, for the reason the
+    // comment that stood on this `catch` gave: both mean the host's lookup did not
+    // answer and an operator's move is the same. What that argument never covered
+    // is the third cause, and the three used to be one `catch`.
+    return { ok: false, reason: 'unavailable', detail: call.detail, cause: call.cause }
   }
+  const outcome = call.value
 
   for (const entry of outcome) {
     // `!== true` rather than `=== false`: a resolver that answered with something

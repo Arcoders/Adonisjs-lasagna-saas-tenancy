@@ -36,7 +36,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { onRequestDisconnect } from '@adonisjs-lasagna/sol/egress'
 import type { HostSeam } from '../config/define_config.js'
-import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'
+import { runHostCallback, type HostCallFailure } from './host_deadline.js'
 
 /**
  * The brand. Not exported, so `{ signal }` is not a scope outside this module and the two mints
@@ -201,32 +201,43 @@ function invokeSeam<A extends readonly unknown[], R>(
   return typeof seam === 'function' ? seam(...args) : seam.run(...args)
 }
 
-/** Run the seam once, raced, with the composition disposed on every path. */
+/**
+ * How each cause the seam runner can be handed becomes this module's own verdict.
+ *
+ * Total over {@link HostCallFailure} by construction, so a fourth cause is a compile error here.
+ * `seam_threw` is `null` and that is the published behaviour rather than an omission: this
+ * module's docblock promises that "a host callback that throws on its own is NOT wrapped in this.
+ * It is re-thrown exactly as it came, so every fail-closed `catch` this package already has keeps
+ * seeing what it saw." The `null` is that sentence as a value.
+ */
+const SEAM_FAILURE_BY_CAUSE: Record<HostCallFailure, HostSeamFailureKind | null> = {
+  caller_aborted: 'disconnected',
+  seam_deadline: 'deadline',
+  seam_threw: null,
+}
+
+/**
+ * Run the seam once, raced, with the composition disposed on every path.
+ *
+ * THE THREE-WAY DISCRIMINATION USED TO BE WRITTEN OUT HERE and it was the only one of the eleven
+ * host-callback sites in this package that got it right in full. That is exactly why it moved:
+ * one correct copy and ten that were not is the shape `host_deadline.ts`'s own docblock warns
+ * about, where the weaker copy is the one holding a reservation at three in the morning. The
+ * ordering argument that used to sit in this `catch` is now in `runHostCallback`, once, and this
+ * function is a map over the answer.
+ */
 async function runSeamOnce<A extends readonly unknown[], R>(call: HostSeamCall<A, R>): Promise<R> {
-  const deadline = composeDeadlineSignal(call.scope.signal, call.timeoutMs)
-  try {
-    return await raceDeadline(
-      async () => invokeSeam(call.seam, [...call.args, deadline.signal]),
-      deadline.signal,
-      call.name
-    )
-  } catch (error) {
-    // Read inside the `catch`, which runs before the `finally`, because `dispose` aborts the
-    // composed signal on every path and would make this test answer `true` afterwards.
-    // `host_deadline.ts` states that ordering and every other caller relies on it too. The
-    // PARENT's state is what separates the two kinds: a dead parent is a disconnect, a dead child
-    // under a live parent is this seam's time running out.
-    if (call.scope.signal.aborted) {
-      throw new HostSeamFailure(call.name, 'disconnected', call.timeoutMs, { cause: error })
-    }
-    if (deadline.signal.aborted) {
-      throw new HostSeamFailure(call.name, 'deadline', call.timeoutMs, { cause: error })
-    }
-    // The host's own failure, untouched.
-    throw error
-  } finally {
-    deadline.dispose()
-  }
+  const outcome = await runHostCallback({
+    parent: call.scope.signal,
+    timeoutMs: call.timeoutMs,
+    label: call.name,
+    work: (signal) => invokeSeam(call.seam, [...call.args, signal]),
+  })
+  if (outcome.ok) return outcome.value
+  const kind = SEAM_FAILURE_BY_CAUSE[outcome.cause]
+  // The host's own failure, untouched, which is this module's published contract.
+  if (kind === null) throw outcome.error
+  throw new HostSeamFailure(call.name, kind, call.timeoutMs, { cause: outcome.error })
 }
 
 /**

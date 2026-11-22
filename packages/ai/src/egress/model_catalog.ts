@@ -39,7 +39,7 @@
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { AIModelsConfig } from '../config/define_config.js'
 import type { AiModelStatus, ModelCatalogEntry } from '../config/model_catalog.js'
-import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 import {
   DEFAULT_AI_MODEL_CATALOG_TIMEOUT_MS,
   AI_MESSAGE_NAME_MAX_CHARS,
@@ -64,6 +64,9 @@ import { clipName } from './model_text.js'
  * different incidents and they are never merged.
  */
 export type ModelCatalogRejectReason =
+  // The caller went away while the catalog was being read. Its own member, for the
+  // reason the map below gives.
+  | 'request_aborted'
   | 'resolver_timeout'
   | 'resolver_failed'
   | 'resolver_returned_junk'
@@ -128,32 +131,28 @@ export async function resolveModelCatalog(options: {
 }): Promise<ModelCatalogOutcome> {
   const { tenant, models, settings, signal } = options
 
-  const { signal: deadline, dispose } = composeDeadlineSignal(signal, settings.resolverTimeoutMs)
-  try {
-    const returned: unknown = await raceDeadline(
-      () => Promise.resolve(models.catalog.resolve({ tenant, signal: deadline })),
-      deadline,
-      'model catalog'
-    )
-    return admitModelCatalog(returned)
-  } catch (error) {
-    // A disconnected client reaches this catch through the same rejection as a
-    // blown deadline, because the race rejects with one message for both. Telling
-    // them apart is the only way an operator is not sent after a resolver that was
-    // answering fine, so the caller's own abort is checked first.
-    if (signal.aborted) {
-      return refuse('resolver_failed', 'the request was aborted while the catalog was being read')
-    }
-    if (deadline.aborted) {
-      return refuse(
-        'resolver_timeout',
-        `the model catalog did not answer within ${settings.resolverTimeoutMs}ms`
-      )
-    }
-    return refuse('resolver_failed', `the model catalog threw: ${describe(error)}`)
-  } finally {
-    dispose()
-  }
+  const call = await runHostCallback({
+    parent: signal,
+    timeoutMs: settings.resolverTimeoutMs,
+    label: 'the model catalog',
+    work: (deadline) => Promise.resolve(models.catalog.resolve({ tenant, signal: deadline })),
+  })
+  if (!call.ok) return refuse(CATALOG_REASON_BY_CAUSE[call.cause], call.detail)
+  return admitModelCatalog(call.value)
+}
+
+/**
+ * Why the catalog read was refused, per cause, total over {@link HostCallFailure}.
+ *
+ * The third of the four sites that told the cases apart and the third to separate
+ * only the SENTENCE: its own comment said checking the caller's abort first "is the
+ * only way an operator is not sent after a resolver that was answering fine", and
+ * then answered `resolver_failed` for it, which is the reason an operator reads.
+ */
+const CATALOG_REASON_BY_CAUSE: Record<HostCallFailure, ModelCatalogRejectReason> = {
+  caller_aborted: 'request_aborted',
+  seam_deadline: 'resolver_timeout',
+  seam_threw: 'resolver_failed',
 }
 
 /**

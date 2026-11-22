@@ -2173,6 +2173,36 @@ export const REGISTER = [
     why: "P5's import half, three rules over `packages/ai/src`, holding the property the document was reaching for in a form this tree admits. Rule 1 forbids SEVEN named modules in the TRANSITIVE value-edge closure of the entry, the controller plus the six whose load cost is the reason the leaf exists, and transitive is the whole point: the way this regresses is not `validate_config -> controller`, which a reviewer stops, but a validator reaching a rail module that reaches one of these, which no reviewer reading one diff can see. WATCHED: one planted value import of the controller produced THIRTY findings, all seven forbidden modules plus four escaped directories, which is the argument for the transitive form stated as a measurement. Type-only edges are ignored because they are erased, which is why the controller's own `import type AiRateLimiter` beside its value import of the same module is not a contradiction; a bare side-effect import IS counted, since the module runs, which is the case `carry-readers.mjs` was found blind to in the kernel bundle; a mixed named list is an edge, since one value binding loads the module. Rule 2 is the direction that forbids nothing and the state it covers is the SHIPPED one: an entry that stops reaching the resolver is a boot validator judging bounds it does not resolve, which is how the TTL defaults came to be restated by hand with no ceiling, and a deny list alone is green over it. Rule 3 is the conservative half, because rule 1 can only forbid a module somebody has already written and is blind to a heavy module created tomorrow: the closure must stay inside FOUR admitted directories, `config/` being the entry's own and the other three being exactly the TARGET_RULES rows `src/module_graph.ts` already carries for this file, so this guard agrees with the module graph rather than inventing a second opinion about it. A fifth directory is a finding, which costs a conversation rather than an incident. WHAT IT CANNOT DO, said in its own header: it prevents the import-graph regression and not the restatement, so an author who COPIES the resolver's body into this file satisfies every rule here. `check-ai-single-resolver.mjs` is the one that catches that, and the two are a pair. 21 self-test cases",
   },
   {
+    file: 'check-ai-host-seam-outcome.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 06-extraction.md, X2 (D3-I2)",
+    // WHAT THE COMPILER ALREADY DOES, so this row does not claim it. `HostCallOutcome` is a
+    // discriminated union, so a caller cannot read `value` off a failure. `HostCallFailure` has
+    // three members and eleven consumers key a `Record` on it, so a fourth cause breaks the build
+    // at each of them. And `PredicateOutcome.verdict` is a RENAMED field, which is the forcing
+    // construct the invariant needs: widening the boolean is not one, because
+    // `AIFieldPredicateCheck` returns `boolean` and `outcome.value === true` would keep
+    // typechecking, so only a dead field name makes every existing read fail to resolve.
+    //
+    // WHAT NO TYPE REACHES is a caller going back to assembling its own three lines, which is why
+    // `composeDeadlineSignal` and `raceDeadline` are module-private now and rule 1 holds that.
+    // Re-exporting either is a one-word edit that compiles and restores the shape seven of the
+    // eleven call sites had. WATCHED FAILING AGAINST THE REAL TREE on exactly that edit and
+    // restored by the inverse one.
+    //
+    // RULE 3 FOUND A REAL DEFECT ON ITS FIRST RUN and the brief's advice is why it was believed:
+    // `tool_executor.ts`'s `toolAbort` is a SECOND copy of the composition, landed by D4-I5, and
+    // its `dispose` cleared the timer and detached the parent listener WITHOUT aborting, which is
+    // the defused-signal defect `host_deadline.ts` repaired in its own dispose and wrote a whole
+    // spec group about. `#runHandler`'s own comment twenty lines above states the precondition
+    // that makes it bite: a cause means the race rejected and the handler is still running
+    // detached. That is `host_deadline.ts`'s first sentence coming true, that a second copy is how
+    // one of them ends up subtly weaker. X2 added the missing abort; the copy stays, because it
+    // records a cause per abort site and reports `alreadyAborted`, and its row says so.
+    why: "X2's scannable half, four rules over `packages/ai/src` with comments and all three string forms blanked. Rule 1: `host_deadline.ts` exports neither `composeDeadlineSignal` nor `raceDeadline`, because the three lines a caller assembles around them are the three that let seven of the eleven host-callback sites answer one rejection for all three causes, so a client hanging up was reported as the host's repository being down. Rule 2 is the direction that forbids nothing, in both halves: each private function must still EXIST, or the deadline stopped being composed or stopped being raced, and `runHostCallback` must still be exported, or every consumer rolls its own race. Rule 3 forbids `new AbortController()` beside a `setTimeout` outside that module, which is what composing a deadline by hand looks like; it is DECLARED the weak rule of the four, since a bare controller is ordinary, and its two exceptions carry reasons and are held in both directions, which is what caught the author's own row going stale inside the same commit. Rule 4 refuses a `catch` that answers a literal `unavailable`, `unknown` or `failed` rejection with no cause in scope, which is the lazy shape; it deliberately cannot tell a CONSIDERED collapse from a lazy one, and two sites in this package collapse all three causes on purpose, the price-book probe and the reroute consent read, each with the argument written where a reviewer meets it. WHAT IT CANNOT DO, which is the invariant's own honest bound in its own words: nothing forbids a deliberate mapping of all three causes to one code. What changed is that the collapse is a written line a reviewer can object to instead of an implication of a `catch`. 15 self-test cases, its fixtures DERIVED from the exception list rather than naming a path, because a fixture that names one module drifts the moment the list changes",
+  },
+  {
     file: 'check-ai-total-code-maps.mjs',
     state: ACTIVE,
     selfTest: true,

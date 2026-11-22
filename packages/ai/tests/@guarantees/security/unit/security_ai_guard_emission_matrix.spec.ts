@@ -1327,6 +1327,37 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         signal: new AbortController().signal,
       }),
   },
+  'guard.ai_predicate_no_answer': {
+    reach: 'guarded',
+    // A rule whose branch lost its `return`, which resolves `undefined`. Declared
+    // `warn`, because that is the case the event exists for: a block rule still
+    // refuses and is still counted by its own guard, and this is the path that
+    // SHIPS the answer and recorded a verdict nobody gave.
+    trip: () =>
+      runFieldPredicates({
+        predicates: [
+          { name: 'vat-matches-rate', onFail: 'warn', check: (() => undefined) as never },
+        ],
+        value: { total: '10.00' },
+        settings: resolvePredicateSettings(undefined),
+        tenantId: tenant.id,
+        schemaName: 'invoice',
+        signal: new AbortController().signal,
+      }),
+    expectThrow: null,
+    // The SAME rule answering properly. The null arm varies the answer and not the
+    // declaration, because what this event is about is the answer: a rule that says
+    // `false` has answered, and must not land on a counter whose rate should be zero.
+    happy: () =>
+      runFieldPredicates({
+        predicates: [{ name: 'vat-matches-rate', onFail: 'warn', check: () => false }],
+        value: { total: '10.00' },
+        settings: resolvePredicateSettings(undefined),
+        tenantId: tenant.id,
+        schemaName: 'invoice',
+        signal: new AbortController().signal,
+      }),
+  },
   'guard.ai_predicate_failed': {
     reach: 'guarded',
     // A blocking rule that does not hold. Like the two above it the runner answers

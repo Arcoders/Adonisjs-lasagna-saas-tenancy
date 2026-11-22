@@ -46,6 +46,7 @@ import { DISABLED_AI_RATE_LIMITER, providerKeyFingerprint } from '../cost/ai_rat
 import type AiIdempotencyService from '../async/idempotency.js'
 import { deepFreeze } from './schema_check.js'
 import { WALK_ROOT } from './walk_depth.js'
+import type { HostCallFailure } from '../runtime/host_deadline.js'
 import {
   clientScope,
   holdScope,
@@ -1164,7 +1165,9 @@ export default class AiExtractController {
     if (verdict.ok) return verdict.applied
 
     throw new AIException(
-      verdict.reason === 'unavailable' ? 'predicate_check_unavailable' : 'predicate_failed',
+      verdict.reason === 'unavailable'
+        ? CODE_BY_PREDICATE_FAILURE[verdict.cause]
+        : 'predicate_failed',
       verdict.detail
     )
   }
@@ -1219,8 +1222,15 @@ export default class AiExtractController {
     // other two are about the answer, so they are the 502 that says the reply is not
     // usable. Collapsing them would tell an operator to go and look at the model
     // while their own repository is the thing that is down.
+    //
+    // And `unavailable` is now THREE causes rather than one, read through a total
+    // record instead of folded into this ternary: a client that navigated away is
+    // not the host's repository being down, and before the gate carried the cause
+    // those were the same answer.
     throw new AIException(
-      verdict.reason === 'unavailable' ? 'reference_check_unavailable' : 'reference_unresolved',
+      verdict.reason === 'unavailable'
+        ? CODE_BY_REFERENCE_FAILURE[verdict.cause]
+        : 'reference_unresolved',
       verdict.detail
     )
   }
@@ -1989,6 +1999,35 @@ export default class AiExtractController {
  * written to drop the field; excluding the reason from the total map is what
  * takes that reading away.
  */
+/**
+ * What each host-callback cause means at the reference gate and at the predicate gate.
+ *
+ * TWO MAPS AND NOT ONE, because the two seams answer different codes for the same
+ * cause: a resolver that did not answer is `reference_check_unavailable` and a rule
+ * that did not answer is `predicate_check_unavailable`, and an operator reading
+ * either goes to a different place. Both are total over `HostCallFailure`, so a
+ * fourth cause is a compile error at each of them.
+ *
+ * `caller_aborted` is `request_aborted` in both, which is the repair: it used to be
+ * folded into the seam's own unavailable code by a ternary over `reason`, so a
+ * client that navigated away mid-extraction paged whoever owns the repository or
+ * the rule. `request_aborted` is what the rest of this package answers an abort
+ * with, and deliberately NOT `tenant_scope_mismatch`, which the design named: that
+ * one is a 500 documented as an internal invariant and never a client fault.
+ */
+const CODE_BY_REFERENCE_FAILURE: Record<HostCallFailure, AIErrorCode> = {
+  caller_aborted: 'request_aborted',
+  seam_deadline: 'reference_check_unavailable',
+  seam_threw: 'reference_check_unavailable',
+}
+
+/** The predicate gate's own, for the reason the pair above gives. */
+const CODE_BY_PREDICATE_FAILURE: Record<HostCallFailure, AIErrorCode> = {
+  caller_aborted: 'request_aborted',
+  seam_deadline: 'predicate_check_unavailable',
+  seam_threw: 'predicate_check_unavailable',
+}
+
 const CODE_BY_REFUSED_FRAGMENT: Record<'bound' | 'gate', AIErrorCode> = {
   bound: 'output_bound_exceeded',
   gate: 'output_gate_refused',

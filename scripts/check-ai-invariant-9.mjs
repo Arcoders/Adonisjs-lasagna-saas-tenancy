@@ -89,8 +89,15 @@ const ADMISSION_BRAND = 'declare const PROVIDER_ADMISSION'
 
 const PROBE = new RegExp(String.raw`\.probe\s*\(`)
 // A probe runs somebody else code, so it is bounded by a raced deadline rather than by
-// asking an AbortSignal nicely. See gateway/host_deadline.ts.
-const RACED = /\braceDeadline\s*\(/
+// asking an AbortSignal nicely. See runtime/host_deadline.ts.
+//
+// TWO SPELLINGS SINCE X2, and the second is the only one a new caller can write: `raceDeadline`
+// is module-private now, and `runHostCallback` composes the deadline and races it in one call.
+// This rule went red over the probe for that reason while the property it names got stronger,
+// which is a rule pinning a SPELLING rather than a rule, the class D4 measured in two guards of
+// this bundle. The older name is kept because `host_deadline.ts` still races under it internally
+// and that module is in no scan's subject here.
+const RACED = /\b(?:raceDeadline|runHostCallback)\s*\(/
 // A diagnostic check runs inside a registry that is ALSO an HTTP surface:
 // `GET /health/report` runs every registered check on every request. Reaching the
 // network is therefore something a RUN grants, not something a check decides.

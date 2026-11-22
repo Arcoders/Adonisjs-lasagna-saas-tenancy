@@ -1,6 +1,6 @@
 import { AI_DERIVATION_TRACE_MAX_CHARS, AI_DERIVATION_TRACE_VERSION } from '../config/constants.js'
 import type { ExtractedFieldNote } from './extract_audit.js'
-import type { PredicateOutcome } from './field_predicates.js'
+import type { PredicateAnswer, PredicateOutcome } from './field_predicates.js'
 import type { ResolvedReference } from './reference_gate.js'
 
 /**
@@ -45,7 +45,18 @@ export interface DerivationField {
 export interface DerivationRule {
   readonly name: string
   readonly onFail: 'block' | 'warn'
-  readonly held: boolean
+  /**
+   * What the rule said, and it FOLLOWS the field it is copied from rather than
+   * flattening it back to a boolean here.
+   *
+   * This is the field the rename exists for. The trace is append-only and is what a
+   * person reads when they are asked why an answer was let through, so recording
+   * `held: false` for a rule that never answered put a statement in a durable
+   * record that nobody had made: on an `onFail: 'warn'` rule the answer shipped
+   * carrying it, and the rule's author would have read it as their comparison
+   * having been evaluated and come out false.
+   */
+  readonly verdict: PredicateAnswer
 }
 
 /** One identifier the answer carried and whether the host found it. */
@@ -95,7 +106,7 @@ export function buildDerivationTrace(input: {
     rules: input.rules.map((rule) => ({
       name: rule.name,
       onFail: rule.onFail,
-      held: rule.held,
+      verdict: rule.verdict,
     })),
     references: input.references.map((reference) => ({
       path: reference.path,

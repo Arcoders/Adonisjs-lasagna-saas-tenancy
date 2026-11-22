@@ -464,7 +464,7 @@ export interface AIImagePart {
 }
 
 // @public
-export type AIImageRejectReason = 'unknown_format' | 'declared_mismatch' | 'image_too_large' | 'too_many_images' | 'request_bytes_exceeded' | 'below_min_resolution' | 'dimensions_missing' | 'dimensions_unreadable' | 'preparer_timeout' | 'preparer_failed' | 'preparer_returned_junk' | 'preparer_exceeded_bound' | (string & {});
+export type AIImageRejectReason = 'unknown_format' | 'declared_mismatch' | 'image_too_large' | 'too_many_images' | 'request_bytes_exceeded' | 'below_min_resolution' | 'dimensions_missing' | 'dimensions_unreadable' | 'request_aborted' | 'preparer_timeout' | 'preparer_failed' | 'preparer_returned_junk' | 'preparer_exceeded_bound' | (string & {});
 
 // @public
 export interface AIImageSignature {
@@ -1186,7 +1186,7 @@ export interface ModelCatalogEntry {
 }
 
 // @public
-export type ModelCatalogRejectReason = 'resolver_timeout' | 'resolver_failed' | 'resolver_returned_junk' | 'catalog_empty' | 'catalog_too_large' | 'entry_invalid' | 'entry_too_large' | 'duplicate_model' | (string & {});
+export type ModelCatalogRejectReason = 'request_aborted' | 'resolver_timeout' | 'resolver_failed' | 'resolver_returned_junk' | 'catalog_empty' | 'catalog_too_large' | 'entry_invalid' | 'entry_too_large' | 'duplicate_model' | (string & {});
 
 // @public
 export interface ModelCatalogRequest {

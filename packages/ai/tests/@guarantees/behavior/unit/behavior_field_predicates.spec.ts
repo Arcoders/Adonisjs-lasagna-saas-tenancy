@@ -82,8 +82,8 @@ test.group('field predicates: the verdict', () => {
     assert.deepEqual(
       [...verdict.applied],
       [
-        { name: 'lines-sum-to-total', onFail: 'block', held: true },
-        { name: 'vat-matches-rate', onFail: 'warn', held: true },
+        { name: 'lines-sum-to-total', onFail: 'block', verdict: 'held' },
+        { name: 'vat-matches-rate', onFail: 'warn', verdict: 'held' },
       ]
     )
   })
@@ -109,7 +109,7 @@ test.group('field predicates: the verdict', () => {
     if (!verdict.ok) return
     assert.deepEqual(
       [...verdict.applied],
-      [{ name: 'vat-matches-rate', onFail: 'warn', held: false }]
+      [{ name: 'vat-matches-rate', onFail: 'warn', verdict: 'failed' }]
     )
   })
 
@@ -117,10 +117,10 @@ test.group('field predicates: the verdict', () => {
     // Stopping at the first blocking failure would be cheaper and would report less.
     // Two failures usually name one cause; one failure names three possibilities.
     const ran: string[] = []
-    const track = (name: string, onFail: 'block' | 'warn', held: boolean) =>
+    const track = (name: string, onFail: 'block' | 'warn', answer: boolean) =>
       rule(name, onFail, () => {
         ran.push(name)
-        return held
+        return answer
       })
 
     const verdict = await run([
@@ -147,6 +147,76 @@ test.group('field predicates: the verdict', () => {
       const verdict = await run([rule('r', 'block', () => answer as unknown as boolean)])
       assert.isFalse(verdict.ok, `admitted ${JSON.stringify(answer) ?? 'undefined'}`)
     }
+  })
+
+  test('a rule that did not answer is not a rule that failed', async ({ assert }) => {
+    // THE CASE ABOVE PINS THE FAIL-CLOSED HALF and this one pins what that half was
+    // hiding. A non-answer on a `block` rule refuses, and must: it has not cleared
+    // the answer. On a `warn` rule the answer SHIPS, and what shipped with it was
+    // `held: false`, so an append-only trace recorded that the rule had run its
+    // comparison and come out false. It had not run at all. The ordinary way to get
+    // here is a JavaScript branch that lost its `return`, which is invisible from
+    // outside the rule.
+    const verdict = await run([
+      rule('vat-matches-rate', 'warn', (() => undefined) as never),
+      rule('lines-sum-to-total', 'warn', () => false),
+    ])
+
+    assert.isTrue(verdict.ok, 'a warn rule refuses nothing, whatever it answered')
+    if (!verdict.ok) return
+    assert.deepEqual(
+      [...verdict.applied],
+      [
+        { name: 'vat-matches-rate', onFail: 'warn', verdict: 'no_answer' },
+        // Beside it on purpose: a rule that really did answer no is `failed`, and
+        // the two were one value before the rename.
+        { name: 'lines-sum-to-total', onFail: 'warn', verdict: 'failed' },
+      ]
+    )
+  })
+
+  test('a non-answer on a BLOCK rule still refuses, which is the posture kept', async ({
+    assert,
+  }) => {
+    // Written out rather than left to the loop above, because it is the one way this
+    // rename could have made a host worse off: `verdict === 'failed'` reads better
+    // than the total map and is fail-OPEN. A block rule exists to refuse what it has
+    // not cleared, and a rule that did not answer has cleared nothing.
+    const verdict = await run([rule('lines-sum-to-total', 'block', (() => undefined) as never)])
+    assert.isFalse(verdict.ok)
+    if (verdict.ok) return
+    assert.equal(verdict.reason, 'blocked')
+    if (verdict.reason !== 'blocked') return
+    assert.deepEqual([...verdict.failed], ['lines-sum-to-total'])
+  })
+
+  test('a caller that goes away is not the rule failing to answer', async ({ assert }) => {
+    // The three causes used to be one `catch` answering `unavailable`, so a client
+    // closing a tab mid-extraction paged whoever owns the rule. The cause rides on
+    // the verdict now and the controller maps it to `request_aborted`.
+    const client = new AbortController()
+    const pending = runFieldPredicates({
+      predicates: [
+        rule('slow', 'block', async () => {
+          await sleep(10_000)
+          return true
+        }),
+      ],
+      value: {},
+      settings,
+      tenantId: 'tenant-1',
+      schemaName: 'invoice',
+      signal: client.signal,
+    })
+    client.abort()
+    const verdict = await pending
+
+    assert.isFalse(verdict.ok)
+    if (verdict.ok) return
+    assert.equal(verdict.reason, 'unavailable')
+    if (verdict.reason !== 'unavailable') return
+    assert.equal(verdict.cause, 'caller_aborted')
+    assert.match(verdict.detail, /went away/)
   })
 
   test('the rule is handed the tenant, the schema and the object', async ({ assert }) => {

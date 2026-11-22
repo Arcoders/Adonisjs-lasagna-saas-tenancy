@@ -1167,6 +1167,61 @@
       "node": "06-extraction.md's X4 (D3-I4)",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
       "why": "X4's walk witnesses, and two of the cases already here were the INERT guards the design named. `stops rather than following a self-referential schema forever` tests `auditExactness`'s own `MAX_AUDIT_DEPTH` and says nothing about the unbounded walk two functions below it, and `drops dangerous keys at every level, arrays included` exercised `deepSanitize` with no depth case at all. Both stayed green with the `RangeError` shipped, which is how the walk with a bound and the walk without one came to sit in one file. Six cases added: the constraint-keyword fault and its kind, the null arm for the three keywords that work untyped, the untyped-node value kept rather than emptied, and three depth cases. The depth cases are TWO plants and not one because the array arm is the one `.map` left broken, and the third is the direction that matters more, that the freeze walk sharing the counter cannot refuse what validation accepted: with two counters from two roots that case fails while every other one passes."
+    },
+    "src/gateway/host_deadline.ts": {
+      "node": "06-extraction.md's X2 (D3-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X2(a), and the whole module is the edit. `composeDeadlineSignal` and `raceDeadline` are MODULE-PRIVATE now and `runHostCallback` is the one door, returning a total `HostCallOutcome` over a three-member `HostCallFailure`. The two exports were the defect: every caller assembled the same three lines around them, four of the eleven then read `parent.aborted` and `deadline.aborted` inside their own `catch` to tell the cases apart, and seven did not, so a client hanging up arrived as the host's own rail being down. The ordering argument that used to be repeated at four sites is here once, in the one place that classifies: the PARENT's state separates a disconnect from a deadline, and both are read inside the `catch` because `dispose` aborts the child on every path including success. `seam_threw` is the member nobody had, because a throw was whatever fell out of the `catch` after the two signal tests failed."
+    },
+    "src/gateway/document_paginate.ts": {
+      "node": "06-extraction.md's X2 (D3-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X2 consumer. The hand-assembled race becomes `runHostCallback` and the three causes a total `Record` onto the reject reason. It was one of the FOUR careful sites and it shows what careful was still missing: its comment said separating the cases \"keeps an operator from chasing a paginator that was working fine\", and then answered `paginator_failed` for the abort and the throw alike, so only the English differed and every counter saw one reason. `DocumentPaginateRejectReason` gains `request_aborted`, and that union is CLOSED, so the addition is a compile error at every reader until each has decided."
+    },
+    "src/gateway/image_prepare.ts": {
+      "node": "06-extraction.md's X2 (D3-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X2 consumer, and the twin of the paginator one file over, with the same copied comment and the same half-measure under it: `preparer_failed` for a caller that went away. The three causes are a total `Record` onto `AIImageRejectReason` now."
+    },
+    "src/gateway/image_gate.ts": {
+      "node": "06-extraction.md's X2 (D3-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X2. `AIImageRejectReason` gains `request_aborted`. The union is published OPEN, with `| (string & {})`, so the member reaches a host's existing `default` branch rather than breaking their build, which is what that union is documented to be open for."
+    },
+    "src/services/reroute_consent.ts": {
+      "node": "06-extraction.md's X2 (D3-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X2 consumer, and the clearest case of the invariant's own honest bound. All three causes map to `false`, which is a DELIBERATE collapse: a resolver that threw, one that ran out of time and a caller that went away have all failed to say yes, and rerouting a tenant's traffic to a second region on anything short of an explicit yes is the decision this function exists to refuse. What changed is that the collapse is a `Record` a reviewer can object to instead of a bare `catch` returning `false`."
+    },
+    "src/gateway/derivation_trace.ts": {
+      "node": "06-extraction.md's X2 (D3-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X2(b). `DerivationRule.held: boolean` becomes `verdict: PredicateAnswer`, following the field it is copied from. This is the field the rename exists for: the trace is append-only and is what a person reads when asked why an answer shipped, so recording `held: false` for a rule that never answered put a statement in a durable record nobody had made. IT IS `verdict` AND NOT `answer`, which the design named, and the reason is this file's own security spec: `security_derivation_trace_value_free.spec.ts` forbids the builder from reading a property called `answer`, because this package calls the extracted object \"the answer\" and a trace key spelled that way is an invitation to put the document in it. The scan caught it on the first run, which is the rule working rather than getting in the way, and one name is used everywhere rather than two for one fact."
+    },
+    "tests/@guarantees/behavior/unit/behavior_host_deadline.spec.ts": {
+      "node": "06-extraction.md's X2 (D3-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X2. Rewritten to drive `runHostCallback`, because the two halves it used to import are private now. EVERY ONE of its thirteen properties survives: the function HANDS the composed signal to `work`, so a test captures it and asserts on it afterwards, which is exactly what a host callback does with it in production. The defused-signal group is intact, the timer and listener cases still observe the CLEARING rather than the signal (the reason being that both halves are invisible downstream once dispose aborts), and three cases are added: the three-way discrimination, the vocabulary held in both directions, and the ORDERING, which was a comment repeated at four call sites and is now a case: a throw must be classified before `dispose` aborts the child, or every failure there has ever been reads as a deadline."
+    },
+    "tests/@guarantees/behavior/unit/behavior_field_predicates.spec.ts": {
+      "node": "06-extraction.md's X2 (D3-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X2(b). Three cases added and the existing `anything that is not a yes is a no` left exactly as it was, which is the pairing that matters: that case pins the FAIL-CLOSED half on a block rule and still passes, and the new `a rule that did not answer is not a rule that failed` pins what it was hiding on the warn path. The third is written out on purpose: a non-answer on a BLOCK rule still refuses, because `verdict === 'failed'` reads better than the total map and is fail-OPEN, and that is the one way this rename could have made a host worse off."
+    },
+    "tests/@guarantees/behavior/unit/behavior_document_paginate.spec.ts": {
+      "node": "06-extraction.md's X2 (D3-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X2. `a caller abort is reported as the caller, not as a broken paginator` asserted `reason === 'paginator_failed'`, which is its own title denied by its own expectation. The reason is what a host switches on and what a counter groups by, so only the English ever told the two apart. It asserts `request_aborted` now."
+    },
+    "tests/@guarantees/behavior/unit/behavior_image_prepare.spec.ts": {
+      "node": "06-extraction.md's X2 (D3-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X2. `the caller's own abort is not blamed on the preparer` asserted `reason === 'preparer_failed'`, which is blaming the preparer. Same class as the paginator's twin, in the file next door."
+    },
+    "tests/@guarantees/resilience/unit/resilience_model_catalog_unavailable_fail_closed.spec.ts": {
+      "node": "06-extraction.md's X2 (D3-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X2. `a disconnected client is not reported as a slow resolver` asserted `reason === 'resolver_failed'`. Three specs in three files had this shape, each named for the property X2 actually makes true while pinning the half-measure, which is the review's finding about the four careful sites read from the suite's end."
     }
   }
 }

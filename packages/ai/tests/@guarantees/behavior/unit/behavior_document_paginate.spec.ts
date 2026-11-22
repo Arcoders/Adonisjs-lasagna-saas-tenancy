@@ -213,9 +213,13 @@ test.group('document pagination: the deadline is raced, not delegated', () => {
     const outcome = await pending
     assert.isFalse(outcome.ok)
     if (outcome.ok) return
-    // Separated so an operator does not go chasing a paginator that was fine.
-    assert.equal(outcome.reason, 'paginator_failed')
-    assert.include(outcome.detail, 'aborted')
+    // Separated so an operator does not go chasing a paginator that was fine, and
+    // the REASON is where that separation has to land. This read `'paginator_failed'`
+    // until X2, which is this case's own title denied by its own expectation: the
+    // reason is what a host switches on and what a counter groups by, so only the
+    // English ever told the two apart.
+    assert.equal(outcome.reason, 'request_aborted')
+    assert.include(outcome.detail, 'went away')
   })
 
   test('a throwing paginator is reported with its message and no stack', async ({ assert }) => {

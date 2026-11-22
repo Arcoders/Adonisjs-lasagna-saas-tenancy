@@ -1,85 +1,169 @@
 import { test } from '@japa/runner'
-import { composeDeadlineSignal, raceDeadline } from '../../../../src/runtime/host_deadline.js'
+import {
+  HOST_CALL_FAILURES,
+  runHostCallback,
+  type HostCallFailure,
+} from '../../../../src/runtime/host_deadline.js'
 
 /**
- * Running the host's code without letting it decide how long the request lasts.
+ * Running the host's code without letting it decide how long the request lasts,
+ * and saying which of three things happened.
  *
- * Eight seams share this file and none of them had a spec for it, which is how the
- * defect below survived: every caller tests what its own gate decides, and nobody
- * tested what the signal those gates hand the host actually does.
+ * Eleven seams share this file and none of them had a spec for it, which is how the
+ * defused-signal defect below survived: every caller tests what its own gate
+ * decides, and nobody tested what the signal those gates hand the host actually
+ * does.
+ *
+ * ## Why this file no longer drives the two halves directly
+ *
+ * It used to import `composeDeadlineSignal` and `raceDeadline` and test them apart.
+ * Both are module-private now, because exporting them is what let seven of the
+ * eleven callers assemble the same three lines and decline to ask which of the
+ * three causes they were looking at. Every property those thirteen cases pinned is
+ * still pinned here, through the one function that is exported: it HANDS the
+ * composed signal to `work`, so a test captures it and asserts on it afterwards,
+ * which is exactly what a host callback does with it in production.
  */
 
 const tick = (ms = 0): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const never = (): Promise<never> => new Promise(() => {})
 
-test.group('raceDeadline', () => {
-  test('resolves the work when it beats the signal', async ({ assert }) => {
-    const signal = new AbortController().signal
-    assert.equal(await raceDeadline(async () => 'done', signal, 'seam'), 'done')
+/** Run a callback and keep the signal it was handed, which is what a host holds. */
+async function withCapturedSignal<T>(options: {
+  parent: AbortSignal
+  timeoutMs: number
+  label?: string
+  work: (signal: AbortSignal) => T | Promise<T>
+}): Promise<{
+  outcome: Awaited<ReturnType<typeof runHostCallback<T>>>
+  signal: AbortSignal | null
+}> {
+  let captured: AbortSignal | null = null
+  const outcome = await runHostCallback<T>({
+    parent: options.parent,
+    timeoutMs: options.timeoutMs,
+    label: options.label ?? 'seam',
+    work: (signal) => {
+      captured = signal
+      return options.work(signal)
+    },
+  })
+  return { outcome, signal: captured }
+}
+
+test.group('runHostCallback: what it answers', () => {
+  test('resolves the work when it beats the deadline', async ({ assert }) => {
+    const outcome = await runHostCallback({
+      parent: new AbortController().signal,
+      timeoutMs: 60_000,
+      label: 'seam',
+      work: () => 'done',
+    })
+    assert.isTrue(outcome.ok)
+    if (outcome.ok) assert.equal(outcome.value, 'done')
   })
 
-  test('rejects naming the seam when the signal fires first', async ({ assert }) => {
-    const controller = new AbortController()
-    const raced = raceDeadline(never, controller.signal, 'reference resolver')
-    controller.abort()
-    await assert.rejects(() => raced, /reference resolver aborted/)
-  })
-
-  test('rejects immediately on a signal that already fired', async ({ assert }) => {
-    const controller = new AbortController()
-    controller.abort()
-    await assert.rejects(
-      () => raceDeadline(async () => 'unreachable', controller.signal, 'seam'),
-      /seam aborted/
-    )
-  })
-
-  test('a work rejection is surfaced as itself, not as an abort', async ({ assert }) => {
-    // The caller distinguishes "the host's code threw" from "the host's code ran out
-    // of time", so the two must not arrive wearing the same message.
-    const signal = new AbortController().signal
-    await assert.rejects(
-      () =>
-        raceDeadline(
-          async () => {
-            throw new Error('pool exhausted')
-          },
-          signal,
-          'seam'
-        ),
-      /pool exhausted/
-    )
-  })
-})
-
-test.group('composeDeadlineSignal', () => {
-  test('fires when the parent fires', ({ assert }) => {
+  test('a caller that goes away mid-call is `caller_aborted`, naming the seam', async ({
+    assert,
+  }) => {
     const parent = new AbortController()
-    const { signal, dispose } = composeDeadlineSignal(parent.signal, 60_000)
-    assert.isFalse(signal.aborted)
+    const running = runHostCallback({
+      parent: parent.signal,
+      timeoutMs: 60_000,
+      label: 'the reference resolver',
+      work: never,
+    })
     parent.abort()
-    assert.isTrue(signal.aborted)
-    dispose()
+    const outcome = await running
+    assert.isFalse(outcome.ok)
+    if (outcome.ok) return
+    assert.equal(outcome.cause, 'caller_aborted')
+    assert.match(outcome.detail, /the reference resolver was abandoned/)
   })
 
-  test('fires on its own deadline', async ({ assert }) => {
-    const parent = new AbortController()
-    const { signal, dispose } = composeDeadlineSignal(parent.signal, 5)
-    assert.isFalse(signal.aborted)
-    await tick(25)
-    assert.isTrue(signal.aborted)
-    dispose()
-  })
-
-  test('a parent that already fired yields an already-fired child', ({ assert }) => {
+  test('a parent that already fired never runs the work at all', async ({ assert }) => {
     const parent = new AbortController()
     parent.abort()
-    const { signal, dispose } = composeDeadlineSignal(parent.signal, 60_000)
-    assert.isTrue(signal.aborted)
-    // The early return hands back a no-op dispose; calling it must still be safe,
-    // because callers put it in a `finally` and do not know which path they took.
-    dispose()
-    assert.isTrue(signal.aborted)
+    let ran = false
+    const outcome = await runHostCallback({
+      parent: parent.signal,
+      timeoutMs: 60_000,
+      label: 'seam',
+      work: () => {
+        ran = true
+        return 'unreachable'
+      },
+    })
+    assert.isFalse(outcome.ok)
+    if (!outcome.ok) assert.equal(outcome.cause, 'caller_aborted')
+    assert.isFalse(ran, 'a request that is already gone does not get to dial the host')
+  })
+
+  test('a deadline that fires under a live parent is `seam_deadline`', async ({ assert }) => {
+    const outcome = await runHostCallback({
+      parent: new AbortController().signal,
+      timeoutMs: 5,
+      label: 'parseOutput',
+      work: never,
+    })
+    assert.isFalse(outcome.ok)
+    if (outcome.ok) return
+    assert.equal(outcome.cause, 'seam_deadline')
+    assert.match(outcome.detail, /parseOutput did not answer within 5ms/)
+  })
+
+  test("the host's own throw is `seam_threw` and arrives as itself", async ({ assert }) => {
+    const raised = new Error('pool exhausted')
+    const outcome = await runHostCallback({
+      parent: new AbortController().signal,
+      timeoutMs: 60_000,
+      label: 'seam',
+      work: () => {
+        throw raised
+      },
+    })
+    assert.isFalse(outcome.ok)
+    if (outcome.ok) return
+    assert.equal(outcome.cause, 'seam_threw')
+    // The caller distinguishes "the host's code threw" from "the host's code ran
+    // out of time", so the two must not arrive wearing the same message, and the
+    // error itself is carried for the callers that re-throw it untouched.
+    assert.match(outcome.detail, /pool exhausted/)
+    assert.strictEqual(outcome.error, raised)
+  })
+
+  test('THE ORDERING: a throw is classified before dispose aborts the child', async ({
+    assert,
+  }) => {
+    // This is the one property the whole three-way discrimination rests on, and it
+    // used to be a comment repeated at four call sites. `dispose` aborts the child
+    // on EVERY path, including the success path, so a cause read after the `finally`
+    // would answer `seam_deadline` for every failure there has ever been. Reading it
+    // in the `catch` is what keeps a host's own throw distinguishable, and the
+    // captured signal below proves the abort really did happen afterwards.
+    const { outcome, signal } = await withCapturedSignal({
+      parent: new AbortController().signal,
+      timeoutMs: 60_000,
+      work: () => {
+        throw new Error('first lookup failed')
+      },
+    })
+    assert.isFalse(outcome.ok)
+    if (!outcome.ok) assert.equal(outcome.cause, 'seam_threw')
+    assert.isNotNull(signal)
+    assert.isTrue(signal?.aborted, 'the seam is over, so the signal it handed out fired')
+  })
+
+  test('the three causes are the whole vocabulary, held in both directions', ({ assert }) => {
+    // A fourth cause has to be decided at every consumer, and each of them keys a
+    // `Record` on this union to make that a compile error. The vocabulary is pinned
+    // here so a member added without that conversation is visible in one diff.
+    const expected: Record<HostCallFailure, true> = {
+      caller_aborted: true,
+      seam_deadline: true,
+      seam_threw: true,
+    }
+    assert.deepEqual([...HOST_CALL_FAILURES].sort(), Object.keys(expected).sort())
   })
 })
 
@@ -88,58 +172,74 @@ test.group('composeDeadlineSignal', () => {
  *
  * `dispose` used to clear the timer and detach the parent listener without aborting,
  * which left the child signal unable to fire on ANY of the three things it promises.
- * A host callback still running (and after `raceDeadline` gives up, one always is)
- * held a signal that could never tell it to stop, while the request had already
- * answered. On the reference gate that means the other workers of a bounded pool
- * keep querying the host's database with cancellation permanently disarmed.
+ * A host callback still running (and after the race gives up, one always is) held a
+ * signal that could never tell it to stop, while the request had already answered.
+ * On the reference gate that means the other workers of a bounded pool keep querying
+ * the host's database with cancellation permanently disarmed.
  */
-test.group('composeDeadlineSignal: dispose ends the seam rather than defusing it', () => {
-  test('dispose aborts the signal it handed the host', ({ assert }) => {
-    const parent = new AbortController()
-    const { signal, dispose } = composeDeadlineSignal(parent.signal, 60_000)
-    assert.isFalse(signal.aborted)
-    dispose()
-    assert.isTrue(signal.aborted, 'a seam that is over must not leave a live signal behind')
+test.group('runHostCallback: the seam ends rather than being defused', () => {
+  test('the signal handed to the host fires once the call is over', async ({ assert }) => {
+    const { signal } = await withCapturedSignal({
+      parent: new AbortController().signal,
+      timeoutMs: 60_000,
+      work: () => 'done',
+    })
+    assert.isTrue(signal?.aborted, 'a seam that is over must not leave a live signal behind')
   })
 
-  test('the abort carries a reason that names the seam ending, not a client hangup', ({
+  test('the abort carries a reason that names the seam ending, not a client hangup', async ({
     assert,
   }) => {
-    const { signal, dispose } = composeDeadlineSignal(new AbortController().signal, 60_000)
-    dispose()
-    assert.instanceOf(signal.reason, Error)
-    assert.match(String((signal.reason as Error).message), /host_seam_closed/)
+    const { signal } = await withCapturedSignal({
+      parent: new AbortController().signal,
+      timeoutMs: 60_000,
+      work: () => 'done',
+    })
+    assert.instanceOf(signal?.reason, Error)
+    assert.match(String((signal?.reason as Error).message), /host_seam_closed/)
+  })
+
+  test('the signal fires when the PARENT fires, before any deadline', async ({ assert }) => {
+    const parent = new AbortController()
+    let sawAbort = false
+    const running = runHostCallback({
+      parent: parent.signal,
+      timeoutMs: 60_000,
+      label: 'seam',
+      work: (signal) => {
+        signal.addEventListener('abort', () => {
+          sawAbort = true
+        })
+        return never()
+      },
+    })
+    await tick()
+    assert.isFalse(sawAbort)
+    parent.abort()
+    await running
+    assert.isTrue(sawAbort, 'a disconnected client reaches the host through its own signal')
   })
 
   test('work abandoned by the race still sees the signal fire', async ({ assert }) => {
     // The scenario in full: one lookup rejects, the race gives up, the gate returns
-    // its verdict and disposes, and the callbacks still in flight must be told.
-    const parent = new AbortController()
-    const { signal: deadline, dispose } = composeDeadlineSignal(parent.signal, 60_000)
+    // its verdict, and the callbacks still in flight must be told.
     let stopped = false
-    deadline.addEventListener('abort', () => {
-      stopped = true
+    const outcome = await runHostCallback({
+      parent: new AbortController().signal,
+      timeoutMs: 60_000,
+      label: 'the reference resolver',
+      work: (signal) => {
+        signal.addEventListener('abort', () => {
+          stopped = true
+        })
+        throw new Error('first lookup failed')
+      },
     })
-
-    try {
-      await raceDeadline(
-        async () => {
-          throw new Error('first lookup failed')
-        },
-        deadline,
-        'reference resolver'
-      )
-    } catch {
-      // The gate's own catch, which reads `deadline.aborted` BEFORE the finally runs.
-      assert.isFalse(deadline.aborted, 'a throw is not a timeout, and must not read as one')
-    } finally {
-      dispose()
-    }
-
+    assert.isFalse(outcome.ok)
     assert.isTrue(stopped, 'the abandoned lookups must be told the seam is over')
   })
 
-  test('dispose clears the timer it created', ({ assert }) => {
+  test('the timer it armed is the timer it clears', async ({ assert }) => {
     // ANTI-INERT for the abort, and it has to observe the CLEARING rather than the
     // signal. Both halves of the tidy-up are invisible downstream once dispose aborts:
     // a timer that was never cleared fires into an already-aborted controller, and
@@ -161,21 +261,21 @@ test.group('composeDeadlineSignal: dispose ends the seam rather than defusing it
     }) as typeof clearTimeout
 
     try {
-      const { dispose } = composeDeadlineSignal(new AbortController().signal, 60_000)
+      await runHostCallback({
+        parent: new AbortController().signal,
+        timeoutMs: 60_000,
+        label: 'seam',
+        work: () => 'done',
+      })
       assert.lengthOf(created, 1, 'the seam arms exactly one timer')
-      dispose()
-      assert.includeMembers(
-        cleared,
-        created,
-        'the timer the seam armed must be the timer it clears'
-      )
+      assert.includeMembers(cleared, created, 'the timer the seam armed must be the one it clears')
     } finally {
       globalThis.setTimeout = realSetTimeout
       globalThis.clearTimeout = realClearTimeout
     }
   })
 
-  test('dispose detaches the listener it attached to the parent', ({ assert }) => {
+  test('the listener it attached to the parent is the listener it detaches', async ({ assert }) => {
     // The other half, observed the same way and for the same reason. Without the
     // detach a long-lived parent accumulates one listener per seam it ever ran, and
     // nothing about the child signal can show it: the leaked listener calls abort on
@@ -196,24 +296,34 @@ test.group('composeDeadlineSignal: dispose ends the seam rather than defusing it
       return realRemove(...args)
     }) as AbortSignal['removeEventListener']
 
-    const { dispose } = composeDeadlineSignal(parent.signal, 60_000)
+    await runHostCallback({
+      parent: parent.signal,
+      timeoutMs: 60_000,
+      label: 'seam',
+      work: () => 'done',
+    })
     assert.lengthOf(added, 1, 'the seam attaches exactly one abort listener')
-    dispose()
     assert.includeMembers(removed, added, 'and detaches the one it attached')
   })
 
-  test('a disposed seam still aborts exactly once for its consumer', async ({ assert }) => {
+  test('a finished seam still aborts exactly once for its consumer', async ({ assert }) => {
     // What the two cases above deliberately do NOT assert, kept because it is a real
     // property: whatever the tidy-up does, the host sees one abort and no more.
     const parent = new AbortController()
-    const { signal, dispose } = composeDeadlineSignal(parent.signal, 5)
     let fires = 0
-    signal.addEventListener('abort', () => {
-      fires += 1
+    const { signal } = await withCapturedSignal({
+      parent: parent.signal,
+      timeoutMs: 5,
+      work: (handed) => {
+        handed.addEventListener('abort', () => {
+          fires += 1
+        })
+        return 'done'
+      },
     })
-    dispose()
     parent.abort()
     await tick(25)
+    assert.isTrue(signal?.aborted)
     assert.equal(fires, 1)
   })
 })

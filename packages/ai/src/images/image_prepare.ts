@@ -27,7 +27,7 @@
 import type { ImagePreparer, PreparedImage } from '../config/image_preparer.js'
 import type { AIImageRejectReason, VisionSettings } from './image_gate.js'
 import { matchImageSignature, readImageDimensions } from './image_gate.js'
-import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 
 /**
  * What came of preparing one image. A discriminated union rather than a
@@ -81,31 +81,36 @@ export async function prepareImage(options: {
     return { ok: true, image: { bytes, mediaType, ...measured }, preparedByHost: false }
   }
 
-  const { signal: deadline, dispose } = composeDeadlineSignal(signal, settings.prepareTimeoutMs)
-  try {
-    const returned: unknown = await raceDeadline(
-      () => preparer.prepare({ bytes, mediaType, signal: deadline }),
-      deadline,
-      'image preparer'
-    )
-    return admitReturnedImage(returned, settings)
-  } catch (error) {
-    // The caller's own abort (a disconnected client) is not the preparer's fault,
-    // but it reaches this catch through the same rejection. Separating them keeps
-    // an operator from chasing a preparer that was working fine.
-    if (signal.aborted) {
-      return refuse('preparer_failed', 'the request was aborted while the image was being prepared')
-    }
-    if (deadline.aborted) {
-      return refuse(
-        'preparer_timeout',
-        `the image preparer did not answer within ${settings.prepareTimeoutMs}ms`
-      )
-    }
-    return refuse('preparer_failed', `the image preparer threw: ${describe(error)}`)
-  } finally {
-    dispose()
-  }
+  const call = await runHostCallback({
+    parent: signal,
+    timeoutMs: settings.prepareTimeoutMs,
+    label: 'the image preparer',
+    work: (deadline) => preparer.prepare({ bytes, mediaType, signal: deadline }),
+  })
+  if (!call.ok) return refuse(IMAGE_REASON_BY_CAUSE[call.cause], call.detail)
+  return admitReturnedImage(call.value, settings)
+}
+
+/**
+ * Why an image was refused, per cause, total over {@link HostCallFailure}.
+ *
+ * THIS SITE WAS ONE OF THE FOUR THAT ALREADY TOLD THE THREE CASES APART, and it is
+ * the one that shows what the careful version was still missing. It read
+ * `signal.aborted` and `deadline.aborted` in its own `catch`, and the comment above
+ * them said separating the cases "keeps an operator from chasing a preparer that
+ * was working fine". It did not: the abort arm and the throw arm both answered
+ * `preparer_failed`, so only the English differed and every counter, dashboard and
+ * `switch` a host wrote saw one reason. The review's sentence for this is that the
+ * four careful sites separated the DETAIL MESSAGE and not the code.
+ *
+ * `request_aborted` is a new member of an OPEN published union, so it reaches a
+ * host's existing `default` branch rather than breaking their build, which is what
+ * that union is documented to be open for.
+ */
+const IMAGE_REASON_BY_CAUSE: Record<HostCallFailure, AIImageRejectReason> = {
+  caller_aborted: 'request_aborted',
+  seam_deadline: 'preparer_timeout',
+  seam_threw: 'preparer_failed',
 }
 
 /**
