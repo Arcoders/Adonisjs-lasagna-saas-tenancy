@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 124,
-    "closed": 59,
-    "byHand": 71,
+    "open": 122,
+    "closed": 61,
+    "byHand": 73,
     "repaired": 21
   },
   "rows": [
@@ -210,10 +210,12 @@
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:240",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const opened = await this.#openOrResume(tenant, auth, body, settings)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "69be8ef",
+      "reason": "D8-I3's second location, the attach's ordering. The anchor is `const opened = await this.#openOrResume(tenant, auth, body, settings)` and it is gone: the call takes the admission's lease as a fifth argument and sits BELOW `limiter.acquire(` rather than above it.\n\nTHE REPAIR IS A TYPE AND NOT A REORDER, which is the only reason this row can be closed rather than repaired-in-place. `AiCompanionSessionStore.open` takes a `CompanionLease` whose brand key is a module-private `unique symbol`, so a value of it cannot exist until `acquire` has resolved and admitted the attach: the write is unreachable before the control that refuses it, with no statement order left for a tidy to reverse and no scan to keep green. What the line-order rule in `check-ai-companion-lease-before-write.mjs` adds is a finding at the line a reader will look at, and it is declared the weak rule of that guard for exactly that reason.\n\nTWO THINGS THE REPAIR HAD TO ADD THAT NO DOCUMENT NAMED. The cap refusal can no longer name a session, because none exists at that point: it carries `{ kind: 'none' }` with a `refusal-subjectless-ok:` justification, and that is more truthful than what it replaced, which named a record this very request had just written and would now abandon. And taking the admission first creates a liability the old order did not have: a resume that refuses, on a handle that does not verify or a session that has expired, throws with a slot already held, and the score would hold it for a whole lease window, so a desktop retrying a dead handle would lock a real principal out of their own cap. The lease is released on that path, in the one window where the runner's own `finally` does not yet own it."
     },
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:241",
@@ -1178,10 +1180,12 @@
     {
       "location": "packages/ai/src/services/companion_limiter.ts:145",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": ".zadd(key, now + leaseTtlMs, sessionId)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "69be8ef",
+      "reason": "D8-I3's high location, and the one the briefing for this rail did not list: the cap's ZSET member. The anchor is `.zadd(key, now + leaseTtlMs, sessionId)` and it is gone, because `acquire` takes a `CompanionStreamId` now and `#stamp` is keyed on it.\n\nWHAT WAS WRONG WAS THE IDENTITY AND NOT THE PIPELINE. A session id is a RESUMABLE handle: the desktop re-presents it after a reconnect and the server resolves it to the same id, so two concurrent attaches on one handle wrote ONE member, `ZADD` overwrote a score instead of adding a second, `ZCARD` answered one and the cap admitted both. A cap published, configured, clamped and reported as a cap on concurrent streams was a cap on sessions, and nothing in the suite could tell: every case in `performance_companion_stream_cap_holds.spec.ts` passed distinct members, including the one that labels itself ANTI-INERT, so each of them was structurally incapable of going red. The new case mints one session and attaches twice at a cap of one, and it is the only case that fails when the member stops identifying the attach.\n\nAND IT IS WHY THE ORDERING COULD NOT BE REPAIRED ON ITS OWN, which is the altitude claim `14-companion.md` makes about this pair of locations. The member existed only after `#openOrResume` had returned, and on the resume branch only after the presented handle had verified, so the admission could not be taken before the write it exists to prevent. Fixing the identity is what made the ordering fix free, and the two rows are one decision read from two ends rather than two repairs."
     },
     {
       "location": "packages/ai/src/services/conversation_memory_service.ts:437",

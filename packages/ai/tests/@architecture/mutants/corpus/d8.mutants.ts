@@ -1,8 +1,27 @@
 import type { Mutant } from '../closed_patterns.js'
 
 /**
- * D8, the companion. Three patterns have mutants today, `D8-I2`, `D8-I4` and `D8-I6`, and the
- * rail's other three owe theirs to the commits that repair them.
+ * D8, the companion. Every pattern in the rail has a mutant now, and D8-I3 is the one that closes
+ * it.
+ *
+ * ## D8-I3'S ORDERING HALF HAS NO FILABLE MUTANT, AND THAT IS A STATEMENT ABOUT THE MECHANISM
+ *
+ * P3 is two claims: the cap counts streams, and no companion state is written before a lease is
+ * held. The first gets the member plant above. The second cannot be written at a census-named file
+ * in an edit that COMPILES, and the reason is the repair: `AiCompanionSessionStore.open` takes a
+ * `CompanionLease` whose brand key is a `unique symbol` its module does not export, so every text
+ * edit that puts the write back in front of the admission is a type error rather than a latent
+ * defect. Reordering the controller's two calls needs a lease that does not exist yet; widening
+ * `#openOrResume`'s parameter to the unbranded shape makes its own call to `store.open` red;
+ * dropping the argument is an excess-property error at the call site. The plant that IS latent,
+ * `lease?: CompanionLease` in the store, compiles clean and turns
+ * `check-ai-companion-lease-before-write.mjs` rule 1 red, and rule 6 refuses it as a row because
+ * round 1 filed no location in `companion_session.ts`. It was planted and watched anyway on
+ * 2026-11-22, which is the same refusal P2 and D8-I1 already record for `ai_rate_limiter.ts`.
+ *
+ * So the ordering half is held by the compiler, by that guard's declaration rules, and by
+ * `security_companion_refused_attach_writes_nothing.spec.ts`, and not by a row here. A corpus that
+ * invented one would be filing a defect the package cannot express.
  *
  * ## D8-I2 GETS ONE MUTANT AND RULE 6 REFUSES ITS OTHER, for the reason K5's row records
  *
@@ -419,6 +438,95 @@ export const D8_MUTANTS = {
         'the controller itself imports, because the way this regresses in practice is not an ' +
         'edge onto the controller, which a reviewer stops, but an edge onto a rail module a ' +
         'reviewer reading one diff cannot evaluate.',
+    },
+  ],
+  'D8-I3': [
+    {
+      id: 'mut.ai_d8_i3_the_cap_member_stops_identifying_the_attach',
+      pattern: 'D8-I3',
+      location: 'packages/ai/src/services/companion_limiter.ts',
+      anchor: '        .zadd(key, now + leaseTtlMs, streamId)',
+      replacement: "        .zadd(key, now + leaseTtlMs, 'stream')",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: the case "two concurrent attaches presenting the same ' +
+          'handle are not one stream" in `performance_companion_stream_cap_holds.spec.ts` goes ' +
+          'red on this, watched on 2026-11-22, and nothing else in the suite moves. No exported ' +
+          'auditor under `scripts/` can judge WHAT a ZSET member is: the brand makes the ' +
+          'parameter unforgeable from a header, which is a type, and what this plant breaks is ' +
+          'the value passed to a Redis command, which is a run',
+      },
+      severity: 'high',
+      reviewed: '2026-11-22',
+      closedBy: '69be8ef',
+      why:
+        'THE CAP WAS A CAP ON SESSIONS AND WAS PUBLISHED AS A CAP ON STREAMS, which is round 1 ' +
+        'at this file. The shipped member was `opened.sessionId`, and a session handle is ' +
+        'RESUMABLE by design: the desktop re-presents it after a reconnect and the server ' +
+        'resolves it to the same id, so two concurrent attaches holding one handle wrote ONE ' +
+        'member, `ZADD` overwrote a score instead of adding a second, `ZCARD` answered one and ' +
+        'both were admitted. A constant member is the same defect with the collision widened to ' +
+        'every attach, which is why it is the expressible plant: the shipped spelling cannot be ' +
+        'restored, because `acquire` takes a `CompanionStreamId` now and a session id is not one. ' +
+        'EVERY CASE THAT FILE ALREADY HAD IS STRUCTURALLY INCAPABLE OF GOING RED ON IT, the one ' +
+        'labelled ANTI-INERT included, because all of them pass distinct members; the case this ' +
+        'plant is watched against is the one P3 added, and it mints one session and attaches ' +
+        'twice against a cap of one.',
+    },
+    {
+      id: 'mut.ai_d8_i3_the_limiter_asserts_a_lease_instead_of_minting_one',
+      pattern: 'D8-I3',
+      location: 'packages/ai/src/services/companion_limiter.ts',
+      anchor:
+        '      lease: mintCompanionLease({\n' +
+        '        refresh: async () => {\n' +
+        '          if (released) return\n' +
+        '          await this.#stamp(options.tenantId, key, options.streamId, options.leaseTtlMs)\n' +
+        '        },\n' +
+        '        release: async () => {\n' +
+        '          if (released) return\n' +
+        '          released = true\n' +
+        '          await this.#drop(options.tenantId, key, options.streamId)\n' +
+        '        },\n' +
+        '      }),',
+      replacement:
+        '      lease: ({\n' +
+        '        refresh: async () => {\n' +
+        '          if (released) return\n' +
+        '          await this.#stamp(options.tenantId, key, options.streamId, options.leaseTtlMs)\n' +
+        '        },\n' +
+        '        release: async () => {\n' +
+        '          if (released) return\n' +
+        '          released = true\n' +
+        '          await this.#drop(options.tenantId, key, options.streamId)\n' +
+        '        },\n' +
+        '      } as CompanionLease),',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-companion-brands.mjs',
+        auditor: 'checkNoForeignCast',
+      },
+      severity: 'high',
+      reviewed: '2026-11-22',
+      closedBy: '69be8ef',
+      why:
+        'THE PROOF STOPS BEING ONE, which is the other half of D8-I3. `store.open` takes a ' +
+        '`CompanionLease` it never reads, and the whole mechanism is that such a value cannot ' +
+        'exist until `acquire` has admitted the attach: a limiter that asserts its own object into ' +
+        'the type instead of calling the mint satisfies every signature in the package while ' +
+        'proving nothing, so the write is reachable again with nothing admitted and the ordering ' +
+        'is back to being the position of two statements. The plant leaves the object identical ' +
+        'and only swaps the mint for an assertion, which is why it compiles and is latent rather ' +
+        'than broken. THE ANCHOR IS THE WHOLE EXPRESSION AND THE FIRST VERSION WAS ONE LINE, ' +
+        'which rule 5 caught: removing the mint CALL alone leaves no cast behind, so the cast ' +
+        'ban had nothing to see and the positive control did not fire. A plant has to be as ' +
+        'wide as its sentence, which is the rule the null arms in this corpus already carry.\n\n' +
+        'TWO GUARDS GO RED AND ONLY ONE IS CREDITED, which is D8-I6`s lesson met from the other ' +
+        'side. `check-ai-companion-lease-before-write.mjs` rule 3 fires on its zero-caller arm, ' +
+        'and that arm exists because a rule forbidding EXTRA callers passes happily over none; its ' +
+        'message names `companion_lease.ts`, the module it looked in, which rule 5`s filter drops. ' +
+        'The cast ban names the planted line, so that is the row. Both were watched on 2026-11-22.',
     },
   ],
   'D8-I1': [

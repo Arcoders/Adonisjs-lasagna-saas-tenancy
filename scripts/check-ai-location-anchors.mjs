@@ -342,8 +342,19 @@ const TOTAL = 183
  * and `:472`. The floor had sat at 46 over 52 real closures for several rails, which is the shape
  * a ratchet is allowed to have and not one worth keeping: a floor nine rows below the tree cannot
  * see the next eight regressions. Raised to the measurement.
+ *
+ * 61 AFTER P3 (D8-I3), WHICH CLOSES D8, over two locations that are one decision:
+ * `companion_limiter.ts:145`, the cap's ZSET member, and `ai_companion_controller.ts:240`, the
+ * attach's ordering. P5's and P1's closures took it to 59 in between, so this raise is six rows
+ * rather than two and the floor is at the measurement again.
+ *
+ * THE BRIEFING FOR THAT RAIL LISTED ONE OF THE TWO, which is worth a line here because this file
+ * is where somebody checks. `:240` was named and `:145` was not, and `:145` is the HIGH one: the
+ * member was `opened.sessionId`, a resumable handle, so two attaches presenting one handle wrote
+ * one member and the cap counted them as one stream. The instrument is the authority over any
+ * summary of it, and `--check --corpus` is the command that answers.
  */
-const CLOSED_FLOOR = 55
+const CLOSED_FLOOR = 61
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

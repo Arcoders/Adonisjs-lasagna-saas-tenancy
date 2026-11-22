@@ -101,6 +101,7 @@ import { checkSharedTierCallers } from './check-ai-idempotency-one-namespace.mjs
 import { auditNoCountCast, MINT_MODULE as COUNT_MINT_MODULE } from './check-ai-no-count-cast.mjs'
 import {
   checkMintsAreReached as checkCompanionBrandConsumers,
+  checkNoForeignCast as checkNoCompanionBrandCast,
   BRANDS as COMPANION_BRANDS,
 } from './check-ai-companion-brands.mjs'
 import { checkSubjectlessRefusalsAreJustified } from './check-ai-companion-refusals-are-choked.mjs'
@@ -301,6 +302,16 @@ export const AUDITOR_ADAPTERS = {
     checkRoutesOutsideTheGroupAreScoped(files),
   'check-ai-anonymous-route-scoped.mjs:checkDeclaredReachIsMounted': (files) =>
     checkDeclaredReachIsMounted(files),
+  // D8-I3's proof half, and the adapter is the IDENTITY where its sibling below needs two files
+  // from disk. Rule 1 judges every file it is handed and reports `path:line`, so a planter handing
+  // over one file gets a finding that names it; the rule it enforces is the one escape a brand
+  // always leaves, the cast, and the plant is the limiter asserting its own lease instead of
+  // calling the mint.
+  //
+  // `checkMintPerformsHop` is deliberately NOT here: both of P3's brands declare no `hop`, so that
+  // rule skips their rows, and an adapter nothing drives makes the sweep look wider than it is
+  // while the `none` arm quietly gets harder to satisfy.
+  'check-ai-companion-brands.mjs:checkNoForeignCast': (files) => checkNoCompanionBrandCast(files),
   'check-ai-companion-brands.mjs:checkMintsAreReached': (files) => {
     const supplied = new Set(files.map((file) => file.path))
     const fromDisk = [COMPANION_BRANDS[0].mintModule, 'packages/ai/src/boot/ai_provider.ts']
