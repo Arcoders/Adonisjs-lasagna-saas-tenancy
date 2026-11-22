@@ -1112,6 +1112,36 @@
       "node": "12-conformance-and-guards.md's K5, reach declared at the mount",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
       "why": "`AiRouteReach` only, the two-word vocabulary `AI_ROUTE_REACH` is written against. It lives here rather than beside the record because this is the module a unit spec may import: `routes.ts` imports the Adonis service singletons and is boot-unsafe by design, which its own docblock states, and the type has to be nameable from a spec that never boots an app. The record itself stays in `routes.ts`, beside the mount table whose totality argument it reuses."
+    },
+    "src/gateway/companion_token.ts": {
+      "node": "D8-I3 (P3)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "P3's identity half. The module mints a second identity, `CompanionStreamId`, with `mintCompanionStreamId()` beside the session mint so both live in one file. It is a brand over a module-private `unique symbol`, and the reason it had to exist before the ordering could be fixed is the sharpest thing in this rail: the cap's ZSET member was `opened.sessionId`, a session id is a RESUMABLE handle the desktop re-presents after a reconnect, so two concurrent attaches on one handle wrote one member and the cap counted them as one stream. A cap published and configured as a cap on streams was a cap on sessions. The member also existed only after `#openOrResume` had returned, so the admission could not be taken before the write it exists to prevent, which is why `14-companion.md` calls fixing the ordering alone impossible rather than merely harder. A stream id carries no MAC, unlike the two identities above it: there is no capability to bind, nobody to present it and nothing to verify it against, since it never leaves the process and addresses no key of its own."
+    },
+    "src/services/companion_limiter.ts": {
+      "node": "D8-I3 (P3)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "P3's member and its mint. `acquire` takes `streamId: CompanionStreamId` instead of `sessionId: string`, `#stamp` and `#drop` are keyed on it, and the lease comes from `mintCompanionLease` in `companion/companion_lease.ts`. THE RENAME IS THE MECHANISM AND NOT ITS COST: every one of the existing `.acquire({ sessionId: ... })` call sites fails to resolve rather than carrying the conflation forward, which is what a type can do and a comment cannot. The docblock's own sentence was part of the defect, calling the member \"the stream's session id\" as though the two were one thing. This file also closes round 1's location at `:145`, whose anchor is the `zadd` line the rekeying rewrites."
+    },
+    "src/services/companion_session.ts": {
+      "node": "D8-I3 (P3)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "P3's ordering half, made a type. `open` takes a `lease: CompanionLease` that its runtime body never reads, which is the point: a value of that type cannot exist until `AiCompanionLimiter.acquire` has admitted the attach, so the write cannot precede the admission and there is no statement order left for a tidy to reverse. Before it, `open` wrote the session record and minted the pairing token and only then was the cap consulted, so an attach refused as over the cap had already cost two Redis keys, one of them a live write capability for a stream that would never exist. What it does not prove is WHICH attach the lease was for, and `companion_lease.ts` carries that residue as known-uncaught with the reason closing it is declined."
+    },
+    "tests/@guarantees/behavior/unit/behavior_companion_session_lifecycle.spec.ts": {
+      "node": "D8-I3 (P3)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "P3. The case that writes a session record directly now takes its lease from the harness's own limiter over the harness's own Redis, because `store.open` demands one. A literal `{ refresh, release }` is not a `CompanionLease`: the brand key is a module-private `unique symbol`, so typing one out is `gate -- ai` red, which is `14-companion.md`'s own mutant (c) and the reason this cost is the mechanism working rather than a side effect of it."
+    },
+    "tests/@guarantees/performance/unit/performance_companion_stream_cap_holds.spec.ts": {
+      "node": "D8-I3 (P3)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "P3, and this file is where the member's identity gets its first witness. Every existing case passes DISTINCT members ('s1', 's2', 's3'), including the one that labels itself ANTI-INERT, so all of them are structurally incapable of noticing a member that stopped identifying the attach: they each mint their own stream id now, which is what production does. The new case, \"two concurrent attaches presenting the same handle are not one stream\", mints ONE session and attaches twice against a cap of one, and it is the only case in the suite that goes red when the member is keyed on something two attaches of one session share."
+    },
+    "tests/@guarantees/security/unit/security_companion_token_is_single_use.spec.ts": {
+      "node": "D8-I3 (P3)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "P3. `openOne` takes the Redis the store was built on and gets its lease from a REAL acquire over it, and the double grows the three sorted-set commands the limiter issues, kept in a `sets` map apart from `values`. That split is load-bearing rather than tidy: the cases in this file count string keys to prove what a write did, and folding leases into the same map would make a lease look like a session record. A typed-out lease would have laundered exactly the proof the signature asks for, which is the one thing that would make these cases pass with the mechanism gone."
     }
   }
 }

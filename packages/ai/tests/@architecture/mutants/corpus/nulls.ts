@@ -129,7 +129,8 @@ export const AI_NULL_MUTANTS: readonly NullMutant[] = [
       '          `${bounds.tokenTtlMs} ms and a payload of up to ${bounds.payloadMaxBytes} bytes, ` +\n' +
       '          `at up to ${bounds.handoffPerTenantPerMinute} handoffs per minute for the whole ` +\n' +
       '          `tenant and ${bounds.handoffPerMinute} per presented session, and one principal may ` +\n' +
-      '          `hold ${bounds.maxStreamsPerUser} concurrent streams. A token is single-use and ` +',
+      '          `hold ${bounds.maxStreamsPerUser} concurrent streams and open ` +\n' +
+      '          `${bounds.attachPerUserPerMinute} per minute. A token is single-use and burned before ` +',
     replacement:
       '      const resolved = resolveCompanionSettings(companion, ai?.heartbeatMs)\n' +
       '      issues.push({\n' +
@@ -140,18 +141,20 @@ export const AI_NULL_MUTANTS: readonly NullMutant[] = [
       '          `${resolved.tokenTtlMs} ms and a payload of up to ${resolved.payloadMaxBytes} bytes, ` +\n' +
       '          `at up to ${resolved.handoffPerTenantPerMinute} handoffs per minute for the whole ` +\n' +
       '          `tenant and ${resolved.handoffPerMinute} per presented session, and one principal may ` +\n' +
-      '          `hold ${resolved.maxStreamsPerUser} concurrent streams. A token is single-use and ` +',
+      '          `hold ${resolved.maxStreamsPerUser} concurrent streams and open ` +\n' +
+      '          `${resolved.attachPerUserPerMinute} per minute. A token is single-use and burned before ` +',
     why:
       'A LOCAL RENAMED, AND THE ARM IS AS WIDE AS ITS SENTENCE, which is the rule this file ' +
-      'learned the hard way three times, and P1 then GREW it: adding the two rate bounds to ' +
-      'that message added two reads of `bounds`, rule 1 reported the anchor matching zero ' +
-      'times, and the arm had to grow with its subject rather than quietly measure a span ' +
-      'that no longer existed. ' +
-      'learned the hard way three times. `bounds` is read four times in the message immediately ' +
+      'learned the hard way three times and has now had to apply TWICE to this one entry: P1 ' +
+      'added two rate bounds to that message and P3 added a third, and each time rule 1 ' +
+      'reported the anchor matching zero times and the arm grew with its subject rather than ' +
+      'quietly measuring a span that no longer existed. That is the staleness this arm is ' +
+      'built to make loud, met from the direction of the arm itself. ' +
+      '`bounds` is read SIX times in the message immediately ' +
       'below, so renaming the declaration alone is a program that does not compile, and an arm ' +
       'that measures whether a scanner ignores a broken program measures nothing: no auditor ' +
-      'here typechecks. The anchor is therefore the declaration and the replacement carries the ' +
-      'four reads with it, which is why this entry is spelled out rather than inherited from ' +
+      'here typechecks. The anchor is therefore the declaration and the replacement carries ' +
+      'every read with it, which is why this entry is spelled out rather than inherited from ' +
       '`nul.ai_local_renamed_at_every_occurrence`. What it holds for D8-I5 is that neither of the ' +
       "rail's guards reads an identifier: the single-resolver rule keys on the CONSTANT family " +
       'and the `??` operator, not on what a caller names the answer.',

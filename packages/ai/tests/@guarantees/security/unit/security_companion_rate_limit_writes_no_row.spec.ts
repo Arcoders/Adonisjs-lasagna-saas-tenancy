@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import AiRateLimiter, { resolveAiRateLimitPolicies } from '../../../../src/cost/ai_rate_limiter.js'
 import { aiCompanionPayloadMetric } from '../../../../src/config/constants.js'
 import {
+  FakeCompanionRedis,
   PNG_BASE64,
   companionHarness,
   handoffContext,
@@ -96,8 +97,14 @@ test.group('security: a rate-limited handoff writes no audit row', () => {
   })
 
   test('a limiter whose backend is down writes no row either', async ({ assert }) => {
-    const harness = companionHarness({ rateLimiter: limiterThatIsDown() })
-    const opened = await openCompanionSession(harness)
+    // THE OUTAGE ARRIVES AFTER A SESSION EXISTS, and that sequencing is P3 rather than a
+    // convenience. The attach is rate bounded too now, and its limiter is fail-closed, so a
+    // process whose limiter backend is down cannot open a companion session at all: this case
+    // opens one over a healthy limiter on the SAME Redis and then hands the handoff a controller
+    // whose limiter is down, which is what a real outage looks like from the phone's side.
+    const redis = new FakeCompanionRedis()
+    const opened = await openCompanionSession(companionHarness({ redis }))
+    const harness = companionHarness({ rateLimiter: limiterThatIsDown(), redis })
 
     const fake = handoffContext({
       token: opened.token,

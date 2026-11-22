@@ -63,6 +63,50 @@ export function companionUserMac(macKey: Buffer, tenantId: string, principal: st
   return mac(macKey, ['user', tenantId, principal])
 }
 
+/**
+ * The identity of ONE STREAM, which is not the identity of a session.
+ *
+ * ## WHY THE TWO HAD TO COME APART
+ *
+ * The cap's sorted set used to take `opened.sessionId` as its member, and a session id is a
+ * resumable handle: a desktop that reconnects presents the same one, so two concurrent attaches
+ * presenting one handle wrote one member and counted as one stream. The cap was therefore a cap on
+ * SESSIONS and was published, configured and read as a cap on streams. Worse, the dependency ran
+ * the wrong way round: the member only existed after `#openOrResume` had returned, so the
+ * admission could not be taken until the session record had already been written, which is the
+ * ordering half of `14-companion.md`'s P3 and the reason the identity half comes first.
+ *
+ * A stream id is minted per attach, never travels to any client, addresses no Redis key of its own
+ * and is nothing but a ZSET member. So it carries no MAC: there is no capability to bind, nobody
+ * to present it and nothing to verify it against, which is what separates it from the two
+ * identities above.
+ *
+ * ## WHAT THE BRAND BUYS AND WHAT IT CANNOT
+ *
+ * The brand key is a module-private `unique symbol` this module does not export, so no other
+ * module can write the type down and none can build a value of it: passing a session id where a
+ * stream id is wanted stops compiling, and the value the limiter now wants is unproducible from a
+ * request header. What it does not buy is provenance. A brand forces a derivation's shape and
+ * never where the value came from, which is the sentence P1's own honesty bound carries about its
+ * fingerprint, and the one cast that escapes it is held by `check-ai-companion-brands.mjs`.
+ */
+declare const companionStreamIdBrand: unique symbol
+
+/** One stream's ZSET member. See {@link mintCompanionStreamId}. */
+export type CompanionStreamId = string & { readonly [companionStreamIdBrand]: true }
+
+/**
+ * Mint one stream's identity.
+ *
+ * `randomUUID` from the CSPRNG, for the reason the session id gives: it is a value that decides
+ * whether somebody's slot is taken, so a guessable one would let a caller evict another attach of
+ * the same principal by colliding with its member. Nothing is derived from it and nothing is
+ * stored under it, so this is the whole mint.
+ */
+export function mintCompanionStreamId(): CompanionStreamId {
+  return randomUUID() as CompanionStreamId
+}
+
 /** A freshly opened session's identifiers. */
 export interface MintedCompanionSession {
   /**

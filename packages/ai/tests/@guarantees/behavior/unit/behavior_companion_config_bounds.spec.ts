@@ -1,11 +1,15 @@
 import { test } from '@japa/runner'
 import { assertAiConfig } from '../../../../src/config/validate_config.js'
 import {
+  DEFAULT_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE,
   DEFAULT_AI_COMPANION_HANDOFF_PER_MINUTE,
   DEFAULT_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
+  MAX_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE,
   MAX_AI_COMPANION_HANDOFF_PER_MINUTE,
   MAX_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
+  MAX_AI_COMPANION_STREAMS_PER_USER,
 } from '../../../../src/config/constants.js'
+import { resolveCompanionSettings } from '../../../../src/config/companion_settings.js'
 import type { AiConfig, AICompanionConfig } from '../../../../src/config/define_config.js'
 
 /**
@@ -119,6 +123,63 @@ test.group('behavior: the companion block is validated at boot', () => {
     for (const bad of [0, -1, 1.5, 'ten' as unknown as number]) {
       assert.throws(() => assertAiConfig(withCompanion({ handoffPerTenantPerMinute: bad })))
     }
+  })
+
+  test('the attach rate is bounded by its own ceiling, and tied to no other field', ({
+    assert,
+  }) => {
+    // P3's bound. Its shape is its siblings': a positive integer at or below its ceiling, refused
+    // at boot and clamped at the resolver, so a host hears about a typo rather than running under
+    // a number nobody chose.
+    assert.throws(
+      () =>
+        assertAiConfig(
+          withCompanion({
+            attachPerUserPerMinute: MAX_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE + 1,
+          })
+        ),
+      /attachPerUserPerMinute must be a positive integer/
+    )
+    for (const bad of [0, -1, 1.5, 'ten' as unknown as number]) {
+      assert.throws(() => assertAiConfig(withCompanion({ attachPerUserPerMinute: bad })))
+    }
+    assert.doesNotThrow(() =>
+      assertAiConfig(
+        withCompanion({ attachPerUserPerMinute: MAX_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE })
+      )
+    )
+
+    // AND NO CROSS-FIELD RULE AGAINST THE CAP, which is an argued absence rather than an omission
+    // and is asserted so a future author has to come past it. A rate below the concurrent cap is
+    // not the incoherence a per-session rate above its tenant ceiling is: a principal allowed
+    // eight streams and one attach a minute still reaches eight, because a session outlives the
+    // window several times over. There is no unreachable number here to refuse.
+    assert.doesNotThrow(() =>
+      assertAiConfig(withCompanion({ attachPerUserPerMinute: 1, maxStreamsPerUser: 8 }))
+    )
+  })
+
+  test('the attach rate resolves to its default and clamps to its ceiling', ({ assert }) => {
+    assert.equal(
+      resolveCompanionSettings(undefined).attachPerUserPerMinute,
+      DEFAULT_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE,
+      'a deployment that configures nothing runs under the package default'
+    )
+    assert.equal(
+      resolveCompanionSettings({
+        attachPerUserPerMinute: MAX_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE + 1_000,
+      }).attachPerUserPerMinute,
+      MAX_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE,
+      'the clamp is the second layer: boot refuses it, and this is what holds if a value ever ' +
+        'reaches the request path without having been through boot'
+    )
+    assert.isAbove(
+      DEFAULT_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE,
+      MAX_AI_COMPANION_STREAMS_PER_USER,
+      'the default attach rate is above the concurrent CEILING, so a principal can always fill ' +
+        'their own cap in one window: this bound refuses a real person and a tight default would ' +
+        'show up as a user who cannot reopen their companion'
+    )
   })
 
   test('a pairing token may not outlive its session, which had no witness before', ({ assert }) => {

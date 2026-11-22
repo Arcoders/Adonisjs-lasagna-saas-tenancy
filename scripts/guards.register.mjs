@@ -1970,6 +1970,34 @@ export const REGISTER = [
     why: "D9-I1's scannable half, three rules over `packages/ai/src` with comments stripped. Rule 1: ONE namespace resolver, `cacheFor` used exactly once outside its import in `boot/ai_provider.ts` and only as the sole argument to `bentoIdempotencyStore(`, plus no mention of it anywhere else in the package. That is the keyspace half, and it is the thing D9-I1 rejected a second durable store over: `ai_extract_controller` writes an entry with `save` and reads the same entry with `lookupDurable`, so two namespaces make every keyed retry a permanent miss and a second paid extraction. Rule 2 is a written CENSUS of the three members admitted to the shared tier, each with the reason it owns a fail-closed promise, held in BOTH directions: a fourth caller is red, and an admitted member that stops calling is red too, because a rule that only forbids goes green the moment its subject leaves. It anchors on the enclosing MEMBER rather than on a line, which is the lesson the AI anchor census paid 60 drifted rows for. Rule 3 is anti-inert in the sharpest way available here: the production adapter must be an exported function, because an anonymous object literal inside a container factory cannot be obtained by any spec and that, not a missing kernel seam, is why the first design judged this rail's mutant unrunnable. WHAT IT CANNOT DO, in those words: it constrains construction and never behaviour, so an adapter answering `{tier: 'shared'}` from a body that wrote nothing passes every rule, which is the known price of the `check-ai-invariant-14` idiom and why the lie now lives in one spec-reachable function instead of eleven call sites. 19 self-test cases, two of which pin `memberAt`, the attribution every rule-2 finding rests on",
   },
   {
+    file: 'check-ai-companion-lease-before-write.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 14-companion.md, P3 (D8-I3)",
+    // WHAT THE TYPE ALREADY DOES, so this row does not claim it and the guard's own header says so
+    // twice. `AiCompanionSessionStore.open` takes a `CompanionLease` whose brand key is a `unique
+    // symbol` `companion/companion_lease.ts` does not export, so the write cannot be reached until
+    // `AiCompanionLimiter.acquire` has admitted the attach: the ordering is not a statement order a
+    // tidy can reverse. Watched by planting a `{ refresh, release }` literal at the four specs that
+    // call `open`, which is `gate -- ai` red rather than a scan.
+    //
+    // ITS FIRST DRAFT WAS THE REDUNDANT DEVICE THIS BUNDLE PUNISHES, which is the thing worth
+    // carrying out of this row. P3 specifies a line-order clause on `check-ai-invariant-9.mjs`, and
+    // two things were wrong with it. That guard's five rules are all about one invariant, the
+    // provider-health circuit admitting an egress, and a companion clause inside it is the
+    // subject-widening mistake D4 measured in two guards from the other side. And the clause
+    // itself, written after the brands land, holds what the compiler already holds. So the ordering
+    // is rule 4 here, DECLARED weak and kept for the reader, while rules 1 to 3 hold the mechanism
+    // that makes the compiler's half true at all.
+    //
+    // BOTH LATENT PLANTS WATCHED, on 2026-11-22, each restored by its inverse edit: `lease?:
+    // CompanionLease` in the store turns rule 1 red and TYPECHECKS CLEAN, which is what makes it
+    // the mutant worth filing; and the limiter asserting its own lease instead of calling the mint
+    // turns rule 3 red on the zero-caller arm and `check-ai-companion-brands.mjs` rule 1 red on the
+    // foreign cast, two guards on one plant.
+    why: "P3's scannable half, four rules over `packages/ai/src` with comments and strings stripped. Rules 1 and 2 hold that the PROOF IS REQUIRED, `lease: CompanionLease` with no question token on `companion_session.ts`'s write and on the controller's `#openOrResume` that carries it: an optional proof compiles everywhere, changes no behaviour, passes every spec and deletes the invariant, which is the latent shape D8-I6 shipped in and the reason this is a declaration rule rather than a line rule. Rule 3 is a SOLE-CONSTRUCTOR rule in both directions, `mintCompanionLease` called exactly once and from inside `acquire`'s own body: the mint is importable from anywhere in the package, which is the price of keeping it out of a type-only cycle between the limiter and the store, so what makes a lease a proof is that one caller mints it. ZERO callers is red too, because a rule forbidding extra callers passes happily over none, which `check-ai-invariant-15.mjs` measured for the confirmation verifier. Rule 4 is the line order, `limiter.acquire(` above `this.#openOrResume(`, and it is DECLARED the weak one: given rules 1 to 3 the compiler forces it, so what it buys is a finding at the line a reader will look at when the three above have been edited together. Its null mutant is in the suite: renaming the local, reflowing the call across three lines and writing a comment about the old member moves nothing, because it compares two line numbers and reads no phrase. WHAT IT CANNOT DO, in those words: it says nothing about WHICH attach a lease was for, so a lease acquired for tenant A still opens a session for tenant B, a residue `companion_lease.ts` carries as known-uncaught with the reason closing it is declined; and it is about `open`, the one write the attach path performs, so a second store write would be a new location rather than a regression of this one. 19 self-test cases, one of which I expected the wrong message from: with the limiter absent, the anti-inert arm reports the STRONGER finding first, that no lease in the package comes from an admission at all",
+  },
+  {
     file: 'check-ai-companion-brands.mjs',
     state: ACTIVE,
     selfTest: true,

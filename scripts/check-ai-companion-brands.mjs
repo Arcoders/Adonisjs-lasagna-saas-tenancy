@@ -59,9 +59,14 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 /**
  * The brands of this rail, each with the module whose casts are its mints.
  *
- * A table rather than a constant, because the rail lands more of them: P1's
- * `AiRateLimitFingerprint` and P3's `CompanionStreamId` and `CompanionLease` each add a row in the
- * commit that lands them, and a brand with no row here is a brand with no cast rule.
+ * A table rather than a constant, because the rail landed more of them: P1's
+ * `AiRateLimitFingerprint` and P3's `CompanionStreamId` and `CompanionLease` each added a row in
+ * the commit that landed them, and a brand with no row here is a brand with no cast rule.
+ *
+ * TWO OF THE FOUR DECLARE NO `hop`, which is why rule 3 skips a row that names none rather than
+ * inventing a spelling for it. P6's brand exists to force a `.connection()` call; P3's two exist to
+ * force a PROVENANCE, one that a value was minted here and not presented, the other that an
+ * admission happened before a write. There is nothing for either of them to reach.
  */
 export const BRANDS = Object.freeze([
   Object.freeze({
@@ -98,6 +103,36 @@ export const BRANDS = Object.freeze([
     // same file as the producers. Rule 2's caller arm still reaches outside, because the five
     // controllers that bound a request are what call the producers.
     consumer: 'packages/ai/src/cost/ai_rate_limiter.ts',
+  }),
+  Object.freeze({
+    brand: 'CompanionStreamId',
+    mint: 'mintCompanionStreamId',
+    mintModule: 'packages/ai/src/companion/companion_token.ts',
+    // NO `hop`. There is no second object to reach: the mint is a `randomUUID` and the brand's
+    // whole job is that the value cannot have come from a request.
+    //
+    // The consumer is the LIMITER rather than the controller, and the row names the module whose
+    // signature would otherwise accept the wrong value. `acquire`'s member used to be the session
+    // id, which is resumable, so two attaches presenting one handle wrote one ZSET member and the
+    // cap counted them as one stream. That parameter is what the brand exists to protect.
+    consumer: 'packages/ai/src/companion/companion_limiter.ts',
+  }),
+  Object.freeze({
+    brand: 'CompanionLease',
+    mint: 'mintCompanionLease',
+    mintModule: 'packages/ai/src/companion/companion_lease.ts',
+    // NO `hop` here either: what this brand carries is a PRECONDITION rather than a hop. The value
+    // cannot exist before `AiCompanionLimiter.acquire` has admitted the attach, which is what makes
+    // the session write unreachable until the cap has said yes.
+    //
+    // THE MINT LIVES IN A MODULE OF ITS OWN AND THAT IS WHAT THIS ROW PINS. It cannot sit in the
+    // limiter, which imports `companionLeaseKey` from the store, because the store needs the type
+    // and a type-only cycle is a cycle a later author breaks by moving the wrong half; and it
+    // cannot sit in the store, which is the module the proof is shown TO, since a consumer able to
+    // mint its own proof proves nothing. So rule 1 confines the cast to a third module, and
+    // `check-ai-companion-lease-before-write.mjs` rule 3 is what holds the mint to ONE caller,
+    // because the function is importable from anywhere in the package.
+    consumer: 'packages/ai/src/companion/companion_session.ts',
   }),
 ])
 
@@ -325,28 +360,51 @@ function selfTest() {
     path: 'packages/ai/src/boot/ai_provider.ts',
     source: 'const deps = { redis: async () => companionPubSub(await make()) }\n',
   }
-  // P1's row. Its mint module and its consumer are the SAME file, which is the arrangement that
-  // row declares and explains, so one fixture serves both halves of rule 2: the file declares the
-  // producer and names the brand in the parameter position that refuses a raw header value. The
-  // caller lives outside it, because rule 2 requires the mint to be reached from somewhere.
-  const FP = BRANDS[1]
-  const fingerprintMint = {
-    path: FP.mintModule,
-    source:
-      'export type AiRateLimitFingerprint = string & { readonly [b]: true }\n' +
-      `export function ${FP.mint}(): AiRateLimitFingerprint {\n` +
-      "  return 'tenant' as AiRateLimitFingerprint\n" +
-      '}\n' +
-      'export async function check(p: { fingerprint: AiRateLimitFingerprint }) {\n' +
-      '  void p\n' +
-      '}\n',
-  }
-  const fingerprintCaller = {
-    path: 'packages/ai/src/companion/ai_companion_controller.ts',
-    source: `const fp = ${FP.mint}()\n`,
-  }
+  /**
+   * A clean fixture set for every row but the first, DERIVED from the table rather than written
+   * out, so a rail that adds a brand cannot leave the other rows' subjects missing and turn every
+   * rule-2 case into a measurement of the absence arm.
+   *
+   * THAT IS NOT HYPOTHETICAL: P3 added two rows and eleven cases below went red at once, all for
+   * the same reason, because the fixtures named P1's row by hand. Three shapes have to be right per
+   * row and the builder takes all three from the row itself: the mint module declares the mint and
+   * performs its own cast, the consumer names the brand in a type position, and a caller outside
+   * the mint module reaches it. Sources are MERGED by path, because a row whose mint module IS its
+   * consumer is a real arrangement in this table, which P1's row declares and explains.
+   */
+  const rowFixtures = (row) => [
+    {
+      path: row.mintModule,
+      source:
+        `export type ${row.brand} = Carrier & { readonly [brandKey]: true }\n` +
+        `export function ${row.mint}(carrier: Carrier): ${row.brand} {\n` +
+        (row.hop === undefined ? '' : `  void carrier${row.hop})\n`) +
+        `  return carrier as ${row.brand}\n` +
+        '}\n',
+    },
+    {
+      path: row.consumer,
+      source: `export interface Deps {\n  readonly held: () => Promise<${row.brand}>\n}\n`,
+    },
+    {
+      path: `packages/ai/src/boot/reach_${row.mint}.ts`,
+      source: `const held = ${row.mint}(carrier)\n`,
+    },
+  ]
   /** Every row but the first, so a case about CompanionRedis is not also a case about the others. */
-  const others = [fingerprintMint, fingerprintCaller]
+  const others = (() => {
+    const byPath = new Map()
+    for (const row of BRANDS.slice(1)) {
+      for (const fixture of rowFixtures(row)) {
+        const seen = byPath.get(fixture.path)
+        byPath.set(fixture.path, {
+          path: fixture.path,
+          source: seen === undefined ? fixture.source : `${seen.source}${fixture.source}`,
+        })
+      }
+    }
+    return [...byPath.values()]
+  })()
   const clean = [mint, bus, provider, ...others]
   const one = (problems) => problems.length === 1
 

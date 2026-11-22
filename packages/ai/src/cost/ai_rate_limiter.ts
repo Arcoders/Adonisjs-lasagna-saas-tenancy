@@ -1,7 +1,7 @@
 import AIException from '../runtime/ai_exception.js'
 import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
-  AI_COMPANION_HANDOFF_RATE_DENOMINATOR_SECONDS,
+  AI_COMPANION_RATE_DENOMINATOR_SECONDS,
   AI_RESILIENCE_DEPENDENCY_REDIS,
   AI_RESILIENCE_OP_RATE_LIMIT,
   DEFAULT_AI_RESILIENCE_RATELIMIT_POLICY,
@@ -75,20 +75,25 @@ export function providerKeyFingerprint(provider: {
 }
 
 /**
- * P3 ADDS `principalFingerprint(userMac)` HERE, in the commit that calls it, and this note is where
- * a reader looking for it should stop looking.
+ * The per-principal bucket, which P3 is the caller of.
  *
- * P1 lists it as one of three producers and it is not in this commit, for the same reason
- * `companion_attach` is not in {@link AI_BOUNDED_RATE_LIMIT_OPS}: its consumer is P3's
- * `companion_attach` bucket, so landing it now would ship a sanctioned derivation that nothing
- * performs. `check-ai-rate-limit-fingerprints.mjs` is what made that concrete rather than a
- * preference: written with the producer present, its rule 2 went red on the clean tree saying the
- * derivation happens nowhere, which is the rule catching the author of the rule.
+ * IT ARRIVES IN THE COMMIT THAT CONSUMES IT, one rail later than P1 lists it, and the withdrawal
+ * was not a preference. Written into P1 with no caller, `check-ai-rate-limit-fingerprints.mjs`
+ * rule 2 went red on the clean tree saying the derivation happens nowhere: a sanctioned producer
+ * nothing performs is the R4 shape this rail exists to delete, and the rule caught its own author
+ * before any reader could. `companion_attach` was held out of {@link AI_BOUNDED_RATE_LIMIT_OPS}
+ * for the same reason and lands here too.
  *
- * It is a producer and not a plain MAC read because of what it brands: `userMac` is a MAC over the
- * principal keyed with APP_KEY and domain-separated by tenant, so a caller can neither choose it
- * nor compute it, which is what makes it a legitimate bucket at all.
+ * It is a producer rather than a plain MAC read because of what it brands. `userMac` is an HMAC
+ * over the tenant and the principal keyed with the host's APP_KEY, so a caller can neither choose
+ * it nor compute it, which is what makes it a legitimate bucket at all: unlike
+ * {@link presentedSessionFingerprint} there is no header to rotate. The attach route also refuses
+ * a caller it cannot identify before this bucket is reached, so the value always exists by the
+ * time it is wanted.
  */
+export function principalFingerprint(userMac: string): AiRateLimitFingerprint {
+  return userMac as AiRateLimitFingerprint
+}
 
 /**
  * The tenant-wide bucket, which is the whole point of P1.
@@ -167,15 +172,19 @@ export const AI_BYOK_RATE_LIMIT_OPS = ['chat', 'embed', 'extract', 'retrieve'] a
  * knob, and it had no enforced limit at all. So these ops carry a policy by TYPE, which is what
  * deletes the `?? DISABLED_AI_RATE_LIMITER` the route used to fall back to.
  *
- * `companion_attach` IS DELIBERATELY NOT HERE AND P1 NAMES IT, which is a divergence with a reason.
- * P1 lists three bounded ops and P3 is what consults the third: adding it now would resolve a
- * policy from a configured bound and have nothing read it, which is the exact shape
- * `handoffPerMinute` was in and the shape this rail exists to delete. The tuple's meaning is that
- * every member is bounded AND consulted, so P3 adds its member in the commit that consults it,
- * which is the ordering the mutant corpus and wave 1 already use. Adding one without classifying
+ * `companion_attach` JOINED IT IN P3, THE COMMIT THAT CONSULTS IT, and the gap is worth keeping in
+ * writing. P1 lists three bounded ops and landed two: a member here resolves a policy from a
+ * configured bound, so adding the third before the attach route read it would have been exactly
+ * the state `handoffPerMinute` was in for the life of the feature, which is what this rail exists
+ * to delete. The tuple's meaning is that every member is bounded AND consulted, and the ordering
+ * it forces is the one the mutant corpus and wave 1 already use. Adding one without classifying
  * its audience below is a compile error either way.
  */
-export const AI_BOUNDED_RATE_LIMIT_OPS = ['companion_handoff', 'companion_handoff_tenant'] as const
+export const AI_BOUNDED_RATE_LIMIT_OPS = [
+  'companion_handoff',
+  'companion_handoff_tenant',
+  'companion_attach',
+] as const
 
 /** Every operation, for anything that has to be total over the vocabulary. */
 export const AI_RATE_LIMIT_OPS = [...AI_BYOK_RATE_LIMIT_OPS, ...AI_BOUNDED_RATE_LIMIT_OPS] as const
@@ -205,7 +214,7 @@ export type AiRateLimitPolicies = Record<AiByokRateLimitOp, AiRateLimitPolicy | 
  * the companion resolver, so the number an operator sets is the number the bucket enforces and the
  * doctor row reports, with no second reading anywhere.
  *
- * The denominator is fixed at {@link AI_COMPANION_HANDOFF_RATE_DENOMINATOR_SECONDS} rather than
+ * The denominator is fixed at {@link AI_COMPANION_RATE_DENOMINATOR_SECONDS} rather than
  * configurable, which is the user's decision of 2026-11-22 and is recorded where it binds: the
  * public fields are named `perMinute`, so a settable window would make their names false. Burst
  * tolerance is therefore unsettable and stays that way, and the honest alternative is a token-bucket
@@ -234,11 +243,21 @@ export function resolveAiRateLimitPolicies(
     retrieve: byok,
     companion_handoff: {
       limit: companion.handoffPerMinute,
-      windowSeconds: AI_COMPANION_HANDOFF_RATE_DENOMINATOR_SECONDS,
+      windowSeconds: AI_COMPANION_RATE_DENOMINATOR_SECONDS,
     },
     companion_handoff_tenant: {
       limit: companion.handoffPerTenantPerMinute,
-      windowSeconds: AI_COMPANION_HANDOFF_RATE_DENOMINATOR_SECONDS,
+      windowSeconds: AI_COMPANION_RATE_DENOMINATOR_SECONDS,
+    },
+    // The attach's own window, which bounds a DIFFERENT thing from the two above it and from the
+    // stream cap. The cap refuses a principal holding too many streams at once and gives the slot
+    // back the instant one ends, so open-hang-up-open is admitted every time while each admitted
+    // attach leaves a session record living out its TTL. This is the rate those records are
+    // created at, per principal, and `14-companion.md`'s P3 calls it an honest weak mechanism in
+    // those words rather than a closure of the churn.
+    companion_attach: {
+      limit: companion.attachPerUserPerMinute,
+      windowSeconds: AI_COMPANION_RATE_DENOMINATOR_SECONDS,
     },
   }
 }
@@ -278,6 +297,13 @@ export const AI_RATE_LIMIT_OP_AUDIENCE = {
   // worse than the status quo, because a now-biting limiter would hand an unauthenticated caller
   // the ability to silence every other AI guard on the pod.
   companion_handoff_tenant: 'anonymous',
+  // THE ONE COMPANION OP WITH A PRINCIPAL, and that is why it is classified the other way from the
+  // two above it rather than by its route's name. The attach's `authorize` stage refuses a caller
+  // this package cannot identify before any bucket is consulted, so an unauthenticated flood
+  // cannot reach this emission at all, and the operator watching `guard.ai_rate_limited` for a
+  // tenant whose desktops are being refused is precisely who the broadcast is for. What the shared
+  // `warn` window has to be protected from is an emission anybody can drive; this is not one.
+  companion_attach: 'principal',
 } as const satisfies Record<AiRateLimitOp, 'principal' | 'anonymous'>
 
 /**

@@ -85,10 +85,15 @@ export const PRODUCERS = Object.freeze([
     confinedTo: 'companion_handoff',
     what: 'the session id the caller PRESENTED in a request header',
   }),
-  // P3 adds `principalFingerprint` here with its `companion_attach` caller. It is absent on
-  // purpose: written into this table against the tree as it is, rule 2's reached arm goes red
-  // saying the derivation happens nowhere, which is this guard catching its own author and the
-  // reason the producer was withdrawn from P1's commit rather than shipped unused.
+  // P3 LANDED IT WITH ITS CALLER, which is the ordering this comment used to predict. Written into
+  // this table against the tree as P1 left it, rule 2's reached arm went red saying the derivation
+  // happens nowhere: that is the guard catching its own author, and it is why the producer was
+  // withdrawn from P1's commit rather than shipped unused. The attach's bucket is what reads it.
+  Object.freeze({
+    name: 'principalFingerprint',
+    trusted: true,
+    what: "a MAC over the tenant and the principal, keyed with the host's APP_KEY",
+  }),
 ])
 
 /**
@@ -262,9 +267,18 @@ export function checkUntrustedProducerIsConfined(files) {
       // answer that keeps this rule from being decorative.
       const op = /op:\s*([^,\n]*)/.exec(call.args)
       const opText = op === null ? '' : op[1].trim()
-      const literal = /^AI_COMPANION_RATE_LIMIT_OP$|^AI_COMPANION_TENANT_RATE_LIMIT_OP$/.test(
-        opText
-      )
+      // THE MAP CARRIES EVERY COMPANION OP AND NOT ONLY THE TWO THIS RULE ADMITS, which is the
+      // difference between deciding and shrugging. P3 adds `companion_attach`, and an op this
+      // mapping did not know came back as "cannot decide" from the branch below: that reads as a
+      // rule being careful and is actually a rule declining to answer at the one call site where
+      // an untrusted producer would be out of its confinement. A literal it knows is a literal it
+      // judges.
+      const OPS = {
+        AI_COMPANION_RATE_LIMIT_OP: 'companion_handoff',
+        AI_COMPANION_TENANT_RATE_LIMIT_OP: 'companion_handoff_tenant',
+        AI_COMPANION_ATTACH_RATE_LIMIT_OP: 'companion_attach',
+      }
+      const literal = Object.hasOwn(OPS, opText)
       if (!literal) {
         problems.push(
           `${file.path}:${call.line} feeds \`${row.name}\` to a \`.check(\` whose \`op:\` is ` +
@@ -274,8 +288,7 @@ export function checkUntrustedProducerIsConfined(files) {
         )
         continue
       }
-      const opName =
-        opText === 'AI_COMPANION_RATE_LIMIT_OP' ? 'companion_handoff' : 'companion_handoff_tenant'
+      const opName = OPS[opText]
       if (opName === row.confinedTo) continue
       problems.push(
         `${file.path}:${call.line} feeds \`${row.name}\` to the \`${opName}\` bucket, and it may ` +
@@ -519,6 +532,18 @@ function selfTest() {
     'a TRUSTED producer on either op is fine, so rule 3 is not a blanket rule',
     auditRateLimitFingerprints(
       corpus(handoff('tenantWideFingerprint()', 'AI_COMPANION_TENANT_RATE_LIMIT_OP'))
+    ).length === 0
+  )
+  check(
+    'THE UNTRUSTED PRODUCER ON THE ATTACH OP FAILS TOO, which is the op P3 added',
+    auditRateLimitFingerprints(
+      corpus(handoff('presentedSessionFingerprint(sessionId)', 'AI_COMPANION_ATTACH_RATE_LIMIT_OP'))
+    ).some((p) => p.includes('companion_attach') && p.includes('only feed'))
+  )
+  check(
+    'and the TRUSTED one is admitted there, since the attach has a principal',
+    auditRateLimitFingerprints(
+      corpus(handoff('principalFingerprint(auth.userMac)', 'AI_COMPANION_ATTACH_RATE_LIMIT_OP'))
     ).length === 0
   )
   check(

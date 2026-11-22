@@ -18,6 +18,7 @@ import {
   type CompanionPayload,
   type CompanionSessionRecord,
 } from './companion_envelope.js'
+import type { CompanionLease } from './companion_lease.js'
 import AIException from '../runtime/ai_exception.js'
 import type { AiRedisCompanion } from '../runtime/redis_seam.js'
 import {
@@ -152,6 +153,18 @@ export default class AiCompanionSessionStore {
    * is a credential a fast phone can spend on nothing. Both are fail-closed: a
    * desktop told its session is live when the write did not land would show a QR
    * that can never work.
+   *
+   * AND NOT AT ALL UNTIL A SLOT IS HELD, which is the second claim of
+   * `14-companion.md`'s P3 and the reason this signature takes a lease it never reads.
+   * These two writes used to happen BEFORE the stream cap was consulted, because the
+   * cap's ZSET member was the session id this method returns a record for, so an
+   * attach refused as over the cap had already cost a session record and a live
+   * pairing token for a stream that would never exist. The lease is unproducible
+   * until `AiCompanionLimiter.acquire` has admitted the attach, so the ordering is a
+   * fact the compiler holds rather than the position of two statements in a caller.
+   *
+   * What it does NOT prove is which attach the lease was for: see
+   * `companion_lease.ts`, which records that residual as known-uncaught.
    */
   async open(options: {
     readonly tenantId: string
@@ -161,6 +174,8 @@ export default class AiCompanionSessionStore {
     readonly principalHash: string | null
     readonly sessionTtlMs: number
     readonly tokenTtlMs: number
+    /** Proof that a slot was held before this write. Deliberately unread. */
+    readonly lease: CompanionLease
   }): Promise<CompanionSessionRecord> {
     const now = this.#now()
     const record: Omit<CompanionSessionRecord, 'v'> = {

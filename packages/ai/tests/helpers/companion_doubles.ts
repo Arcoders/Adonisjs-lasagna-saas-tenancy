@@ -11,7 +11,12 @@ import AiRateLimiter, { resolveAiRateLimitPolicies } from '../../src/cost/ai_rat
 import type { AiCompanionAuditEvent, AiCompanionAuditSink } from '../../src/audit/audit_seam.js'
 import { companionPubSub, type AiRedisCompanion } from '../../src/runtime/redis_seam.js'
 import type { AiConfig } from '../../src/config/define_config.js'
-import { companionUserMac, deriveAiCompanionMacKey } from '../../src/companion/companion_token.js'
+import {
+  companionUserMac,
+  deriveAiCompanionMacKey,
+  mintCompanionStreamId,
+} from '../../src/companion/companion_token.js'
+import type { CompanionLease } from '../../src/companion/companion_lease.js'
 import { fakeHttpContext } from './fake_http_context.js'
 
 /**
@@ -619,10 +624,39 @@ export async function openCompanionSession(
     await harness.limiter.acquire({
       tenantId: COMPANION_TENANT.id,
       userMac: companionUserMac(macKey, COMPANION_TENANT.id, 'person-1'),
-      sessionId: 'another-live-stream',
+      streamId: mintCompanionStreamId(),
       cap: 8,
       leaseTtlMs: 45_000,
     })
   }
   return opened
+}
+
+/**
+ * A real lease over a real limiter, for a spec that writes a session record directly.
+ *
+ * `AiCompanionSessionStore.open` takes a `CompanionLease`, which is `14-companion.md`'s P3: the
+ * write cannot precede the admission, because the value that proves the admission happened does
+ * not exist until `acquire` has resolved. The brand key is a module-private `unique symbol`, so a
+ * spec cannot type the object it used to not need at all.
+ *
+ * THIS HELPER IS AN ACQUIRE AND NOT A STAND-IN, which is the point rather than a cost. A fixture
+ * that asserted a lease into existence would launder exactly the proof the signature asks for, and
+ * a fake lease is the one thing that would make the four specs reading it pass while the mechanism
+ * was gone. The cap is deliberately large: these specs are about what the store does with a
+ * record, not about admission, and a cap of one would make them refuse each other.
+ */
+export async function companionLeaseFor(
+  redis: () => Promise<AiRedisCompanion>,
+  options: { readonly tenantId: string; readonly userMac: string }
+): Promise<CompanionLease> {
+  const admission = await new AiCompanionLimiter({ redis }).acquire({
+    tenantId: options.tenantId,
+    userMac: options.userMac,
+    streamId: mintCompanionStreamId(),
+    cap: 1_000,
+    leaseTtlMs: 60_000,
+  })
+  if (!admission.ok) throw new Error('the harness limiter refused a lease at a cap of 1000')
+  return admission.lease
 }

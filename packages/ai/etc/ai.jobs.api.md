@@ -233,6 +233,7 @@ export interface AiBatchJobResult {
 export interface AICompanionConfig {
     acceptedMediaTypes?: readonly string[];
     acknowledgeNoCompanionGate?: boolean;
+    attachPerUserPerMinute?: number;
     authorizeHandoff?: CompanionHandoffAuthorizer;
     enabled?: boolean;
     handoffPerMinute?: number;

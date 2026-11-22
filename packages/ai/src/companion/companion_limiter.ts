@@ -1,5 +1,8 @@
 import { companionLeaseKey } from './companion_session.js'
 import type { CompanionResilienceRun } from './companion_session.js'
+import { mintCompanionLease } from './companion_lease.js'
+import type { CompanionLease } from './companion_lease.js'
+import type { CompanionStreamId } from './companion_token.js'
 import type { AiRedisCompanion } from '../runtime/redis_seam.js'
 import AIException from '../runtime/ai_exception.js'
 import {
@@ -18,8 +21,8 @@ import {
  * enforced per pod is a cap of eight in a four-replica deployment, which is not a
  * cap, it is a number in a document.
  *
- * So the count lives in Redis as a sorted set of leases: member is the stream's
- * session id, score is when that lease dies. It is the same pipeline shape the
+ * So the count lives in Redis as a sorted set of leases: member is the STREAM's own
+ * id, score is when that lease dies. It is the same pipeline shape the
  * kernel's own rate limiter uses, which is a reviewed idiom rather than an invented
  * one, and it buys three properties the in-process map cannot:
  *
@@ -32,6 +35,16 @@ import {
  * SELF-HEALING. A pod killed outright leaves leases nobody will remove, and they
  * expire by score within one lease window rather than wedging a user's slot until a
  * human intervenes.
+ *
+ * AND THE MEMBER IS THE STREAM AND NOT THE SESSION, which is round 1's finding at
+ * this file and not a rewording. The member used to be `opened.sessionId`, and a
+ * session id is a RESUMABLE handle: the desktop re-presents it after a reconnect, so
+ * two concurrent attaches presenting one handle wrote one member and counted as one
+ * stream. A cap published, configured and reported as a cap on streams was a cap on
+ * sessions. The dependency also ran the wrong way: the member existed only after the
+ * session record had been written, so the admission could not be taken before the
+ * write it was meant to prevent, which is why `14-companion.md`'s P3 calls fixing the
+ * ordering alone impossible rather than merely harder.
  *
  * AND THE KEY'S OWN TTL IS RE-ARMED ON EVERY REFRESH, which is the whole reason
  * `refresh` issues the same four commands as `acquire` rather than a lone ZADD.
@@ -63,12 +76,6 @@ export interface CompanionLimiterDeps {
   readonly now?: (() => number) | undefined
 }
 
-/** A held lease. `refresh` re-arms it; `release` gives the slot back immediately. */
-export interface CompanionLease {
-  refresh(): Promise<void>
-  release(): Promise<void>
-}
-
 /** What an admission decided, and how many were live when it decided. */
 export type CompanionAdmission =
   | { readonly ok: true; readonly lease: CompanionLease; readonly live: number }
@@ -92,15 +99,23 @@ export default class AiCompanionLimiter {
   async acquire(options: {
     readonly tenantId: string
     readonly userMac: string
-    readonly sessionId: string
+    /**
+     * This attach's own identity, minted by `mintCompanionStreamId` and nothing else.
+     *
+     * It is a `CompanionStreamId` and not a string, so the session id this parameter
+     * used to be named after no longer fits and the rename is not a spelling choice:
+     * every call site that fed `sessionId` fails to resolve rather than carrying the
+     * conflation forward silently, which is the mechanism and not its cost.
+     */
+    readonly streamId: CompanionStreamId
     readonly cap: number
     readonly leaseTtlMs: number
   }): Promise<CompanionAdmission> {
     const key = companionLeaseKey(options.tenantId, options.userMac)
-    const live = await this.#stamp(options.tenantId, key, options.sessionId, options.leaseTtlMs)
+    const live = await this.#stamp(options.tenantId, key, options.streamId, options.leaseTtlMs)
 
     if (live > options.cap) {
-      await this.#drop(options.tenantId, key, options.sessionId)
+      await this.#drop(options.tenantId, key, options.streamId)
       return { ok: false, live, cap: options.cap }
     }
 
@@ -108,17 +123,20 @@ export default class AiCompanionLimiter {
     return {
       ok: true,
       live,
-      lease: {
+      // THE ONLY PLACE A LEASE COMES FROM, which is what makes the session store's
+      // parameter proof-carrying: `mintCompanionLease` is reachable from here and
+      // the cast inside it is the brand's one residue. See `companion_lease.ts`.
+      lease: mintCompanionLease({
         refresh: async () => {
           if (released) return
-          await this.#stamp(options.tenantId, key, options.sessionId, options.leaseTtlMs)
+          await this.#stamp(options.tenantId, key, options.streamId, options.leaseTtlMs)
         },
         release: async () => {
           if (released) return
           released = true
-          await this.#drop(options.tenantId, key, options.sessionId)
+          await this.#drop(options.tenantId, key, options.streamId)
         },
-      },
+      }),
     }
   }
 
@@ -133,7 +151,7 @@ export default class AiCompanionLimiter {
   async #stamp(
     tenantId: string,
     key: string,
-    sessionId: string,
+    streamId: CompanionStreamId,
     leaseTtlMs: number
   ): Promise<number> {
     const now = this.#deps.now?.() ?? Date.now()
@@ -142,7 +160,7 @@ export default class AiCompanionLimiter {
       return redis
         .pipeline()
         .zremrangebyscore(key, '-inf', now)
-        .zadd(key, now + leaseTtlMs, sessionId)
+        .zadd(key, now + leaseTtlMs, streamId)
         .zcard(key)
         .pexpire(key, leaseTtlMs)
         .exec()
@@ -168,10 +186,10 @@ export default class AiCompanionLimiter {
    * is a teardown that swallows: an outage there costs one lease window, because the
    * score expires whether or not anybody removed the member.
    */
-  async #drop(tenantId: string, key: string, sessionId: string): Promise<void> {
+  async #drop(tenantId: string, key: string, streamId: CompanionStreamId): Promise<void> {
     await this.#run(tenantId, AI_RESILIENCE_OP_COMPANION_READ, async () => {
       const redis = await this.#deps.redis()
-      return redis.zrem(key, sessionId)
+      return redis.zrem(key, streamId)
     })
   }
 

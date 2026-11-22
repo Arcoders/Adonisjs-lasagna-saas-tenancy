@@ -918,6 +918,25 @@ export interface AICompanionConfig {
    * number off the `ai_companion_gate` doctor row.
    */
   handoffPerTenantPerMinute?: number
+  /**
+   * Attaches per minute one principal may make, as hits per minute. Default 120,
+   * ceiling 1200.
+   *
+   * IT IS NOT A SECOND SPELLING OF {@link maxStreamsPerUser}, and the difference is
+   * what it is for. The cap refuses a principal who HOLDS too many streams at once
+   * and gives the slot back the moment a stream ends, so a client that opens, hangs
+   * up and opens again is never over the cap and is admitted every time, while each
+   * admitted attach leaves a session record living out its session TTL. The cap
+   * bounds sockets; this bounds the rate at which records are created.
+   *
+   * Keyed on a MAC over the tenant and the principal, so there is no header to
+   * rotate, and the attach route refuses an unidentifiable caller before this
+   * bucket is reached. The default is far above what a legitimate desktop produces,
+   * reconnects included, because this bound refuses a real person: a tight one shows
+   * up as a user who cannot reopen their own companion. Read the effective number
+   * off the `ai_companion_bounds` doctor row.
+   */
+  attachPerUserPerMinute?: number
 }
 
 /**

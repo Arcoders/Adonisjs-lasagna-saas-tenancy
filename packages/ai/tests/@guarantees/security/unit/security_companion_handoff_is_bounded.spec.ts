@@ -99,6 +99,13 @@ test.group('security: the companion handoff is bounded before it is judged', () 
     const harness = companionHarness({ rateLimiter: limiter })
 
     const opened = await openCompanionSession(harness)
+    // THE RECORDER SPANS TWO BOUNDED ROUTES SINCE P3, so it has to say which one it is reporting
+    // on. Opening the session above is an ATTACH, and the attach has its own per-principal bucket
+    // now, so the list below would otherwise carry `ext:ai:companion_attach:...` and the assertion
+    // about which bucket the HANDOFF consults first would be reading another route's traffic.
+    // Clearing is the whole fix: the attach's own ordering is asserted in
+    // `security_companion_attach_is_rate_bounded.spec.ts`.
+    keys.length = 0
     const before = harness.redis.values.size
     const fake = handoffContext({
       token: opened.token,

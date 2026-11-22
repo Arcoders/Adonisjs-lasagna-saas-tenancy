@@ -15,6 +15,7 @@ import {
   companionUserMac,
   deriveAiCompanionMacKey,
   mintCompanionSession,
+  mintCompanionStreamId,
   readCompanionToken,
   verifyCompanionHandle,
 } from './companion_token.js'
@@ -31,7 +32,11 @@ import type AiCompanionLimiter from './companion_limiter.js'
 import type AiCompanionBus from './companion_bus.js'
 import type TenantLivenessWatcher from '../access/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../cost/ai_rate_limiter.js'
-import { presentedSessionFingerprint, tenantWideFingerprint } from '../cost/ai_rate_limiter.js'
+import {
+  presentedSessionFingerprint,
+  principalFingerprint,
+  tenantWideFingerprint,
+} from '../cost/ai_rate_limiter.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import type { AiConfig } from '../config/define_config.js'
 import {
@@ -40,7 +45,9 @@ import {
   type CompanionSettings,
 } from '../config/companion_settings.js'
 import type { CompanionSessionRecord } from './companion_envelope.js'
+import type { CompanionLease } from './companion_lease.js'
 import {
+  AI_COMPANION_ATTACH_RATE_LIMIT_OP,
   AI_COMPANION_HEADER,
   AI_COMPANION_HOOK_TIMEOUT_MS,
   AI_COMPANION_RATE_LIMIT_OP,
@@ -359,11 +366,29 @@ export default class AiCompanionController {
         // Residency governs where data may travel, and this data travels between two
         // devices of the same user through one Redis the deployment already runs.
         residency: null,
-        // The cap is the control here, and it is a cross-replica lease rather than a
-        // per-key window: refusing a fourth tab is about held sockets, not about a
-        // rate. It is taken inside `perform`, where the session id that identifies
-        // the lease exists.
-        rateLimit: null,
+        // TWO CONTROLS AND NOT ONE, because the cap cannot bound what this does. The
+        // cap is a cross-replica lease on HELD streams, taken inside `perform`, and a
+        // principal who opens, hangs up and opens again is never over it: the lease
+        // comes back the instant the stream ends while the session record it wrote
+        // lives out its own TTL. So the rate a principal may open streams AT is a
+        // per-key window and belongs here, before anything in `perform` runs.
+        //
+        // Keyed on `principalFingerprint(auth.userMac)`, which is a MAC over the
+        // tenant and the principal keyed with the host's APP_KEY: there is no header
+        // to rotate, and `authorize` above has already refused a caller this package
+        // cannot identify, so the value exists by the time this stage is reached.
+        //
+        // `14-companion.md`'s P3 calls this an honest weak mechanism in those words. A
+        // rate bound is not a type: it makes the churn expensive rather than
+        // unwritable, and what makes it worth having anyway is that the thing it
+        // bounds is a Redis record per attach that nobody is reading.
+        rateLimit: async ({ tenant, auth }) => {
+          await this.deps.rateLimiter.check({
+            op: AI_COMPANION_ATTACH_RATE_LIMIT_OP,
+            tenantId: tenant.id,
+            fingerprint: principalFingerprint(auth.userMac),
+          })
+        },
         // Free. No tokens, no currency, nothing to hold.
         cost: null,
         // The row that matters is written when the stream ENDS, because what an
@@ -372,13 +397,18 @@ export default class AiCompanionController {
         // implies and the absence of which says nothing anybody asks.
         intent: null,
         perform: async ({ tenant, auth, body, signal }) => {
-          const opened = await this.#openOrResume(tenant, auth, body, settings)
-          const startedAt = Date.now()
-
+          // THE ADMISSION COMES FIRST NOW, and the identity above it is what made that
+          // possible rather than a tidy of two statements. `acquire` used to be fed
+          // `opened.sessionId`, a value that exists only after the session record has
+          // been written and, on the resume branch, only after the presented handle has
+          // verified, so the admission COULD NOT be taken before the write it exists to
+          // prevent. A stream has its own id now, minted here, so the order the cap
+          // needs is the order the types allow.
+          const streamId = mintCompanionStreamId()
           const admission = await this.deps.limiter.acquire({
             tenantId: tenant.id,
             userMac: auth.userMac,
-            sessionId: opened.sessionId,
+            streamId,
             cap: settings.maxStreamsPerUser,
             leaseTtlMs: settings.leaseTtlMs,
           })
@@ -392,13 +422,38 @@ export default class AiCompanionController {
             // deployment read as zero traffic. The exit bumps it for every refusal now,
             // so bumping it here too would double-count the one site that used to be
             // the only one counted at all.
+            //
+            // refusal-subjectless-ok: there is no session yet, which is the whole repair.
+            // This refusal used to name `opened.sessionId`, and that id was truthful about
+            // a record this very request had just written and would now abandon: the audit
+            // row pointed at a session that existed only because the cap was consulted too
+            // late. Nothing is open at this point, the refusal is about a PRINCIPAL holding
+            // too many streams rather than about any one of them, and a stream id would name
+            // the attach that was refused rather than a session an auditor can look up.
             companionRefusal(
               'companion_too_many_streams',
-              { kind: 'session', sessionId: opened.sessionId },
+              { kind: 'none' },
               'Refusing the request: this principal already holds the maximum number of ' +
                 'companion streams. Close one and try again.'
             )
           }
+
+          // THE LEASE IS HANDED ON, AND GIVEN BACK IF THE SESSION NEVER OPENS. Taking the
+          // admission first creates a liability the old order did not have: a resume that
+          // refuses (a handle that does not verify, a session that has expired, a record
+          // owned by somebody else) throws AFTER a slot has been taken, and the score would
+          // hold that slot for a whole lease window. A desktop retrying a dead handle would
+          // lock a real principal out of their own cap for no reason anybody could see. The
+          // runner's `finally` owns the release from the line below this block onward, so
+          // this is the one window where nothing else would.
+          let opened: OpenedSession
+          try {
+            opened = await this.#openOrResume(tenant, auth, body, settings, admission.lease)
+          } catch (error) {
+            await admission.lease.release().catch(() => {})
+            throw error
+          }
+          const startedAt = Date.now()
 
           const result = await this.deps.runner.run({
             tenantId: tenant.id,
@@ -714,12 +769,20 @@ export default class AiCompanionController {
     }
   }
 
-  /** Resume the session a handle names, or mint a new one. */
+  /**
+   * Resume the session a handle names, or mint a new one.
+   *
+   * It takes the LEASE because its fresh-open branch writes, and `store.open` cannot be called
+   * without one: the parameter is what carries the admission down to the write rather than
+   * trusting the order of two statements in `perform`. The resume branch reads and needs no proof,
+   * which is why the lease is threaded rather than checked here.
+   */
   async #openOrResume(
     tenant: TenantModelContract,
     identity: AttachIdentity,
     body: AttachBody,
-    settings: CompanionSettings
+    settings: CompanionSettings,
+    lease: CompanionLease
   ): Promise<OpenedSession> {
     if (body.handle === null) {
       const minted = mintCompanionSession(identity.macKey, {
@@ -734,6 +797,7 @@ export default class AiCompanionController {
         principalHash: identity.principalHash,
         sessionTtlMs: settings.sessionTtlMs,
         tokenTtlMs: settings.tokenTtlMs,
+        lease,
       })
       return {
         sessionId: minted.sessionId,

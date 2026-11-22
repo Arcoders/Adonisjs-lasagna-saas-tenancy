@@ -8,6 +8,7 @@ import AiRateLimiter, {
 } from '../../../../src/cost/ai_rate_limiter.js'
 import AiCompanionSessionStore from '../../../../src/companion/companion_session.js'
 import AiCompanionLimiter from '../../../../src/companion/companion_limiter.js'
+import { mintCompanionStreamId } from '../../../../src/companion/companion_token.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import type { RunResilient } from '../../../../src/runtime/resilience_seam.js'
 import type { CompanionResilienceRun } from '../../../../src/companion/companion_session.js'
@@ -248,7 +249,7 @@ test.group('resilience: the four request-path reads share one policy seam', () =
     await companionCap.acquire({
       tenantId: 't-2',
       userMac: 'mac',
-      sessionId: 'session-2',
+      streamId: mintCompanionStreamId(),
       cap: 2,
       leaseTtlMs: 1_000,
     })
@@ -279,7 +280,7 @@ test.group('resilience: the four request-path reads share one policy seam', () =
       await cap.acquire({
         tenantId: 't-3',
         userMac: 'mac',
-        sessionId: 'session-3',
+        streamId: mintCompanionStreamId(),
         cap: 2,
         leaseTtlMs: 1_000,
       })
@@ -323,7 +324,7 @@ test.group('resilience: the four request-path reads share one policy seam', () =
     const admission = await cap.acquire({
       tenantId: 't-4',
       userMac: 'mac',
-      sessionId: 'session-4',
+      streamId: mintCompanionStreamId(),
       cap: 2,
       leaseTtlMs: 1_000,
     })

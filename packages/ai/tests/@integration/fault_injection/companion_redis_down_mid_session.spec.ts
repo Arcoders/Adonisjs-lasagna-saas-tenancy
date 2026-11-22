@@ -13,6 +13,7 @@ import {
   companionUserMac,
   deriveAiCompanionMacKey,
   mintCompanionSession,
+  mintCompanionStreamId,
 } from '../../../src/companion/companion_token.js'
 import type { AiRedisCompanion } from '../../../src/runtime/redis_seam.js'
 
@@ -129,10 +130,24 @@ function limiterOn(redis: () => Promise<AiRedisCompanion>): AiCompanionLimiter {
 const healthy = () => storeOn(realRedis)
 const down = () => storeOn(async () => outageRedis)
 
-/** Open a real session on real Redis and hand back everything the two sides hold. */
+/**
+ * Open a real session on real Redis and hand back everything the two sides hold.
+ *
+ * The lease is a real admission over the same server, because `open` takes one: P3 makes the
+ * write unreachable before the cap has admitted the attach, and this tier is the one place in the
+ * suite where both halves run against a real Redis.
+ */
 async function openReal(store: AiCompanionSessionStore) {
   const userMac = companionUserMac(MAC_KEY, TENANT, PRINCIPAL)
   const minted = mintCompanionSession(MAC_KEY, { tenantId: TENANT, userMac })
+  const admission = await limiterOn(realRedis).acquire({
+    tenantId: TENANT,
+    userMac,
+    streamId: mintCompanionStreamId(),
+    cap: 8,
+    leaseTtlMs: 60_000,
+  })
+  if (!admission.ok) throw new Error('the cap refused a lease at eight on an empty set')
   await store.open({
     tenantId: TENANT,
     sessionId: minted.sessionId,
@@ -141,6 +156,7 @@ async function openReal(store: AiCompanionSessionStore) {
     principalHash: null,
     sessionTtlMs: 60_000,
     tokenTtlMs: 30_000,
+    lease: admission.lease,
   })
   return { ...minted, userMac }
 }
@@ -275,7 +291,7 @@ test.group('a companion session survives Redis going away (fault injection)', (g
       .acquire({
         tenantId: TENANT,
         userMac: `mac-${RUN}-outage`,
-        sessionId: 'session-outage',
+        streamId: mintCompanionStreamId(),
         cap: 2,
         leaseTtlMs: 400,
       })
@@ -301,7 +317,7 @@ test.group('a companion session survives Redis going away (fault injection)', (g
     const refused = await answeringBadly.acquire({
       tenantId: TENANT,
       userMac: `mac-${RUN}-badly`,
-      sessionId: 'session-badly',
+      streamId: mintCompanionStreamId(),
       cap: 2,
       leaseTtlMs: 400,
     })
@@ -323,25 +339,27 @@ test.group('a companion session survives Redis going away (fault injection)', (g
     const raw = await rawRedis()
     const lease = { tenantId: TENANT, userMac, cap: 1, leaseTtlMs: 400 }
 
+    // ONE stream, retried on a dead connection, which is why its id is a local: the
+    // second acquire is the same attach meeting the outage rather than a new one.
+    const orphaned = mintCompanionStreamId()
+
     try {
-      const held = await real.acquire({ ...lease, sessionId: 'session-orphaned' })
+      const held = await real.acquire({ ...lease, streamId: orphaned })
       assert.isTrue(held.ok)
       if (!held.ok) return
 
       // The release goes out on a dead connection, exactly as the runner's finally
       // would see it, and is swallowed the same way.
-      const orphaned = await broken
-        .acquire({ ...lease, cap: 8, sessionId: 'session-orphaned' })
-        .then(
-          () => 'admitted',
-          () => 'refused'
-        )
-      assert.equal(orphaned, 'refused', 'a dead connection was read as a successful admission')
+      const retried = await broken.acquire({ ...lease, cap: 8, streamId: orphaned }).then(
+        () => 'admitted',
+        () => 'refused'
+      )
+      assert.equal(retried, 'refused', 'a dead connection was read as a successful admission')
       assert.equal(await raw.zcard(key), 1, 'the orphaned lease is not where the fault left it')
 
       // Nobody refreshes it now. Redis reaps it on its own clock.
       const recovered = await until(async () => {
-        const next = await real.acquire({ ...lease, sessionId: 'session-after' })
+        const next = await real.acquire({ ...lease, streamId: mintCompanionStreamId() })
         if (next.ok) {
           await next.lease.release()
           return true

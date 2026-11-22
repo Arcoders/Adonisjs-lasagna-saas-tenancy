@@ -3,6 +3,7 @@ import app from '@adonisjs/core/services/app'
 import { randomUUID } from 'node:crypto'
 import AiCompanionBus from '../../../../src/companion/companion_bus.js'
 import AiCompanionLimiter from '../../../../src/companion/companion_limiter.js'
+import { mintCompanionStreamId } from '../../../../src/companion/companion_token.js'
 import { companionLeaseKey } from '../../../../src/companion/companion_session.js'
 import {
   companionPubSub,
@@ -246,17 +247,17 @@ test.group('the companion stream cap on real Redis (integration)', (group) => {
     const lease = { tenantId: TENANT, userMac, cap: 1, leaseTtlMs: 400 }
 
     try {
-      const first = await limiter.acquire({ ...lease, sessionId: 'session-a' })
+      const first = await limiter.acquire({ ...lease, streamId: mintCompanionStreamId() })
       assert.isTrue(first.ok)
 
-      const second = await limiter.acquire({ ...lease, sessionId: 'session-b' })
+      const second = await limiter.acquire({ ...lease, streamId: mintCompanionStreamId() })
       assert.isFalse(second.ok, 'the cap admitted a second stream')
 
       // Waiting for the SERVER to drop it, on the server's clock. The unit spec can
       // only prove the ZREMRANGEBYSCORE arithmetic; this proves the score really is
       // in the units Redis is comparing against.
       const admitted = await until(async () => {
-        const third = await limiter.acquire({ ...lease, sessionId: 'session-c' })
+        const third = await limiter.acquire({ ...lease, streamId: mintCompanionStreamId() })
         if (third.ok) {
           await third.lease.release()
           return true
@@ -282,7 +283,7 @@ test.group('the companion stream cap on real Redis (integration)', (group) => {
       const held = await limiter.acquire({
         tenantId: TENANT,
         userMac,
-        sessionId: 'session-long',
+        streamId: mintCompanionStreamId(),
         cap: 1,
         leaseTtlMs,
       })
@@ -305,7 +306,7 @@ test.group('the companion stream cap on real Redis (integration)', (group) => {
       const refused = await limiter.acquire({
         tenantId: TENANT,
         userMac,
-        sessionId: 'session-other',
+        streamId: mintCompanionStreamId(),
         cap: 1,
         leaseTtlMs,
       })

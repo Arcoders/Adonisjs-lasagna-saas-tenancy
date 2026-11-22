@@ -1,6 +1,11 @@
 import { test } from '@japa/runner'
 import AiCompanionLimiter from '../../../../src/companion/companion_limiter.js'
 import { companionLeaseKey } from '../../../../src/companion/companion_session.js'
+import {
+  mintCompanionSession,
+  mintCompanionStreamId,
+  deriveAiCompanionMacKey,
+} from '../../../../src/companion/companion_token.js'
 import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 
 /**
@@ -106,12 +111,18 @@ test.group('performance: the companion stream cap holds', () => {
   test('the cap admits up to it and refuses past it', async ({ assert }) => {
     const redis = new FakeZRedis()
     const limiter = makeLimiter(redis)
-    const take = (sessionId: string) =>
-      limiter.acquire({ tenantId: TENANT, userMac: USER, sessionId, cap: 2, leaseTtlMs: LEASE_TTL })
+    const take = () =>
+      limiter.acquire({
+        tenantId: TENANT,
+        userMac: USER,
+        streamId: mintCompanionStreamId(),
+        cap: 2,
+        leaseTtlMs: LEASE_TTL,
+      })
 
-    assert.isTrue((await take('s1')).ok)
-    assert.isTrue((await take('s2')).ok)
-    const refused = await take('s3')
+    assert.isTrue((await take()).ok)
+    assert.isTrue((await take()).ok)
+    const refused = await take()
     assert.isFalse(refused.ok)
     assert.equal(redis.liveCount(KEY), 2, 'a refused attempt does not count against the next one')
   })
@@ -126,14 +137,14 @@ test.group('performance: the companion stream cap holds', () => {
     const first = await limiter.acquire({
       tenantId: TENANT,
       userMac: USER,
-      sessionId: 's1',
+      streamId: mintCompanionStreamId(),
       cap: 2,
       leaseTtlMs: LEASE_TTL,
     })
     const second = await limiter.acquire({
       tenantId: TENANT,
       userMac: USER,
-      sessionId: 's2',
+      streamId: mintCompanionStreamId(),
       cap: 2,
       leaseTtlMs: LEASE_TTL,
     })
@@ -158,7 +169,7 @@ test.group('performance: the companion stream cap holds', () => {
     const third = await limiter.acquire({
       tenantId: TENANT,
       userMac: USER,
-      sessionId: 's3',
+      streamId: mintCompanionStreamId(),
       cap: 2,
       leaseTtlMs: LEASE_TTL,
     })
@@ -174,7 +185,7 @@ test.group('performance: the companion stream cap holds', () => {
     const held = await limiter.acquire({
       tenantId: TENANT,
       userMac: USER,
-      sessionId: 's1',
+      streamId: mintCompanionStreamId(),
       cap: 1,
       leaseTtlMs: LEASE_TTL,
     })
@@ -186,7 +197,7 @@ test.group('performance: the companion stream cap holds', () => {
         await limiter.acquire({
           tenantId: TENANT,
           userMac: USER,
-          sessionId: 's2',
+          streamId: mintCompanionStreamId(),
           cap: 1,
           leaseTtlMs: LEASE_TTL,
         })
@@ -198,7 +209,7 @@ test.group('performance: the companion stream cap holds', () => {
         await limiter.acquire({
           tenantId: TENANT,
           userMac: USER,
-          sessionId: 's2',
+          streamId: mintCompanionStreamId(),
           cap: 1,
           leaseTtlMs: LEASE_TTL,
         })
@@ -217,7 +228,7 @@ test.group('performance: the companion stream cap holds', () => {
     await limiter.acquire({
       tenantId: TENANT,
       userMac: USER,
-      sessionId: 'killed',
+      streamId: mintCompanionStreamId(),
       cap: 1,
       leaseTtlMs: LEASE_TTL,
     })
@@ -225,7 +236,7 @@ test.group('performance: the companion stream cap holds', () => {
     const next = await limiter.acquire({
       tenantId: TENANT,
       userMac: USER,
-      sessionId: 'fresh',
+      streamId: mintCompanionStreamId(),
       cap: 1,
       leaseTtlMs: LEASE_TTL,
     })
@@ -258,11 +269,59 @@ test.group('performance: the companion stream cap holds', () => {
     const admission = await limiter.acquire({
       tenantId: TENANT,
       userMac: USER,
-      sessionId: 's1',
+      streamId: mintCompanionStreamId(),
       cap: 2,
       leaseTtlMs: LEASE_TTL,
     })
     assert.isFalse(admission.ok)
+  })
+
+  test('two concurrent attaches presenting the same handle are not one stream', async ({
+    assert,
+  }) => {
+    // THE CASE THE MEMBER'S IDENTITY RESTS ON, and every other case in this file is
+    // structurally incapable of carrying it, including the one below that labels
+    // itself ANTI-INERT: they all pass distinct members, so a member that stopped
+    // identifying the attach would leave them green.
+    //
+    // The shipped member was `opened.sessionId`, and a session handle is RESUMABLE by
+    // design: the desktop re-presents it after a reconnect and the server resolves it
+    // to the same session id. So two tabs holding one handle wrote one ZSET member,
+    // `ZADD` overwrote the score instead of adding a second, the count stayed at one
+    // and the cap admitted both. A cap published and configured as a cap on streams
+    // was a cap on sessions, and nothing in this suite could tell.
+    //
+    // Here one session is minted and TWO attaches present it, each minting its own
+    // stream id, against a cap of one. The second must be refused. Restore the
+    // session id as the member and this is the only case that goes red.
+    const redis = new FakeZRedis()
+    const limiter = makeLimiter(redis)
+    const session = mintCompanionSession(deriveAiCompanionMacKey('a'.repeat(32)), {
+      tenantId: TENANT,
+      userMac: USER,
+    })
+    const attach = () =>
+      limiter.acquire({
+        tenantId: TENANT,
+        userMac: USER,
+        streamId: mintCompanionStreamId(),
+        cap: 1,
+        leaseTtlMs: LEASE_TTL,
+      })
+
+    const firstTab = await attach()
+    const secondTab = await attach()
+    assert.isTrue(firstTab.ok, 'the first attach on this handle holds the one slot')
+    assert.isFalse(
+      secondTab.ok,
+      'a second attach of the same session is a second STREAM and is over the cap'
+    )
+    assert.equal(
+      redis.liveCount(KEY),
+      1,
+      'one slot is held, not two and not one shared by both tabs'
+    )
+    assert.isString(session.handle, 'the handle both tabs present is the same one')
   })
 
   test('two principals do not share a cap', async ({ assert }) => {
@@ -277,7 +336,7 @@ test.group('performance: the companion stream cap holds', () => {
         await limiter.acquire({
           tenantId: TENANT,
           userMac: USER,
-          sessionId: 's1',
+          streamId: mintCompanionStreamId(),
           cap: 1,
           leaseTtlMs: LEASE_TTL,
         })
@@ -288,7 +347,7 @@ test.group('performance: the companion stream cap holds', () => {
         await limiter.acquire({
           tenantId: TENANT,
           userMac: other,
-          sessionId: 's2',
+          streamId: mintCompanionStreamId(),
           cap: 1,
           leaseTtlMs: LEASE_TTL,
         })

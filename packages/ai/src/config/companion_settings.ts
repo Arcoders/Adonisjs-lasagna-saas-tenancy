@@ -1,5 +1,6 @@
 import {
   AI_COMPANION_LEASE_TTL_FACTOR,
+  DEFAULT_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE,
   DEFAULT_AI_COMPANION_HANDOFF_PER_MINUTE,
   DEFAULT_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
   DEFAULT_AI_COMPANION_PAYLOAD_BYTES,
@@ -7,6 +8,7 @@ import {
   DEFAULT_AI_COMPANION_STREAMS_PER_USER,
   DEFAULT_AI_COMPANION_TOKEN_TTL_MS,
   DEFAULT_HEARTBEAT_MS,
+  MAX_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE,
   MAX_AI_COMPANION_HANDOFF_PER_MINUTE,
   MAX_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
   MAX_AI_COMPANION_PAYLOAD_BYTES,
@@ -68,6 +70,13 @@ export interface CompanionSettings {
   readonly handoffPerMinute: number
   /** Per tenant across every session, keyed on a value no caller supplies. */
   readonly handoffPerTenantPerMinute: number
+  /**
+   * Attaches per minute one principal may make, keyed on their MAC.
+   *
+   * It bounds the RATE a principal opens streams at, which {@link maxStreamsPerUser} cannot: the
+   * cap counts what is held at once and hands a slot back the moment a stream ends.
+   */
+  readonly attachPerUserPerMinute: number
   /** Empty means every format the package can name from its leading bytes. */
   readonly acceptedMediaTypes: ReadonlySet<string>
   /** Derived from the heartbeat, never a second written number. */
@@ -120,6 +129,11 @@ export function resolveCompanionSettings(
       companion?.handoffPerTenantPerMinute,
       DEFAULT_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
       MAX_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE
+    ),
+    attachPerUserPerMinute: clamp(
+      companion?.attachPerUserPerMinute,
+      DEFAULT_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE,
+      MAX_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE
     ),
     acceptedMediaTypes: new Set(
       (companion?.acceptedMediaTypes ?? []).map((type) => type.toLowerCase())
@@ -191,6 +205,10 @@ export const COMPANION_BOUND_CONSUMERS: Record<
   },
   handoffPerMinute: { file: 'src/cost/ai_rate_limiter.ts', symbol: 'resolveAiRateLimitPolicies' },
   handoffPerTenantPerMinute: {
+    file: 'src/cost/ai_rate_limiter.ts',
+    symbol: 'resolveAiRateLimitPolicies',
+  },
+  attachPerUserPerMinute: {
     file: 'src/cost/ai_rate_limiter.ts',
     symbol: 'resolveAiRateLimitPolicies',
   },

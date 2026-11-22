@@ -73,6 +73,13 @@ export function aiCompanionCheck(getAiConfig: () => AiConfig | undefined): Docto
       // The two are named for what they key on, because an operator debugging a lockout has to
       // know which one bit: the per-tenant window is the one an anonymous flood runs into, and the
       // per-session window is keyed on a header and bounds one pairing's retries.
+      //
+      // AND THE ATTACH RATE JOINED THEM IN P3 FOR THE SAME REASON, which is the one number here
+      // whose refusal lands on a real person rather than on a flood. A desktop that cannot reopen
+      // its companion after a network blip is a support ticket that looks like nothing: the cap
+      // and this rate are both refusals of the same route with different causes, and reading the
+      // two side by side is the only way to tell "they hold too many" from "they opened too fast"
+      // without a Redis session.
       const bounds = resolveCompanionSettings(companion, ai?.heartbeatMs)
       issues.push({
         code: 'ai_companion_bounds',
@@ -82,8 +89,9 @@ export function aiCompanionCheck(getAiConfig: () => AiConfig | undefined): Docto
           `${bounds.tokenTtlMs} ms and a payload of up to ${bounds.payloadMaxBytes} bytes, ` +
           `at up to ${bounds.handoffPerTenantPerMinute} handoffs per minute for the whole ` +
           `tenant and ${bounds.handoffPerMinute} per presented session, and one principal may ` +
-          `hold ${bounds.maxStreamsPerUser} concurrent streams. A token is single-use and ` +
-          'burned before the payload is written.',
+          `hold ${bounds.maxStreamsPerUser} concurrent streams and open ` +
+          `${bounds.attachPerUserPerMinute} per minute. A token is single-use and burned before ` +
+          'the payload is written.',
       })
 
       return issues

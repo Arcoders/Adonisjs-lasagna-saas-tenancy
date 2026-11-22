@@ -6,6 +6,7 @@ import AiCompanionSessionStore, {
 } from '../../../../src/companion/companion_session.js'
 import { parseCompanionSession } from '../../../../src/companion/companion_envelope.js'
 import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
+import { companionLeaseFor } from '../../../helpers/companion_doubles.js'
 
 /**
  * The single-use fence, and the ordering around it.
@@ -68,6 +69,56 @@ class FakeRedis {
     return 1
   }
 
+  /**
+   * The lease ZSET, which this double needed once `store.open` started demanding a lease.
+   *
+   * SEPARATE FROM `values` ON PURPOSE, which is the same split `companion_doubles.ts` keeps: the
+   * cases below count string keys to prove what a write did, and folding sorted sets into that map
+   * would make a lease look like a session record. The three commands are the ones
+   * `AiCompanionLimiter` issues and nothing more.
+   */
+  readonly sets = new Map<string, Map<string, number>>()
+
+  pipeline(): {
+    zremrangebyscore(key: string, min: string | number, max: string | number): unknown
+    zadd(key: string, score: string | number, member: string): unknown
+    zcard(key: string): unknown
+    pexpire(key: string, ms: number): unknown
+    exec(): Promise<Array<[Error | null, unknown]> | null>
+  } {
+    const results: Array<[Error | null, unknown]> = []
+    const self = this
+    const chain = {
+      zremrangebyscore(key: string, _min: string | number, max: string | number) {
+        const set = self.sets.get(key)
+        if (set) for (const [member, score] of set) if (score <= Number(max)) set.delete(member)
+        results.push([null, 0])
+        return chain
+      },
+      zadd(key: string, score: string | number, member: string) {
+        const set = self.sets.get(key) ?? new Map<string, number>()
+        set.set(member, Number(score))
+        self.sets.set(key, set)
+        results.push([null, 1])
+        return chain
+      },
+      zcard(key: string) {
+        results.push([null, self.sets.get(key)?.size ?? 0])
+        return chain
+      },
+      pexpire(_key: string, _ms: number) {
+        results.push([null, 1])
+        return chain
+      },
+      exec: async () => results,
+    }
+    return chain
+  }
+
+  async zrem(key: string, member: string): Promise<number> {
+    return this.sets.get(key)?.delete(member) ? 1 : 0
+  }
+
   ttlOf(key: string): number | undefined {
     const deadline = this.expiries.get(key)
     return deadline === undefined ? undefined : deadline - this.now
@@ -95,7 +146,14 @@ const PAYLOAD = {
   receivedAt: 1_000_100,
 }
 
-async function openOne(store: AiCompanionSessionStore) {
+/**
+ * Open the session these cases burn a token for.
+ *
+ * It takes the redis the store was built on, because the lease comes from a REAL acquire over that
+ * same double: P3 of `14-companion.md` makes the admission a precondition of the write, and a
+ * typed-out lease would launder exactly the proof the signature asks for.
+ */
+async function openOne(store: AiCompanionSessionStore, redis: FakeRedis) {
   return store.open({
     tenantId: TENANT,
     sessionId: SESSION,
@@ -104,6 +162,10 @@ async function openOne(store: AiCompanionSessionStore) {
     principalHash: 'a'.repeat(64),
     sessionTtlMs: SESSION_TTL,
     tokenTtlMs: TOKEN_TTL,
+    lease: await companionLeaseFor(async () => redis as unknown as AiRedisCompanion, {
+      tenantId: TENANT,
+      userMac: OWNER,
+    }),
   })
 }
 
@@ -111,7 +173,7 @@ test.group('security: a companion pairing token is spendable exactly once', () =
   test('the first claim wins and every later one loses', async ({ assert }) => {
     const redis = new FakeRedis()
     const store = makeStore(redis)
-    await openOne(store)
+    await openOne(store, redis)
 
     const claim = () =>
       store.claimToken({ tenantId: TENANT, sessionId: SESSION, tokenMac: TOKEN_MAC })
@@ -127,7 +189,7 @@ test.group('security: a companion pairing token is spendable exactly once', () =
     // not a GET followed by a decision.
     const redis = new FakeRedis()
     const store = makeStore(redis)
-    await openOne(store)
+    await openOne(store, redis)
 
     const results = await Promise.all(
       Array.from({ length: 8 }, () =>
@@ -142,7 +204,7 @@ test.group('security: a companion pairing token is spendable exactly once', () =
     // presented against a different session addresses a key that never existed.
     const redis = new FakeRedis()
     const store = makeStore(redis)
-    await openOne(store)
+    await openOne(store, redis)
     assert.isFalse(
       await store.claimToken({ tenantId: TENANT, sessionId: 'other', tokenMac: TOKEN_MAC })
     )
@@ -158,7 +220,7 @@ test.group('security: a companion pairing token is spendable exactly once', () =
   test('the token dies before the session does', async ({ assert }) => {
     const redis = new FakeRedis()
     const store = makeStore(redis)
-    await openOne(store)
+    await openOne(store, redis)
     assert.equal(redis.ttlOf(companionTokenKey(TENANT, SESSION, TOKEN_MAC)), TOKEN_TTL)
     assert.equal(redis.ttlOf(companionSessionKey(TENANT, SESSION)), SESSION_TTL)
 
@@ -178,7 +240,7 @@ test.group('security: a companion pairing token is spendable exactly once', () =
     // a fast phone can spend on nothing, and the phone would be told the session is
     // unknown for a pairing the desk had just shown it.
     const redis = new FakeRedis()
-    await openOne(makeStore(redis))
+    await openOne(makeStore(redis), redis)
     const sessionAt = redis.log.indexOf(`set:${companionSessionKey(TENANT, SESSION)}`)
     const tokenAt = redis.log.indexOf(`set:${companionTokenKey(TENANT, SESSION, TOKEN_MAC)}`)
     assert.isAbove(tokenAt, sessionAt)
@@ -190,7 +252,7 @@ test.group('security: a companion pairing token is spendable exactly once', () =
     // posted, which is how a five-minute promise quietly becomes an hour.
     const redis = new FakeRedis()
     const store = makeStore(redis)
-    await openOne(store)
+    await openOne(store, redis)
     redis.now += 100_000
 
     assert.equal(
@@ -210,7 +272,7 @@ test.group('security: a companion pairing token is spendable exactly once', () =
   test('a session that has expired takes no payload', async ({ assert }) => {
     const redis = new FakeRedis()
     const store = makeStore(redis)
-    await openOne(store)
+    await openOne(store, redis)
     redis.now += SESSION_TTL + 1
     assert.equal(
       await store.attachPayload({ tenantId: TENANT, sessionId: SESSION, payload: PAYLOAD }),
@@ -227,7 +289,7 @@ test.group('security: a companion pairing token is spendable exactly once', () =
     // mark is what closes that, and it is the shape conversation memory already uses.
     const redis = new FakeRedis()
     const store = makeStore(redis)
-    await openOne(store)
+    await openOne(store, redis)
     await redis.set(companionTombstoneKey(TENANT), String(redis.now + 1), 'PX', SESSION_TTL)
 
     assert.equal(
@@ -243,7 +305,7 @@ test.group('security: a companion pairing token is spendable exactly once', () =
     // pass it while breaking every legitimate handoff in the tenant.
     const redis = new FakeRedis()
     const store = makeStore(redis)
-    await openOne(store)
+    await openOne(store, redis)
     await redis.set(
       companionTombstoneKey(TENANT, 'b'.repeat(64)),
       String(redis.now + 1),
@@ -265,7 +327,7 @@ test.group('security: a companion pairing token is spendable exactly once', () =
     const store = makeStore(redis)
     assert.isUndefined(await store.read({ tenantId: TENANT, sessionId: 'nope' }))
 
-    await openOne(store)
+    await openOne(store, redis)
     assert.isNotNull(await store.read({ tenantId: TENANT, sessionId: SESSION }))
 
     redis.values.set(companionSessionKey(TENANT, SESSION), JSON.stringify({ v: 99 }))

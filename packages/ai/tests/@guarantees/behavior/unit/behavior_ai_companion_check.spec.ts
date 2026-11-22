@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { aiCompanionCheck } from '../../../../src/diagnostics/ai_companion_check.js'
 import {
   DEFAULT_AI_COMPANION_HANDOFF_PER_MINUTE,
+  DEFAULT_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE,
   DEFAULT_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
   DEFAULT_AI_COMPANION_PAYLOAD_BYTES,
   DEFAULT_AI_COMPANION_STREAMS_PER_USER,
@@ -126,5 +127,10 @@ test.group('behavior: the companion doctor check reports resolved bounds', () =>
     const row = boundsRow(config({ enabled: true }))
     assert.include(row!.message, String(DEFAULT_AI_COMPANION_HANDOFF_PER_MINUTE))
     assert.include(row!.message, String(DEFAULT_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE))
+    // P3's rate joins the row for the reason the two above it did: it is read by a real bucket
+    // now. It is also the one number here whose refusal lands on a legitimate desktop rather than
+    // on a flood, so an operator holding a support ticket about a companion that will not reopen
+    // needs to be able to tell "they hold too many" from "they opened too fast".
+    assert.include(row!.message, String(DEFAULT_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE))
   })
 })

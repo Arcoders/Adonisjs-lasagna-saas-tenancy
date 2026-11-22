@@ -16,6 +16,8 @@ import AiExtractionFeedback from '../../../../src/extraction/extraction_feedback
 import AiActionLedger from '../../../../src/tools/action_ledger.js'
 import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
 import AiCompanionSessionStore from '../../../../src/companion/companion_session.js'
+import AiCompanionLimiter from '../../../../src/companion/companion_limiter.js'
+import { mintCompanionStreamId } from '../../../../src/companion/companion_token.js'
 import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 import VectorStoreService, {
   type VectorDb,
@@ -264,6 +266,20 @@ test.group('AI purge-completeness across real stores', (group) => {
     memKey = storageKey
     await memory.append(tenant.id, memKey, { user: 'q', assistant: 'a' })
     await idempotency.save(idemScope, cached)
+    // A real admission over the same Redis, because `open` takes a `CompanionLease`: P3 of
+    // `14-companion.md` makes the session write unreachable until the stream cap has admitted the
+    // attach, and the brand means this spec cannot type one out instead.
+    const admission = await new AiCompanionLimiter({
+      redis: () => app.container.make('redis'),
+    }).acquire({
+      tenantId: tenant.id,
+      userMac: COMPANION_OWNER,
+      streamId: mintCompanionStreamId(),
+      cap: 8,
+      leaseTtlMs: 60_000,
+    })
+    assert.isTrue(admission.ok, 'the cap refused a lease at eight on an empty set')
+    if (!admission.ok) return
     await companion.open({
       tenantId: tenant.id,
       sessionId: companionSessionId,
@@ -272,6 +288,7 @@ test.group('AI purge-completeness across real stores', (group) => {
       principalHash: null,
       sessionTtlMs: 60_000,
       tokenTtlMs: 60_000,
+      lease: admission.lease,
     })
 
     // The two backoffice-resident stores. Seeded, not just asserted empty afterwards:

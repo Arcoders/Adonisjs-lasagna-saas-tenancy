@@ -5,6 +5,7 @@ import {
   companionUserMac,
   deriveAiCompanionMacKey,
   mintCompanionSession,
+  mintCompanionStreamId,
 } from '../../../../src/companion/companion_token.js'
 import {
   COMPANION_APP_KEY,
@@ -168,6 +169,20 @@ test.group('behavior: a companion session opens, is resumed, and delivers', () =
       userMac: companionUserMac(macKey, COMPANION_TENANT.id, 'person-1'),
     })
     // The same session id, owned by somebody else entirely.
+    //
+    // The lease comes from the harness's own limiter over the harness's own Redis, which is P3:
+    // `open` cannot be reached without an admission, and a literal `{ refresh, release }` is not a
+    // `CompanionLease` because the brand key is a module-private `unique symbol`. Writing one out
+    // here is the fabricated-lease mutant, and it fails `npm run gate -- ai`.
+    const admission = await harness.limiter.acquire({
+      tenantId: COMPANION_TENANT.id,
+      userMac: companionUserMac(macKey, COMPANION_TENANT.id, 'the-victim'),
+      streamId: mintCompanionStreamId(),
+      cap: 8,
+      leaseTtlMs: 45_000,
+    })
+    assert.isTrue(admission.ok, 'the harness limiter refused a lease at a cap of eight')
+    if (!admission.ok) return
     await harness.store.open({
       tenantId: COMPANION_TENANT.id,
       sessionId: attacker.sessionId,
@@ -176,6 +191,7 @@ test.group('behavior: a companion session opens, is resumed, and delivers', () =
       principalHash: 'b'.repeat(64),
       sessionTtlMs: 300_000,
       tokenTtlMs: 120_000,
+      lease: admission.lease,
     })
 
     const fake = attachContext({ handle: attacker.handle })

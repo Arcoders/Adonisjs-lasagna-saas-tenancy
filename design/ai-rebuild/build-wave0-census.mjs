@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-22',
-  atSpecFiles: 347,
+  atSpecFiles: 349,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -255,7 +255,34 @@ export const HARVEST = {
   // in its commit and in its carry row: it asserted the inverse of the property, requiring the
   // bucket key to contain the session id under the message "neither of which the caller picks",
   // and the session id arrives in a request header. sol unchanged at 809 and at its floor of five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2872 },
+  // 2881 after D8-I3, which CLOSES D8, over TWO new spec files and five cases added to existing
+  // ones, re-measured here rather than carried forward.
+  // `security_companion_refused_attach_writes_nothing.spec.ts` is the witness P3 names: it counts
+  // string keys across an at-cap refusal, and it could not have existed before the identity split,
+  // because the cap's member was the session id and a refused attach had therefore already written
+  // the record and minted the token by the time the cap answered.
+  // `security_companion_attach_is_rate_bounded.spec.ts` is the attach's own window, and its second
+  // case is the one that matters: the bucket key is a MAC over the tenant and the principal, which
+  // is the difference between this bound and the handoff's per-session one that P1 records as a
+  // residue because a caller can rotate the header it is keyed on.
+  // THE FOUR ADDED CASES ARE WHERE THE MECHANISM SHOWS, and two of them are in files that were
+  // green over the defect for the life of the feature. `performance_companion_stream_cap_holds.spec.ts`
+  // gains "two concurrent attaches presenting the same handle are not one stream", and every case
+  // that file already had passes DISTINCT members, the one labelled ANTI-INERT included, so none of
+  // them could go red when the member stopped identifying the attach. `behavior_companion_config_bounds.spec.ts`
+  // gains the attach rate's bound and the argued ABSENCE of a cross-field rule against the stream
+  // cap, asserted so a future author has to come past it rather than infer it. The fifth added case
+  // is the one no document named: a resume that refuses after the admission has been taken gives
+  // the slot back, because the new order holds a slot on a path the runner's own `finally` never
+  // reaches. sol unchanged at 809 and at its declared floor of five, with the five names read
+  // rather than carried forward.
+  // ONE CASE IN THIS SUITE IS LOAD-SENSITIVE AND IT IS NOT THIS RAIL'S, measured here because a
+  // count is where somebody will meet it: "iban-mod97 keeps a running remainder rather than
+  // re-folding per candidate" in `security_output_dlp_detectors.spec.ts` asserts that twice the
+  // shipped scan's wall-clock stays under a reference shape's, and it failed once during this rail
+  // at 810ms against 488ms while two other suites were running, then passed on an idle machine. A
+  // relative timing assertion measures the machine as well as the code.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2881 },
 }
 
 /**
@@ -291,7 +318,7 @@ function trackedTs(dir) {
     const error = new Error(
       `build-wave0-census: REFUSING, no tracked .ts file under ${dir}.\n` +
         '  A census with an empty corpus reports success having read nothing, so it is refused here\n' +
-        '  rather than written as a row of zeros. This is the instrument\'s subject missing, not a\n' +
+        "  rather than written as a row of zeros. This is the instrument's subject missing, not a\n" +
         '  measurement of zero, and the two must never produce the same file.'
     )
     error.noSubject = true
@@ -319,7 +346,8 @@ export function tierOf(path) {
 /** The closed vocabulary declared by `AI_ERROR_CODES`, in declaration order. */
 export function declaredCodes(source) {
   const block = source.match(/AI_ERROR_CODES[^=]*=\s*\[([\s\S]*?)\]\s*as const/)
-  if (block === null) throw new Error('build-wave0-census: AI_ERROR_CODES is not an `as const` array any more')
+  if (block === null)
+    throw new Error('build-wave0-census: AI_ERROR_CODES is not an `as const` array any more')
   return [...block[1].matchAll(/'([a-z0-9_]+)'/g)].map((match) => match[1])
 }
 
@@ -381,7 +409,11 @@ export function derive({ specFiles, srcFiles, exceptionSource, registrySource })
   return {
     suite: {
       specFiles: specFiles.length,
-      byTier: Object.fromEntries(Object.keys(byTier).sort().map((key) => [key, byTier[key]])),
+      byTier: Object.fromEntries(
+        Object.keys(byTier)
+          .sort()
+          .map((key) => [key, byTier[key]])
+      ),
       harvested: HARVEST,
     },
     refusalCodes: {
@@ -390,7 +422,8 @@ export function derive({ specFiles, srcFiles, exceptionSource, registrySource })
       namedByNoSpec: unnamed(codes, specFiles),
     },
     untypedFailures: {
-      explicitStatus500Sites: srcFiles.filter(({ source }) => /\.status\(\s*500\s*\)/.test(source)).length,
+      explicitStatus500Sites: srcFiles.filter(({ source }) => /\.status\(\s*500\s*\)/.test(source))
+        .length,
       foreignErrorLiterals: foreignErrorLiterals(srcFiles, codes),
     },
     runtimeGuards: {
@@ -447,7 +480,9 @@ export function differences(committed, derived, path = '') {
 
   if (scalar(committed) || scalar(derived)) {
     if (JSON.stringify(committed) !== JSON.stringify(derived)) {
-      out.push(`${path || 'census'}: committed ${JSON.stringify(committed)}, derived ${JSON.stringify(derived)}`)
+      out.push(
+        `${path || 'census'}: committed ${JSON.stringify(committed)}, derived ${JSON.stringify(derived)}`
+      )
     }
     return out
   }
@@ -498,7 +533,9 @@ export function render(census) {
 }
 
 function main(argv) {
-  const specFiles = readAll(trackedTs('packages/ai/tests').filter((path) => path.endsWith('.spec.ts')))
+  const specFiles = readAll(
+    trackedTs('packages/ai/tests').filter((path) => path.endsWith('.spec.ts'))
+  )
   const srcFiles = readAll(trackedTs('packages/ai/src'))
   const census = derive({
     specFiles,
@@ -510,7 +547,9 @@ function main(argv) {
 
   if (argv.includes('--check')) {
     if (!existsSync(OUTPUT)) {
-      console.error('build-wave0-census --check: wave0-census.json is absent. Run it without --check first.')
+      console.error(
+        'build-wave0-census --check: wave0-census.json is absent. Run it without --check first.'
+      )
       return 1
     }
     // The harvested test-case counts are the one part `--check` cannot re-derive. What it CAN derive
@@ -568,15 +607,30 @@ function selfTest() {
   }
 
   // tierOf: the two spellings, and a stranger kept whole.
-  check('tierOf reads @guarantees one level down', tierOf('packages/ai/tests/@guarantees/security/unit/x.spec.ts') === '@guarantees/security')
-  check('tierOf reads @architecture the same way', tierOf('packages/ai/tests/@architecture/boundaries/x.spec.ts') === '@architecture/boundaries')
-  check('tierOf reads @integration the same way', tierOf('packages/ai/tests/@integration/evals/x.spec.ts') === '@integration/evals')
-  check('tierOf keeps a stranger whole', tierOf('packages/ai/tests/helpers/x.spec.ts') === 'helpers')
+  check(
+    'tierOf reads @guarantees one level down',
+    tierOf('packages/ai/tests/@guarantees/security/unit/x.spec.ts') === '@guarantees/security'
+  )
+  check(
+    'tierOf reads @architecture the same way',
+    tierOf('packages/ai/tests/@architecture/boundaries/x.spec.ts') === '@architecture/boundaries'
+  )
+  check(
+    'tierOf reads @integration the same way',
+    tierOf('packages/ai/tests/@integration/evals/x.spec.ts') === '@integration/evals'
+  )
+  check(
+    'tierOf keeps a stranger whole',
+    tierOf('packages/ai/tests/helpers/x.spec.ts') === 'helpers'
+  )
 
   // declaredCodes: the array, and a refusal when the shape moves.
   {
     const source = "export const AI_ERROR_CODES = [\n  'a_b',\n  'c_d',\n] as const\n"
-    check('declaredCodes reads the array', JSON.stringify(declaredCodes(source)) === '["a_b","c_d"]')
+    check(
+      'declaredCodes reads the array',
+      JSON.stringify(declaredCodes(source)) === '["a_b","c_d"]'
+    )
     let threw = false
     try {
       declaredCodes('export const AI_ERROR_CODES: string[] = []')
@@ -589,22 +643,36 @@ function selfTest() {
   // declaredGuardIds.
   {
     const source = "const R = [{ id: 'guard.ai_one' }, { id: 'guard.ai_two' }]"
-    check('declaredGuardIds reads the ids', JSON.stringify(declaredGuardIds(source)) === '["guard.ai_one","guard.ai_two"]')
-    check('declaredGuardIds ignores a non-guard id', declaredGuardIds("{ id: 'other.thing' }").length === 0)
+    check(
+      'declaredGuardIds reads the ids',
+      JSON.stringify(declaredGuardIds(source)) === '["guard.ai_one","guard.ai_two"]'
+    )
+    check(
+      'declaredGuardIds ignores a non-guard id',
+      declaredGuardIds("{ id: 'other.thing' }").length === 0
+    )
   }
 
   // foreignErrorLiterals: the split, and that a real code is not reported.
   {
-    const files = [{ path: 'a.ts', source: "x({ error: 'real_code' })\ny({ error: 'not_a_code' })\n" }]
+    const files = [
+      { path: 'a.ts', source: "x({ error: 'real_code' })\ny({ error: 'not_a_code' })\n" },
+    ]
     const out = foreignErrorLiterals(files, ['real_code'])
     check('a known code is not foreign', out.length === 1)
-    check('the foreign one is named with its line', out[0].at === 'a.ts:2' && out[0].literal === 'not_a_code')
+    check(
+      'the foreign one is named with its line',
+      out[0].at === 'a.ts:2' && out[0].literal === 'not_a_code'
+    )
   }
 
   // unnamed: both directions.
   {
     const files = [{ path: 'a.ts', source: "const x = 'used'\n" }]
-    check('unnamed finds the unused', JSON.stringify(unnamed(['used', 'unused'], files)) === '["unused"]')
+    check(
+      'unnamed finds the unused',
+      JSON.stringify(unnamed(['used', 'unused'], files)) === '["unused"]'
+    )
     check('unnamed finds none when all are used', unnamed(['used'], files).length === 0)
     check('unnamed over no files reports everything', unnamed(['a', 'b'], []).length === 2)
   }
@@ -622,9 +690,18 @@ function selfTest() {
       exceptionSource,
       registrySource,
     })
-    check('a code named only in its declaration has no producer', JSON.stringify(census.refusalCodes.withNoProducerInSrc) === '["only_code"]')
-    check('a guard named only in its registry has no emit site', JSON.stringify(census.runtimeGuards.withNoEmitSite) === '["guard.only"]')
-    check('and the declared counts still read from the declaration', census.refusalCodes.declared === 1 && census.runtimeGuards.declared === 1)
+    check(
+      'a code named only in its declaration has no producer',
+      JSON.stringify(census.refusalCodes.withNoProducerInSrc) === '["only_code"]'
+    )
+    check(
+      'a guard named only in its registry has no emit site',
+      JSON.stringify(census.runtimeGuards.withNoEmitSite) === '["guard.only"]'
+    )
+    check(
+      'and the declared counts still read from the declaration',
+      census.refusalCodes.declared === 1 && census.runtimeGuards.declared === 1
+    )
 
     const withUse = derive({
       specFiles: [],
@@ -636,7 +713,11 @@ function selfTest() {
       exceptionSource,
       registrySource,
     })
-    check('a use outside the declaration clears both', withUse.refusalCodes.withNoProducerInSrc.length === 0 && withUse.runtimeGuards.withNoEmitSite.length === 0)
+    check(
+      'a use outside the declaration clears both',
+      withUse.refusalCodes.withNoProducerInSrc.length === 0 &&
+        withUse.runtimeGuards.withNoEmitSite.length === 0
+    )
   }
 
   // differences: the four shapes, and the one that made the first refusal useless.
@@ -650,7 +731,10 @@ function selfTest() {
     // its length did not. A size comparison reports nothing here, which is why this walks the items.
     const moved = differences({ xs: ['keep', 'old'] }, { xs: ['keep', 'new'] })
     check('a same-length list reports what arrived and what left', moved.length === 2)
-    check('and says which is which', moved.some((l) => l.includes('ARRIVED "new"')) && moved.some((l) => l.includes('LEFT "old"')))
+    check(
+      'and says which is which',
+      moved.some((l) => l.includes('ARRIVED "new"')) && moved.some((l) => l.includes('LEFT "old"'))
+    )
     check(
       'a section deleted by hand is named',
       differences({ a: { b: 1 } }, {})[0] === 'a: committed {"b":1}, and nothing derives it now'
@@ -659,7 +743,10 @@ function selfTest() {
       'a section that only derives now is named',
       differences({}, { a: 1 })[0] === 'a: absent from the committed census, derived 1'
     )
-    check('nesting is reported by path', differences({ a: { b: 1 } }, { a: { b: 2 } })[0] === 'a.b: committed 1, derived 2')
+    check(
+      'nesting is reported by path',
+      differences({ a: { b: 1 } }, { a: { b: 2 } })[0] === 'a.b: committed 1, derived 2'
+    )
   }
 
   // derive: the 500 count, which is the measurement that made item 4 look clean.
@@ -679,7 +766,9 @@ function selfTest() {
 }
 
 if (import.meta.main === undefined) {
-  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  console.error(
+    `this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`
+  )
   process.exit(2)
 }
 if (import.meta.main) {

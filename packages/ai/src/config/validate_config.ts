@@ -86,6 +86,7 @@ import {
   MAX_TOOL_TIMEOUT_MS,
   MAX_TOOLS_PER_ROUND,
   MAX_AI_COMPANION_HANDOFF_PER_MINUTE,
+  MAX_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE,
   MAX_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
   MAX_AI_COMPANION_PAYLOAD_BYTES,
   MAX_AI_COMPANION_SESSION_TTL_MS,
@@ -692,6 +693,7 @@ export const COMPANION_KEYS: readonly string[] = [
   'payloadMaxBytes',
   'handoffPerMinute',
   'handoffPerTenantPerMinute',
+  'attachPerUserPerMinute',
 ]
 
 /**
@@ -770,6 +772,11 @@ function assertCompanionConfig(companion: AICompanionConfig | undefined): void {
     'companion.handoffPerTenantPerMinute',
     companion.handoffPerTenantPerMinute,
     MAX_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE
+  )
+  assertBoundedInteger(
+    'companion.attachPerUserPerMinute',
+    companion.attachPerUserPerMinute,
+    MAX_AI_COMPANION_ATTACH_PER_USER_PER_MINUTE
   )
 
   // The cross-field rule, checked against the RESOLVED values rather than the declared ones, so a
