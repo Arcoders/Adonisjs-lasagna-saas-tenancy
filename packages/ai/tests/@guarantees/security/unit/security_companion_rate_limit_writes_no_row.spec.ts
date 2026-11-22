@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import AiRateLimiter from '../../../../src/cost/ai_rate_limiter.js'
+import AiRateLimiter, { resolveAiRateLimitPolicies } from '../../../../src/cost/ai_rate_limiter.js'
 import { aiCompanionPayloadMetric } from '../../../../src/config/constants.js'
 import {
   PNG_BASE64,
@@ -32,11 +32,23 @@ import {
  * better, which is why both are in the same zone.
  */
 
-/** A real limiter over a consumer that refuses everything. The key shape is not the subject here. */
+/**
+ * A real limiter over a consumer that refuses everything. The key shape is not the subject here.
+ *
+ * IT REFUSES THROUGH A CONFIGURED BOUND NOW, which is P1 changing what this fixture can say. It
+ * used to pass `policy: { limit: 0 }`, and a limit of zero is no longer expressible: the companion
+ * ops read their policies from `resolveCompanionSettings`, whose clamp refuses anything below one,
+ * because a bound of zero means a route nobody can use. So the bound is one and the consumer
+ * answers two, which refuses on the first request and does it through exactly the path a real
+ * deployment takes. The refusal lands on the TENANT bucket, since the handoff consults that one
+ * first.
+ */
 function limiterThatRefuses(): AiRateLimiter {
   return new AiRateLimiter({
-    consume: async () => ({ count: 1 }),
-    policy: { limit: 0, windowSeconds: 60 },
+    consume: async () => ({ count: 2 }),
+    policies: resolveAiRateLimitPolicies({
+      companion: { handoffPerMinute: 1, handoffPerTenantPerMinute: 1 },
+    }),
   })
 }
 
@@ -46,7 +58,7 @@ function limiterThatIsDown(): AiRateLimiter {
     consume: async () => {
       throw new Error('the rate limiter backend is not answering')
     },
-    policy: { limit: 5, windowSeconds: 60 },
+    policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 5, windowSeconds: 60 } }),
   })
 }
 

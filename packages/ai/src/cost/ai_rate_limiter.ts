@@ -1,11 +1,14 @@
 import AIException from '../runtime/ai_exception.js'
 import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
+  AI_COMPANION_HANDOFF_RATE_DENOMINATOR_SECONDS,
   AI_RESILIENCE_DEPENDENCY_REDIS,
   AI_RESILIENCE_OP_RATE_LIMIT,
   DEFAULT_AI_RESILIENCE_RATELIMIT_POLICY,
 } from '../config/constants.js'
+import { resolveCompanionSettings } from '../config/companion_settings.js'
 import { runResilientPassthrough, type RunResilient } from '../runtime/resilience_seam.js'
+import type { AICompanionConfig } from '../config/define_config.js'
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability'
 
 /**
@@ -29,15 +32,108 @@ export interface AiRateLimitPolicy {
   readonly windowSeconds: number
 }
 
+declare const RATE_LIMIT_FINGERPRINT: unique symbol
+
 /**
- * Build the BYOK per-key bucket key. Per-tenant is baked in so one tenant can
- * never exhaust another tenant's window; the `keyFingerprint` segment scopes the
- * limit to the specific provider key, so a future per-tenant BYOK
- * key gets its own budget with no code change. Colon-delimited to match the
- * kernel's `ext:<surface>:<name>:<tenant>` convention; every segment is a
- * hex/uuid/name with no embedded colon.
+ * The bucket segment, as a value a caller cannot produce.
+ *
+ * P1 of `14-companion.md` (D8-I1). The handoff's bucket was `fingerprint: sessionId`, where
+ * `sessionId` came straight off a request header, so N header rotations were N virgin buckets and a
+ * configured limit was unreachable BY CONSTRUCTION rather than rarely. Reading
+ * `settings.handoffPerMinute` into a policy would have shipped an operator-visible "the bound is
+ * now enforced" that was false, which the rail calls worse than a knob everybody can see is dead,
+ * because it retires the suspicion.
+ *
+ * The brand is over a `unique symbol` this module does not export, so no other module can write the
+ * type down and therefore none can build a value of it: `fingerprint: sessionId` stops compiling
+ * and the only way to obtain one is a producer below.
+ *
+ * WHAT A BRAND CANNOT DO, and it is the reason the tenant-wide bucket is the PRIMARY bound rather
+ * than the second one. A brand forces a derivation's SHAPE and never its PROVENANCE: a producer
+ * that takes caller-supplied input and brands it compiles perfectly, which is exactly what
+ * {@link presentedSessionFingerprint} is. P1 lists three producers and leaves that one as a
+ * hypothetical residue; this module ships it as a FOURTH, named for what it is, because the
+ * per-session bucket the rail asks for cannot exist without it and a residue with a name and a scan
+ * is worth more than a residue in a paragraph. See its own docblock.
  */
-export function aiRateLimitKey(op: AiRateLimitOp, tenantId: string, fingerprint: string): string {
+export type AiRateLimitFingerprint = string & { readonly [RATE_LIMIT_FINGERPRINT]: true }
+
+/**
+ * The BYOK bucket: the provider key this request will spend, or the provider's name when the
+ * deployment uses one shared key.
+ *
+ * It replaces TWO by-hand conventions across five call sites, which is the altitude half of P1 and
+ * not a tidy. Three sites wrote `provider.keyFingerprint ?? provider.name` inline and two read a
+ * `providerFingerprint` getter that computed the same expression, so the convention lived in five
+ * places and the type system had nothing to say about any of them.
+ */
+export function providerKeyFingerprint(provider: {
+  readonly name: string
+  readonly keyFingerprint?: string | undefined
+}): AiRateLimitFingerprint {
+  return (provider.keyFingerprint ?? provider.name) as AiRateLimitFingerprint
+}
+
+/**
+ * P3 ADDS `principalFingerprint(userMac)` HERE, in the commit that calls it, and this note is where
+ * a reader looking for it should stop looking.
+ *
+ * P1 lists it as one of three producers and it is not in this commit, for the same reason
+ * `companion_attach` is not in {@link AI_BOUNDED_RATE_LIMIT_OPS}: its consumer is P3's
+ * `companion_attach` bucket, so landing it now would ship a sanctioned derivation that nothing
+ * performs. `check-ai-rate-limit-fingerprints.mjs` is what made that concrete rather than a
+ * preference: written with the producer present, its rule 2 went red on the clean tree saying the
+ * derivation happens nowhere, which is the rule catching the author of the rule.
+ *
+ * It is a producer and not a plain MAC read because of what it brands: `userMac` is a MAC over the
+ * principal keyed with APP_KEY and domain-separated by tenant, so a caller can neither choose it
+ * nor compute it, which is what makes it a legitimate bucket at all.
+ */
+
+/**
+ * The tenant-wide bucket, which is the whole point of P1.
+ *
+ * A CONSTANT, and that is the mechanism rather than an economy. There is nothing in it a caller can
+ * vary, so every request a tenant receives on this route lands in one bucket however the caller
+ * dresses it up, and the key stays per-tenant because {@link aiRateLimitKey} bakes the tenant in.
+ * This is the bound that actually holds against an anonymous caller; the per-session one below it
+ * bounds a client retrying a real pairing.
+ */
+export function tenantWideFingerprint(): AiRateLimitFingerprint {
+  return 'tenant' as AiRateLimitFingerprint
+}
+
+/**
+ * The per-session bucket, derived from the session id the caller PRESENTED.
+ *
+ * THIS PRODUCER IS THE RESIDUE, DECLARED RATHER THAN DISCOVERED LATER. Everything the three
+ * producers above brand is server-derived; this one brands a value that arrived in a request header,
+ * so an anonymous caller rotating the header gets a fresh bucket every time and this bound alone
+ * stops nothing. It exists because `handoffPerMinute` is published as a per-session rate and a
+ * client hammering ONE pairing is a real thing to bound, and because deleting it would mean
+ * deleting a documented public field.
+ *
+ * It is named `presented` so that no reader can mistake what it carries, and
+ * `check-ai-rate-limit-fingerprints.mjs` holds that it feeds `companion_handoff` and nothing else:
+ * a bound built on caller input must never be the only bound on an operation. P1's own honesty bound
+ * says a brand forces shape and not provenance, which makes this producer the sharpest instance of
+ * that sentence in the package rather than a counter-example to it.
+ */
+export function presentedSessionFingerprint(sessionId: string): AiRateLimitFingerprint {
+  return sessionId as AiRateLimitFingerprint
+}
+
+/**
+ * Build the per-key bucket key. Per-tenant is baked in so one tenant can never exhaust another
+ * tenant's window; the fingerprint segment scopes the limit within the tenant. Colon-delimited to
+ * match the kernel's `ext:<surface>:<name>:<tenant>` convention; every segment is a hex/uuid/name
+ * with no embedded colon.
+ */
+export function aiRateLimitKey(
+  op: AiRateLimitOp,
+  tenantId: string,
+  fingerprint: AiRateLimitFingerprint
+): string {
   return `ext:ai:${op}:${tenantId}:${fingerprint}`
 }
 
@@ -54,20 +150,98 @@ export function aiRateLimitKey(op: AiRateLimitOp, tenantId: string, fingerprint:
  * trap: a tail would make the record degenerate into an index signature and the compile error
  * below would stop existing without anybody editing the record.
  *
- * P1 SPLITS THIS INTO TWO TUPLES AND ADDS TWO OPS, `companion_handoff_tenant` and
- * `companion_attach`, so that the three bounded ops require a policy while the four BYOK ops may
- * have none. That is its work and not this one's; what P2 needs is that the set is closed, so
- * adding either of those two is a compile error here until somebody says who reaches it.
+ * P1 SPLIT IT INTO THE TWO TUPLES BELOW, so that a bounded op REQUIRES a policy while a BYOK op may
+ * have none, which is the difference between "this deployment buys no per-key limit" and "this
+ * route has no bound". The union is still closed and still carries no tail, which is what P2's
+ * audience record needs.
  */
-export const AI_RATE_LIMIT_OPS = [
-  'chat',
-  'embed',
-  'extract',
-  'retrieve',
-  'companion_handoff',
-] as const
+export const AI_BYOK_RATE_LIMIT_OPS = ['chat', 'embed', 'extract', 'retrieve'] as const
 
-export type AiRateLimitOp = (typeof AI_RATE_LIMIT_OPS)[number]
+/**
+ * The operations whose bound is not optional, because an absent one is a hole rather than a choice.
+ *
+ * `config.ai.rateLimit` being absent legitimately means a deployment wants no per-key BYOK limit:
+ * the token cost reserve is still there and the caller is behind the host's auth chain. Neither is
+ * true of the companion handoff. It is the one route this package mounts that an anonymous caller
+ * reaches, its bound is what keeps the token-invalid guard a detection signal rather than a volume
+ * knob, and it had no enforced limit at all. So these ops carry a policy by TYPE, which is what
+ * deletes the `?? DISABLED_AI_RATE_LIMITER` the route used to fall back to.
+ *
+ * `companion_attach` IS DELIBERATELY NOT HERE AND P1 NAMES IT, which is a divergence with a reason.
+ * P1 lists three bounded ops and P3 is what consults the third: adding it now would resolve a
+ * policy from a configured bound and have nothing read it, which is the exact shape
+ * `handoffPerMinute` was in and the shape this rail exists to delete. The tuple's meaning is that
+ * every member is bounded AND consulted, so P3 adds its member in the commit that consults it,
+ * which is the ordering the mutant corpus and wave 1 already use. Adding one without classifying
+ * its audience below is a compile error either way.
+ */
+export const AI_BOUNDED_RATE_LIMIT_OPS = ['companion_handoff', 'companion_handoff_tenant'] as const
+
+/** Every operation, for anything that has to be total over the vocabulary. */
+export const AI_RATE_LIMIT_OPS = [...AI_BYOK_RATE_LIMIT_OPS, ...AI_BOUNDED_RATE_LIMIT_OPS] as const
+
+export type AiByokRateLimitOp = (typeof AI_BYOK_RATE_LIMIT_OPS)[number]
+export type AiBoundedRateLimitOp = (typeof AI_BOUNDED_RATE_LIMIT_OPS)[number]
+export type AiRateLimitOp = AiByokRateLimitOp | AiBoundedRateLimitOp
+
+/**
+ * Every operation's policy, in the two shapes the two tuples mean.
+ *
+ * The intersection is the mechanism and the reason it is not one `Record` with optional values:
+ * `Record<AiByokRateLimitOp, AiRateLimitPolicy | undefined>` admits absence for the four ops where
+ * absence is a decision, and `Record<AiBoundedRateLimitOp, AiRateLimitPolicy>` refuses it for the
+ * ops where it is a hole. Adding an op to either tuple without giving it a policy here does not
+ * compile, and neither does constructing the limiter without one.
+ */
+export type AiRateLimitPolicies = Record<AiByokRateLimitOp, AiRateLimitPolicy | undefined> &
+  Record<AiBoundedRateLimitOp, AiRateLimitPolicy>
+
+/**
+ * Fold `config.ai` into every operation's policy.
+ *
+ * ONE PLACE, because the alternative is each construction site deciding, which is how
+ * `handoffPerMinute` came to be clamped, boot-validated, documented and read by nobody. The four
+ * BYOK ops share `config.ai.rateLimit`, which is what they have always shared; the bounded ops read
+ * the companion resolver, so the number an operator sets is the number the bucket enforces and the
+ * doctor row reports, with no second reading anywhere.
+ *
+ * The denominator is fixed at {@link AI_COMPANION_HANDOFF_RATE_DENOMINATOR_SECONDS} rather than
+ * configurable, which is the user's decision of 2026-11-22 and is recorded where it binds: the
+ * public fields are named `perMinute`, so a settable window would make their names false. Burst
+ * tolerance is therefore unsettable and stays that way, and the honest alternative is a token-bucket
+ * policy shape across every op and a wave of its own.
+ *
+ * THE PARAMETER IS THE TWO FIELDS IT READS AND NOT `AiConfig`, which is narrower than P1 implies and
+ * is the better shape for one reason that is not about tests: this module is in `cost/` and the
+ * whole config interface is a type it has no business depending on, when what it needs is a rate
+ * window and a companion block. `AiConfig` is structurally assignable to it, so the provider passes
+ * `ai` unchanged.
+ */
+export function resolveAiRateLimitPolicies(
+  ai:
+    | {
+        readonly rateLimit?: AiRateLimitPolicy | undefined
+        readonly companion?: AICompanionConfig | undefined
+      }
+    | undefined
+): AiRateLimitPolicies {
+  const byok = ai?.rateLimit
+  const companion = resolveCompanionSettings(ai?.companion)
+  return {
+    chat: byok,
+    embed: byok,
+    extract: byok,
+    retrieve: byok,
+    companion_handoff: {
+      limit: companion.handoffPerMinute,
+      windowSeconds: AI_COMPANION_HANDOFF_RATE_DENOMINATOR_SECONDS,
+    },
+    companion_handoff_tenant: {
+      limit: companion.handoffPerTenantPerMinute,
+      windowSeconds: AI_COMPANION_HANDOFF_RATE_DENOMINATOR_SECONDS,
+    },
+  }
+}
 
 /**
  * Who can reach each operation: a caller the host has identified, or anybody.
@@ -98,6 +272,12 @@ export const AI_RATE_LIMIT_OP_AUDIENCE = {
   // knob anybody can hold down, so this emission is precisely the one that must not be able to
   // spend the shared `warn` dispatch window.
   companion_handoff: 'anonymous',
+  // The tenant-wide bucket on the same route, so the same reasoning and more of it: this is the
+  // bound that actually bites an anonymous flood, which makes its emission the one most likely to
+  // fire in volume. P1 landing WITHOUT this row classified is the outcome P2's own fix order calls
+  // worse than the status quo, because a now-biting limiter would hand an unauthenticated caller
+  // the ability to silence every other AI guard on the pod.
+  companion_handoff_tenant: 'anonymous',
 } as const satisfies Record<AiRateLimitOp, 'principal' | 'anonymous'>
 
 /**
@@ -118,13 +298,23 @@ export const AI_RATE_LIMIT_OP_AUDIENCE = {
  */
 export default class AiRateLimiter {
   readonly #consume: AiRateLimitConsumer
-  readonly #policy: AiRateLimitPolicy | undefined
+  readonly #policies: AiRateLimitPolicies
   readonly #runResilient: RunResilient
   readonly #outagePolicy: FailurePolicy
 
   constructor(deps: {
     consume: AiRateLimitConsumer
-    policy?: AiRateLimitPolicy | undefined
+    /**
+     * Every operation's policy, REQUIRED, which is P1's first mechanism.
+     *
+     * It was `policy?: AiRateLimitPolicy | undefined`, one window shared by every op and absent by
+     * default, and that single optional field is what made `config.ai.companion.handoffPerMinute`
+     * unenforceable: the companion route fell back to {@link DISABLED_AI_RATE_LIMITER}, whose
+     * consumer answers `{ count: 0 }`, so `count > limit` was unreachable whatever a host
+     * configured. A required field over the two-shape map means the bounded ops cannot be in that
+     * state, and {@link resolveAiRateLimitPolicies} is the one place the map is built.
+     */
+    policies: AiRateLimitPolicies
     /**
      * The resilience seam (kernel `ResilienceService.run`), injected so the consume
      * degrades by a named policy with uniform observability. Absent ⇒ a local
@@ -139,14 +329,24 @@ export default class AiRateLimiter {
     resiliencePolicy?: FailurePolicy | undefined
   }) {
     this.#consume = deps.consume
-    this.#policy = deps.policy
+    this.#policies = deps.policies
     this.#runResilient = deps.runResilient ?? runResilientPassthrough
     this.#outagePolicy = deps.resiliencePolicy ?? DEFAULT_AI_RESILIENCE_RATELIMIT_POLICY
   }
 
-  /** Whether a per-key rate limit is configured. When false, `check` is a no-op. */
+  /**
+   * Whether a per-key BYOK rate limit is configured. When false, `check` is a no-op for the four
+   * BYOK ops and unaffected for the bounded ones, which have a policy by type and cannot be off.
+   *
+   * The name and the reading are both narrower than they look, deliberately. Its two readers assert
+   * that {@link DISABLED_AI_RATE_LIMITER} reports `false`, and what that now means is "this limiter
+   * buys no per-key limit", not "this limiter bounds nothing": the companion ops are bounded in
+   * every limiter there is. Asking it about the whole object would have made it answer `true` for
+   * the disabled one, which is true of the policy map and false of the behaviour, since its consumer
+   * answers zero.
+   */
   get enabled(): boolean {
-    return this.#policy !== undefined
+    return AI_BYOK_RATE_LIMIT_OPS.some((op) => this.#policies[op] !== undefined)
   }
 
   /**
@@ -155,8 +355,17 @@ export default class AiRateLimiter {
    * byte), so both refusals surface as the AIException's own HTTP status with the
    * SSE headers unsent.
    */
-  async check(params: { op: AiRateLimitOp; tenantId: string; fingerprint: string }): Promise<void> {
-    const policy = this.#policy
+  async check(params: {
+    op: AiRateLimitOp
+    tenantId: string
+    fingerprint: AiRateLimitFingerprint
+  }): Promise<void> {
+    // SURVIVES FOR THE FOUR BYOK OPS AND IS UNREACHABLE FOR THE BOUNDED ONES, which is the fail
+    // posture stated as a type rather than as a comment. An absent `config.ai.rateLimit`
+    // legitimately means no per-key limit, so this early return is correct there; the map's
+    // `Record<AiBoundedRateLimitOp, AiRateLimitPolicy>` half means no companion op can arrive here
+    // with nothing, so the route that used to have no bound cannot take this branch.
+    const policy = this.#policies[params.op]
     if (!policy) return
 
     const key = aiRateLimitKey(params.op, params.tenantId, params.fingerprint)
@@ -204,12 +413,21 @@ export default class AiRateLimiter {
 }
 
 /**
- * A shared no-op limiter for call sites that do not inject one (the gateway
- * controller's default). Its policy is absent, so `check` returns immediately and
- * the consumer is never invoked. The real limiter is always injected by the AI
- * provider from `config.ai.rateLimit`.
+ * A shared no-op limiter for the four BYOK call sites that do not inject one. The real limiter is
+ * always injected by the AI provider.
+ *
+ * WHAT IT IS NO LONGER REACHABLE FROM, which is P1's point and the reason this docblock changed.
+ * The companion controller used to default to it through `?? DISABLED_AI_RATE_LIMITER`, so the one
+ * route in this package an anonymous caller can reach fell back to the one object built to bound
+ * nothing. `AiCompanionControllerDeps.rateLimiter` is required now, so that edge does not exist.
+ *
+ * ITS BOUNDED POLICIES ARE REAL AND INERT, and the distinction is worth stating because the type
+ * forces the first half. `resolveAiRateLimitPolicies(undefined)` gives the companion ops their
+ * default limits, so this object carries numbers rather than holes, and none of them can ever bite:
+ * its consumer answers `{ count: 0 }` for every key, so `count > limit` is false for any limit.
+ * That is why `enabled` reports `false` here and why it reads only the BYOK half.
  */
 export const DISABLED_AI_RATE_LIMITER = new AiRateLimiter({
   consume: async () => ({ count: 0 }),
-  policy: undefined,
+  policies: resolveAiRateLimitPolicies(undefined),
 })

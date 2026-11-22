@@ -8,7 +8,12 @@ import { consumeRateLimit } from '@adonisjs-lasagna/sol/sdk'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import AIException from '../../../src/runtime/ai_exception.js'
-import AiRateLimiter, { aiRateLimitKey } from '../../../src/cost/ai_rate_limiter.js'
+import AiRateLimiter, {
+  resolveAiRateLimitPolicies,
+  providerKeyFingerprint,
+  aiRateLimitKey,
+  type AiRateLimitFingerprint,
+} from '../../../src/cost/ai_rate_limiter.js'
 import ToolExecutorService from '../../../src/tools/tool_executor.js'
 import MockAIProvider from '../../../src/testing/mock_ai_provider.js'
 import { buildToolLoopProducer } from '../../../src/tools/tool_loop.js'
@@ -151,7 +156,7 @@ interface LoopRun {
  * its own key fingerprint so the tests never share a bucket.
  */
 async function runLoopUnderOutage(
-  fingerprint: string,
+  fingerprint: AiRateLimitFingerprint,
   brokenRedis: never = outageRedis
 ): Promise<LoopRun> {
   touchedKeys.add(aiRateLimitKey(OP, TENANT.id, fingerprint))
@@ -191,7 +196,7 @@ async function runLoopUnderOutage(
   // round here is the outage itself.
   const limiter = new AiRateLimiter({
     consume: (args) => consumeRateLimit({ getRedis: async () => brokenRedis, ...args }),
-    policy: { limit: 50, windowSeconds: 60 },
+    policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 50, windowSeconds: 60 } }),
   })
 
   const provider = new MockAIProvider({
@@ -266,7 +271,7 @@ test.group('a Redis outage on a tool round rate limit (real Postgres + Redis)', 
     assert,
   }) => {
     // assert.rejects would not hand back the error, and the aiCode is the whole point.
-    const run = await runLoopUnderOutage('fp-fail-closed')
+    const run = await runLoopUnderOutage(providerKeyFingerprint({ name: 'fp-fail-closed' }))
 
     assert.instanceOf(run.caught, AIException)
     assert.equal((run.caught as AIException).aiCode, 'rate_limit_unavailable')
@@ -283,7 +288,7 @@ test.group('a Redis outage on a tool round rate limit (real Postgres + Redis)', 
   test('a round whose meter reply is lost still fails closed, even though the write landed', async ({
     assert,
   }) => {
-    const fingerprint = 'fp-reply-lost'
+    const fingerprint = providerKeyFingerprint({ name: 'fp-reply-lost' })
     const key = aiRateLimitKey(OP, TENANT.id, fingerprint)
 
     const run = await runLoopUnderOutage(fingerprint, replyLostRedis())
@@ -318,7 +323,7 @@ test.group('a Redis outage on a tool round rate limit (real Postgres + Redis)', 
     // The failure is scoped to the round that could not be metered. Everything the
     // tenant was already served stays served: an outage on round 2 must not retract
     // round 1's text or pretend its tool never ran.
-    const run = await runLoopUnderOutage('fp-round-one-stands')
+    const run = await runLoopUnderOutage(providerKeyFingerprint({ name: 'fp-round-one-stands' }))
 
     assert.lengthOf(run.fragments, 2, 'round 1 yielded its text and one tool-call notice')
     assert.equal(run.fragments[0]?.data, 'déjame mirar tus reservas, ')

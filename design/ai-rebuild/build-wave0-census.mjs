@@ -89,8 +89,8 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
  */
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
-  takenAt: '2026-11-21',
-  atSpecFiles: 342,
+  takenAt: '2026-11-22',
+  atSpecFiles: 347,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -240,7 +240,22 @@ export const HARVEST = {
   // entry exists for. Two of K5's four cases were CORRECTED rather than added, since P2 suppresses
   // the emission one of them used as a control and the guard the other read as post-fence. sol
   // unchanged at 809 and at its declared floor of five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2842 },
+  // 2872 after D8-I5 and D8-I1, over FIVE new spec files and a rewrite, re-measured here rather
+  // than carried forward. P5 added `behavior_companion_payload_boundary.spec.ts`, whose five cases
+  // assert the base64 bound as ARITHMETIC over nine configured bounds rather than over the three
+  // sizes a case happens to post, and `behavior_ai_companion_check.spec.ts`, whose six cases pin a
+  // doctor row that used to print the words "the default". P1 added
+  // `contracts_companion_deps_require_a_limiter.spec.ts`,
+  // `ai_companion_bounds_have_consumers.spec.ts` and `behavior_companion_config_bounds.spec.ts`,
+  // and the last of those is the one worth naming: `assertCompanionConfig` had NO spec at all, so
+  // its unknown-key refusal, its five bounded integers and the cross-field rule refusing a token
+  // that outlives its session were all reachable only by a host writing the wrong config. A search
+  // of the whole tree for that refusal's message found nothing.
+  // `security_companion_handoff_is_bounded.spec.ts` is REWRITTEN rather than extended, announced
+  // in its commit and in its carry row: it asserted the inverse of the property, requiring the
+  // bucket key to contain the session id under the message "neither of which the caller picks",
+  // and the session id arrives in a request header. sol unchanged at 809 and at its floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2872 },
 }
 
 /**

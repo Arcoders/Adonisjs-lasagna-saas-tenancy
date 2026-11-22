@@ -15,6 +15,7 @@ import { providerHealthCode } from '../egress/provider_circuit.js'
 import type { ProviderAdmission } from '../egress/provider_circuit.js'
 import { classifyThrownEgressFailure } from '../egress/egress_outcome.js'
 import { settleTokens } from '../cost/money.js'
+import { providerKeyFingerprint, type AiRateLimitFingerprint } from '../cost/ai_rate_limiter.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
 import {
   enforceCostGate,
@@ -120,9 +121,17 @@ export interface EmbeddingIngestionDeps {
 export default class EmbeddingIngestionService {
   constructor(private readonly deps: EmbeddingIngestionDeps) {}
 
-  /** The provider key fingerprint (or its name) for the per-key rate-limit bucket. */
-  get providerFingerprint(): string {
-    return this.deps.provider.keyFingerprint ?? this.deps.provider.name
+  /**
+   * The provider key fingerprint (or its name) for the per-key rate-limit bucket.
+   *
+   * P1 of `14-companion.md`: the `?? provider.name` fold lived in five places, three inline at
+   * `.check(` call sites and twice in a getter like this one, so the convention was a habit rather
+   * than a function. It is `providerKeyFingerprint` now, and the answer is branded, which is what
+   * makes a bucket key unforgeable at the limiter. The brand is assignable to `string`, so
+   * `circuitKey` below is unaffected.
+   */
+  get providerFingerprint(): AiRateLimitFingerprint {
+    return providerKeyFingerprint(this.deps.provider)
   }
 
   /** Which health circuit this service's egress is admitted by and reports to. */

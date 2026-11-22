@@ -236,6 +236,7 @@ export interface AICompanionConfig {
     authorizeHandoff?: CompanionHandoffAuthorizer;
     enabled?: boolean;
     handoffPerMinute?: number;
+    handoffPerTenantPerMinute?: number;
     maxStreamsPerUser?: number;
     payloadMaxBytes?: number;
     sessionTtlMs?: number;
@@ -616,6 +617,11 @@ export interface AIProviderConfig {
 export type AIProviderName = 'claude' | 'deepseek' | 'kimi' | (string & {});
 
 // @public
+export type AiRateLimitFingerprint = string & {
+    readonly [RATE_LIMIT_FINGERPRINT]: true;
+};
+
+// @public
 export interface AIReference {
     readonly kind: string;
     readonly path: string;
@@ -893,7 +899,7 @@ export class EmbeddingIngestionService {
     get circuitKey(): ProviderCircuitKey;
     // (undocumented)
     ingest(tenant: TenantModelContract, request: IngestionRequest, signal: AbortSignal): Promise<IngestionResult>;
-    get providerFingerprint(): string;
+    get providerFingerprint(): AiRateLimitFingerprint;
     releaseOffloadHolds(holds: OffloadHolds): Promise<void>;
     reserveForOffload(tenant: TenantModelContract, request: OffloadReserveRequest, signal: AbortSignal): Promise<OffloadHolds>;
     runOffloaded(tenant: TenantModelContract, request: OffloadRunRequest, holds: OffloadHolds, signal: AbortSignal): Promise<IngestionResult>;

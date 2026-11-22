@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
 import AiRateLimiter, {
+  resolveAiRateLimitPolicies,
+  providerKeyFingerprint,
   aiRateLimitKey,
   DISABLED_AI_RATE_LIMITER,
 } from '../../../../src/cost/ai_rate_limiter.js'
@@ -51,7 +53,10 @@ test.group('AI per-key rate limiter', (group) => {
   })
 
   test('the bucket key binds op, tenant and the key fingerprint', ({ assert }) => {
-    assert.equal(aiRateLimitKey('chat', 'tenant-1', 'fp-abc'), 'ext:ai:chat:tenant-1:fp-abc')
+    assert.equal(
+      aiRateLimitKey('chat', 'tenant-1', providerKeyFingerprint({ name: 'fp-abc' })),
+      'ext:ai:chat:tenant-1:fp-abc'
+    )
   })
 
   test('under the limit it passes and consumes exactly the right key', async ({ assert }) => {
@@ -61,10 +66,14 @@ test.group('AI per-key rate limiter', (group) => {
         seen.push(args)
         return { count: 3 }
       },
-      policy: { limit: 5, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 5, windowSeconds: 60 } }),
     })
 
-    await limiter.check({ op: 'chat', tenantId: 't1', fingerprint: 'fp' })
+    await limiter.check({
+      op: 'chat',
+      tenantId: 't1',
+      fingerprint: providerKeyFingerprint({ name: 'fp' }),
+    })
 
     assert.deepEqual(seen, [{ key: 'ext:ai:chat:t1:fp', windowSeconds: 60 }])
     assert.lengthOf(captured, 0, 'a passing request must not emit a guard event')
@@ -75,11 +84,15 @@ test.group('AI per-key rate limiter', (group) => {
   }) => {
     const limiter = new AiRateLimiter({
       consume: async () => ({ count: 6 }),
-      policy: { limit: 5, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 5, windowSeconds: 60 } }),
     })
 
     const threw = await capture(() =>
-      limiter.check({ op: 'chat', tenantId: 't1', fingerprint: 'fp' })
+      limiter.check({
+        op: 'chat',
+        tenantId: 't1',
+        fingerprint: providerKeyFingerprint({ name: 'fp' }),
+      })
     )
     await settle()
 
@@ -105,12 +118,16 @@ test.group('AI per-key rate limiter', (group) => {
       consume: async () => {
         throw new Error('redis down')
       },
-      policy: { limit: 5, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 5, windowSeconds: 60 } }),
     })
 
     let threw: unknown
     try {
-      await limiter.check({ op: 'chat', tenantId: 't1', fingerprint: 'fp' })
+      await limiter.check({
+        op: 'chat',
+        tenantId: 't1',
+        fingerprint: providerKeyFingerprint({ name: 'fp' }),
+      })
     } catch (err) {
       threw = err
     }
@@ -131,15 +148,28 @@ test.group('AI per-key rate limiter', (group) => {
         consumed = true
         return { count: 0 }
       },
+      // No `rateLimit` block, which is what an absent BYOK policy IS after P1: the companion ops
+      // carry their defaults because the policy map's bounded half admits no absence, and the four
+      // ops this file is about carry nothing. `enabled` reads the BYOK half for exactly that
+      // reason, so it still answers false here.
+      policies: resolveAiRateLimitPolicies(undefined),
     })
 
     assert.isFalse(limiter.enabled)
-    await limiter.check({ op: 'chat', tenantId: 't1', fingerprint: 'fp' })
+    await limiter.check({
+      op: 'chat',
+      tenantId: 't1',
+      fingerprint: providerKeyFingerprint({ name: 'fp' }),
+    })
     assert.isFalse(consumed, 'an absent policy skips the backend entirely')
   })
 
   test('the shared disabled limiter passes everything without a policy', async ({ assert }) => {
     assert.isFalse(DISABLED_AI_RATE_LIMITER.enabled)
-    await DISABLED_AI_RATE_LIMITER.check({ op: 'chat', tenantId: 't1', fingerprint: 'fp' })
+    await DISABLED_AI_RATE_LIMITER.check({
+      op: 'chat',
+      tenantId: 't1',
+      fingerprint: providerKeyFingerprint({ name: 'fp' }),
+    })
   })
 })

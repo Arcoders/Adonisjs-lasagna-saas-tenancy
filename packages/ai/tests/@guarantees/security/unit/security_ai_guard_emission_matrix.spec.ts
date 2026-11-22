@@ -79,7 +79,11 @@ import { buildIngestionJobPayload } from '../../../../src/async/ingestion_offloa
 import { assertAiMountAllowed } from '../../../../src/boot/mount_gate.js'
 import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import type ProviderCircuit from '../../../../src/egress/provider_circuit.js'
-import AiRateLimiter from '../../../../src/cost/ai_rate_limiter.js'
+import AiRateLimiter, {
+  presentedSessionFingerprint,
+  providerKeyFingerprint,
+  resolveAiRateLimitPolicies,
+} from '../../../../src/cost/ai_rate_limiter.js'
 import ClaudeProvider from '../../../../src/egress/providers/claude_provider.js'
 import { assertAiConfig } from '../../../../src/config/validate_config.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
@@ -791,14 +795,22 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     trip: () =>
       new AiRateLimiter({
         consume: async () => ({ count: 99 }),
-        policy: { limit: 1, windowSeconds: 60 },
-      }).check({ op: 'chat', tenantId: 'tenant-1', fingerprint: 'fp' }),
+        policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 1, windowSeconds: 60 } }),
+      }).check({
+        op: 'chat',
+        tenantId: 'tenant-1',
+        fingerprint: providerKeyFingerprint({ name: 'fp' }),
+      }),
     expectThrow: /rate limit was exceeded/,
     happy: () =>
       new AiRateLimiter({
         consume: async () => ({ count: 1 }),
-        policy: { limit: 1, windowSeconds: 60 },
-      }).check({ op: 'chat', tenantId: 'tenant-1', fingerprint: 'fp' }),
+        policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 1, windowSeconds: 60 } }),
+      }).check({
+        op: 'chat',
+        tenantId: 'tenant-1',
+        fingerprint: providerKeyFingerprint({ name: 'fp' }),
+      }),
   },
   'guard.ai_rowscope_refused': {
     reach: 'guarded',
@@ -1780,13 +1792,23 @@ test.group('AI guard audit: budgets, drops and the metric bridge', (group) => {
     // scope is ambient, so a process whose scope was never armed is the state this record exists
     // for.
     const budget = ISTHMUS_BUDGETS.warn
+    // The bound is CONFIGURED at one rather than zero, because P1 made a zero bound
+    // inexpressible for the companion ops: their policies come from `resolveCompanionSettings`,
+    // whose clamp refuses anything below one. The consumer answering two is what crosses it, so
+    // every iteration of the flood below still trips the guard.
     const limiter = new AiRateLimiter({
-      consume: async () => ({ count: 1 }),
-      policy: { limit: 0, windowSeconds: 60 },
+      consume: async () => ({ count: 2 }),
+      policies: resolveAiRateLimitPolicies({
+        companion: { handoffPerMinute: 1, handoffPerTenantPerMinute: 1 },
+      }),
     })
     for (let i = 0; i < budget * 3; i += 1) {
       await limiter
-        .check({ op: 'companion_handoff', tenantId: 't1', fingerprint: 'ses-1' })
+        .check({
+          op: 'companion_handoff',
+          tenantId: 't1',
+          fingerprint: presentedSessionFingerprint('ses-1'),
+        })
         .catch(() => {})
     }
     await settle()
@@ -1876,8 +1898,10 @@ test.group('AI guard audit: budgets, drops and the metric bridge', (group) => {
       captured.push(payload)
     })
     const refusing = new AiRateLimiter({
-      consume: async () => ({ count: 1 }),
-      policy: { limit: 0, windowSeconds: 60 },
+      consume: async () => ({ count: 2 }),
+      policies: resolveAiRateLimitPolicies({
+        companion: { handoffPerMinute: 1, handoffPerTenantPerMinute: 1 },
+      }),
     })
     const branches = [
       // The limit bites, with a token that would otherwise have been spendable.

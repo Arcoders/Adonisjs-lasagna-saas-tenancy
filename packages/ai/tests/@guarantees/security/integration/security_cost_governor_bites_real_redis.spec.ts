@@ -8,7 +8,11 @@ import { QuotaService } from '@adonisjs-lasagna/quotas'
 import { consumeRateLimit, executeExtension } from '@adonisjs-lasagna/sol/sdk'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import StreamExtensionService from '../../../../src/stream/stream_extension.js'
-import AiRateLimiter, { aiRateLimitKey } from '../../../../src/cost/ai_rate_limiter.js'
+import AiRateLimiter, {
+  resolveAiRateLimitPolicies,
+  providerKeyFingerprint,
+  aiRateLimitKey,
+} from '../../../../src/cost/ai_rate_limiter.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { enforceCostGate } from '../../../../src/cost/cost_gate.js'
 import { AI_COST_QUOTA, AI_TOKENS_QUOTA } from '../../../../src/config/constants.js'
@@ -336,7 +340,7 @@ test.group('AI currency governor bites on real Redis (integration)', (group) => 
 
 test.group('AI per-key rate limit bites on real Redis (integration)', (group) => {
   const tenantId = randomUUID()
-  const fingerprint = 'fp-int'
+  const fingerprint = providerKeyFingerprint({ name: 'fp-int' })
   const key = aiRateLimitKey('chat', tenantId, fingerprint)
 
   group.each.teardown(async () => {
@@ -348,7 +352,7 @@ test.group('AI per-key rate limit bites on real Redis (integration)', (group) =>
   }) => {
     const limiter = new AiRateLimiter({
       consume: (args) => consumeRateLimit({ getRedis: async () => redis, ...args }),
-      policy: { limit: 2, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 2, windowSeconds: 60 } }),
     })
     const hit = () => limiter.check({ op: 'chat', tenantId, fingerprint })
 
@@ -369,14 +373,14 @@ test.group('AI per-key rate limit bites on real Redis (integration)', (group) =>
   })
 
   test('two tenants sharing a provider fingerprint get independent buckets', async ({ assert }) => {
-    const fp = 'shared-fp-t2'
+    const fp = providerKeyFingerprint({ name: 'shared-fp-t2' })
     const t1 = randomUUID()
     const t2 = randomUUID()
     const k1 = aiRateLimitKey('chat', t1, fp)
     const k2 = aiRateLimitKey('chat', t2, fp)
     const limiter = new AiRateLimiter({
       consume: (args) => consumeRateLimit({ getRedis: async () => redis, ...args }),
-      policy: { limit: 1, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 1, windowSeconds: 60 } }),
     })
     try {
       await limiter.check({ op: 'chat', tenantId: t1, fingerprint: fp }) // t1 count 1, allowed

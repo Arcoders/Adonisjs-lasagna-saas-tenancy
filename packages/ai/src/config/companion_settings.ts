@@ -1,12 +1,14 @@
 import {
   AI_COMPANION_LEASE_TTL_FACTOR,
   DEFAULT_AI_COMPANION_HANDOFF_PER_MINUTE,
+  DEFAULT_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
   DEFAULT_AI_COMPANION_PAYLOAD_BYTES,
   DEFAULT_AI_COMPANION_SESSION_TTL_MS,
   DEFAULT_AI_COMPANION_STREAMS_PER_USER,
   DEFAULT_AI_COMPANION_TOKEN_TTL_MS,
   DEFAULT_HEARTBEAT_MS,
   MAX_AI_COMPANION_HANDOFF_PER_MINUTE,
+  MAX_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
   MAX_AI_COMPANION_PAYLOAD_BYTES,
   MAX_AI_COMPANION_SESSION_TTL_MS,
   MAX_AI_COMPANION_STREAMS_PER_USER,
@@ -62,7 +64,10 @@ export interface CompanionSettings {
   readonly tokenTtlMs: number
   readonly maxStreamsPerUser: number
   readonly payloadMaxBytes: number
+  /** Per session, and a session id is whatever the caller's header said. */
   readonly handoffPerMinute: number
+  /** Per tenant across every session, keyed on a value no caller supplies. */
+  readonly handoffPerTenantPerMinute: number
   /** Empty means every format the package can name from its leading bytes. */
   readonly acceptedMediaTypes: ReadonlySet<string>
   /** Derived from the heartbeat, never a second written number. */
@@ -111,6 +116,11 @@ export function resolveCompanionSettings(
       DEFAULT_AI_COMPANION_HANDOFF_PER_MINUTE,
       MAX_AI_COMPANION_HANDOFF_PER_MINUTE
     ),
+    handoffPerTenantPerMinute: clamp(
+      companion?.handoffPerTenantPerMinute,
+      DEFAULT_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
+      MAX_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE
+    ),
     acceptedMediaTypes: new Set(
       (companion?.acceptedMediaTypes ?? []).map((type) => type.toLowerCase())
     ),
@@ -121,6 +131,74 @@ export function resolveCompanionSettings(
 function clamp(value: number | undefined, fallback: number, ceiling: number): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) return fallback
   return Math.min(value, ceiling)
+}
+
+/**
+ * For each resolved bound, the code that APPLIES it.
+ *
+ * ## WHAT IT MAKES INEXPRESSIBLE
+ *
+ * `keyof CompanionSettings` is closed by the interface above, so adding a resolved bound without
+ * naming what applies it does not compile. That is the mechanism, and the defect it would have
+ * caught is this rail's own: `handoffPerMinute` was resolved here, clamped here, refused at boot,
+ * documented in `define_config.ts`, reported by the doctor check, and read by NOBODY. The grep for
+ * a consumer answered zero for the life of the feature. Nothing in this package could notice,
+ * because a bound nothing reads is well-typed.
+ *
+ * P1 also lists `docs/reference/configuration.md` among the places that field was published, and
+ * that page does not exist in this repository: the documentation tree is wave 2's work for sol as
+ * much as for this satellite, which is why `bin/test.ts` names the `docs` tier out and
+ * `check-docs-code.mjs` is red in the guard register by design. So the public-surface half of this
+ * bound is `define_config.ts` alone today, and the page gets its row when the tree arrives.
+ *
+ * ## WHY THIS TABLE COULD NOT BE WRITTEN BEFORE THIS COMMIT
+ *
+ * P5 specifies it and P5 shipped without it, deliberately, because the record is TOTAL and has no
+ * entry meaning "nothing applies this". Born one commit earlier it would have had to carry a row
+ * for `handoffPerMinute` naming a consumer that did not exist, which is either uncompilable or a
+ * fabricated row leaving the gate green over the exact defect the table is for. It lands with P1,
+ * in the commit that gives that field a real reader, and the first thing it did was go red on P1's
+ * own new field until this row was written. That is P5's mutant (c) planted for real.
+ *
+ * ## THE ONE ENTRY THAT IS WEAKER THAN IT LOOKS, named rather than smoothed over
+ *
+ * `enabled` names `boot/routes.ts`, which is true about the BOUND and not about this resolved
+ * VALUE: every applier of `enabled` reads `config.ai.companion.enabled` off the declared config
+ * instead of calling the resolver, so `settings.enabled` itself has no reader. That is a second
+ * instance of this rail's own shape that nobody filed, it is far milder than
+ * `handoffPerMinute`'s because the bound IS applied, and it is recorded here rather than closed
+ * because closing it means deciding whether the mount gate should resolve settings at all, which is
+ * a question about boot and not about this table.
+ *
+ * ## WHAT IT DOES NOT PROVE
+ *
+ * That the named consumer is the ONLY one. The table proves a field has a named applier and
+ * `ai_companion_bounds_have_consumers.spec.ts` proves the named file contains the named symbol;
+ * neither can say a fifth reader has not appeared elsewhere. The entries are STRINGS rather than
+ * imports on purpose, so this stays a census and adds no edge to the module graph.
+ */
+export const COMPANION_BOUND_CONSUMERS: Record<
+  keyof CompanionSettings,
+  { readonly file: string; readonly symbol: string }
+> = {
+  enabled: { file: 'src/boot/routes.ts', symbol: 'multitenancyAiRoutes' },
+  sessionTtlMs: { file: 'src/companion/companion_session.ts', symbol: 'open' },
+  tokenTtlMs: { file: 'src/companion/companion_session.ts', symbol: 'open' },
+  maxStreamsPerUser: { file: 'src/companion/companion_limiter.ts', symbol: 'acquire' },
+  payloadMaxBytes: {
+    file: 'src/companion/ai_companion_controller.ts',
+    symbol: 'maxBase64CharsFor',
+  },
+  handoffPerMinute: { file: 'src/cost/ai_rate_limiter.ts', symbol: 'resolveAiRateLimitPolicies' },
+  handoffPerTenantPerMinute: {
+    file: 'src/cost/ai_rate_limiter.ts',
+    symbol: 'resolveAiRateLimitPolicies',
+  },
+  acceptedMediaTypes: {
+    file: 'src/companion/ai_companion_controller.ts',
+    symbol: 'acceptedMediaTypes',
+  },
+  leaseTtlMs: { file: 'src/companion/companion_limiter.ts', symbol: 'leaseTtlMs' },
 }
 
 /**

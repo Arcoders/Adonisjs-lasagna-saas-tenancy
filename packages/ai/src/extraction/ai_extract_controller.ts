@@ -42,7 +42,7 @@ import type AIProviderRegistry from '../egress/ai_provider_registry.js'
 import type StreamExtensionService from '../stream/stream_extension.js'
 import type TenantLivenessWatcher from '../access/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../cost/ai_rate_limiter.js'
-import { DISABLED_AI_RATE_LIMITER } from '../cost/ai_rate_limiter.js'
+import { DISABLED_AI_RATE_LIMITER, providerKeyFingerprint } from '../cost/ai_rate_limiter.js'
 import type AiIdempotencyService from '../async/idempotency.js'
 import {
   clientScope,
@@ -549,7 +549,7 @@ export default class AiExtractController {
           (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
             op: 'extract',
             tenantId: tenant.id,
-            fingerprint: selection.provider.keyFingerprint ?? selection.provider.name,
+            fingerprint: providerKeyFingerprint(selection.provider),
           }),
         // Preparing the pictures lives here rather than in `validate` for two
         // reasons that point the same way: a preparer runs under the request's abort

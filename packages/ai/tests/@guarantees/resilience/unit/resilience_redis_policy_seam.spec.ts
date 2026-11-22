@@ -2,7 +2,10 @@ import { test } from '@japa/runner'
 import { Buffer } from 'node:buffer'
 import ConversationMemoryService from '../../../../src/chat/conversation_memory_service.js'
 import AiIdempotencyService from '../../../../src/async/idempotency.js'
-import AiRateLimiter from '../../../../src/cost/ai_rate_limiter.js'
+import AiRateLimiter, {
+  resolveAiRateLimitPolicies,
+  providerKeyFingerprint,
+} from '../../../../src/cost/ai_rate_limiter.js'
 import AiCompanionSessionStore from '../../../../src/companion/companion_session.js'
 import AiCompanionLimiter from '../../../../src/companion/companion_limiter.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
@@ -88,11 +91,15 @@ test.group('resilience: the four request-path reads share one policy seam', () =
     // Rate limit fails CLOSED to a 503 rate_limit_unavailable.
     const limiter = new AiRateLimiter({
       consume: async () => DOWN(),
-      policy: { limit: 5, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 5, windowSeconds: 60 } }),
     })
     let threw: unknown
     try {
-      await limiter.check({ op: 'chat', tenantId: 't-1', fingerprint: 'fp' })
+      await limiter.check({
+        op: 'chat',
+        tenantId: 't-1',
+        fingerprint: providerKeyFingerprint({ name: 'fp' }),
+      })
     } catch (err) {
       threw = err
     }
@@ -130,13 +137,17 @@ test.group('resilience: the four request-path reads share one policy seam', () =
   }) => {
     const limiter = new AiRateLimiter({
       consume: async () => DOWN(),
-      policy: { limit: 5, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 5, windowSeconds: 60 } }),
       resiliencePolicy: 'fail-open',
     })
     // A blind limiter that a host chose to fail OPEN admits the request (the fallback
     // count 0 is under the limit), instead of the default 503.
     await assert.doesNotReject(() =>
-      limiter.check({ op: 'chat', tenantId: 't-1', fingerprint: 'fp' })
+      limiter.check({
+        op: 'chat',
+        tenantId: 't-1',
+        fingerprint: providerKeyFingerprint({ name: 'fp' }),
+      })
     )
   })
 
@@ -195,10 +206,14 @@ test.group('resilience: the four request-path reads share one policy seam', () =
 
     const limiter = new AiRateLimiter({
       consume: async () => ({ count: 1 }),
-      policy: { limit: 5, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 5, windowSeconds: 60 } }),
       runResilient: spy,
     })
-    await limiter.check({ op: 'chat', tenantId: 't-2', fingerprint: 'fp' })
+    await limiter.check({
+      op: 'chat',
+      tenantId: 't-2',
+      fingerprint: providerKeyFingerprint({ name: 'fp' }),
+    })
 
     const companionStore = new AiCompanionSessionStore({
       redis: async () =>

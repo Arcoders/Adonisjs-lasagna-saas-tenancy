@@ -201,6 +201,7 @@ export interface AICompanionConfig {
     authorizeHandoff?: CompanionHandoffAuthorizer;
     enabled?: boolean;
     handoffPerMinute?: number;
+    handoffPerTenantPerMinute?: number;
     maxStreamsPerUser?: number;
     payloadMaxBytes?: number;
     sessionTtlMs?: number;

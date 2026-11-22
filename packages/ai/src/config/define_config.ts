@@ -887,12 +887,37 @@ export interface AICompanionConfig {
   /** Bytes one payload may carry, before base64. Default 262144, ceiling 1048576. */
   payloadMaxBytes?: number
   /**
-   * Per-tenant, per-session rate limit on the phone's POST, as hits per minute.
-   * Default 12, ceiling 240. It bounds the only unauthenticated write surface in
-   * the package, and it is what makes the token-invalid guard meaningful: an alarm
-   * anyone can hold on permanently is not a detection control.
+   * Per-session rate limit on the phone's POST, as hits per minute. Default 12,
+   * ceiling 240.
+   *
+   * It bounds ONE pairing's retries, and that is all it bounds: the bucket is keyed
+   * on the session id the caller presented in a header, so a caller who varies the
+   * header gets a fresh bucket. Against an anonymous flood the bound that holds is
+   * {@link handoffPerTenantPerMinute}, and this field is the finer-grained one layered
+   * over it. The docblock here used to claim it was per-tenant as well as
+   * per-session, and until P1 of `14-companion.md` it was enforced by nothing at all.
+   *
+   * Validated to stay at or below the resolved `handoffPerTenantPerMinute`: a
+   * per-session rate above the tenant's own ceiling is a number that can never be
+   * reached, which is a configuration an operator should hear about at boot.
    */
   handoffPerMinute?: number
+  /**
+   * Rate limit on the phone's POST for a whole tenant across every session, as hits
+   * per minute. Default 1200, ceiling 60000.
+   *
+   * THE PRIMARY BOUND ON THE ONLY UNAUTHENTICATED WRITE SURFACE IN THIS PACKAGE, and
+   * what makes the token-invalid guard worth alerting on, because an alarm anyone can
+   * hold on permanently is not a detection control. Its bucket is keyed on a value no
+   * caller supplies, so rotating headers does not escape it.
+   *
+   * The default is deliberately far above any plausible single-tenant rate. A tight
+   * tenant ceiling fails as a warehouse-wide lockout that carries no principal and
+   * writes no audit row, so there is nothing to attribute it with afterwards; a loose
+   * one fails as bounded Redis traffic. Tighten it knowingly, and read the effective
+   * number off the `ai_companion_gate` doctor row.
+   */
+  handoffPerTenantPerMinute?: number
 }
 
 /**

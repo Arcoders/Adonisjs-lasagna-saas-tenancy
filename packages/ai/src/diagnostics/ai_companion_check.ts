@@ -62,16 +62,17 @@ export function aiCompanionCheck(getAiConfig: () => AiConfig | undefined): Docto
       // function lived: that module pulls in the gate chain, the token mint, the image gate, the
       // audit seam, the session store and the rate limiter, and `diagnostics/` is permitted to
       // reach `config/` and `runtime/` only.
-      // WHAT THIS ROW DELIBERATELY DOES NOT REPORT YET, which diverges from P5's own
-      // interpolation list and is the honest half of this change. That list names
-      // `handoffPerMinute` and `handoffPerTenantPerMinute`, and both are rate bounds that NOTHING
-      // in this package reads today: `handoffPerMinute` is resolved, clamped, boot-validated and
-      // published, and the grep for a consumer answers zero, which is locations 118 and 132 and
-      // is P1's whole subject. Printing "at up to 12 handoffs per minute" in a doctor row would
-      // tell an operator reading it after an incident that a bound held when nothing enforced it,
-      // which is a worse answer than the `'the default'` this row replaces and is the exact class
-      // the bundle exists to close. The two rate numbers join this message in the change that
-      // makes them true, and not before.
+      // THE TWO RATE BOUNDS JOINED THIS MESSAGE WHEN P1 MADE THEM TRUE, which is the half P5
+      // deliberately left out and the reason worth keeping. Until the limiter read them,
+      // `handoffPerMinute` was resolved, clamped, boot-validated, published and read by nobody,
+      // which is locations 118 and 132, so printing it would have told an operator reading this
+      // row after an incident that a bound held when nothing enforced it. That is a worse answer
+      // than the `'the default'` this row replaces. They are reported now because
+      // `resolveAiRateLimitPolicies` turns both into real buckets.
+      //
+      // The two are named for what they key on, because an operator debugging a lockout has to
+      // know which one bit: the per-tenant window is the one an anonymous flood runs into, and the
+      // per-session window is keyed on a header and bounds one pairing's retries.
       const bounds = resolveCompanionSettings(companion, ai?.heartbeatMs)
       issues.push({
         code: 'ai_companion_bounds',
@@ -79,8 +80,10 @@ export function aiCompanionCheck(getAiConfig: () => AiConfig | undefined): Docto
         message:
           'multitenancy/ai: the companion handoff accepts a pairing token for ' +
           `${bounds.tokenTtlMs} ms and a payload of up to ${bounds.payloadMaxBytes} bytes, ` +
-          `and one principal may hold ${bounds.maxStreamsPerUser} concurrent streams. ` +
-          'A token is single-use and burned before the payload is written.',
+          `at up to ${bounds.handoffPerTenantPerMinute} handoffs per minute for the whole ` +
+          `tenant and ${bounds.handoffPerMinute} per presented session, and one principal may ` +
+          `hold ${bounds.maxStreamsPerUser} concurrent streams. A token is single-use and ` +
+          'burned before the payload is written.',
       })
 
       return issues

@@ -2,7 +2,11 @@ import { test } from '@japa/runner'
 import redis from '@adonisjs/redis/services/main'
 import { randomUUID } from 'node:crypto'
 import { consumeRateLimit } from '@adonisjs-lasagna/sol/sdk'
-import AiRateLimiter, { aiRateLimitKey } from '../../../../src/cost/ai_rate_limiter.js'
+import AiRateLimiter, {
+  resolveAiRateLimitPolicies,
+  providerKeyFingerprint,
+  aiRateLimitKey,
+} from '../../../../src/cost/ai_rate_limiter.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 
 /**
@@ -39,7 +43,7 @@ const outageRedis = {
 
 test.group('AI rate limiter fails closed under a real Redis outage (1B)', (group) => {
   const tenantId = randomUUID()
-  const fingerprint = 'fp-1b'
+  const fingerprint = providerKeyFingerprint({ name: 'fp-1b' })
   const key = aiRateLimitKey('chat', tenantId, fingerprint)
 
   group.each.teardown(async () => {
@@ -51,7 +55,7 @@ test.group('AI rate limiter fails closed under a real Redis outage (1B)', (group
   }) => {
     const limiter = new AiRateLimiter({
       consume: (args) => consumeRateLimit({ getRedis: async () => outageRedis, ...args }),
-      policy: { limit: 5, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 5, windowSeconds: 60 } }),
     })
 
     let threw: unknown
@@ -74,7 +78,7 @@ test.group('AI rate limiter fails closed under a real Redis outage (1B)', (group
       consume: async () => {
         throw new Error('backend down')
       },
-      policy: { limit: 5, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 5, windowSeconds: 60 } }),
     })
     let threw: unknown
     try {
@@ -89,7 +93,7 @@ test.group('AI rate limiter fails closed under a real Redis outage (1B)', (group
   test('control: on healthy Redis the check records the ext:ai bucket', async ({ assert }) => {
     const limiter = new AiRateLimiter({
       consume: (args) => consumeRateLimit({ getRedis: async () => redis, ...args }),
-      policy: { limit: 5, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 5, windowSeconds: 60 } }),
     })
     await limiter.check({ op: 'chat', tenantId, fingerprint })
     assert.isAbove(await redis.zcard(key), 0, 'the healthy bucket recorded the hit')

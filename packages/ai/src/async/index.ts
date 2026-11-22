@@ -341,6 +341,19 @@ export type {
   OffloadReserveRequest,
   OffloadRunRequest,
 } from '../retrieval/embedding_ingestion_service.js'
+// P1's brand, on the same footing as W3's `ProviderAdmission` and A7's two above, and reached the
+// same way: `EmbeddingIngestionService.providerFingerprint` is in this entry's golden and answers
+// it now, so api-extractor wrote `ae-forgotten-export` into the report and the golden would have
+// shipped carrying its own complaint. That is the exact shape the block above this one exists to
+// refuse.
+//
+// WHAT IT COSTS AND WHAT IT DOES NOT. `export type` only, so the runtime surface does not move. The
+// brand key is a `unique symbol` `cost/ai_rate_limiter.ts` does not export, so this type has no
+// inhabitants a host can build and naming it buys them nothing but the ability to declare a
+// variable for a value they already have: the getter's answer is still assignable to `string`, so
+// every host reading it is unaffected. What a host CANNOT do, which is the invariant, is produce one
+// to hand to the limiter.
+export type { AiRateLimitFingerprint } from '../cost/ai_rate_limiter.js'
 export type {
   // W3's admission. Published because `ProviderCircuitSeam` names it in both of its methods: a
   // host wiring its own circuit has to be able to name what `admit` returns and what `record`

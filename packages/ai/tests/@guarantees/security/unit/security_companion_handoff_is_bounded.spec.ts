@@ -1,6 +1,9 @@
 import { test } from '@japa/runner'
-import AiRateLimiter from '../../../../src/cost/ai_rate_limiter.js'
-import { AI_COMPANION_RATE_LIMIT_OP } from '../../../../src/config/constants.js'
+import AiRateLimiter, { resolveAiRateLimitPolicies } from '../../../../src/cost/ai_rate_limiter.js'
+import {
+  AI_COMPANION_RATE_LIMIT_OP,
+  AI_COMPANION_TENANT_RATE_LIMIT_OP,
+} from '../../../../src/config/constants.js'
 import { parseCompanionSession } from '../../../../src/companion/companion_envelope.js'
 import { companionSessionKey } from '../../../../src/companion/companion_session.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
@@ -35,28 +38,64 @@ import {
  */
 
 /**
- * A real limiter over a recording consumer. Real, because the key shape is half the
- * property under test: the bucket has to be one the anonymous caller cannot pick,
- * and only `aiRateLimitKey` decides what that string is.
+ * A real limiter over a recording consumer. Real, because the key shape is half the property under
+ * test: the bucket has to be one the anonymous caller cannot pick, and only `aiRateLimitKey`
+ * decides what that string is.
+ *
+ * ITS COUNTER IS PER KEY NOW, which the old fixture got away with and this one cannot. There was
+ * one bucket and one global `hits`, so a count and a per-key count were the same number. P1 makes
+ * the handoff consult TWO buckets, the tenant's and the session's, and a global counter would
+ * charge each one the other's traffic: the second `check` of a single request would see a count of
+ * two. A `Map` keyed on the real key is what the sliding window actually is.
  */
-function recordingLimiter(options: { limit?: number } = {}) {
+function recordingLimiter(options: { perSession?: number; perTenant?: number } = {}) {
   const keys: string[] = []
-  let hits = 0
+  const hits = new Map<string, number>()
   const limiter = new AiRateLimiter({
     consume: async (args) => {
       keys.push(args.key)
-      return { count: ++hits }
+      const next = (hits.get(args.key) ?? 0) + 1
+      hits.set(args.key, next)
+      return { count: next }
     },
-    policy: { limit: options.limit ?? 5, windowSeconds: 60 },
+    policies: resolveAiRateLimitPolicies({
+      companion: {
+        handoffPerMinute: options.perSession ?? 5,
+        handoffPerTenantPerMinute: options.perTenant ?? 50,
+      },
+    }),
+  })
+  return { limiter, keys }
+}
+
+/**
+ * A limiter that refuses the very first request, for the cases about ORDER rather than arithmetic.
+ *
+ * It cannot be spelled `limit: 0` any more, and that is P1 rather than an inconvenience: the
+ * companion ops take their policies from `resolveCompanionSettings`, whose clamp refuses anything
+ * below one, because a bound of zero is a route nobody can use. A bound of one against a consumer
+ * that answers two refuses on the first request and does it through the path a real deployment
+ * takes.
+ */
+function refusingLimiter() {
+  const keys: string[] = []
+  const limiter = new AiRateLimiter({
+    consume: async (args) => {
+      keys.push(args.key)
+      return { count: 2 }
+    },
+    policies: resolveAiRateLimitPolicies({
+      companion: { handoffPerMinute: 1, handoffPerTenantPerMinute: 1 },
+    }),
   })
   return { limiter, keys }
 }
 
 test.group('security: the companion handoff is bounded before it is judged', () => {
   test('the rate limit is consulted before the token is ever claimed', async ({ assert }) => {
-    // A limit of zero refuses the first hit, which is what puts the limiter strictly
-    // ahead of everything else in the sequence.
-    const { limiter, keys } = recordingLimiter({ limit: 0 })
+    // A limiter that refuses its first request is what puts the limit strictly ahead of
+    // everything else in the sequence.
+    const { limiter, keys } = refusingLimiter()
     const harness = companionHarness({ rateLimiter: limiter })
 
     const opened = await openCompanionSession(harness)
@@ -78,16 +117,82 @@ test.group('security: the companion handoff is bounded before it is judged', () 
       before,
       'a rate-limited handoff must not have burned the token'
     )
-    assert.include(
-      keys.at(-1) ?? '',
-      `${AI_COMPANION_RATE_LIMIT_OP}:${COMPANION_TENANT.id}:${opened.sessionId}`,
-      'the bucket is keyed on tenant and session, neither of which the caller picks'
+    // THE ASSERTION THIS FILE USED TO MAKE HERE WAS THE INVERSE OF THE PROPERTY, and it is the
+    // reason the whole group is rewritten rather than extended. It read the last consumed key and
+    // asserted it contained `companion_handoff:<tenant>:<sessionId>`, under the message "the bucket
+    // is keyed on tenant and session, neither of which the caller picks". The session id is read
+    // straight off the `x-ai-companion-session` request header, so the caller picks it on every
+    // request, and a spec that asserted otherwise was pinning the defect as the guarantee. What is
+    // true is what is asserted now: the FIRST bucket consulted is keyed on a constant, so the
+    // refusal happens before anything the caller can vary is consulted at all.
+    assert.deepEqual(
+      keys,
+      [`ext:ai:${AI_COMPANION_TENANT_RATE_LIMIT_OP}:${COMPANION_TENANT.id}:tenant`],
+      'the tenant-wide bucket is consulted first and carries nothing the caller supplies'
+    )
+    assert.notInclude(
+      keys.join(' '),
+      opened.sessionId,
+      'and the refusal lands before the session-keyed bucket is reached'
     )
     // And no audit row for it, deliberately: a row per refused request would make the
     // limiter an amplifier for database writes, which is the harm it exists to stop.
     assert.lengthOf(
       harness.audit.rows.filter((row) => row.stage === 'handoff'),
       0
+    )
+  })
+
+  test('rotating the session header does not escape the bound', async ({ assert }) => {
+    // THE CASE P1 EXISTS FOR, and the one no spec in this package could have contained before it,
+    // because there was no bound to escape: `handoffPerMinute` was resolved, clamped,
+    // boot-validated and read by nobody, so every one of these requests was admitted however many
+    // there were.
+    //
+    // Each request carries a FRESH RANDOM session id, which is what an attacker does for free: the
+    // id arrives in a header, so under the old keying every request was a virgin bucket and the
+    // configured rate was unreachable by construction rather than rarely. The tenant bucket is
+    // keyed on a constant, so the (n + 1)th request is refused whatever the header says.
+    const perTenant = 4
+    const { limiter, keys } = recordingLimiter({ perTenant, perSession: 1 })
+    const harness = companionHarness({ rateLimiter: limiter })
+
+    const statuses: number[] = []
+    for (let i = 0; i < perTenant + 1; i += 1) {
+      const fake = handoffContext({
+        token: 'aicp1.' + 'a'.repeat(64),
+        // A fresh id of the shape this package mints, different every time.
+        sessionId: `ses-rotated-${i}-${'0'.repeat(8)}`,
+        data: PNG_BASE64,
+      })
+      await harness.controller.handoff(fake.ctx)
+      statuses.push(fake.responseFacade.sentStatus ?? 0)
+    }
+
+    assert.equal(
+      statuses[perTenant],
+      429,
+      'the request past the tenant-wide bound is refused despite a session id nobody has used'
+    )
+    assert.deepEqual(
+      statuses.slice(0, perTenant).filter((status) => status === 429),
+      [],
+      'and the ones inside the bound are not refused by the limiter'
+    )
+
+    // The bound that bit is the TENANT's, which is the half a status code cannot distinguish: a
+    // per-session bound of one would also have produced a 429 on request two, and did not, because
+    // every request addressed a different session bucket. The key list is what tells them apart.
+    const tenantKey = `ext:ai:${AI_COMPANION_TENANT_RATE_LIMIT_OP}:${COMPANION_TENANT.id}:tenant`
+    assert.equal(
+      keys.filter((key) => key === tenantKey).length,
+      perTenant + 1,
+      'every request hit the one tenant bucket'
+    )
+    assert.equal(
+      new Set(keys.filter((key) => key.includes(`:${AI_COMPANION_RATE_LIMIT_OP}:`))).size,
+      perTenant,
+      'while each reached a session bucket of its own, which is exactly why that one cannot bound it'
     )
   })
 

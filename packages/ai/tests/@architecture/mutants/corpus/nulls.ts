@@ -127,7 +127,9 @@ export const AI_NULL_MUTANTS: readonly NullMutant[] = [
       '        message:\n' +
       "          'multitenancy/ai: the companion handoff accepts a pairing token for ' +\n" +
       '          `${bounds.tokenTtlMs} ms and a payload of up to ${bounds.payloadMaxBytes} bytes, ` +\n' +
-      '          `and one principal may hold ${bounds.maxStreamsPerUser} concurrent streams. ` +',
+      '          `at up to ${bounds.handoffPerTenantPerMinute} handoffs per minute for the whole ` +\n' +
+      '          `tenant and ${bounds.handoffPerMinute} per presented session, and one principal may ` +\n' +
+      '          `hold ${bounds.maxStreamsPerUser} concurrent streams. A token is single-use and ` +',
     replacement:
       '      const resolved = resolveCompanionSettings(companion, ai?.heartbeatMs)\n' +
       '      issues.push({\n' +
@@ -136,9 +138,15 @@ export const AI_NULL_MUTANTS: readonly NullMutant[] = [
       '        message:\n' +
       "          'multitenancy/ai: the companion handoff accepts a pairing token for ' +\n" +
       '          `${resolved.tokenTtlMs} ms and a payload of up to ${resolved.payloadMaxBytes} bytes, ` +\n' +
-      '          `and one principal may hold ${resolved.maxStreamsPerUser} concurrent streams. ` +',
+      '          `at up to ${resolved.handoffPerTenantPerMinute} handoffs per minute for the whole ` +\n' +
+      '          `tenant and ${resolved.handoffPerMinute} per presented session, and one principal may ` +\n' +
+      '          `hold ${resolved.maxStreamsPerUser} concurrent streams. A token is single-use and ` +',
     why:
       'A LOCAL RENAMED, AND THE ARM IS AS WIDE AS ITS SENTENCE, which is the rule this file ' +
+      'learned the hard way three times, and P1 then GREW it: adding the two rate bounds to ' +
+      'that message added two reads of `bounds`, rule 1 reported the anchor matching zero ' +
+      'times, and the arm had to grow with its subject rather than quietly measure a span ' +
+      'that no longer existed. ' +
       'learned the hard way three times. `bounds` is read four times in the message immediately ' +
       'below, so renaming the declaration alone is a program that does not compile, and an arm ' +
       'that measures whether a scanner ignores a broken program measures nothing: no auditor ' +

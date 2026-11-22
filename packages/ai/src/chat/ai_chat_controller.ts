@@ -25,7 +25,7 @@ import type ProviderCircuit from '../egress/provider_circuit.js'
 import type { ProviderCircuitKey } from '../egress/provider_circuit.js'
 import type TenantLivenessWatcher from '../access/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../cost/ai_rate_limiter.js'
-import { DISABLED_AI_RATE_LIMITER } from '../cost/ai_rate_limiter.js'
+import { DISABLED_AI_RATE_LIMITER, providerKeyFingerprint } from '../cost/ai_rate_limiter.js'
 import type AiIdempotencyService from '../async/idempotency.js'
 import {
   clientScope,
@@ -674,7 +674,7 @@ export default class AiChatController {
       await (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
         op: 'chat',
         tenantId: tenant.id,
-        fingerprint: provider.keyFingerprint ?? provider.name,
+        fingerprint: providerKeyFingerprint(provider),
       })
     } catch (error) {
       if (await this.#failChatPreflight(ctx, auditBase, error)) return
@@ -1010,7 +1010,7 @@ export default class AiChatController {
             await (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
               op: 'chat',
               tenantId: tenant.id,
-              fingerprint: provider.keyFingerprint ?? provider.name,
+              fingerprint: providerKeyFingerprint(provider),
             })
           },
           log: this.deps.log,

@@ -59,7 +59,7 @@ import {
 import AIProviderRegistry from '../egress/ai_provider_registry.js'
 import ProviderCircuit, { resolveProviderCircuitSettings } from '../egress/provider_circuit.js'
 import EmbeddingProviderRegistry from '../egress/embedding_provider_registry.js'
-import AiRateLimiter from '../cost/ai_rate_limiter.js'
+import AiRateLimiter, { resolveAiRateLimitPolicies } from '../cost/ai_rate_limiter.js'
 import VectorStoreService, {
   type VectorDb,
   type VectorStoreDeps,
@@ -338,7 +338,11 @@ export default definePlugin({
       const resilience = new ResilienceService()
       return new AiRateLimiter({
         consume: (args) => consumeRateLimit({ getRedis, ...args }),
-        policy: ai?.rateLimit,
+        // Every operation's policy from one resolver, which is P1. It used to pass `policy:
+        // ai?.rateLimit` alone, one optional window shared by every op, and that is what left the
+        // companion handoff with no bound a host could set: `handoffPerMinute` was resolved and
+        // clamped and reached no policy, so the route fell back to the disabled limiter.
+        policies: resolveAiRateLimitPolicies(ai),
         runResilient: (opts) => resilience.run(opts),
         resiliencePolicy: ai?.resilience?.rateLimit?.policy,
       })

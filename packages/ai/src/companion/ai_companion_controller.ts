@@ -31,7 +31,7 @@ import type AiCompanionLimiter from './companion_limiter.js'
 import type AiCompanionBus from './companion_bus.js'
 import type TenantLivenessWatcher from '../access/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../cost/ai_rate_limiter.js'
-import { DISABLED_AI_RATE_LIMITER } from '../cost/ai_rate_limiter.js'
+import { presentedSessionFingerprint, tenantWideFingerprint } from '../cost/ai_rate_limiter.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import type { AiConfig } from '../config/define_config.js'
 import {
@@ -44,6 +44,7 @@ import {
   AI_COMPANION_HEADER,
   AI_COMPANION_HOOK_TIMEOUT_MS,
   AI_COMPANION_RATE_LIMIT_OP,
+  AI_COMPANION_TENANT_RATE_LIMIT_OP,
   AI_COMPANION_SESSION_HEADER,
   AI_COMPANION_SESSION_ID_MAX_LENGTH,
   DEFAULT_HEARTBEAT_MS,
@@ -82,8 +83,25 @@ export interface AiCompanionControllerDeps {
   config: AiConfig | undefined
   /** The host's APP_KEY, passed in so the MAC derivation stays a function of its inputs. */
   appKey: string | undefined
-  /** The per-key request rate limiter. Default: a disabled limiter. */
-  rateLimiter?: AiRateLimiter
+  /**
+   * The request rate limiter, REQUIRED, which is P1's third mechanism and the one with teeth.
+   *
+   * It was `rateLimiter?: AiRateLimiter` with the route falling back to
+   * `?? DISABLED_AI_RATE_LIMITER`, so the one surface in this package an anonymous caller can
+   * reach defaulted to the one object in it built to have no policy and a `{ count: 0 }` consumer.
+   * `count > limit` was unreachable there whatever a host configured, which is why reading
+   * `settings.handoffPerMinute` into a policy without this change would have shipped a bound that
+   * was false on two independent counts.
+   *
+   * Required at construction means the compiler refuses every call site that omits it, and there
+   * are two: `companion/routes/companion.ts` already passed one, and
+   * `tests/helpers/companion_doubles.ts` now defaults one. What the compiler does NOT hold is a
+   * future author re-marking this optional and restoring the `??`, which still compiles; that half
+   * rests on `contracts_companion_deps_require_a_limiter.spec.ts`, a build-time oracle asserting
+   * this member has no question token. It is named here so nobody reads "required field" as
+   * covering both.
+   */
+  rateLimiter: AiRateLimiter
   /** The attribution seam. Default: the no-op sink. */
   audit?: AiCompanionAuditSink | undefined
   /** Runs a host hook under a deadline with an AbortSignal. Required for the hook to be safe. */
@@ -473,21 +491,36 @@ export default class AiCompanionController {
       attribution = resolved
       const { tenant, sessionHash } = resolved
 
-      // Bounded before anything else that costs. Keyed on the session rather than on
-      // the caller, because the caller is anonymous and anything derived from them is
-      // theirs to vary; a session id is minted by this package and a legitimate one
-      // needs a handful of attempts at most.
+      // Bounded before anything else that costs, in TWO buckets and in this order, which is P1.
       //
-      // Its refusal writes NO audit row, and that is now `COMPANION_REFUSAL_DISPOSITION`'s
-      // entry for `rate_limited` rather than the position of a `return`. A row per
-      // refused request would turn the limiter into an amplifier for database writes,
-      // which is the exact harm it is here to prevent: the whole point of bounding this
-      // endpoint is that a flood costs the deployment nothing. The counter behind
-      // `guard.ai_rate_limited` is what an operator watches, and the limiter bumps it.
-      await (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
+      // THE TENANT-WIDE ONE FIRST, BECAUSE IT IS THE ONLY ONE THAT HOLDS. The comment that used to
+      // sit here argued the session bucket was safe because "a session id is minted by this
+      // package", and that is true of a legitimate caller and false of the threat: the id arrives
+      // in a request header, so N rotations are N virgin buckets and a configured
+      // `handoffPerMinute` was unreachable by construction rather than rarely. The tenant bucket is
+      // keyed on `tenantWideFingerprint()`, a constant, so there is nothing in it for a caller to
+      // vary and every request this tenant receives on the route lands in one window.
+      //
+      // The session bucket stays and is consulted SECOND, because `handoffPerMinute` is published
+      // as a per-session rate and a client hammering one real pairing is worth bounding. It is
+      // layered under the bound above rather than relied on, and its fingerprint producer is named
+      // `presentedSessionFingerprint` so that no reader mistakes what it is keyed on.
+      //
+      // Either refusal writes NO audit row, which is `COMPANION_REFUSAL_DISPOSITION`'s entry for
+      // `rate_limited` rather than the position of a `return`. A row per refused request would turn
+      // the limiter into an amplifier for database writes, which is the exact harm it exists to
+      // prevent: the whole point of bounding this endpoint is that a flood costs the deployment
+      // nothing. Both emissions are `count-only` by P2's audience record, so a flood cannot spend
+      // the shared `warn` window either.
+      await this.deps.rateLimiter.check({
+        op: AI_COMPANION_TENANT_RATE_LIMIT_OP,
+        tenantId: tenant.id,
+        fingerprint: tenantWideFingerprint(),
+      })
+      await this.deps.rateLimiter.check({
         op: AI_COMPANION_RATE_LIMIT_OP,
         tenantId: tenant.id,
-        fingerprint: sessionId,
+        fingerprint: presentedSessionFingerprint(sessionId),
       })
 
       const macKey = this.#macKey()

@@ -3,7 +3,7 @@ import { TenantAccessForbiddenException } from '@adonisjs-lasagna/sol/exceptions
 import AiChatController from '../../../../src/chat/ai_chat_controller.js'
 import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
-import AiRateLimiter from '../../../../src/cost/ai_rate_limiter.js'
+import AiRateLimiter, { resolveAiRateLimitPolicies } from '../../../../src/cost/ai_rate_limiter.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
 } from '../../../../src/async/idempotency.js'
@@ -187,7 +187,7 @@ test.group('chat controller pre-flight statuses', () => {
     quota.reserveError = new Error('reserve must not run when rate-limited')
     const rateLimiter = new AiRateLimiter({
       consume: async () => ({ count: 99 }),
-      policy: { limit: 1, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 1, windowSeconds: 60 } }),
     })
     const provider = new MockAIProvider({ name: 'claude', contractVersion: 2 })
     const controller = buildController({ quota, rateLimiter, provider })

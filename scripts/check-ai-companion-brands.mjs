@@ -80,6 +80,25 @@ export const BRANDS = Object.freeze([
     // as uncaught. Naming the consumer fixes both at once.
     consumer: 'packages/ai/src/companion/companion_bus.ts',
   }),
+  Object.freeze({
+    brand: 'AiRateLimitFingerprint',
+    // The tenant-wide producer, which is the one P1 calls the PRIMARY bound: its answer is a
+    // constant, so there is nothing in it for a caller to vary. The brand has four producers and
+    // this table holds one per row, so the row names the one whose absence would mean the bound
+    // that actually holds has no mint; `check-ai-rate-limit-fingerprints.mjs` is what holds the set
+    // closed, in both directions, and holds the untrusted fourth to its single operation.
+    mint: 'tenantWideFingerprint',
+    mintModule: 'packages/ai/src/cost/ai_rate_limiter.ts',
+    // NO `hop`. The brand carries no second object to reach, which is why rule 3 skips a row that
+    // declares none rather than inventing a spelling for it.
+    //
+    // The consumer IS the mint module, and that is honest here rather than a shortcut. The thing
+    // this brand exists to protect is `check`'s own signature: `fingerprint: sessionId` arriving
+    // from a request header is the defect, and the parameter that refuses it is declared in the
+    // same file as the producers. Rule 2's caller arm still reaches outside, because the five
+    // controllers that bound a request are what call the producers.
+    consumer: 'packages/ai/src/cost/ai_rate_limiter.ts',
+  }),
 ])
 
 /**
@@ -299,13 +318,36 @@ function selfTest() {
   }
   const bus = {
     path: CONSUMER,
-    source: 'export interface AiCompanionBusDeps {\n  readonly redis: () => Promise<CompanionRedis>\n}\n',
+    source:
+      'export interface AiCompanionBusDeps {\n  readonly redis: () => Promise<CompanionRedis>\n}\n',
   }
   const provider = {
     path: 'packages/ai/src/boot/ai_provider.ts',
     source: 'const deps = { redis: async () => companionPubSub(await make()) }\n',
   }
-  const clean = [mint, bus, provider]
+  // P1's row. Its mint module and its consumer are the SAME file, which is the arrangement that
+  // row declares and explains, so one fixture serves both halves of rule 2: the file declares the
+  // producer and names the brand in the parameter position that refuses a raw header value. The
+  // caller lives outside it, because rule 2 requires the mint to be reached from somewhere.
+  const FP = BRANDS[1]
+  const fingerprintMint = {
+    path: FP.mintModule,
+    source:
+      'export type AiRateLimitFingerprint = string & { readonly [b]: true }\n' +
+      `export function ${FP.mint}(): AiRateLimitFingerprint {\n` +
+      "  return 'tenant' as AiRateLimitFingerprint\n" +
+      '}\n' +
+      'export async function check(p: { fingerprint: AiRateLimitFingerprint }) {\n' +
+      '  void p\n' +
+      '}\n',
+  }
+  const fingerprintCaller = {
+    path: 'packages/ai/src/companion/ai_companion_controller.ts',
+    source: `const fp = ${FP.mint}()\n`,
+  }
+  /** Every row but the first, so a case about CompanionRedis is not also a case about the others. */
+  const others = [fingerprintMint, fingerprintCaller]
+  const clean = [mint, bus, provider, ...others]
   const one = (problems) => problems.length === 1
 
   // Rule 1.
@@ -330,16 +372,17 @@ function selfTest() {
   check(
     '1 the angle-bracket form is a finding',
     one(
-      checkNoForeignCast([
-        { path: 'packages/ai/src/a.ts', source: 'const x = <CompanionRedis>y' },
-      ])
+      checkNoForeignCast([{ path: 'packages/ai/src/a.ts', source: 'const x = <CompanionRedis>y' }])
     )
   )
   check(
     '1 a TEST file casting is a finding, because a fixture launders as well as a reader',
     one(
       checkNoForeignCast([
-        { path: 'packages/ai/tests/helpers/companion_doubles.ts', source: 'const r = f as CompanionRedis' },
+        {
+          path: 'packages/ai/tests/helpers/companion_doubles.ts',
+          source: 'const r = f as CompanionRedis',
+        },
       ])
     )
   )
@@ -403,14 +446,14 @@ function selfTest() {
   check(
     '2 a missing mint module is one finding and names the module',
     (() => {
-      const problems = checkMintsAreReached([bus, provider])
+      const problems = checkMintsAreReached([bus, provider, ...others])
       return problems.length === 1 && problems[0].includes(MINT)
     })()
   )
   check(
     '2 a mint with no caller is a finding',
     (() => {
-      const problems = checkMintsAreReached([mint, bus])
+      const problems = checkMintsAreReached([mint, bus, ...others])
       return problems.length === 1 && problems[0].includes('has no caller')
     })()
   )
@@ -427,14 +470,14 @@ function selfTest() {
           "  readonly redis: () => Promise<import('../runtime/redis_seam.js').AiRedisCompanion>\n" +
           '}\n',
       }
-      const problems = checkMintsAreReached([mint, weakened, provider])
+      const problems = checkMintsAreReached([mint, weakened, provider, ...others])
       return problems.length === 1 && problems[0].includes(CONSUMER)
     })()
   )
   check(
     '2 a missing CONSUMER is a finding too, so the rule cannot pass over an absent subject',
     (() => {
-      const problems = checkMintsAreReached([mint, provider])
+      const problems = checkMintsAreReached([mint, provider, ...others])
       return problems.length === 1 && problems[0].includes('not among the scanned files')
     })()
   )
@@ -445,7 +488,7 @@ function selfTest() {
         path: CONSUMER,
         source: 'const r = companionPubSub(m) as CompanionRedis\n',
       }
-      const problems = checkMintsAreReached([mint, casty, provider])
+      const problems = checkMintsAreReached([mint, casty, provider, ...others])
       return problems.length === 1 && problems[0].includes('does not name CompanionRedis')
     })()
   )
@@ -456,7 +499,7 @@ function selfTest() {
         path: CONSUMER,
         source: '// readonly redis: () => Promise<CompanionRedis>\nconst x = 1\n',
       }
-      return checkMintsAreReached([mint, commented, provider]).length === 1
+      return checkMintsAreReached([mint, commented, provider, ...others]).length === 1
     })()
   )
   check(
@@ -464,10 +507,11 @@ function selfTest() {
     (() => {
       const spec = {
         path: 'packages/ai/tests/@guarantees/resilience/integration/resilience_companion_bus_real_redis.spec.ts',
-        source: 'async function redisOf(): Promise<CompanionRedis> {\n  return companionPubSub(m)\n}\n',
+        source:
+          'async function redisOf(): Promise<CompanionRedis> {\n  return companionPubSub(m)\n}\n',
       }
       const weakened = { path: CONSUMER, source: 'const x = 1\n' }
-      const problems = checkMintsAreReached([mint, weakened, spec])
+      const problems = checkMintsAreReached([mint, weakened, spec, ...others])
       return problems.length === 1 && problems[0].includes(CONSUMER)
     })()
   )
@@ -477,13 +521,14 @@ function selfTest() {
       mint,
       { path: CONSUMER, source: 'function f(r: CompanionRedis) { return r }\n' },
       provider,
+      ...others,
     ]).length === 0
   )
   check(
     '2 a deleted mint declaration is a finding',
     (() => {
       const half = { path: MINT, source: 'export type CompanionRedis = X\n' }
-      const problems = checkMintsAreReached([half, bus, provider])
+      const problems = checkMintsAreReached([half, bus, provider, ...others])
       return problems.some((p) => p.includes('does not declare companionPubSub'))
     })()
   )
@@ -560,6 +605,7 @@ function selfTest() {
           '  return manager as CompanionRedis\n}\n',
       },
       { path: 'packages/ai/src/a.ts', source: 'const x = y as CompanionRedis' },
+      ...others,
     ]).length === 4
   )
 

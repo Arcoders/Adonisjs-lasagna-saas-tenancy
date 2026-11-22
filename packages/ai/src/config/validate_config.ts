@@ -86,6 +86,7 @@ import {
   MAX_TOOL_TIMEOUT_MS,
   MAX_TOOLS_PER_ROUND,
   MAX_AI_COMPANION_HANDOFF_PER_MINUTE,
+  MAX_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
   MAX_AI_COMPANION_PAYLOAD_BYTES,
   MAX_AI_COMPANION_SESSION_TTL_MS,
   MAX_AI_COMPANION_STREAMS_PER_USER,
@@ -667,8 +668,20 @@ function assertOutputDlpConfig(dlp: AIOutputDlpConfig | undefined): void {
   }
 }
 
-/** Every key `config.ai.companion` accepts. An unknown one aborts boot; see below. */
-const COMPANION_KEYS: readonly string[] = [
+/**
+ * Every key `config.ai.companion` accepts. An unknown one aborts boot; see below.
+ *
+ * EXPORTED, AND IT WAS HELD BY NOTHING UNTIL P1, which is a hole this rail walked straight into.
+ * `AI_CONFIG_KEYS` has a contract spec reading the fields off `interface AiConfig` and comparing
+ * both directions, and the nested lists have none, so this one agreed with itself by construction.
+ * Adding `handoffPerTenantPerMinute` to `AICompanionConfig` and forgetting it here would have
+ * refused the boot of every host that set the new field, with the message "is not a known option",
+ * and the only thing that would have noticed is a host. `ai_config_keys_match_interface.spec.ts`
+ * walks this list against the interface now, in both directions, for the same reason the top-level
+ * one does: a name missing from the list refuses a config that should work, and a field added to
+ * the interface without a row here is an option a host can write and never have read.
+ */
+export const COMPANION_KEYS: readonly string[] = [
   'enabled',
   'authorizeHandoff',
   'acknowledgeNoCompanionGate',
@@ -678,6 +691,7 @@ const COMPANION_KEYS: readonly string[] = [
   'maxStreamsPerUser',
   'payloadMaxBytes',
   'handoffPerMinute',
+  'handoffPerTenantPerMinute',
 ]
 
 /**
@@ -752,6 +766,11 @@ function assertCompanionConfig(companion: AICompanionConfig | undefined): void {
     companion.handoffPerMinute,
     MAX_AI_COMPANION_HANDOFF_PER_MINUTE
   )
+  assertBoundedInteger(
+    'companion.handoffPerTenantPerMinute',
+    companion.handoffPerTenantPerMinute,
+    MAX_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE
+  )
 
   // The cross-field rule, checked against the RESOLVED values rather than the declared ones, so a
   // host that sets only one of the two is judged on what will actually run. A token is a
@@ -784,6 +803,23 @@ function assertCompanionConfig(companion: AICompanionConfig | undefined): void {
         `lives ${bounds.sessionTtlMs}. A pairing token that outlives its session addresses a key ` +
         `that is already gone, so every late handoff is refused after the phone has taken the ` +
         `photograph. Lower tokenTtlMs, or raise sessionTtlMs.`
+    )
+  }
+
+  // The second cross-field rule, P1's, and it refuses a number that can never be reached rather
+  // than a dangerous one. The two handoff buckets are consulted in series: the tenant's first, then
+  // the session's, so the effective per-session rate is the lesser of the two. A host that sets
+  // `handoffPerMinute: 50` against a `handoffPerTenantPerMinute: 10` has written a per-session
+  // allowance the tenant ceiling makes unreachable, which is not a security problem and IS a
+  // configuration whose author believed something false about it. It is read off the resolver for
+  // the same reason the rule above is: what runs is what this judges.
+  if (bounds.handoffPerMinute > bounds.handoffPerTenantPerMinute) {
+    fail(
+      `[ai] config.ai.companion.handoffPerMinute resolves to ${bounds.handoffPerMinute} and ` +
+        `config.ai.companion.handoffPerTenantPerMinute to ${bounds.handoffPerTenantPerMinute}. ` +
+        `The tenant-wide bucket is consulted first, so the per-session allowance can never exceed ` +
+        `it and the larger number describes a rate no session can reach. Lower handoffPerMinute, ` +
+        `or raise handoffPerTenantPerMinute.`
     )
   }
 }

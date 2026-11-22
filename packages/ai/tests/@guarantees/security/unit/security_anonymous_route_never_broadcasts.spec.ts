@@ -1,7 +1,11 @@
 import { test } from '@japa/runner'
 import { ISTHMUS_BUDGETS } from '@adonisjs-lasagna/sol/sdk'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
-import AiRateLimiter, { DISABLED_AI_RATE_LIMITER } from '../../../../src/cost/ai_rate_limiter.js'
+import AiRateLimiter, {
+  DISABLED_AI_RATE_LIMITER,
+  providerKeyFingerprint,
+  resolveAiRateLimitPolicies,
+} from '../../../../src/cost/ai_rate_limiter.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,
@@ -44,12 +48,27 @@ import {
  * broadcast" over a guard that never tripped and would pass for the wrong reason for ever.
  */
 
-/** A real limiter that refuses every request, which is what makes the guard trip. */
+/**
+ * A real limiter that refuses every request, which is what makes the guard trip.
+ *
+ * The bound is CONFIGURED rather than zero, because P1 made a zero bound inexpressible for the
+ * companion ops: their policies come from `resolveCompanionSettings`, whose clamp refuses anything
+ * below one. One, against a consumer that counts from two upward, refuses every request through the
+ * path a real deployment takes.
+ */
 function limiterThatRefuses(): AiRateLimiter {
-  let hits = 0
+  let hits = 1
   return new AiRateLimiter({
     consume: async () => ({ count: ++hits }),
-    policy: { limit: 0, windowSeconds: 60 },
+    // The BYOK half is here for the `chat` CONTROL below, and leaving it out is a trap worth
+    // naming: with only the companion bounds set, `check({ op: 'chat' })` takes the early return
+    // for an absent policy and never refuses, so the control would assert "an authenticated op is
+    // as loud as ever" over a guard that never tripped. That is the exact shape this file's own
+    // header says it exists to avoid.
+    policies: resolveAiRateLimitPolicies({
+      rateLimit: { limit: 1, windowSeconds: 60 },
+      companion: { handoffPerMinute: 1, handoffPerTenantPerMinute: 1 },
+    }),
   })
 }
 
@@ -119,7 +138,11 @@ test.group('security: no guard before the handoff fence broadcasts', (group) => 
     // suppressed by exactly one of the two: K5's scope and nothing else.
     const limiter = limiterThatRefuses()
     await assert.rejects(() =>
-      limiter.check({ op: 'chat', tenantId: 't1', fingerprint: 'provider-key-1' })
+      limiter.check({
+        op: 'chat',
+        tenantId: 't1',
+        fingerprint: providerKeyFingerprint({ name: 'provider-key-1' }),
+      })
     )
     await settleTurns()
     assert.lengthOf(captured, 1, 'outside an armed scope an authenticated op is as loud as ever')
@@ -129,7 +152,11 @@ test.group('security: no guard before the handoff fence broadcasts', (group) => 
     captured.length = 0
     await runAnonymouslyReachable(async () => {
       await limiter
-        .check({ op: 'chat', tenantId: 't1', fingerprint: 'provider-key-1' })
+        .check({
+          op: 'chat',
+          tenantId: 't1',
+          fingerprint: providerKeyFingerprint({ name: 'provider-key-1' }),
+        })
         .catch(() => {})
     })
     await settleTurns()

@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import AiChatController from '../../../../src/chat/ai_chat_controller.js'
 import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
-import AiRateLimiter from '../../../../src/cost/ai_rate_limiter.js'
+import AiRateLimiter, { resolveAiRateLimitPolicies } from '../../../../src/cost/ai_rate_limiter.js'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   type AiIdempotencyStore,
@@ -205,7 +205,7 @@ test.group('chat controller SSE happy path', () => {
         consumeCalls++
         return { count: 1 }
       },
-      policy: { limit: 5, windowSeconds: 60 },
+      policies: resolveAiRateLimitPolicies({ rateLimit: { limit: 5, windowSeconds: 60 } }),
     })
     const { controller, provider } = buildDeps({ store: shared.store, rateLimiter })
     const requestOptions = {

@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
 import { aiCompanionCheck } from '../../../../src/diagnostics/ai_companion_check.js'
 import {
+  DEFAULT_AI_COMPANION_HANDOFF_PER_MINUTE,
+  DEFAULT_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE,
   DEFAULT_AI_COMPANION_PAYLOAD_BYTES,
   DEFAULT_AI_COMPANION_STREAMS_PER_USER,
   DEFAULT_AI_COMPANION_TOKEN_TTL_MS,
@@ -100,15 +102,29 @@ test.group('behavior: the companion doctor check reports resolved bounds', () =>
     assert.lengthOf(run(config({ enabled: false, tokenTtlMs: 60_000 })), 0)
   })
 
-  test('the row carries no rate bound, because nothing applies one yet', ({ assert }) => {
-    // Not a gap in the spec: `handoffPerMinute` is resolved, clamped, boot-validated, published
-    // and read by NOBODY, which is locations 118 and 132. A doctor row naming it would be this
-    // check reporting a protection that does not exist, so the two rate bounds join the message in
-    // the change that makes them true. When that lands, this case is the one that has to be
-    // rewritten, which is the point of it.
-    const row = boundsRow(config({ enabled: true, handoffPerMinute: 7 }))
+  test('the row carries BOTH rate bounds and says which is which', ({ assert }) => {
+    // THIS CASE USED TO ASSERT THE OPPOSITE, and rewriting it is the point of having written it.
+    // It pinned the ABSENCE of any rate number, because until P1 `handoffPerMinute` was resolved,
+    // clamped, boot-validated, published and read by nobody, so a doctor row naming it would have
+    // reported a protection that did not exist. P1 made both bounds real buckets, so the row
+    // reports them, and the assertion moved with the mechanism rather than being left behind as a
+    // stale pin nobody could explain.
+    const row = boundsRow(
+      config({ enabled: true, handoffPerMinute: 7, handoffPerTenantPerMinute: 700 })
+    )
     assert.isDefined(row)
-    assert.notInclude(row!.message, 'per minute')
-    assert.notInclude(row!.message, '7 handoffs')
+    assert.include(row!.message, '700')
+    assert.include(row!.message, '7')
+
+    // Which bound is which is the part an operator debugging a lockout needs, and a message
+    // carrying two bare numbers would not give it to them.
+    assert.include(row!.message, 'for the whole tenant')
+    assert.include(row!.message, 'per presented session')
+  })
+
+  test('the defaults are reported when neither rate is configured', ({ assert }) => {
+    const row = boundsRow(config({ enabled: true }))
+    assert.include(row!.message, String(DEFAULT_AI_COMPANION_HANDOFF_PER_MINUTE))
+    assert.include(row!.message, String(DEFAULT_AI_COMPANION_HANDOFF_PER_TENANT_PER_MINUTE))
   })
 })

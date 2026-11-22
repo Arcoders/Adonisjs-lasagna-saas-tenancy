@@ -7,7 +7,7 @@ import AiCompanionSessionStore from '../../src/companion/companion_session.js'
 import AiCompanionLimiter from '../../src/companion/companion_limiter.js'
 import AiCompanionBus from '../../src/companion/companion_bus.js'
 import TenantLivenessWatcher from '../../src/access/tenant_liveness_watcher.js'
-import type AiRateLimiter from '../../src/cost/ai_rate_limiter.js'
+import AiRateLimiter, { resolveAiRateLimitPolicies } from '../../src/cost/ai_rate_limiter.js'
 import type { AiCompanionAuditEvent, AiCompanionAuditSink } from '../../src/audit/audit_seam.js'
 import { companionPubSub, type AiRedisCompanion } from '../../src/runtime/redis_seam.js'
 import type { AiConfig } from '../../src/config/define_config.js'
@@ -469,7 +469,19 @@ export function companionHarness(
     config: options.config ?? companionConfig(),
     appKey: 'appKey' in options ? options.appKey : COMPANION_APP_KEY,
     audit,
-    ...(options.rateLimiter ? { rateLimiter: options.rateLimiter } : {}),
+    // REQUIRED SINCE P1, so the harness supplies one rather than spreading it conditionally. The
+    // default is built from the harness's own config through the production resolver, which is the
+    // point: a hand-written policy record here could disagree with what a real deployment gets, and
+    // the bound under test is the one `resolveAiRateLimitPolicies` computes from
+    // `companion.handoffPerMinute` and `companion.handoffPerTenantPerMinute`. Its consumer answers
+    // a count of 1 for every key, so the default harness never trips a limit and every existing
+    // case behaves as it did when the dep was absent.
+    rateLimiter:
+      options.rateLimiter ??
+      new AiRateLimiter({
+        consume: async () => ({ count: 1 }),
+        policies: resolveAiRateLimitPolicies(options.config ?? companionConfig()),
+      }),
     runExtension: async (fn) => {
       if (options.runExtensionThrows) throw new Error('the host hook ran past its deadline')
       return completedValue(await fn(fakeExtensionRun(new AbortController().signal)))

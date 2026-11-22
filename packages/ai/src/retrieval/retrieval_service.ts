@@ -10,6 +10,7 @@ import { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
 import { enforceCostGate, holdCost, type CostHold } from '../cost/cost_gate.js'
 import { settleTokens } from '../cost/money.js'
+import { providerKeyFingerprint, type AiRateLimitFingerprint } from '../cost/ai_rate_limiter.js'
 import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'
 import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../config/define_config.js'
 import type { MeteringRail, QuotaReservation } from '@adonisjs-lasagna/sol/metering'
@@ -107,9 +108,16 @@ export interface RetrievalServiceDeps {
 export default class RetrievalService {
   constructor(private readonly deps: RetrievalServiceDeps) {}
 
-  /** The provider key fingerprint (or its name) for the per-key rate-limit bucket. */
-  get providerFingerprint(): string {
-    return this.deps.provider.keyFingerprint ?? this.deps.provider.name
+  /**
+   * The provider key fingerprint (or its name) for the per-key rate-limit bucket.
+   *
+   * P1 of `14-companion.md`, the same fold as its twin in `embedding_ingestion_service.ts`: one
+   * producer rather than five copies of `?? provider.name`, and a branded answer, which is what
+   * makes a bucket key unforgeable at the limiter. The brand is assignable to `string`, so
+   * `circuitKey` below is unaffected.
+   */
+  get providerFingerprint(): AiRateLimitFingerprint {
+    return providerKeyFingerprint(this.deps.provider)
   }
 
   /** Which health circuit this service's egress is admitted by and reports to. */
