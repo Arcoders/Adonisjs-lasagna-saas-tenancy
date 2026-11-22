@@ -30,7 +30,7 @@
  * whether a host validator is going to run instead.
  */
 import { MAX_AI_EXTRACT_SCHEMA_DEPTH, MAX_AI_REFERENCE_KIND_CHARS } from '../config/constants.js'
-import { EXACT_KEYWORD, REF_KEYWORD } from './schema_check.js'
+import { EXACT_KEYWORD, REF_KEYWORD, TYPE_ONLY_KEYWORDS } from './schema_check.js'
 
 /** What a host declares. Named options, so a field added later is not a break. */
 export interface ExtractSchema {
@@ -211,6 +211,25 @@ function inspect(
       )
     }
     collected.referenceFields.push({ path: relativePath(path, schemaName), kind: ref, steps })
+  }
+
+  // A CONSTRAINT WITH NO TYPE, REFUSED AT BOOT AS WELL AS AT THE WALK. The walk is
+  // where the rule has to live, because `validateAgainstSchema` is shared with the
+  // tool seam and no tool schema is compiled here; this is the half that turns a
+  // silent no-op into a deploy failure naming the node, rather than a per-request
+  // surprise on whichever field a model happens to answer first. The keyword list is
+  // IMPORTED from the checker that enforces it, so the two cannot drift: a rule here
+  // naming its own five would be a second opinion about what the walk reads.
+  if (record.type === undefined) {
+    const unreachable = TYPE_ONLY_KEYWORDS.filter((keyword) => record[keyword] !== undefined)
+    if (unreachable.length > 0) {
+      throw new TypeError(
+        `compileExtractSchema: ${path} declares ${unreachable.join(', ')} with no \`type\`. The ` +
+          `validator reads ${unreachable.length === 1 ? 'that keyword' : 'those keywords'} only ` +
+          `inside a declared type, so the constraint would be enforced by nothing and the field ` +
+          `would be accepted unbounded. Declare the type the keyword belongs to, or remove it`
+      )
+    }
   }
 
   const properties = record.properties

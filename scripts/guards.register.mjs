@@ -1186,9 +1186,29 @@ export const REGISTER = [
   {
     file: 'check-ai-invariant-13.mjs',
     state: ACTIVE,
-    selfTest: false,
-    wave: "the AI bundle's 18-verification.md",
-    why: 'I13: every gateway `JSON.parse` is schema-validated or refused. 165 AI source file(s)',
+    selfTest: true,
+    wave: "the AI bundle's 18-verification.md, extended by 06-extraction.md's X4 (D3-I4)",
+    // IT WAS REGISTERED `selfTest: false` AND THAT IS HOW X4 FOUND IT. A rule added to a guard
+    // with no suite is a rule nobody has watched fail, so the extension below arrived with the
+    // eight cases this file had never had. The older half stays driven by
+    // `ai_invariant_13_output_validated.spec.ts` in the package's own architectural tier, which
+    // is why the suite here does not duplicate it.
+    //
+    // WHAT THE COMPILER ALREADY DOES, so the new rule does not claim it: `WalkDepth` is a
+    // branded `number` over a non-exported `unique symbol`, so a numeric literal at a walk call
+    // site is a compile error, and `value.map(deepSanitize)` is `TS2345` because `.map` would
+    // pass the array INDEX as the depth. That second one is the whole defect and it was
+    // VERIFIED rather than argued, both ways: the planted line is TS2345 in this tree, and the
+    // identical function with a plain `depth: number` compiles clean under the same strict
+    // settings in a scratch file. So the design's "no numeric literal at a call site" half needs
+    // no scan at all.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: `deepSanitize(item,
+    // i as WalkDepth, ...)` planted at the sanitizer's own array recursion typechecks CLEAN, turns
+    // this rule red naming the module, and reddens `SINGLE-ELEMENT ARRAYS are refused too` with
+    // `Maximum call stack size exceeded`, which is the shipped failure verbatim. Two oracles, one
+    // of them the defect's own words.
+    why: "I13: every gateway `JSON.parse` is schema-validated or refused, over `packages/ai/src`, plus X4's residue. The I13 half is a FILE-level rule on purpose, since a scan following a parsed value to its validator would be a type checker written in regular expressions, and its allowlist and out-of-scope list are both held in both directions so a row that stops describing a parse is an exemption nobody granted. Its anti-inert arm requires `validateAgainstSchema` to be reached from at least two modules, because it was generalised out of the tool seam so the output side could share it and one caller means that sharing was undone. X4's addition is the hole every brand in this repository has: `as WalkDepth` appears only in `packages/ai/src/extraction/walk_depth.ts` and appears there, with comments and all three string forms blanked, because the mutant corpus writes a defect out as TEXT and that is exactly how `check-ai-no-count-cast` went red over the row that proves it works. Held in both directions, since a mint that stops asserting means the brand is unreachable and every walk depth in the package is whatever the compiler inferred. 8 self-test cases over the new rule",
   },
   {
     file: 'check-ai-invariant-15.mjs',

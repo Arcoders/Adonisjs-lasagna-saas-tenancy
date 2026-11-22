@@ -65,6 +65,47 @@ test.group('behavior: compiling an extraction schema', () => {
     )
   })
 
+  test('refuses a constraint keyword with no type, at boot and by name', ({ assert }) => {
+    // The boot half of X4(a). The walk refuses it too, and has to, because
+    // `validateAgainstSchema` is shared with the tool seam and no tool schema is
+    // compiled here. What this half buys is that a host who wrote `maxLength` with
+    // no type finds out at deploy time, naming the node, rather than on whichever
+    // field a model happens to answer first.
+    assert.throws(
+      () =>
+        compileExtractSchema({
+          name: 'invoice',
+          schema: { type: 'object', properties: { note: { maxLength: 200 } } },
+        }),
+      /invoice\.note declares maxLength with no `type`/
+    )
+    // Reported together rather than one per run, so a node with two of them is one
+    // conversation.
+    assert.throws(
+      () =>
+        compileExtractSchema({
+          name: 'invoice',
+          schema: { type: 'object', properties: { qty: { minimum: 0, maximum: 9 } } },
+        }),
+      /declares minimum, maximum with no `type`/
+    )
+    // And the null arm at boot: the three keywords that work without a type must
+    // still compile, because refusing them would turn working deployments into
+    // deploy failures. This is the arm that keeps the list at five.
+    assert.doesNotThrow(() =>
+      compileExtractSchema({
+        name: 'invoice',
+        schema: {
+          type: 'object',
+          properties: {
+            choice: { enum: ['a', 'b'] },
+            loose: { properties: {}, required: [] },
+          },
+        },
+      })
+    )
+  })
+
   test('refuses a root that is not an object with properties', ({ assert }) => {
     assert.throws(
       () => compileExtractSchema({ name: 'x', schema: { type: 'string' } }),

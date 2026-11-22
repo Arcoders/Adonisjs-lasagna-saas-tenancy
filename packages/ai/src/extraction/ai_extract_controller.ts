@@ -44,6 +44,8 @@ import type TenantLivenessWatcher from '../access/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../cost/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER, providerKeyFingerprint } from '../cost/ai_rate_limiter.js'
 import type AiIdempotencyService from '../async/idempotency.js'
+import { deepFreeze } from './schema_check.js'
+import { WALK_ROOT } from './walk_depth.js'
 import {
   clientScope,
   holdScope,
@@ -1092,7 +1094,20 @@ export default class AiExtractController {
     // one copy per rule, and a write becomes a loud TypeError under strict mode rather
     // than a silent divergence. The rule's own failure path then reports it as what it
     // is, a broken deployment rule.
-    deepFreeze(result.value)
+    // The freeze walk's own bound cannot fire through this caller: it shares
+    // `deepSanitize`'s counter and ceiling from the same root, so anything the
+    // validator just accepted is freezable by construction. The catch is here
+    // because "cannot fire" is an argument about today's two paths and not a type,
+    // and the cost of being wrong about it is this request arriving at the edge as
+    // an untyped 500, which is the failure shape the whole bound exists to replace.
+    try {
+      deepFreeze(result.value, WALK_ROOT)
+    } catch (error) {
+      throw new AIException(
+        'output_bound_exceeded',
+        `the answer could not be sealed: ${error instanceof Error ? error.message : 'too deep'}`
+      )
+    }
 
     // Shape, then substance. The answer matches its schema by this line; whether it
     // hangs together and whether the identifiers in it name anything real are two
@@ -2018,20 +2033,6 @@ function abortCause(outcome: Extract<OneShotOutcome, { outcome: 'aborted' }>): A
     return CODE_BY_REFUSED_FRAGMENT[outcome.overBound ? 'bound' : 'gate']
   }
   return CODE_BY_ABORT[outcome.reason]
-}
-
-/**
- * Freeze an extracted answer, and everything under it, in place.
- *
- * Bounded by construction: the object came out of `validateAgainstSchema`, so its depth
- * is capped by the compiled schema's depth and its size by the output cap. There is
- * nothing here to guard against a cycle either, for the same reason: it was parsed from
- * JSON, which cannot express one.
- */
-function deepFreeze(value: unknown): void {
-  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return
-  Object.freeze(value)
-  for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child)
 }
 
 /** Tokens settled by one drained call, whatever its outcome. */

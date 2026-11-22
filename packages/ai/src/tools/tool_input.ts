@@ -1,6 +1,7 @@
 import AIException from '../runtime/ai_exception.js'
 import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { DEFAULT_MAX_TOOL_ARGS_CHARS, MAX_TOOL_ARGS_CHARS } from '../config/constants.js'
+import { WALK_ROOT } from '../extraction/walk_depth.js'
 import {
   DANGEROUS_KEYS,
   deepSanitize,
@@ -196,7 +197,7 @@ export function validateToolInput(
     // schema whitelist so the host sees the real arguments), and sanitize whatever
     // it returns. The subset checker does NOT also run in this branch.
     if (tool.parseInput) {
-      const safeParsed = deepSanitize(parsed) as Record<string, unknown>
+      const safeParsed = deepSanitize(parsed, WALK_ROOT) as Record<string, unknown>
       let validated: unknown
       try {
         validated = tool.parseInput(safeParsed)

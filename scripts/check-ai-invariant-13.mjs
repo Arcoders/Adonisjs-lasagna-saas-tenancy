@@ -217,6 +217,83 @@ export function auditOutputValidation(files, outOfScope = OUT_OF_SCOPE_FILES) {
   return problems
 }
 
+/** The module that owns the `WalkDepth` brand, its bound and its two mints. */
+export const WALK_DEPTH_MODULE = 'packages/ai/src/extraction/walk_depth.ts'
+
+/** The assertion this rule is about. */
+export const WALK_DEPTH_CAST = 'as WalkDepth'
+
+/**
+ * Strip comments AND string contents, so a mention is never an assertion.
+ *
+ * The same judgement `check-ai-no-count-cast.mjs` makes and for the same measured reason: the
+ * mutant corpus writes a defect out as TEXT, so a row's `replacement` quotes the forbidden
+ * spelling, and the first version of that guard went red over the row that exists to prove it
+ * works. A cast inside a string literal is not a cast anywhere.
+ */
+function stripCommentsAndStrings(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (hit) => hit.replace(/[^\n]/g, ' '))
+    .replace(/\/\/[^\n]*/g, '')
+    .replace(/'(?:[^'\\\n]|\\.)*'/g, (hit) => hit.replace(/[^\n]/g, ' '))
+    .replace(/"(?:[^"\\\n]|\\.)*"/g, (hit) => hit.replace(/[^\n]/g, ' '))
+    .replace(/`(?:[^`\\]|\\.)*`/g, (hit) => hit.replace(/[^\n]/g, ' '))
+}
+
+/**
+ * X4's residue: the `WalkDepth` brand is asserted only where it is minted.
+ *
+ * WHAT THE COMPILER ALREADY DOES, so this rule does not claim it. `WalkDepth` is a branded
+ * `number` over a non-exported `unique symbol`, so `deepSanitize(value, 0)` is a compile error
+ * and, more to the point, `value.map(deepSanitize)` is `TS2345` because `.map` would pass the
+ * array INDEX as the depth. That second one is the whole defect and it was verified rather than
+ * argued: the same function with a plain `depth: number` compiles clean under this repo's own
+ * strict settings and silently walks for ever. The design's "no numeric literal at a call site"
+ * half is therefore already a build failure and needs no scan.
+ *
+ * WHAT NO TYPE REACHES is the cast, which is the hole every brand in this repository has, and the
+ * answer is the one the kernel's own `sdk/brands.ts` takes: a single sanctioned assertion site
+ * named by a scan. Held in BOTH directions, because a rule that only forbids goes green the moment
+ * the mint stops asserting, and a mint that no longer asserts means the brand is unreachable and
+ * every depth in the package is whatever the compiler inferred.
+ */
+export function auditWalkDepthCast(files) {
+  const problems = []
+  const mint = files.find((file) => file.path.replace(/\\/g, '/') === WALK_DEPTH_MODULE)
+  if (mint === undefined) {
+    problems.push(
+      `${WALK_DEPTH_MODULE} is not in the scanned set, so this rule would report OK having ` +
+        'examined nothing. It is the module that owns the brand, the bound and both mints.'
+    )
+    return problems
+  }
+
+  for (const file of files) {
+    const normalized = file.path.replace(/\\/g, '/')
+    if (normalized === WALK_DEPTH_MODULE) continue
+    const bare = stripCommentsAndStrings(file.source)
+    const hits = [...bare.matchAll(/as\s+WalkDepth\b/g)]
+    if (hits.length === 0) continue
+    problems.push(
+      `${normalized}: asserts \`${WALK_DEPTH_CAST}\` ${hits.length} time(s), and the one ` +
+        `sanctioned assertion site is ${WALK_DEPTH_MODULE}. A depth that never passed the ` +
+        'bound, wearing the type that says it did, is the one route back into a walk that ' +
+        'recurses until the engine runs out of stack and leaves as an untyped 500.'
+    )
+  }
+
+  const mintBare = stripCommentsAndStrings(mint.source)
+  if (!/as\s+WalkDepth\b/.test(mintBare)) {
+    problems.push(
+      `${WALK_DEPTH_MODULE} carries no \`${WALK_DEPTH_CAST}\` at all. Either the brand is no ` +
+        'longer minted here, in which case it is unreachable and every walk depth in the ' +
+        'package is whatever the compiler inferred, or the mint moved and this rule moves with ' +
+        'it. A rule that only forbids goes green the moment its subject leaves.'
+    )
+  }
+  return problems
+}
+
 function run() {
   const paths = trackedFiles(repoRoot, { subject: 'ai src (I13)', dirs: ['packages/ai/src'] })
 
@@ -224,7 +301,7 @@ function run() {
     path: rel,
     source: readFileSync(join(repoRoot, rel), 'utf8'),
   }))
-  const problems = auditOutputValidation(files)
+  const problems = [...auditOutputValidation(files), ...auditWalkDepthCast(files)]
 
   if (problems.length > 0) {
     console.error(
@@ -236,10 +313,88 @@ function run() {
   console.log(
     `check-ai-invariant-13: OK (${files.length} AI source file(s), every request-path JSON.parse ` +
       `is schema-validated or a self-written envelope; ${OUT_OF_SCOPE_MODULES.length} module(s) and ` +
-      `${OUT_OF_SCOPE_FILES.length} file(s) are declared outside this scan's subject).`
+      `${OUT_OF_SCOPE_FILES.length} file(s) are declared outside this scan's subject; ` +
+      `\`${WALK_DEPTH_CAST}\` appears only in ${WALK_DEPTH_MODULE}, and appears there).`
   )
 }
 
+/**
+ * The suite this guard did not have.
+ *
+ * It was registered `selfTest: false`, which is how X4 found it: a rule added to a guard with no
+ * suite is a rule nobody has watched fail. The cases below are the new rule's; the older
+ * `auditOutputValidation` half is driven by `ai_invariant_13_output_validated.spec.ts` in the
+ * package's own architectural tier, which is why this suite does not duplicate it.
+ */
+function selfTest() {
+  let pass = 0
+  let fail = 0
+  const check = (label, ok) => {
+    if (ok) pass++
+    else {
+      fail++
+      console.error(`  FAIL ${label}`)
+    }
+  }
+
+  const mint = (body) => ({ path: WALK_DEPTH_MODULE, source: body })
+  const goodMint = mint('export const WALK_ROOT = 0 as WalkDepth\n  return next as WalkDepth\n')
+  const other = (body) => ({ path: 'packages/ai/src/extraction/schema_check.ts', source: body })
+
+  check(
+    'the clean corpus passes',
+    auditWalkDepthCast([goodMint, other('deepSanitize(value, next, path)\n')]).length === 0
+  )
+  check(
+    'A CAST OUTSIDE THE MINT FAILS, which is the one route back',
+    auditWalkDepthCast([goodMint, other('deepSanitize(value, i as WalkDepth)\n')]).some((p) =>
+      p.includes('schema_check.ts')
+    )
+  )
+  check(
+    'BOTH DIRECTIONS: a mint that stops asserting fails',
+    auditWalkDepthCast([mint('export const WALK_ROOT = 0\n')]).some((p) => p.includes('carries no'))
+  )
+  check(
+    'ANTI-INERT: the mint missing from the set fails rather than passing over nothing',
+    auditWalkDepthCast([other('deepSanitize(value, next, path)\n')]).some((p) =>
+      p.includes('examined nothing')
+    )
+  )
+  check(
+    'a cast inside a COMMENT is not a cast',
+    auditWalkDepthCast([goodMint, other('// i as WalkDepth would be the defect\n')]).length === 0
+  )
+  check(
+    'a cast inside a STRING is not a cast, which the mutant corpus writes out',
+    auditWalkDepthCast([
+      goodMint,
+      {
+        path: 'packages/ai/tests/@architecture/mutants/corpus/d3.mutants.ts',
+        source: "      replacement: 'deepSanitize(item, i as WalkDepth)',\n",
+      },
+    ]).length === 0
+  )
+  check(
+    'the count is reported, so two casts in one file are not read as one',
+    auditWalkDepthCast([
+      goodMint,
+      other('a(x as WalkDepth)\nb(y as WalkDepth)\n'),
+    ]).some((p) => p.includes('2 time(s)'))
+  )
+  check(
+    'the blanking keeps line structure, so a real cast beside a quoted one is still found',
+    auditWalkDepthCast([
+      goodMint,
+      other("const s = 'as WalkDepth'\nb(y as WalkDepth)\n"),
+    ]).some((p) => p.includes('1 time(s)'))
+  )
+
+  console.log(`check-ai-invariant-13 self-test: ${pass}/${pass + fail} cases passed`)
+  if (fail > 0) process.exit(1)
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  run()
+  if (process.argv.includes('--self-test')) selfTest()
+  else run()
 }

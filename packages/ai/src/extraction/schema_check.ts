@@ -38,6 +38,7 @@
  * through, which is the one thing only it can do.
  */
 import { MAX_AI_EXACT_NUMERAL_DIGITS } from '../config/constants.js'
+import { nextDepth, WALK_ROOT, WalkTooDeepError, type WalkDepth } from './walk_depth.js'
 
 /**
  * Why a value (or the schema describing it) was refused. Callers map this to
@@ -158,7 +159,7 @@ export function validateAgainstSchema(options: {
   /** What to call the value in a message, e.g. `arguments` or `output`. */
   readonly path: string
 }): unknown {
-  return walk(options.schema, options.value, options.path)
+  return walk(options.schema, options.value, options.path, WALK_ROOT)
 }
 
 /**
@@ -167,7 +168,7 @@ export function validateAgainstSchema(options: {
  * keyword (`$ref`, `allOf`, `pattern`, `format`, ...) throws, so a schema this
  * checker cannot fully enforce is never silently passed.
  */
-function walk(schema: unknown, value: unknown, path: string): unknown {
+function walk(schema: unknown, value: unknown, path: string, depth: WalkDepth): unknown {
   if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) {
     throw new SchemaCheckError(`${path} has an invalid schema`, 'schema')
   }
@@ -194,9 +195,9 @@ function walk(schema: unknown, value: unknown, path: string): unknown {
   const type = node.type
   switch (type) {
     case 'object':
-      return walkObject(node, value, path)
+      return walkObject(node, value, path, depth)
     case 'array':
-      return walkArray(node, value, path)
+      return walkArray(node, value, path, depth)
     case 'string':
       if (typeof value !== 'string') {
         // An exact field is the one case where the wrong type gets its own kind
@@ -236,13 +237,30 @@ function walk(schema: unknown, value: unknown, path: string): unknown {
       if (typeof value !== 'boolean') throw new SchemaCheckError(`${path} must be a boolean`)
       return value
     case undefined:
+      // A CONSTRAINT WITH NO TYPE IS A SCHEMA FAULT, and it is thrown here rather
+      // than only refused at boot because `walk` is shared with the tool seam, which
+      // is never boot-compiled. Each of these five keywords is enforced inside a
+      // `case` above it, so on an untyped node every one of them was read by nothing:
+      // a host declaring `{ maxLength: 200 }` and no type got a field this checker
+      // silently did not bound, while believing it had said something.
+      assertNoUnreachableConstraint(node, path)
       // No declared type: accept the value once enum (if any) has passed, but if it
       // is an object OR array still rebuild it prototype-safely, dropping any
       // __proto__ / constructor / prototype own key at every level, exactly like the
       // host-validator branch, so an untyped field is never a smuggled pollution gadget.
-      if (Array.isArray(value)) return deepSanitize(value)
+      if (Array.isArray(value)) return deepSanitize(value, depth, path)
       if (typeof value === 'object' && value !== null) {
-        return walkObject(node, value, path)
+        // AN UNTYPED NODE WITH NO `properties` SANITIZES RATHER THAN WALKS, which is
+        // the array arm's rule applied to the shape beside it. `walkObject` keeps
+        // only declared properties, so with none declared it answers `{}`: an
+        // untyped node is a host declining to constrain the field, and emptying the
+        // value is not what declining means. A TYPED object with no properties is
+        // left alone on purpose, because there the emptying is the documented
+        // doctrine and a host said `type: 'object'` to get it.
+        if (Object.keys(childProperties(node)).length === 0) {
+          return deepSanitize(value, depth, path)
+        }
+        return walkObject(node, value, path, depth)
       }
       return value
     default:
@@ -250,7 +268,12 @@ function walk(schema: unknown, value: unknown, path: string): unknown {
   }
 }
 
-function walkObject(node: Record<string, unknown>, value: unknown, path: string): unknown {
+function walkObject(
+  node: Record<string, unknown>,
+  value: unknown,
+  path: string,
+  depth: WalkDepth
+): unknown {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new SchemaCheckError(`${path} must be an object`)
   }
@@ -258,11 +281,12 @@ function walkObject(node: Record<string, unknown>, value: unknown, path: string)
   const properties = childProperties(node)
   const required = Array.isArray(node.required) ? node.required : []
 
+  const next = descend(depth, path)
   const out: Record<string, unknown> = {}
   for (const key of Object.keys(properties)) {
     if (DANGEROUS_KEYS.has(key)) continue // never reconstruct a polluting key
     if (!Object.hasOwn(source, key)) continue
-    out[key] = walk(properties[key], source[key], `${path}.${key}`)
+    out[key] = walk(properties[key], source[key], `${path}.${key}`, next)
   }
   for (const req of required) {
     // `Object.hasOwn`, not `in`: a required property whose name collides with an
@@ -275,15 +299,28 @@ function walkObject(node: Record<string, unknown>, value: unknown, path: string)
   return out
 }
 
-function walkArray(node: Record<string, unknown>, value: unknown, path: string): unknown {
+function walkArray(
+  node: Record<string, unknown>,
+  value: unknown,
+  path: string,
+  depth: WalkDepth
+): unknown {
   if (!Array.isArray(value)) throw new SchemaCheckError(`${path} must be an array`)
   const itemsSchema = node.items
   // No `items` schema to validate elements against: still rebuild each element
   // prototype-safely rather than shallow-copy the raw parsed objects, so an element
   // object's __proto__ / constructor / prototype own key is dropped at every level
   // (a bare `[...value]` would leave them intact and hand them to the caller).
-  if (itemsSchema === undefined) return value.map(deepSanitize)
-  return value.map((item, i) => walk(itemsSchema, item, `${path}[${i}]`))
+  // The SECOND of the two `.map(deepSanitize)` sites the brand refuses. Both are
+  // written out with their depth now, and this one is the arm that made the first
+  // design's single mutant insufficient: a value nested through single-element
+  // arrays reaches here at every level.
+  if (itemsSchema === undefined) {
+    const next = descend(depth, path)
+    return value.map((item, i) => deepSanitize(item, next, `${path}[${i}]`))
+  }
+  const next = descend(depth, path)
+  return value.map((item, i) => walk(itemsSchema, item, `${path}[${i}]`, next))
 }
 
 function checkRange(node: Record<string, unknown>, value: number, path: string): void {
@@ -293,6 +330,45 @@ function checkRange(node: Record<string, unknown>, value: number, path: string):
   if (typeof node.maximum === 'number' && value > node.maximum) {
     throw new SchemaCheckError(`${path} is above its maximum`)
   }
+}
+
+/**
+ * Keywords this checker enforces ONLY inside a declared type's arm.
+ *
+ * Five, and the list is exactly that short on a measurement rather than by
+ * caution. `maxLength` and `minLength` are read in `case 'string'`, `minimum` and
+ * `maximum` in `checkRange` from the two number arms, and `items` in `walkArray`.
+ * On an untyped node every one of them is read by nobody, so a host wrote a bound
+ * and got a field this checker silently does not bound.
+ *
+ * `enum`, `properties` and `required` are deliberately ABSENT, and the first
+ * design of this rule had all three: `enum` is checked BEFORE the type switch and
+ * `properties` and `required` are honoured for an untyped node through
+ * `walkObject`, so all three already work without a type. Refusing them would
+ * have turned three working declarations into boot failures, which is why the null
+ * mutant for this invariant is that all three still boot.
+ */
+export const TYPE_ONLY_KEYWORDS = ['maxLength', 'minLength', 'minimum', 'maximum', 'items'] as const
+
+/**
+ * Refuse a constraint that nothing will ever read.
+ *
+ * Thrown from `walk` rather than only refused at boot, and the difference is the
+ * tool seam: `validateAgainstSchema` is shared with `tool_input.ts`, whose schemas
+ * are never boot-compiled, so a boot-only rule would have left that whole path
+ * exactly as it was. The first design claimed the boot check covered the tool path
+ * for free, and it does not.
+ */
+function assertNoUnreachableConstraint(node: Record<string, unknown>, path: string): void {
+  const declared = TYPE_ONLY_KEYWORDS.filter((keyword) => node[keyword] !== undefined)
+  if (declared.length === 0) return
+  throw new SchemaCheckError(
+    `${path} declares ${declared.join(', ')} with no \`type\`, and this checker reads ` +
+      `${declared.length === 1 ? 'that keyword' : 'those keywords'} only inside a declared ` +
+      `type, so the constraint would be enforced by nothing. Declare the type the keyword ` +
+      `belongs to, or remove the keyword`,
+    'schema'
+  )
 }
 
 /** Whether this node claims numeric consequence. */
@@ -421,17 +497,88 @@ function childProperties(node: Record<string, unknown>): Record<string, unknown>
  * at every level. Used wherever a host validator runs instead of the subset
  * checker (there is no schema whitelist in that branch), so the host never sees a
  * pollution key even in a nested object.
+ *
+ * `depth` is REQUIRED and is a {@link WalkDepth}, which is the mechanism and not
+ * ceremony. This walk had no bound at all, so a value nested past the engine's
+ * stack arrived as an uncaught `RangeError` and left as an untyped 500, while the
+ * bounded walk in this same file sat two functions above it. A plain
+ * `depth: number` does not close it: the array arm below is a `.map` callback, and
+ * `.map` passes the INDEX as the second argument, so the depth would have been
+ * zero at every level of exactly the shape the bound is for. The brand turns that
+ * line into `TS2345`.
+ *
+ * The refusal is a `SchemaCheckError` of kind `shape` rather than `schema`: the
+ * declaration may be perfectly good and what arrived too deep is the value, so it
+ * is the model's to fix and is re-askable, which is the split X3 landed.
  */
-export function deepSanitize(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(deepSanitize)
+export function deepSanitize(value: unknown, depth: WalkDepth, path = 'value'): unknown {
+  if (Array.isArray(value)) {
+    // Written as an arrow and not as `value.map(deepSanitize)`, which is the line
+    // this brand exists to refuse. `nextDepth` is called ONCE for the level rather
+    // than per element, because every element of an array sits at the same depth
+    // and calling it inside the callback would charge a thousand-element array a
+    // thousand levels.
+    const next = descend(depth, path)
+    return value.map((item, i) => deepSanitize(item, next, `${path}[${i}]`))
+  }
   if (value !== null && typeof value === 'object') {
     const source = value as Record<string, unknown>
+    const next = descend(depth, path)
     const out: Record<string, unknown> = {}
     for (const key of Object.keys(source)) {
       if (DANGEROUS_KEYS.has(key)) continue
-      out[key] = deepSanitize(source[key])
+      out[key] = deepSanitize(source[key], next, `${path}.${key}`)
     }
     return out
   }
   return value
+}
+
+/**
+ * Freeze a rebuilt value, and everything under it, in place.
+ *
+ * IT LIVED IN THE EXTRACT CONTROLLER AND THAT IS WHY ITS DOCBLOCK WAS FALSE. It
+ * opened by saying the walk is "bounded by construction: the object came out of
+ * `validateAgainstSchema`, so its depth is capped by the compiled schema's depth",
+ * which is true of one of the two paths that reach it: a host `parseOutput`
+ * SUPERSEDES the subset checker, and what comes back is the host's shape with no
+ * schema over it. A recursion two thousand lines away from the walk that actually
+ * bounds it is a recursion nobody checks that claim against, which is the same
+ * complaint this invariant makes about `MAX_AUDIT_DEPTH` sitting two functions from
+ * an unbounded walk. So it sits here, beside the walk it depends on, exported so a
+ * spec can reach its refusal directly rather than only through a controller.
+ *
+ * Its depth shares `deepSanitize`'s counter and bound, which is what makes the
+ * bound sound rather than decorative: every value that reaches here through either
+ * path has already been rebuilt under the same ceiling from the same root, so this
+ * walk cannot refuse an answer the validator accepted. Said plainly, because the
+ * difference matters to whoever reads the next failure: through today's two callers
+ * the refusal below is a BACKSTOP and not a reachable control. It is carried anyway
+ * because the signature is the thing that stops the third caller handing over a
+ * value nothing has bounded, which is exactly how this walk came to be unbounded in
+ * the first place.
+ */
+export function deepFreeze(value: unknown, depth: WalkDepth, path = 'answer'): void {
+  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return
+  Object.freeze(value)
+  const next = descend(depth, path)
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    deepFreeze(child, next, `${path}.${key}`)
+  }
+}
+
+/**
+ * One level down, with the mint's refusal translated into this file's vocabulary.
+ *
+ * The mint raises its own error class so that `walk_depth.ts` imports nothing from
+ * here; this is the one place that turns it into a `SchemaCheckError`, so every
+ * caller of the walks above keeps catching exactly what it already caught.
+ */
+function descend(depth: WalkDepth, path: string): WalkDepth {
+  try {
+    return nextDepth(depth, path)
+  } catch (error) {
+    if (error instanceof WalkTooDeepError) throw new SchemaCheckError(error.message)
+    throw error
+  }
 }

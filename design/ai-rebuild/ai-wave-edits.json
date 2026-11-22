@@ -1152,6 +1152,21 @@
       "node": "06-extraction.md's X3 (D3-I3)",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
       "why": "X3. `the refusal names the field and never echoes the value` was guarded by `rejection !== 'unavailable'`, so every assertion in it was SKIPPED for any refusal that was not that one and the case passed having read no message at all. With a second and a third terminal rejection in the vocabulary the same shape would have gone quiet on a real one, so the narrowing is asserted now and the body runs unconditionally. One case, and the change is from a conditional to a claim."
+    },
+    "src/gateway/extract_schema.ts": {
+      "node": "06-extraction.md's X4 (D3-I4)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X4(a)'s boot half. `inspect` refuses an untyped node carrying one of five constraint keywords, naming the node and the keywords it found, and the five come from `TYPE_ONLY_KEYWORDS` IMPORTED from the checker that enforces them rather than listed again here: a second list is a second opinion about what the walk reads, and the two would drift on the first keyword anybody adds. This is the half that turns a silent no-op into a deploy failure; it is deliberately NOT the whole mechanism, because `validateAgainstSchema` is shared with the tool seam and no tool schema is compiled here, which is the correction the design records against its own first draft."
+    },
+    "tests/@guarantees/behavior/unit/behavior_extract_schema.spec.ts": {
+      "node": "06-extraction.md's X4 (D3-I4)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X4(a)'s boot witness, one case with three claims: a single keyword refused by name, two on one node reported together so a reader gets one conversation rather than one per run, and the NULL arm that `enum`, `properties` and `required` still compile without a type. That last claim is what keeps the keyword list at five: the first design of this rule refused all three, and all three already work, so refusing them would have converted working declarations into deploy failures. WATCHED: disarming the boot predicate reddens this case while the two walk cases stay GREEN, which is the measurement that the boot check does not cover the tool path."
+    },
+    "tests/@guarantees/behavior/unit/behavior_schema_check.spec.ts": {
+      "node": "06-extraction.md's X4 (D3-I4)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "X4's walk witnesses, and two of the cases already here were the INERT guards the design named. `stops rather than following a self-referential schema forever` tests `auditExactness`'s own `MAX_AUDIT_DEPTH` and says nothing about the unbounded walk two functions below it, and `drops dangerous keys at every level, arrays included` exercised `deepSanitize` with no depth case at all. Both stayed green with the `RangeError` shipped, which is how the walk with a bound and the walk without one came to sit in one file. Six cases added: the constraint-keyword fault and its kind, the null arm for the three keywords that work untyped, the untyped-node value kept rather than emptied, and three depth cases. The depth cases are TWO plants and not one because the array arm is the one `.map` left broken, and the third is the direction that matters more, that the freeze walk sharing the counter cannot refuse what validation accepted: with two counters from two roots that case fails while every other one passes."
     }
   }
 }

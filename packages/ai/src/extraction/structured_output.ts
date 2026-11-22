@@ -48,6 +48,7 @@ import {
 import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import type { CompiledExtractSchema } from './extract_schema.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
+import { WALK_ROOT } from './walk_depth.js'
 import {
   auditExactness,
   deepSanitize,
@@ -268,7 +269,19 @@ export async function validateStructuredOutput(options: {
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     return invalid(schema, tenantId, ['the answer must be a JSON object'])
   }
-  const safe = deepSanitize(parsed) as Record<string, unknown>
+  // THROUGH THE SAME CLASSIFIER THE CATCH BELOW USES, because this call can now
+  // refuse. It is outside the `JSON.parse` try above, so before X4 gave the walk a
+  // bound there was nothing here that could throw; with one, a value nested past
+  // the ceiling would have left this function uncaught and arrived at the edge as
+  // an untyped 500, which is the exact failure shape the bound exists to replace.
+  // `classifyCheckFailure` routes it as `shape`, so it is re-askable: the schema is
+  // fine and what came back too deep is the model's answer.
+  let safe: Record<string, unknown>
+  try {
+    safe = deepSanitize(parsed, WALK_ROOT) as Record<string, unknown>
+  } catch (error) {
+    return CHECK_FAILURE_ARMS[classifyCheckFailure(error)](error, schema, tenantId)
+  }
 
   const exactness = auditExactness({ schema: schema.schema, value: safe, path: schema.name })
   if (exactness.length > 0) {
@@ -388,7 +401,7 @@ async function runHostParser(
     // Deep, not shallow: a host validator may build a nested object, and the
     // whole return becomes the answer, so drop any dangerous key at EVERY level
     // (symmetric with the sanitize applied on the way in).
-    return { ok: true, value: deepSanitize(returned) as Record<string, unknown> }
+    return { ok: true, value: deepSanitize(returned, WALK_ROOT) as Record<string, unknown> }
   } catch (error) {
     if (signal.aborted || deadline.aborted) {
       return {
