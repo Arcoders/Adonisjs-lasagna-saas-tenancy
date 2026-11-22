@@ -105,14 +105,20 @@ import {
 } from './check-ai-companion-brands.mjs'
 import { checkSubjectlessRefusalsAreJustified } from './check-ai-companion-refusals-are-choked.mjs'
 import {
+  checkNoForeignFallback as checkNoCompanionDefaultFallback,
+  familyOf as companionBoundFamilyOf,
+  CONSTANTS_MODULE as COMPANION_CONSTANTS_MODULE,
+} from './check-ai-single-resolver.mjs'
+import {
+  checkNothingHeavyIsReached,
+  closureOf as validateConfigClosureOf,
+} from './check-ai-validate-config-is-leaf.mjs'
+import {
   checkDeclaredReachIsMounted,
   checkRoutesOutsideTheGroupAreScoped,
 } from './check-ai-anonymous-route-scoped.mjs'
 import { checkPreimageFeedsTheMac } from './check-ai-entrykey-no-joiner.mjs'
-import {
-  checkPriceBookIsRaced,
-  PRICE_BOOK_CALLER,
-} from './check-ai-host-seams-raced.mjs'
+import { checkPriceBookIsRaced, PRICE_BOOK_CALLER } from './check-ai-host-seams-raced.mjs'
 import {
   checkAbortControllersAreDeclared,
   checkReadersGoThroughTheDoor,
@@ -128,10 +134,7 @@ import {
   checkLoopsAreGuarded,
   CHECK_DIR as DOCTOR_CHECK_DIR,
 } from './check-ai-doctor-nonempty-verdict.mjs'
-import {
-  checkDispatchIsCornered,
-  checkMintBounds,
-} from './check-ai-queue-dispatch-choke.mjs'
+import { checkDispatchIsCornered, checkMintBounds } from './check-ai-queue-dispatch-choke.mjs'
 import { checkRefusalAnchors } from './check-ai-invariant-15.mjs'
 import { checkUpsertsAreGuarded } from './check-ai-checkpoint-monotonic.mjs'
 import { checkInputIsCornered } from './check-ai-audit-query-parser.mjs'
@@ -141,10 +144,7 @@ import {
   checkBindBrandIsMinted,
   checkChainReadsDeclareKinds,
 } from './check-ai-chain-verify.mjs'
-import {
-  checkBrandsAreMinted,
-  checkSelectorIsTheSet,
-} from './check-ai-principal-mac.mjs'
+import { checkBrandsAreMinted, checkSelectorIsTheSet } from './check-ai-principal-mac.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -232,6 +232,53 @@ export const AUDITOR_ADAPTERS = {
   // argues for and the reason its finding can always name the planted file.
   'check-ai-companion-refusals-are-choked.mjs:checkSubjectlessRefusalsAreJustified': (files) =>
     checkSubjectlessRefusalsAreJustified(files),
+  // D8-I5's restatement rule. Its second argument is the DERIVED family, and the derivation is the
+  // reason this adapter is not the identity: the family comes from `constants.ts`'s own `export
+  // const` declarations, a planter never plants that file, and a rule handed an empty family is
+  // vacuous rather than wrong. So the constants come from disk and the family is derived exactly as
+  // a real run derives it, which also means the mutant is judged against the rule the package
+  // ships rather than against a family the corpus supplied.
+  //
+  // `checkLeafResolvesFamily` is deliberately NOT here. It judges the LEAF, which no mutant plants
+  // in, and handed a planted `validate_config.ts` alone its anti-inert arm would report that the
+  // leaf is missing from the scanned set, a message naming another path that rule 5's filter drops.
+  // An adapter nothing drives makes the sweep look wider than it is while the `none` arm quietly
+  // gets harder to satisfy.
+  'check-ai-single-resolver.mjs:checkNoForeignFallback': (files) => {
+    const constants = readFileSync(join(ROOT, COMPANION_CONSTANTS_MODULE), 'utf8')
+    return checkNoCompanionDefaultFallback(files, companionBoundFamilyOf(constants))
+  },
+  // D8-I5's import rule, and this is the one adapter here that supplies the WHOLE SUBJECT from
+  // disk rather than one or two siblings. The reason is that its subject is a transitive closure:
+  // the rule's finding is "the entry reaches a forbidden module", and reachability is a property of
+  // the graph and not of any file a planter hands over.
+  //
+  // IT ALSO FAILS IN A WAY WORTH NAMING, measured before this adapter was written. Handed the
+  // planted entry alone, the closure walk stops at the entry's direct edges because nothing else
+  // is in the map, and every one of the seven forbidden modules reports the STALE-ROW arm instead,
+  // a message naming the forbidden module rather than the plant, which rule 5's filter drops. The
+  // positive control would have read as "the guard stopped catching it" while the guard was fine
+  // and the corpus was asking it to judge a graph of one node. Overlaying the plant onto the real
+  // tree is the same answer `check-ai-purge-intent-minted.mjs`'s adapter already needed, reached
+  // from the other direction: there because the rule pins paths, here because the rule walks edges.
+  'check-ai-validate-config-is-leaf.mjs:checkNothingHeavyIsReached': (files) => {
+    const supplied = new Map(files.map((file) => [file.path, file]))
+    const tree = trackedFiles(ROOT, {
+      subject: 'ai src (D8-I5 adapter)',
+      dirs: ['packages/ai/src'],
+    }).map((rel) =>
+      supplied.has(rel)
+        ? supplied.get(rel)
+        : { path: rel, source: readFileSync(join(ROOT, rel), 'utf8') }
+    )
+    // A planted file the tree does not list (a rename in flight) still wins, on the precedent the
+    // brand adapters set: the plant is always part of the subject.
+    const overlaid = [
+      ...tree,
+      ...files.filter((file) => !tree.some((row) => row.path === file.path)),
+    ]
+    return checkNothingHeavyIsReached(overlaid, validateConfigClosureOf(overlaid))
+  },
   // K5's two rules over the mount, and the adapter is the identity for the same reason the one
   // above is: both rules read `boot/routes.ts` and nothing else, and the planter hands over
   // exactly that file. Nothing comes from disk, so every finding names the plant.
@@ -454,7 +501,10 @@ export const AUDITOR_ADAPTERS = {
  */
 function overlayAiSrc(files) {
   const map = new Map()
-  for (const rel of trackedFiles(ROOT, { subject: 'ai src (mutant overlay)', dirs: ['packages/ai/src'] })) {
+  for (const rel of trackedFiles(ROOT, {
+    subject: 'ai src (mutant overlay)',
+    dirs: ['packages/ai/src'],
+  })) {
     map.set(rel, readFileSync(join(ROOT, rel), 'utf8'))
   }
   for (const file of files) map.set(file.path, file.source)
@@ -952,15 +1002,7 @@ async function main() {
   for (const pattern of Object.keys(MUTANTS)) {
     for (const mutant of MUTANTS[pattern]) {
       problems.push(
-        ...auditMutant(
-          mutant,
-          readFile,
-          tracked,
-          anchorRows,
-          AUDITOR_ADAPTERS,
-          onDisk,
-          gitHas
-        )
+        ...auditMutant(mutant, readFile, tracked, anchorRows, AUDITOR_ADAPTERS, onDisk, gitHas)
       )
     }
   }
@@ -1188,14 +1230,30 @@ function selfTest() {
     check(
       'r6 a closedBy this repository does not have fails',
       only(
-        auditMutant(base, files(src), tracked, rows, silent, (path) => path, () => false),
+        auditMutant(
+          base,
+          files(src),
+          tracked,
+          rows,
+          silent,
+          (path) => path,
+          () => false
+        ),
         'does not have'
       ).length === 1
     )
     check(
       'r6 and a commit it does have passes, so the case above is not a miss',
       only(
-        auditMutant(base, files(src), tracked, rows, silent, (path) => path, () => true),
+        auditMutant(
+          base,
+          files(src),
+          tracked,
+          rows,
+          silent,
+          (path) => path,
+          () => true
+        ),
         'rule 6'
       ).length === 0
     )
@@ -1293,12 +1351,9 @@ function selfTest() {
     check(
       'r7 a severity for a pattern nobody owes fails',
       only(
-        auditCoverage(
-          twoSites,
-          nulls,
-          { ...floorless, severityOfOwed: { 'D1-I1': 'high' } },
-          ['D1-I1']
-        ).problems,
+        auditCoverage(twoSites, nulls, { ...floorless, severityOfOwed: { 'D1-I1': 'high' } }, [
+          'D1-I1',
+        ]).problems,
         'does not owe it'
       ).length === 1
     )

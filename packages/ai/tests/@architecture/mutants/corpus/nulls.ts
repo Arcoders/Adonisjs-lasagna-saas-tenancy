@@ -98,6 +98,56 @@ export const AI_NULL_MUTANTS: readonly NullMutant[] = [
       'defect it closes was a decision encoded as the ORDER of two `try` blocks and the position ' +
       'of a `return`.',
   },
+  {
+    id: 'nul.ai_comment_names_the_old_base64_arithmetic',
+    location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+    anchor: '    if ((data as string).length > maxBase64CharsFor(settings.payloadMaxBytes)) {',
+    replacement:
+      '    // this used to be Math.ceil((data.length * 3) / 4) > settings.payloadMaxBytes\n' +
+      '    if ((data as string).length > maxBase64CharsFor(settings.payloadMaxBytes)) {',
+    why:
+      'THE SHARPEST NULL AVAILABLE AGAINST D8-I5, because the comment it adds is the defect ' +
+      'written out in full at the exact line that used to carry it. P5 names this edit as its own ' +
+      'null arm, and the reason it is safe is the reason the pattern has no scanner: neither ' +
+      'guard this rail ships reads arithmetic. `check-ai-single-resolver.mjs` matches a `??` ' +
+      'operand containing a `DEFAULT_AI_COMPANION_*` or `MAX_AI_COMPANION_*` identifier, and this ' +
+      'comment contains neither; `check-ai-validate-config-is-leaf.mjs` reads import ' +
+      'declarations and this file is not its entry. An auditor that moved here would be a grep ' +
+      'reporting a sentence about the past, and the two witnesses are arithmetic over the ' +
+      'response status, which a comment cannot change.',
+  },
+  {
+    id: 'nul.ai_resolver_default_argument_renamed_at_every_occurrence',
+    location: 'packages/ai/src/services/ai_companion_check.ts',
+    anchor:
+      '      const bounds = resolveCompanionSettings(companion, ai?.heartbeatMs)\n' +
+      '      issues.push({\n' +
+      "        code: 'ai_companion_bounds',\n" +
+      "        severity: 'info',\n" +
+      '        message:\n' +
+      "          'multitenancy/ai: the companion handoff accepts a pairing token for ' +\n" +
+      '          `${bounds.tokenTtlMs} ms and a payload of up to ${bounds.payloadMaxBytes} bytes, ` +\n' +
+      '          `and one principal may hold ${bounds.maxStreamsPerUser} concurrent streams. ` +',
+    replacement:
+      '      const resolved = resolveCompanionSettings(companion, ai?.heartbeatMs)\n' +
+      '      issues.push({\n' +
+      "        code: 'ai_companion_bounds',\n" +
+      "        severity: 'info',\n" +
+      '        message:\n' +
+      "          'multitenancy/ai: the companion handoff accepts a pairing token for ' +\n" +
+      '          `${resolved.tokenTtlMs} ms and a payload of up to ${resolved.payloadMaxBytes} bytes, ` +\n' +
+      '          `and one principal may hold ${resolved.maxStreamsPerUser} concurrent streams. ` +',
+    why:
+      'A LOCAL RENAMED, AND THE ARM IS AS WIDE AS ITS SENTENCE, which is the rule this file ' +
+      'learned the hard way three times. `bounds` is read four times in the message immediately ' +
+      'below, so renaming the declaration alone is a program that does not compile, and an arm ' +
+      'that measures whether a scanner ignores a broken program measures nothing: no auditor ' +
+      'here typechecks. The anchor is therefore the declaration and the replacement carries the ' +
+      'four reads with it, which is why this entry is spelled out rather than inherited from ' +
+      '`nul.ai_local_renamed_at_every_occurrence`. What it holds for D8-I5 is that neither of the ' +
+      "rail's guards reads an identifier: the single-resolver rule keys on the CONSTANT family " +
+      'and the `??` operator, not on what a caller names the answer.',
+  },
 ]
 
 /*

@@ -258,4 +258,140 @@ export const D8_MUTANTS = {
         'is location 116 own.',
     },
   ],
+  'D8-I5': [
+    {
+      id: 'mut.ai_d8_i5_the_boundary_payload_is_refused_again',
+      pattern: 'D8-I5',
+      location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+      anchor: '    if ((data as string).length > maxBase64CharsFor(settings.payloadMaxBytes)) {',
+      replacement:
+        '    if (Math.ceil(((data as string).length * 3) / 4) > settings.payloadMaxBytes) {',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: `behavior_companion_payload_boundary.spec.ts` goes red on ' +
+          'this in two cases, watched by name on 2026-11-22, one at the default bound and one at ' +
+          'a configured 1000. No auditor under `scripts/` can hold this, and the reason is worth ' +
+          'the sentence rather than a ticket number: BOTH expressions are correct upper bounds ' +
+          'read on their own, so there is no spelling to forbid and no identifier to require. ' +
+          'What distinguishes them is that one derives the character count from the byte bound ' +
+          'and the other re-derives the relation, and a rule that could tell those apart would ' +
+          'have to do the arithmetic, which is what the spec does',
+      },
+      severity: 'low',
+      reviewed: '2026-11-22',
+      closedBy: '2d8562c',
+      why:
+        'ROUND 1 LOCATION 115, AND IT IS NOT AN OFF-BY-ONE, which is the whole reason this plant ' +
+        'is worth making rather than reasoning about. Both roundings are defensible: ' +
+        '`ceil(length * 3 / 4)` is a correct upper bound on the bytes a base64 string of that ' +
+        'length can carry, and the bound it was compared against was correct too. They disagree ' +
+        'because 262144 bytes encode to 349528 characters and `ceil(349528 * 3 / 4)` is 262146, ' +
+        'two above the ceiling, so the ONE payload the published bound promises to accept was ' +
+        'refused 413. Nothing in the test tree could have caught it: the only ' +
+        '`payloadMaxBytes` reference anywhere in it sets the bound to 32 and posts an ' +
+        'over-length PNG, which is the other side of the comparison and passes either way. This ' +
+        'plant is the shipped line restored exactly, and the spec it reddens asserts the ' +
+        'arithmetic over nine bounds rather than the three sizes a case happens to post, because ' +
+        'a formula is where the property lives.',
+    },
+    {
+      id: 'mut.ai_d8_i5_the_doctor_row_goes_quiet_again',
+      pattern: 'D8-I5',
+      location: 'packages/ai/src/services/ai_companion_check.ts',
+      anchor: '      const bounds = resolveCompanionSettings(companion, ai?.heartbeatMs)',
+      replacement:
+        '      const bounds = resolveCompanionSettings(companion, ai?.heartbeatMs)\n' +
+        '      void bounds\n' +
+        '      if (companion.tokenTtlMs === undefined && companion.payloadMaxBytes === undefined) {\n' +
+        '        return issues\n' +
+        '      }',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the witness and not a scan: `behavior_ai_companion_check.spec.ts` goes red on this in ' +
+          'four of its five cases, watched by name on 2026-11-22. No auditor under `scripts/` ' +
+          'reads what a doctor row SAYS, and a rule requiring the row to be unconditional would ' +
+          'be a grep for the absence of an `if`, which the next refactor defeats by moving the ' +
+          'gate one function up',
+      },
+      severity: 'low',
+      reviewed: '2026-11-22',
+      closedBy: '2d8562c',
+      why:
+        'ROUND 1 LOCATION 117, RESTORED AS THE GATE RATHER THAN AS THE LITERAL, and the choice ' +
+        'between those two is the finding. The shipped row was wrong twice over: the gate meant a ' +
+        "host who configured nothing got NO row, and the `?? 'the default'` interpolation meant " +
+        'a host who configured one of the two fields got a sentence answering the question with ' +
+        'the name of the answer. The gate is the stronger plant because it is the half that ' +
+        'cannot be noticed: a row that reads badly is a row somebody can read, while a row that ' +
+        'never appears is indistinguishable from a healthy deployment, and the deployment it hides ' +
+        'from is the one that configured nothing and is therefore least likely to know what its ' +
+        'bounds are. `void bounds` keeps the resolver call so the plant is the GATE alone and not ' +
+        'a second edit removing the reader, which would have measured the import rather than the ' +
+        'condition.',
+    },
+    {
+      id: 'mut.ai_d8_i5_the_boot_validator_folds_a_default_again',
+      pattern: 'D8-I5',
+      location: 'packages/ai/src/validate_config.ts',
+      anchor: '  const bounds = resolveCompanionSettings(companion)',
+      replacement:
+        '  const sessionTtl = companion.sessionTtlMs ?? DEFAULT_AI_COMPANION_SESSION_TTL_MS\n' +
+        '  const tokenTtl = companion.tokenTtlMs ?? DEFAULT_AI_COMPANION_TOKEN_TTL_MS\n' +
+        '  const bounds = { sessionTtlMs: sessionTtl, tokenTtlMs: tokenTtl }',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-single-resolver.mjs',
+        auditor: 'checkNoForeignFallback',
+      },
+      severity: 'low',
+      reviewed: '2026-11-22',
+      closedBy: '2d8562c',
+      why:
+        'THE THIRD INSTANCE NOBODY FILED, which is why this mutant has a real guard while the two ' +
+        'above have tickets. P5 names `:614` and `ai_companion_check.ts:52` and then observes a ' +
+        'third reading of the same bounds that round 1 never filed: the boot validator restating ' +
+        'the TTL defaults by hand. This plant is that restatement, and it is caught by rule 1 of ' +
+        'the scan reading the `??` operands off the TypeScript AST. A TEXT WINDOW WOULD NOT DO, ' +
+        'in both directions: prettier wraps the fallback across two lines as soon as the line is ' +
+        'long enough, so a line-wise rule reads the wrapped form as clean, and a window wide ' +
+        'enough to catch the wrap also fires on `const a = x ?? 1` standing above an unrelated ' +
+        'mention of the constant, which is a guard red over correct code. The replacement keeps ' +
+        'the `bounds` name so the comparison below it still compiles and the plant measures the ' +
+        'FOLD rather than a broken program, which is the error `nulls.ts` own docblock warns ' +
+        'about from the other side.',
+    },
+    {
+      id: 'mut.ai_d8_i5_boot_validation_takes_an_edge_onto_the_gate_chain',
+      pattern: 'D8-I5',
+      location: 'packages/ai/src/validate_config.ts',
+      anchor: "import { resolveCompanionSettings } from './companion_settings.js'",
+      replacement:
+        "import { resolveCompanionSettings } from './companion_settings.js'\n" +
+        "import { runAiGateChain } from '../access/gate_chain.js'",
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-validate-config-is-leaf.mjs',
+        auditor: 'checkNothingHeavyIsReached',
+      },
+      severity: 'low',
+      reviewed: '2026-11-22',
+      closedBy: '2d8562c',
+      why:
+        'THE REGRESSION P5 MOVED THE RESOLVER TO PREVENT, planted at the file that pays for it. ' +
+        '`validate_config.ts` calls itself eager, pure validation and is reached from ' +
+        '`config_preset.ts` and the public barrel, so whatever it imports is loaded when a host ' +
+        'CONSTRUCTS its configuration, before anything has booted. The obvious way to give it a ' +
+        'reader was to import the controller, and that would have put the gate chain, the token ' +
+        'mint, the image gate, the audit seam, the session store and the rate limiter on every ' +
+        'host config file. WHAT THE PLANT MEASURED THAT THE RULE WAS WRITTEN FOR: a single ' +
+        'import of the controller produced THIRTY findings, all seven forbidden modules reached ' +
+        'transitively plus four escaped directories, which is why the rule holds the closure ' +
+        'rather than the direct edge. This arm plants one hop short of that on purpose, a module ' +
+        'the controller itself imports, because the way this regresses in practice is not an ' +
+        'edge onto the controller, which a reviewer stops, but an edge onto a rail module a ' +
+        'reviewer reading one diff cannot evaluate.',
+    },
+  ],
 } as const satisfies Record<string, readonly Mutant[]>

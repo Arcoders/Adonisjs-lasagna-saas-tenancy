@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 128,
-    "closed": 55,
-    "byHand": 67,
+    "open": 126,
+    "closed": 57,
+    "byHand": 69,
     "repaired": 20
   },
   "rows": [
@@ -273,10 +273,12 @@
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:614",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (Math.ceil(((data as string).length * 3) / 4) > settings.payloadMaxBytes) {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "2d8562c",
+      "reason": "Location 115, the pre-decode base64 bound refusing a payload of exactly `payloadMaxBytes` as too large. The anchor is `if (Math.ceil(((data as string).length * 3) / 4) > settings.payloadMaxBytes) {` and that expression is gone rather than adjusted, which is the whole of why this closes cleanly: the comparison reads `data.length > maxBase64CharsFor(settings.payloadMaxBytes)` now, so the character count is DERIVED from the byte bound instead of being a second, independently rounded reading of the same relation.\n\nTHE DEFECT WAS NOT AN OFF-BY-ONE AND THE DISTINCTION IS THE REPAIR. Both roundings were defensible on their own: `ceil(length * 3 / 4)` is a correct upper bound on the bytes a base64 string of that length can carry, and the bound it was compared against was correct too. They disagree because 262144 bytes encode to 349528 characters and `ceil(349528 * 3 / 4)` is 262146, two more than the ceiling, so the one payload the published bound promises to accept was refused 413. Removing the second rounding leaves nothing to disagree. The slack is one-sided by construction now, at most two bytes admitted too many and never one refused, and the decoded `bytes.length > payloadMaxBytes` check settles those two, which is why the pre-filter is allowed to be loose in that direction and not in the other.\n\nTHE WITNESS IS ARITHMETIC OVER EVERY BOUND A HOST CAN SET, not the three sizes a spec happens to post, because a formula is where this property lives: `behavior_companion_payload_boundary.spec.ts` asserts over nine bounds that the admitted byte count is never below the bound and never more than two above it, and separately that Node's own encoder agrees with the formula, since a client's encoder has to match it. Two of its five cases went red against the restored arithmetic, watched by name, one at the default bound and one at a configured 1000, which is deliberately not a multiple of three so the rounding the defect lived in is exercised rather than assumed away. No spec had ever posted a boundary payload: the only `payloadMaxBytes` reference in the whole test tree sets the bound to 32 and posts an over-length PNG, which is the other side of the comparison and passes either way."
     },
     {
       "location": "packages/ai/src/gateway/ai_embed_controller.ts:258",
@@ -1071,10 +1073,12 @@
     {
       "location": "packages/ai/src/services/ai_companion_check.ts:52",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (companion.tokenTtlMs !== undefined || companion.payloadMaxBytes !== undefined) {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "2d8562c",
+      "reason": "Location 117, the doctor check reporting the word \"the default\" instead of the bound, and reporting nothing at all on a default deployment. The anchor is the gate itself, `if (companion.tokenTtlMs !== undefined || companion.payloadMaxBytes !== undefined) {`, and it is gone: the row is unconditional and reads the resolver, so every value in it is a number.\n\nWRONG IN TWO WAYS AT ONCE, both on the deployment most likely to be reading it. A host that configured nothing matched neither arm and got NO row, so the check was silent exactly where an operator has nothing else to consult; a host that configured one of the two got \"a payload of up to the default bytes\", a sentence that answers the question with the name of the answer. The operator asking it has an incident in front of them, and whether a field was DECLARED is not what they want to know: the defaults are this package's, the ceilings clamp what a host wrote, and the number that matters is the one a request will run under.\n\nWHAT MADE THIS REPAIRABLE AT ALL WAS P5's MOVE AND NOT THIS LINE. `diagnostics/` may reach `config/` and `runtime/` only, and `resolveCompanionSettings` lived inside `companion/ai_companion_controller.ts`, which value-imports the gate chain, the token mint, the image gate, the audit seam, the session store and the rate limiter. The leaf is what let the reader be added for no new edge, which is also why `:130` records that the move alone closed nothing: it relocated the clamp and wired no knob.\n\nAND THE ROW STILL CARRIES NO RATE BOUND, which is declared rather than forgotten. P5's interpolation list names `handoffPerMinute` and `handoffPerTenantPerMinute`; both are rate bounds nothing in this package reads, `handoffPerMinute` being locations 118 and 132 themselves, so printing either would make this check report a protection that does not exist, a worse answer than the `'the default'` it replaces. `behavior_ai_companion_check.spec.ts` pins their ABSENCE so the change that makes them real has to come back here, and four of its five cases went red against the restored gate and literal."
     },
     {
       "location": "packages/ai/src/services/ai_compliance_check.ts:45",
