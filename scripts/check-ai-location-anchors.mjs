@@ -378,7 +378,19 @@ const TOTAL = 183
  * absence of a statement under it, so the repair leaves its line quiet. That is the floor being a
  * floor in both directions, which this file already records, met once more from the same side.
  */
-const CLOSED_FLOOR = 66
+/*
+ * 70 AFTER X2 (D3-I2), over FOUR locations of which only two are its own.
+ * `field_predicates.ts:125` and `reference_gate.ts:209` are D3-I2's filings. The other two,
+ * `image_prepare.ts:96` and `:97`, are D11-I3's, closed one rail early BY THEIR PRODUCER, and
+ * that is the ordering D11's own analysis asks for rather than an overreach: it says the abort
+ * arm is "fed by the `HostCallFailure = 'caller_aborted'` value D3-I2 landed" and "I am not
+ * building a second abort classifier". D3-I2 produces the cause, D11-I3 maps it to a fault, and
+ * repairing the producer removed the filed lines. D11-I3's remaining locations are untouched.
+ *
+ * Worth knowing before the images rail opens, because its work list now reads two rows shorter
+ * than its document does.
+ */
+const CLOSED_FLOOR = 70
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

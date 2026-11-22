@@ -38,6 +38,25 @@ import type { Mutant } from '../closed_patterns.js'
  *
  * ## THE SECOND ROW IS THE ONE THAT MEASURED ITS OWN GUARD
  *
+ * ## RULE 6 REFUSED A FOURTH LEGITIMATE MUTANT HERE, and it is the same class the register
+ * ## already records three times
+ *
+ * X2's sharpest plant is not in this file and cannot be. The three-way discrimination used to be
+ * written out at four call sites and is now in `runHostCallback`, so the ordering that separates a
+ * client going away from a seam running out of time lives in
+ * `packages/ai/src/gateway/host_deadline.ts`, and the round filed no location in that module: its
+ * filings are at the CONSUMERS, where the cause is now merely consumed. Rule 6 ties a mutant to a
+ * file the anchor census names, so the mutant is refused, exactly as it was twice in D4 and once
+ * in D7 when a repair extracted a control into a file the census can never name.
+ *
+ * THE PLANT WAS MADE AND WATCHED ANYWAY, which is the posture those three refusals already set.
+ * Disarming the parent test with `if (false as boolean)` leaves every cause named and the function
+ * compiling, and reddens three cases at once with `expected 'seam_deadline' to equal
+ * 'caller_aborted'`: two in `behavior_host_deadline.spec.ts` and one in
+ * `behavior_field_predicates.spec.ts`, which is the whole package's disconnects coming back as the
+ * seam running out of time. That is both the value of having one place that decides and its cost,
+ * and the corpus has no way to hold it.
+ *
  * `mut.ai_d3_i3_the_hang_up_falls_through_the_loop` is the shipped defect, and planting it in the
  * real file is what found that `check-ai-total-code-maps.mjs` was GREEN over it while that guard's
  * own self-test passed 19/19: rule 3 brace-matched from the first `{` after the function's name,
@@ -164,6 +183,39 @@ export const D3_MUTANTS = {
         'watched at all, because `fakeSpine` answered `continue` where the real spine aborts, so ' +
         'a refused fragment was a fragment that silently did not happen and every abort-shaped ' +
         'property of this controller was undrivable from that file.',
+    },
+  ],
+  'D3-I2': [
+    {
+      id: 'mut.ai_d3_i2_a_non_answer_is_recorded_as_a_failure',
+      pattern: 'D3-I2',
+      location: 'packages/ai/src/gateway/field_predicates.ts',
+      anchor:
+        "  if (returned === true) return 'held'\n" +
+        "  if (returned === false) return 'failed'\n" +
+        "  return 'no_answer'",
+      replacement:
+        "  if (returned === true) return 'held'\n" + "  return 'failed'\n" + "  return 'no_answer'",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          "the witnesses and not a scan: `a rule that did not answer is not a rule that failed` in `behavior_field_predicates.spec.ts` goes red on the recorded verdict, and the emission matrix's `guard.ai_predicate_no_answer` recipe goes red because the event never fires, both watched on 2026-11-22. A scan cannot hold this: whether three cases are distinguished inside a three-line function is a question about that function's body, and the mechanism available is the one the repair took, a renamed field with a sole producer, which forces every READ to be revisited and cannot force the producer to be right. That is why the producer was given its own cases before the type was allowed to mean anything",
+      },
+      severity: 'medium',
+      reviewed: '2026-11-22',
+      closedBy: '82fb4b7',
+      why:
+        'THE SHIPPED READING, WHICH WAS `=== true` AT THE CALL SITE. A host rule is typed ' +
+        '`=> boolean | Promise<boolean>`, and a JavaScript function whose branch lost its ' +
+        '`return` resolves `undefined`, which is not a boolean and is not a verdict either. ' +
+        'Everything that was not `true` became `false`, so a rule that never ran its comparison ' +
+        'was recorded as a rule that FAILED, in an append-only derivation trace that a person ' +
+        'reads when they are asked why an answer shipped. On a `warn` rule the answer went out ' +
+        'carrying that record, and the rule’s author would have read it as their comparison ' +
+        'having been evaluated and come out false. The plant collapses the two arms back ' +
+        'together inside the sole producer, which is where the reading lives now, and the ' +
+        'unreachable third line is left in place so the file still compiles and the function ' +
+        'still looks like it distinguishes three things.',
     },
   ],
   'D3-I4': [

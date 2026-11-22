@@ -302,7 +302,17 @@ export const HARVEST = {
   // walk sharing one counter from one root cannot refuse what validation accepted, which is the
   // case that fails under two counters while every other one passes. sol unchanged at 809 and at
   // its declared floor of five, with the five names read rather than carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2895 },
+  // 2901 after X2, over no new spec file again and six cases net across three existing ones, so
+  // `atSpecFiles` cannot see this rail either. The net hides a REWRITE rather than additions:
+  // `behavior_host_deadline.spec.ts` imported the two halves X2 made module-private, so all
+  // thirteen of its cases were re-driven through `runHostCallback`, which hands `work` the
+  // composed signal and therefore lets a test capture it and assert on it exactly as a host does.
+  // Every property survived and three were added, the sharpest being the ORDERING: a throw must
+  // be classified before `dispose` aborts the child, which was a comment repeated at four call
+  // sites and is a case now. Three OTHER specs were corrected rather than added, in three
+  // different files, each named for the property this rail makes true while asserting the
+  // half-measure its own title denies. sol unchanged at 809 and at its declared floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2901 },
 }
 
 /**

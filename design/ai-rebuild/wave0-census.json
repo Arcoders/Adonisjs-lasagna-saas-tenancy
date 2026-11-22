@@ -33,7 +33,7 @@
         "metrics": 11,
         "compliance": 14,
         "quotas": 37,
-        "ai": 2895
+        "ai": 2901
       }
     }
   },
@@ -74,7 +74,7 @@
     ]
   },
   "runtimeGuards": {
-    "declared": 59,
+    "declared": 60,
     "withNoEmitSite": []
   }
 }
