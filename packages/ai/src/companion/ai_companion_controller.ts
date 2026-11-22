@@ -34,7 +34,11 @@ import type AiRateLimiter from '../cost/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../cost/ai_rate_limiter.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import type { AiConfig } from '../config/define_config.js'
-import { resolveCompanionSettings, type CompanionSettings } from '../config/companion_settings.js'
+import {
+  maxBase64CharsFor,
+  resolveCompanionSettings,
+  type CompanionSettings,
+} from '../config/companion_settings.js'
 import type { CompanionSessionRecord } from './companion_envelope.js'
 import {
   AI_COMPANION_HEADER,
@@ -813,10 +817,14 @@ export default class AiCompanionController {
       this.#refusePayload(tenant, sessionId, 'companion_payload_unsupported', 'no_data')
     }
 
-    // The base64 length bounds the decode before it happens, so an over-length body
-    // is refused without allocating the buffer it describes. Four base64 characters
-    // carry three bytes, so this is an upper bound on what the decode can produce.
-    if (Math.ceil(((data as string).length * 3) / 4) > settings.payloadMaxBytes) {
+    // The base64 length bounds the decode before it happens, so an over-length body is refused
+    // without allocating the buffer it describes. The ceiling is DERIVED from the authoritative
+    // byte bound by `maxBase64CharsFor` rather than restated here: this line used to compute
+    // `Math.ceil((length * 3) / 4)` against the same number, which is the same relation rounded
+    // independently, and it rounded so that a payload of exactly `payloadMaxBytes` was refused as
+    // too large. It can now over-admit by at most two bytes' worth of characters and never
+    // over-refuse, and the decoded check below is what settles those two bytes.
+    if ((data as string).length > maxBase64CharsFor(settings.payloadMaxBytes)) {
       this.#refusePayload(tenant, sessionId, 'companion_payload_too_large', 'declared_length')
     }
 

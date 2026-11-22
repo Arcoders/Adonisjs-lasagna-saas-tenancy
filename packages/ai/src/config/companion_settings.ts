@@ -122,3 +122,27 @@ function clamp(value: number | undefined, fallback: number, ceiling: number): nu
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) return fallback
   return Math.min(value, ceiling)
 }
+
+/**
+ * The longest base64 string that can carry `maxBytes`, used to bound a decode before it happens.
+ *
+ * A FUNCTION OF THE AUTHORITATIVE BOUND RATHER THAN A SECOND READING OF IT, which is the whole
+ * point. The handoff used to pre-filter with `Math.ceil((data.length * 3) / 4) > payloadMaxBytes`,
+ * an independently rounded restatement of the same relation, and it rounded the wrong way: a
+ * payload of exactly `payloadMaxBytes` encodes to `4 * ceil(262144 / 3)` = 349528 characters,
+ * whose `ceil(349528 * 3 / 4)` is 262146, so the one payload the published bound promises to
+ * accept was refused as too large. Deriving the character count from the byte count cannot make
+ * that mistake, because there is only one relation and one place it is written.
+ *
+ * THE DIRECTION OF THE SLACK IS THE PROPERTY, and it is arithmetic rather than a test. Base64
+ * carries three bytes in four characters, so `4 * ceil(maxBytes / 3)` is the exact padded length
+ * of the largest admissible payload. A string that long decodes to at most `3 * ceil(maxBytes / 3)`
+ * bytes, which exceeds `maxBytes` by at most two, so this filter can over-admit by two bytes'
+ * worth and can NEVER over-refuse. The decode's own `bytes.length > payloadMaxBytes` check is what
+ * settles those last two bytes, which is why the pre-filter is allowed to be loose in that
+ * direction and not in the other: a cheap bound that refuses a legitimate payload is a bug, and a
+ * cheap bound that admits two bytes too many is a buffer the real check then rejects.
+ */
+export function maxBase64CharsFor(maxBytes: number): number {
+  return 4 * Math.ceil(maxBytes / 3)
+}

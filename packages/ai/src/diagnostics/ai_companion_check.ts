@@ -1,5 +1,6 @@
 import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
+import { resolveCompanionSettings } from '../config/companion_settings.js'
 import { aiCompanionGateRisk } from '../boot/mount_gate.js'
 
 /**
@@ -44,22 +45,43 @@ export function aiCompanionCheck(getAiConfig: () => AiConfig | undefined): Docto
         })
       }
 
-      // Two numbers rather than a verdict on them. Both are inside bounds the boot
-      // validation already enforced, so there is nothing here to fail; what an
-      // operator wants at 3am is to read the values without going to find the config
-      // file, because "how long was that token good for" is the first question after
-      // a token turns up somewhere it should not have.
-      if (companion.tokenTtlMs !== undefined || companion.payloadMaxBytes !== undefined) {
-        issues.push({
-          code: 'ai_companion_bounds',
-          severity: 'info',
-          message:
-            'multitenancy/ai: the companion handoff accepts a pairing token for ' +
-            `${companion.tokenTtlMs ?? 'the default'} ms and a payload of up to ` +
-            `${companion.payloadMaxBytes ?? 'the default'} bytes. A token is single-use and ` +
-            'burned before the payload is written.',
-        })
-      }
+      // The bounds a request will actually run under, read off the one resolver that decides
+      // them, and UNCONDITIONAL. Both halves of that are repairs.
+      //
+      // It used to be gated on `tokenTtlMs !== undefined || payloadMaxBytes !== undefined` and to
+      // interpolate `companion.tokenTtlMs ?? 'the default'`, so a deployment that configured
+      // nothing got no row at all, and one that configured only the token TTL got a row reading
+      // "a payload of up to the default bytes". The operator asking this question at 3am has an
+      // incident in front of them and the phrase "the default" is the one answer that does not
+      // help: the defaults are this package's, the ceilings clamp what a host wrote, and whether a
+      // field was declared is not what anybody wants to know. A resolved deployment always has
+      // numbers, so the row always has numbers.
+      //
+      // Reading `resolveCompanionSettings` is what makes that possible and it is the reason the
+      // resolver is a leaf. This module may not value-import the controller, which is where the
+      // function lived: that module pulls in the gate chain, the token mint, the image gate, the
+      // audit seam, the session store and the rate limiter, and `diagnostics/` is permitted to
+      // reach `config/` and `runtime/` only.
+      // WHAT THIS ROW DELIBERATELY DOES NOT REPORT YET, which diverges from P5's own
+      // interpolation list and is the honest half of this change. That list names
+      // `handoffPerMinute` and `handoffPerTenantPerMinute`, and both are rate bounds that NOTHING
+      // in this package reads today: `handoffPerMinute` is resolved, clamped, boot-validated and
+      // published, and the grep for a consumer answers zero, which is locations 118 and 132 and
+      // is P1's whole subject. Printing "at up to 12 handoffs per minute" in a doctor row would
+      // tell an operator reading it after an incident that a bound held when nothing enforced it,
+      // which is a worse answer than the `'the default'` this row replaces and is the exact class
+      // the bundle exists to close. The two rate numbers join this message in the change that
+      // makes them true, and not before.
+      const bounds = resolveCompanionSettings(companion, ai?.heartbeatMs)
+      issues.push({
+        code: 'ai_companion_bounds',
+        severity: 'info',
+        message:
+          'multitenancy/ai: the companion handoff accepts a pairing token for ' +
+          `${bounds.tokenTtlMs} ms and a payload of up to ${bounds.payloadMaxBytes} bytes, ` +
+          `and one principal may hold ${bounds.maxStreamsPerUser} concurrent streams. ` +
+          'A token is single-use and burned before the payload is written.',
+      })
 
       return issues
     },

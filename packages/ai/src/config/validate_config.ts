@@ -1,5 +1,6 @@
 import { isIP } from 'node:net'
 import { checkToolDefinition } from './tool_definition_shape.js'
+import { resolveCompanionSettings } from './companion_settings.js'
 import { AI_AUDIT_ANCHOR_MODES } from './constants.js'
 import { FAILURE_POLICIES } from '@adonisjs-lasagna/sol/observability'
 import { isInternalAddressLiteral, validateExternalHttpsUrl } from '@adonisjs-lasagna/sol/egress'
@@ -84,8 +85,6 @@ import {
   MAX_TOOL_RESULT_CHARS,
   MAX_TOOL_TIMEOUT_MS,
   MAX_TOOLS_PER_ROUND,
-  DEFAULT_AI_COMPANION_SESSION_TTL_MS,
-  DEFAULT_AI_COMPANION_TOKEN_TTL_MS,
   MAX_AI_COMPANION_HANDOFF_PER_MINUTE,
   MAX_AI_COMPANION_PAYLOAD_BYTES,
   MAX_AI_COMPANION_SESSION_TTL_MS,
@@ -754,19 +753,37 @@ function assertCompanionConfig(companion: AICompanionConfig | undefined): void {
     MAX_AI_COMPANION_HANDOFF_PER_MINUTE
   )
 
-  // The cross-field rule, checked against the RESOLVED values rather than the
-  // declared ones, so a host that sets only one of the two is judged on what will
-  // actually run. A token is a capability to write into a session; outliving it
-  // means the phone gets a refusal it cannot act on, minutes after the desk said
-  // the pairing was live.
-  const sessionTtl = companion.sessionTtlMs ?? DEFAULT_AI_COMPANION_SESSION_TTL_MS
-  const tokenTtl = companion.tokenTtlMs ?? DEFAULT_AI_COMPANION_TOKEN_TTL_MS
-  if (tokenTtl >= sessionTtl) {
+  // The cross-field rule, checked against the RESOLVED values rather than the declared ones, so a
+  // host that sets only one of the two is judged on what will actually run. A token is a
+  // capability to write into a session; outliving it means the phone gets a refusal it cannot act
+  // on, minutes after the desk said the pairing was live.
+  //
+  // RESOLVED BY THE ONE RESOLVER, which is the repair rather than a tidy. These two lines read
+  // `companion.sessionTtlMs ?? DEFAULT_AI_COMPANION_SESSION_TTL_MS` and its twin, a third and
+  // fourth reading of bounds `resolveCompanionSettings` already folds, and the third instance of
+  // the class nobody filed: a `??` beside a `DEFAULT_AI_COMPANION_*` constant is how two readers
+  // of one fact drift apart, because the clamp lives in one of them and not the other. The
+  // THIS CHANGE IS BEHAVIOUR-NEUTRAL AND THE REASON IS WORTH THE LINE, because the first version
+  // of this comment claimed otherwise and was wrong. It argued that the old pair applied no
+  // ceiling, so a host above `MAX_AI_COMPANION_SESSION_TTL_MS` would be judged on the number it
+  // wrote while the request path ran on the clamped one. It cannot happen: the five
+  // `assertBoundedInteger` calls above refuse any value that is not a positive integer within its
+  // ceiling, so every config that reaches this line has declared and resolved values that are
+  // equal by construction, and the clamp has nothing left to do. What this buys is therefore the
+  // single-resolver property and not a repaired comparison, which is the honest reading and the
+  // one the guard enforces.
+  //
+  // Importing the resolver is permitted and nothing heavier is: this file calls itself eager, pure
+  // validation and is reached from `config_preset.ts` and the public barrel, which means from a
+  // host's configuration file at boot. `check-ai-validate-config-is-leaf.mjs` is what keeps that
+  // true, because the regression is an import and not a statement.
+  const bounds = resolveCompanionSettings(companion)
+  if (bounds.tokenTtlMs >= bounds.sessionTtlMs) {
     fail(
-      `[ai] config.ai.companion.tokenTtlMs is ${tokenTtl} and the session lives ${sessionTtl}. ` +
-        `A pairing token that outlives its session addresses a key that is already gone, so ` +
-        `every late handoff is refused after the phone has taken the photograph. Lower ` +
-        `tokenTtlMs, or raise sessionTtlMs.`
+      `[ai] config.ai.companion.tokenTtlMs resolves to ${bounds.tokenTtlMs} and the session ` +
+        `lives ${bounds.sessionTtlMs}. A pairing token that outlives its session addresses a key ` +
+        `that is already gone, so every late handoff is refused after the phone has taken the ` +
+        `photograph. Lower tokenTtlMs, or raise sessionTtlMs.`
     )
   }
 }

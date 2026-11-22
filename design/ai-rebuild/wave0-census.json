@@ -7,12 +7,12 @@
   ],
   "derivedBy": "design/ai-rebuild/build-wave0-census.mjs",
   "suite": {
-    "specFiles": 342,
+    "specFiles": 344,
     "byTier": {
       "@architecture/boundaries": 35,
       "@architecture/contracts": 15,
       "@architecture/docs": 12,
-      "@guarantees/behavior": 118,
+      "@guarantees/behavior": 120,
       "@guarantees/isolation": 11,
       "@guarantees/performance": 5,
       "@guarantees/resilience": 27,
