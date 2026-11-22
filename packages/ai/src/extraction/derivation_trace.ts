@@ -35,6 +35,24 @@ import type { ResolvedReference } from './reference_gate.js'
  * moment rather than to the record.
  */
 
+/** Whether the gate did anything worth recording on its own. */
+function spoke(output: DerivationOutput): boolean {
+  return (
+    output.redactions > 0 ||
+    output.dlpBlocked ||
+    output.diverged ||
+    Object.keys(output.dlpMatches).length > 0
+  )
+}
+
+/** A gate that did nothing, which is what a deployment with no detectors and no hook has. */
+const EMPTY_OUTPUT: DerivationOutput = {
+  redactions: 0,
+  dlpMatches: {},
+  dlpBlocked: false,
+  diverged: false,
+}
+
 /**
  * The longest trace a deployment's own declarations can produce, in characters.
  *
@@ -117,6 +135,40 @@ export interface DerivationRule {
   readonly verdict: PredicateAnswer
 }
 
+/**
+ * What the output gate did on the way out, as counts and booleans.
+ *
+ * X1's clause (c). These three figures were BUILT on every extraction and read by
+ * nobody: `#fragmentGate` created a `RedactionStats`, an `OutputWindowStats` and a
+ * `DlpStats` per call and dropped all three on the floor, which is the shape
+ * `01-diagnosis.md` calls R4, a control that is resolved, validated, documented and
+ * then read by no one. Sixty per cent of the old core's defects are that shape or
+ * its sibling.
+ *
+ * They belong HERE and not on a new audit column, which is the cheaper answer and
+ * also the truer one: the trace is already the record of how an answer came to be,
+ * and "a detector matched twice and the host's hook masked one span" is exactly
+ * that. It needs no migration and no change to a published sink, and it inherits
+ * the property that makes this record safe to keep: every field is a count or a
+ * boolean, so there is nothing a tenant's data could travel in. The detector NAMES
+ * are the host's own vocabulary, on the same footing as a rule name.
+ *
+ * `diverged` is the one worth reading twice. It means an inspector rewrote part of
+ * a window that had already gone to the socket, so the stream aborted rather than
+ * deliver half a secret masked and half of it not. On a one-shot nothing has gone
+ * to a socket, so it reports what the window would have refused.
+ */
+export interface DerivationOutput {
+  /** Spans the host's `redactOutput` hook rewrote or refused. */
+  readonly redactions: number
+  /** Detector name to span count, for the detectors that fired. Host vocabulary. */
+  readonly dlpMatches: Readonly<Record<string, number>>
+  /** True when a match aborted the answer (`onMatch: 'block'`). */
+  readonly dlpBlocked: boolean
+  /** True when an inspector rewrote already-committed bytes. See the docblock. */
+  readonly diverged: boolean
+}
+
 /** One identifier the answer carried and whether the host found it. */
 export interface DerivationReference {
   readonly path: string
@@ -133,6 +185,8 @@ export interface DerivationTrace {
   readonly references: readonly DerivationReference[]
   /** The review rules that fired, by name. Never the sentence they rendered. */
   readonly review: readonly string[]
+  /** What the output gate did on the way out. See {@link DerivationOutput}. */
+  readonly output: DerivationOutput
 }
 
 /**
@@ -150,6 +204,13 @@ export function buildDerivationTrace(input: {
   readonly rules: readonly PredicateOutcome[]
   readonly references: readonly DerivationReference[]
   readonly review: readonly string[]
+  /**
+   * What the gate did, which used to be built and dropped. Optional because this
+   * function is pure and several specs call it bare; absent reads as a gate that
+   * did nothing, which is the truthful default for a deployment with no detectors
+   * and no hook.
+   */
+  readonly output?: DerivationOutput | undefined
   /**
    * Whose extraction this is, for the guard event when the trace is DROPPED.
    *
@@ -181,13 +242,23 @@ export function buildDerivationTrace(input: {
       resolved: reference.resolved,
     })),
     review: [...input.review],
+    // Copied field by field like everything above it, and for the same reason: a
+    // stats bag that grows a value-carrying property upstream does not silently
+    // arrive here. `dlpMatches` is rebuilt from the Map rather than spread, because
+    // a Map does not survive `JSON.stringify` and would have serialized as `{}`.
+    output: input.output ?? EMPTY_OUTPUT,
   }
 
   if (
     trace.fields.length === 0 &&
     trace.rules.length === 0 &&
     trace.references.length === 0 &&
-    trace.review.length === 0
+    trace.review.length === 0 &&
+    // A gate that did nothing is nothing to say, so it must not on its own make an
+    // otherwise-empty trace worth writing: that would turn `null`, which means "this
+    // deployment keeps no per-field derivation", into a row for every extraction.
+    // A gate that DID something is worth a row even with no rules declared.
+    !spoke(trace.output)
   ) {
     return null
   }

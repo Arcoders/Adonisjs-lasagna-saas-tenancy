@@ -2173,6 +2173,32 @@ export const REGISTER = [
     why: "P5's import half, three rules over `packages/ai/src`, holding the property the document was reaching for in a form this tree admits. Rule 1 forbids SEVEN named modules in the TRANSITIVE value-edge closure of the entry, the controller plus the six whose load cost is the reason the leaf exists, and transitive is the whole point: the way this regresses is not `validate_config -> controller`, which a reviewer stops, but a validator reaching a rail module that reaches one of these, which no reviewer reading one diff can see. WATCHED: one planted value import of the controller produced THIRTY findings, all seven forbidden modules plus four escaped directories, which is the argument for the transitive form stated as a measurement. Type-only edges are ignored because they are erased, which is why the controller's own `import type AiRateLimiter` beside its value import of the same module is not a contradiction; a bare side-effect import IS counted, since the module runs, which is the case `carry-readers.mjs` was found blind to in the kernel bundle; a mixed named list is an edge, since one value binding loads the module. Rule 2 is the direction that forbids nothing and the state it covers is the SHIPPED one: an entry that stops reaching the resolver is a boot validator judging bounds it does not resolve, which is how the TTL defaults came to be restated by hand with no ceiling, and a deny list alone is green over it. Rule 3 is the conservative half, because rule 1 can only forbid a module somebody has already written and is blind to a heavy module created tomorrow: the closure must stay inside FOUR admitted directories, `config/` being the entry's own and the other three being exactly the TARGET_RULES rows `src/module_graph.ts` already carries for this file, so this guard agrees with the module graph rather than inventing a second opinion about it. A fifth directory is a finding, which costs a conversation rather than an incident. WHAT IT CANNOT DO, said in its own header: it prevents the import-graph regression and not the restatement, so an author who COPIES the resolver's body into this file satisfies every rule here. `check-ai-single-resolver.mjs` is the one that catches that, and the two are a pair. 21 self-test cases",
   },
   {
+    file: 'check-ai-answer-minted.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 06-extraction.md, X1 (D3-I1), the rail's critical",
+    // WHAT THE TYPES ALREADY DO, so this row does not claim it. `AdmittedPayload` is a branded
+    // string over a non-exported `unique symbol` and `AdmittedToolCall.arguments` carries it, so
+    // re-adding the capture and reading the answer from it is `TS2322` at the repair loop's `raw:`
+    // assignment. WATCHED, by planting the shipped shape whole. The gate chain takes a
+    // `MeasuredFragment`, so a new gate has to confront which carrier the payload is on rather
+    // than reaching for `.data`, and `target` is required on `runOneShot`, which closes the
+    // `?? oneShotStreamTarget()` escape X7 also names.
+    //
+    // WHAT NO TYPE REACHES is the capture COMING BACK, and the cast. A producer can read
+    // `fragment.toolCall` tomorrow and push it into a local array, which compiles: the brand stops
+    // the value being USED as an answer and nothing stops it being collected. So the scan is half
+    // the mechanism and not decoration, in the design's own words. WATCHED FAILING AGAINST THE
+    // REAL TREE on the shipped line, where it reports both the read and the push, and restored by
+    // the inverse edit.
+    //
+    // THE EXEMPTION IS THE INVARIANT'S OWN HONESTY BOUND and is recorded rather than worked
+    // around: `tool_loop.ts` captures calls beside the gate exactly as the extract path did,
+    // because `buildToolLoopProducer` consumes them INSIDE the producer to drive the next round and
+    // there is no collector to mint from. Known-uncaught, not covered.
+    why: "X1's scannable half, four rules over `packages/ai/src` with comments and all three string forms blanked. Rule 1: `.toolCall` is read in exactly three modules, each with a written reason, held in BOTH directions so a row that stops describing a read is deleted rather than inherited by the next module to take that path. The three are the measure, which is the sole place that decides which carrier a payload travels on; the mint; and the tool loop, which is the honesty bound. Rule 2 holds the one `as AdmittedPayload` in the mint, both ways, because a rule that only forbids goes green the moment the brand stops being produced and then every payload is whatever the compiler inferred. Rule 3 forbids that cast everywhere else and forbids `as unknown as` INSIDE the three carrier modules, which is the laundered form a direct match misses and has no legitimate use where the answer is handled; outside them it is somebody else's rule. Rule 4 is the shipped defect's exact shape, a `.push(` of a `.toolCall`, held everywhere but the one admitted pusher. `toolCalls` and `toolCallId` are deliberately not matched, since they are other things. WHAT IT CANNOT DO: rule 3 reads text, so a cast spelled through an alias escapes it, which buys an author a line that reads as a lie in any diff. 14 self-test cases, their fixtures DERIVED from the reader list rather than naming a path, because a fixture that names one module drifts the moment the list changes",
+  },
+  {
     file: 'check-ai-bound-relations.mjs',
     state: ACTIVE,
     selfTest: true,

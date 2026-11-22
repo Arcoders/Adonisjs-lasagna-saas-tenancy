@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { admittedForTests } from '../../../helpers/admitted_payload.js'
 import { compileExtractSchema } from '../../../../src/extraction/extract_schema.js'
 import {
   extractWithRepair,
@@ -112,7 +113,7 @@ test.group('behavior: the host’s own parseOutput', () => {
     })
     const outcome = await validateStructuredOutput({
       schema,
-      raw: '{"number":"A-1"}',
+      raw: admittedForTests('{"number":"A-1"}'),
       settings: settings({ parseOutput: parser(({ value }) => value) }),
       signal: new AbortController().signal,
     })
@@ -206,7 +207,7 @@ test.group('behavior: asking again, a bounded number of times', () => {
 
   test('one attempt when the first answer is good', async ({ assert }) => {
     const { result, seen } = await run([
-      { kind: 'arguments', raw: '{"number":"A","total":"1.00"}' },
+      { kind: 'arguments', raw: admittedForTests('{"number":"A","total":"1.00"}') },
     ])
     assert.isTrue(result.ok)
     if (result.ok) assert.equal(result.attempts, 1)
@@ -217,8 +218,8 @@ test.group('behavior: asking again, a bounded number of times', () => {
     assert,
   }) => {
     const { result, seen } = await run([
-      { kind: 'arguments', raw: '{"number":"A","total":1.5}' },
-      { kind: 'arguments', raw: '{"number":"A","total":"1.50"}' },
+      { kind: 'arguments', raw: admittedForTests('{"number":"A","total":1.5}') },
+      { kind: 'arguments', raw: admittedForTests('{"number":"A","total":"1.50"}') },
     ])
     assert.isTrue(result.ok)
     if (result.ok) assert.equal(result.attempts, 2)
@@ -227,7 +228,9 @@ test.group('behavior: asking again, a bounded number of times', () => {
   })
 
   test('exhausted re-asks refuse with the LAST failure’s code', async ({ assert }) => {
-    const { result } = await run([{ kind: 'arguments', raw: '{"number":"A","total":1.5}' }])
+    const { result } = await run([
+      { kind: 'arguments', raw: admittedForTests('{"number":"A","total":1.5}') },
+    ])
     assert.isFalse(result.ok)
     if (!result.ok) {
       assert.equal(result.code, 'output_exactness_violated')
@@ -245,7 +248,7 @@ test.group('behavior: asking again, a bounded number of times', () => {
   })
 
   test('zero re-asks is a real posture: one call, then the refusal', async ({ assert }) => {
-    const { result, seen } = await run([{ kind: 'arguments', raw: 'not json' }], {
+    const { result, seen } = await run([{ kind: 'arguments', raw: admittedForTests('not json') }], {
       maxRepairAttempts: 0,
     })
     assert.isFalse(result.ok)
@@ -257,7 +260,7 @@ test.group('behavior: asking again, a bounded number of times', () => {
   })
 
   test('the ceiling holds even when config asks for more', async ({ assert }) => {
-    const { result, seen } = await run([{ kind: 'arguments', raw: 'not json' }], {
+    const { result, seen } = await run([{ kind: 'arguments', raw: admittedForTests('not json') }], {
       maxRepairAttempts: 99,
     })
     assert.isFalse(result.ok)
@@ -268,7 +271,9 @@ test.group('behavior: asking again, a bounded number of times', () => {
   test('a host validator that never answers stops the loop rather than paying again', async ({
     assert,
   }) => {
-    const model = scripted([{ kind: 'arguments', raw: '{"number":"A","total":"1.00"}' }])
+    const model = scripted([
+      { kind: 'arguments', raw: admittedForTests('{"number":"A","total":"1.00"}') },
+    ])
     const result = await extractWithRepair({
       schema: SCHEMA,
       settings: settings({
@@ -288,7 +293,7 @@ test.group('behavior: asking again, a bounded number of times', () => {
 
   test('a client that hangs up does not buy a re-ask nobody will read', async ({ assert }) => {
     const controller = new AbortController()
-    const model = scripted([{ kind: 'arguments', raw: 'not json' }])
+    const model = scripted([{ kind: 'arguments', raw: admittedForTests('not json') }])
     const result = await extractWithRepair({
       schema: SCHEMA,
       settings: settings({ maxRepairAttempts: 3 }),
@@ -312,7 +317,7 @@ test.group('behavior: asking again, a bounded number of times', () => {
     // reads `result.code` cannot see a misattribution, and this is the one defect
     // in the loop that is ONLY a misattribution.
     const controller = new AbortController()
-    const model = scripted([{ kind: 'arguments', raw: 'not json' }])
+    const model = scripted([{ kind: 'arguments', raw: admittedForTests('not json') }])
     const result = await extractWithRepair({
       schema: SCHEMA,
       settings: settings({ maxRepairAttempts: 3 }),
@@ -344,7 +349,7 @@ test.group('behavior: asking again, a bounded number of times', () => {
         properties: { iban: { type: 'string', pattern: '^[A-Z]{2}' } },
       },
     })
-    const model = scripted([{ kind: 'arguments', raw: '{"iban":"NL91"}' }])
+    const model = scripted([{ kind: 'arguments', raw: admittedForTests('{"iban":"NL91"}') }])
     const result = await extractWithRepair({
       schema: unenforceable,
       settings: settings({ maxRepairAttempts: 3 }),
@@ -388,7 +393,7 @@ test.group('behavior: asking again, a bounded number of times', () => {
       },
       configurable: true,
     })
-    const model = scripted([{ kind: 'arguments', raw: '{"number":"A-1"}' }])
+    const model = scripted([{ kind: 'arguments', raw: admittedForTests('{"number":"A-1"}') }])
     const result = await extractWithRepair({
       schema: hostile,
       settings: settings({ maxRepairAttempts: 3 }),

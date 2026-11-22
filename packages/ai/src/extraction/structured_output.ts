@@ -53,6 +53,7 @@ import {
   type HostCallOutcome,
 } from '../runtime/host_deadline.js'
 import { WALK_ROOT } from './walk_depth.js'
+import type { AdmittedPayload } from '../stream/one_shot.js'
 import {
   auditExactness,
   deepSanitize,
@@ -176,8 +177,17 @@ type CheckFailure = SchemaCheckErrorKind | 'unknown_throw'
  * spend every configured re-ask on a model that already said no.
  */
 export type StructuredOutputAttempt =
-  /** The forced tool came back; `raw` is its argument text, unparsed. */
-  | { readonly kind: 'arguments'; readonly raw: string }
+  /**
+   * The forced tool came back; `raw` is its argument text, unparsed.
+   *
+   * `AdmittedPayload` AND NOT `string`, which is X1's inexpressibility claim at the
+   * one line that matters: `{ kind: 'arguments', raw: call.arguments }` cannot be
+   * written from a value the producer captured, because a plain `string` is not
+   * assignable to the brand and the only mint is inside the one-shot collector,
+   * which reads what the output gate RETURNED. Re-adding the capture is therefore
+   * a compile error here as well as a scan violation there.
+   */
+  | { readonly kind: 'arguments'; readonly raw: AdmittedPayload }
   /** The model answered without calling the tool it was told to call. */
   | { readonly kind: 'no_tool_call'; readonly detail: string }
 

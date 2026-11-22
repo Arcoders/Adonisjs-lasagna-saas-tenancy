@@ -10,7 +10,7 @@ import { composeSignals, onRequestDisconnect } from '@adonisjs-lasagna/sol/egres
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import SseWriter, { type SseSink } from './sse_writer.js'
 import { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'
-import FragmentPipeline from './fragment_pipeline.js'
+import FragmentPipeline, { type FragmentGate } from './fragment_pipeline.js'
 import { settleCostMicros, settleTokens } from '../cost/money.js'
 import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,
@@ -183,8 +183,16 @@ export interface StreamExtensionOptions {
   circuitKey: ProviderCircuitKey
   /** Response deadline in ms. The composed abort fires at the deadline (executeExtension's timer). */
   timeoutMs?: number | undefined
-  /** The output-bound fragment guard; returning null aborts without writing the leaking bytes. */
-  validateFragment: (fragment: StreamFragment) => StreamFragment | null
+  /**
+   * The output-bound fragment guard; returning null aborts without writing the leaking bytes.
+   *
+   * It takes a {@link MeasuredFragment} as of X1, so the bound and the inspectors read the
+   * PAYLOAD rather than `data`. A `tool_call` frame carries `data: ''` and its payload in
+   * `toolCall.arguments`, and on the extract path that payload is the answer, so every control
+   * here measured the wrong string: the bound bounded nothing, a detector inspected nothing,
+   * and a stage that REWROTE a payload changed nothing that shipped.
+   */
+  validateFragment: FragmentGate
   /**
    * A single library-built frame written once, immediately after the headers
    * commit and before the model's first fragment. Today that is the retrieval

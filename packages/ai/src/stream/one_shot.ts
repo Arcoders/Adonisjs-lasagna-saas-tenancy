@@ -35,6 +35,12 @@ import type {
   StreamResult,
   StreamTarget,
 } from './stream_extension.js'
+import {
+  applyPayload,
+  measure,
+  type FragmentGate,
+  type MeasuredFragment,
+} from './fragment_pipeline.js'
 import type { SseSink } from './sse_writer.js'
 import type { StreamFragment } from '../config/ai_provider_contract.js'
 
@@ -47,8 +53,33 @@ export interface OneShotSpine {
   ): Promise<StreamResult>
 }
 
-/** The caller's own fragment gate: the output bound and any host redaction. */
-export type FragmentGate = (fragment: StreamFragment) => StreamFragment | null
+/**
+ * The brand key, NOT exported, so an `AdmittedPayload` cannot be produced outside
+ * this module except through an `as` cast. The cast is the one route back and is
+ * what `check-ai-answer-minted.mjs` reads, on the footing every brand here has.
+ */
+declare const ADMITTED: unique symbol
+
+/**
+ * Text that passed the output gate and the total bound, in that order.
+ *
+ * Assignable TO `string`, so every consumer and `JSON.parse` are unaffected; a
+ * plain `string` is not assignable to it, which is what makes
+ * `{ kind: 'arguments', raw: call.arguments }` unwritable at the old capture site.
+ */
+export type AdmittedPayload = string & { readonly [ADMITTED]: 'admitted' }
+
+/**
+ * A forced tool call as the collector admitted it.
+ *
+ * `arguments` is the branded payload and not the provider's string, which is the
+ * difference between "the model said this" and "the gate returned this". They were
+ * the same value before X1 because nothing read the gate's output.
+ */
+export interface AdmittedToolCall {
+  readonly name: string
+  readonly arguments: AdmittedPayload
+}
 
 /** Accumulates the answer while enforcing the total bound. See {@link createOneShotCollector}. */
 export interface OneShotCollector {
@@ -56,6 +87,15 @@ export interface OneShotCollector {
   readonly validateFragment: FragmentGate
   /** The prose admitted so far, in fragment order. */
   text(): string
+  /**
+   * Every forced tool call the gate ADMITTED, in fragment order.
+   *
+   * The answer, on the extract path. It is here rather than captured beside the
+   * gate by the producer, which is what the whole invariant is: a producer runs
+   * strictly upstream of every gate, so a value it captures is the provider's and
+   * not the one any control could have changed.
+   */
+  calls(): readonly AdmittedToolCall[]
   /** True once a fragment was refused for crossing the bound. Never a truncated answer. */
   readonly exceeded: boolean
 }
@@ -77,25 +117,59 @@ export function createOneShotCollector(options: {
 }): OneShotCollector {
   const { validateFragment, maxChars } = options
   const chunks: string[] = []
+  const admittedCalls: AdmittedToolCall[] = []
   let total = 0
   let exceeded = false
 
   return {
-    validateFragment(fragment) {
-      const admitted = validateFragment(fragment)
+    validateFragment(measured) {
+      const admitted = validateFragment(measured)
       if (admitted === null) return null
-      // A control frame passes through to the client untouched and contributes
-      // nothing to the answer or to its bound.
-      if ((admitted.event ?? DEFAULT_EVENT) !== DEFAULT_EVENT) return admitted
-      if (total + admitted.data.length > maxChars) {
+
+      // THE PAYLOAD AND NOT `data`, which is the widening. A `tool_call` frame
+      // carries `data: ''`, so measuring `data` charged an extraction's entire
+      // answer as zero characters and the total bound bounded nothing on this path.
+      const event = admitted.fragment.event ?? DEFAULT_EVENT
+      const isAnswer = event === DEFAULT_EVENT || event === 'tool_call'
+      // A control frame that is neither prose nor a forced call (retrieval
+      // provenance, a confirmation challenge carrying a live capability token)
+      // passes through untouched and contributes nothing to the answer or its bound.
+      // The ALLOW-list direction is kept from the shipped version and for the same
+      // reason: a deny-list would make every event added later part of the answer
+      // until somebody remembered otherwise.
+      if (!isAnswer) return admitted
+
+      if (total + admitted.payload.length > maxChars) {
         exceeded = true
         return null
       }
-      total += admitted.data.length
-      chunks.push(admitted.data)
+      total += admitted.payload.length
+
+      if (event === 'tool_call') {
+        const call = admitted.fragment.toolCall
+        // Unreachable through `measure`, which only reports a `tool_call` payload
+        // when the carrier is there. Written rather than asserted because the
+        // alternative is a cast, and a cast is the one thing the brand cannot
+        // survive: the scan that guards it has no way to tell a safe one from the
+        // forged one it exists to refuse.
+        if (call !== undefined) {
+          // THE MINT, and the only one. `admitted.payload` is what the GATE
+          // returned, so a stage that rewrote it has rewritten the answer: the 200
+          // body, the idempotency entry and the review hold all read this value.
+          // Before X1 the answer was `fragment.toolCall` captured inside the
+          // producer, which runs strictly upstream of every gate.
+          admittedCalls.push({ name: call.name, arguments: admitted.payload as AdmittedPayload })
+        }
+        // A tool-call frame contributes nothing to the prose, which is what the
+        // old allow-list said by excluding it. The answer is in `calls()`.
+        return admitted
+      }
+
+      chunks.push(admitted.payload)
       return admitted
     },
     text: () => chunks.join(''),
+    calls: () => admittedCalls,
     get exceeded() {
       return exceeded
     },
@@ -148,6 +222,11 @@ export type OneShotOutcome =
   | {
       readonly outcome: 'completed'
       readonly text: string
+      /**
+       * Every forced tool call the GATE admitted, which on the extract path is the
+       * answer. See {@link OneShotCollector.calls}.
+       */
+      readonly calls: readonly AdmittedToolCall[]
       readonly tokensSettled: number
       readonly fragments: number
       readonly modelVersion: string | undefined
@@ -204,7 +283,15 @@ export async function runOneShot(options: {
   readonly spine: OneShotSpine
   readonly produce: StreamProducer
   readonly stream: StreamExtensionOptions
-  readonly target?: StreamTarget
+  /**
+   * Where the frames go. REQUIRED as of X1's signature change, which is X7's
+   * correction riding with it: `options.target ?? oneShotStreamTarget()` was an
+   * escape one level up from the factory X7 closes, so a caller that passed
+   * nothing got a target whose disconnect signal can never fire and a client
+   * hang-up mid-extraction stopped nothing. A spec that wants that still has it,
+   * by calling `oneShotStreamTarget()` itself and saying so.
+   */
+  readonly target: StreamTarget
   /** The total-answer bound. Absent takes the package default; see {@link resolveOneShotChars}. */
   readonly maxResponseChars?: number | undefined
 }): Promise<OneShotOutcome> {
@@ -213,11 +300,10 @@ export async function runOneShot(options: {
     maxChars: resolveOneShotChars(options.maxResponseChars),
   })
 
-  const result = await options.spine.stream(
-    options.target ?? oneShotStreamTarget(),
-    options.produce,
-    { ...options.stream, validateFragment: collector.validateFragment }
-  )
+  const result = await options.spine.stream(options.target, options.produce, {
+    ...options.stream,
+    validateFragment: collector.validateFragment,
+  })
 
   if (result.outcome === 'failed_preflight') {
     // Relayed, not recomputed. This is the one figure a caller cannot derive from the
@@ -235,5 +321,5 @@ export async function runOneShot(options: {
   if (result.outcome === 'aborted') {
     return { outcome: 'aborted', reason: result.reason, overBound: collector.exceeded, ...base }
   }
-  return { outcome: 'completed', ...base }
+  return { outcome: 'completed', calls: collector.calls(), ...base }
 }

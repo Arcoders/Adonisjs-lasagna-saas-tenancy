@@ -75,9 +75,9 @@ async function run(fragments: StreamFragment[]) {
     quota: 'aiTokens',
     worstCase: 100,
     circuitKey: testCircuitKey,
-    validateFragment: (fragment) => {
-      gated.push(fragment)
-      return fragment
+    validateFragment: (measured) => {
+      gated.push(measured.fragment)
+      return measured
     },
   }
   const result = await svc.stream(target, fragmentsProducer(fragments), options)

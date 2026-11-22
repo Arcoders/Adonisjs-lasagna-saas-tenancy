@@ -77,8 +77,22 @@ export function auditOutputBounds(files) {
 const GATE = 'packages/ai/src/extraction/output_gate.ts'
 /** The composer whose shape is the property. */
 const COMPOSER = 'composeOutputGate'
-/** The per-fragment closure the composer returns. */
-const CLOSURE = /return\s*\(fragment\)\s*=>\s*\{/
+/**
+ * The per-fragment closure the composer returns.
+ *
+ * THE PARAMETER NAME IS NOT THE PROPERTY, and this rule pinned it. X1 gave the gate a
+ * `MeasuredFragment`, because every output control in this package measured `fragment.data` and a
+ * `tool_call` frame carries `data: ''`: on the extract path the bound bounded nothing and a
+ * detector inspected nothing, while the answer travelled in `toolCall.arguments`. The closure
+ * became `return (measured) => {` and this rule went red over code that is strictly stronger than
+ * what it was written for, which is a rule pinning a SPELLING rather than a rule, the class D4
+ * measured in two guards of this bundle and the third instance D3 has hit.
+ *
+ * What the rule is actually for survives untouched: the bound-first-and-last shape has to be
+ * readable in ONE closure, so a reviewer can see that `bound` runs before the inspectors and again
+ * over whatever they rewrote. Both names are admitted and the shape is still required.
+ */
+const CLOSURE = /return\s*\((?:fragment|measured)\)\s*=>\s*\{/
 
 /** The balanced `{ … }` block starting at `open`, or '' when the source is unbalanced. */
 function blockAt(source, open) {

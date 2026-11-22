@@ -1,4 +1,6 @@
 import { test } from '@japa/runner'
+import { applyPayload, measure } from '../../../../src/stream/fragment_pipeline.js'
+import type { StreamExtensionOptions } from '../../../../src/stream/stream_extension.js'
 import AiExtractController from '../../../../src/extraction/ai_extract_controller.js'
 import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
 import AiIdempotencyService from '../../../../src/async/idempotency.js'
@@ -113,11 +115,18 @@ function spine(): StreamExtensionService {
     async stream(
       _target: unknown,
       produce: (signal: AbortSignal) => AsyncIterable<StreamFragment>,
-      options: { validateFragment: (f: StreamFragment) => StreamFragment | null }
+      // THE REAL OPTION TYPE, not a shape written out by hand. X1 changed the gate to
+      // take a `MeasuredFragment`, and this double kept compiling against a signature
+      // that no longer exists until it failed at RUNTIME on `measured.payload`: a
+      // double that re-declares what it doubles cannot be told that it changed, which
+      // is the complaint the extract controller's own spec already carries about its
+      // spine double. Second instance, found by this rail.
+      options: Pick<StreamExtensionOptions, 'validateFragment'>
     ) {
       let tokens = 0
       for await (const fragment of produce(new AbortController().signal)) {
-        const admitted = options.validateFragment(fragment)
+        const measured = options.validateFragment(measure(fragment))
+        const admitted = measured === null ? null : applyPayload(measured)
         if (admitted !== null) tokens += admitted.tokens
       }
       return {

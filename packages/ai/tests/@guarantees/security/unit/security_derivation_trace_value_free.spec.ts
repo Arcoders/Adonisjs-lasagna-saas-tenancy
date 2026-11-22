@@ -83,7 +83,28 @@ test.group('security: the derivation trace cannot quote the document', () => {
       })!
     ) as Record<string, unknown>
 
-    assert.deepEqual(Object.keys(trace).sort(), ['fields', 'references', 'review', 'rules', 'v'])
+    // FIVE COLLECTIONS NOW, and the title above still says four because the fifth is
+    // not a collection: `output` is four counts and booleans describing what the
+    // output gate DID, which X1 read off three stats bags that were built on every
+    // extraction and dropped on the floor. It belongs on this record rather than on
+    // a new audit column because the trace already is the account of how an answer
+    // came to be, and it inherits the property that makes the record safe: there is
+    // no field a tenant's data could travel in. The detector names are the host's
+    // own vocabulary, on the footing a rule name already has.
+    assert.deepEqual(Object.keys(trace).sort(), [
+      'fields',
+      'output',
+      'references',
+      'review',
+      'rules',
+      'v',
+    ])
+    assert.deepEqual(Object.keys(trace.output as Record<string, unknown>).sort(), [
+      'diverged',
+      'dlpBlocked',
+      'dlpMatches',
+      'redactions',
+    ])
     assert.deepEqual(Object.keys((trace.fields as Record<string, unknown>[])[0]!).sort(), [
       'answered',
       'confidence',

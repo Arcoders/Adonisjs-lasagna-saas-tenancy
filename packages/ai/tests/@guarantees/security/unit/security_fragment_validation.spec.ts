@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import type { MeasuredFragment } from '../../../../src/stream/fragment_pipeline.js'
 import type { StreamExtensionOptions } from '../../../../src/stream/stream_extension.js'
 import {
   FakeStreamTarget,
@@ -16,7 +17,7 @@ function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionO
     quota: 'aiTokens',
     worstCase: 100,
     circuitKey: testCircuitKey,
-    validateFragment: (f) => f,
+    validateFragment: (m) => m,
     ...overrides,
   }
 }
@@ -30,7 +31,10 @@ test.group('StreamExtensionService: fragment validation', () => {
       { data: 'SYSTEM PROMPT LEAK', tokens: 1 },
     ]
     // Reject any fragment that looks like a leak.
-    const validateFragment = (f: StreamFragment) => (f.data.includes('LEAK') ? null : f)
+    // On the PAYLOAD, which is the string every output control reads as of X1. A
+    // gate written against `data` would have been blind to an extraction answer,
+    // because a `tool_call` frame carries `data: ''`.
+    const validateFragment = (m: MeasuredFragment) => (m.payload.includes('LEAK') ? null : m)
     const result = await svc.stream(
       target,
       fragmentsProducer(fragments),

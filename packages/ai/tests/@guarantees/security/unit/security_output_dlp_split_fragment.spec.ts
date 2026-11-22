@@ -1,5 +1,10 @@
 import { test } from '@japa/runner'
 import {
+  applyPayload,
+  measure,
+  type FragmentGate,
+} from '../../../../src/stream/fragment_pipeline.js'
+import {
   boundedFragmentGate,
   composeOutputGate,
   type RedactionStats,
@@ -43,19 +48,37 @@ function harness(
   const window: OutputWindowStats = { diverged: false }
   const redaction: RedactionStats = { redactions: 0 }
   return {
-    gate: composeOutputGate({
-      bound: boundedFragmentGate,
-      ctx,
-      tenant,
-      dlp: dlpConfig,
-      redactOutput,
-      redactionStats: redaction,
-      windowStats: window,
-      dlpStats: dlp,
-    }),
+    gate: through(
+      composeOutputGate({
+        bound: boundedFragmentGate,
+        ctx,
+        tenant,
+        dlp: dlpConfig,
+        redactOutput,
+        redactionStats: redaction,
+        windowStats: window,
+        dlpStats: dlp,
+      })
+    ),
     dlp,
     window,
     redaction,
+  }
+}
+
+/**
+ * Drive the measured gate with a fragment, exactly as `FragmentPipeline.admit` does.
+ *
+ * X1 gave the gate a `MeasuredFragment`, so the bound and the DLP window read the
+ * PAYLOAD rather than `data`: a `tool_call` frame carries `data: ''` and its payload in
+ * `toolCall.arguments`, which on the extract path is the answer, so every detector on
+ * that path was inspecting the empty string. These two lines are the pipeline's own, so
+ * the harness drives the gate down the path a real fragment takes.
+ */
+function through(measuredGate: FragmentGate): (fragment: StreamFragment) => StreamFragment | null {
+  return (fragment) => {
+    const out = measuredGate(measure(fragment))
+    return out === null ? null : applyPayload(out)
   }
 }
 

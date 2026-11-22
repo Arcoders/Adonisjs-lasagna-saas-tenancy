@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import type { MeasuredFragment } from '../../../../src/stream/fragment_pipeline.js'
 import type { StreamExtensionOptions } from '../../../../src/stream/stream_extension.js'
 import { admissionFor } from '../../../../src/egress/provider_circuit.js'
 import type {
@@ -85,7 +86,7 @@ function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionO
     quota: 'aiTokens',
     worstCase: 100,
     circuitKey: testCircuitKey,
-    validateFragment: (f: StreamFragment) => f,
+    validateFragment: (m: MeasuredFragment) => m,
     ...overrides,
   }
 }

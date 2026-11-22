@@ -1,8 +1,13 @@
 import { test } from '@japa/runner'
 import FragmentPipeline from '../../../../src/stream/fragment_pipeline.js'
 import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
+import type { MeasuredFragment } from '../../../../src/stream/fragment_pipeline.js'
 
-const passthrough = (f: StreamFragment) => f
+// A gate that admits whatever it is handed, in MEASURED terms as of X1. The
+// identity on a `MeasuredFragment` is what `applyPayload` then turns back into the
+// identity on the fragment, which is why `admit` still returns the very object it
+// was given and the `strictEqual` below still holds.
+const passthrough = (m: MeasuredFragment) => m
 
 test.group('FragmentPipeline', () => {
   test('admits a valid fragment and accounts its tokens', ({ assert }) => {

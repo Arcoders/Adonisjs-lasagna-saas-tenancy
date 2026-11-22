@@ -46,6 +46,7 @@ import { DISABLED_AI_RATE_LIMITER, providerKeyFingerprint } from '../cost/ai_rat
 import type AiIdempotencyService from '../async/idempotency.js'
 import { deepFreeze } from './schema_check.js'
 import { WALK_ROOT } from './walk_depth.js'
+import type { FragmentGate } from '../stream/fragment_pipeline.js'
 import type { HostCallFailure } from '../runtime/host_deadline.js'
 import {
   clientScope,
@@ -121,7 +122,11 @@ import {
   selectReviewRules,
   type ReviewDemand,
 } from './review_gate.js'
-import { buildDerivationTrace, type DerivationReference } from './derivation_trace.js'
+import {
+  buildDerivationTrace,
+  type DerivationOutput,
+  type DerivationReference,
+} from './derivation_trace.js'
 import type { PredicateOutcome } from './field_predicates.js'
 import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../config/constants.js'
 import { AI_MODEL_SUNSET_ANNOUNCED_METRIC } from '../config/constants.js'
@@ -651,6 +656,7 @@ export default class AiExtractController {
               rules: outcome.rules,
               references: outcome.references,
               review,
+              output: outcome.output,
             })
           // The SAME reading the failure row uses. This line kept the derivation that
           // `actualSpentMicros` was extracted to replace, so one commit could declare
@@ -955,8 +961,19 @@ export default class AiExtractController {
     readonly rules: readonly PredicateOutcome[]
     /** Which identifiers were checked and what the host answered. Never their values. */
     readonly references: readonly DerivationReference[]
+    /** What every attempt's output gate did, summed. X1's clause (c). */
+    readonly output: DerivationOutput
   }> {
     const { settings, signal, ctx, spend } = context
+    // What every attempt's output gate did, summed. It starts at a gate that did
+    // nothing, which is the truthful reading for a deployment with no detectors and
+    // no hook and also for a request that never reached one.
+    let gateOutput: DerivationOutput = {
+      redactions: 0,
+      dlpMatches: {},
+      dlpBlocked: false,
+      diverged: false,
+    }
     const { body, schema } = ask
     const ai = this.deps.config
     const worstCase = resolveWorstCase(body.maxTokens, ai)
@@ -1002,14 +1019,32 @@ export default class AiExtractController {
           toolChoice: { name: schema.name },
         }
 
-        const calls: { name: string; arguments: string }[] = []
+        // ONE GATE PER ATTEMPT, and its bags read after the drain. Per attempt
+        // because the window carries a retained tail and a detector's novelty rule
+        // is per stream, so sharing one across a repair loop would make the second
+        // attempt's first fragment look like a continuation of the first attempt's
+        // last. Summed, because what the row records is what this REQUEST's gate
+        // did and a request is up to `1 + maxRepairAttempts` streams.
+        const { gate, read } = this.#fragmentGate(ctx, tenant)
         const outcome = await runOneShot({
           spine: this.deps.stream,
           maxResponseChars: settings.maxOutputChars,
+          // Explicit, because `target` is REQUIRED now: the `?? oneShotStreamTarget()`
+          // default was an escape one level up from the factory X7 closes. Wiring a
+          // REAL disconnect here is X7(b)'s half and waits for it by fix order, since
+          // X2's `caller_aborted` cause has to reach the gates first or every client
+          // that navigates away starts paging an operator about their own repository.
           target: oneShotStreamTarget(),
+          // A BARE YIELD, and the deleted line above it is the invariant. It read
+          // `calls.push(fragment.toolCall)`, inside a generator that runs strictly
+          // UPSTREAM of every gate: the spine admits only what the producer already
+          // yielded, so the value captured here was the provider's and not the one
+          // any control could have changed. The answer is minted by the collector
+          // from what the gate returned now, which is what makes a host's
+          // `redactOutput` hook reach the 200 body, the idempotency entry and the
+          // review hold instead of being inert on this path.
           produce: async function* (streamSignal) {
             for await (const fragment of selection.provider.stream(request, streamSignal)) {
-              if (fragment.event === 'tool_call' && fragment.toolCall) calls.push(fragment.toolCall)
               yield fragment
             }
           },
@@ -1038,13 +1073,14 @@ export default class AiExtractController {
             },
             ...(ai?.timeoutMs !== undefined ? { timeoutMs: ai.timeoutMs } : {}),
             livenessSignal: signal,
-            validateFragment: this.#fragmentGate(ctx, tenant),
+            validateFragment: gate,
           },
         })
 
         // Before the two throws below, deliberately: a preflight refusal or an abort
         // that already emitted usage fragments spent real tokens, and the row has to
         // say so.
+        gateOutput = addGateOutput(gateOutput, read())
         spend.tokens += tokensOf(outcome)
         // What the spine settled for THIS attempt, summed. Not inferred from the
         // outcome tag: see ExtractSpendMeter for the two readings that were wrong.
@@ -1064,7 +1100,12 @@ export default class AiExtractController {
           )
         }
 
-        const call = calls.find((candidate) => candidate.name === schema.name)
+        // FROM THE OUTCOME, which is to say from the gate. `outcome.calls` carries
+        // what the collector minted out of the gate's return value; `calls.find(...)`
+        // read a local array the producer had filled. The two were the same string
+        // for as long as nothing in the gate chain rewrote a payload, which is to
+        // say for as long as the masking this package documents did not work.
+        const call = outcome.calls.find((candidate) => candidate.name === schema.name)
         if (!call) {
           return {
             kind: 'no_tool_call',
@@ -1126,6 +1167,7 @@ export default class AiExtractController {
       modelVersion,
       rules,
       references,
+      output: gateOutput,
     }
   }
 
@@ -1265,11 +1307,25 @@ export default class AiExtractController {
    * publishes whichever way this deployment decided, so a compliance profile can
    * require the opposite.
    */
-  #fragmentGate(ctx: HttpContext, tenant: TenantModelContract) {
+  /**
+   * The output gate for one attempt, AND THE BAGS IT FILLS.
+   *
+   * It used to return the gate alone and create all three stats objects inside, so
+   * every extraction built a redaction count, a window flag and a detector tally and
+   * dropped them on the floor. That is the R4 shape this bundle is named after: a
+   * control resolved, validated, documented and read by nobody. They come back now
+   * and land on the derivation trace, which is already the record of how an answer
+   * came to be and needs no migration to hold a count.
+   */
+  #fragmentGate(
+    ctx: HttpContext,
+    tenant: TenantModelContract
+  ): { readonly gate: FragmentGate; readonly read: () => DerivationOutput } {
     const ai = this.deps.config
     const redactionStats: RedactionStats = { redactions: 0 }
     const windowStats: OutputWindowStats = { diverged: false }
-    return composeOutputGate({
+    const dlpStats = createDlpStats()
+    const gate = composeOutputGate({
       bound: boundedFragmentGate,
       ctx,
       tenant,
@@ -1277,8 +1333,20 @@ export default class AiExtractController {
       ...(ai?.redactOutput !== undefined ? { redactOutput: ai.redactOutput } : {}),
       redactionStats,
       windowStats,
-      dlpStats: createDlpStats(),
+      dlpStats,
     })
+    return {
+      gate,
+      // A thunk and not the objects, because the bags are MUTATED as the stream runs
+      // and a caller that captured them before the first fragment would read zeros.
+      // `dlpMatches` is rebuilt out of the Map here, since a Map serializes to `{}`.
+      read: () => ({
+        redactions: redactionStats.redactions,
+        dlpMatches: Object.fromEntries(dlpStats.matches),
+        dlpBlocked: dlpStats.blocked,
+        diverged: windowStats.diverged,
+      }),
+    }
   }
 
   /**
@@ -2074,6 +2142,22 @@ function abortCause(outcome: Extract<OneShotOutcome, { outcome: 'aborted' }>): A
   return CODE_BY_ABORT[outcome.reason]
 }
 
+/** Sum two gate readings. A request is up to `1 + maxRepairAttempts` streams. */
+function addGateOutput(left: DerivationOutput, right: DerivationOutput): DerivationOutput {
+  const matches: Record<string, number> = { ...left.dlpMatches }
+  for (const [detector, count] of Object.entries(right.dlpMatches)) {
+    matches[detector] = (matches[detector] ?? 0) + count
+  }
+  return {
+    redactions: left.redactions + right.redactions,
+    dlpMatches: matches,
+    // OR and not the last reading: a block or a divergence on attempt one is a fact
+    // about this request whatever attempt two did, and a repair loop that recovered
+    // still had a detector fire.
+    dlpBlocked: left.dlpBlocked || right.dlpBlocked,
+    diverged: left.diverged || right.diverged,
+  }
+}
 /** Tokens settled by one drained call, whatever its outcome. */
 function tokensOf(outcome: OneShotOutcome): number {
   return outcome.outcome === 'failed_preflight' ? 0 : outcome.tokensSettled

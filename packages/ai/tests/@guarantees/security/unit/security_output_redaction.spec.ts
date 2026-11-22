@@ -1,5 +1,10 @@
 import { test } from '@japa/runner'
 import {
+  applyPayload,
+  measure,
+  type MeasuredFragment,
+} from '../../../../src/stream/fragment_pipeline.js'
+import {
   boundedFragmentGate,
   composeOutputGate,
   type RedactionStats,
@@ -29,16 +34,37 @@ const frag = (data: string, tokens = 1): StreamFragment => ({ data, tokens })
 const ctx = {} as any
 const tenant = { id: 't1' } as any
 
+/**
+ * Drive the measured gate with a fragment, exactly as `FragmentPipeline.admit` does.
+ *
+ * X1 gave the gate a `MeasuredFragment`, so the bound and the inspectors read the
+ * PAYLOAD rather than `data`: a `tool_call` frame carries `data: ''` and its payload
+ * in `toolCall.arguments`, which on the extract path is the answer. These two lines
+ * are the pipeline's own, so every case below now drives the gate down the same path
+ * a real fragment takes, and `applyPayload` is the identity when nothing rewrote
+ * anything, which is why the reference-identity assertion still holds.
+ */
+function through(
+  measuredGate: (measured: MeasuredFragment) => MeasuredFragment | null
+): (fragment: StreamFragment) => StreamFragment | null {
+  return (fragment) => {
+    const out = measuredGate(measure(fragment))
+    return out === null ? null : applyPayload(out)
+  }
+}
+
 function gate(redact: RedactOutput | undefined, stats: RedactionStats) {
-  return composeOutputGate({
-    bound: boundedFragmentGate,
-    ctx,
-    tenant,
-    redactOutput: redact,
-    redactionStats: stats,
-    windowStats: { diverged: false },
-    dlpStats: createDlpStats(),
-  })
+  return through(
+    composeOutputGate({
+      bound: boundedFragmentGate,
+      ctx,
+      tenant,
+      redactOutput: redact,
+      redactionStats: stats,
+      windowStats: { diverged: false },
+      dlpStats: createDlpStats(),
+    })
+  )
 }
 
 test.group('security: redactOutput composed gate', () => {

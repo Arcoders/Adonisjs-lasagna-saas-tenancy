@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { measure, type MeasuredFragment } from '../../../../src/stream/fragment_pipeline.js'
 import {
   createOneShotCollector,
   oneShotStreamTarget,
@@ -27,7 +28,7 @@ function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionO
     quota: 'aiTokens',
     worstCase: 100,
     circuitKey: testCircuitKey,
-    validateFragment: (f) => f,
+    validateFragment: (m: MeasuredFragment) => m,
     ...overrides,
   }
 }
@@ -44,11 +45,18 @@ test.group('one shot: draining a stream into an answer', () => {
       spine: svc,
       produce: fragmentsProducer(fragments),
       stream: opts(),
+      target: oneShotStreamTarget(),
     })
 
     assert.deepEqual(result, {
       outcome: 'completed',
       text: 'hello',
+      // EMPTY, AND IT IS A FIELD NOW, which is X1. The forced tool calls the GATE
+      // admitted are the answer on the extract path, so they come back on the
+      // outcome rather than being captured beside the gate by the producer. These
+      // two fragments are prose, so there are none, and an exhaustive `deepEqual`
+      // is what makes a reader notice the field exists at all.
+      calls: [],
       tokensSettled: 5,
       fragments: 2,
       modelVersion: undefined,
@@ -77,6 +85,7 @@ test.group('one shot: draining a stream into an answer', () => {
       spine: svc,
       produce: fragmentsProducer(fragments),
       stream: opts(),
+      target: oneShotStreamTarget(),
     })
 
     assert.equal(result.outcome, 'completed')
@@ -89,7 +98,12 @@ test.group('one shot: draining a stream into an answer', () => {
 
   test('a call that produced nothing is an empty answer, not a failure', async ({ assert }) => {
     const { svc } = service()
-    const result = await runOneShot({ spine: svc, produce: fragmentsProducer([]), stream: opts() })
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer([]),
+      stream: opts(),
+      target: oneShotStreamTarget(),
+    })
     assert.equal(result.outcome, 'completed')
     if (result.outcome === 'completed') assert.equal(result.text, '')
   })
@@ -100,6 +114,7 @@ test.group('one shot: draining a stream into an answer', () => {
       spine: svc,
       produce: fragmentsProducer([{ data: 'x', tokens: 1, modelVersion: 'dated-build-1' }]),
       stream: opts(),
+      target: oneShotStreamTarget(),
     })
     assert.equal(result.outcome, 'completed')
     if (result.outcome === 'completed') assert.equal(result.modelVersion, 'dated-build-1')
@@ -122,6 +137,7 @@ test.group('one shot: the total bound', () => {
       produce: fragmentsProducer(fragments),
       stream: opts(),
       maxResponseChars: 6,
+      target: oneShotStreamTarget(),
     })
 
     assert.equal(result.outcome, 'aborted')
@@ -144,6 +160,7 @@ test.group('one shot: the total bound', () => {
       produce: fragmentsProducer([{ data: 'abcdef', tokens: 1 }]),
       stream: opts(),
       maxResponseChars: 6,
+      target: oneShotStreamTarget(),
     })
     assert.equal(result.outcome, 'completed')
     if (result.outcome === 'completed') assert.equal(result.text, 'abcdef')
@@ -160,6 +177,7 @@ test.group('one shot: the total bound', () => {
       produce: fragmentsProducer(fragments),
       stream: opts(),
       maxResponseChars: 8,
+      target: oneShotStreamTarget(),
     })
     assert.equal(result.outcome, 'completed')
     if (result.outcome === 'completed') assert.equal(result.text, 'short')
@@ -186,7 +204,8 @@ test.group("one shot: the caller's gate keeps its say", () => {
         { data: 'fine', tokens: 1 },
         { data: 'leaking', tokens: 1 },
       ]),
-      stream: opts({ validateFragment: (f) => (f.data === 'leaking' ? null : f) }),
+      stream: opts({ validateFragment: (m) => (m.payload === 'leaking' ? null : m) }),
+      target: oneShotStreamTarget(),
     })
 
     assert.equal(result.outcome, 'aborted')
@@ -205,7 +224,10 @@ test.group("one shot: the caller's gate keeps its say", () => {
     const result = await runOneShot({
       spine: svc,
       produce: fragmentsProducer([{ data: 'card 4111111111111111', tokens: 1 }]),
-      stream: opts({ validateFragment: (f) => ({ ...f, data: f.data.replace(/\d/g, '*') }) }),
+      stream: opts({
+        validateFragment: (m) => ({ ...m, payload: m.payload.replace(/\d/g, '*') }),
+      }),
+      target: oneShotStreamTarget(),
     })
     assert.equal(result.outcome, 'completed')
     if (result.outcome === 'completed') assert.equal(result.text, 'card ****************')
@@ -214,14 +236,14 @@ test.group("one shot: the caller's gate keeps its say", () => {
   test('the collector runs the inner gate exactly once per fragment', ({ assert }) => {
     let calls = 0
     const collector = createOneShotCollector({
-      validateFragment: (f) => {
+      validateFragment: (m) => {
         calls += 1
-        return f
+        return m
       },
       maxChars: 10,
     })
-    collector.validateFragment({ data: 'ab', tokens: 1 })
-    collector.validateFragment({ data: 'cd', tokens: 1 })
+    collector.validateFragment(measure({ data: 'ab', tokens: 1 }))
+    collector.validateFragment(measure({ data: 'cd', tokens: 1 }))
     assert.equal(calls, 2)
     assert.equal(collector.text(), 'abcd')
     assert.isFalse(collector.exceeded)
@@ -238,6 +260,7 @@ test.group('one shot: refusals and the socket', () => {
       spine: svc,
       produce: fragmentsProducer([{ data: 'never dialed', tokens: 1 }]),
       stream: opts(),
+      target: oneShotStreamTarget(),
     })
 
     assert.deepEqual(result, {
@@ -292,7 +315,16 @@ test.group('one shot: refusals and the socket', () => {
     if (result.outcome === 'aborted') assert.equal(result.reason, 'client_disconnect')
   })
 
-  test('a target with no request wired never aborts on its own', async ({ assert }) => {
+  test('a target with no request wired never aborts on its own, and is now explicit', async ({
+    assert,
+  }) => {
+    // THIS CASE USED TO ASSERT AN ESCAPE HATCH THAT THE ONLY PRODUCTION CALLER TOOK.
+    // `runOneShot` had `options.target ?? oneShotStreamTarget()`, so passing nothing
+    // got a target whose disconnect signal can never fire, and the extract controller
+    // passed nothing: a client hang-up mid-extraction stopped the provider call in
+    // exactly no deployment. `target` is REQUIRED now, so what this case pins is a
+    // caller deliberately choosing a signal that never fires, which a spec legitimately
+    // wants and a request path does not.
     const { svc } = service()
     const result = await runOneShot({
       spine: svc,

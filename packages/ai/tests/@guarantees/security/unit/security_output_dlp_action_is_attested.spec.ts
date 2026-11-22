@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { measure } from '../../../../src/stream/fragment_pipeline.js'
 import { attestCapability } from '../../../../src/compliance/attest.js'
 import { evaluateEgress } from '../../../../src/compliance/evaluate.js'
 import { deployPosture, reportPosture } from '../../../../src/compliance/posture.js'
@@ -100,8 +101,11 @@ function throughGate(dlp: AIOutputDlpConfig, text: string): string | null {
     windowStats,
     dlpStats: createDlpStats(),
   })
-  const emitted = gate({ data: text, tokens: 1 } satisfies StreamFragment)
-  return emitted === null ? null : emitted.data
+  // Through `measure`, which is what the pipeline hands the gate as of X1, so this
+  // case reads the PAYLOAD the detectors actually inspected rather than a field
+  // that is empty on the carrier an extraction answer travels on.
+  const emitted = gate(measure({ data: text, tokens: 1 } satisfies StreamFragment))
+  return emitted === null ? null : emitted.payload
 }
 
 test.group('security: the DLP action is attested, and it is the one applied', () => {

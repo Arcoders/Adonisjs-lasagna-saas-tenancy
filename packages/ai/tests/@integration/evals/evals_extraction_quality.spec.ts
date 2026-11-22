@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { admittedForTests } from '../../helpers/admitted_payload.js'
 import {
   failLoudIfEvalSetRequired,
   evalSetRequired,
@@ -224,7 +225,13 @@ async function runCase(
       if (call === undefined) {
         return { kind: 'no_tool_call', detail: 'the model answered without calling the tool' }
       }
-      return { kind: 'arguments', raw: call.arguments }
+      // `admittedForTests` AND NOT the collector, which is the honest reading of what
+      // this harness is: it dials a real provider and scores extraction QUALITY, with
+      // no spine, no output gate and no bound in the loop at all. So the payload here
+      // genuinely passed nothing, and saying so with the stand-in mint is truer than
+      // standing up a collector to launder it through. What X1's minting protects is
+      // the request path, and the request path has its own witnesses.
+      return { kind: 'arguments', raw: admittedForTests(call.arguments) }
     },
   })
 

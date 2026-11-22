@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { applyPayload, measure } from '../../../../src/stream/fragment_pipeline.js'
 import AiExtractController from '../../../../src/extraction/ai_extract_controller.js'
 import TenantLivenessWatcher from '../../../../src/access/tenant_liveness_watcher.js'
 import AiIdempotencyService, {
@@ -221,8 +222,14 @@ function fakeSpine(refusal?: SpineRefusal): StreamExtensionService {
       // abort-shaped property of this controller was therefore undrivable from
       // here, `fragment_rejected` included, which is the one reason the single
       // conflated code for the bound and the gate had no case against it.
+      // MEASURED AND APPLIED, which is what `FragmentPipeline.admit` does. A double
+      // that handed the gate a bare fragment would stop compiling against the real
+      // option type, and that is the only reason this is here; what it buys beyond
+      // compiling is that a gate rewriting a payload is observable from this file,
+      // which is the property X1 exists for.
       for await (const fragment of produce(new AbortController().signal)) {
-        const admitted = options.validateFragment(fragment)
+        const measured = options.validateFragment(measure(fragment))
+        const admitted = measured === null ? null : applyPayload(measured)
         if (admitted === null) {
           return {
             outcome: 'aborted' as const,
@@ -414,6 +421,55 @@ test.group('AiExtractController', () => {
     const failed = audits.at(-1)!
     assert.equal(failed.outcome, 'failed_preflight')
     assert.equal(failed.reason, 'output_schema_invalid')
+  })
+
+  test('behavior_extraction_redaction_reaches_the_answer', async ({ assert }) => {
+    // X1'S RED-FIRST SPEC, AND THE SINGLE SENTENCE THIS RAIL EXISTS TO MAKE TRUE. A
+    // host wires `redactOutput`, the model puts a secret in the forced tool call,
+    // and the 200 body AND the cached idempotency entry both have to carry the
+    // masked value.
+    //
+    // IT FAILED FOR A STRUCTURAL REASON RATHER THAN A THRESHOLD ONE. The answer was
+    // `fragment.toolCall` captured inside `produce`, which runs strictly upstream of
+    // every gate: the spine admits only what the producer already yielded, and the
+    // value that became the body was `calls.find(...)` over that local array. So a
+    // stage returning `null` refused the answer and a stage REWRITING a payload
+    // changed nothing at all, while three published statements said otherwise,
+    // including the config docblock that promises masked extractions.
+    const store = memoryStore()
+    const masking = build({
+      // THE CANARY GOES IN A DECLARED FIELD, which took a correction: the first
+      // fixture put it in `note`, which this schema does not declare, so the
+      // whitelist in `walkObject` dropped it and the case passed its first
+      // assertion for the wrong reason. A spec that proves a mask worked by
+      // handing the mask something that was going to be deleted anyway proves
+      // nothing, which is why the second assertion is there.
+      answers: [`{"number":"${CANARY}","total":"1.00"}`],
+      ai: config({
+        redactOutput: (_ctx, _tenant, chunk: string) => chunk.replaceAll(CANARY, '[redacted]'),
+      } as Partial<AiConfig>),
+      store,
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'an invoice' },
+      auth: { user: { id: 'u1' } },
+      headers: { 'idempotency-key': 'k-redacted' },
+    })
+
+    await masking.controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
+    const body = JSON.stringify(responseFacade.sentBody)
+    assert.notInclude(body, CANARY, 'the 200 body must not carry what the hook masked')
+    assert.include(body, '[redacted]', 'and it must carry what the hook wrote')
+
+    // THE SECOND HALF, which is the one no gate could reach before: the cached
+    // entry replays the answer under an Idempotency-Key, so a mask that reaches the
+    // body and not the cache is a mask that comes off on the retry.
+    const cached = store.written().join('')
+    assert.notInclude(cached, CANARY, 'the idempotency entry must not carry it either')
+    assert.include(cached, '[redacted]')
   })
 
   test('the total bound and the output gate are two codes, not one', async ({ assert }) => {
@@ -1316,6 +1372,14 @@ function memoryStore(
     },
     ttls,
     deaths,
+    /**
+     * Everything written, for a case whose subject is the BYTES rather than the
+     * timing. X1's redaction witness needs it: a mask that reaches the 200 body and
+     * not the cached entry is a mask that comes off on the retry, and until this
+     * accessor existed no spec in the package could look at what a replay would hand
+     * back.
+     */
+    written: () => [...map.values()],
   }
 }
 

@@ -425,7 +425,14 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
     },
     describe:
       'Model output is inspected by the named built-in detectors before it ships, and a ' +
-      'match takes the named action.',
+      'match takes the named action. TWO CARRIERS, named because they are not one: the ' +
+      'streamed answer, whose payload is a fragment’s `data`, and a structured ' +
+      'extraction’s answer, whose payload is the forced tool call’s arguments and ' +
+      'whose `data` is empty. Until X1 every output control measured `data`, so an ' +
+      'extraction was inspected by nothing at all while this sentence read as covering ' +
+      'it, and a host hook that REWROTE a payload changed nothing that shipped. The ' +
+      'extraction carrier is subject to `extraction.body.dlp`, which is what decides ' +
+      'whether the detectors run over it.',
     since: 1,
   },
   {

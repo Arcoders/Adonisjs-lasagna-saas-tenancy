@@ -2,7 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { AI_FRAGMENT_MAX_CHARS, DEFAULT_AI_OUTPUT_OVERLAP_CHARS } from '../config/constants.js'
 import type { AIOutputDlpConfig, RedactOutput } from '../config/define_config.js'
-import type { StreamFragment } from '../config/ai_provider_contract.js'
+import type { FragmentGate, MeasuredFragment } from '../stream/fragment_pipeline.js'
 import { resolveDlpAction } from '../runtime/dlp_action.js'
 import { createDlpInspector, type DlpStats } from './output_dlp.js'
 import {
@@ -33,9 +33,15 @@ import {
  * generated them and redacting the display does not refund them.
  */
 
-/** The interim output-bound gate: a fragment over the byte bound aborts without writing it. */
-export function boundedFragmentGate(fragment: StreamFragment): StreamFragment | null {
-  return fragment.data.length > AI_FRAGMENT_MAX_CHARS ? null : fragment
+/**
+ * The interim output-bound gate: a payload over the byte bound aborts without writing it.
+ *
+ * It read `fragment.data`, which on a `tool_call` frame is the empty string, so this
+ * bound admitted an extraction answer of any size at all. The payload is the
+ * measured string now, whichever carrier it travels on.
+ */
+export function boundedFragmentGate(measured: MeasuredFragment): MeasuredFragment | null {
+  return measured.payload.length > AI_FRAGMENT_MAX_CHARS ? null : measured
 }
 
 /** A mutable per-stream redaction counter the host stage bumps; read once to emit the metric. */
@@ -45,7 +51,7 @@ export interface RedactionStats {
 
 export interface OutputGateOptions {
   /** The mandatory byte bound, applied first and last. */
-  readonly bound: (fragment: StreamFragment) => StreamFragment | null
+  readonly bound: FragmentGate
   readonly ctx: HttpContext
   readonly tenant: TenantModelContract
   /** The built-in detector policy, when the host opted into one. */
@@ -63,9 +69,7 @@ export interface OutputGateOptions {
  * byte-for-byte what it was: no window, no retained tail, no allocation per
  * fragment.
  */
-export function composeOutputGate(
-  options: OutputGateOptions
-): (fragment: StreamFragment) => StreamFragment | null {
+export function composeOutputGate(options: OutputGateOptions): FragmentGate {
   const { bound } = options
   const inspectors: OutputInspector[] = []
 
@@ -102,15 +106,21 @@ export function composeOutputGate(
     options.windowStats
   )
 
-  return (fragment) => {
-    const bounded = bound(fragment)
+  return (measured) => {
+    const bounded = bound(measured)
     if (bounded === null) return null
-    const inspected = window(bounded.data)
+    // THE PAYLOAD, which is the whole of X1 at this line. It was `bounded.data`, so
+    // on the extract path the window inspected the empty string and a detector
+    // configured against the answer saw nothing, while the host's `redactOutput`
+    // hook was handed nothing to mask. A stage that returned `null` refused the
+    // answer and a stage that REWROTE it changed nothing at all.
+    const inspected = window(bounded.payload)
     if (inspected === null) return null
-    if (inspected === bounded.data) return bounded
+    if (inspected === bounded.payload) return bounded
     // Re-apply the mandatory bound to the rewritten text, so it holds even if an
-    // inspector expanded the chunk. Keep tokens: provider cost is unchanged.
-    return bound({ ...bounded, data: inspected })
+    // inspector expanded the chunk. The fragment is untouched: `applyPayload` is
+    // what writes the rewrite back onto its carrier, once, at the pipeline.
+    return bound({ fragment: bounded.fragment, payload: inspected })
   }
 }
 
