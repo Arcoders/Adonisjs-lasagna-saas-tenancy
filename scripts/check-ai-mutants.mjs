@@ -155,6 +155,7 @@ import { checkCaptureIsGone } from './check-ai-answer-minted.mjs'
 import { checkNoInertArmInProduction } from './check-ai-one-shot-disconnect.mjs'
 import { auditConfigRails } from './check-ai-config-rail-reachable.mjs'
 import { checkSurfacesUseTheRule } from './check-ai-caller-model-bounded.mjs'
+import { checkOneSeamCodeDecider } from './check-ai-image-fault-single-seam.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -602,6 +603,16 @@ export const AUDITOR_ADAPTERS = {
     }
     return auditWalkDepthCast([...supplied].map(([path, source]) => ({ path, source })))
   },
+  // M3's rule 1, and it OVERLAYS for the reason the other overlaying adapters give: the rule is
+  // held in BOTH directions, so handed the planted controller alone it would report that
+  // `image_gate.ts` is not in the scanned set and therefore that it examined nothing. That
+  // finding names another path, rule 5's filter drops it, and the run would conclude the guard had
+  // stopped catching a defect it catches perfectly well. `checkOneConverter`,
+  // `checkFaultIsNeverChosen` and `checkSeamIsReached` are deliberately NOT here: no mutant drives
+  // them, and an adapter nothing drives makes the sweep look wider than it is while the `none` arm
+  // quietly gets harder to satisfy.
+  'check-ai-image-fault-single-seam.mjs:checkOneSeamCodeDecider': (files) =>
+    checkOneSeamCodeDecider(overlayAiSrc(files)),
 }
 
 /**

@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 105,
-    "closed": 78,
-    "byHand": 91,
+    "open": 104,
+    "closed": 79,
+    "byHand": 92,
     "repaired": 27
   },
   "rows": [
@@ -617,10 +617,12 @@
     {
       "location": "packages/ai/src/gateway/image_prepare.ts:157",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "'dimensions_missing',",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "f3cd5b9",
+      "reason": "D11-I3's third location, CLOSED BY M3 of `16-images.md`. The anchor is `'dimensions_missing',` and it is gone: the preparer path answers `preparer_declared_no_dimensions` now, which is the one member the closed vocabulary had to GROW rather than re-map.\n\nTHE SPLIT IS BY ORIGIN AND THAT IS THE WHOLE REPAIR. One code served two paths that are opposite faults. On the upload path an unmeasurable prepared image really is the caller's picture; on this one a host ignored width and height, which `PreparedImage`'s own docblock requires, so the client was handed a 400 for a contract violation it could not have caused and could not see. `IMAGE_FAULT` maps the two to `caller` and `host_seam`, and `CODE_BY_IMAGE_FAULT` turns the second into the 503 the seam deserves.\n\nD11-I3's other two locations, `:96` and `:97`, were closed by X2 of `06-extraction.md` one rail early, which is the ordering D11's own analysis asks for: it says in its own words that it builds no second abort classifier and names X2's producer as what feeds its arm. So this pattern arrived with two of three filings already closed, and what M3 added is the half X2 could not reach, the FAULT the cause maps to.\n\nNO FOURTH ROW CLOSED AND THAT IS NOT AN OMISSION. The disjunction M3 deletes lived in `ai_extract_controller.ts`, and no location was ever filed there for this pattern: the round filed the collapse where the codes are produced, not where they were classified. The repair is recorded by the mutant that restores it rather than by a row that moves."
     },
     {
       "location": "packages/ai/src/gateway/image_prepare.ts:96",

@@ -474,8 +474,27 @@ const TOTAL = 183
  * D3-I1's, repaired in place with `repairedBy: 9e3c9f2` and a reason saying so; the honest
  * derivation needed the posture's own sibling field rather than that controller's wiring line, so
  * moving it would have bought a closure nobody needed and lost the anchor that records the repair.
+ *
+ * 79 AFTER M3 (D11-I3), the first of D11's four, over ONE location of its own and no other rail's.
+ * `image_prepare.ts:157` closes on the rename: `dimensions_missing` served the upload path and the
+ * preparer path, which are opposite faults, so a host ignoring width and height was answered with
+ * a 400 the client could not have caused, and the preparer path emits
+ * `preparer_declared_no_dimensions` now.
+ *
+ * THIS PATTERN ARRIVED WITH TWO OF ITS THREE FILINGS ALREADY CLOSED, which is the ordering D11's
+ * own analysis asks for rather than an overreach by X2: `:96` and `:97` closed with X2 of
+ * `06-extraction.md`, because D11-I3 says in its own words that it builds no second abort
+ * classifier and names X2's producer as what feeds its arm. X2 produced the cause; M3 maps it to a
+ * fault. What M3 added is the half X2 could not reach.
+ *
+ * AND NO ROW CLOSED FOR THE DISJUNCTION ITSELF, which is the repair's largest half. It lived in
+ * `ai_extract_controller.ts` and no location was ever filed there for this pattern: the round
+ * filed the collapse where the codes are PRODUCED, not where they were classified. So the closed
+ * count cannot see it, which is this file's floor-in-both-directions met from the third direction,
+ * a repair whose site was never filed. The mutant that restores the disjunction is what records
+ * it, and `check-ai-image-fault-single-seam.mjs` rule 1 is what catches it.
  */
-const CLOSED_FLOOR = 78
+const CLOSED_FLOOR = 79
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
