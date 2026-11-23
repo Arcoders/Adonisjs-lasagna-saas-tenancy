@@ -421,7 +421,24 @@ const TOTAL = 183
  * `04-carrier.md` says the map is somebody else's job. A work list that understates what is left
  * is worse than one that overstates it, because the overstatement gets found by the next rail.
  */
-const CLOSED_FLOOR = 72
+/*
+ * 74 AFTER X7 (D3-I7), over TWO of its four locations, and this is the first rail of D3 whose
+ * every filed location is its own. `ai_extract_controller.ts:896` closes because
+ * `target: oneShotStreamTarget(),` is gone, and three absences were agreeing on that one line: a
+ * `??` default over the target, an optional parameter on the factory, and a controller nothing
+ * holds behind it. `reference_gate.ts:130` closes because the condition was
+ * `typeof node === 'string' && node.length > 0` and the `> 0` dropped a present-and-empty
+ * identifier out of the walk beside an absent one.
+ *
+ * THE OTHER TWO ARE COUNTED BY THE OTHER RATCHET, and between them they are the two shapes that
+ * field exists for, arriving in one rail. `document_paginate.ts:105`'s anchor is the rail's own
+ * signature, which was never wrong: the defect is that nothing imports the module, an absence
+ * living in every other file in the package. And `ai_extract_controller.ts:688`'s anchor is
+ * `if (models === undefined) {`, a branch a no-catalog deployment genuinely takes; what was wrong
+ * is what it SKIPPED. Neither repair could move its line, and neither is the kind of repair a
+ * reader would doubt.
+ */
+const CLOSED_FLOOR = 74
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
@@ -532,7 +549,23 @@ const CLOSED_FLOOR = 72
  * correct wiring handed the wrong input. None of the four is a repair that failed to land, and no
  * text ratchet can see any of them.
  */
-const REPAIRED_FLOOR = 24
+/*
+ * 26 AFTER X7, two at once, and they are the two ways this field's subject arises rather than two
+ * instances of one. `document_paginate.ts:105` is the extreme case: its anchor is
+ * `export async function paginateDocument(options: {`, and the defect is that NOTHING IMPORTS THE
+ * MODULE. An absence distributed over every other file in the package cannot be anchored anywhere,
+ * so no text ratchet in any form could see either the defect or the repair, and what closes it is
+ * a boot refusal in a third file naming a config block. `ai_extract_controller.ts:688` is the
+ * ordinary case seen cleanly: `if (models === undefined) {` is a correct branch for a deployment
+ * that declares no catalog, and what was wrong is the line that was NOT there, the task resolution
+ * it skipped.
+ *
+ * Across the six blocks of this field the pattern is now hard to miss: a `case` label, a line that
+ * was never the defect, a 200 send whose defect was an absence three files away, a correct wiring
+ * handed the wrong input, a module nobody imports, and a branch that skipped a call. Every one is
+ * a repair that landed and left its line quiet, and only these reasons record them.
+ */
+const REPAIRED_FLOOR = 26
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

@@ -97,6 +97,99 @@ import type { Mutant } from '../closed_patterns.js'
  * a later reader runs: the plant is the instrument that caught the instrument.
  */
 export const D3_MUTANTS = {
+  'D3-I7': [
+    {
+      id: 'mut.ai_d3_i7_the_one_shot_asks_for_a_signal_that_cannot_fire',
+      pattern: 'D3-I7',
+      location: 'packages/ai/src/gateway/ai_extract_controller.ts',
+      anchor: "          target: oneShotStreamTarget({ from: 'request', scope }),",
+      replacement:
+        "          target: oneShotStreamTarget({ from: 'nothing', reason: 'no request here' }),",
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-one-shot-disconnect.mjs',
+        auditor: 'checkNoInertArmInProduction',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-23',
+      closedBy: 'b761c61',
+      why:
+        'THE SHIPPED STATE, REACHED FROM THE ONE DOOR THE TYPE LEAVES OPEN. Three absences used ' +
+        'to agree on this line: `runOneShot` read `options.target ?? oneShotStreamTarget()`, the ' +
+        "factory's own parameter was optional, and the default behind it was a controller nothing " +
+        'holds. So a client who navigated away mid-extraction stopped the provider call in exactly ' +
+        "NO deployment, while the factory's docblock said the disconnect wiring was real and " +
+        'deliberate. Both ends are required now, and what is left is that `nothing` is still a ' +
+        'constructible arm: no type can keep a request path out of it, which is why the scan ' +
+        'exists and why this is the plant.\n\n' +
+        'TWO MECHANISMS CATCH IT AND ONLY ONE IS NAMED HERE. ' +
+        '`behavior_extraction_hang_up_reaches_the_provider_call` goes red too, on the assertion ' +
+        'that a hang-up reaches the signal the provider call is racing; the scan is named because ' +
+        'it is the one that holds the whole package rather than this call. Watched both ways.',
+    },
+    {
+      id: 'mut.ai_d3_i7_an_empty_identifier_falls_out_of_the_walk',
+      pattern: 'D3-I7',
+      location: 'packages/ai/src/gateway/reference_gate.ts',
+      anchor: "    if (typeof node !== 'string') return",
+      replacement: "    if (typeof node !== 'string' || node.length === 0) return",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          "the witnesses, and no scan should hold this: `a field the answer left out contributes nothing, and an EMPTY one is not left out` in `behavior_reference_gate.spec.ts` goes red on the `blank.empty` assertion, and the two arm cases beside it go red with it, all watched on 2026-11-23. What the condition says is which of three states a value is in, and a text rule over `node.length` would pin an arithmetic spelling rather than the distinction: `!== ''`, a trim, or a length read through a local are the same rule and a scan would have to admit all of them or forbid correct code. The type cannot reach it either, because `string` carries no non-empty member in TypeScript. What the repair does buy is that the three states are now three LISTS, so a caller cannot read a blank as a dialable reference by accident",
+      },
+      severity: 'medium',
+      reviewed: '2026-11-23',
+      closedBy: 'b761c61',
+      why:
+        'THE SHIPPED CONDITION, AND THE `> 0` IS THE WHOLE DEFECT. `collectField` read ' +
+        "`typeof node === 'string' && node.length > 0` and contributed nothing otherwise, so a " +
+        'field the host marked `x-ref` that the model answered with an empty string fell out of ' +
+        'the walk beside an ABSENT one: never looked up, never recorded, on a gate whose entire ' +
+        'contract is that every marked field is looked up. The two cases it folded together are ' +
+        'different answers, which is what the repair separated: a blank on an optional field is a ' +
+        'field the model left alone, and a blank on a REQUIRED one is an identifier the host ' +
+        'obliged itself to resolve and did not.\n\n' +
+        'THE SPEC FILED IT UNDER ITS OWN TITLE, which is why it survived three waves. A case ' +
+        'called "a field the answer left out contributes nothing" asserted that ' +
+        "`collectReferences(schema, { po: '' })` contributes nothing, so the suite PINNED the " +
+        'defect as correct behaviour. The plant restores the condition verbatim and the rewritten ' +
+        'case is what refuses it.',
+    },
+    {
+      id: 'mut.ai_d3_i7_an_unconsumed_config_block_boots_clean',
+      pattern: 'D3-I7',
+      location: 'packages/ai/src/validate_config.ts',
+      anchor:
+        "    '[ai] config.ai.documents is declared and this satellite consumes it NOWHERE. The pagination ' +",
+      replacement:
+        "    '[ai] config.ai.documents is declared and this satellite ignores it. The pagination ' +",
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-config-rail-reachable.mjs',
+        auditor: 'auditConfigRails',
+      },
+      severity: 'high',
+      reviewed: '2026-11-23',
+      closedBy: 'b761c61',
+      why:
+        'THE ADVERTISEMENT, RESTORED BY SOFTENING ONE SENTENCE. `config.ai.documents` was ' +
+        'validated here in full, five keys and four money bounds, each with an argument about why ' +
+        'it matters, over a rail `extraction/document_paginate.ts` that no module in this package ' +
+        'imports. A host could write a paginator, declare page and character bounds, boot clean, ' +
+        'and send a multi-page document that was never paginated, past every bound in the block. ' +
+        'Validation is not consumption, and a block validated this carefully was the STRONGER ' +
+        'advertisement, because the care is what persuades a reader it works.\n\n' +
+        'IT IS THE WORDS AND NOT THE CALL THAT ARE PLANTED, deliberately. Deleting the `fail` ' +
+        'would be caught by the config spec as well, and what this row is for is the half only a ' +
+        'scan can hold: the pair of facts that the rail is unreached AND the validator refuses the ' +
+        'block BY NAME. A refusal reworded into a shrug leaves the boot failing and the guard ' +
+        'green under any rule that merely counts refusals, which is why the row carries the ' +
+        "refusal's own text. The guard's adapter supplies the published `exports` map and the ace " +
+        'command manifest from disk, because this rule judges a package against two root sets ' +
+        'that are not source files at all.',
+    },
+  ],
   'D3-I1': [
     {
       id: 'mut.ai_d3_i1_the_answer_is_captured_beside_the_gate',

@@ -151,6 +151,8 @@ import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 import { checkRepairLoopDoesNotBreak } from './check-ai-total-code-maps.mjs'
 import { auditWalkDepthCast } from './check-ai-invariant-13.mjs'
 import { checkCaptureIsGone } from './check-ai-answer-minted.mjs'
+import { checkNoInertArmInProduction } from './check-ai-one-shot-disconnect.mjs'
+import { auditConfigRails } from './check-ai-config-rail-reachable.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -196,6 +198,29 @@ export const AUDITOR_ADAPTERS = {
   // comments above give: no mutant drives them, and an adapter nothing drives makes the sweep look
   // wider than it is while the `none` arm quietly gets harder to satisfy.
   'check-ai-answer-minted.mjs:checkCaptureIsGone': (files) => checkCaptureIsGone(files),
+  // X7(b)'s rule, forwarded rather than overlaid: it judges whatever files it is handed, and the
+  // planted file IS the one production call site, so a one-file set is exactly its subject. Its
+  // sibling `checkCallSitesAreExplicit` fires on the same plant and is deliberately not here, for
+  // the reason the comments above give: one mutant, one adapter, and naming the second would make
+  // the sweep look wider than it is. `checkParameterIsRequired` and `checkSubjectExists` are not
+  // here either, since no mutant plants in the factory module.
+  'check-ai-one-shot-disconnect.mjs:checkNoInertArmInProduction': (files) =>
+    checkNoInertArmInProduction(files),
+  // X7(a)'s rule, and it needs MORE than an overlay: it judges a package against two root sets
+  // that are not source files at all, the published `exports` map and the ace command manifest.
+  // Handed the planted file alone it would report an empty exports map, an empty command list and
+  // every module in the package as an orphan, so rule 5 would see a hundred findings naming other
+  // paths, the filter would drop them, and the real one would never be reached. The adapter
+  // supplies both root sets from disk and overlays the plant, which is the `auditPurgeIntent`
+  // precedent taken one step further: that one pins three paths, this one reads two JSON files.
+  'check-ai-config-rail-reachable.mjs:auditConfigRails': (files) =>
+    auditConfigRails({
+      files: overlayAiSrc(files).filter((file) => file.path.endsWith('.ts')),
+      exportsMap: JSON.parse(readFileSync(join(ROOT, 'packages/ai/package.json'), 'utf8')).exports,
+      manifest: JSON.parse(
+        readFileSync(join(ROOT, 'packages/ai/src/boot/commands.json'), 'utf8')
+      ),
+    }),
   'check-ai-invariant-18.mjs:checkOneMint': (files) => checkOneMint(files),
   // D4-I4's cast rule, which exists for exactly one plant shape: the truncation the brand
   // refuses, written through a cast the brand cannot refuse. `checkMintIsReached` is not here

@@ -335,7 +335,20 @@ export const HARVEST = {
   // second and third instances of a class the extract controller's own spec already documents.
   // sol unchanged at 809 and at its declared floor of five, with the five names read rather than
   // carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2908 },
+  // 2915 after X7, over no new spec file for the SEVENTH rail running, which is now simply what
+  // D3 is: its invariants are re-statements of behaviour the package already had witnesses for,
+  // so the work is making an existing case assert the right thing. Seven cases net, and three of
+  // them exist because the suite was asserting the DEFECT. `behavior_reference_gate.spec.ts`'s
+  // "a field the answer left out contributes nothing" pinned
+  // `collectReferences(schema, { po: '' })` as contributing nothing, which is a field the answer
+  // DID carry, so the spec was the reason the empty-identifier hole survived three waves; it is
+  // rewritten with the third state and two arm cases beside it. `behavior_one_shot_drain`'s
+  // dispose case asserted the OPPOSITE of what the repair makes true, since the request arm
+  // deliberately releases no latch it does not own. And `behavior_ai_config.spec.ts` gains the
+  // `documents` refusal, where nothing anywhere had driven that block's validation: its only
+  // cases live in the integration tier this runner does not run. sol unchanged at 809 and at its
+  // declared floor of five, with the five names read rather than carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2915 },
 }
 
 /**

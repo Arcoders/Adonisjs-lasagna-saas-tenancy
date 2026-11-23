@@ -250,10 +250,19 @@ export function auditConfigRails(input) {
       continue
     }
     if (!stripComments(validator.source).includes(rail.refusalNames)) {
+      // THE FINDING NAMES THE VALIDATOR, and the mutant corpus is what insisted. This message
+      // used to open with the config block and never mention a file, which reads fine to a
+      // person and is unusable to a machine: `check-ai-mutants.mjs` rule 5 drops any finding
+      // that does not name the planted file, so the positive control reported that this guard
+      // had stopped catching the defect while the guard was working perfectly. That is the
+      // fourth time in this bundle a correct rule has been unattributable, and the cost is
+      // always the same: a reader cannot tell a guard that found nothing from one whose finding
+      // was filtered.
       problems.push(
-        `rule 2, \`${rail.block}\` is declared REFUSED AT BOOT and the validator does not refuse ` +
-          `it by name: no message carries \`${rail.refusalNames}\`. An unconsumed block that ` +
-          'boots clean is the advertisement, and the refusal is the whole of what replaced it.'
+        `${VALIDATOR}: rule 2, \`${rail.block}\` is declared REFUSED AT BOOT and the validator ` +
+          `does not refuse it by name: no message carries \`${rail.refusalNames}\`. An ` +
+          'unconsumed block that boots clean is the advertisement, and the refusal is the whole ' +
+          'of what replaced it.'
       )
     }
   }
@@ -419,6 +428,12 @@ function selfTest() {
     'A REFUSED RAIL THE VALIDATOR DOES NOT NAME FAILS',
     audit(corpus().map((f) => (f.path === VALIDATOR ? file(VALIDATOR, 'const x = 1\n') : f))).some(
       (p) => p.includes('does not refuse it by name')
+    )
+  )
+  check(
+    'AND THE FINDING NAMES THE VALIDATOR, which the mutant corpus insisted on',
+    audit(corpus().map((f) => (f.path === VALIDATOR ? file(VALIDATOR, 'const x = 1\n') : f))).some(
+      (p) => p.startsWith(`${VALIDATOR}:`)
     )
   )
   check(
