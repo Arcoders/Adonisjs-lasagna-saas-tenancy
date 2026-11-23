@@ -45,6 +45,7 @@ import {
 } from '../async/ingestion_offload.js'
 import { requireIngestionQueue } from '../async/ingestion_queue.js'
 import type AiIngestionQueue from '../async/ingestion_queue.js'
+import { callerModelRejection } from '../audit/caller_bounds.js'
 
 /** The embed request body. Everything else is ignored. */
 interface EmbedBody {
@@ -623,9 +624,14 @@ function parseEmbedBody(raw: unknown, embedding: AIEmbeddingConfig | undefined):
 }
 
 function parseModel(body: Record<string, unknown>): string | undefined {
-  if (body.model !== undefined && (typeof body.model !== 'string' || body.model.length === 0)) {
-    invalid('model, when set, must be a non-empty string')
-  }
+  // X5. ONE RULE, FOUR SURFACES, and the length is the half that was missing: this read
+  // `body.model.length === 0` and nothing else, so an oversized name passed every parser
+  // and was truncated into the append-only trail by `boundAuditStrings`. The row then says,
+  // for ever, that the request asked for a model it did not ask for. Fail-closed here
+  // because the caller is still there to be told; fail-open at the writer because a row that
+  // does not survive is the worse defect.
+  const modelRejection = callerModelRejection(body.model)
+  if (modelRejection !== undefined) invalid(modelRejection)
   return body.model as string | undefined
 }
 

@@ -20,6 +20,7 @@ import {
   DEFAULT_RETRIEVAL_LIMIT,
   MAX_RETRIEVAL_LIMIT,
 } from '../config/constants.js'
+import { callerModelRejection } from '../audit/caller_bounds.js'
 
 /** The retrieve request body. Everything else is ignored. */
 interface RetrieveBody {
@@ -204,9 +205,14 @@ function parseRetrieveBody(raw: unknown, retrieval: AIRetrievalConfig | undefine
     invalid(`query must be at most ${maxQueryChars} characters`)
   }
 
-  if (body.model !== undefined && (typeof body.model !== 'string' || body.model.length === 0)) {
-    invalid('model, when set, must be a non-empty string')
-  }
+  // X5. ONE RULE, FOUR SURFACES, and the length is the half that was missing: this read
+  // `body.model.length === 0` and nothing else, so an oversized name passed every parser
+  // and was truncated into the append-only trail by `boundAuditStrings`. The row then says,
+  // for ever, that the request asked for a model it did not ask for. Fail-closed here
+  // because the caller is still there to be told; fail-open at the writer because a row that
+  // does not survive is the worse defect.
+  const modelRejection = callerModelRejection(body.model)
+  if (modelRejection !== undefined) invalid(modelRejection)
 
   const maxLimit = retrieval?.maxLimit ?? MAX_RETRIEVAL_LIMIT
   let limit = retrieval?.defaultLimit ?? DEFAULT_RETRIEVAL_LIMIT

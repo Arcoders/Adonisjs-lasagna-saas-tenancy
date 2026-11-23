@@ -15,6 +15,7 @@ import {
   TOOL_CONFIRMATION_TTL_MS,
 } from '../../../../src/config/constants.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
+import { MAX_AI_CALLER_MODEL_CHARS } from '../../../../src/audit/caller_bounds.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type StreamExtensionService from '../../../../src/stream/stream_extension.js'
 import type { StreamExtensionOptions } from '../../../../src/stream/stream_extension.js'
@@ -582,6 +583,64 @@ test.group('AiExtractController', () => {
     assert.equal(responseFacade.sentStatus, 400)
     assert.deepEqual(responseFacade.sentBody, { error: 'invalid_request' })
     assert.lengthOf(noCatalog.requests, 0, 'and no provider call was paid for')
+  })
+
+  test('an oversized model is a 400 rather than a truncated line in the audit trail', async ({
+    assert,
+  }) => {
+    // X5'S WITNESS, on the one surface of four this harness can drive end to end. All four
+    // controllers carried `if (body.model !== undefined && (typeof body.model !== 'string' ||
+    // body.model.length === 0))` and not one of them bounded the LENGTH, so an oversized name
+    // passed every parser, reached the audit row, and was truncated there by
+    // `boundAuditStrings`. The row then states, append-only and for ever, that this request asked
+    // for a model it did not ask for.
+    //
+    // THE DESIGN'S SHARPEST CLAIM ABOUT THIS IS ALREADY FALSE OF THE TREE, which is why the
+    // witness asserts a 400 and not an alarm. `06-extraction.md` says an oversized `model` raises
+    // `22001` inside the append and fires `guard.ai_audit_write_failed`, the audit-outage alarm,
+    // at a caller's choosing. `boundAuditStrings` closed that: it runs on the one append path,
+    // before the checksum, so no caller value can stop a row existing or trip the alarm. What
+    // survived is what the row SAYS.
+    //
+    // No provider call is made, which is the other half of the point: the refusal is at the
+    // parser, so nothing is paid for.
+    const bounded = build({ answers: ['{"number":"F-1","total":"1.00"}'] })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: {
+        schema: 'invoice',
+        text: 'an invoice',
+        model: 'm'.repeat(MAX_AI_CALLER_MODEL_CHARS + 1),
+      },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await bounded.controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 400)
+    assert.deepEqual(responseFacade.sentBody, { error: 'invalid_request' })
+    assert.lengthOf(bounded.requests, 0, 'and nothing was paid for')
+  })
+
+  test('a model AT the bound is accepted, so the refusal is not one character wide', async ({
+    assert,
+  }) => {
+    // The other direction, which the harness can show cheaply: the registry's `forTenant` answers
+    // for any name on this no-catalog path, so what this pins is that the PARSER let it through.
+    const bounded = build({ answers: ['{"number":"F-2","total":"2.00"}'] })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: {
+        schema: 'invoice',
+        text: 'an invoice',
+        model: 'm'.repeat(MAX_AI_CALLER_MODEL_CHARS),
+      },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await bounded.controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
   })
 
   test('and a no-catalog request that declares NO task still runs', async ({ assert }) => {

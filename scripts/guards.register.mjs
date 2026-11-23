@@ -2213,6 +2213,39 @@ export const REGISTER = [
     why: "X1's scannable half, four rules over `packages/ai/src` with comments and all three string forms blanked. Rule 1: `.toolCall` is read in exactly three modules, each with a written reason, held in BOTH directions so a row that stops describing a read is deleted rather than inherited by the next module to take that path. The three are the measure, which is the sole place that decides which carrier a payload travels on; the mint; and the tool loop, which is the honesty bound. Rule 2 holds the one `as AdmittedPayload` in the mint, both ways, because a rule that only forbids goes green the moment the brand stops being produced and then every payload is whatever the compiler inferred. Rule 3 forbids that cast everywhere else and forbids `as unknown as` INSIDE the three carrier modules, which is the laundered form a direct match misses and has no legitimate use where the answer is handled; outside them it is somebody else's rule. Rule 4 is the shipped defect's exact shape, a `.push(` of a `.toolCall`, held everywhere but the one admitted pusher. `toolCalls` and `toolCallId` are deliberately not matched, since they are other things. WHAT IT CANNOT DO: rule 3 reads text, so a cast spelled through an alias escapes it, which buys an author a line that reads as a lie in any diff. 14 self-test cases, their fixtures DERIVED from the reader list rather than naming a path, because a fixture that names one module drifts the moment the list changes",
   },
   {
+    file: 'check-ai-caller-model-bounded.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 06-extraction.md, X5 (D3-I5)",
+    // FOUR COPIES OF ONE RULE, NONE OF THEM RIGHT, AND NOTHING DROVE ANY OF THEM. Each of the
+    // chat, extract, embed and retrieve controllers carried
+    // `if (body.model !== undefined && (typeof body.model !== 'string' || body.model.length === 0))`
+    // and not one bounded the LENGTH, so an oversized name passed every parser, reached the audit
+    // row, and was truncated there by `boundAuditStrings`. The row then states, append-only and
+    // for ever, that the request asked for a model it did not ask for. The parse functions are all
+    // module-private and no behavioural case sent a bad `model`, so none of the four was observed
+    // either.
+    //
+    // HALF THE INVARIANT WAS ALREADY TRUE, which the guard's header states rather than claiming.
+    // `06-extraction.md` says an oversized `model` raises `22001` in the append and fires
+    // `guard.ai_audit_write_failed`, the audit-outage alarm, at a caller's choosing.
+    // `boundAuditStrings` closed that before this rail: it runs on the one append path, before the
+    // checksum, so no caller value can stop a row existing or trip the alarm. What survived is
+    // what the row SAYS, which is the half the parser refusal is for. Checked against the
+    // instrument rather than the paragraph.
+    //
+    // IT FOUND TWO SURFACES THE PANEL NEVER NAMED, on its first run and not by reading:
+    // `batch_offload.ts` and `ingestion_offload.ts` parse a QUEUED payload whose `model` reaches
+    // an audit row through `auditItemFailure`, and both checked it with `isNonEmptyString`, which
+    // bounds nothing. The queue is a trust boundary, which is why those parse functions exist at
+    // all. Six surfaces now, not four.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: restoring the
+    // shipped check in the retrieve controller reddens both halves of rule 2 at once, the missing
+    // call and the hand-written length read.
+    why: "X5's scannable half, two rules over `packages/ai/src` with comments blanked. Rule 1 holds that the bound is DERIVED: `MAX_AI_CALLER_MODEL_CHARS` must come from `AI_AUDIT_COLUMN_BOUNDS` and must not be a numeric literal, because the longest model a caller may name IS the width of the column that records it, and a number declared beside that width instead of read from it advertises a maximum the trail cannot hold the day either one moves. That is X6's lesson one rail later, and the chain is complete: `AI_AUDIT_COLUMN_BOUNDS` is itself held against the migration stubs in both directions by `contracts_ai_audit_column_bounds.spec.ts`. Rule 2 is the surface census, held BOTH ways: every declared surface must reach `callerModelRejection`, a declared surface that stops reading `body.model` is red so the list only shrinks, a hand-written `body.model.length` check is red even beside a correct call (two rules about one field is how the four came to disagree), and a module reading `body.model` with no row at all is red, which is what the fifth controller walks into. ONE DECLARED EXEMPTION, `openai_embeddings.ts`, where `body` is the PROVIDER's response and `model` is what the vendor reported: that value lands in `modelVersion`, which exists precisely so a re-pointed alias is visible after the fact, and bounding it against what a caller may name would be a rule about somebody else's string. It is an exemption rather than a narrower pattern because nothing in the text distinguishes a request body from a response body, `body` being a local name, and a pattern that guessed would be the kind that gets silenced. WHY A SCAN AND NOT THE BRAND THE DESIGN ASKS FOR: `AuditColumn<N>` over every string field of `AiAuditRow` would force thirteen construction sites to re-establish a property the `boundAuditStrings` choke already holds unconditionally for every row, including rows of a controller nobody has written yet, and the design's own honest bound admits that an `as` cast reproduces the bug afterwards, so the brand rests on a scan either way. What no type reaches is the next author checking the field by hand, which is a source census. 15 self-test cases, three of them over the exemption table",
+  },
+  {
     file: 'check-ai-config-rail-reachable.mjs',
     state: ACTIVE,
     selfTest: true,

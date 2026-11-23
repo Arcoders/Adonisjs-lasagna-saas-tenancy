@@ -12,6 +12,7 @@ import type { AIIngestionConfig } from '../config/define_config.js'
 // MTR-02's stated reason for the entry, so the parser comes from there instead.
 import { parseQuotaReservation } from '@adonisjs-lasagna/sol/metering'
 import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
+import { callerModelRejection } from '../audit/caller_bounds.js'
 
 /**
  * The async-ingestion offload, as pure decision + payload logic.
@@ -185,7 +186,14 @@ export function parseIngestionJobPayload(raw: unknown): PayloadAcceptance | Payl
   if (!isNonEmptyString(body.sourceUrl)) return { ok: false, reason: 'payload_source_url_invalid' }
   if (!isNonEmptyString(body.submittedAt))
     return { ok: false, reason: 'payload_submitted_at_invalid' }
-  if (body.model !== null && !isNonEmptyString(body.model)) {
+  // X5. THE SAME RULE THE CONTROLLERS USE, and this parser is a surface the panel's
+  // four-site widening did not name: a queued payload's `model` reaches an audit row through
+  // `auditItemFailure`, and `isNonEmptyString` bounded nothing. The queue is a trust boundary,
+  // which is why this function exists at all, so an oversized name arriving here is exactly the
+  // case it is for. Found by `check-ai-caller-model-bounded.mjs` on its first run rather than by
+  // reading. The length detail is dropped into the payload vocabulary deliberately: these reasons
+  // are read by an operator looking at a dead job, not sent to a client.
+  if (body.model !== null && callerModelRejection(body.model) !== undefined) {
     return { ok: false, reason: 'payload_model_invalid' }
   }
   if (body.actorHash !== null && !isNonEmptyString(body.actorHash)) {
