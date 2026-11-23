@@ -23,6 +23,11 @@ import type {
   AITextPart,
   AIToolCall,
 } from '../config/ai_provider_contract.js'
+// TYPE-ONLY, so no runtime edge is added. `AI_MODULE_GRAPH` gives `runtime` exactly `config`, and
+// the layering walker skips `import type` by construction, because counting an annotation would
+// make the manifest declare every one of them; its own spec pins that direction by name. The
+// brand's VALUE never crosses: M1's constructor stays in `images/` with the bounds it reads.
+import type { AdmittedImagePart } from '../images/image_gate.js'
 
 /**
  * The textual projection of an ordered part list: every text part, in order,
@@ -51,8 +56,21 @@ export interface AiMessageOptions {
   readonly role: AIMessage['role']
   /** The turn's text. Required unless `parts` is given, in which case it is derived. */
   readonly content?: string
-  /** The full ordered content. Mutually exclusive with `content`. */
-  readonly parts?: readonly AIContentPart[]
+  /**
+   * The full ordered content. Mutually exclusive with `content`.
+   *
+   * **NARROWED BY M1 OF `16-images.md`, AND THIS IS THE PUBLISHED BREAK.** It was
+   * `readonly AIContentPart[]`, so any object with `kind: 'image'` was a message part and an image
+   * could reach a provider having passed nothing. An image part now has to carry the brand only
+   * `admitPreparedPart` can mint, which makes `parts.push({ kind: 'image', ... })` a compile error
+   * at the push and `aiMessage({ role: 'user', parts })` a second one, and it reaches the extract
+   * rail, the chat rail and the rail nobody has written yet without naming any of them.
+   *
+   * `AIImagePart` is unchanged and a host that only READS parts is unaffected, a branded part being
+   * assignable to it. What stops compiling is a host minting its own `AIImagePart` and passing it
+   * here, and its route is `admitPreparedPart`, published alongside.
+   */
+  readonly parts?: readonly (AITextPart | AdmittedImagePart)[]
   /** Server-authored, on the assistant round that invoked tools. */
   readonly toolCalls?: readonly AIToolCall[]
   /** Server-authored, on a `role: 'tool'` result turn. */
@@ -116,15 +134,50 @@ export function isImagePart(part: AIContentPart): part is AIImagePart {
  * Every image part of a message, in order, or an empty array for a turn that has
  * none. The cost estimator and the vision gate both need exactly this, and
  * neither should have to know that `parts` may be absent.
+ *
+ * ## THE ONE NAMED EXEMPTION IN M1'S SCAN, AND ITS SOUNDNESS ARGUMENT
+ *
+ * `AIMessage.parts` is `readonly AIContentPart[]`, because that type is the PROVIDER contract and
+ * an adapter reads a part rather than minting one. What narrows is {@link AiMessageOptions.parts},
+ * the constructor's input. So the cast below is sound exactly while `aiMessage()` is the only way
+ * to mint a message carrying parts: every image part in any `AIMessage` in this package came
+ * through that constructor, whose options type admits no unbranded one.
+ *
+ * **SO THIS GUARD DEPENDS ON ANOTHER GUARD AND SAYS SO.** `check-ai-invariant-14.mjs` is what holds
+ * the sole-constructor rule, by reddening on an object literal carrying a `parts:` key anywhere
+ * else in the package, and `check-ai-image-single-admission.mjs` asserts that rule still exists
+ * rather than assuming it. If invariant 14 is ever weakened, this cast becomes a claim about
+ * nothing, and the second scan is what makes that a red run instead of a silent one.
+ *
+ * ONE CAST AND NOT TWO: `requestImageParts` is built from this function rather than casting again,
+ * which is why the exemption is a line and not a file.
  */
-export function messageImageParts(message: AIMessage): readonly AIImagePart[] {
+export function messageImageParts(message: AIMessage): readonly AdmittedImagePart[] {
   if (message.parts === undefined) return []
-  return message.parts.filter(isImagePart)
+  return message.parts.filter(isAdmittedImagePart)
+}
+
+/**
+ * The narrowing M1's scan names as its one exemption, and it is a PREDICATE rather than a cast.
+ *
+ * A type predicate is an unchecked claim exactly like `as`, so the scan holds both routes and
+ * exempts this one line, with the argument above it: the only mint of a parts-bearing message is
+ * `aiMessage()`, whose options type admits no unbranded image part, so every image part in any
+ * `AIMessage` here came through the admission. Written as a predicate and not as
+ * `as unknown as readonly AdmittedImagePart[]` because the compiler at least checks that the
+ * asserted type is a SUBTYPE of what it narrows from, which the double cast does not, and because
+ * a line that reads as a narrowing is a line a reviewer can judge.
+ *
+ * Module private: {@link isImagePart} stays the published predicate, because a host reading parts
+ * is reading `AIContentPart` and has no business with the brand.
+ */
+function isAdmittedImagePart(part: AIContentPart): part is AdmittedImagePart {
+  return part.kind === 'image'
 }
 
 /** Every image part across a whole request, in message order then part order. */
-export function requestImageParts(messages: readonly AIMessage[]): readonly AIImagePart[] {
-  const images: AIImagePart[] = []
+export function requestImageParts(messages: readonly AIMessage[]): readonly AdmittedImagePart[] {
+  const images: AdmittedImagePart[] = []
   for (const message of messages) images.push(...messageImageParts(message))
   return images
 }

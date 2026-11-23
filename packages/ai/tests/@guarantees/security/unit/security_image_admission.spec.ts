@@ -1,18 +1,20 @@
 import { test } from '@japa/runner'
 import {
   admitImageBytes,
-  admitImageSet,
-  admitPreparedImage,
+  admitPreparedPart,
   imageDigest,
   matchImageSignature,
   resolveVisionSettings,
   BUILTIN_AI_IMAGE_SIGNATURES,
+  type AdmittedImagePart,
 } from '../../../../src/images/image_gate.js'
 import {
   DEFAULT_AI_MAX_IMAGE_BYTES,
+  DEFAULT_AI_MAX_IMAGE_PIXELS,
   DEFAULT_AI_MIN_IMAGE_LONG_EDGE_PX,
   MAX_AI_MAX_IMAGE_BYTES,
 } from '../../../../src/config/constants.js'
+import { admitImageThrough, pngPart } from '../../../helpers/admitted_image.js'
 
 /**
  * A picture is admitted on its BYTES, never on its name.
@@ -122,56 +124,68 @@ test.group('security: the size bounds are checked before anything expensive', ()
     assert.equal(verdict.ok === false && verdict.reason, 'image_too_large')
   })
 
+  // M1. `admitImageSet` IS GONE and these four cases go through `admitPreparedPart`, which is
+  // the whole repair rather than a mechanical re-point. The old function took a list of byte
+  // LENGTHS, which it could only be handed after every buffer was resident, so the bound it
+  // enforced sat downstream of the accumulation it existed to prevent. One admission per image,
+  // with the accumulator, means the crossing image is refused as it arrives.
+  //
+  // `sizedPart` builds a part whose byte length is what a case wants and whose geometry is inside
+  // every other bound, so each case below moves exactly one number.
+  const sizedPart = (bytes: number, width = 1_024, height = 768): AdmittedImagePart =>
+    admitImageThrough(pngPart(width, height, new Uint8Array(bytes)))
+
   test('too many images is refused even when each one is small', ({ assert }) => {
-    const verdict = admitImageSet({ byteLengths: [1, 1, 1, 1, 1], settings })
+    const sofar = [sizedPart(1), sizedPart(1), sizedPart(1), sizedPart(1)]
+    const verdict = admitPreparedPart({ image: pngPart(1_024, 768), settings, sofar })
     assert.isFalse(verdict.ok)
     assert.equal(verdict.ok === false && verdict.reason, 'too_many_images')
   })
 
   test('a legal count of legal images can still blow the request budget', ({ assert }) => {
-    // Neither bound alone catches this: three images each at the per-image cap
-    // are inside the count limit and half again over the request budget.
-    const verdict = admitImageSet({
-      byteLengths: [
-        DEFAULT_AI_MAX_IMAGE_BYTES,
-        DEFAULT_AI_MAX_IMAGE_BYTES,
-        DEFAULT_AI_MAX_IMAGE_BYTES,
-      ],
+    // Neither bound alone catches this: three images each at the per-image cap are inside the
+    // count limit and half again over the request budget.
+    const sofar = [sizedPart(DEFAULT_AI_MAX_IMAGE_BYTES), sizedPart(DEFAULT_AI_MAX_IMAGE_BYTES)]
+    const verdict = admitPreparedPart({
+      image: pngPart(1_024, 768, new Uint8Array(DEFAULT_AI_MAX_IMAGE_BYTES)),
       settings,
+      sofar,
     })
     assert.isFalse(verdict.ok)
     assert.equal(verdict.ok === false && verdict.reason, 'request_bytes_exceeded')
   })
 
   test('a total exactly AT the request budget is admitted, not refused', ({ assert }) => {
-    // Off-by-one on a bound only ever surfaces as a support ticket, so the
-    // boundary is pinned rather than assumed. Two images at the per-image cap is
-    // exactly the default request budget.
-    assert.isTrue(
-      admitImageSet({
-        byteLengths: [DEFAULT_AI_MAX_IMAGE_BYTES, DEFAULT_AI_MAX_IMAGE_BYTES],
-        settings,
-      }).ok
-    )
+    // Off-by-one on a bound only ever surfaces as a support ticket, so the boundary is pinned
+    // rather than assumed. Two images at the per-image cap is exactly the default request budget.
+    const verdict = admitPreparedPart({
+      image: pngPart(1_024, 768, new Uint8Array(DEFAULT_AI_MAX_IMAGE_BYTES)),
+      settings,
+      sofar: [sizedPart(DEFAULT_AI_MAX_IMAGE_BYTES)],
+    })
+    assert.isTrue(verdict.ok)
   })
 
   test('a request inside both bounds is admitted', ({ assert }) => {
-    assert.isTrue(admitImageSet({ byteLengths: [1_000, 2_000], settings }).ok)
-    assert.isTrue(admitImageSet({ byteLengths: [], settings }).ok)
+    assert.isTrue(
+      admitPreparedPart({ image: pngPart(1_024, 768), settings, sofar: [sizedPart(1_000)] }).ok
+    )
+    assert.isTrue(admitPreparedPart({ image: pngPart(1_024, 768), settings, sofar: [] }).ok)
   })
 })
 
 test.group('security: geometry is checked before a call is spent', () => {
+  const geometry = (width: number, height: number) =>
+    admitPreparedPart({ image: pngPart(width, height), settings, sofar: [] })
+
   test('a thumbnail is refused rather than sent', ({ assert }) => {
-    const verdict = admitPreparedImage({ width: 200, height: 150, settings })
+    const verdict = geometry(200, 150)
     assert.isFalse(verdict.ok)
     assert.equal(verdict.ok === false && verdict.reason, 'below_min_resolution')
   })
 
   test('the LONG edge decides, so a tall narrow scan passes', ({ assert }) => {
-    assert.isTrue(
-      admitPreparedImage({ width: 100, height: DEFAULT_AI_MIN_IMAGE_LONG_EDGE_PX, settings }).ok
-    )
+    assert.isTrue(geometry(100, DEFAULT_AI_MIN_IMAGE_LONG_EDGE_PX).ok)
   })
 
   test('a prepared image with no usable dimensions is refused, never priced as zero', ({
@@ -183,9 +197,40 @@ test.group('security: geometry is checked before a call is spent', () => {
       { width: -5, height: 1_000 },
       { width: 1.5, height: 1_000 },
     ]) {
-      const verdict = admitPreparedImage({ ...dims, settings })
+      const verdict = geometry(dims.width, dims.height)
       assert.equal(verdict.ok === false && verdict.reason, 'dimensions_missing')
     }
+  })
+
+  test('AN IMAGE TOO BIG IS REFUSED, which nothing in this package used to ask', ({ assert }) => {
+    // M1's red-first case, and the one the document opens its acceptance with. Before this, a
+    // header declaring 182,000 by 182,000 returned `ok` and nothing objected: there was a floor
+    // and no ceiling, and the price is summed over exactly the dimension that was free. 3.3e10
+    // pixels against a per-image ceiling of 2^32.
+    const verdict = geometry(182_000, 182_000)
+    assert.isFalse(verdict.ok)
+    assert.equal(verdict.ok === false && verdict.reason, 'above_max_resolution')
+  })
+
+  test('the per-image pixel boundary is pinned on both sides', ({ assert }) => {
+    // Off-by-one on a bound only ever surfaces as a support ticket. A square at exactly the
+    // ceiling is admitted; one pixel of width past it is not. 65_536 squared is 2^32 exactly.
+    const edge = 65_536
+    assert.equal(edge * edge, DEFAULT_AI_MAX_IMAGE_PIXELS)
+    assert.isTrue(geometry(edge, edge).ok)
+    const over = geometry(edge + 1, edge)
+    assert.equal(over.ok === false && over.reason, 'above_max_resolution')
+  })
+
+  test('the pixel ceiling is read from the SETTINGS and not from the constant', ({ assert }) => {
+    // The clamp lets a host tighten, which is the only direction that needs no release, and this
+    // is what says the clause reads the resolved value rather than the default it came from.
+    const tight = resolveVisionSettings({ maxImagePixels: 1_000_000 })
+    const verdict = admitPreparedPart({ image: pngPart(2_000, 2_000), settings: tight, sofar: [] })
+    assert.equal(verdict.ok === false && verdict.reason, 'above_max_resolution')
+    assert.isTrue(
+      admitPreparedPart({ image: pngPart(1_000, 1_000), settings: tight, sofar: [] }).ok
+    )
   })
 })
 

@@ -1005,6 +1005,24 @@ export interface AIVisionConfig {
   /** Bound on the COMBINED image bytes of one request. Default 8 MiB, ceiling 32 MiB. */
   maxImageBytesPerRequest?: number
   /**
+   * Ceiling on ONE image's pixel count, which is the dimension nothing used to bound.
+   *
+   * M1 of `16-images.md`. There was a resolution FLOOR and no ceiling, so a header declaring
+   * `1e9 x 1e9` was admitted and nothing objected, and an image is priced by AREA. Default and
+   * ceiling are both 2^32, one more than the largest value a single edge can declare, which is a
+   * representability frontier rather than a policy: the policy number is yours and
+   * `guard.ai_image_refused` is what tells you it. Set it DOWN off your own p99.
+   */
+  maxImagePixels?: number
+  /**
+   * Ceiling on the COMBINED pixel count of one request's images. Default and ceiling 2^33.
+   *
+   * Separate from the per-image bound for the reason `maxImageBytesPerRequest` already gives: a
+   * per-image ceiling with no total admits as many images as the count bound allows, each just
+   * under it. Both totals are RUNNING, so the image that crosses is refused as it arrives.
+   */
+  maxImagePixelsPerRequest?: number
+  /**
    * Minimum long edge in pixels for an image to be worth a provider call.
    * Default 512, ceiling 8192. Below it the call would buy a confident answer
    * read off an image too small to contain the answer.

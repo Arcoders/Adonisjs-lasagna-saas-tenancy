@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import type { CostProgress } from '../../../../src/cost/cost_gate.js'
+import { admittedGeometryForTests } from '../../../helpers/admitted_image.js'
 import type { CostPlan } from '../../../../src/cost/cost_gate.js'
 import type { CostEstimateInput } from '../../../../src/cost/cost_gate.js'
 import {
@@ -381,7 +382,7 @@ test.group('behavior: the image side of the estimator', () => {
       maxOutputTokens: 1_000,
       charsPerTokenEstimate: 4,
       price: VISION_PRICE,
-      images: [{ width: 1_000, height: 1_000 }],
+      images: [admittedGeometryForTests(1_000, 1_000)],
     })
     assert.equal(micros, 14)
   })

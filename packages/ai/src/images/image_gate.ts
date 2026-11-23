@@ -32,13 +32,18 @@ import {
   DEFAULT_AI_MAX_IMAGES_PER_REQUEST,
   DEFAULT_AI_MAX_IMAGE_BYTES,
   DEFAULT_AI_MAX_IMAGE_BYTES_PER_REQUEST,
+  DEFAULT_AI_MAX_IMAGE_PIXELS,
+  DEFAULT_AI_MAX_IMAGE_PIXELS_PER_REQUEST,
   DEFAULT_AI_MIN_IMAGE_LONG_EDGE_PX,
   MAX_AI_IMAGE_PREPARE_TIMEOUT_MS,
   MAX_AI_MAX_IMAGES_PER_REQUEST,
   MAX_AI_MAX_IMAGE_BYTES,
   MAX_AI_MAX_IMAGE_BYTES_PER_REQUEST,
+  MAX_AI_MAX_IMAGE_PIXELS,
+  MAX_AI_MAX_IMAGE_PIXELS_PER_REQUEST,
   MAX_AI_MIN_IMAGE_LONG_EDGE_PX,
 } from '../config/constants.js'
+import type { AIImagePart } from '../config/ai_provider_contract.js'
 
 /**
  * The formats every current vision model reads, as byte signatures. Not a policy
@@ -209,6 +214,10 @@ export interface VisionSettings {
   readonly maxImageBytes: number
   readonly maxImagesPerRequest: number
   readonly maxImageBytesPerRequest: number
+  /** M1's per-image pixel ceiling. The dimension nothing in this package used to ask about. */
+  readonly maxImagePixels: number
+  /** M1's per-request pixel ceiling, which is the dimension the price is summed over. */
+  readonly maxImagePixelsPerRequest: number
   readonly minImageLongEdgePx: number
   readonly prepareTimeoutMs: number
   readonly signatures: readonly AIImageSignature[]
@@ -239,6 +248,16 @@ export function resolveVisionSettings(vision: AIVisionConfig | undefined): Visio
       vision?.maxImageBytesPerRequest,
       DEFAULT_AI_MAX_IMAGE_BYTES_PER_REQUEST,
       MAX_AI_MAX_IMAGE_BYTES_PER_REQUEST
+    ),
+    maxImagePixels: clamp(
+      vision?.maxImagePixels,
+      DEFAULT_AI_MAX_IMAGE_PIXELS,
+      MAX_AI_MAX_IMAGE_PIXELS
+    ),
+    maxImagePixelsPerRequest: clamp(
+      vision?.maxImagePixelsPerRequest,
+      DEFAULT_AI_MAX_IMAGE_PIXELS_PER_REQUEST,
+      MAX_AI_MAX_IMAGE_PIXELS_PER_REQUEST
     ),
     minImageLongEdgePx: clamp(
       vision?.minImageLongEdgePx,
@@ -439,64 +458,169 @@ export function admitImageBytes(options: {
 }
 
 /**
- * Admit the request's images as a SET: how many, and how many bytes in total.
+ * The brand. A `unique symbol` this module declares and does NOT export, so no other module can
+ * write the type's key down and therefore none can build a value of it with an object literal.
+ * {@link admitPreparedPart} is the sole mint.
  *
- * Both, because neither alone is enough. A per-image bound with no count bound
- * admits twenty images each just under it; a count bound with no total admits
- * four of the largest allowed. Checked before any of them is prepared or
- * encoded, so a refusal costs no work.
+ * Same arrangement as `FenceCrossed` in `guards/ai_guard_audit.ts` and `AiIdempotencyScope` in the
+ * async rail, and the one hole all three have is identical: a cast. That is what
+ * `check-ai-image-single-admission.mjs` is for.
  */
-export function admitImageSet(options: {
-  readonly byteLengths: readonly number[]
-  readonly settings: VisionSettings
-}): AIImageAdmission {
-  const { byteLengths, settings } = options
-  if (byteLengths.length > settings.maxImagesPerRequest) {
-    return reject(
-      'too_many_images',
-      `${byteLengths.length} images exceeds the per-request limit of ${settings.maxImagesPerRequest}`
-    )
-  }
-  const total = byteLengths.reduce((sum, length) => sum + Math.max(0, length), 0)
-  if (total > settings.maxImageBytesPerRequest) {
-    return reject(
-      'request_bytes_exceeded',
-      `${total} image bytes exceeds the per-request budget of ${settings.maxImageBytesPerRequest}`
-    )
-  }
-  return { ok: true, mediaType: '' }
+declare const ADMITTED_IMAGE: unique symbol
+
+/**
+ * An image's billable geometry, provably admitted.
+ *
+ * TWO TYPES RATHER THAN ONE, AND THIS IS THE SMALLER, which is a divergence from M1 as written and
+ * the reason is `cost_gate.ts`'s own. M1 says `CostImage` is deleted and the cost inputs become
+ * `readonly AdmittedImagePart[]`. `CostImage`'s docblock says it is "deliberately not an
+ * `AIContentPart`: the estimator needs two numbers and must never be able to reach the bytes", and
+ * `16-images.md`'s own honesty bound cites that rule as what blocks a different row. Handing the
+ * estimator a part would have deleted a documented property to satisfy a sentence about the brand,
+ * so the brand is split: the ESTIMATOR takes this, two numbers that only the admission can
+ * produce, and an {@link AdmittedImagePart} is assignable to it structurally. Both halves of M1's
+ * title hold, "a provider payload or a price only as a value the admission minted", and the
+ * estimator still cannot reach a byte.
+ */
+export interface AdmittedImageGeometry {
+  readonly width: number
+  readonly height: number
+  readonly [ADMITTED_IMAGE]: 'admitted'
 }
 
 /**
- * Admit a PREPARED image's geometry: it declares dimensions, and it is big
- * enough to be worth a call.
+ * An image part that passed the admission, on both dimensions and at both levels.
  *
- * The resolution floor runs BEFORE the provider is dialed rather than after,
- * which is the whole value of having one. A 200-pixel photo of a document does
- * not contain the text; sending it buys a fluent answer read off nothing, which
- * is worse than an error because it looks like an answer.
+ * **THE CARRIER IS THE PART, SO THE BOUND GOES ON THE PART**, which is the review's correction to
+ * the first draft and the reason this reaches a rail nobody has named. That draft branded the cost
+ * gate's INPUT, on a control grep that reported one consumer where the tree has two, so the bound
+ * reached the rail that was seen and not `ai_chat_controller.ts`'s, which calls
+ * `requestImageParts` and no admission at all. The reviewer's own repair, making
+ * `CostGateInput.images` non-optional, does not close it either: `images: []` is assignable to any
+ * readonly array, so the compile error is discharged by an empty literal rather than a deleted
+ * line, and requiring the field forces that literal onto four text-only callers.
+ *
+ * What travels is an image part, so the brand hangs off `aiMessage()`, the constructor this package
+ * already made sole and already scans with `check-ai-invariant-14.mjs`.
  */
-export function admitPreparedImage(options: {
-  readonly width: number
-  readonly height: number
+export interface AdmittedImagePart extends AIImagePart, AdmittedImageGeometry {}
+
+/** What {@link admitPreparedPart} answers: the branded part, or a refusal that knows its fault. */
+export type AdmittedPartVerdict =
+  | { readonly ok: true; readonly part: AdmittedImagePart }
+  | ({ readonly ok: false } & AIImageRefusal)
+
+/**
+ * Admit one prepared image as a message part: both dimensions, at both levels, in one pass.
+ *
+ * ONE DECISION AND SEVEN CLAUSES, replacing `admitImageSet` and `admitPreparedImage` and the two
+ * siblings nobody had filed. It checks per-image bytes, per-image pixels, the long-edge floor, the
+ * dimensions-present arm, the running byte total, the running pixel total and the count, and it
+ * returns the only value in this package that can become a provider payload or a price.
+ *
+ * `sofar` is what THIS REQUEST has already admitted, so the two totals are RUNNING rather than
+ * taken after the loop. That position is the whole point and it is what the byte bound did not
+ * have: `admitImageSet` could only execute once every buffer was already resident, so peak memory
+ * was the count bound times the per-image bound whatever the per-request budget said. Now the
+ * crossing image is refused as it arrives, and peak resident bytes become
+ * `maxImageBytesPerRequest + maxImageBytes`. **That is a large improvement and it is not the
+ * operator's number**, because the image that crosses is fully resident when it is measured, and
+ * saying so is this invariant's own honesty bound rather than a footnote.
+ *
+ * **WHAT IS NOT CLOSED, in the document's words: a brand forces a shape, never a behaviour.** It
+ * forces the part to have come from here. It does not force these ceilings to be sensible numbers,
+ * which is why M4's counter ships first, nor the arithmetic to be right, nor anything downstream to
+ * re-check. And `sofar` is an ordinary array parameter, so a literal `[]` every iteration defeats
+ * the running total: the scan forbids an array literal in that position, an aliased
+ * `const none: AdmittedImagePart[] = []` defeats the scan, and the branded tally that would close
+ * it is more ceremony than a four-line loop earns.
+ *
+ * NO DOWNSCALING ON PURPOSE. Silently shrinking a document scan is how a fluent invention replaces
+ * an answer, and the whole reason the resolution FLOOR exists is that an image too small to read
+ * buys a confident reading of nothing.
+ */
+export function admitPreparedPart(options: {
+  readonly image: AIImagePart
   readonly settings: VisionSettings
-}): AIImageAdmission {
-  const { width, height, settings } = options
-  if (!isPositiveInteger(width) || !isPositiveInteger(height)) {
-    return reject(
+  /** What this request already admitted. Never a literal: see the scan. */
+  readonly sofar: readonly AdmittedImagePart[]
+}): AdmittedPartVerdict {
+  const { image, settings, sofar } = options
+
+  if (sofar.length + 1 > settings.maxImagesPerRequest) {
+    return partRefusal(
+      'too_many_images',
+      `${sofar.length + 1} images exceeds the per-request limit of ${settings.maxImagesPerRequest}`
+    )
+  }
+
+  if (image.bytes.length > settings.maxImageBytes) {
+    return partRefusal(
+      'image_too_large',
+      `an image of ${image.bytes.length} bytes exceeds the ${settings.maxImageBytes}-byte ` +
+        'per-image bound'
+    )
+  }
+
+  if (!isPositiveInteger(image.width) || !isPositiveInteger(image.height)) {
+    return partRefusal(
       'dimensions_missing',
       'the prepared image declared no usable width and height, so it cannot be priced by area'
     )
   }
-  const longEdge = Math.max(width, height)
+
+  const longEdge = Math.max(image.width, image.height)
   if (longEdge < settings.minImageLongEdgePx) {
-    return reject(
+    return partRefusal(
       'below_min_resolution',
       `a long edge of ${longEdge}px is below the ${settings.minImageLongEdgePx}px minimum, ` +
         'so the call would spend money on an image too small to read'
     )
   }
-  return { ok: true, mediaType: '' }
+
+  const pixels = image.width * image.height
+  if (pixels > settings.maxImagePixels) {
+    return partRefusal(
+      'above_max_resolution',
+      `an image of ${image.width}x${image.height} is ${pixels} pixels, past the ` +
+        `${settings.maxImagePixels}-pixel per-image ceiling`
+    )
+  }
+
+  const bytesSoFar = sofar.reduce((sum, part) => sum + part.bytes.length, 0)
+  if (bytesSoFar + image.bytes.length > settings.maxImageBytesPerRequest) {
+    return partRefusal(
+      'request_bytes_exceeded',
+      `${bytesSoFar + image.bytes.length} image bytes exceeds the per-request budget of ` +
+        `${settings.maxImageBytesPerRequest}`
+    )
+  }
+
+  const pixelsSoFar = sofar.reduce((sum, part) => sum + part.width * part.height, 0)
+  if (pixelsSoFar + pixels > settings.maxImagePixelsPerRequest) {
+    return partRefusal(
+      'request_pixels_exceeded',
+      `${pixelsSoFar + pixels} image pixels exceeds the per-request ceiling of ` +
+        `${settings.maxImagePixelsPerRequest}`
+    )
+  }
+
+  // THE ONE CAST IN THE ARRANGEMENT, AND IT IS THE MINT, which is the same shape `crossFence` uses
+  // for `FenceCrossed` and `one_shot.ts` for `AdmittedPayload`. `declare const` gives the symbol no
+  // runtime value on purpose, so the brand costs nothing at run time and nothing can write the key:
+  // the FIRST version of this line was `{ ...image, [ADMITTED_IMAGE]: 'admitted' }`, which
+  // typechecks and throws `ReferenceError: ADMITTED_IMAGE is not defined` on the first request.
+  // Five cases of `security_prepared_set_rebounds_both_dimensions.spec.ts` said so, which is why a
+  // brand lands with a behavioural witness rather than with a typecheck.
+  //
+  // `check-ai-image-single-admission.mjs` is what makes this the only one: a cast is a claim the
+  // compiler accepts from whoever asserts it, so `x as AdmittedImagePart` written at a call site
+  // would mint an unadmitted part with the type's blessing.
+  return { ok: true, part: image as AdmittedImagePart }
+}
+
+function partRefusal(reason: AIImageRejectCode, detail: string): AdmittedPartVerdict {
+  return { ok: false, reason, detail, fault: IMAGE_FAULT[reason] }
 }
 
 function isPositiveInteger(value: number): boolean {

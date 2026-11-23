@@ -1,4 +1,7 @@
-import type { AIMessage, AIContentPart, AIImagePart } from '../config/ai_provider_contract.js'
+import type { AIMessage, AITextPart } from '../config/ai_provider_contract.js'
+// TYPE-ONLY. `AI_MODULE_GRAPH` already gives `extraction` an `images` edge, so this adds nothing
+// either way; the annotation is what M1 needs.
+import type { AdmittedImagePart } from '../images/image_gate.js'
 import type { AIExtractPromptTurn } from '../config/define_config.js'
 import type { CompiledExtractSchema } from './extract_schema.js'
 import type { RepairInstruction } from './structured_output.js'
@@ -25,7 +28,7 @@ export function buildExtractTurns(input: {
   /** The host's standing preamble, `config.ai.extract.prompt`. */
   readonly prompt: readonly AIExtractPromptTurn[] | undefined
   readonly schema: CompiledExtractSchema
-  readonly images: readonly AIImagePart[]
+  readonly images: readonly AdmittedImagePart[]
   readonly repair: RepairInstruction | null
 }): readonly AIMessage[] {
   const turns: AIMessage[] = []
@@ -33,7 +36,14 @@ export function buildExtractTurns(input: {
     turns.push(aiMessage({ role: turn.role, content: turn.content }))
   }
 
-  const parts: AIContentPart[] = []
+  // M1. The local is annotated rather than inferred, and the annotation is the narrowed union
+  // `AiMessageOptions.parts` now takes: an image reaching a provider has to be a value
+  // `admitPreparedPart` minted. `16-images.md` section 7 names this as one of the two claims it
+  // most wanted a compiler for and did not run, that the error lands at the push rather than
+  // somewhere upstream in the array's inference. Measured: with the local left as
+  // `AIContentPart[]` the error lands at `aiMessage`, one line later and about the whole array,
+  // which is a worse message for the same defect. Annotated, an unbranded push is the error.
+  const parts: (AITextPart | AdmittedImagePart)[] = []
   const text =
     input.text ?? `Read the attached document and answer by calling the ${input.schema.name} tool.`
   parts.push({ kind: 'text', text })

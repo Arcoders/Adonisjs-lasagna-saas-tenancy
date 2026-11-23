@@ -1,9 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { admitImageBytes, readImageDimensions, imageDigest } from '../../src/images/image_gate.js'
+import {
+  admitImageBytes,
+  admitPreparedPart,
+  readImageDimensions,
+  imageDigest,
+} from '../../src/images/image_gate.js'
 import { resolveVisionSettings } from '../../src/images/image_gate.js'
-import type { AIImagePart } from '../../src/config/ai_provider_contract.js'
+import type { AdmittedImagePart } from '../../src/images/image_gate.js'
 import type { EvalComparison } from '../../src/testing/eval_score.js'
 
 /**
@@ -217,7 +222,7 @@ const IMAGE_EXTENSIONS = new Map([
 /** A document as the turn builder wants it: text, pictures, or both. */
 export interface EvalDocument {
   readonly text: string | undefined
-  readonly images: readonly AIImagePart[]
+  readonly images: readonly AdmittedImagePart[]
 }
 
 /**
@@ -248,17 +253,28 @@ export function readEvalDocument(documentPath: string): EvalDocument {
   if (dimensions === null) {
     throw new Error(`eval corpus: ${documentPath} has no readable geometry`)
   }
-  return {
-    text: undefined,
-    images: [
-      {
-        kind: 'image',
-        mediaType: admission.mediaType,
-        bytes,
-        width: dimensions.width,
-        height: dimensions.height,
-        digest: imageDigest(bytes),
-      },
-    ],
+  // M1. The second half of the admission, and adding it is what makes the claim in this function's
+  // docblock TRUE rather than nearly true: it already said an image "goes through the SAME
+  // admission the controller runs", and before M1 that was `admitImageBytes` alone while the
+  // controller also ran a geometry test. Now the one function is both, so a corpus file past a
+  // pixel ceiling is refused here exactly as a request would be, and the branded part is what
+  // `buildExtractTurns` takes.
+  const admitted = admitPreparedPart({
+    image: {
+      kind: 'image',
+      mediaType: admission.mediaType,
+      bytes,
+      width: dimensions.width,
+      height: dimensions.height,
+      digest: imageDigest(bytes),
+    },
+    settings,
+    sofar: [],
+  })
+  if (!admitted.ok) {
+    throw new Error(
+      `eval corpus: ${documentPath} was refused by the image admission: ${admitted.detail}`
+    )
   }
+  return { text: undefined, images: [admitted.part] }
 }

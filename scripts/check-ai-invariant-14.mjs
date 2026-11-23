@@ -34,14 +34,25 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CONSTRUCTOR_MODULE = 'packages/ai/src/runtime/content_parts.ts'
 
 // A constructed `parts:` property, as opposed to a place that merely DECLARES a
-// field or a parameter of that name. Three declaration shapes are excluded:
+// field or a parameter of that name. Four declaration shapes are excluded:
 // `readonly parts`, `parts?:`, and `parts:` whose value side opens with
-// `readonly` or a capitalized identifier, which in TypeScript is a type and in
-// this package is always `AIContentPart`. The convention that falls out of the
-// last one is worth stating: a VALUE assigned to a `parts` key must not be a
-// capitalized identifier, and no code here has a reason to write one.
+// `readonly`, a capitalized identifier, or an OPEN PAREN. The convention that
+// falls out is worth stating: a VALUE assigned to a `parts` key must not be a
+// capitalized identifier or a parenthesised expression, and no code here has a
+// reason to write one.
+//
+// THE PAREN WAS ADDED BY M1 OF `16-images.md`, AFTER THIS GUARD WENT RED ON A TYPE
+// ANNOTATION. `AiMessageOptions.parts` narrows to `readonly (AITextPart |
+// AdmittedImagePart)[]`, so a local that holds what the constructor takes is
+// annotated `(AITextPart | AdmittedImagePart)[]`, whose value side opens with `(`.
+// The filter read that as a construction and reported `extract_turns.ts:46` as an
+// I14 violation. That is the class D4 measured twice in two other guards: the rule
+// pinned a SPELLING, a capitalized identifier, rather than the thing it means, a
+// type annotation, and it stayed quietly right only while every annotation in the
+// package happened to be one bare name.
 const PARTS_CONSTRUCT = /(?<!\w)parts\s*:/
-const PARTS_DECLARATION = /(?:readonly\s+parts\b|\bparts\s*\?\s*:|\bparts\s*:\s*(?:readonly\b|[A-Z]))/
+const PARTS_DECLARATION =
+  /(?:readonly\s+parts\b|\bparts\s*\?\s*:|\bparts\s*:\s*(?:readonly\b|[A-Z(]))/
 
 function isComment(line) {
   const t = line.trim()

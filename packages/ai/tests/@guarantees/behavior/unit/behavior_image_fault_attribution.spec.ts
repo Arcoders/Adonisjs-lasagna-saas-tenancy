@@ -4,8 +4,7 @@ import {
   AI_IMAGE_REJECT_CODES,
   IMAGE_FAULT,
   admitImageBytes,
-  admitImageSet,
-  admitPreparedImage,
+  admitPreparedPart,
   resolveVisionSettings,
   type AIImageRejectCode,
   type ImageFault,
@@ -13,6 +12,7 @@ import {
 import { prepareImage } from '../../../../src/images/image_prepare.js'
 import { throwImageRefusal } from '../../../../src/extraction/image_refusal.js'
 import type { ImagePreparer } from '../../../../src/config/image_preparer.js'
+import { admitImageThrough, pngPart } from '../../../helpers/admitted_image.js'
 
 /**
  * M3 of `16-images.md`: whose mistake an image refusal is, and what a client is told about it.
@@ -31,8 +31,8 @@ import type { ImagePreparer } from '../../../../src/config/image_preparer.js'
  *
  * ## WHAT IT DRIVES, AND THE ONE THING IT DOES NOT
  *
- * Each case PRODUCES its refusal from the real minter, `admitImageBytes`, `admitImageSet`,
- * `admitPreparedImage` or `prepareImage`, and hands it to the production converter. So the chain
+ * Each case PRODUCES its refusal from the real minter, `admitImageBytes`,
+ * `admitPreparedPart` or `prepareImage`, and hands it to the production converter. So the chain
  * under test is minter to `IMAGE_FAULT` to `CODE_BY_IMAGE_FAULT` to `AIException`, with nothing
  * restated: changing any link reddens this file.
  *
@@ -43,12 +43,16 @@ import type { ImagePreparer } from '../../../../src/config/image_preparer.js'
  *
  * ## THREE CODES HAVE NO PRODUCER YET AND SAY SO
  *
- * `above_max_resolution`, `request_pixels_exceeded` and `preparer_geometry_mismatch` are in the
- * vocabulary because this rail's fix order puts M3 before M1 and M2: born onto the open union with
- * their fault still decided per throw site, two of the three would be billed to the caller by the
- * omission M3 deletes. Their cases carry `produce: null` with the reason, and the rails that land
- * their producers fill them in. An unproduced code is still driven through the converter from a
- * refusal minted by `IMAGE_FAULT`, so the fault-to-status half is covered for all seventeen.
+ * `preparer_geometry_mismatch` is in the vocabulary because this rail's fix order puts M3 before
+ * M2: born onto the open union with its fault still decided per throw site, it would be billed to
+ * the caller by the omission M3 deletes. Its case carries `produce: null` with the reason, and M2
+ * fills it in. An unproduced code is still driven through the converter from a refusal minted by
+ * `IMAGE_FAULT`, so the fault-to-status half is covered for all seventeen.
+ *
+ * `above_max_resolution` and `request_pixels_exceeded` WERE in that position and M1 gave them
+ * producers, which is the fix order working: the vocabulary decided their fault before either
+ * clause existed, and the clauses arrived two commits later into a table that was already total
+ * over them.
  */
 
 /** A PNG header, which is all the geometry reader ever looks at. Mirrors the sibling spec's. */
@@ -130,9 +134,12 @@ const CASES: Record<AIImageRejectCode, Case> = {
     retryable: false,
     unproduced: '',
     produce: () =>
-      admitImageSet({
-        byteLengths: Array.from({ length: settings.maxImagesPerRequest + 1 }, () => 1),
+      admitPreparedPart({
+        image: pngPart(1_024, 768),
         settings,
+        sofar: Array.from({ length: settings.maxImagesPerRequest }, () =>
+          admitImageThrough(pngPart(1_024, 768, new Uint8Array(16)))
+        ),
       }) as { reason: string },
   },
   request_bytes_exceeded: {
@@ -140,45 +147,63 @@ const CASES: Record<AIImageRejectCode, Case> = {
     status: 400,
     retryable: false,
     unproduced: '',
+    // TWO parts at the per-image cap and not one at the request budget: the budget is two images'
+    // worth, so a single part that size is refused by the PER-IMAGE bound first, and the
+    // helper said so by name on the first run.
     produce: () =>
-      admitImageSet({
-        byteLengths: [settings.maxImageBytesPerRequest, 1],
+      admitPreparedPart({
+        image: pngPart(1_024, 768, new Uint8Array(1_024)),
         settings,
+        sofar: [
+          admitImageThrough(pngPart(1_024, 768, new Uint8Array(settings.maxImageBytes))),
+          admitImageThrough(pngPart(1_024, 768, new Uint8Array(settings.maxImageBytes))),
+        ],
       }) as { reason: string },
   },
   request_pixels_exceeded: {
     fault: 'caller',
     status: 400,
     retryable: false,
-    unproduced:
-      "M1's running pixel total. The vocabulary carries the code first because the fix order " +
-      'puts M3 before M1: born onto the open union with its fault decided per throw site, this ' +
-      'is one of the two the deleted disjunction would have billed to the caller by omission.',
-    produce: null,
+    // The per-request pixel ceiling is twice the per-image one, so two images AT the per-image
+    // ceiling fill it exactly and any third image crosses. 65_536 squared is 2^32, which
+    // the sibling spec asserts rather than assumes. The first version used 60_000 and
+    // 40_000 squared, which sums to 5.2e9 against a ceiling of 8.6e9 and was admitted.
+    unproduced: '',
+    produce: () =>
+      admitPreparedPart({
+        image: pngPart(1_024, 768),
+        settings,
+        sofar: [
+          admitImageThrough(pngPart(65_536, 65_536)),
+          admitImageThrough(pngPart(65_536, 65_536)),
+        ],
+      }) as { reason: string },
   },
   below_min_resolution: {
     fault: 'caller',
     status: 400,
     retryable: false,
     unproduced: '',
-    produce: () => admitPreparedImage({ width: 10, height: 10, settings }) as { reason: string },
+    produce: () =>
+      admitPreparedPart({ image: pngPart(10, 10), settings, sofar: [] }) as { reason: string },
   },
   above_max_resolution: {
     fault: 'caller',
     status: 400,
     retryable: false,
-    unproduced:
-      "M1's per-image pixel ceiling, for the reason the `request_pixels_exceeded` row above " +
-      'gives: the fix order decides the fault at the vocabulary before either producer exists, ' +
-      'which is the whole point of putting M3 first.',
-    produce: null,
+    unproduced: '',
+    produce: () =>
+      admitPreparedPart({ image: pngPart(182_000, 182_000), settings, sofar: [] }) as {
+        reason: string
+      },
   },
   dimensions_missing: {
     fault: 'caller',
     status: 400,
     retryable: false,
     unproduced: '',
-    produce: () => admitPreparedImage({ width: 0, height: 768, settings }) as { reason: string },
+    produce: () =>
+      admitPreparedPart({ image: pngPart(0, 768), settings, sofar: [] }) as { reason: string },
   },
   dimensions_unreadable: {
     fault: 'caller',

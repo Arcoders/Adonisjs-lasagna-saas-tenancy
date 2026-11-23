@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-23',
-  atSpecFiles: 354,
+  atSpecFiles: 356,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -406,7 +406,20 @@ export const HARVEST = {
   // `ai_guard_catalogue_documented.spec.ts`: both are in the `docs` tier that `bin/test.ts` names
   // out, so a new guard id reaches neither, which is the same absence G3's inert witness measured.
   // sol unchanged at 809 and at its declared floor of five with the same five names.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2983 },
+  // 2994 after M1, which closes the last of D11's four, over TWO new spec files and eight cases
+  // added or re-pointed. `security_prepared_set_rebounds_both_dimensions.spec.ts` exists for a
+  // property no existing case could express: its five cases assert the POSITION of the refusal,
+  // four images at a per-image cap refusing at the THIRD, because the sibling spec can only
+  // observe that a set over budget is refused and an end-of-loop total answers that identically.
+  // `resilience_cost_gate_refuses_an_unrepresentable_estimate.spec.ts` is the safe-integer arm,
+  // and its third case asserts in code what the clause's docblock says in prose, that past the
+  // frontier two different integers are one value.
+  // THREE OF THE WITNESSES FOUND DEFECTS IN THEMSELVES RATHER THAN IN THE RAIL, and the brand's
+  // own mint was one of them: `{ ...image, [ADMITTED_IMAGE]: 'admitted' }` typechecks and throws
+  // `ReferenceError` on the first request, because `declare const` gives the symbol no runtime
+  // value. Five cases said so, which is the argument for landing a brand with a run and not with
+  // a typecheck. sol unchanged at 809 and at its declared floor of five with the same five names.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2994 },
 }
 
 /**

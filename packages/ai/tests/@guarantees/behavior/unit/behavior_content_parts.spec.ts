@@ -10,12 +10,24 @@ import {
 import { toAnthropicMessage } from '../../../../src/egress/providers/claude_provider.js'
 import { toOpenAiMessage } from '../../../../src/egress/providers/openai_compatible_provider.js'
 import type { AIImagePart } from '../../../../src/config/ai_provider_contract.js'
+import type { AdmittedImagePart } from '../../../../src/images/image_gate.js'
+import { admitImageThrough } from '../../../helpers/admitted_image.js'
 
 /** A 1x1 PNG's worth of bytes: the value never matters here, only that it survives. */
 const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
 
-function image(overrides: Partial<AIImagePart> = {}): AIImagePart {
-  return {
+/**
+ * An image part, MINTED THROUGH THE REAL ADMISSION since M1 of `16-images.md`.
+ *
+ * `AiMessageOptions.parts` only takes a branded image part now, so this helper had to choose
+ * between the stand-in cast and the real mint. It takes the real one: every geometry these cases
+ * use is 1024 by 768 inside the default bounds, so the admission admits them, and a projection
+ * spec that mints its parts the way production does is a projection spec that keeps testing
+ * something after the brand moves. The stand-in is for the cost cases, where the subject is an
+ * arithmetic backstop the admission refuses by design.
+ */
+function image(overrides: Partial<AIImagePart> = {}): AdmittedImagePart {
+  return admitImageThrough({
     kind: 'image',
     mediaType: 'image/png',
     bytes,
@@ -23,7 +35,7 @@ function image(overrides: Partial<AIImagePart> = {}): AIImagePart {
     height: 768,
     digest: 'sha256:abc',
     ...overrides,
-  }
+  })
 }
 
 test.group('content parts: the textual projection', () => {

@@ -153,11 +153,11 @@ import {
 import { oneShotStreamTarget, runOneShot, type OneShotOutcome } from '../stream/one_shot.js'
 import {
   admitImageBytes,
-  admitImageSet,
-  admitPreparedImage,
+  admitPreparedPart,
   admitVisionRequest,
   imageDigest,
   resolveVisionSettings,
+  type AdmittedImagePart,
 } from '../images/image_gate.js'
 import { prepareImage } from '../images/image_prepare.js'
 import { throwImageRefusal } from './image_refusal.js'
@@ -196,8 +196,15 @@ import {
 } from '../config/constants.js'
 import { callerModelRejection } from '../audit/caller_bounds.js'
 
-/** An admitted upload: decoded, its format proved by its bytes, not yet prepared. */
-interface AdmittedImage {
+/**
+ * An upload: decoded, its format proved by its bytes, not yet prepared and not yet bounded.
+ *
+ * RENAMED FROM `AdmittedImage` BY M1, in the same change that introduces `AdmittedImagePart`.
+ * Two types one letter apart meaning "admitted at the front door" and "admitted for good" is how
+ * the next reader reintroduces this rail's defect, which is the document's own reason for
+ * asking.
+ */
+interface UploadedImage {
   readonly bytes: Uint8Array
   readonly mediaType: string
 }
@@ -209,7 +216,7 @@ interface ExtractBody {
   /** The document as text. At least one of `text` or `images` is required. */
   text?: string | undefined
   /** The document as pictures, already decoded and format-proved. */
-  images: readonly AdmittedImage[]
+  images: readonly UploadedImage[]
   model?: string | undefined
   maxTokens?: number | undefined
   /**
@@ -324,7 +331,7 @@ interface ExtractSelection {
 
 /** What `cost` resolved: the pictures as they will be sent, and the price of sending them. */
 interface ExtractPlan {
-  readonly images: readonly AIImagePart[]
+  readonly images: readonly AdmittedImagePart[]
   readonly cost: CostPlan | null
 }
 
@@ -580,7 +587,10 @@ export default class AiExtractController {
               // The signal this stage was handed, which is the one the comment above explains
               // only exists from the liveness handle onward.
               signal,
-              images: images.map((image) => ({ width: image.width, height: image.height })),
+              // M1. The branded parts travel as they are. The `map` that used to stand here
+              // rebuilt a bare `{ width, height }`, which was the whole hole on the price side: a
+              // geometry nothing had bounded priced exactly as well as one that had.
+              images,
               // One attempt's output cap, and the attempt COUNT beside it. The two
               // together are the aggregate; multiplying the output cap by the count
               // was not, and that is the whole of the bug this replaced. Each attempt
@@ -1422,29 +1432,30 @@ export default class AiExtractController {
   }
 
   /**
-   * Admit and prepare every uploaded picture.
+   * Admit and prepare every uploaded picture, one admission per iteration.
    *
-   * The set is admitted before any single one is prepared, so a request that was
-   * never going to be allowed costs no preparation at all. Every refusal leaves
-   * through {@link throwImageRefusal}, which reads the fault the refusal carries:
-   * M3 moved that decision to the vocabulary's owner, so this method no longer
-   * holds a list of which codes are the preparer's and cannot be short by one.
+   * Every refusal leaves through {@link throwImageRefusal}, which reads the fault the refusal
+   * carries: M3 moved that decision to the vocabulary's owner, so this method no longer holds a
+   * list of which codes are the preparer's and cannot be short by one.
+   *
+   * M1 DELETED THE PRE-PASS, and losing it is the repair rather than a cost. `admitImageSet` ran
+   * before any image was prepared, which reads as the cheap order and was the defect: the per-image
+   * byte bound is on the UPLOAD, so the set's totals were taken over upload sizes while the thing
+   * that reaches a provider is what the preparer returned, and the re-total could only ever
+   * execute once every buffer was already resident. Peak memory was the count bound times the
+   * per-image bound whatever the per-request budget said, 16 MiB on defaults and 320 MiB at the
+   * ceilings. `admitPreparedPart` takes the accumulator this loop already builds, so each total is
+   * running and the crossing image is refused as it arrives.
    */
   async #prepareImages(
-    uploads: readonly AdmittedImage[],
+    uploads: readonly UploadedImage[],
     tenantId: string,
     signal: AbortSignal
-  ): Promise<readonly AIImagePart[]> {
+  ): Promise<readonly AdmittedImagePart[]> {
     if (uploads.length === 0) return []
     const settings = resolveVisionSettings(this.deps.config?.vision)
 
-    const set = admitImageSet({
-      byteLengths: uploads.map((upload) => upload.bytes.length),
-      settings,
-    })
-    if (!set.ok) throwImageRefusal({ refusal: set, tenantId })
-
-    const parts: AIImagePart[] = []
+    const parts: AdmittedImagePart[] = []
     for (const upload of uploads) {
       const prepared = await prepareImage({
         bytes: upload.bytes,
@@ -1463,21 +1474,26 @@ export default class AiExtractController {
       // bug: fault was decided here, four codes away from the vocabulary that owns it, so it could
       // only ever be as complete as whoever last read the list.
       if (!prepared.ok) throwImageRefusal({ refusal: prepared, tenantId })
-      const geometry = admitPreparedImage({
-        width: prepared.image.width,
-        height: prepared.image.height,
-        settings,
-      })
-      if (!geometry.ok) throwImageRefusal({ refusal: geometry, tenantId })
 
-      parts.push({
-        kind: 'image',
-        mediaType: prepared.image.mediaType,
-        bytes: prepared.image.bytes,
-        width: prepared.image.width,
-        height: prepared.image.height,
-        digest: imageDigest(prepared.image.bytes),
+      // M1. The object literal that used to be pushed here does not compile any more: the brand's
+      // key is a symbol `image_gate.ts` does not export, so `parts.push({ kind: 'image', ... })`
+      // has no spelling and neither does `aiMessage({ role: 'user', parts })` with an unbranded
+      // image part. `sofar` is the accumulator rather than a fresh array, which is what makes both
+      // request totals running.
+      const admitted = admitPreparedPart({
+        image: {
+          kind: 'image',
+          mediaType: prepared.image.mediaType,
+          bytes: prepared.image.bytes,
+          width: prepared.image.width,
+          height: prepared.image.height,
+          digest: imageDigest(prepared.image.bytes),
+        },
+        settings,
+        sofar: parts,
       })
+      if (!admitted.ok) throwImageRefusal({ refusal: admitted, tenantId })
+      parts.push(admitted.part)
     }
     return parts
   }
@@ -2290,7 +2306,7 @@ function parseExtractBody(raw: unknown, ai: AiConfig | undefined, tenantId: stri
   }
 
   const settings = resolveVisionSettings(ai?.vision)
-  const images: AdmittedImage[] = []
+  const images: UploadedImage[] = []
   if (body.images !== undefined) {
     if (!Array.isArray(body.images)) invalid('images, when set, must be an array')
     // The count is bounded BEFORE anything is decoded, so a caller cannot make this

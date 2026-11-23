@@ -55,6 +55,8 @@ import {
   MAX_AI_IMAGE_PREPARE_TIMEOUT_MS,
   MAX_AI_MAX_IMAGE_BYTES,
   MAX_AI_MAX_IMAGE_BYTES_PER_REQUEST,
+  MAX_AI_MAX_IMAGE_PIXELS,
+  MAX_AI_MAX_IMAGE_PIXELS_PER_REQUEST,
   MAX_AI_MAX_IMAGES_PER_REQUEST,
   MAX_AI_MIN_IMAGE_LONG_EDGE_PX,
   MAX_AI_FIELD_PREDICATE_NAME_CHARS,
@@ -838,6 +840,8 @@ const VISION_KEYS: readonly string[] = [
   'maxImageBytes',
   'maxImagesPerRequest',
   'maxImageBytesPerRequest',
+  'maxImagePixels',
+  'maxImagePixelsPerRequest',
   'minImageLongEdgePx',
   'signatures',
   'models',
@@ -907,6 +911,16 @@ function assertVisionConfig(vision: AIVisionConfig | undefined): void {
     vision.maxImageBytesPerRequest,
     1,
     MAX_AI_MAX_IMAGE_BYTES_PER_REQUEST
+  )
+  // M1's two ceilings, through the existing `assertBound` and therefore the existing `fail()`
+  // choke. Two constants and two list entries, not a new mechanism, which is what the invariant
+  // says it is buying here.
+  assertBound('maxImagePixels', vision.maxImagePixels, 1, MAX_AI_MAX_IMAGE_PIXELS)
+  assertBound(
+    'maxImagePixelsPerRequest',
+    vision.maxImagePixelsPerRequest,
+    1,
+    MAX_AI_MAX_IMAGE_PIXELS_PER_REQUEST
   )
   assertBound('minImageLongEdgePx', vision.minImageLongEdgePx, 1, MAX_AI_MIN_IMAGE_LONG_EDGE_PX)
 

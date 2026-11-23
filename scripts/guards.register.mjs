@@ -2436,6 +2436,36 @@ export const REGISTER = [
     why: "M3's scannable half, four rules over `packages/ai/src`. What the COMPILER already holds is not claimed here: `IMAGE_FAULT` is a `Record<AIImageRejectCode, ImageFault>` over the closed `AI_IMAGE_REJECT_CODES` twin, so a code with no fault does not typecheck, and both minters take the closed code so a refusal cannot carry a spelling the map has no entry for. What no type reaches is M3's own honesty bound in its words, that the totality over the vocabulary is a compile error and the totality over the throw sites is not. Rule 1: ONE DECIDER for `'image_prepare_failed'`, exactly one file under `src` besides `runtime/ai_exception.ts`, held in both directions. The document says that count moves from 2 to 1 and it counted the DECLARATION: `ai_exception.ts` has to name the code, being its `AI_ERROR_CODES` member, its 503 and its `retryable` row, and declaring a code is not deciding a refusal is one. So the declaration is excluded by name and the checkable claim is one decider besides it, which was `ai_extract_controller.ts` before the repair and is `images/image_gate.ts` after. Rule 2: ONE CONVERTER, `CODE_BY_IMAGE_FAULT` declared in the gate and read in `extraction/image_refusal.ts` alone, both ways, because a second reader is a second place a refusal becomes an answer and it defeats the single emission site M4 rests on, while a map nobody reads is the resolved-validated-documented-and-unread shape this bundle is named after. Rule 3: NO FAULT IS EVER CHOSEN, constructed only in the two minters and only as `IMAGE_FAULT[reason]`, the minters INCLUDED, which is the half an exemption for them would have lost. Rule 4: the converter is reached from at least three CALL SITES, which is sites and not modules because all four of today's sites are in one controller and a module floor was red on the repair it protects. WHAT IT CANNOT DO: rule 1 reads one literal and `'invalid_request'` cannot be counted at all, that spelling being legitimate throughout the controller, which M3 states in those words, so the caller half of the attribution rests on `behavior_image_fault_attribution.spec.ts` driving every path against a table keyed on the closed array; and rule 3 reads text, so a fault spelled through a variable escapes it. Its subject is `src` and NOT the tests, unlike `check-ai-no-count-cast.mjs`, because rule 1 keeps string literals and a corpus row quoting the code would be read as a decision. 26 self-test cases",
   },
   {
+    file: 'check-ai-image-single-admission.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 16-images.md, M1 (D11-I1)",
+    // THE DIMENSION NOBODY BOUNDED, and the price is summed over exactly it. Three byte bounds
+    // shipped and a resolution FLOOR shipped; `admitPreparedImage` had one geometry test,
+    // `longEdge < minImageLongEdgePx`, so `{ width: 1e9, height: 1e9 }` returned `ok` and nothing
+    // objected. Control grep at the time: `minImageLongEdgePx` returned nine hits in
+    // `packages/ai/src` and every maximum-geometry symbol returned zero.
+    //
+    // AND THE RAIL HAS TWO CONSUMERS WHERE THE FIRST DESIGN COUNTED ONE. That draft branded the
+    // cost gate's input, which reaches the extract rail and not `ai_chat_controller.ts`, whose
+    // `requestImageParts` path calls no admission at all. The brand is on the CARRIER instead, so
+    // it rides `aiMessage()` and reaches both rails and the next one without either being named.
+    //
+    // THE BRAND LANDED WITH A `ReferenceError` AND A BEHAVIOURAL WITNESS CAUGHT IT. The first mint
+    // was `{ ...image, [ADMITTED_IMAGE]: 'admitted' }`, which typechecks and throws on the first
+    // request, because `declare const` gives the symbol no runtime value. Five cases of
+    // `security_prepared_set_rebounds_both_dimensions.spec.ts` said so. That is the argument for
+    // landing a brand with a run and not with a typecheck.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, four plants and each restored by the inverse edit:
+    // resetting `sofar` to a literal reddens rule 3 by line; a second minter inside the gate
+    // reddens rule 1, which is why that count is over the whole subject and not per file; and the
+    // two the compiler owns were watched too, an object literal pushed as a part landing its error
+    // AT THE PUSH, which `16-images.md` section 7 names as a claim it wanted a compiler for and
+    // never ran.
+    why: "M1's scannable half, four rules over `packages/ai/src` with comments and all three string forms blanked. What the COMPILER already holds is not claimed here: `AdmittedImagePart` and `AdmittedImageGeometry` brand their members with a `unique symbol` the gate declares and does not export, so `parts.push({ kind: 'image', ... })` has no spelling, `AiMessageOptions.parts` takes `AITextPart | AdmittedImagePart` so `aiMessage` is a second error one line later, and the two cost inputs take the geometry half so an unadmitted picture cannot be priced either. What no type reaches is a CAST, which is the hole every brand in this repository has. Rule 1: the brand is asserted EXACTLY ONCE in the whole subject and that once is in `images/image_gate.ts`, held both ways. Once and not once-per-file is the half a file-level rule loses: M1's own mutant list asks for a scan that reddens on a second minter added INSIDE the gate, and a module-wide exemption would be green over `brandGeometry()` sitting beside the admission. Rule 2: the narrowing PREDICATE is held too, with one named exemption for `runtime/content_parts.ts`, because `x is AdmittedImagePart` is an unchecked claim exactly like `as` and a rule holding only the cast form would be satisfied by a one-line narrowing. Rule 3: no array literal in the `sofar` position, which is the request's own accumulator, since a fresh one per iteration defeats BOTH running totals while every type still checks. Rule 4 is two anti-inert halves: the sole constructor is reached, and `check-ai-invariant-14.mjs` still carries its constructor rule, because rule 2's exemption is sound only while `aiMessage()` is the sole minter of a parts-bearing message. SO THIS GUARD DEPENDS ON ANOTHER GUARD AND SAYS SO, which is what M1 asks for in those words. WHAT IT CANNOT DO: rule 3 is an honest weak mechanism in the invariant's own words, since an aliased `const none: AdmittedImagePart[] = []` defeats it and the branded tally that would close it is more ceremony than a four-line loop earns; and a brand forces a shape and never a behaviour, so nothing here forces the ceilings to be sensible numbers, which is why M4's counter ships a release ahead. Its subject is `src` and NOT the tests, the same scoping `check-ai-answer-minted.mjs` takes, because `tests/helpers/admitted_image.ts` holds the one stand-in a spec needs: some cost cases have to hand the estimator a geometry the admission refuses by design, which `estimateImageTokens`'s own docblock calls its backstop. 22 self-test cases",
+  },
+  {
     file: 'check-ai-mutants.mjs',
     state: ACTIVE,
     selfTest: true,

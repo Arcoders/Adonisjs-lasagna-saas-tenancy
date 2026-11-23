@@ -4,6 +4,7 @@ import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
 import { __setAiGuardDispatcherForTests } from '../../../../src/guards/ai_guard_audit.js'
 import { enforceCostGate, resolveModelPriceVerdict } from '../../../../src/cost/cost_gate.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
+import { admittedGeometryForTests } from '../../../helpers/admitted_image.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
@@ -311,9 +312,14 @@ test.group('security: an unpriced egress is refused fail-closed', () => {
       outputMicrosPerKToken: 10,
       imagePixelsPerToken: 1_000,
     }))
+    // M1. The geometries go through `admittedGeometryForTests`, which is the stand-in and is the
+    // honest choice HERE rather than a shortcut: this case is the arithmetic's BACKSTOP, and
+    // `estimateImageTokens`'s own docblock calls its zero-dimension arm exactly that, "the
+    // backstop for a caller that reaches the arithmetic without passing" the admission. The real
+    // mint refuses both of these, so a spec for a backstop cannot go through the thing it backs up.
     for (const image of [
-      { width: 0, height: 100 },
-      { width: 100, height: Number.NaN },
+      admittedGeometryForTests(0, 100),
+      admittedGeometryForTests(100, Number.NaN),
     ]) {
       let plan
       try {
@@ -333,7 +339,7 @@ test.group('security: an unpriced egress is refused fail-closed', () => {
   test('a measurable image is still priced and admitted', async ({ assert }) => {
     // The other direction, so the refusal above cannot be satisfied by refusing every image.
     const plan = await enforceCostGate(
-      { ...LOOKUP, images: [{ width: 1_000, height: 1_000 }] },
+      { ...LOOKUP, images: [admittedGeometryForTests(1_000, 1_000)] },
       withPriceBook(() => ({
         inputMicrosPerKToken: 2,
         outputMicrosPerKToken: 10,
@@ -381,7 +387,7 @@ test.group('security: an unpriced egress is refused fail-closed', () => {
 })
 
 const TEXT_PRICE = { inputMicrosPerKToken: 2, outputMicrosPerKToken: 10 }
-const VISION_LOOKUP = { ...LOOKUP, images: [{ width: 1_000, height: 1_000 }] }
+const VISION_LOOKUP = { ...LOOKUP, images: [admittedGeometryForTests(1_000, 1_000)] }
 
 /** The refusal a vision request gets from a given price book. */
 async function visionRefusal(config: AiConfig): Promise<AIException> {

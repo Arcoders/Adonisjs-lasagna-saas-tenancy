@@ -15,6 +15,9 @@ import {
   MAX_AI_PRICE_BOOK_TIMEOUT_MS,
 } from '../config/constants.js'
 import type { AICostConfig, AiConfig, ModelPrice } from '../config/define_config.js'
+// TYPE-ONLY, so the layering walker adds no `cost -> images` edge. See the note where
+// `CostImage` used to be declared for why this is the geometry half of M1's brand and not the part.
+import type { AdmittedImageGeometry } from '../images/image_gate.js'
 import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 import {
   settleCostMicros,
@@ -78,14 +81,42 @@ export interface CostSettings {
 }
 
 /**
- * One image's billable geometry. Deliberately not an {@link AIContentPart}: the
- * estimator needs two numbers and must never be able to reach the bytes, so the
- * only thing that crosses into the pricing module is the size of the picture.
+ * `CostImage` IS DELETED AND `AdmittedImageGeometry` REPLACES IT, which is M1 of `16-images.md`
+ * taken in the one shape that keeps this module's own rule.
+ *
+ * What `CostImage` said about itself was load-bearing: "deliberately not an `AIContentPart`: the
+ * estimator needs two numbers and must never be able to reach the bytes, so the only thing that
+ * crosses into the pricing module is the size of the picture". What it could not say is where the
+ * two numbers came from, so any `{ width, height }` priced, including a geometry nothing had
+ * bounded. M1's statement replaces it with `AdmittedImagePart`, which carries `bytes`, and
+ * `16-images.md`'s own honesty bound cites this rule as a blocker for a different row, so taking
+ * the sentence literally would have deleted a documented property to satisfy a sentence about a
+ * brand.
+ *
+ * `AdmittedImageGeometry` is the part's geometry half, branded on the same non-exported symbol, so
+ * an `AdmittedImagePart` is assignable to it structurally and nothing at a call site changes. Both
+ * halves hold: only the admission can produce a priced geometry, and the estimator still has no
+ * byte in its type.
+ *
+ * Imported and NOT re-exported from here. `CostImage` was never published either, so nothing moves
+ * at the surface, and a re-export would be the side door ABI-08 found on its first run: a name
+ * leaving through a module that does not own its directory.
  */
-export interface CostImage {
-  readonly width: number
-  readonly height: number
-}
+
+/**
+ * The two numbers the ARITHMETIC needs, which is one level below the door that requires the proof.
+ *
+ * THE BRAND GOES ON THE DOOR AND NOT ON EVERY HELPER, and drawing that line is a decision rather
+ * than a convenience. `CostEstimateInput.images` and `CostGateInput.images` are where a request's
+ * geometry enters the pricing rail, so those are what M1's sentence is about: "an image becomes a
+ * message part, a provider payload or a price only as a value the admission minted".
+ * {@link estimateImageTokens} is pure arithmetic over area that neither admits nor sends anything,
+ * and `Pick` drops the brand deliberately, so a unit case can still hand it two numbers. Branding
+ * it as well would have put the proof on a function whose answer is a token count, and the churn
+ * would have been forty call sites restating a property the door already holds, which is exactly
+ * the trade X5 declined when it refused `AuditColumn<N>`.
+ */
+export type ImageArea = Pick<AdmittedImageGeometry, 'width' | 'height'>
 
 /** What a price is applied to. Pure data, so the arithmetic below unit-tests on its own. */
 export interface CostEstimateInput {
@@ -96,7 +127,7 @@ export interface CostEstimateInput {
   readonly charsPerTokenEstimate: number
   readonly price: ModelPrice
   /** The images riding this request, if any. Priced by area, never by byte count. */
-  readonly images?: readonly CostImage[]
+  readonly images?: readonly AdmittedImageGeometry[]
   /**
    * How many whole provider calls this request is ALLOWED to make. One unless the
    * caller runs a loop: an extraction is one attempt plus its re-asks, a tool-using
@@ -397,7 +428,7 @@ export function estimateInputTokens(promptChars: number, charsPerToken: number):
  * the arithmetic without passing it.
  */
 export function estimateImageTokens(
-  images: readonly CostImage[],
+  images: readonly ImageArea[],
   pixelsPerToken: number | undefined
 ): WholeTokens | null {
   if (images.length === 0) return wholeTokens(0)
@@ -581,6 +612,13 @@ export type AiUnpricedReason =
   | 'malformed_price'
   | 'image_price_unknown'
   | 'image_unmeasurable'
+  // M1. The estimate is arithmetic over two host-supplied numbers and a geometry, and nothing
+  // checked that the product is representable. A host at both new pixel ceilings against the
+  // smallest divisor a price book may declare can drive the worst case past
+  // `Number.MAX_SAFE_INTEGER`, where a comparison against a cap stops meaning anything and a
+  // reservation is a number core will floor into something else. It is a RUNTIME refusal and not a
+  // boot one because the crossing needs the price book, which the host fetches per request.
+  | 'estimate_unrepresentable'
 
 function denyUnpriced(
   tenant: TenantModelContract,
@@ -615,7 +653,7 @@ export interface CostGateInput {
    * text-only call, which is every call the spine made before vision existed, so
    * the priced result is byte-for-byte what it was.
    */
-  readonly images?: readonly CostImage[]
+  readonly images?: readonly AdmittedImageGeometry[]
   /** How many whole provider calls this request may make. See {@link CostEstimateInput.calls}. */
   readonly calls?: number
   /** What each call leaves in the next one's prompt. See {@link CostEstimateInput.carryPerCall}. */
@@ -855,6 +893,25 @@ export async function enforceCostGate(
       'image_unmeasurable',
       'Refusing the request: it carries an image whose dimensions cannot be read, so its ' +
         'input side cannot be estimated and its spend cannot be metered.'
+    )
+  }
+
+  // M1. AN ESTIMATE THAT IS NOT A SAFE INTEGER IS A REFUSAL, for every rail and not only the two
+  // that gained ceilings. Past `Number.MAX_SAFE_INTEGER` a double stops distinguishing adjacent
+  // integers, so the comparison below answers about a number nobody computed, the reservation
+  // `holdFrom` hands core is floored into something else, and `settle` clamps against a ceiling
+  // that is not the one the estimate meant. Control grep before this landed: `MAX_SAFE_INTEGER`
+  // returned ZERO hits in this file, and `assertBound` validates each vision field in isolation,
+  // so a host at both pixel ceilings against the smallest divisor a price book may declare reaches
+  // it with every bound satisfied. It sits BEFORE the cap comparison because the comparison is the
+  // first thing the loss of precision makes meaningless.
+  if (!Number.isSafeInteger(worstCaseMicros)) {
+    denyUnpriced(
+      input.tenant,
+      'estimate_unrepresentable',
+      `Refusing the request: its worst case of ${worstCaseMicros} micros is past the largest ` +
+        'integer this arithmetic can represent, so neither the cap comparison nor the reservation ' +
+        'would mean what it says.'
     )
   }
 

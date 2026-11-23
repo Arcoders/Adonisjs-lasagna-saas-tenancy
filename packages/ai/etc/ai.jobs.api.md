@@ -739,6 +739,8 @@ export interface AIToolsConfig {
 export interface AIVisionConfig {
     maxImageBytes?: number;
     maxImageBytesPerRequest?: number;
+    maxImagePixels?: number;
+    maxImagePixelsPerRequest?: number;
     maxImagesPerRequest?: number;
     minImageLongEdgePx?: number;
     models?: readonly string[];

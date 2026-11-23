@@ -111,6 +111,38 @@ export type {
   AIVisionRefusal,
   ImageDimensions,
 } from '../images/image_gate.js'
+// M1's PUBLISHED-SURFACE MOVEMENT, and it is the second deliberate break in this release:
+// `03-public-surface.md` counts exactly one, the two refusal unions opened outward, and this is a
+// movement of published text. The user's decision of 2026-11-23 is section 8's recommendation,
+// taken in the same minor with `api-extractor run --local` in the same change, with the
+// reconciliation left to them exactly as `05-egress.md` does for its own second movement.
+//
+// WHAT BREAKS, IN ONE SHAPE: a host minting its own `AIImagePart` and handing it to `aiMessage`
+// stops compiling, and its route is `admitPreparedPart`, published here beside the type. A host
+// that only READS parts is unaffected, a branded part being assignable to `AIImagePart`, and
+// `AIImageRejectReason` stays open so the new refusal codes are source compatible. Both config
+// fields are optional.
+//
+// THE MOVEMENT IS EIGHT NAMES AND NOT TWO, which is measured rather than predicted and is the
+// thing to reconcile. `16-images.md` names two, `aiMessage` narrowed and `admitPreparedPart`
+// exported. api-extractor then asks for every name a published signature can reach, and the
+// closure is the admission's whole vocabulary: the part extends the geometry, the verdict carries
+// the refusal, the refusal carries the fault, and the options take the resolved settings, which a
+// host obtains through `resolveVisionSettings`.
+//
+// Published rather than narrowed, deliberately. The alternative measured was publishing the TYPE
+// and keeping the constructor internal, and that is a break whose documented route does not exist:
+// a host whose `aiMessage` call stops compiling would have no way to mint the value it now needs.
+// A wider surface that can be used beats a narrower one that cannot.
+export { admitPreparedPart, resolveVisionSettings } from '../images/image_gate.js'
+export type {
+  AdmittedImageGeometry,
+  AdmittedImagePart,
+  AdmittedPartVerdict,
+  AIImageRefusal,
+  ImageFault,
+  VisionSettings,
+} from '../images/image_gate.js'
 // Structured output. Same reasoning as the image seam: a host cannot write
 // `parseOutput` without `OutputParser`, and cannot declare a schema whose exact
 // fields mean anything without the compiler that checks them.

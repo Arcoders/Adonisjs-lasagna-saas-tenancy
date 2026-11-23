@@ -12,6 +12,35 @@ import { SafeFetchOptions } from '@adonisjs-lasagna/sol/egress';
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
 
 // @public
+export function admitPreparedPart(options: {
+    readonly image: AIImagePart;
+    readonly settings: VisionSettings;
+    readonly sofar: readonly AdmittedImagePart[];
+}): AdmittedPartVerdict;
+
+// @public
+export interface AdmittedImageGeometry {
+    // (undocumented)
+    readonly [ADMITTED_IMAGE]: 'admitted';
+    // (undocumented)
+    readonly height: number;
+    // (undocumented)
+    readonly width: number;
+}
+
+// @public
+export interface AdmittedImagePart extends AIImagePart, AdmittedImageGeometry {
+}
+
+// @public
+export type AdmittedPartVerdict = {
+    readonly ok: true;
+    readonly part: AdmittedImagePart;
+} | ({
+    readonly ok: false;
+} & AIImageRefusal);
+
+// @public
 export const AI_AUDIT_ANCHOR_MODE_DEFAULT: AiAuditAnchorMode;
 
 // @public
@@ -467,6 +496,16 @@ export interface AIImagePart {
 }
 
 // @public
+export interface AIImageRefusal {
+    // (undocumented)
+    readonly detail: string;
+    // (undocumented)
+    readonly fault: ImageFault;
+    // (undocumented)
+    readonly reason: AIImageRejectCode;
+}
+
+// @public
 export type AIImageRejectCode = (typeof AI_IMAGE_REJECT_CODES)[number];
 
 // @public
@@ -526,7 +565,7 @@ export function aiMessage(options: AiMessageOptions): AIMessage;
 // @public
 export interface AiMessageOptions {
     readonly content?: string;
-    readonly parts?: readonly AIContentPart[];
+    readonly parts?: readonly (AITextPart | AdmittedImagePart)[];
     // (undocumented)
     readonly role: AIMessage['role'];
     readonly toolCallId?: string;
@@ -840,6 +879,8 @@ export interface AIToolsConfig {
 export interface AIVisionConfig {
     maxImageBytes?: number;
     maxImageBytesPerRequest?: number;
+    maxImagePixels?: number;
+    maxImagePixelsPerRequest?: number;
     maxImagesPerRequest?: number;
     minImageLongEdgePx?: number;
     models?: readonly string[];
@@ -1123,6 +1164,9 @@ export interface ImageDimensions {
 }
 
 // @public
+export type ImageFault = 'caller' | 'host_seam' | 'indeterminate';
+
+// @public
 export interface ImagePreparer {
     readonly contractVersion?: number | undefined;
     // (undocumented)
@@ -1168,7 +1212,7 @@ export class KimiProvider extends OpenAICompatibleProvider {
 }
 
 // @public
-export function messageImageParts(message: AIMessage): readonly AIImagePart[];
+export function messageImageParts(message: AIMessage): readonly AdmittedImagePart[];
 
 // @public
 export const MODEL_CATALOG_CONTRACT_VERSION = 1;
@@ -1383,7 +1427,7 @@ export interface RegulatoryProfile {
 }
 
 // @public
-export function requestImageParts(messages: readonly AIMessage[]): readonly AIImagePart[];
+export function requestImageParts(messages: readonly AIMessage[]): readonly AdmittedImagePart[];
 
 // @public
 export type RerouteResolver = (tenant: TenantModelContract) => boolean | Promise<boolean>;
@@ -1403,6 +1447,9 @@ export type ResidencySeam = HostSeam<[TenantModelContract], ResidencyPosture>;
 
 // @public
 export function resolveTenantProviderSelection(tenant: TenantModelContract, config: AiConfig | undefined): TenantProviderSelection;
+
+// @public
+export function resolveVisionSettings(vision: AIVisionConfig | undefined): VisionSettings;
 
 // @public
 export type RetrievalFilter = (ctx: HttpContext, tenant: TenantModelContract) => RetrievalScope | Promise<RetrievalScope>;
@@ -1504,6 +1551,27 @@ export interface VectorMatch {
     // (undocumented)
     readonly metadata: unknown;
     readonly source: string;
+}
+
+// @public
+export interface VisionSettings {
+    // (undocumented)
+    readonly enabled: boolean;
+    // (undocumented)
+    readonly maxImageBytes: number;
+    // (undocumented)
+    readonly maxImageBytesPerRequest: number;
+    readonly maxImagePixels: number;
+    readonly maxImagePixelsPerRequest: number;
+    // (undocumented)
+    readonly maxImagesPerRequest: number;
+    // (undocumented)
+    readonly minImageLongEdgePx: number;
+    readonly models: ReadonlySet<string>;
+    // (undocumented)
+    readonly prepareTimeoutMs: number;
+    // (undocumented)
+    readonly signatures: readonly AIImageSignature[];
 }
 
 // @public

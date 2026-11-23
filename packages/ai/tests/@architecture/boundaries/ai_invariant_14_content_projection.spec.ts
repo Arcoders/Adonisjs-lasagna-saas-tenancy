@@ -130,6 +130,41 @@ test.group('architectural: I14 content-projection guard', () => {
     )
   })
 
+  test('A PARENTHESISED TYPE ANNOTATION IS A DECLARATION, which M1 of 16-images.md earned', ({
+    assert,
+  }) => {
+    // The filter admitted `readonly` and a capitalized identifier, which was every annotation in
+    // the package until `AiMessageOptions.parts` narrowed to a union: a local holding what the
+    // constructor takes is annotated `(AITextPart | AdmittedImagePart)[]`, whose value side opens
+    // with `(`, and this guard reported `extract_turns.ts:46` as an I14 violation. That is the
+    // class D4 measured twice elsewhere, a rule pinning a SPELLING rather than the thing it means.
+    assert.deepEqual(
+      auditContentProjection([
+        constructorModule,
+        caller,
+        {
+          path: 'packages/ai/src/extraction/extract_turns.ts',
+          source: '  const parts: (AITextPart | AdmittedImagePart)[] = []\n',
+        },
+      ]),
+      []
+    )
+  })
+
+  test('and an actual construction on the same shape is still flagged', ({ assert }) => {
+    // The direction that keeps the widening honest: admitting `(` must not admit a literal.
+    const problems = auditContentProjection([
+      constructorModule,
+      caller,
+      {
+        path: 'packages/ai/src/extraction/extract_turns.ts',
+        source: "  send({ parts: [{ kind: 'image' }] })\n",
+      },
+    ])
+    assert.lengthOf(problems, 1)
+    assert.match(problems[0] ?? '', /must not set `parts`/)
+  })
+
   test('a missing constructor module fails rather than passing vacuously', ({ assert }) => {
     const problems = auditContentProjection([caller])
     assert.lengthOf(problems, 1)
