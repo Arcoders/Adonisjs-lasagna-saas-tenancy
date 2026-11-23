@@ -656,8 +656,20 @@ const CLOSED_FLOOR = 79
  * a repair whose anchored line is a control it keeps on purpose. What holds both is behavioural,
  * `security_image_admission.spec.ts`'s three new cases and
  * `security_prepared_set_rebounds_both_dimensions.spec.ts`'s five, plus the brand's own scan.
+ *
+ * 30 AFTER M2 (D11-I2), WHICH CLOSES D11, and the rail's arithmetic is worth the sentence: of its
+ * SIX locations, two closed with X2 of `06-extraction.md` a rail early, ONE closed here with M3,
+ * and THREE are repaired in place. So the smallest rail in the bundle moved the closed count by
+ * one while repairing the defect every part of its document hangs from.
+ *
+ * M2's row is the D3-I8 shape exactly: the repair ADDS a clause beside the anchored line and
+ * leaves that line alone, and an addition beside an anchored line is invisible to a text ratchet,
+ * which is the reason this field exists. The anchored text is the geometry-PRESENCE check and it
+ * stays, because a preparer that declared nothing has nothing to compare; what the round filed
+ * there is the comparison that was missing above it, which already existed in
+ * `testing/conformance.ts` and which production never ran.
  */
-const REPAIRED_FLOOR = 29
+const REPAIRED_FLOOR = 30
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

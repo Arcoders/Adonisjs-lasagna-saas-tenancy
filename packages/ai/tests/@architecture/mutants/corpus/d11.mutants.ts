@@ -241,4 +241,73 @@ export const D11_MUTANTS = {
         'message. Nothing about it looks wrong in a diff, which is the point.',
     },
   ],
+  'D11-I2': [
+    {
+      id: 'mut.ai_d11_i2_the_declaration_is_believed_again',
+      pattern: 'D11-I2',
+      location: 'packages/ai/src/gateway/image_prepare.ts',
+      anchor: "    if (geometry === 'mismatch') {",
+      replacement: '    if (false) {',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The invariant calls this half an honest weak mechanism in those words, and says why: ' +
+          'the scan sees a CALL SITE and not a missing call, so nothing in TypeScript or in a ' +
+          'grep stops a future author deleting the comparison from `admitReturnedImage` again, ' +
+          'and the defence against deletion is one behavioural mutant. This is it. Watched ' +
+          'reddening two cases of `behavior_image_prepare.spec.ts`, the mismatch and the ' +
+          'host-signature disarm, and nothing else; rule 5 of ' +
+          '`check-ai-image-single-admission.mjs` stays GREEN on it, because `compareDeclaredGeometry` ' +
+          'is still called from this module and still has both callers, which is exactly the hole ' +
+          'the invariant declares rather than hides.',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-23',
+      closedBy: 'acde2bc',
+      why:
+        'THE SHIPPED STATE, and the plant keeps the comparison running so only its CONSEQUENCE is ' +
+        'removed, which is what makes it the right shape. The comparison already existed in the ' +
+        'conditional form all three lenses asked for, in `checkPreparedShape` under ' +
+        '`testing/conformance.ts`, and `admitReturnedImage` reproduced four of its five checks ' +
+        'and dropped precisely this one: bytes present, positive integer geometry, signature ' +
+        'match and declared-versus-actual media type, and not the geometry comparison. So there ' +
+        'were two implementations of image admission and the complete one was the one production ' +
+        'never ran. A declared size is what the request is PRICED on, so a preparer declaring ' +
+        '100,000 square over a 512 by 384 image is a billing error and not a cosmetic one, and ' +
+        'the fault is the host seam because a client cannot influence a declared geometry.',
+    },
+    {
+      id: 'mut.ai_d11_i2_a_host_signature_disarms_the_comparison',
+      pattern: 'D11-I2',
+      location: 'packages/ai/src/gateway/image_gate.ts',
+      anchor:
+        '  const measured =\n' +
+        '    measureThrough(bytes, signatures) ?? measureThrough(bytes, BUILTIN_AI_IMAGE_SIGNATURES)',
+      replacement: '  const measured = measureThrough(bytes, signatures)',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'Same class as its sibling and unreachable for the same reason: a `??` arm removed from ' +
+          'an expression is not a spelling any scan here holds, and the comparator is still ' +
+          'called from both of its callers so rule 5 stays green. Its oracle is the one case the ' +
+          'invariant names, the host signature registered over the PNG magic, watched reddening ' +
+          'that case ALONE while the plain mismatch case stayed green, which is a plant as narrow ' +
+          'as its sentence.',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-23',
+      closedBy: 'acde2bc',
+      why:
+        'THE DISARM THE FIRST DESIGN HAD NO ANSWER TO, and it is reachable rather than ' +
+        'theoretical. `resolveVisionSettings` consults host signatures FIRST, deliberately, so a ' +
+        'host can accept a format this library has not heard of; the same mechanism lets a host ' +
+        'register `{ mediaType: "image/x-anything", match: [{ offset: 0, hex: ' +
+        '"89504e470d0a1a0a" }] }` over the PNG magic, which makes every PNG resolve to a media ' +
+        'type `readImageDimensions` cannot measure and every comparison answer `unmeasurable`, ' +
+        'leaving every declaration standing. Dropping the second pass restores exactly that, and ' +
+        'it reads as a simplification in a diff: one expression instead of two, with the same ' +
+        'name and the same type. What it removes is the only part of this mechanism the host ' +
+        'cannot reach.',
+    },
+  ],
 } as const satisfies Record<string, readonly Mutant[]>

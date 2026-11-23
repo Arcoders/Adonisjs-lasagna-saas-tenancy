@@ -13,7 +13,7 @@
     "open": 104,
     "closed": 79,
     "byHand": 92,
-    "repaired": 29
+    "repaired": 30
   },
   "rows": [
     {
@@ -616,7 +616,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "if (!isPositiveInteger(width) || !isPositiveInteger(height)) {",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "acde2bc",
+      "reason": "REPAIRED IN PLACE BY M2 AND STILL OPEN, and this is the D3-I8 shape exactly: the repair ADDS a clause beside the anchored line and leaves that line alone. An addition beside an anchored line is invisible to a text ratchet, which is the reason `repairedBy` exists at all.\n\nThe anchored text is the geometry-PRESENCE check, and it stays: a preparer that declared nothing has nothing to compare, and `preparer_declared_no_dimensions` is the honest answer to that. What the round filed here is the comparison that was MISSING right above it. The comparison already existed in the conditional form all three lenses asked for, in `checkPreparedShape` under `testing/conformance.ts`, and `admitReturnedImage` reproduced four of its five checks and dropped precisely this one: two implementations of image admission, and the complete one was the one production never ran.\n\n`compareDeclaredGeometry` is the one implementation now, called by both, with the signature table as a parameter. COVERAGE.md states the residue rather than rounding it, covered CONDITIONALLY, a refusal only when the geometry is measurable, and the row stays open on that. What changed since the first design is that the residue is no longer an actor-controlled disarm: host signatures are consulted first, so a host can claim the PNG magic for a media type nothing measures, and the comparator's second pass reads the built-in table ALONE, which the host cannot reach. What is left is a real format nobody here can measure, bounded by M1's ceilings and not by this invariant.\n\nWHAT HOLDS IT, since `repairedBy` resolves to a commit and never to a behaviour: three cases in `behavior_image_prepare.spec.ts`, the mismatch, the same mismatch with the PNG magic claimed by a host signature, and the unmeasurable format whose declaration stands; plus rule 5 of `check-ai-image-single-admission.mjs`, which holds `readImageDimensions` to two modules and the comparator to both of its callers."
     },
     {
       "location": "packages/ai/src/gateway/image_prepare.ts:157",
