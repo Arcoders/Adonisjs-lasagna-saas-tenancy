@@ -13,7 +13,7 @@
     "open": 104,
     "closed": 79,
     "byHand": 92,
-    "repaired": 27
+    "repaired": 29
   },
   "rows": [
     {
@@ -596,7 +596,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "if (longEdge < settings.minImageLongEdgePx) {",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "6c23636",
+      "reason": "REPAIRED IN PLACE BY M1 OF `16-images.md` AND STILL OPEN, which is the floor-in-both-directions this census already records met from a FOURTH direction: a repair whose anchored line is a control it keeps on purpose.\n\nThe anchored text is the long-edge FLOOR, and the floor is not the defect. The defect is that it was the ONLY geometry test in the function, so `{ width: 1e9, height: 1e9 }` returned `ok` and nothing objected. Control grep when the round was taken: `minImageLongEdgePx` returned nine hits in `packages/ai/src` and every maximum-geometry symbol returned zero, which is the shape of a rail with a floor and no ceiling.\n\nM1 moved the clause into `admitPreparedPart` with six others beside it, two of them the per-image and per-request PIXEL ceilings, so the line is one clause of seven in a total admission and the construct this row names is unchanged by design. Deleting it to close the row would have removed a control a thumbnail still needs.\n\nWHAT HOLDS IT, since `repairedBy` resolves to a commit and never to a behaviour: `security_image_admission.spec.ts` gains the document's red-first case, 182,000 by 182,000 refusing with `above_max_resolution`, the per-image boundary pinned on both sides of 2^32, and the ceiling read from the resolved settings rather than from the constant; and `check-ai-image-single-admission.mjs` holds the brand to one mint, so a part that passed no clause has no spelling."
     },
     {
       "location": "packages/ai/src/gateway/image_prepare.ts:131",
@@ -604,7 +606,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "if (bytes.length > settings.maxImageBytes) {",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "6c23636",
+      "reason": "REPAIRED IN PLACE BY M1 AND STILL OPEN, the sibling of the gate's row and a different shape of residue. The anchored text is the preparer's re-bound of RETURNED bytes against the per-image ceiling, which is correct and stays: a preparer handing back twelve megabytes has defeated the bound the upload was held to.\n\nWhat the round filed here is the half about the SET, and `COVERAGE.md` states the outcome rather than rounding it, covered on the wire half exactly and on the memory half PARTIALLY with the number. `admitImageSet` took a list of byte LENGTHS, so it could only run once every buffer was resident: peak memory was `maxImagesPerRequest x maxImageBytes`, 16 MiB on defaults and 320 MiB at the ceilings, whatever the per-request budget said. The total is RUNNING now and the crossing image is refused as it arrives, so peak becomes `maxImageBytesPerRequest + maxImageBytes`, 12 MiB on defaults. **That is a large improvement and it is not the operator's number**, because the crossing image is fully resident when it is measured, and the row stays open on that half rather than being closed on the other.\n\n`security_prepared_set_rebounds_both_dimensions.spec.ts` is what holds it, and its subject is the POSITION: four images at the per-image cap must refuse at the THIRD, which is the only observable difference between a running total and an end-of-loop one. Its last case asserts the honest-bound arithmetic above rather than leaving it in prose."
     },
     {
       "location": "packages/ai/src/gateway/image_prepare.ts:155",

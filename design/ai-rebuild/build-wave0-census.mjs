@@ -419,7 +419,14 @@ export const HARVEST = {
   // `ReferenceError` on the first request, because `declare const` gives the symbol no runtime
   // value. Five cases said so, which is the argument for landing a brand with a run and not with
   // a typecheck. sol unchanged at 809 and at its declared floor of five with the same five names.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2994 },
+  // 2996, AND THE CORRECTION IS THE NOTE. M1's commit measured 2994 and landed 2996: the last two
+  // cases of that rail went into `ai_invariant_14_content_projection.spec.ts` AFTER the suite had
+  // been read, because `npm run check` then went red on `check-ai-invariant-14.mjs` over a type
+  // annotation and the widening it needed arrived with its two cases. `atSpecFiles` could not see
+  // it either, both cases landing in a file that already existed. Fixed forward here rather than
+  // hidden, which is the posture P6's own stale harvest set: the measurement is more useful
+  // recorded than quiet. Read the run and not the row.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2996 },
 }
 
 /**

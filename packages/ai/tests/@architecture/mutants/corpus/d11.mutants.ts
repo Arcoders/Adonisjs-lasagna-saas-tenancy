@@ -37,6 +37,35 @@ import type { Mutant } from '../closed_patterns.js'
  * `preparer_declared_no_dimensions` arm, and `request_aborted` remapped to the host seam reddens
  * exactly its two. A scan holding what a named spec already holds is the redundant device this
  * bundle punishes.
+ *
+ * ## D11-I4 HAS NO MUTANT AND ITS PLANT SITE CANNOT HAVE ONE, which is rule 6's arithmetic again
+ *
+ * The ledger key is `D11-I1 (+ D11-I4 co-requisite)` because `COVERAGE.md` spells it that way: the
+ * counter closes no location by itself and is the precondition for two. Its plant is the one M4
+ * names and it is the sharpest in the rail, commenting the `emitAiGuardEvent` call OUT rather than
+ * deleting it, and **it has no home here**: the emission lives in `extraction/image_refusal.ts`,
+ * a module M3 created, and no round-1 location can ever name a file that did not exist when the
+ * round was taken. That is the class D4-I2 measured first and D6's pair and D7-I3 hit after it,
+ * and this is the fifth occurrence.
+ *
+ * SO THE PLANT WAS MADE AND WATCHED ANYWAY, on 2026-11-23, and both halves of M4's acceptance were
+ * observed rather than read. Commenting the call out leaves `no_silent_ai_guard.spec.ts` GREEN at
+ * 8 of 8, because its registry-contract case is `assert.include(src, "emitAiGuardEvent('<id>'")`,
+ * a raw string search with no comment filter, and its first group's clause is file level too. The
+ * same plant reddens `check-ai-image-fault-single-seam.mjs` rule 5 by name, which strips comments
+ * first and whose subject is the brace-matched body of `throwImageRefusal`. A third plant,
+ * hard-coding `fault: 'caller'` into the emission, left all 139 cases of the emission matrix green
+ * and reddened rule 3 of the same guard, which is the measurement that declined M4's
+ * `expectMetadata` addition: a count-only guard returns from `emit` before a payload exists.
+ *
+ * A FOURTH PLANT WAS TRIED AND WITHDRAWN rather than filed, and the reason is worth more than the
+ * row would have been. It replaced the controller's `throwImageRefusal({ refusal: admitted,
+ * tenantId })` with a hand-written `new AIException('invalid_request', admitted.detail)`, which is
+ * honestly what shipping M1 without M4 looks like, and the positive control DID NOT FIRE.
+ * `'invalid_request'` is exactly the literal M3 states cannot be counted at all, being legitimate
+ * throughout that controller, so rule 1 is silent by design and the guard was right. The corpus
+ * runner said so in those words: "either the guard stopped catching it or the replacement stopped
+ * being the defect, and the second is the more likely."
  */
 export const D11_MUTANTS = {
   'D11-I3': [
@@ -143,6 +172,73 @@ export const D11_MUTANTS = {
         'while a preparer that was working fine is the one named in the audit row. Worth planting ' +
         'at the map rather than only at the producer because this is the arm M3 moved the decision ' +
         'TO: if a later author can edit the answer here without a red run, the move bought nothing.',
+    },
+  ],
+  'D11-I1 (+ D11-I4 co-requisite)': [
+    {
+      id: 'mut.ai_d11_i1_a_billion_by_a_billion_is_admitted',
+      pattern: 'D11-I1 (+ D11-I4 co-requisite)',
+      location: 'packages/ai/src/gateway/image_gate.ts',
+      anchor:
+        '  const pixels = image.width * image.height\n' +
+        '  if (pixels > settings.maxImagePixels) {',
+      replacement: '  const pixels = image.width * image.height\n  if (false) {',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'No scan can reach it: a clause deleted from a function body is not a spelling, and ' +
+          'the four rules of `check-ai-image-single-admission.mjs` are about where the brand is ' +
+          'minted, narrowed and accumulated rather than about what the admission asks. The ' +
+          'oracles are named and were watched: this plant reddens FOUR cases, three in ' +
+          '`security_image_admission.spec.ts` (the 182,000-square refusal, the boundary pinned ' +
+          'on both sides of 2^32, and the ceiling read from the resolved settings) and one in ' +
+          '`behavior_image_fault_attribution.spec.ts`, where `above_max_resolution` loses its ' +
+          'producer. A scan asserting that a function contains a comparison would be the ' +
+          'spelling-pinning two guards in D4 were measured doing.',
+      },
+      severity: 'high',
+      reviewed: '2026-11-23',
+      closedBy: '6c23636',
+      why:
+        'THE SHIPPED STATE OF THE WHOLE RAIL, which is why it is the first of this pattern. ' +
+        '`admitPreparedImage` had exactly ONE geometry test, the long-edge floor, so ' +
+        '`{ width: 1e9, height: 1e9 }` returned `ok` and nothing objected, and an image is priced ' +
+        'by AREA. Control grep when the round was taken: `minImageLongEdgePx` returned nine hits ' +
+        'in `packages/ai/src` and every maximum-geometry symbol returned zero. The plant keeps ' +
+        'the `pixels` local so the running total below still computes, which is what makes it as ' +
+        'NARROW as its sentence: it removes the per-image ceiling and nothing else, and the ' +
+        'request-level pixel cases stay green.',
+    },
+    {
+      id: 'mut.ai_d11_i1_the_byte_total_stops_running',
+      pattern: 'D11-I1 (+ D11-I4 co-requisite)',
+      location: 'packages/ai/src/gateway/image_gate.ts',
+      anchor: '  if (bytesSoFar + image.bytes.length > settings.maxImageBytesPerRequest) {',
+      replacement: '  if (image.bytes.length > settings.maxImageBytesPerRequest) {',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The same class as the row above and unreachable for the same reason. Its oracle is ' +
+          '`security_prepared_set_rebounds_both_dimensions.spec.ts`, which exists for exactly ' +
+          'this plant: watched reddening three of its five cases, the one that asserts the ' +
+          'POSITION of the refusal, the one that drives a legal count over the budget, and the ' +
+          'honest-bound case; plus one in `security_image_admission.spec.ts`. The sibling spec ' +
+          'alone would NOT catch it, which is the whole argument for the new file: it can only ' +
+          'observe that a set over budget is refused, and an end-of-loop total answers that ' +
+          'identically.',
+      },
+      severity: 'high',
+      reviewed: '2026-11-23',
+      closedBy: '6c23636',
+      why:
+        'THE DEFECT WITH THE BOUND LEFT STANDING, which is what makes it the right plant rather ' +
+        'than a deletion. `admitImageSet` enforced a per-request byte budget and could only ' +
+        'execute once every buffer was resident, so peak memory was `maxImagesPerRequest x ' +
+        'maxImageBytes`, 16 MiB on defaults and 320 MiB at the ceilings, whatever the budget ' +
+        'said: the bound sat downstream of the accumulation it existed to prevent. Dropping ' +
+        '`bytesSoFar` reproduces that reading exactly, a per-request number compared against ONE ' +
+        'image, so the clause still refuses something and still names the right ceiling in its ' +
+        'message. Nothing about it looks wrong in a diff, which is the point.',
     },
   ],
 } as const satisfies Record<string, readonly Mutant[]>

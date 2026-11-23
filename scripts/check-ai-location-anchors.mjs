@@ -634,8 +634,30 @@ const CLOSED_FLOOR = 79
  * the sentence was carried forward from the four earlier rails of D3 without re-reading the run.
  * An addition beside an anchored line is invisible to a text ratchet, which is why this field
  * exists, and the seventh entry is the one that says so most plainly.
+ *
+ * 29 AFTER M1 (D11-I1), AND BOTH OF ITS ROWS ARE REPAIRED RATHER THAN CLOSED, which means that
+ * rail of `16-images.md` closes NO location at all while being the one the whole document hangs
+ * from. Neither is an omission and the two are different shapes.
+ *
+ * `image_gate.ts:375` anchors the long-edge FLOOR, and the floor is not the defect: the defect is
+ * that it was the only geometry test in the function, so a header declaring a billion by a billion
+ * returned `ok`. M1 moved that clause into `admitPreparedPart` with six others beside it, two of
+ * them the pixel ceilings, so the construct the row names is unchanged by design and deleting it
+ * to close the row would have removed a control a thumbnail still needs.
+ *
+ * `image_prepare.ts:131` anchors the preparer's re-bound of returned bytes, which is correct and
+ * stays; what the round filed there is the half about the SET, and `COVERAGE.md` records that as
+ * covered on the wire half exactly and on the memory half PARTIALLY, with the number. The total is
+ * running now, so peak resident bytes fall from the count bound times the per-image bound to the
+ * budget plus one image, which is a large improvement and is not the operator's number. The row
+ * stays open on that half rather than being closed on the other.
+ *
+ * So the closed count is a floor for a FOURTH reason beyond the three this file already records:
+ * a repair whose anchored line is a control it keeps on purpose. What holds both is behavioural,
+ * `security_image_admission.spec.ts`'s three new cases and
+ * `security_prepared_set_rebounds_both_dimensions.spec.ts`'s five, plus the brand's own scan.
  */
-const REPAIRED_FLOOR = 27
+const REPAIRED_FLOOR = 29
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

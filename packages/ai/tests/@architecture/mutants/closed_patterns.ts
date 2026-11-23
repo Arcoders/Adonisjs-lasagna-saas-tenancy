@@ -62,8 +62,19 @@
  * is the bulk by design and the only mode the exported auditors can serve.
  */
 
-/** A rail's invariant id, as `COVERAGE.md` spells it. The conformance rail's are `K1` to `K7`. */
-export type PatternId = `D${number}-I${number}` | `K${number}`
+/**
+ * A rail's invariant id, as `COVERAGE.md` spells it. The conformance rail's are `K1` to `K7`.
+ *
+ * THE PARENTHESISED TAIL IS NOT DECORATION AND THE TYPE HAD TO ADMIT IT, which D11-I1 earned.
+ * `COVERAGE.md` spells three patterns with a qualifier, `D11-I1 (+ D11-I4 co-requisite)`,
+ * `D6-I7 (referenced, not duplicated)` and `D7-I6 (vocabulary from D7-I2)`, and rule 7 of
+ * `check-ai-mutants.mjs` holds the corpus keys against that table in both directions. So a corpus
+ * key is whatever the coverage table says, qualifier included, and a type that admitted only the
+ * bare form would have forced either a key the rule cannot match or a rule that normalises a
+ * spelling nobody else normalises. The two that remain are the first qualified keys to gain a
+ * mutant; the other two owe one still.
+ */
+export type PatternId = `D${number}-I${number}` | `K${number}` | `D${number}-I${number} (${string})`
 
 /** What catches a mutant, named and never guessed. See the docblock on `caughtBy`. */
 export type GuardRef =
