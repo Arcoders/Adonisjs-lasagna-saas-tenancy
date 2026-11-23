@@ -308,9 +308,23 @@ export const D5_MUTANTS = {
       id: 'mut.ai_d5_i2_bare_reserve_without_the_precondition',
       pattern: 'D5-I2',
       location: 'packages/ai/src/services/embedding_ingestion_service.ts',
-      anchor: 'const placed = await reserveCostPlan(this.deps.quota, tenant, plan)',
+      // RE-ANCHORED BY X8 (D3-I8), IN THE COMMIT THAT MOVED THE LINE, which is what rule 1 asks
+      // for in those words. The old anchor was
+      // `const placed = await reserveCostPlan(this.deps.quota, tenant, plan)` and it stopped
+      // matching because X8 gave `reserveCostPlan` a required `hold: CallHold`: the call now
+      // passes `nextCallHold(plan, 1)` and the `plan === null` arm moved up to this call site,
+      // because a hold has to be minted FROM a plan.
+      //
+      // THE DEFECT IT PLANTS IS UNCHANGED and the replacement is almost unchanged too: it still
+      // bypasses the one mint and reserves `plan.worstCaseMicros` directly, with none of the
+      // zero-hold precondition. X8 makes that read the whole-request aggregate rather than a call
+      // hold, which is a second thing wrong with the same line and is somebody else's rule; what
+      // this row proves is still that `check-ai-reserve-choke.mjs` sees a reserve that skipped the
+      // choke.
+      anchor:
+        '          : await reserveCostPlan(this.deps.quota, tenant, plan, nextCallHold(plan, 1))',
       replacement:
-        'const placed = plan === null ? null : { reservation: await this.deps.quota.reserve(tenant, plan.quota, plan.worstCaseMicros), plan }',
+        '          : { reservation: await this.deps.quota.reserve(tenant, plan.quota, plan.worstCaseMicros), plan }',
       caughtBy: {
         kind: 'scanner',
         script: 'check-ai-reserve-choke.mjs',

@@ -114,6 +114,62 @@ import type { Mutant } from '../closed_patterns.js'
  * a later reader runs: the plant is the instrument that caught the instrument.
  */
 export const D3_MUTANTS = {
+  'D3-I8': [
+    {
+      id: 'mut.ai_d3_i8_every_attempt_holds_the_whole_aggregate',
+      pattern: 'D3-I8',
+      location: 'packages/ai/src/gateway/ai_extract_controller.ts',
+      anchor: '                    hold: nextCallHold(plan.cost, spend.attempts),',
+      replacement: '                    hold: nextCallHold(plan.cost, 1),',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          '`each repair attempt holds LESS, so a wallet that can afford the request is not denied` in `behavior_extract_controller.spec.ts`, watched red on 2026-11-23. THIS IS THE PLANT THAT SURVIVED and the reason the case exists: pinning the controller at round 1 is the shipped over-hold exactly, and it left all 2925 cases green, because the arithmetic had a contracts spec while nothing proved the controller passes its ATTEMPT NUMBER. No scan can hold this honestly. `nextCallHold(plan, 1)` is CORRECT at four of the five call sites, being what a one-call caller reserves, so a rule forbidding the literal would go red on the chat controller, the ingestion offload and `holdCost`; and the only thing that distinguishes the right argument here is that it is a counter, which is a fact about the loop rather than about the text',
+      },
+      severity: 'high',
+      reviewed: '2026-11-23',
+      closedBy: '6972b73',
+      why:
+        'THE SHIPPED OVER-HOLD, WRITTEN IN THE NEW VOCABULARY. Every repair attempt reserved ' +
+        '`worstCaseMicros`, everything all N calls can commit, so attempt one held the whole ' +
+        'aggregate, settled what it actually spent, gave the rest back, and attempt two asked for ' +
+        'the whole aggregate again against a wallet short by what attempt one spent. A request the ' +
+        'gate had already approved for N calls is denied on its second attempt.\n\n' +
+        'IT COMPILES, which is the point of planting it here rather than relying on the type. ' +
+        '`CallHold` stops `hold: plan.worstCaseMicros`, and it cannot stop a correct mint called ' +
+        'with the wrong round: `nextCallHold(plan, 1)` is exactly what the chat controller, the ' +
+        'ingestion offload and `holdCost` all want. What makes it wrong HERE is that there is a ' +
+        'counter in scope, and no type reaches that.',
+    },
+    {
+      id: 'mut.ai_d3_i8_the_mint_ignores_its_round',
+      pattern: 'D3-I8',
+      location: 'packages/ai/src/gateway/cost_gate.ts',
+      anchor: '      const re = estimateWorstCaseMicros({ ...estimate, calls: remaining })',
+      replacement: '      const re = estimateWorstCaseMicros(estimate)',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'the contracts spec, `contracts_ai_call_hold_scope.spec.ts`, whose three arithmetic cases go red at once: the holds stop decreasing, the last round stops equalling a one-call plan, and the clamp case stops distinguishing round 99 from round 1. Watched on 2026-11-23. It is `none` for the same reason the sibling row is: what the plant removes is which NUMBER is handed to an estimator, and a text rule over `calls:` would pin the one spelling that happens to be there rather than the property, which is that the hold shrinks',
+      },
+      severity: 'high',
+      reviewed: '2026-11-23',
+      closedBy: '6972b73',
+      why:
+        'THE SAME DEFECT FROM THE MINT END, and the second site is a different SHAPE rather than ' +
+        'the same plant in another file: the controller plant passes the wrong round, this one ' +
+        'makes the round irrelevant. Dropping `calls: remaining` leaves the re-estimate running ' +
+        'over the ORIGINAL input, so every round holds the full aggregate again and the brands ' +
+        'are decoration: the types still distinguish a `RequestWorstCase` from a `CallHold` while ' +
+        'the two carry the same number, which is the state this invariant exists to end.\n\n' +
+        'IT ALSO REMOVES THE HALF THAT MAKES IT CORRECT UNDER A CARRIED PROMPT. The whole reason ' +
+        'the mint re-estimates rather than subtracting is that a loop re-sends what the previous ' +
+        'rounds produced, so the carried input grows as the triangular number and the remaining ' +
+        'three rounds of a four-round request do not cost three quarters of the whole. With the ' +
+        'plant in, nothing re-estimates at all, so that argument is unobservable and the contracts ' +
+        'case written for it is what notices.',
+    },
+  ],
   'D3-I5': [
     {
       id: 'mut.ai_d3_i5_a_callers_model_is_unbounded_at_the_parser',

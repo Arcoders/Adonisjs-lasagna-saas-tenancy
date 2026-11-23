@@ -586,7 +586,21 @@ const CLOSED_FLOOR = 75
  * handed the wrong input, a module nobody imports, and a branch that skipped a call. Every one is
  * a repair that landed and left its line quiet, and only these reasons record them.
  */
-const REPAIRED_FLOOR = 26
+/*
+ * 27 AFTER X8 (D3-I8), and `ai_extract_controller.ts:920` is the clearest case this field has: the
+ * row had ALREADY been re-anchored once, by the pass that followed Q2, because Q2 deleted its
+ * original anchor (`worstCaseMicros: plan.cost.worstCaseMicros,`) by making the spine carry the
+ * plan whole, and that was an improvement rather than this row's defect. Right then; the aggregate
+ * was still handed to every attempt. X8 closes it by ADDING a line beside the anchored one, a
+ * required `hold: CallHold` the controller fills with `nextCallHold(plan.cost, spend.attempts)`.
+ *
+ * So the text moved once and the defect did not, and then the defect was repaired and the text did
+ * not. The anchors gate stayed GREEN through X8, which that rail's code commit says it would not:
+ * the sentence was carried forward from the four earlier rails of D3 without re-reading the run.
+ * An addition beside an anchored line is invisible to a text ratchet, which is why this field
+ * exists, and the seventh entry is the one that says so most plainly.
+ */
+const REPAIRED_FLOOR = 27
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

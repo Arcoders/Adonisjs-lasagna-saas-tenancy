@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-23',
-  atSpecFiles: 350,
+  atSpecFiles: 351,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -358,7 +358,22 @@ export const HARVEST = {
   // in this census moved with no literal changing, because the one-line import X5 adds to
   // `ai_embed_controller.ts` shifted them: the census records where a literal is, and that is a
   // position, not a fact about the code. sol unchanged at 809 and at its declared floor of five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2921 },
+  // 2932 after X8, which CLOSES D3, over one new spec file, `contracts_ai_call_hold_scope.spec.ts`.
+  // Its four cases hold the hold's ARITHMETIC: round one is the whole aggregate so no existing
+  // caller's budget moves, the hold decreases as the rounds are used up, a round outside the plan
+  // clamps toward over-reserving, and it RE-ESTIMATES rather than apportioning, which is driven in
+  // both carry configurations because with no carry the apportionment happens to be right and a
+  // single case would have passed for the wrong reason.
+  //
+  // The other seven are corrections, and five of them are the rail finding its own blind spots.
+  // One case in `behavior_extract_controller.spec.ts` exists because the PLANT SURVIVED: pinning
+  // the controller at the shipped over-hold left all 2925 cases green, since the arithmetic had a
+  // spec and nothing proved the controller passes its attempt number. Four in
+  // `security_ai_cost_reserve_ordering.spec.ts` failed at RUNTIME, because an `as never` at every
+  // call site of its options helper had been swallowing two signature changes: X8's required
+  // `hold` and, found by annotating that helper's return type, X1's `MeasuredFragment` gate. sol
+  // unchanged at 809 and at its declared floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2932 },
 }
 
 /**
