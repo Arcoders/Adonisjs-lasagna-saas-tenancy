@@ -459,7 +459,23 @@ const TOTAL = 183
  * sentence the row was filed under, and when in doubt the row stays open, because an overstatement
  * is what the next rail finds and an understatement is what nobody does.
  */
-const CLOSED_FLOOR = 75
+/*
+ * 78 AFTER G1 (D7-I1), WHICH CLOSES D7, over all three of its own locations and no other rail's.
+ * `compliance/posture.ts:28` closes on the conjunction, `services/ai_compliance_check.ts:45` on a
+ * minted `KeyPrefixReading` plus a seam that no longer declares the field, and
+ * `services/ai_compliance_controls.ts:141` on the brand, which is the second half of a line A8 had
+ * already moved and left open for exactly this reason.
+ *
+ * TWO ROWS THIS RAIL COULD HAVE TOUCHED AND DID NOT, which is the same judgement the three above
+ * record and the answers differ again. `ai_compliance_controls.ts:149` is D7-I2's, the softening
+ * that reads `standing === null`, and its line is BYTE-IDENTICAL in the repair on purpose: the
+ * question it asks is whether anything was measured, which is one boolean, while the two readings
+ * collapsed into that null are D7-I2's four-member reading. And `ai_extract_controller.ts:1144` is
+ * D3-I1's, repaired in place with `repairedBy: 9e3c9f2` and a reason saying so; the honest
+ * derivation needed the posture's own sibling field rather than that controller's wiring line, so
+ * moving it would have bought a closure nobody needed and lost the anchor that records the repair.
+ */
+const CLOSED_FLOOR = 78
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

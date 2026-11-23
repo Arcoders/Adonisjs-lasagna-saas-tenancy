@@ -182,6 +182,32 @@ export const AI_NULL_MUTANTS: readonly NullMutant[] = [
       'contiguous, while `attempt` has eight of them spread across the loop body with comments ' +
       'between, which is the rule-1 near miss recorded below for P4.',
   },
+  {
+    id: 'nul.ai_a_comment_and_a_string_name_the_three_forbidden_spellings',
+    location: 'packages/ai/src/services/ai_compliance_controls.ts',
+    anchor: "      const attestation = attestCapability(\n        'audit.replication.offsite',",
+    replacement:
+      '      // never write offsiteReplication: false here, nor { kind: none } as DestinationReading,\n' +
+      '      // and the engagement test is not detectors.length either\n' +
+      "      const forbidden = 'offsiteReplication: false, as KeyPrefixReading, detectors.length'\n" +
+      '      void forbidden\n' +
+      "      const attestation = attestCapability(\n        'audit.replication.offsite',",
+    why:
+      "G1's arm, and it names every spelling its scan forbids in the one file whose own history " +
+      'is the reason the scan exists: this is where `offsiteReplication: false` was written as a ' +
+      'literal. The three forms go in TWICE, once in a comment and once in a string literal, ' +
+      'because `check-ai-posture-reading-minted.mjs` blanks both through its own `codeOnly` and a ' +
+      'single form would leave half the stripping unmeasured. An auditor that moved here would be ' +
+      'a grep reporting its own explanation, which is the failure a guard of mine shipped in D4 ' +
+      'when it read the comment describing a defect and reported OK over the defect. The `void` ' +
+      'is what keeps the arm as wide as its sentence: a bare `const` the compiler reads as unused ' +
+      "is an error under this repository's lint, so the planted file still compiles. The design's " +
+      'other half for this arm, renaming the local `attestation` to `verdict`, is NOT here: ' +
+      '`nul.ai_local_renamed_at_every_occurrence` already holds that no auditor reads an ' +
+      'identifier, at a site whose occurrences are contiguous, while this one has four spread ' +
+      'across two functions with a comment between them, which is the rule-1 near miss recorded ' +
+      'below for P4.',
+  },
 ]
 
 /*

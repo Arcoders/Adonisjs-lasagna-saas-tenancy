@@ -10,9 +10,9 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 108,
-    "closed": 75,
-    "byHand": 89,
+    "open": 105,
+    "closed": 78,
+    "byHand": 91,
     "repaired": 27
   },
   "rows": [
@@ -97,10 +97,12 @@
     {
       "location": "packages/ai/src/compliance/posture.ts:28",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "extractionBodyInspected: ai?.extract?.inspectBody === true,",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "f20739d",
+      "reason": "`extractionBodyInspected: ai?.extract?.inspectBody === true,` the report reading the host's REQUEST for inspection and calling it the answer. The flag is the host asking for extraction bodies to be inspected; whether anything inspects them is `config.ai.outputDlp.detectors`, and `composeOutputGate` composes no inspector for an empty list however the flag is set. So a deployment that turned the flag on and configured no detector attested to a regulator that extraction bodies are inspected while nothing inspected them, which is `01-diagnosis.md` family C's own variant: an inert control converted into a false statement. CLOSED BY THE CONJUNCTION, which is the line this one became: the field is `inspectBody === true && outputDlp.kind === 'on'`, derived from the posture's own sibling field so the two sentences this report prints about output inspection cannot disagree, and the engagement half is one call to `outputDlpEngaged` in `runtime/dlp_action.ts` that the gate makes too. THE CLAUSE IS AN HONEST WEAK MECHANISM AND G1 SAYS SO IN THOSE WORDS, because a brand forces a value's shape and never its derivation: what holds it is one owner, rules 3 and 4 of `check-ai-posture-reading-minted.mjs`, and the parity spec rewritten into a behavioural oracle after it was watched failing against the shipped derivation planted back. It had asserted `read({ inspectBody: true })` is true with no detector anywhere, so the witness this location owed had been holding the defect as its contract."
     },
     {
       "location": "packages/ai/src/define_config.ts:1367",
@@ -1130,19 +1132,22 @@
     {
       "location": "packages/ai/src/services/ai_compliance_check.ts:45",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const keyPrefix = redis?.options?.keyPrefix",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "f20739d",
+      "reason": "`const keyPrefix = redis?.options?.keyPrefix` followed by `typeof keyPrefix === 'string'`, so the doctor check reported its info row for a usable prefix and `return []` for everything else. In a doctor report an empty list is the shape of \"I looked and nothing is wrong\", and the value it swallowed is the one that matters: a prefix PRESENT but not a string is exactly what `resolveKeyPrefix` refuses to let a sweep run on, because every `SCAN MATCH` built from it misses every prefixed key, so a right-to-erasure erases nothing and reports success. The check whose whole job is making the purge posture visible reported that posture as silence. CLOSED BY A MINTED READING plus a seam change, which is the half a scan could not have done: the read is `readKeyPrefix(redis)` around the resolver's own throw, the switch over its three members carries no `default:` arm, `ai_compliance_redis_key_prefix_unresolvable` joins `DOCTOR_CODES` held in both directions, and `AiRedisProbe` no longer declares `options`, so the two-state read is TS2339 rather than a style somebody is asked to remember. Watched: with the field put back and the old read restored, the typecheck names this line; with the field gone and the arm folded back to `[]`, the new `behavior_ai_compliance_check.spec.ts` reddens, and it is this check's first spec of any kind."
     },
     {
       "location": "packages/ai/src/services/ai_compliance_controls.ts:141",
       "severity": "high",
-      "status": "open",
+      "status": "closed",
       "anchorSource": "hand",
       "anchor": "        reportPosture(ai(config), { offsiteReplication: false, replicationStanding: standing })",
       "lines": 1,
-      "reason": "A8 MOVED THIS LINE AND OWNS NEITHER DEFECT, so the row is re-anchored OPEN rather than closed, on the footing G4 set for `residency_gate.ts:134`. The replication posture stopped being a number: `replicationLag: number | null` could not express \"the mark is ABOVE the surviving head\", because `Math.max(0, headSeq - replicatedSeq)` clamped that to 0, and this decider read 0 as \"every committed audit row is confirmed off-site\" in an ATTESTATION. So the strongest sentence in the matrix was reachable from the state the matrix most needs to refuse, which is worse than the gauge case A8 was filed about. The field is a closed union now and the decider has a third arm that refuses. WHAT D7-I1 STILL OWNS HERE IS UNTOUCHED: the literal `offsiteReplication: false` on this very line, a posture field this control hardcodes rather than reads, so a host with a registered audit destination is attested as having none. A8 changed the sibling property and left that one exactly where it was, which is why closing this row would be a false reading of a true text change."
+      "closedBy": "f20739d",
+      "reason": "A8 MOVED THIS LINE AND OWNS NEITHER DEFECT, so the row is re-anchored OPEN rather than closed, on the footing G4 set for `residency_gate.ts:134`. The replication posture stopped being a number: `replicationLag: number | null` could not express \"the mark is ABOVE the surviving head\", because `Math.max(0, headSeq - replicatedSeq)` clamped that to 0, and this decider read 0 as \"every committed audit row is confirmed off-site\" in an ATTESTATION. So the strongest sentence in the matrix was reachable from the state the matrix most needs to refuse, which is worse than the gauge case A8 was filed about. The field is a closed union now and the decider has a third arm that refuses. WHAT D7-I1 STILL OWNS HERE IS UNTOUCHED: the literal `offsiteReplication: false` on this very line, a posture field this control hardcodes rather than reads, so a host with a registered audit destination is attested as having none. A8 changed the sibling property and left that one exactly where it was, which is why closing this row would be a false reading of a true text change.\n\nCLOSED BY D7-I1 IN `f20739d`, AND WHAT CLOSED IT IS THE OTHER HALF OF THIS LINE. The literal `offsiteReplication: false` is gone: the field is a `DestinationReading` whose asserting members carry a brand only `compliance/readings.ts` can write, so `false` has no spelling, `{ kind: 'none' }` does not compile, and `async () => false`, which this repository's own golden spec wrote nine times, has none either. This control resolves the registry per report and degrades to `unlooked` with a sentence the report PRINTS when the lookup throws, which is the arm the literal had made unreachable. D7-I2'S ROW AT `:149` IS UNTOUCHED AND STAYS OPEN, deliberately: the softening there asks one question, whether anything was measured, so its line is byte-identical and the two readings collapsed into that `null` are still one value, which is D7-I2's four-member reading and not this rail's."
     },
     {
       "location": "packages/ai/src/services/ai_compliance_controls.ts:149",

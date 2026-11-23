@@ -103,6 +103,110 @@ import type { Mutant } from '../closed_patterns.js'
  * D4's self-declared-flag hole.
  */
 export const D7_MUTANTS = {
+  'D7-I1': [
+    {
+      id: 'mut.ai_d7_i1_the_control_authors_its_own_destination_fact',
+      pattern: 'D7-I1',
+      location: 'packages/ai/src/services/ai_compliance_controls.ts',
+      // The one line this location is filed on, after the repair: the reading the control
+      // took, where the literal used to sit.
+      anchor: 'offsiteReplication: destinations,',
+      replacement: "offsiteReplication: { kind: 'none' } as DestinationReading,",
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-posture-reading-minted.mjs',
+        auditor: 'auditPostureReadings',
+      },
+      severity: 'high',
+      reviewed: '2026-11-23',
+      closedBy: 'f20739d',
+      why:
+        'THE SHIPPED DEFECT, written in the one spelling the brand cannot refuse. `{ kind: "none" }` ' +
+        'alone does not compile, measured: the brand property is missing and the typecheck names ' +
+        'this line, which is the whole of the first clause. Through a CAST it compiles silently, ' +
+        'because a brand is a type-level claim the compiler accepts from anybody who asserts it, ' +
+        'and the state it restores is the shipped one: a host with audit destinations registered is ' +
+        'attested as having none, so the decider can only ever take the refusing arm and every ' +
+        'attestation reads "no confirmed off-site copy" whatever the deployment has. That is why ' +
+        'this pattern needs a scan beside its type rather than instead of it. Measured with this ' +
+        'planted ALONE: the typecheck is SILENT, rule 1 of the scan reddens naming this file, and ' +
+        'two cases of behavior_ai_audit_replication_control.spec.ts redden by assertion, the ' +
+        'registered case and the failed-lookup case.',
+    },
+    {
+      id: 'mut.ai_d7_i1_the_posture_attests_the_flag_it_was_asked_for',
+      pattern: 'D7-I1',
+      location: 'packages/ai/src/compliance/posture.ts',
+      // The conjunction, which is the whole repair at this location.
+      anchor:
+        "extractionBodyInspected: ai?.extract?.inspectBody === true && outputDlp.kind === 'on',",
+      replacement: 'extractionBodyInspected: ai?.extract?.inspectBody === true,',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'NO SCANNER, and the reason is the clause itself: G1 calls this an honest weak mechanism ' +
+          'in those words, because a brand forces a value s shape and never its derivation. The ' +
+          'plant keeps one owner for the predicate and keeps the two declared readers of the flag, ' +
+          'so rules 3 and 4 of check-ai-posture-reading-minted.mjs stay green, and so does the ' +
+          'typecheck: a boolean is a boolean. Measured with this planted ALONE, TWO oracles redden ' +
+          'by assertion in behavior_extraction_dlp_posture_capability.spec.ts, "the posture reports ' +
+          'what INSPECTS, not what the host asked for" and "the posture agrees with the gate about ' +
+          'whether anything inspects". The first of those is the spec that USED to assert this ' +
+          'plant as the contract, which is why the witness had to be rewritten rather than added.',
+      },
+      severity: 'high',
+      reviewed: '2026-11-23',
+      closedBy: 'f20739d',
+      why:
+        'THE SHIPPED DERIVATION, restored in the smallest edit that compiles, and it is the location ' +
+        'the review called the weakest clause on the rail. `inspectBody === true` is the host ASKING ' +
+        'for extraction bodies to be inspected; whether anything inspects them is the detector list, ' +
+        'and `composeOutputGate` composes no inspector for an empty one however the flag is set. So ' +
+        'the deployment this plant misreports is a real and cheap one to be in: turn the flag on, ' +
+        'configure no detector, and the report tells a regulator that extraction bodies are ' +
+        'inspected. `01-diagnosis.md` family C names this variant as the one that converts an inert ' +
+        'control into a false statement, which is a worse failure than the inert control itself.',
+    },
+    {
+      id: 'mut.ai_d7_i1_an_unresolvable_prefix_is_silence_again',
+      pattern: 'D7-I1',
+      location: 'packages/ai/src/services/ai_compliance_check.ts',
+      // The head of the switch, so the plant can put the folded arm FIRST. A duplicate case
+      // clause is legal TypeScript, which is what makes this the smallest edit that
+      // reproduces the shipped silence while the repaired arm stays in the file.
+      anchor: "switch (prefix.kind) {\n        case 'prefixed':",
+      replacement:
+        "switch (prefix.kind) {\n        case 'unresolvable':\n          return []\n        case 'prefixed':",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'NO SCANNER, measured with this planted ALONE, and the three that could plausibly have ' +
+          'moved all stay green for reasons worth recording: check-ai-posture-reading-minted.mjs, ' +
+          'because the plant adds no second read of the prefix and removes no call, so this is a ' +
+          'BEHAVIOUR rather than a spelling; check-ai-doctor-nonempty-verdict.mjs, because the ' +
+          'repaired arm is still in the file and still produces the code its DOCTOR_CODES row ' +
+          'declares, so the code census cannot see that the arm became unreachable; and the ' +
+          'typecheck, because a duplicate case clause is legal and the function still returns on ' +
+          'every path. What reddens is one case by assertion, "A PREFIX THAT CANNOT BE RESOLVED ' +
+          'WARNS, where it used to be silence", in behavior_ai_compliance_check.spec.ts, which is ' +
+          'this check s first spec of any kind.',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-23',
+      closedBy: 'f20739d',
+      why:
+        'THE THIRD LOCATION, and the plant is the shipped behaviour rather than the shipped text, ' +
+        'because the shipped text no longer compiles: `AiRedisProbe` has no `options` and ' +
+        '`redis?.options?.keyPrefix` is TS2339, measured. What the two-state read DID is fold "no ' +
+        'prefix is configured" into "the prefix is set to something no SCAN MATCH can use" and ' +
+        'report both by returning the empty list, which in a doctor report is the shape of a clean ' +
+        'bill of health. The second of those is the one value `resolveKeyPrefix` refuses to let a ' +
+        'sweep run on, because every prefixed key is then missed and a right-to-erasure erases ' +
+        'nothing while reporting success. This is the check whose whole job is making that posture ' +
+        'visible, so the plant is the defect at its sharpest: the only reader that could have ' +
+        'warned, silent.',
+    },
+  ],
   'D7-I2': [
     {
       id: 'mut.ai_d7_i2_the_posture_attests_the_action_it_prefers',
