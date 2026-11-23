@@ -87,10 +87,20 @@ import type { Mutant } from '../closed_patterns.js'
  *
  * Rule 4's two-sites floor is met rather than declared away, and the second site is the more
  * interesting of the two because it witnesses what the new type does NOT buy. The pattern's other
- * three filed locations can carry nothing: `ai_compliance_controls.ts:141` and `:149` are the
- * `ReplicationReading` half, which `06-extraction.md`'s D3-I1 still blocks, so their defect is
- * present and rule 1 has no repaired anchor to plant against; and `tenant_ai_purge.ts:186` is the
- * actor half, repaired in `4b1ce26` against an anchor that still matches.
+ * two filed locations can carry nothing: `ai_compliance_controls.ts:149` is the softening, whose
+ * defect is present and whose anchor rule 1 therefore has nothing repaired to plant against, and
+ * `ai_compliance_service.ts:466` is the counter split, which no rail has written.
+ *
+ * **THAT SENTENCE NAMED `ai_compliance_controls.ts:141` AS THIS PATTERN'S AND IT IS NOT, corrected
+ * on 2026-11-23 when D7-I1 closed it.** The row is D7-I1's in `COVERAGE.md`, which claims every
+ * location exactly once, and what blocked it was never `06-extraction.md`'s D3-I1 either: the fix
+ * order puts G1's minted `DestinationReading` before G2's `ReplicationReading` members, and D3-I1
+ * was the prerequisite of G1's extraction clause one row further down. Two facts sat on that line,
+ * the literal `offsiteReplication: false` and the softening below it, and this docblock charged both
+ * to one pattern. The correction is worth the paragraph because the two halves answered
+ * differently: `:141` closed with D7-I1 and carries its first mutant, while `:149` is untouched by
+ * design and its line is byte-identical, so the only thing D7 closing unblocks for THIS pattern is
+ * nothing at all.
  *
  * ## THE SECOND PLANT IS WHY THE FIRST DOCBLOCK OF THIS CHANGE WAS TOO FLATTERING
  *
