@@ -25,8 +25,8 @@
  * required to state a geometry, in that order.
  */
 import type { ImagePreparer, PreparedImage } from '../config/image_preparer.js'
-import type { AIImageRejectReason, VisionSettings } from './image_gate.js'
-import { matchImageSignature, readImageDimensions } from './image_gate.js'
+import type { AIImageRefusal, AIImageRejectCode, VisionSettings } from './image_gate.js'
+import { IMAGE_FAULT, matchImageSignature, readImageDimensions } from './image_gate.js'
 import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 
 /**
@@ -46,7 +46,7 @@ export type ImagePrepareOutcome =
        */
       readonly preparedByHost: boolean
     }
-  | { readonly ok: false; readonly reason: AIImageRejectReason; readonly detail: string }
+  | ({ readonly ok: false } & AIImageRefusal)
 
 /**
  * Prepare one already-admitted image: hand it to the host's preparer under a
@@ -107,7 +107,7 @@ export async function prepareImage(options: {
  * host's existing `default` branch rather than breaking their build, which is what
  * that union is documented to be open for.
  */
-const IMAGE_REASON_BY_CAUSE: Record<HostCallFailure, AIImageRejectReason> = {
+const IMAGE_REASON_BY_CAUSE: Record<HostCallFailure, AIImageRejectCode> = {
   caller_aborted: 'request_aborted',
   seam_deadline: 'preparer_timeout',
   seam_threw: 'preparer_failed',
@@ -158,8 +158,13 @@ function admitReturnedImage(returned: unknown, settings: VisionSettings): ImageP
 
   const { width, height } = candidate
   if (!isPositiveInteger(width) || !isPositiveInteger(height)) {
+    // M3. `preparer_declared_no_dimensions` AND NOT `dimensions_missing`, which is the one place
+    // the vocabulary had to grow a member rather than re-map one. The upload path's
+    // `dimensions_missing` is a picture the caller sent that nobody can measure, and this is a
+    // host that ignored a required field of its own contract: same sentence in English, opposite
+    // fault, and one code for both billed a 400 to a client who could not have caused it.
     return refuse(
-      'dimensions_missing',
+      'preparer_declared_no_dimensions',
       'the image preparer declared no usable width and height; the contract requires them ' +
         'because an image with no area cannot be priced'
     )
@@ -171,12 +176,7 @@ function isPositiveInteger(value: number | undefined): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0
 }
 
-/** A thrown value, as one short line. Never the stack, which can carry a path. */
-function describe(error: unknown): string {
-  if (error instanceof Error) return error.message
-  return typeof error === 'string' ? error : 'a non-Error value'
-}
-
-function refuse(reason: AIImageRejectReason, detail: string): ImagePrepareOutcome {
-  return { ok: false, reason, detail }
+/** The rail's second refusal minter. Reads its fault, for the reason `reject` gives beside itself. */
+function refuse(reason: AIImageRejectCode, detail: string): ImagePrepareOutcome {
+  return { ok: false, reason, detail, fault: IMAGE_FAULT[reason] }
 }

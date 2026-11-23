@@ -23,6 +23,10 @@
  */
 import { createHash } from 'node:crypto'
 import type { AIVisionConfig, AIImageSignature } from '../config/define_config.js'
+// Type-only, so no runtime edge is added: `AI_MODULE_GRAPH` already gives `images` a `runtime`
+// edge, and the layering walker skips `import type` by construction because counting it would
+// make the manifest declare every annotation.
+import type { AIErrorCode } from '../runtime/ai_exception.js'
 import {
   DEFAULT_AI_IMAGE_PREPARE_TIMEOUT_MS,
   DEFAULT_AI_MAX_IMAGES_PER_REQUEST,
@@ -62,33 +66,142 @@ export const BUILTIN_AI_IMAGE_SIGNATURES: readonly AIImageSignature[] = [
 ]
 
 /**
+ * Every reason this rail can refuse an image, as a closed array.
+ *
+ * M3's carrier, and the array rather than the union is the whole mechanism: the two maps below are
+ * `Record`s keyed on `(typeof AI_IMAGE_REJECT_CODES)[number]`, so a member added here with no fault
+ * does not typecheck. **The key is the closed twin and never the published open union**, which is
+ * the trap that broke the first draft of this invariant: indexing a closed `Record` with a value
+ * widened by `(string & {})` is an error rather than a lookup, so the published type stays open and
+ * the two internal `reason` fields narrow to this.
+ *
+ * `request_pixels_exceeded` and `above_max_resolution` have no producer until M1 lands, and
+ * `preparer_geometry_mismatch` none until M2, which is this rail's fix order rather than an
+ * oversight. The order exists for exactly that: born onto the open union with their fault still
+ * decided per throw site, two of the three would have been billed to the caller by the omission in
+ * the disjunction this change deletes, which is the defect happening again inside the fix for it.
+ */
+export const AI_IMAGE_REJECT_CODES = [
+  'unknown_format',
+  'declared_mismatch',
+  'image_too_large',
+  'too_many_images',
+  'request_bytes_exceeded',
+  'request_pixels_exceeded',
+  'below_min_resolution',
+  'above_max_resolution',
+  'dimensions_missing',
+  'dimensions_unreadable',
+  // The caller went away while the preparer was running. ITS OWN MEMBER, because
+  // `preparer_failed` was the answer for this and a preparer that was working fine
+  // then read as the failing one on every counter a host keeps.
+  'request_aborted',
+  'preparer_timeout',
+  'preparer_failed',
+  'preparer_returned_junk',
+  'preparer_exceeded_bound',
+  'preparer_geometry_mismatch',
+  'preparer_declared_no_dimensions',
+] as const
+
+/** One member of {@link AI_IMAGE_REJECT_CODES}. The key of the fault map, and never the open union. */
+export type AIImageRejectCode = (typeof AI_IMAGE_REJECT_CODES)[number]
+
+/**
  * Why an image was refused. Published OPEN: a host renders these, and a reason
  * added in a later version should reach an existing `default` branch rather than
  * a compile error.
  */
-export type AIImageRejectReason =
-  | 'unknown_format'
-  | 'declared_mismatch'
-  | 'image_too_large'
-  | 'too_many_images'
-  | 'request_bytes_exceeded'
-  | 'below_min_resolution'
-  | 'dimensions_missing'
-  | 'dimensions_unreadable'
-  // The caller went away while the preparer was running. ITS OWN MEMBER, because
-  // `preparer_failed` was the answer for this and a preparer that was working fine
-  // then read as the failing one on every counter a host keeps.
-  | 'request_aborted'
-  | 'preparer_timeout'
-  | 'preparer_failed'
-  | 'preparer_returned_junk'
-  | 'preparer_exceeded_bound'
-  | (string & {})
+export type AIImageRejectReason = AIImageRejectCode | (string & {})
+
+/**
+ * Whose mistake a refusal is. Three members, because the rail has three answers and not two.
+ *
+ * `indeterminate` is the member the hand-rolled disjunction had no room for, and it is why this is
+ * a vocabulary rather than a boolean: the request was abandoned, so nobody made a mistake, and
+ * both of the other two answers are a false accusation. Folding it into the host seam tells a
+ * suspended tenant to back off and retry while naming a preparer that was working fine; folding it
+ * into the caller blames a client that is still sitting there.
+ */
+export type ImageFault = 'caller' | 'host_seam' | 'indeterminate'
+
+/**
+ * Whose mistake each refusal is, total over the vocabulary by construction.
+ *
+ * **Fault is a property of the refusal value, decided here at the vocabulary's owner, and never a
+ * decision at a throw site.** It used to be an inline `||` chain of four `preparer_*` codes 674
+ * lines away in the extraction controller, which was short by one member in one direction
+ * (`dimensions_missing`, reachable from the host preparer and billed to the caller) and over-broad
+ * by one in the other (`preparer_failed` absorbing an abandoned request). A per-claim fix produces
+ * two patches to the same six lines; this is the one decision underneath both.
+ *
+ * `dimensions_missing` SPLITS BY ORIGIN and that split is the repair rather than a tidy-up. The
+ * upload path keeps it, where an unmeasurable prepared image really is the caller's picture; the
+ * preparer path emits `preparer_declared_no_dimensions`, because `PreparedImage`'s own docblock
+ * requires width and height and a host that omits them has violated a contract the caller cannot
+ * see.
+ *
+ * This file performs the same pattern `CODE_BY_ABORT` already performs in the extraction
+ * controller, so M3 is an application and not an insight. What is new is that the application
+ * lands at the OWNER: both maps live beside the vocabulary rather than beside one of its consumers,
+ * which is what makes them reachable from the chat rail and from the rail nobody has written yet.
+ */
+export const IMAGE_FAULT: Record<AIImageRejectCode, ImageFault> = {
+  unknown_format: 'caller',
+  declared_mismatch: 'caller',
+  image_too_large: 'caller',
+  too_many_images: 'caller',
+  request_bytes_exceeded: 'caller',
+  request_pixels_exceeded: 'caller',
+  below_min_resolution: 'caller',
+  above_max_resolution: 'caller',
+  dimensions_missing: 'caller',
+  dimensions_unreadable: 'caller',
+  request_aborted: 'indeterminate',
+  preparer_timeout: 'host_seam',
+  preparer_failed: 'host_seam',
+  preparer_returned_junk: 'host_seam',
+  preparer_exceeded_bound: 'host_seam',
+  preparer_geometry_mismatch: 'host_seam',
+  preparer_declared_no_dimensions: 'host_seam',
+}
+
+/**
+ * The HTTP-bearing code each fault answers with, total over {@link ImageFault}.
+ *
+ * `indeterminate` is `request_aborted` AND NOT `tenant_scope_mismatch`, which is what
+ * `16-images.md` names and what its own fix order calls D3's decision. **Measured against the
+ * tree, D3 decided the opposite and said so by name.** `CODE_BY_REFERENCE_FAILURE`,
+ * `CODE_BY_PREDICATE_FAILURE` and `CODE_BY_TERMINAL` all map `caller_aborted` to
+ * `request_aborted`, and two of the three carry the argument verbatim: `tenant_scope_mismatch` is a
+ * 500 documented as an internal invariant and never a client fault, so answering an abandoned
+ * request with it raises an incident about this package. Taking a third answer to a question D3
+ * already answered in three places is the second-answer shape the fix order's own dependency on D3
+ * exists to prevent.
+ *
+ * `host_seam` keeps `image_prepare_failed`, a 503 classified retryable, which is correct for the
+ * seam and was the whole problem when `indeterminate` shared it.
+ */
+export const CODE_BY_IMAGE_FAULT: Record<ImageFault, AIErrorCode> = {
+  caller: 'invalid_request',
+  host_seam: 'image_prepare_failed',
+  indeterminate: 'request_aborted',
+}
+
+/**
+ * A refusal that knows whose mistake it is. **A refusal cannot exist without a fault**, because
+ * the two minters in this rail are the only producers and both stamp it from {@link IMAGE_FAULT}.
+ */
+export interface AIImageRefusal {
+  readonly reason: AIImageRejectCode
+  readonly detail: string
+  readonly fault: ImageFault
+}
 
 /** The verdict on one image. A discriminated union, never an object with an optional error. */
 export type AIImageAdmission =
   | { readonly ok: true; readonly mediaType: string }
-  | { readonly ok: false; readonly reason: AIImageRejectReason; readonly detail: string }
+  | ({ readonly ok: false } & AIImageRefusal)
 
 /** The resolved, clamped vision bounds. See {@link resolveVisionSettings}. */
 export interface VisionSettings {
@@ -390,8 +503,16 @@ function isPositiveInteger(value: number): boolean {
   return Number.isInteger(value) && value > 0
 }
 
-function reject(reason: AIImageRejectReason, detail: string): AIImageAdmission {
-  return { ok: false, reason, detail }
+/**
+ * One of the rail's two refusal minters, and the fault is READ rather than passed.
+ *
+ * The parameter is the closed code, so a caller cannot refuse with a spelling the fault map has no
+ * entry for, and the fault comes out of {@link IMAGE_FAULT} rather than out of an argument. That
+ * is what makes "a refusal cannot exist without a fault" a type property instead of a convention:
+ * there is no overload that takes one and no site that could choose one.
+ */
+function reject(reason: AIImageRejectCode, detail: string): AIImageAdmission {
+  return { ok: false, reason, detail, fault: IMAGE_FAULT[reason] }
 }
 
 /** The width and height of an image, in pixels. */

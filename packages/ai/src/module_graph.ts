@@ -91,6 +91,17 @@ export const AI_MODULE_GRAPH: Readonly<Record<AiModule, readonly AiModule[]>> = 
   access: ['config', 'guards', 'runtime'],
   async: ['access', 'audit', 'compliance', 'config', 'egress', 'guards', 'retrieval', 'runtime'],
   audit: ['access', 'config', 'guards', 'runtime'],
+  // `images` since M3 of `16-images.md`, and the RATCHET IS WHAT FOUND IT: `boot` already declared
+  // twelve of the thirteen rails, and `images` was the one it did not, for no reason anybody chose.
+  // Nothing from that rail had ever been published as a VALUE. Types are erased, so the barrel's
+  // `export type { AIImageRejectReason, ... }` never produced an edge, and M3 publishes
+  // `AI_IMAGE_REJECT_CODES` because the open alias now names its member type and api-extractor
+  // reports `ae-forgotten-export` otherwise. So the manifest was wrong rather than the edge, which
+  // is the one of the two answers this table's own docblock says to write down: re-exporting a
+  // rail's published vocabulary is what `boot/index.ts` IS, and it does it for every other rail.
+  // Moving the array into `config/` was the alternative and it is the worse one, because
+  // `IMAGE_FAULT` and `CODE_BY_IMAGE_FAULT` key on it and a vocabulary in one module with its
+  // totality in another is how the two come to disagree.
   boot: [
     'access',
     'async',
@@ -104,6 +115,7 @@ export const AI_MODULE_GRAPH: Readonly<Record<AiModule, readonly AiModule[]>> = 
     'egress',
     'extraction',
     'guards',
+    'images',
     'retrieval',
     'runtime',
     'stream',

@@ -90,7 +90,27 @@ export { IMAGE_PREPARER_CONTRACT_VERSION } from '../config/image_preparer.js'
 // The refusal vocabulary is published OPEN (§5D): a host renders these, and a
 // reason added in a later version must reach an existing default branch rather
 // than a compile error.
-export type { AIImageRejectReason, AIVisionRefusal, ImageDimensions } from '../images/image_gate.js'
+//
+// M3's CLOSED TWIN IS PUBLISHED AS A PAIR, and the shape is this package's own rather than a new
+// one: `AI_ERROR_CODES` with `AIErrorCode` below is exactly it, one array and its member type. It
+// is forced before it is chosen, because the open alias now reads
+// `AIImageRejectCode | (string & {})` and api-extractor reports `ae-forgotten-export` first for
+// the type and then for the array the type is derived from. The alternative measured and rejected
+// was keeping the open union written out inline beside the array: the compiler cannot hold two
+// such lists against each other, since `(string & {})` absorbs every literal, so the agreement
+// would rest on nothing, which is worse than a published name.
+//
+// Useful rather than merely forced, both halves. A host switching on refusals wants the closed
+// half with its `default` kept, which is what the open union is documented for, and a host
+// rendering them wants the list. `16-images.md` calls M3 additive at the published surface and did
+// not predict these two names; what it predicted is that no existing name moves, and none does.
+export { AI_IMAGE_REJECT_CODES } from '../images/image_gate.js'
+export type {
+  AIImageRejectCode,
+  AIImageRejectReason,
+  AIVisionRefusal,
+  ImageDimensions,
+} from '../images/image_gate.js'
 // Structured output. Same reasoning as the image seam: a host cannot write
 // `parseOutput` without `OutputParser`, and cannot declare a schema whose exact
 // fields mean anything without the compiler that checks them.

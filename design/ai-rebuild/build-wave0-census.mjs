@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-23',
-  atSpecFiles: 353,
+  atSpecFiles: 354,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -383,7 +383,19 @@ export const HARVEST = {
   // with no detector configured anywhere, so it held the defect as the contract, and it was watched
   // failing against the shipped derivation planted back. sol unchanged at 809 and at its declared
   // floor of five with the same five names, re-measured rather than carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2945 },
+  // 2981 after M3, over ONE new spec file, `behavior_image_fault_attribution.spec.ts`, whose
+  // thirty-six cases are a table over the whole closed refusal vocabulary. It exists because the
+  // suite asserted every REASON this rail answers with and never once the CLASSIFICATION, which is
+  // where the defect was: `behavior_image_prepare.spec.ts`'s preparer-without-dimensions case pins
+  // the reason and says nothing about the 400 a client was handed for a picture it sent correctly.
+  // Three of the seventeen codes have no producer until M1 and M2 land, and their rows carry the
+  // reason rather than a skip, because a code in the vocabulary that nothing can produce is a real
+  // state of this rail mid-fix-order. ONE CASE IS A REWRITE: the same preparer case now asserts
+  // `preparer_declared_no_dimensions`, which is the rename, and the two plants that matter were
+  // watched against the new file rather than that one, the rename reverted and `request_aborted`
+  // re-mapped to the host seam. sol unchanged at 809 and at its declared floor of five with the
+  // same five names, re-measured rather than carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2981 },
 }
 
 /**

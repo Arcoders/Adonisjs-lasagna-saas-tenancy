@@ -160,6 +160,7 @@ import {
   resolveVisionSettings,
 } from '../images/image_gate.js'
 import { prepareImage } from '../images/image_prepare.js'
+import { throwImageRefusal } from './image_refusal.js'
 import { buildExtractTurns } from './extract_turns.js'
 import { mintExtractionHandle, type ExtractionResolution } from './extraction_handle.js'
 import { boundedFragmentGate, composeOutputGate } from './output_gate.js'
@@ -1424,10 +1425,10 @@ export default class AiExtractController {
    * Admit and prepare every uploaded picture.
    *
    * The set is admitted before any single one is prepared, so a request that was
-   * never going to be allowed costs no preparation at all. Each refusal is an
-   * `invalid_request` naming the reason and never the bytes, except a preparer that
-   * failed or timed out, which is `image_prepare_failed` (503, retryable) because a
-   * host rail not answering is not the caller's mistake.
+   * never going to be allowed costs no preparation at all. Every refusal leaves
+   * through {@link throwImageRefusal}, which reads the fault the refusal carries:
+   * M3 moved that decision to the vocabulary's owner, so this method no longer
+   * holds a list of which codes are the preparer's and cannot be short by one.
    */
   async #prepareImages(
     uploads: readonly AdmittedImage[],
@@ -1440,7 +1441,7 @@ export default class AiExtractController {
       byteLengths: uploads.map((upload) => upload.bytes.length),
       settings,
     })
-    if (!set.ok) throw new AIException('invalid_request', set.detail)
+    if (!set.ok) throwImageRefusal(set)
 
     const parts: AIImagePart[] = []
     for (const upload of uploads) {
@@ -1453,23 +1454,20 @@ export default class AiExtractController {
           : {}),
         signal,
       })
-      if (!prepared.ok) {
-        const preparerFault =
-          prepared.reason === 'preparer_timeout' ||
-          prepared.reason === 'preparer_failed' ||
-          prepared.reason === 'preparer_returned_junk' ||
-          prepared.reason === 'preparer_exceeded_bound'
-        throw new AIException(
-          preparerFault ? 'image_prepare_failed' : 'invalid_request',
-          prepared.detail
-        )
-      }
+      // M3. THIS WAS THE DISJUNCTION, and what it got wrong is both directions at once: it was
+      // short by `preparer_declared_no_dimensions`, which only the host seam can cause and which
+      // therefore billed a 400 to a client who sent a perfectly good picture, and it was
+      // over-broad on `preparer_failed`, which absorbed an abandoned request and told a suspended
+      // tenant to back off and retry while naming a preparer that was working fine. Both are one
+      // bug: fault was decided here, four codes away from the vocabulary that owns it, so it could
+      // only ever be as complete as whoever last read the list.
+      if (!prepared.ok) throwImageRefusal(prepared)
       const geometry = admitPreparedImage({
         width: prepared.image.width,
         height: prepared.image.height,
         settings,
       })
-      if (!geometry.ok) throw new AIException('invalid_request', geometry.detail)
+      if (!geometry.ok) throwImageRefusal(geometry)
 
       parts.push({
         kind: 'image',
@@ -2316,7 +2314,11 @@ function parseExtractBody(raw: unknown, ai: AiConfig | undefined): ExtractBody {
         declaredMediaType: image.mediaType,
         settings,
       })
-      if (!admission.ok) invalid(`images[${index}]: ${admission.detail}`)
+      // M3. Through the seam like the other three, even though every code `admitImageBytes` can
+      // answer with is the caller's: the point of one converter is that the NEXT code added to
+      // this vocabulary reaches it too, and a site that hand-wrote `invalid_request` because it
+      // happened to be right today is how the disjunction above came to exist.
+      if (!admission.ok) throwImageRefusal(admission, `images[${index}]`)
       images.push({ bytes, mediaType: admission.mediaType })
     })
   }

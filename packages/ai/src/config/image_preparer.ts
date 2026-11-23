@@ -36,10 +36,18 @@ export interface ImagePrepareRequest {
   /** The media type the bytes were VERIFIED to be, by signature and not by file name. */
   readonly mediaType: string
   /**
-   * The composed abort. It fires on the prepare deadline and on client
-   * disconnect, and the implementation must stop work and release when it does:
-   * an image pipeline that keeps decoding after the request is gone is how a box
-   * runs out of memory under a retry storm.
+   * The composed abort. It fires on the prepare deadline and when the request's
+   * TENANT stops being servable, and the implementation must stop work and
+   * release when it does: an image pipeline that keeps decoding after the
+   * request is gone is how a box runs out of memory under a retry storm.
+   *
+   * M3 of `16-images.md`. This said "on client disconnect" and that was a
+   * promise with no mechanism: `#prepareImages` runs in the `cost` stage of the
+   * gate chain, so its parent is `liveness.signal`, and `TenantLivenessWatcher`
+   * aborts on `TenantSuspended` and `TenantDeleted` and on nothing else. A
+   * client hanging up does not reach this signal on the extraction rail, which
+   * is also why the abort arm's refusal is `indeterminate` rather than the
+   * caller's fault: the request was revoked, not abandoned.
    */
   readonly signal: AbortSignal
 }

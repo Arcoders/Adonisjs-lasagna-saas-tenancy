@@ -2407,6 +2407,35 @@ export const REGISTER = [
     why: "X3's scannable half, four rules over `packages/ai/src` with comments and all three string forms blanked, because this rule's own words (`break`, `Partial<`, `CODE_BY_`) are words its header and the mutant corpus write out as text. Rule 1: every `const CODE_BY_*` or `const *_ARMS` carries a `Record<` annotation, and not `Partial<Record<…>>`, which admits the arm nobody thought of, and not `Record<string, …>`, which admits every key and covers none. Rule 2: nothing reads `MAP[x] ?? fallback`, which re-creates the default the totality exists to delete and moves the compile error a new member should cause onto a line that silently has an answer. Rule 3: `extractWithRepair` carries no `break`, which is a control-flow rule and not a type one in the design's own words, one hit before this rail and zero after; the `break` was the client-hang-up exit, and falling out of the loop reached the exhaustion return, which reports the PREVIOUS attempt's rejection, so a reader who navigated away was filed as a schema the model could not satisfy. `continue` is deliberately not forbidden, since the re-ask path is one. Rule 4 is both anti-inert halves, because rules 1 to 3 only forbid: a map census of zero and an `extractWithRepair` this scan cannot find are each a finding rather than a quiet pass. WHAT IT CANNOT DO, in its own header: rule 1 reads a NAME, so a map called something else opts out. That is narrow on a measurement, all five maps in the package matching the convention today, and the alternative, every object literal whose values look like error codes, is a judgement a text scan makes wrongly. Rule 3 is scoped to one function, so a `break` moved into a helper the loop calls is outside it, and what the loop would then be doing is returning through that helper, which is the shape being asked for. 22 self-test cases, three of them pinning the parameter-type bug above",
   },
   {
+    file: 'check-ai-image-fault-single-seam.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 16-images.md, M3 (D11-I3)",
+    // THE DISJUNCTION WAS WRONG IN BOTH DIRECTIONS AT ONCE, which is why this is one decision and
+    // not two patches. `#prepareImages` asked `reason === 'preparer_timeout' || … ` over four
+    // codes, 674 lines from the vocabulary that owns them. It was SHORT by the preparer's missing
+    // dimensions, which only a host can cause and which therefore billed a 400 to a client who
+    // sent a perfectly good picture, and OVER-BROAD on `preparer_failed`, which absorbed an
+    // abandoned request and answered a 503 classified retryable, telling a suspended tenant to
+    // back off while naming a preparer that was working fine.
+    //
+    // TWO STRIPPERS, AND THE SECOND WAS WRITTEN BY THE FIRST RUN OVER THE REAL TREE. Rules 1 and 2
+    // have a string literal for a subject and keep the strings; rule 3's subject is a property and
+    // `fault` is an English word, so it went red on `validate_config.ts` over "Not a host's fault:
+    // the two are written in two files" and on `ai_provider_circuit_check.ts` over "not a fault:
+    // set reroute to true". Both are prose in a template literal. Three self-test cases pin it.
+    //
+    // AND IT WENT RED ON ITS OWN CLEAN FIXTURE FIRST. Rule 3's declaration filter was borrowed
+    // from `check-ai-invariant-14.mjs`, where a `parts:` whose value opens with a capital is an
+    // annotation. The one legitimate construction here is `fault: IMAGE_FAULT[reason]`, which also
+    // opens with a capital, so the borrowed heuristic read every real stamp as a declaration and
+    // both minters as stamping nothing. The filter names `ImageFault` instead.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: restoring the
+    // hand-coded `'image_prepare_failed'` throw in the extraction controller reddens rule 1.
+    why: "M3's scannable half, four rules over `packages/ai/src`. What the COMPILER already holds is not claimed here: `IMAGE_FAULT` is a `Record<AIImageRejectCode, ImageFault>` over the closed `AI_IMAGE_REJECT_CODES` twin, so a code with no fault does not typecheck, and both minters take the closed code so a refusal cannot carry a spelling the map has no entry for. What no type reaches is M3's own honesty bound in its words, that the totality over the vocabulary is a compile error and the totality over the throw sites is not. Rule 1: ONE DECIDER for `'image_prepare_failed'`, exactly one file under `src` besides `runtime/ai_exception.ts`, held in both directions. The document says that count moves from 2 to 1 and it counted the DECLARATION: `ai_exception.ts` has to name the code, being its `AI_ERROR_CODES` member, its 503 and its `retryable` row, and declaring a code is not deciding a refusal is one. So the declaration is excluded by name and the checkable claim is one decider besides it, which was `ai_extract_controller.ts` before the repair and is `images/image_gate.ts` after. Rule 2: ONE CONVERTER, `CODE_BY_IMAGE_FAULT` declared in the gate and read in `extraction/image_refusal.ts` alone, both ways, because a second reader is a second place a refusal becomes an answer and it defeats the single emission site M4 rests on, while a map nobody reads is the resolved-validated-documented-and-unread shape this bundle is named after. Rule 3: NO FAULT IS EVER CHOSEN, constructed only in the two minters and only as `IMAGE_FAULT[reason]`, the minters INCLUDED, which is the half an exemption for them would have lost. Rule 4: the converter is reached from at least three CALL SITES, which is sites and not modules because all four of today's sites are in one controller and a module floor was red on the repair it protects. WHAT IT CANNOT DO: rule 1 reads one literal and `'invalid_request'` cannot be counted at all, that spelling being legitimate throughout the controller, which M3 states in those words, so the caller half of the attribution rests on `behavior_image_fault_attribution.spec.ts` driving every path against a table keyed on the closed array; and rule 3 reads text, so a fault spelled through a variable escapes it. Its subject is `src` and NOT the tests, unlike `check-ai-no-count-cast.mjs`, because rule 1 keeps string literals and a corpus row quoting the code would be read as a decision. 26 self-test cases",
+  },
+  {
     file: 'check-ai-mutants.mjs',
     state: ACTIVE,
     selfTest: true,

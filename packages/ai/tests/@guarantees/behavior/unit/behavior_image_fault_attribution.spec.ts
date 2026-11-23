@@ -1,0 +1,413 @@
+import { test } from '@japa/runner'
+import AIException from '../../../../src/runtime/ai_exception.js'
+import {
+  AI_IMAGE_REJECT_CODES,
+  IMAGE_FAULT,
+  admitImageBytes,
+  admitImageSet,
+  admitPreparedImage,
+  resolveVisionSettings,
+  type AIImageRejectCode,
+  type ImageFault,
+} from '../../../../src/images/image_gate.js'
+import { prepareImage } from '../../../../src/images/image_prepare.js'
+import { throwImageRefusal } from '../../../../src/extraction/image_refusal.js'
+import type { ImagePreparer } from '../../../../src/config/image_preparer.js'
+
+/**
+ * M3 of `16-images.md`: whose mistake an image refusal is, and what a client is told about it.
+ *
+ * `behavior_image_prepare.spec.ts` already asserts the REASON every path answers with, which is
+ * what a host switches on. It never asserted the CLASSIFICATION, and the classification is where
+ * the defect was: `behavior_image_prepare.spec.ts`'s preparer-without-dimensions case pins the
+ * reason and says nothing about the 400 a client got for a picture it sent correctly.
+ *
+ * ## WHY THE TABLE IS KEYED ON THE CLOSED ARRAY
+ *
+ * {@link CASES} is a `Record<AIImageRejectCode, Case>`, so a code added to `AI_IMAGE_REJECT_CODES`
+ * with no case here does not compile. That is the same mechanism the vocabulary's own fault map
+ * uses one layer down, applied to the witness: without it, the next code lands with a fault nobody
+ * drove and this file reports success over a vocabulary it has stopped covering.
+ *
+ * ## WHAT IT DRIVES, AND THE ONE THING IT DOES NOT
+ *
+ * Each case PRODUCES its refusal from the real minter, `admitImageBytes`, `admitImageSet`,
+ * `admitPreparedImage` or `prepareImage`, and hands it to the production converter. So the chain
+ * under test is minter to `IMAGE_FAULT` to `CODE_BY_IMAGE_FAULT` to `AIException`, with nothing
+ * restated: changing any link reddens this file.
+ *
+ * What it is NOT is a test of the HTTP response. `16-images.md` section 7 leaves that open as a
+ * known-uncaught row, an e2e case posting an oversized-geometry image and a mis-declaring preparer
+ * and asserting 400 and 503, and the honest reading of this spec is the one that row gives: it
+ * tests the mapping rather than the response.
+ *
+ * ## THREE CODES HAVE NO PRODUCER YET AND SAY SO
+ *
+ * `above_max_resolution`, `request_pixels_exceeded` and `preparer_geometry_mismatch` are in the
+ * vocabulary because this rail's fix order puts M3 before M1 and M2: born onto the open union with
+ * their fault still decided per throw site, two of the three would be billed to the caller by the
+ * omission M3 deletes. Their cases carry `produce: null` with the reason, and the rails that land
+ * their producers fill them in. An unproduced code is still driven through the converter from a
+ * refusal minted by `IMAGE_FAULT`, so the fault-to-status half is covered for all seventeen.
+ */
+
+/** A PNG header, which is all the geometry reader ever looks at. Mirrors the sibling spec's. */
+function png(width: number, height: number): Uint8Array {
+  const bytes = new Uint8Array(64)
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
+  bytes.set([0, 0, 0, 13], 8)
+  bytes.set([0x49, 0x48, 0x44, 0x52], 12)
+  bytes.set([width >>> 24, (width >>> 16) & 0xff, (width >>> 8) & 0xff, width & 0xff], 16)
+  bytes.set([height >>> 24, (height >>> 16) & 0xff, (height >>> 8) & 0xff, height & 0xff], 20)
+  return bytes
+}
+
+const settings = resolveVisionSettings({})
+const fast = resolveVisionSettings({ prepareTimeoutMs: 25 })
+
+function preparerOf(handler: ImagePreparer['prepare']): ImagePreparer {
+  return { contractVersion: 1, prepare: handler }
+}
+
+/** A refusal, minted by production code, or `null` for a code whose producer a later rail lands. */
+type Produce = (() => Promise<{ reason: string }> | { reason: string }) | null
+
+interface Case {
+  readonly fault: ImageFault
+  readonly status: number
+  readonly retryable: boolean
+  /** Why no producer, for the three codes M1 and M2 bring. Empty for the fourteen that have one. */
+  readonly unproduced: string
+  readonly produce: Produce
+}
+
+/** A refusal value, extracted from whichever verdict shape the minter returns. */
+async function refusalOf(produce: Exclude<Produce, null>) {
+  const verdict = await produce()
+  return verdict as { reason: AIImageRejectCode; detail: string; fault: ImageFault }
+}
+
+const CASES: Record<AIImageRejectCode, Case> = {
+  unknown_format: {
+    fault: 'caller',
+    status: 400,
+    retryable: false,
+    unproduced: '',
+    produce: () =>
+      admitImageBytes({
+        bytes: Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]),
+        declaredMediaType: 'image/png',
+        settings,
+      }) as { reason: string },
+  },
+  declared_mismatch: {
+    fault: 'caller',
+    status: 400,
+    retryable: false,
+    unproduced: '',
+    produce: () =>
+      admitImageBytes({
+        bytes: png(1024, 768),
+        declaredMediaType: 'image/gif',
+        settings,
+      }) as { reason: string },
+  },
+  image_too_large: {
+    fault: 'caller',
+    status: 400,
+    retryable: false,
+    unproduced: '',
+    produce: () =>
+      admitImageBytes({
+        bytes: new Uint8Array(settings.maxImageBytes + 1),
+        declaredMediaType: 'image/png',
+        settings,
+      }) as { reason: string },
+  },
+  too_many_images: {
+    fault: 'caller',
+    status: 400,
+    retryable: false,
+    unproduced: '',
+    produce: () =>
+      admitImageSet({
+        byteLengths: Array.from({ length: settings.maxImagesPerRequest + 1 }, () => 1),
+        settings,
+      }) as { reason: string },
+  },
+  request_bytes_exceeded: {
+    fault: 'caller',
+    status: 400,
+    retryable: false,
+    unproduced: '',
+    produce: () =>
+      admitImageSet({
+        byteLengths: [settings.maxImageBytesPerRequest, 1],
+        settings,
+      }) as { reason: string },
+  },
+  request_pixels_exceeded: {
+    fault: 'caller',
+    status: 400,
+    retryable: false,
+    unproduced:
+      "M1's running pixel total. The vocabulary carries the code first because the fix order " +
+      'puts M3 before M1: born onto the open union with its fault decided per throw site, this ' +
+      'is one of the two the deleted disjunction would have billed to the caller by omission.',
+    produce: null,
+  },
+  below_min_resolution: {
+    fault: 'caller',
+    status: 400,
+    retryable: false,
+    unproduced: '',
+    produce: () => admitPreparedImage({ width: 10, height: 10, settings }) as { reason: string },
+  },
+  above_max_resolution: {
+    fault: 'caller',
+    status: 400,
+    retryable: false,
+    unproduced:
+      "M1's per-image pixel ceiling, for the reason the `request_pixels_exceeded` row above " +
+      'gives: the fix order decides the fault at the vocabulary before either producer exists, ' +
+      'which is the whole point of putting M3 first.',
+    produce: null,
+  },
+  dimensions_missing: {
+    fault: 'caller',
+    status: 400,
+    retryable: false,
+    unproduced: '',
+    produce: () => admitPreparedImage({ width: 0, height: 768, settings }) as { reason: string },
+  },
+  dimensions_unreadable: {
+    fault: 'caller',
+    status: 400,
+    retryable: false,
+    unproduced: '',
+    produce: async () =>
+      (await prepareImage({
+        bytes: png(1024, 768),
+        mediaType: 'image/avif',
+        settings,
+        signal: new AbortController().signal,
+      })) as { reason: string },
+  },
+  request_aborted: {
+    // THE MEMBER THE DISJUNCTION HAD NO ROOM FOR. Not the caller's fault, because on the
+    // extraction rail this signal is the tenant-liveness handle and fires on TenantSuspended and
+    // TenantDeleted, and not the seam's, because the preparer was working fine.
+    fault: 'indeterminate',
+    status: 400,
+    retryable: false,
+    unproduced: '',
+    produce: async () => {
+      const controller = new AbortController()
+      controller.abort()
+      return (await prepareImage({
+        bytes: png(1024, 768),
+        mediaType: 'image/png',
+        settings,
+        preparer: preparerOf(async () => ({
+          bytes: png(512, 384),
+          mediaType: 'image/png',
+          width: 512,
+          height: 384,
+        })),
+        signal: controller.signal,
+      })) as { reason: string }
+    },
+  },
+  preparer_timeout: {
+    fault: 'host_seam',
+    status: 503,
+    retryable: true,
+    unproduced: '',
+    produce: async () =>
+      (await prepareImage({
+        bytes: png(1024, 768),
+        mediaType: 'image/png',
+        settings: fast,
+        preparer: preparerOf(() => new Promise(() => {})),
+        signal: new AbortController().signal,
+      })) as { reason: string },
+  },
+  preparer_failed: {
+    fault: 'host_seam',
+    status: 503,
+    retryable: true,
+    unproduced: '',
+    produce: async () =>
+      (await prepareImage({
+        bytes: png(1024, 768),
+        mediaType: 'image/png',
+        settings,
+        preparer: preparerOf(async () => {
+          throw new Error('sharp: unsupported image format')
+        }),
+        signal: new AbortController().signal,
+      })) as { reason: string },
+  },
+  preparer_returned_junk: {
+    fault: 'host_seam',
+    status: 503,
+    retryable: true,
+    unproduced: '',
+    produce: async () =>
+      (await prepareImage({
+        bytes: png(1024, 768),
+        mediaType: 'image/png',
+        settings,
+        preparer: preparerOf(async () => 'not a PreparedImage' as never),
+        signal: new AbortController().signal,
+      })) as { reason: string },
+  },
+  preparer_exceeded_bound: {
+    fault: 'host_seam',
+    status: 503,
+    retryable: true,
+    unproduced: '',
+    produce: async () =>
+      (await prepareImage({
+        bytes: png(1024, 768),
+        mediaType: 'image/png',
+        settings,
+        preparer: preparerOf(async () => ({
+          bytes: (() => {
+            const big = new Uint8Array(settings.maxImageBytes + 1)
+            big.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
+            return big
+          })(),
+          mediaType: 'image/png',
+          width: 9000,
+          height: 9000,
+        })),
+        signal: new AbortController().signal,
+      })) as { reason: string },
+  },
+  preparer_geometry_mismatch: {
+    fault: 'host_seam',
+    status: 503,
+    retryable: true,
+    unproduced:
+      "M2's re-measurement of the preparer's declared geometry. The fix order puts M1 before " +
+      'M2 and both after M3, so the fault is decided here and the comparison arrives later.',
+    produce: null,
+  },
+  preparer_declared_no_dimensions: {
+    // THE RENAME, AND THE ONE CODE THE VOCABULARY HAD TO GROW. `dimensions_missing` served both
+    // this and the upload path, so a host that ignored a required field of its own contract was
+    // answered with a 400 the client could not have caused.
+    fault: 'host_seam',
+    status: 503,
+    retryable: true,
+    unproduced: '',
+    produce: async () =>
+      (await prepareImage({
+        bytes: png(1024, 768),
+        mediaType: 'image/png',
+        settings,
+        // The host that violates its own contract, cast at the SEAM because the contract requires
+        // width and height: a preparer omitting them does not typecheck, which is the type doing
+        // its job, and the refusal exists for the host whose JavaScript ignores it.
+        preparer: preparerOf(
+          async () => ({ bytes: png(512, 384), mediaType: 'image/png' }) as never
+        ),
+        signal: new AbortController().signal,
+      })) as { reason: string },
+  },
+}
+
+test.group('behavior: an image refusal carries whose mistake it is', () => {
+  test('the vocabulary and the case table are the same set', ({ assert }) => {
+    // THE ANTI-INERT COUNTER. The `Record` key makes a missing case a compile error, which is the
+    // real mechanism, and this asserts the other direction plus the fact that the array is not
+    // empty: a vocabulary the generator emptied would satisfy a total record over nothing.
+    assert.isAbove(AI_IMAGE_REJECT_CODES.length, 15)
+    assert.deepEqual(
+      [...AI_IMAGE_REJECT_CODES].sort(),
+      Object.keys(CASES).sort(),
+      'every code in the closed array has a driven case and no case names a code that is gone'
+    )
+  })
+
+  for (const code of AI_IMAGE_REJECT_CODES) {
+    const expected = CASES[code]
+
+    test(`${code} is the ${expected.fault}'s and answers ${expected.status}`, async ({
+      assert,
+    }) => {
+      // The vocabulary's own answer, which is what both minters stamp.
+      assert.equal(IMAGE_FAULT[code], expected.fault, `${code}: IMAGE_FAULT disagrees`)
+
+      // And the converter's, driven for every code including the three with no producer yet, so
+      // the fault-to-status half is covered across the whole vocabulary from the day it lands.
+      let threw: unknown
+      try {
+        throwImageRefusal({
+          reason: code,
+          detail: 'driven by the fault attribution spec',
+          fault: expected.fault,
+        })
+      } catch (error) {
+        threw = error
+      }
+      assert.instanceOf(threw, AIException, `${code}: the converter did not throw`)
+      const refusal = threw as AIException
+      assert.equal(refusal.httpStatus, expected.status, `${code}: wrong status`)
+      assert.equal(refusal.isRetryable(), expected.retryable, `${code}: wrong retryability`)
+    })
+
+    const produce = expected.produce
+    if (produce === null) {
+      test(`${code} has no producer yet, and the reason is written down`, ({ assert }) => {
+        // Not a skip. A code in the vocabulary that nothing can produce is a real state of this
+        // rail mid-fix-order, and the floor is that somebody wrote why: 80 characters, which is
+        // the same posture `AI_NO_SILENT_GUARD_ALLOWLIST` takes on its own entries.
+        assert.isAbove(expected.unproduced.length, 80, `${code}: declare why it has no producer`)
+      })
+      continue
+    }
+
+    test(`${code} is minted with that fault by production code`, async ({ assert }) => {
+      // END TO END from the minter, which is the half the table alone cannot give: the chain is
+      // minter to IMAGE_FAULT to CODE_BY_IMAGE_FAULT to AIException with nothing restated.
+      const refusal = await refusalOf(produce)
+      assert.equal(refusal.reason, code, `${code}: the producer answered a different reason`)
+      assert.equal(refusal.fault, expected.fault, `${code}: minted with the wrong fault`)
+      assert.equal(expected.unproduced, '', `${code}: has a producer, so it declares no absence`)
+
+      let threw: unknown
+      try {
+        throwImageRefusal(refusal)
+      } catch (error) {
+        threw = error
+      }
+      const thrown = threw as AIException
+      assert.equal(thrown.httpStatus, expected.status, `${code}: wrong status from a real refusal`)
+      assert.include(thrown.message, refusal.detail, `${code}: the detail did not travel`)
+    })
+  }
+
+  test('the position label travels and is the only thing the seam adds', ({ assert }) => {
+    // The body parser refuses per entry, and `images[2]` is the difference between a client fixing
+    // one picture and a client guessing. It is the seam's formatting rather than four call sites'
+    // because the four this replaced formatted the detail four ways.
+    let threw: unknown
+    try {
+      throwImageRefusal(
+        {
+          reason: 'unknown_format',
+          detail: 'the leading bytes match no known format',
+          fault: 'caller',
+        },
+        'images[2]'
+      )
+    } catch (error) {
+      threw = error
+    }
+    const thrown = threw as AIException
+    assert.equal(thrown.message, 'images[2]: the leading bytes match no known format')
+    assert.equal(thrown.aiCode, 'invalid_request')
+  })
+})

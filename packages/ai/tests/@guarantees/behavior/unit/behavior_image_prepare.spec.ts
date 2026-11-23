@@ -309,7 +309,13 @@ test.group('security: nothing that crosses back over the seam is believed', () =
         async () => ({ bytes: png(512, 384), mediaType: 'image/png' }) as PreparedImage
       ),
     })
-    assert.equal(outcome.ok === false && outcome.reason, 'dimensions_missing')
+    // M3. THIS READ `'dimensions_missing'`, and the case is not wrong so much as blind to the
+    // half that mattered: the title is about being refused, which was always true, and the
+    // CLASSIFICATION was never asserted here at all. One code served this and the upload path, so
+    // a host ignoring a required field of its own contract was answered with a 400 the client
+    // could not have caused. `behavior_image_fault_attribution.spec.ts` is where the status and
+    // the fault are now driven, over the whole closed vocabulary.
+    assert.equal(outcome.ok === false && outcome.reason, 'preparer_declared_no_dimensions')
   })
 })
 

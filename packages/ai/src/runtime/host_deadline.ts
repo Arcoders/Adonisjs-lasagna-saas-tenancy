@@ -108,16 +108,26 @@ function raceDeadline<T>(work: () => Promise<T>, signal: AbortSignal, label: str
 /**
  * Compose a request's signal with one seam's deadline into a single child signal.
  *
- * It fires when the client disconnects, when the request's own deadline passes,
- * when this seam has had its time, or when the seam is over. `dispose` must be
- * called on every path, or a slow request leaves a timer and a listener behind.
+ * It fires whenever the PARENT fires, when this seam has had its time, or when
+ * the seam is over. `dispose` must be called on every path, or a slow request
+ * leaves a timer and a listener behind.
+ *
+ * Naming the parent rather than naming a cause, since M3 of `16-images.md`. This
+ * said "when the client disconnects, when the request's own deadline passes" and
+ * that is what most callers pass, `scope.signal` from the gate chain's base being
+ * the real disconnect signal. The image preparer is the one seam that is handed
+ * `liveness.signal` instead, because preparation runs in the `cost` stage and
+ * needs the handle that stage was given, and that signal fires on
+ * `TenantSuspended` and `TenantDeleted` and never on a hang-up. A shared
+ * composer asserting where its parent came from is a sentence that can only be
+ * true of some of its callers.
  *
  * That fourth case is the whole reason `dispose` ABORTS rather than only tidying
  * up, and it used to be missing. Clearing the timer and detaching the parent
  * listener without aborting leaves the child signal permanently DEFUSED: it can no
- * longer fire on the deadline, because the timer is gone, nor on a client
- * disconnect, because the listener is gone. Every one of the three promises above
- * became false at exactly the moment the seam gave up on the callback.
+ * longer fire on the deadline, because the timer is gone, nor on the parent,
+ * because the listener is gone. Every one of the three promises above became
+ * false at exactly the moment the seam gave up on the callback.
  *
  * Which matters because giving up does not stop anything. `raceDeadline` abandons
  * the work rather than killing it, so a host callback is still running, and the
