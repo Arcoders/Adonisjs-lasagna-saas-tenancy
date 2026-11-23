@@ -153,6 +153,7 @@ import { auditWalkDepthCast } from './check-ai-invariant-13.mjs'
 import { checkCaptureIsGone } from './check-ai-answer-minted.mjs'
 import { checkNoInertArmInProduction } from './check-ai-one-shot-disconnect.mjs'
 import { auditConfigRails } from './check-ai-config-rail-reachable.mjs'
+import { checkSurfacesUseTheRule } from './check-ai-caller-model-bounded.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -206,6 +207,13 @@ export const AUDITOR_ADAPTERS = {
   // here either, since no mutant plants in the factory module.
   'check-ai-one-shot-disconnect.mjs:checkNoInertArmInProduction': (files) =>
     checkNoInertArmInProduction(files),
+  // X5's surface census, and it OVERLAYS for a reason the other overlaying adapters share: the
+  // rule is held in both directions, so handed one file it would report the other five declared
+  // surfaces as untracked and the real finding would arrive beside five that name other paths.
+  // `checkRuleIsDerived` is deliberately not here, since no mutant plants in the rule module:
+  // rule 6 refuses one, `caller_bounds.ts` being a module the anchor census cannot name.
+  'check-ai-caller-model-bounded.mjs:checkSurfacesUseTheRule': (files) =>
+    checkSurfacesUseTheRule(overlayAiSrc(files)),
   // X7(a)'s rule, and it needs MORE than an overlay: it judges a package against two root sets
   // that are not source files at all, the published `exports` map and the ace command manifest.
   // Handed the planted file alone it would report an empty exports map, an empty command list and

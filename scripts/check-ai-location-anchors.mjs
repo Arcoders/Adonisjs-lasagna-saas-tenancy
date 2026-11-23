@@ -438,7 +438,28 @@ const TOTAL = 183
  * is what it SKIPPED. Neither repair could move its line, and neither is the kind of repair a
  * reader would doubt.
  */
-const CLOSED_FLOOR = 74
+/*
+ * 75 AFTER X5 (D3-I5), over ONE of its two reddened locations, and the other is the second
+ * cross-rail re-anchoring of this rail. `ai_extract_controller.ts:1991` closes: four controllers
+ * carried the unbounded model check verbatim and the line is gone from all four.
+ *
+ * `ai_chat_controller.ts:2118` IS D13-I5's AND STAYS OPEN, decided the same way X1 decided D2-I1's
+ * row. `17-chat-retrieval.md`'s R5 is the same sentence from the other end and its SUBSTANCE is
+ * landed, the bound at the parser derived from the column's own declared width, fail-closed as a
+ * 400, on all six surfaces. What is not landed is R5's `ClientText` brand and its
+ * `security_audit_client_fields_are_bounded.spec.ts` over all four endpoints. R5 says in its own
+ * words that its strength rests on that spec rather than on the brand, so the row is most of the
+ * way closed and what closes it is a spec somebody still has to write.
+ *
+ * READ THE THREE TOGETHER, because they are one rule applied three times and the answers differ.
+ * X2 CLOSED two of D11-I3's rows, because D11-I3 says it is not building a second abort classifier
+ * and names X2's producer as what feeds its arm. X1 RE-ANCHORED D2-I1's, because `04-carrier.md`
+ * asks for a map X1 did not write. X5 re-anchors this one, because R5 asks for a witness X5 did
+ * not write. The test is never whose rail filed the row; it is whether the repair satisfies the
+ * sentence the row was filed under, and when in doubt the row stays open, because an overstatement
+ * is what the next rail finds and an understatement is what nobody does.
+ */
+const CLOSED_FLOOR = 75
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like

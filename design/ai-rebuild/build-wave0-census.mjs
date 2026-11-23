@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-23',
-  atSpecFiles: 349,
+  atSpecFiles: 350,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -348,7 +348,17 @@ export const HARVEST = {
   // `documents` refusal, where nothing anywhere had driven that block's validation: its only
   // cases live in the integration tier this runner does not run. sol unchanged at 809 and at its
   // declared floor of five, with the five names read rather than carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2915 },
+  // 2921 after X5, over ONE new spec file, `contracts_ai_caller_model_bounded.spec.ts`, which
+  // exists because nothing anywhere drove the rule it replaces. All four controllers carried the
+  // same unbounded model check, the parse functions are module-private, and no behavioural case
+  // ever sent a bad `model`, so four copies of one rule were unobserved as well as wrong. Its
+  // four cases hold the rule and its DERIVATION from the audit column width; the two added to
+  // `behavior_extract_controller.spec.ts` hold one surface end to end, since the parsers cannot be
+  // called from a spec and the scan is what holds the other five. The foreign-literal positions
+  // in this census moved with no literal changing, because the one-line import X5 adds to
+  // `ai_embed_controller.ts` shifted them: the census records where a literal is, and that is a
+  // position, not a fact about the code. sol unchanged at 809 and at its declared floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2921 },
 }
 
 /**

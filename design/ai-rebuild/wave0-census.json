@@ -7,10 +7,10 @@
   ],
   "derivedBy": "design/ai-rebuild/build-wave0-census.mjs",
   "suite": {
-    "specFiles": 349,
+    "specFiles": 350,
     "byTier": {
       "@architecture/boundaries": 35,
-      "@architecture/contracts": 17,
+      "@architecture/contracts": 18,
       "@architecture/docs": 12,
       "@guarantees/behavior": 121,
       "@guarantees/isolation": 11,
@@ -23,7 +23,7 @@
     "harvested": {
       "command": "npm test  and  npm run test:satellites",
       "takenAt": "2026-11-23",
-      "atSpecFiles": 349,
+      "atSpecFiles": 350,
       "sol": {
         "tests": 809,
         "passed": 804,
@@ -33,7 +33,7 @@
         "metrics": 11,
         "compliance": 14,
         "quotas": 37,
-        "ai": 2915
+        "ai": 2921
       }
     }
   },
@@ -60,15 +60,15 @@
         "literal": "ai_cost_not_configured"
       },
       {
-        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:331",
+        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:332",
         "literal": "ingestion_async_disabled"
       },
       {
-        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:339",
+        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:340",
         "literal": "ingestion_job_not_found"
       },
       {
-        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:354",
+        "at": "packages/ai/src/retrieval/ai_embed_controller.ts:355",
         "literal": "ingestion_job_not_found"
       }
     ]

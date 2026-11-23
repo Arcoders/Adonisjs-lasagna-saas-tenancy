@@ -1,7 +1,24 @@
 import type { Mutant } from '../closed_patterns.js'
 
 /**
- * D3, the extraction rail. Five patterns have mutants today, and `D3-I1`, the critical, has two.
+ * D3, the extraction rail. Seven patterns have mutants today, and `D3-I1`, the critical, has two.
+ *
+ * ## RULE 6 HAS NOW REFUSED A SIXTH LEGITIMATE MUTANT HERE, and it is X5's best one
+ *
+ * The sharpest plant for D3-I5 is not in this file and cannot be. The rule itself lives in
+ * `src/audit/caller_bounds.ts`, a module X5 created, and disabling its length comparison with
+ * `if (false as boolean)` compiles, keeps every surface calling the rule, and reddens the two
+ * cases that actually assert the behaviour: the contracts case over the bound's two sides and the
+ * extract controller's 400. Rule 6 ties a mutant to a file the anchor census names, and the census
+ * names no location in a module that did not exist when the round was taken, so the mutant is
+ * refused exactly as it was twice in D4, once in D7 and once each in X2 and X7.
+ *
+ * THE PLANT WAS MADE AND WATCHED ANYWAY, which is the posture those five refusals set. It reddens
+ * `a name AT the bound passes and one over it refuses, naming the figure` and `an oversized model
+ * is a 400 rather than a truncated line in the audit trail`, two cases in two tiers, watched on
+ * 2026-11-23. What the two rows below hold instead is the half a scan can hold and a witness
+ * cannot: that all six surfaces go through the rule at all, which is where the shipped defect
+ * actually was.
  *
  * ## D3-I1's TWO SITES ARE THE TWO WAYS AN ANSWER ESCAPES ITS GATE, AND ONLY ONE IS TEXTUAL
  *
@@ -97,6 +114,69 @@ import type { Mutant } from '../closed_patterns.js'
  * a later reader runs: the plant is the instrument that caught the instrument.
  */
 export const D3_MUTANTS = {
+  'D3-I5': [
+    {
+      id: 'mut.ai_d3_i5_a_callers_model_is_unbounded_at_the_parser',
+      pattern: 'D3-I5',
+      location: 'packages/ai/src/gateway/ai_extract_controller.ts',
+      anchor:
+        '  const modelRejection = callerModelRejection(body.model)\n' +
+        '  if (modelRejection !== undefined) invalid(modelRejection)',
+      replacement:
+        "  if (body.model !== undefined && (typeof body.model !== 'string' || body.model.length === 0)) {\n" +
+        "    invalid('model, when set, must be a non-empty string')\n" +
+        '  }',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-caller-model-bounded.mjs',
+        auditor: 'checkSurfacesUseTheRule',
+      },
+      severity: 'high',
+      reviewed: '2026-11-23',
+      closedBy: 'bc9b55f',
+      why:
+        'THE SHIPPED LINE, VERBATIM, AND IT WAS IN FOUR CONTROLLERS. It checks that a ' +
+        "caller's `model` is a non-empty string and nothing else, so an oversized name passed " +
+        'every parser, reached the audit row, and was truncated there by `boundAuditStrings`. The ' +
+        'row then states, append-only and for ever, that the request asked for a model it did not ' +
+        'ask for. Four copies of one rule, none of them right, and nothing in the suite drove any ' +
+        'of them: the parse functions are module-private and no case ever sent a bad `model`.\n\n' +
+        'IT REDDENS BOTH HALVES OF RULE 2 AT ONCE, which is why the scan is named rather than the ' +
+        'witness: the surface stops calling the shared rule AND reintroduces a hand-written ' +
+        '`body.model.length` read, and the second half exists because two rules about one field ' +
+        'is how the four came to disagree. `behavior_extract_controller.spec.ts`’s 400 case ' +
+        'goes red too, and was watched going red on the rule itself.',
+    },
+    {
+      id: 'mut.ai_d3_i5_a_queued_payload_launders_an_unbounded_model',
+      pattern: 'D3-I5',
+      location: 'packages/ai/src/services/ingestion_offload.ts',
+      anchor: '  if (body.model !== null && callerModelRejection(body.model) !== undefined) {',
+      replacement: '  if (body.model !== null && !isNonEmptyString(body.model)) {',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-caller-model-bounded.mjs',
+        auditor: 'checkSurfacesUseTheRule',
+      },
+      severity: 'high',
+      reviewed: '2026-11-23',
+      closedBy: 'bc9b55f',
+      why:
+        'THE SURFACE THE PANEL NEVER NAMED, and the scan found it on its first run rather than ' +
+        'anybody reading for it. The design widened this invariant from one site to four ' +
+        'controllers; this is a FIFTH, and `batch_offload.ts` is a sixth. A queued payload is ' +
+        'parsed here because the queue is a trust boundary, and its `model` reaches an audit row ' +
+        'through `auditItemFailure`, so `isNonEmptyString` bounding nothing is the same defect ' +
+        'one layer further out.\n\n' +
+        'THE PLANT IS THE SHIPPED PREDICATE AND IT STILL COMPILES, which is what makes it a ' +
+        'mutant rather than a compile check: `isNonEmptyString` is still in the module and still ' +
+        'used by the fields around it, so restoring it here is an ordinary-looking edit. The ' +
+        'second site is deliberately a different SHAPE from the first, not the same plant in ' +
+        'another file: one restores a controller’s hand-written check and this one restores ' +
+        'a payload parser’s weaker predicate, and rule 2 has to catch both to be worth its ' +
+        'lines.',
+    },
+  ],
   'D3-I7': [
     {
       id: 'mut.ai_d3_i7_the_one_shot_asks_for_a_signal_that_cannot_fire',
