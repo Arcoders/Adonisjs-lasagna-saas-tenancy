@@ -147,6 +147,7 @@ import {
   checkChainReadsDeclareKinds,
 } from './check-ai-chain-verify.mjs'
 import { checkBrandsAreMinted, checkSelectorIsTheSet } from './check-ai-principal-mac.mjs'
+import { auditPostureReadings } from './check-ai-posture-reading-minted.mjs'
 import { auditPurgeIntent } from './check-ai-purge-intent-minted.mjs'
 import { checkRepairLoopDoesNotBreak } from './check-ai-total-code-maps.mjs'
 import { auditWalkDepthCast } from './check-ai-invariant-13.mjs'
@@ -214,6 +215,19 @@ export const AUDITOR_ADAPTERS = {
   // rule 6 refuses one, `caller_bounds.ts` being a module the anchor census cannot name.
   'check-ai-caller-model-bounded.mjs:checkSurfacesUseTheRule': (files) =>
     checkSurfacesUseTheRule(overlayAiSrc(files)),
+  // G1's five rules, and it OVERLAYS because four of them are held in both directions: handed one
+  // file it would report the mint as missing, the prefix reader as having lost its read and both
+  // engagement consumers as absent, and the real finding would arrive beside four that name other
+  // paths. It takes the planter's map rather than a list, which is `auditPurgeIntent`'s shape, and
+  // it is the one adapter here that TWO patterns drive: D7-I2's re-anchored off-arm plant trips
+  // rule 3 in both directions, and D7-I1's own plant trips rule 1 with a cast the brand cannot
+  // refuse.
+  'check-ai-posture-reading-minted.mjs:auditPostureReadings': (files) =>
+    auditPostureReadings(
+      Object.fromEntries(
+        overlayAiSrc(files).map((file) => [file.path.replace(/^packages\/ai\//, ''), file.source])
+      )
+    ),
   // X7(a)'s rule, and it needs MORE than an overlay: it judges a package against two root sets
   // that are not source files at all, the published `exports` map and the ace command manifest.
   // Handed the planted file alone it would report an empty exports map, an empty command list and

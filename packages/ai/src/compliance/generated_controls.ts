@@ -1,4 +1,3 @@
-import type { ReplicationStanding } from '../audit/audit_replication.js'
 import type { ComplianceControl, ControlDetection } from '@adonisjs-lasagna/compliance'
 import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 import { attestCapability } from './attest.js'
@@ -6,6 +5,7 @@ import { resolveCapabilityId } from './capabilities.js'
 import { isInForce } from './evaluate.js'
 import { policyDigest } from './profile_digest.js'
 import { reportPosture } from './posture.js'
+import type { DestinationReading, ReplicationReading } from './readings.js'
 import type { AIComplianceConfig, Obligation } from './types.js'
 
 /**
@@ -35,17 +35,28 @@ import type { AIComplianceConfig, Obligation } from './types.js'
 export interface GeneratedControlDeps {
   readonly compliance: AIComplianceConfig
   /**
-   * Whether an audit destination is registered. Needs a container lookup, so it is
-   * injected rather than read here; the report path can afford the await, which is why
-   * this fact lives on the report posture and not on the request one.
+   * Whether an audit destination is registered, as a minted reading. Needs a container
+   * lookup, so it is injected rather than read here; the report path can afford the
+   * await, which is why this fact lives on the report posture and not on the request one.
+   *
+   * IT WAS `() => Promise<boolean>` AND THAT IS NOT A MECHANISM. `async () => false`
+   * typechecks against it and is this repository's own house idiom, eight occurrences in
+   * one golden spec, so the type the first design called a forcing function forced
+   * nothing. A `DestinationReading` can only ASSERT through `readAuditDestinations`; a
+   * caller that cannot look writes `unlooked` and the report prints its sentence.
    */
-  readonly offsiteReplication: () => Promise<boolean>
+  readonly offsiteReplication: () => Promise<DestinationReading>
   /**
-   * Unconfirmed audit rows, or null when no replication sink is wired. Injected for the
-   * same reason as {@link offsiteReplication}: it is a database fact, and the report
-   * path can afford the await that the request path cannot.
+   * Where off-site replication stands, as a minted reading. Injected for the same reason
+   * as {@link offsiteReplication}: it is a database fact, and the report path can afford
+   * the await that the request path cannot.
+   *
+   * REQUIRED, where it used to be optional and default to `null`. An optional producer is
+   * the absence conflated with a value one level up from the field: a caller that did not
+   * pass one and a caller whose deployment has no sink produced the same posture, and the
+   * caller that did not pass one is the case nobody meant.
    */
-  readonly replicationStanding?: () => Promise<ReplicationStanding | null>
+  readonly replication: () => Promise<ReplicationReading>
   readonly now?: () => Date
 }
 
@@ -109,7 +120,7 @@ function buildControl(obligation: Obligation, deps: GeneratedControlDeps): Compl
       }
       const posture = reportPosture(ai, {
         offsiteReplication: await deps.offsiteReplication(),
-        replicationStanding: deps.replicationStanding ? await deps.replicationStanding() : null,
+        replication: await deps.replication(),
       })
       const parts = obligation.requires.map((requirement) => {
         const resolved = resolveCapabilityId(requirement.capability)

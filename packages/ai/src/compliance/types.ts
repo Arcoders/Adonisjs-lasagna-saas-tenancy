@@ -1,4 +1,4 @@
-import type { ReplicationStanding } from '../audit/audit_replication.js'
+import type { DestinationReading, ReplicationReading } from './readings.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { AiDlpAction } from '../config/constants.js'
@@ -271,27 +271,42 @@ export interface ReportOnlyPosture {
   /**
    * Whether at least one host audit DESTINATION is registered: the best-effort,
    * fire-and-forget fan-out that runs after each row commits.
+   *
+   * IT WAS A `boolean` AND THREE CONTROLS WROTE `false` INTO IT. `ai_compliance_controls.ts`
+   * hardcoded the literal rather than resolving the registry a few lines of wiring away, so
+   * every attestation this package produced read "no confirmed off-site copy" whatever the
+   * deployment had registered. A reading cannot be written by a module that did not look:
+   * `registered` and `none` are minted by `readAuditDestinations`, and a control that cannot
+   * afford the lookup says `unlooked` in a sentence the report prints. See
+   * {@link import('./readings.js').DestinationReading}.
    */
-  readonly offsiteReplication: boolean
+  readonly offsiteReplication: DestinationReading
   /**
-   * Rows committed but not confirmed off-site by `tenant:ai:audit:replicate`, or null
-   * when no replication sink is configured at all.
+   * Where the off-site copy stands, as a READING around D7-I2's `ReplicationStanding`.
    *
    * Kept SEPARATE from {@link offsiteReplication} rather than folded into it, because
    * the two facts support different sentences and conflating them would overstate the
    * weaker one. A registered destination means rows were handed to something,
    * best-effort, with no receipt and no record of how far it got. A `current` standing means
    * every committed row is confirmed elsewhere under a stored receipt AND no mark sits above its
-   * chain head, which is the claim an auditor can actually rest on. `null` is neither.
+   * chain head, which is the claim an auditor can actually rest on. Neither is the other.
    *
    * IT WAS A NUMBER, AND THE NUMBER COULD NOT REFUSE THE ONE STATE AN ATTESTATION MUST. A lag of
    * 0 was produced both by "everything is confirmed off-site" and, through
    * `Math.max(0, headSeq - replicatedSeq)`, by "rows a receipt claims are off-site are GONE from
-   * this database", and the decider below read 0 as the strongest sentence in the matrix. A
+   * this database", and the decider read 0 as the strongest sentence in the matrix. A
    * closed union makes the third state a member the decider has to answer, which is the whole of
    * A8 arriving one layer up from where it was filed.
+   *
+   * IT WAS THEN `ReplicationStanding | null`, AND THE `null` WAS FREE TO WRITE. D7-I1 wraps it
+   * in a reading whose one asserting member is minted by `readReplicationStanding`, so
+   * `{ kind: 'current' }`, the strongest sentence in the matrix, is no longer the cheapest value
+   * in the file to produce. What the reading does NOT do is split the absence: "no sink is
+   * configured", "the read failed" and "nobody looked" are one member with three sentences,
+   * which is D7-I2's four-member reading and the row still open at
+   * `ai_compliance_controls.ts:149`.
    */
-  readonly replicationStanding: ReplicationStanding | null
+  readonly replication: ReplicationReading
 }
 
 export interface ReportPosture extends DeployPosture, ReportOnlyPosture {}

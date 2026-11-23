@@ -4,6 +4,11 @@ import {
   controlIdFor,
   generateComplianceControls,
 } from '../../../src/compliance/generated_controls.js'
+import {
+  readAuditDestinations,
+  type DestinationReading,
+  type ReplicationReading,
+} from '../../../src/compliance/readings.js'
 import type { AIComplianceConfig, RegulatoryProfile } from '../../../src/compliance/types.js'
 import type { AiConfig, MultitenancyConfigWithAi } from '../../../src/config/define_config.js'
 
@@ -87,11 +92,35 @@ function contextFor(ai: Partial<AiConfig>) {
   >[0]
 }
 
+/**
+ * The two report-only readings, where this spec used to pass `async () => false`.
+ *
+ * NINE OCCURRENCES OF THAT THUNK IN THIS FILE ARE WHY D7-I1 IS NOT A RESOLVER TYPE. The
+ * first design typed the fact as `() => Promise<boolean>` and called it a forcing
+ * function; `async () => false` typechecks against it, and this file is the measurement
+ * that it is the house idiom rather than a slip. A reading cannot be written that way:
+ * `none` is an assertion about the deployment and only `readAuditDestinations` can make
+ * it, which is why the helper below builds a registry instead of a boolean.
+ */
+function destinations(count: number): DestinationReading {
+  return readAuditDestinations({
+    list: () => Array.from({ length: count }, (_unused, index) => ({ name: `sink-${index}` })),
+  })
+}
+
+const NO_DESTINATION: DestinationReading = destinations(0)
+
+const NOT_MEASURED: ReplicationReading = {
+  kind: 'unlooked',
+  detail: 'this fixture wires no replication sink',
+}
+
 test.group('docs: the compliance matrix is generated from host profiles', () => {
   test('one control per obligation, plus the digest control', ({ assert }) => {
     const controls = generateComplianceControls({
       compliance: complianceOf([FIXTURE]),
-      offsiteReplication: async () => false,
+      offsiteReplication: async () => NO_DESTINATION,
+      replication: async () => NOT_MEASURED,
     })
     assert.deepEqual(
       controls.map((c) => c.id),
@@ -112,7 +141,8 @@ test.group('docs: the compliance matrix is generated from host profiles', () => 
   }) => {
     const controls = generateComplianceControls({
       compliance: complianceOf([FIXTURE]),
-      offsiteReplication: async () => false,
+      offsiteReplication: async () => NO_DESTINATION,
+      replication: async () => NOT_MEASURED,
     })
     const tokens = controls.flatMap((c) => c.frameworks)
     assert.deepEqual(tokens, ['zzlaw:art1', 'zzlaw:art2', 'zzlaw:art3', 'zzlaw:art4', 'zzlaw:art5'])
@@ -130,7 +160,8 @@ test.group('docs: the compliance matrix is generated from host profiles', () => 
   }) => {
     const controls = generateComplianceControls({
       compliance: complianceOf([FIXTURE]),
-      offsiteReplication: async () => false,
+      offsiteReplication: async () => NO_DESTINATION,
+      replication: async () => NOT_MEASURED,
     })
     const byId = new Map(controls.map((c) => [c.id, c]))
     const ctx = contextFor({ outputDlp: { detectors: [] } })
@@ -153,7 +184,8 @@ test.group('docs: the compliance matrix is generated from host profiles', () => 
   test('a satisfied requirement flips with the posture that backs it', async ({ assert }) => {
     const controls = generateComplianceControls({
       compliance: complianceOf([FIXTURE]),
-      offsiteReplication: async () => false,
+      offsiteReplication: async () => NO_DESTINATION,
+      replication: async () => NOT_MEASURED,
     })
     const inspection = controls.find((c) => c.id === 'ai-policy:zz.art2.inspection')!
     const detected = await inspection.detect(
@@ -171,7 +203,8 @@ test.group('docs: the compliance matrix is generated from host profiles', () => 
     // before, which is why no additive change could have fixed it.
     const controls = generateComplianceControls({
       compliance: complianceOf([FIXTURE]),
-      offsiteReplication: async () => false,
+      offsiteReplication: async () => NO_DESTINATION,
+      replication: async () => NOT_MEASURED,
     })
     const inspection = controls.find((c) => c.id === 'ai-policy:zz.art2.inspection')!
     const detected = await inspection.detect(contextFor({ outputDlp: { detectors: ['pan-luhn'] } }))
@@ -184,7 +217,8 @@ test.group('docs: the compliance matrix is generated from host profiles', () => 
   test('an obligation not yet in force reports info, and enforces nothing', async ({ assert }) => {
     const controls = generateComplianceControls({
       compliance: complianceOf([FIXTURE]),
-      offsiteReplication: async () => false,
+      offsiteReplication: async () => NO_DESTINATION,
+      replication: async () => NOT_MEASURED,
     })
     const future = await controls
       .find((c) => c.id === 'ai-policy:zz.art4.future')!
@@ -197,7 +231,8 @@ test.group('docs: the compliance matrix is generated from host profiles', () => 
   test('an advisory obligation never reports as action-needed', async ({ assert }) => {
     const controls = generateComplianceControls({
       compliance: complianceOf([FIXTURE]),
-      offsiteReplication: async () => false,
+      offsiteReplication: async () => NO_DESTINATION,
+      replication: async () => NOT_MEASURED,
     })
     // input.classifier is unwired, so a mandatory obligation would be action-needed.
     const advisory = await controls
@@ -209,7 +244,8 @@ test.group('docs: the compliance matrix is generated from host profiles', () => 
   test('the digest control names the profiles and the policy in force', async ({ assert }) => {
     const controls = generateComplianceControls({
       compliance: complianceOf([FIXTURE]),
-      offsiteReplication: async () => false,
+      offsiteReplication: async () => NO_DESTINATION,
+      replication: async () => NOT_MEASURED,
     })
     const digest = await controls.find((c) => c.id === 'ai-policy-digest')!.detect(contextFor({}))
     assert.equal(digest.status, 'info')
@@ -225,7 +261,8 @@ test.group('docs: the compliance matrix is generated from host profiles', () => 
     const twin: RegulatoryProfile = { ...FIXTURE, id: 'second-jurisdiction' }
     const controls = generateComplianceControls({
       compliance: complianceOf([FIXTURE, twin]),
-      offsiteReplication: async () => false,
+      offsiteReplication: async () => NO_DESTINATION,
+      replication: async () => NOT_MEASURED,
     })
     const ids = controls.map((c) => c.id)
     assert.lengthOf(new Set(ids), ids.length)
@@ -248,7 +285,8 @@ test.group('docs: the compliance matrix is generated from host profiles', () => 
     }
     const control = generateComplianceControls({
       compliance: complianceOf([profile]),
-      offsiteReplication: async () => registered,
+      offsiteReplication: async () => (registered ? destinations(1) : NO_DESTINATION),
+      replication: async () => NOT_MEASURED,
     }).find((c) => c.id === 'ai-policy:p.offsite')!
 
     assert.equal((await control.detect(contextFor({}))).status, 'action-needed')

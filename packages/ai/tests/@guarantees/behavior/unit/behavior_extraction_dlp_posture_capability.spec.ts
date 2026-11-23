@@ -98,14 +98,60 @@ test.group('behavior: the extraction DLP posture is a capability, not a default'
     }
   })
 
-  test('the posture is read off config, and absent means the documented default', ({ assert }) => {
-    const read = (extract: unknown) =>
-      deployPosture({ extract } as AiConfig).extractionBodyInspected
+  test('the posture reports what INSPECTS, not what the host asked for', ({ assert }) => {
+    // THIS TEST ASSERTED THE DEFECT AS THE CONTRACT and went red as part of D7-I1, which
+    // is what the fix order means by the parity spec being inert. It read
+    // `read({ inspectBody: true })` as `true` with no detector configured anywhere, which
+    // is exactly the deployment the capability misreports: the host turns the flag on,
+    // configures no detector, `composeOutputGate` composes no inspector, and the report
+    // told a regulator that extraction bodies are inspected. `01-diagnosis.md` family C
+    // calls that the variant that converts an inert control into a false statement.
+    //
+    // The honest value is the conjunction, so the matrix below is two-dimensional. Both
+    // halves can be the missing one and the evidence sentence names both.
+    const read = (extract: unknown, outputDlp?: unknown) =>
+      deployPosture({ extract, outputDlp } as AiConfig).extractionBodyInspected
 
+    const inspecting = { detectors: ['pan-luhn'] }
+
+    // The flag off: nothing is inspected whatever the detectors do.
     assert.isFalse(deployPosture(undefined).extractionBodyInspected)
     assert.isFalse(read(undefined))
     assert.isFalse(read({}))
     assert.isFalse(read({ inspectBody: false }))
-    assert.isTrue(read({ inspectBody: true }))
+    assert.isFalse(read({ inspectBody: false }, inspecting))
+
+    // The flag on and NO inspector: the case this test used to report as inspected.
+    assert.isFalse(read({ inspectBody: true }))
+    assert.isFalse(read({ inspectBody: true }, { detectors: [] }))
+    assert.isFalse(read({ inspectBody: true }, { onMatch: 'block' }))
+
+    // Both halves present, which is the only configuration that inspects anything.
+    assert.isTrue(read({ inspectBody: true }, inspecting))
+  })
+
+  test('the posture agrees with the gate about whether anything inspects', ({ assert }) => {
+    // THE BEHAVIOURAL ORACLE, and the reason the engagement predicate has one owner. The
+    // posture's own `outputDlp` arm and the gate's decision to compose an inspector are
+    // the same call now (`runtime/dlp_action.ts`'s `outputDlpEngaged`), so this asserts
+    // the property that used to be a sentence in a docblock: the deployment the report
+    // describes as inspecting is the deployment that inspects.
+    const policies: unknown[] = [
+      undefined,
+      { detectors: [] },
+      { detectors: ['pan-luhn'] },
+      { detectors: ['pan-luhn', 'jwt'], onMatch: 'observe' },
+    ]
+    for (const outputDlp of policies) {
+      const read = deployPosture({
+        extract: { inspectBody: true },
+        outputDlp,
+      } as AiConfig)
+      assert.equal(
+        read.extractionBodyInspected,
+        read.outputDlp.kind === 'on',
+        `an extraction body is inspected exactly when output inspection runs: ${JSON.stringify(outputDlp)}`
+      )
+    }
   })
 })

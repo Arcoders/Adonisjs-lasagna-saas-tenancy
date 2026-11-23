@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import type { Database } from '@adonisjs/lucid/database'
 import { generateComplianceControls } from '../../../../src/compliance/generated_controls.js'
+import { readAuditDestinations } from '../../../../src/compliance/readings.js'
 import type { AIComplianceConfig, RegulatoryProfile } from '../../../../src/compliance/types.js'
 import type { AiConfig, MultitenancyConfigWithAi } from '../../../../src/config/define_config.js'
 
@@ -64,7 +65,11 @@ function contextFor(ai: Partial<AiConfig>) {
 function controlsFor(profile: RegulatoryProfile) {
   return generateComplianceControls({
     compliance: complianceOf([profile]),
-    offsiteReplication: async () => false,
+    // Both readings are REQUIRED since D7-I1, and neither is a boolean: this fixture cites
+    // no obligation about off-site replication, so it says it looked and found no
+    // destination rather than asserting one does not exist by writing `false`.
+    offsiteReplication: async () => readAuditDestinations({ list: () => [] }),
+    replication: async () => ({ kind: 'unlooked', detail: 'this fixture wires no sink' }),
   })
 }
 

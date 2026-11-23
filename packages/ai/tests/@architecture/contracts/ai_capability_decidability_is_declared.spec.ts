@@ -6,6 +6,13 @@ import {
 } from '../../../src/compliance/capabilities.js'
 import { attestCapability } from '../../../src/compliance/attest.js'
 import { CAPABILITY_DECIDERS, DECIDED_CAPABILITIES } from '../../../src/compliance/deciders.js'
+import {
+  readAuditDestinations,
+  readReplicationStanding,
+  type DestinationReading,
+  type ReplicationReading,
+} from '../../../src/compliance/readings.js'
+import type { ReplicationPosition } from '../../../src/audit/audit_replication.js'
 
 /**
  * Every published capability declares WHO decides it, and the declaration matches the
@@ -24,6 +31,32 @@ import { CAPABILITY_DECIDERS, DECIDED_CAPABILITIES } from '../../../src/complian
  * does, and it therefore still sees a cast or a suppression comment that would make this
  * spec compile against a manifest the union forbids.
  */
+
+/**
+ * The report-only half, as READINGS, which is the accommodation D7-I1 does cost.
+ *
+ * G1 claims the brand "ships with zero spec accommodation", measured when the only
+ * literal `ReportPosture` tree-wide was one G3 deletes. G3 then landed this spec, which
+ * builds five of them, so the measurement aged in the direction the bundle keeps
+ * aging. The accommodation is the right shape rather than a concession: a spec that wants
+ * to assert "a destination IS registered" has to produce a registry with something in it,
+ * and a spec that wants "every row is confirmed off-site" has to produce the marks that
+ * say so. Both are two lines, and neither is a cast.
+ */
+const NOTHING_LOOKED_UP = {
+  offsiteReplication: { kind: 'unlooked' as const, detail: 'this spec did not look it up' },
+  replication: { kind: 'unlooked' as const, detail: 'this spec measured nothing' },
+}
+
+function destinations(count: number): DestinationReading {
+  return readAuditDestinations({
+    list: () => Array.from({ length: count }, (_unused, index) => ({ name: `sink-${index}` })),
+  })
+}
+
+function measuredAt(position: ReplicationPosition): Promise<ReplicationReading> {
+  return readReplicationStanding({ configured: true, positions: async () => [position] })
+}
 
 test.group('contract: a capability declares who decides it', () => {
   test('the decider table and the library-decided descriptors are the same set', ({ assert }) => {
@@ -98,10 +131,7 @@ test.group('contract: a capability declares who decides it', () => {
     for (const id of DECIDED_CAPABILITIES) {
       const decide = CAPABILITY_DECIDERS[id]
       for (const params of [{}, { mode: 'exempt' }, { detectors: [] }, { providers: [] }]) {
-        const noRequest = decide(params, posture, null, {
-          offsiteReplication: false,
-          replicationStanding: null,
-        })
+        const noRequest = decide(params, posture, null, { ...posture, ...NOTHING_LOOKED_UP })
         assert.oneOf(noRequest.kind, ['holds', 'refused', 'undecidable'], id)
         assert.isString(noRequest.evidence)
         assert.isAbove(noRequest.evidence.length, 0, `${id} answered with an empty sentence`)
@@ -117,11 +147,11 @@ test.group('contract: a capability declares who decides it', () => {
     }
   })
 
-  test('the one decider needing the report-only half says so rather than guessing', ({
+  test('the one decider needing the report-only half says so rather than guessing', async ({
     assert,
   }) => {
     // `audit.replication.offsite` is the only decider of the fourteen that reads
-    // `offsiteReplication` and `replicationStanding`, which are the two posture fields that
+    // `offsiteReplication` and `replication`, which are the two posture fields that
     // need a container lookup and so are absent on the request path. Asserting the
     // specific member matters and `oneOf` would not do: returning `holds` there would
     // claim every committed audit row is confirmed off-site on the strength of nobody
@@ -147,18 +177,30 @@ test.group('contract: a capability declares who decides it', () => {
 
     // And with the half present it decides, so the arm above is not swallowing the work.
     const measured = CAPABILITY_DECIDERS['audit.replication.offsite']({}, posture, null, {
-      offsiteReplication: true,
-      replicationStanding: { kind: 'current' as const },
+      ...posture,
+      offsiteReplication: destinations(1),
+      replication: await measuredAt({ tenantId: 't', headSeq: 10, replicatedSeq: 10 }),
     })
     assert.equal(measured.kind, 'holds')
+
+    // AND NEITHER FACT LOOKED UP IS `undecidable` AND NOT A REFUSAL, which is the arm the
+    // literal `offsiteReplication: false` made unreachable: the shipped control asserted that
+    // no off-site copy was confirmed, on the strength of nobody having resolved the registry.
+    const unlooked = CAPABILITY_DECIDERS['audit.replication.offsite']({}, posture, null, {
+      ...posture,
+      ...NOTHING_LOOKED_UP,
+    })
+    assert.equal(unlooked.kind, 'undecidable')
+    assert.include(unlooked.evidence, 'this spec did not look it up')
 
     // AND THE THIRD STANDING REFUSES, which `replicationLag: 0` could not express: the clamp in
     // `replicationLag` produced 0 both for "everything is confirmed off-site" and for "rows a
     // receipt claims are off-site are GONE from this database", so the strongest sentence in the
     // matrix was reachable from the state it most needs to refuse.
     const wiped = CAPABILITY_DECIDERS['audit.replication.offsite']({}, posture, null, {
-      offsiteReplication: true,
-      replicationStanding: { kind: 'above_head' as const, excess: 40 },
+      ...posture,
+      offsiteReplication: destinations(1),
+      replication: await measuredAt({ tenantId: 't', headSeq: null, replicatedSeq: 40 }),
     })
     assert.equal(wiped.kind, 'refused')
     assert.include(wiped.evidence, 'ABOVE the surviving chain head')
@@ -177,8 +219,7 @@ test.group('contract: a capability declares who decides it', () => {
       residencyPinned: true,
       embeddingsConfigured: true,
       extractionBodyInspected: false,
-      offsiteReplication: false,
-      replicationStanding: null,
+      ...NOTHING_LOOKED_UP,
     }
     const asked = attestCapability('output.dlp', { detectors: ['jwt'] }, posture)
     assert.equal(asked.status, 'action-needed')

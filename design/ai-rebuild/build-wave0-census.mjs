@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-23',
-  atSpecFiles: 351,
+  atSpecFiles: 353,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -373,7 +373,17 @@ export const HARVEST = {
   // call site of its options helper had been swallowing two signature changes: X8's required
   // `hold` and, found by annotating that helper's return type, X1's `MeasuredFragment` gate. sol
   // unchanged at 809 and at its declared floor of five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2932 },
+  // 2945 after D7-I1, which CLOSES D7, over TWO new spec files and thirteen cases, both of them
+  // first specs rather than additions: `behavior_ai_audit_replication_control.spec.ts`, because no
+  // spec in the suite imported that control at all while it wrote `offsiteReplication: false` into
+  // the posture it attested from, and `behavior_ai_compliance_check.spec.ts`, which is the AI
+  // compliance doctor check's first spec of any kind. Two of the thirteen are REWRITES rather than
+  // additions and they are the ones worth the line: the parity case in
+  // `behavior_extraction_dlp_posture_capability.spec.ts` asserted `inspectBody: true` as inspected
+  // with no detector configured anywhere, so it held the defect as the contract, and it was watched
+  // failing against the shipped derivation planted back. sol unchanged at 809 and at its declared
+  // floor of five with the same five names, re-measured rather than carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2945 },
 }
 
 /**

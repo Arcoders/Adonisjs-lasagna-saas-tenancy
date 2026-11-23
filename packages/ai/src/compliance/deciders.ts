@@ -293,8 +293,11 @@ export const CAPABILITY_DECIDERS: Record<DecidedCapabilityId, Decider> = {
             kind: 'refused',
             reason: 'extraction_body_not_inspected',
             evidence:
-              'config.ai.extract.inspectBody is false, so the output detectors leave an extraction ' +
-              'body alone, and this obligation requires that they run over it.',
+              'No output detector runs over the body of a structured extraction, and this ' +
+              'obligation requires that one does. Both halves are needed and either can be the ' +
+              'missing one: config.ai.extract.inspectBody must be true, and ' +
+              'config.ai.outputDlp.detectors must name at least one detector, because the gate ' +
+              'composes no inspector for an empty list however the flag is set.',
           }
     }
     return inspected
@@ -302,8 +305,8 @@ export const CAPABILITY_DECIDERS: Record<DecidedCapabilityId, Decider> = {
           kind: 'refused',
           reason: 'extraction_body_inspected',
           evidence:
-            'config.ai.extract.inspectBody is true, so the output detectors run over an extraction ' +
-            'body, and this obligation requires that they leave it alone.',
+            'config.ai.extract.inspectBody is true and output detectors are configured, so they ' +
+            'run over an extraction body, and this obligation requires that they leave it alone.',
         }
       : {
           kind: 'holds',
@@ -349,55 +352,75 @@ export const CAPABILITY_DECIDERS: Record<DecidedCapabilityId, Decider> = {
     // surviving head: rows a stored receipt claims are off-site, gone from this database. So the
     // strongest sentence in the matrix was reachable from the state the matrix most needs to
     // refuse. An attestation is a worse place for that than a gauge, because somebody signs it.
-    const standing = report.replicationStanding
-    if (standing?.kind === 'current') {
+    //
+    // AND BOTH FACTS ARE READINGS SINCE D7-I1, so this is the first version of this decider that
+    // can tell "nothing is off-site" from "this report did not look". The order is unchanged: a
+    // measured standing decides, and the best-effort fan-out is what answers when no sink is
+    // configured.
+    const replication = report.replication
+    if (replication.kind === 'measured') {
+      const standing = replication.standing
+      switch (standing.kind) {
+        case 'current':
+          return {
+            kind: 'holds',
+            evidence:
+              'Every committed audit row is confirmed off-site by tenant:ai:audit:replicate, in ' +
+              'chain order and byte-identical to the export, under a receipt stored with the ' +
+              'high-water mark, and no mark sits above its chain head. The off-site copy ' +
+              're-verifies under the same chain walk.',
+          }
+        case 'behind':
+          return {
+            kind: 'refused',
+            reason: 'audit_replication_behind',
+            evidence:
+              `A replication sink is configured but ${standing.rows} row(s) are not ` +
+              'confirmed off-site, so those rows exist only in this database. The replication run ' +
+              'is either failing or not scheduled often enough.',
+          }
+        case 'above_head':
+          return {
+            kind: 'refused',
+            reason: 'audit_replication_above_head',
+            evidence:
+              `A replication mark stands ${standing.excess} row(s) ABOVE the surviving chain ` +
+              'head, so rows confirmed off-site under a stored receipt are no longer in this ' +
+              'database. This control cannot hold on a deployment that cannot show its own ' +
+              'chain: the off-site copy is the evidence, and whether it is intact is a question ' +
+              'for a re-walk of the exported segment rather than for this report.',
+          }
+      }
+    }
+    const destination = report.offsiteReplication
+    if (destination.kind === 'registered') {
       return {
         kind: 'holds',
         evidence:
-          'Every committed audit row is confirmed off-site by tenant:ai:audit:replicate, in ' +
-          'chain order and byte-identical to the export, under a receipt stored with the ' +
-          'high-water mark, and no mark sits above its chain head. The off-site copy re-verifies ' +
-          'under the same chain walk.',
+          `${destination.count} audit destination(s) are registered, so each committed row is ` +
+          'fanned out to an operator-owned sink after the canonical commit. Best-effort and ' +
+          'unreceipted: it does not record how far it got, so it cannot state which rows are ' +
+          'off-box. config.ai.audit.replication.sink plus tenant:ai:audit:replicate can.',
       }
     }
-    if (standing?.kind === 'behind') {
+    if (destination.kind === 'none') {
       return {
         kind: 'refused',
-        reason: 'audit_replication_behind',
+        reason: 'audit_replication_absent',
         evidence:
-          `A replication sink is configured but ${standing.rows} row(s) are not ` +
-          'confirmed off-site, so those rows exist only in this database. The replication run ' +
-          'is either failing or not scheduled often enough.',
+          'No audit destination is registered and no replication sink is configured, so the ' +
+          'chain exists only in this database.',
       }
     }
-    if (standing?.kind === 'above_head') {
-      return {
-        kind: 'refused',
-        reason: 'audit_replication_above_head',
-        evidence:
-          `A replication mark stands ${standing.excess} row(s) ABOVE the surviving chain head, so ` +
-          'rows confirmed off-site under a stored receipt are no longer in this database. This ' +
-          'control cannot hold on a deployment that cannot show its own chain: the off-site copy ' +
-          'is the evidence, and whether it is intact is a question for a re-walk of the exported ' +
-          'segment rather than for this report.',
-      }
+    // FAIL-HONEST, AND IT IS THE ARM THE LITERAL `false` MADE UNREACHABLE. Neither fact was
+    // looked up, so this report asserts neither: `undecidable` renders as `info` carrying the
+    // detail the caller wrote, which is a true and visibly deficient sentence in a document
+    // somebody signs. The shipped code said "no confirmed off-site copy" here, which is a claim
+    // about the deployment that nobody had checked.
+    return {
+      kind: 'undecidable',
+      evidence: `${destination.detail}. ${replication.detail}.`,
     }
-    return report.offsiteReplication
-      ? {
-          kind: 'holds',
-          evidence:
-            'At least one audit destination is registered, so each committed row is fanned out ' +
-            'to an operator-owned sink after the canonical commit. Best-effort and unreceipted: ' +
-            'it does not record how far it got, so it cannot state which rows are off-box. ' +
-            'config.ai.audit.replication.sink plus tenant:ai:audit:replicate can.',
-        }
-      : {
-          kind: 'refused',
-          reason: 'audit_replication_absent',
-          evidence:
-            'No audit destination is registered and no replication sink is configured, so the ' +
-            'chain exists only in this database.',
-        }
   },
 
   'training.optout': (_params, posture) =>

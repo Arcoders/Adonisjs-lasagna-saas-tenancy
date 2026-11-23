@@ -84,7 +84,14 @@ function attest(dlp: AIOutputDlpConfig | undefined, params: Readonly<Record<stri
   return attestCapability(
     'output.dlp',
     params,
-    reportPosture(config(dlp), { offsiteReplication: false })
+    // Neither off-site fact is this capability's subject, so the posture says it did not
+    // look at them rather than claiming they are absent. That one word is D7-I1: the
+    // literal `false` was a claim about the deployment written by a module that never
+    // resolved the registry.
+    reportPosture(config(dlp), {
+      offsiteReplication: { kind: 'unlooked', detail: 'the off-site facts are not the subject' },
+      replication: { kind: 'unlooked', detail: 'the off-site facts are not the subject' },
+    })
   )
 }
 

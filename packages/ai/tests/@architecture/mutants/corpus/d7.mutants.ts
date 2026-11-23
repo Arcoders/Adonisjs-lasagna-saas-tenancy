@@ -144,20 +144,31 @@ export const D7_MUTANTS = {
       id: 'mut.ai_d7_i2_an_unconfigured_deployment_reports_an_action',
       pattern: 'D7-I2',
       location: 'packages/ai/src/compliance/posture.ts',
-      // The `off` arm, which is the other half of the two-member decision.
-      anchor: "if (detectors.length === 0) return { kind: 'off' }",
+      // The `off` arm, which is the other half of the two-member decision. RE-ANCHORED BY
+      // D7-I1, which moved this line: the engagement test is `outputDlpEngaged` in
+      // `runtime/dlp_action.ts` now, because the gate composing an inspector and this arm
+      // were two spellings of one condition with a docblock asserting in prose that they
+      // agreed. The REPLACEMENT is byte-identical to the one this mutant shipped with, so
+      // the state it plants is the same state and the two oracles below redden for the same
+      // reason; what changed is that the old text is no longer what the file says.
+      anchor: "if (!outputDlpEngaged(ai?.outputDlp)) return { kind: 'off' }",
       replacement: "if (detectors.length < 0) return { kind: 'off' }",
+      // THIS MUTANT ACQUIRED A SCANNER FROM A LATER RAIL, which is what the `none` arm
+      // exists to report rather than to hide: rule 5's anti-inert half would have gone red
+      // over the `none` it used to carry. It was filed with two oracles and no guard, and
+      // all three oracles it has now still redden, measured with this planted ALONE and the
+      // typecheck still silent, because this is the state the two-member type does not
+      // forbid: "a deployment with no detector refuses whatever action is asked for" in
+      // `security_output_dlp_action_is_attested.spec.ts`, "hardened changes the observable
+      // deploy posture" in `behavior_ai_preset_expands_into_real_blocks.spec.ts`, and "the
+      // posture reports what INSPECTS, not what the host asked for", which is D7-I1's. What
+      // is new is rule 3 of the scan named below: a detector-length test outside the one
+      // owner is a red run in BOTH directions, so this plant trips it twice over, once for
+      // the second spelling it writes and once for the call it removes.
       caughtBy: {
-        kind: 'none',
-        ticket:
-          'TWO oracles, measured with this planted ALONE, and the typecheck is silent because this ' +
-          'is the state the two-member type does not forbid: "a deployment with no detector refuses ' +
-          'whatever action is asked for" in security_output_dlp_action_is_attested.spec.ts, and ' +
-          '"hardened changes the observable deploy posture" in ' +
-          'behavior_ai_preset_expands_into_real_blocks.spec.ts, which reddens only because that ' +
-          'assertion stopped counting detectors and reads the posture whole. The length check it ' +
-          'replaced would have stayed green over this plant, which is the second time in this rail ' +
-          'that a counter turned out not to be a locator.',
+        kind: 'scanner',
+        script: 'check-ai-posture-reading-minted.mjs',
+        auditor: 'auditPostureReadings',
       },
       severity: 'high',
       reviewed: '2026-11-18',

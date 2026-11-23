@@ -34,7 +34,53 @@ import { DEFAULT_AI_DLP_ACTION, type AiDlpAction } from '../config/constants.js'
  * `extraction/ai_extract_controller.ts:1186`) pass `ai?.outputDlp` straight from
  * `config.ai`, with no per-request override anywhere, which is what makes a posture
  * derived from config alone an honest statement about every request.
+ *
+ * ## THE FILE'S NAME IS NARROWER THAN ITS SUBJECT SINCE D7-I1
+ *
+ * It holds one resolver and one predicate now, which are the two answers the gate and the
+ * report must not reach separately. `check-ai-companion-brands.mjs` carries the same note
+ * about itself; renaming a module every rail reaches is a worse trade than a sentence
+ * here.
  */
 export function resolveDlpAction(onMatch: AiDlpAction | undefined): AiDlpAction {
   return onMatch ?? DEFAULT_AI_DLP_ACTION
+}
+
+/**
+ * Whether output inspection RUNS: the one predicate that decides it, for every reader.
+ *
+ * ## Why this is a function and was a sentence
+ *
+ * `extraction/output_gate.ts` composed no inspector when `detectors.length > 0` was
+ * false, `compliance/posture.ts` reported `kind: 'off'` when `detectors.length === 0`, and
+ * the posture's own docblock asserted in prose that "`kind: 'off'` here and an uninspected
+ * stream there are the same condition rather than two readings of it". That is a
+ * load-bearing claim in a comment, which `00-foundation.md` says has to become a type, a
+ * named spec or nothing. It is one call now, so the claim is checked by the compiler
+ * resolving one name.
+ *
+ * It is also what makes `DeployPosture.extractionBodyInspected` honest rather than
+ * flattering. That field read `config.ai.extract.inspectBody === true`, the host's REQUEST
+ * for inspection, so a deployment that turned the flag on and configured no detector
+ * attested to a regulator that an extraction body is inspected while the gate composed
+ * nothing. The honest answer is the conjunction, and the second half of it is this
+ * predicate.
+ *
+ * ## The limit, in the words `10-compliance-erasure.md` G1 uses
+ *
+ * This is an honest weak mechanism. A brand forces a value's shape and never its
+ * derivation, so nothing here stops a future author spelling the test again somewhere
+ * else; what it buys is one owner, a scan that makes a second spelling a red run
+ * (`scripts/check-ai-posture-reading-minted.mjs` rules 3 and 4), and a behavioural oracle
+ * where the parity spec used to assert the flag.
+ *
+ * The parameter is the structural slice rather than `AIOutputDlpConfig`, because the gate
+ * holds its policy as an optional option and the posture reads it off config: both pass
+ * `undefined` for "the host configured no block at all", and an absent block and an empty
+ * list are the same answer here on purpose.
+ */
+export function outputDlpEngaged(
+  dlp: { readonly detectors?: readonly string[] } | undefined
+): boolean {
+  return (dlp?.detectors?.length ?? 0) > 0
 }

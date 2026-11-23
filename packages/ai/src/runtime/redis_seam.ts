@@ -8,7 +8,8 @@
  * test double implements the commands that consumer issues rather than ioredis:
  * {@link AiRedisMemory} for the conversation-memory list ops, {@link AiRedisCompanion}
  * for the companion session, {@link AiRedisLock} for the purge dedup lock,
- * {@link AiRedisProbe} for the read-only doctor probe.
+ * {@link AiRedisProbe} for the read-only doctor probe, which since D7-I1 is a PING and
+ * nothing else.
  *
  * The two slices that own erasable data share one base, `RedisKeyspaceReader`, and
  * that overlap is deliberate rather than an accident of convenience: it is the exact
@@ -178,10 +179,25 @@ export interface AiRedisLock {
   del(key: string): Promise<unknown>
 }
 
-/** The `PING` + `options.keyPrefix` slice the read-only `ai_compliance` doctor probe uses. */
+/**
+ * The `PING` slice the read-only `ai_compliance` doctor probe uses.
+ *
+ * IT DECLARED `options?: { keyPrefix?: unknown }` AND THAT IS WHY IT LOST IT. The probe
+ * read `redis?.options?.keyPrefix` and tested `typeof keyPrefix === 'string'`, which
+ * folds "no prefix is configured" into "the prefix is set to something I cannot use" and
+ * reports both as nothing at all. The second of those is the one case
+ * `resolveKeyPrefix` refuses to let a sweep run on, because a `SCAN MATCH` would then
+ * miss every prefixed key: a right-to-erasure that erases nothing.
+ *
+ * So the field is gone from the slice rather than guarded at the call site, which is
+ * `10-compliance-erasure.md` G1's first clause applied to a seam: `redis?.options` is
+ * TS2339 here now, and the probe consumes a `KeyPrefixReading` minted by `readKeyPrefix`
+ * around the throw the resolver already performs. The sweeps are unaffected, because
+ * `options` is declared where they read it, on `RedisKeyspace`, and the real client
+ * satisfies both.
+ */
 export interface AiRedisProbe {
   ping(): Promise<unknown>
-  options?: { keyPrefix?: unknown }
 }
 
 /** The full host connection surface: every slice, satisfied by the real `'redis'` binding. */

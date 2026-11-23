@@ -3,7 +3,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { AI_FRAGMENT_MAX_CHARS, DEFAULT_AI_OUTPUT_OVERLAP_CHARS } from '../config/constants.js'
 import type { AIOutputDlpConfig, RedactOutput } from '../config/define_config.js'
 import type { FragmentGate, MeasuredFragment } from '../stream/fragment_pipeline.js'
-import { resolveDlpAction } from '../runtime/dlp_action.js'
+import { outputDlpEngaged, resolveDlpAction } from '../runtime/dlp_action.js'
 import { createDlpInspector, type DlpStats } from './output_dlp.js'
 import {
   chainOutputInspectors,
@@ -74,7 +74,12 @@ export function composeOutputGate(options: OutputGateOptions): FragmentGate {
   const inspectors: OutputInspector[] = []
 
   const detectors = options.dlp?.detectors ?? []
-  if (detectors.length > 0) {
+  // The engagement test is `runtime/dlp_action.ts`'s and not this file's, for the reason
+  // `resolveDlpAction` already lives there: `compliance/posture.ts` reports whether output
+  // inspection runs, and a posture that decided it from a second copy of this condition
+  // would be true by coincidence. The local above is the VALUE the inspector takes; the
+  // call below is the shared DECISION.
+  if (outputDlpEngaged(options.dlp)) {
     inspectors.push(
       createDlpInspector(
         { detectors, onMatch: resolveDlpAction(options.dlp?.onMatch) },

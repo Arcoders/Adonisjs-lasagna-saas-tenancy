@@ -4,6 +4,7 @@ import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 import { attestCapability } from './attest.js'
 import { reportPosture } from './posture.js'
 import type { CapabilityId } from './capabilities.js'
+import type { DestinationReading, ReplicationReading, UnlookedReading } from './readings.js'
 
 /**
  * The AI posture controls, surfaced by `tenant:compliance:report` the same way the
@@ -37,12 +38,51 @@ function ai(config: unknown): MultitenancyConfigWithAi['ai'] {
 }
 
 /**
+ * What the three capability controls say about the two facts they do not cite.
+ *
+ * These sentences are printed, not discarded: the decider renders an `undecidable`
+ * verdict as `info` carrying the reading's own `detail`, so this is the text an auditor
+ * meets in the report. It is deficient on purpose and visibly so, which is what a report
+ * that did not look is supposed to read like.
+ */
+const NOT_LOOKED_UP_HERE =
+  'This control did not look up whether a host audit destination is registered, because it ' +
+  'cites no obligation that depends on one'
+
+const NOT_MEASURED_HERE =
+  'It did not measure how far off-site replication stands either, for the same reason'
+
+/**
+ * Take a reading, and degrade to `unlooked` when the lookup itself fails.
+ *
+ * The catch is HERE rather than inside the mint, which is the division `readings.ts`
+ * argues for: a minter that swallowed its own error would hand back an
+ * assertion-shaped value for a read that never happened, and the free member exists so
+ * the site that knows which lookup failed can say so in one line. The failure sentence
+ * is printed by the report, so it names the subject rather than the exception.
+ */
+async function readOrUnlooked<T extends DestinationReading | ReplicationReading>(
+  read: () => Promise<T>,
+  failure: string
+): Promise<T | UnlookedReading> {
+  try {
+    return await read()
+  } catch {
+    return { kind: 'unlooked', detail: failure }
+  }
+}
+
+/**
  * Build a control that reports exactly one capability's attestation.
  *
- * `offsiteReplication` is the one posture fact that needs a container lookup, and
- * these three controls do not depend on it, so it is reported as false rather than
- * plumbed. Stating that here beats leaving a reader to wonder: the generated controls,
- * which DO cite `audit.replication.offsite`, resolve it properly.
+ * The two off-site facts need a container lookup, and these three controls do not cite
+ * the capability that reads them, so they say they did not look. That is one word
+ * different from what they used to say and it is the whole of D7-I1's first clause:
+ * `offsiteReplication: false` is a CLAIM about the deployment, written by a module that
+ * never resolved the registry, and it made every attestation this package produced read
+ * "no confirmed off-site copy" whatever the host had registered. `unlooked` is free to
+ * write for exactly this case, and the generated controls, which DO cite
+ * `audit.replication.offsite`, mint the real readings.
  */
 function attestationControl(
   id: string,
@@ -61,7 +101,10 @@ function attestationControl(
       const attestation = attestCapability(
         capability,
         {},
-        reportPosture(ai(config), { offsiteReplication: false })
+        reportPosture(ai(config), {
+          offsiteReplication: { kind: 'unlooked', detail: NOT_LOOKED_UP_HERE },
+          replication: { kind: 'unlooked', detail: NOT_MEASURED_HERE },
+        })
       )
       return {
         // An unmet posture is a FINDING only when something required it. These three
@@ -120,31 +163,53 @@ export const aiRightToErasureControl: ComplianceControl = attestationControl(
  * generates the cited control from this same attestation, so the two can never
  * disagree about what one posture means.
  *
- * Unlike its siblings this one needs a database fact (how far behind replication is),
- * which is why it resolves its own posture instead of using `attestationControl`. The
- * lookup is injected so the control stays testable without an app, and a failure to
- * read it degrades to "not measured" rather than to "up to date": a compliance report
- * that quietly reports zero lag because a query failed is worse than one that says it
- * could not tell.
+ * Unlike its siblings this one needs TWO lookups neither the request path nor a bare
+ * process can do, which is why it resolves its own posture instead of using
+ * `attestationControl`: whether any audit destination is registered (a container
+ * resolution) and how far off-site replication stands (a query). Both are injected so the
+ * control stays testable without an app, and a failure to take either degrades to "I did
+ * not look" rather than to "nothing is off-site": a compliance report that quietly
+ * reports no off-site copy because a lookup failed is worse than one that says it could
+ * not tell.
+ *
+ * ONE OF THE TWO USED TO BE A LITERAL, which is D7-I1's own location. This control wrote
+ * `offsiteReplication: false` into the posture it built, so the strongest arm the decider
+ * had was unreachable on every deployment and every attestation read "no confirmed
+ * off-site copy" whatever the host had registered. The sentence above was true of the
+ * standing and false of the destination for as long as both sat on the same line.
  */
-export function aiAuditReplicationControl(
-  readStanding: () => Promise<ReplicationStanding | null>
-): ComplianceControl {
+export function aiAuditReplicationControl(deps: {
+  readonly readDestinations: () => Promise<DestinationReading>
+  readonly readReplication: () => Promise<ReplicationReading>
+}): ComplianceControl {
   return {
     id: 'ai-audit-offsite-replication',
     title: 'AI audit off-site replication',
     frameworks: [],
     async detect({ config }) {
-      let standing: ReplicationStanding | null = null
-      try {
-        standing = await readStanding()
-      } catch {
-        /* not measured; the attestation reads that as "no confirmed off-site copy" */
-      }
+      // Both readings are taken HERE and were half-taken before: the standing was read and
+      // the destination was the literal `false` this control had no business asserting, so
+      // a host with a registered destination was attested as having none. A failed lookup
+      // degrades to `unlooked`, which the decider answers `undecidable` and the report
+      // renders as the sentence below rather than as an absence.
+      const [destinations, replication] = await Promise.all([
+        readOrUnlooked(deps.readDestinations, 'the audit destination registry could not be read'),
+        readOrUnlooked(deps.readReplication, 'the off-site replication marks could not be read'),
+      ])
+      // The softening below asks one question, "was anything measured", and that is one
+      // boolean rather than the four-member reading D7-I2 owns. It is spelled against the
+      // standing for that reason: the two readings that collapse into this `null`, nobody
+      // looked and no sink is wired, are still one value here, which is what the open row
+      // at this line records.
+      const standing: ReplicationStanding | null =
+        replication.kind === 'measured' ? replication.standing : null
       const attestation = attestCapability(
         'audit.replication.offsite',
         {},
-        reportPosture(ai(config), { offsiteReplication: false, replicationStanding: standing })
+        reportPosture(ai(config), {
+          offsiteReplication: destinations,
+          replication,
+        })
       )
       return {
         // A configured-but-lagging deployment DOES keep `action-needed` here, unlike the

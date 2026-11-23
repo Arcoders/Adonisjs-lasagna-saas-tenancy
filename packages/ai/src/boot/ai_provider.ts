@@ -74,7 +74,6 @@ import {
   tenantsByStanding,
   unprotectedRows,
   worstReplicationStanding,
-  type ReplicationStanding,
 } from '../audit/audit_replication.js'
 import AiAuditAnomalyWatcher, {
   wireAiAuditAnomalyWatcher,
@@ -138,6 +137,12 @@ import {
   aiEmbeddingRetentionControl,
   aiRightToErasureControl,
 } from '../compliance/ai_compliance_controls.js'
+import {
+  readAuditDestinations,
+  readReplicationStanding,
+  type DestinationReading,
+  type ReplicationReading,
+} from '../compliance/readings.js'
 import { aiComplianceCheck } from '../diagnostics/ai_compliance_check.js'
 import { aiCompliancePolicyCheck } from '../diagnostics/ai_compliance_policy_check.js'
 import AiPolicyEngine, { policyDigestOf } from '../compliance/policy_engine.js'
@@ -1039,7 +1044,12 @@ export default definePlugin({
       // The off-site posture, reading the live lag rather than the config alone: a
       // configured sink whose cron stopped firing is exactly the state a config-only
       // control would report as satisfied while the evidence quietly aged.
-      compliance.register(aiAuditReplicationControl(() => readReplicationStanding(app)))
+      compliance.register(
+        aiAuditReplicationControl({
+          readDestinations: () => readDestinationReading(app),
+          readReplication: () => readReplicationReading(app),
+        })
+      )
       // The generated half of the matrix. One control per host-authored obligation,
       // its citation from the profile and its evidence from what this library can
       // attest to, so `tenant:compliance:report --framework=<anything>` works the day a
@@ -1047,13 +1057,12 @@ export default definePlugin({
       if (config.ai.compliance) {
         const generated = generateComplianceControls({
           compliance: config.ai.compliance,
-          offsiteReplication: async () => {
-            // Resolved per report rather than captured at boot: a host may register a
-            // destination in its own ready(), after this runs.
-            const registry = await app.container.make(AuditLogDestinationRegistry)
-            return registry.list().length > 0
-          },
-          replicationStanding: () => readReplicationStanding(app),
+          // Resolved per report rather than captured at boot: a host may register a
+          // destination in its own ready(), after this runs. Both are minted readings, so a
+          // control that cites `audit.replication.offsite` is answered from a lookup rather
+          // than from whatever the call site felt like writing.
+          offsiteReplication: () => readDestinationReading(app),
+          replication: () => readReplicationReading(app),
         })
         for (const control of generated) compliance.register(control)
       }
@@ -1327,31 +1336,60 @@ function backofficeWiring(app: ApplicationService): { connectionName: string; sc
 }
 
 /**
- * Where the fleet's off-site copy stands right now, or null when no sink is configured.
+ * Where the fleet's off-site copy stands right now, as a minted reading.
  *
- * `null` and `{ kind: 'current' }` are deliberately different answers and both callers depend on
- * the distinction: `current` means every committed row is confirmed elsewhere AND no mark sits
- * above its head, null means nobody has looked or nothing is wired. A helper that collapsed them
- * would let an unconfigured deployment report the strongest posture in the compliance matrix.
+ * `unlooked` and `{ kind: 'measured', standing: { kind: 'current' } }` are deliberately
+ * different answers and every caller depends on the distinction: `current` means every
+ * committed row is confirmed elsewhere AND no mark sits above its head, `unlooked` means nobody
+ * has looked or nothing is wired. A helper that collapsed them would let an unconfigured
+ * deployment report the strongest posture in the compliance matrix.
  *
- * A failed read returns null for the same reason: a report that quietly claims the healthiest
- * standing because a query failed is worse than one that says it could not tell.
+ * A failed read degrades to `unlooked` for the same reason, and the catch is HERE rather than in
+ * the mint: `readReplicationStanding` does not swallow, so what reaches a report is either a
+ * reading somebody took or a sentence naming the lookup that failed.
  *
  * IT RETURNED A NUMBER UNTIL A8 AND THE NUMBER WAS THE DEFECT ONE LAYER ON. `readReplicationLag`
  * answered `worstReplicationLag`, which clamped a mark above the surviving head to zero, and zero
  * is what the compliance decider reads as "every committed audit row is confirmed off-site" in an
  * ATTESTATION. So the strongest sentence in the matrix was reachable from the state the matrix most
  * needs to refuse, which is worse than the gauge case the invariant was filed about.
+ *
+ * IT RETURNED A BARE `ReplicationStanding | null` UNTIL D7-I1, and the null was free to write:
+ * any call site could hand a report `{ kind: 'current' }` without having read a single mark,
+ * which is the cheapest forgery in the file and the strongest claim in the document.
  */
-async function readReplicationStanding(
-  app: ApplicationService
-): Promise<ReplicationStanding | null> {
+async function readReplicationReading(app: ApplicationService): Promise<ReplicationReading> {
   try {
-    const replicator = await app.container.make(AiAuditReplicator)
-    if (!replicator.configured) return null
-    return worstReplicationStanding(await replicator.positions())
+    return await readReplicationStanding(await app.container.make(AiAuditReplicator))
   } catch {
-    return null
+    return {
+      kind: 'unlooked',
+      detail:
+        'the off-site replication marks could not be read from this database, so how far ' +
+        'replication stands is unknown rather than current',
+    }
+  }
+}
+
+/**
+ * Whether any host audit destination is registered, as a minted reading.
+ *
+ * Resolved per report rather than captured at boot, because a host may register a destination
+ * in its own `ready()`, after this provider runs. THE THREE CAPABILITY CONTROLS DO NOT CALL
+ * THIS and say so instead: `ai_compliance_controls.ts` wrote `offsiteReplication: false` into
+ * the posture it built, so the decider's strongest arm was unreachable on every deployment,
+ * which is D7-I1's own location.
+ */
+async function readDestinationReading(app: ApplicationService): Promise<DestinationReading> {
+  try {
+    return readAuditDestinations(await app.container.make(AuditLogDestinationRegistry))
+  } catch {
+    return {
+      kind: 'unlooked',
+      detail:
+        'the host audit destination registry could not be resolved, so whether any off-site ' +
+        'sink is registered is unknown rather than no',
+    }
   }
 }
 

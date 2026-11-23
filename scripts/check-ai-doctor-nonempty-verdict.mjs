@@ -293,6 +293,11 @@ export const DOCTOR_CODES = Object.freeze([
   'ai_compliance_policy_obligation_expired',
   'ai_compliance_policy_posture',
   'ai_compliance_redis_key_prefix',
+  // D7-I1's. A prefix that is PRESENT but not a string is the one value `resolveKeyPrefix`
+  // refuses to let a sweep run on, and the check used to report it by returning `[]`, which in a
+  // doctor report is the shape of "I looked and nothing is wrong". It is W8's own subject
+  // arriving in a check W8 did not file.
+  'ai_compliance_redis_key_prefix_unresolvable',
   'ai_compliance_redis_unreachable',
   'ai_cost_dynamic_plans',
   'ai_cost_no_operator_ceiling',
