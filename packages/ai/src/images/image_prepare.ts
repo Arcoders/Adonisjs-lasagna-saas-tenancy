@@ -26,7 +26,12 @@
  */
 import type { ImagePreparer, PreparedImage } from '../config/image_preparer.js'
 import type { AIImageRefusal, AIImageRejectCode, VisionSettings } from './image_gate.js'
-import { IMAGE_FAULT, matchImageSignature, readImageDimensions } from './image_gate.js'
+import {
+  compareDeclaredGeometry,
+  IMAGE_FAULT,
+  matchImageSignature,
+  readImageDimensions,
+} from './image_gate.js'
 import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 
 /**
@@ -154,6 +159,32 @@ function admitReturnedImage(returned: unknown, settings: VisionSettings): ImageP
       'preparer_returned_junk',
       `the image preparer returned ${actual} bytes while declaring ${declared}`
     )
+  }
+
+  // M2. BETWEEN THE SIGNATURE CHECK AND THE GEOMETRY-PRESENCE CHECK, which is where the comparison
+  // belongs and where it was missing: this function reproduced four of `checkPreparedShape`'s
+  // checks and dropped precisely this one, so two implementations of image admission existed and
+  // the complete one was the one production never ran. A declared size is what the request is
+  // PRICED on, so a declaration that contradicts its own bytes is a billing error rather than a
+  // cosmetic one, and the fault is the host seam's because a client cannot influence it.
+  //
+  // It runs on the declaration only when there IS one, which is why it sits above the presence
+  // check reading the same two fields rather than below it: a preparer that declared nothing has
+  // nothing to compare, and `preparer_declared_no_dimensions` is the honest answer to that.
+  if (isPositiveInteger(candidate.width) && isPositiveInteger(candidate.height)) {
+    const geometry = compareDeclaredGeometry({
+      bytes,
+      declared: { width: candidate.width, height: candidate.height },
+      signatures: settings.signatures,
+    })
+    if (geometry === 'mismatch') {
+      return refuse(
+        'preparer_geometry_mismatch',
+        `the image preparer declared ${candidate.width}x${candidate.height} but the bytes it ` +
+          'returned say otherwise; the declared size is what the request is priced on, so the ' +
+          'two disagreeing is a billing error and not a cosmetic one'
+      )
+    }
   }
 
   const { width, height } = candidate

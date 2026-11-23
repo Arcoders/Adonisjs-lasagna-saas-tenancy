@@ -198,6 +198,89 @@ test.group('behavior: preparing an image through the host seam', () => {
     assert.equal(outcome.image.width, 512)
   })
 
+  test('A DECLARATION THAT CONTRADICTS ITS OWN BYTES IS REFUSED, which nothing used to check', async ({
+    assert,
+  }) => {
+    // M2. The case above is this rail's regression guard rather than an incidental neighbour: it
+    // declares 512 by 384 against a 512 by 384 fixture, so it is structurally incapable of
+    // exhibiting this defect while its TITLE asserts the trust that was the bug. Both must hold,
+    // and they do: a declared size beats a measured one, and a declared size that the bytes
+    // contradict is not a size at all.
+    //
+    // THE COMPARISON ALREADY EXISTED AND WAS IN THE WRONG BUILDING. `checkPreparedShape` in
+    // `testing/conformance.ts` has compared declared against measured all along, and
+    // `admitReturnedImage` reproduced four of its five checks and dropped precisely this one, so
+    // production ran the incomplete implementation. One exported comparator now serves both.
+    const outcome = await prepare({
+      preparer: preparerOf(async () => ({
+        bytes: png(512, 384),
+        mediaType: 'image/png',
+        width: 100_000,
+        height: 100_000,
+      })),
+    })
+    assert.isFalse(outcome.ok)
+    assert.equal(outcome.ok === false && outcome.reason, 'preparer_geometry_mismatch')
+    assert.equal(outcome.ok === false && outcome.fault, 'host_seam')
+  })
+
+  test('AND IT STILL REFUSES WITH A HOST SIGNATURE REGISTERED OVER THE PNG MAGIC', async ({
+    assert,
+  }) => {
+    // The disarm the first design had no answer to, and it is reachable rather than theoretical:
+    // `resolveVisionSettings` consults host signatures FIRST, deliberately, so a host can accept a
+    // format this library has not heard of. The same mechanism lets a host claim the PNG magic for
+    // a media type nothing can measure, which would make every comparison answer `unmeasurable`
+    // and leave every declaration standing.
+    //
+    // The second pass measures against the BUILT-IN table alone, which the host cannot reach, so
+    // the refusal survives. That is what makes M2's fail posture true rather than aspirational:
+    // the defence is against a buggy or HOSTILE preparer, and the hostile half needs a table the
+    // host does not control.
+    const disarmed = resolveVisionSettings({
+      signatures: [
+        { mediaType: 'image/x-anything', match: [{ offset: 0, hex: '89504e470d0a1a0a' }] },
+      ],
+    })
+    const outcome = await prepare({
+      settings: disarmed,
+      preparer: preparerOf(async () => ({
+        bytes: png(512, 384),
+        mediaType: 'image/x-anything',
+        width: 100_000,
+        height: 100_000,
+      })),
+    })
+    assert.isFalse(outcome.ok)
+    assert.equal(outcome.ok === false && outcome.reason, 'preparer_geometry_mismatch')
+  })
+
+  test('a format outside the built-in table stays UNMEASURABLE and its declaration stands', async ({
+    assert,
+  }) => {
+    // The residue M2 declares rather than hides, and the direction that keeps the two cases above
+    // from being satisfied by refusing everything. A host that registered a signature for a real
+    // format this library cannot measure still gets its AVIF through, because nothing here decodes
+    // an image and nothing should: a hand-rolled decoder over untrusted bytes is a worse defect
+    // than the one it closes. That residue is bounded by M1's ceilings and not by this invariant.
+    const avif = resolveVisionSettings({
+      signatures: [{ mediaType: 'image/avif', match: [{ offset: 0, hex: '0000001c' }] }],
+    })
+    const bytes = new Uint8Array(64)
+    bytes.set([0x00, 0x00, 0x00, 0x1c], 0)
+    const outcome = await prepare({
+      settings: avif,
+      preparer: preparerOf(async () => ({
+        bytes,
+        mediaType: 'image/avif',
+        width: 4_000,
+        height: 3_000,
+      })),
+    })
+    assert.isTrue(outcome.ok)
+    assert.equal(outcome.ok === true && outcome.image.width, 4_000)
+  })
+
   test('a preparer that hangs is cut off at the deadline, even ignoring its signal', async ({
     assert,
   }) => {

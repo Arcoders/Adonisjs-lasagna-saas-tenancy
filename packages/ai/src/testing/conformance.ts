@@ -16,8 +16,8 @@ import { admitModelCatalog } from '../egress/model_catalog.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import {
   BUILTIN_AI_IMAGE_SIGNATURES,
+  compareDeclaredGeometry,
   matchImageSignature,
-  readImageDimensions,
 } from '../images/image_gate.js'
 
 /**
@@ -424,15 +424,30 @@ function checkPreparedShape(prepared: PreparedImage, label: string): string[] {
   if (typeof prepared.mediaType === 'string' && prepared.mediaType.toLowerCase() !== actual) {
     problems.push(`the ${label} came back as ${actual} bytes while declaring ${prepared.mediaType}`)
   }
-  const measured = readImageDimensions(bytes, actual)
+  // M2. THE SHARED COMPARATOR, and this call is the reason it exists: this harness and
+  // `admitReturnedImage` each had their own comparison, except that production's was MISSING, so
+  // the complete implementation was the one no request ever ran. One exported pure function with
+  // the signature table as a parameter removes more duplication than the rewrite the first design
+  // proposed, which was to have this harness call `prepareImage` and which could not work:
+  // `checkAbortHonored` hands an already-aborted signal and would become structurally unable to
+  // fail, `checkMetadataStripped` and the EXIF check need the returned `PreparedImage` that
+  // `ImagePrepareOutcome` deliberately withholds on refusal, and `prepareImage` needs
+  // `VisionSettings` this harness does not have. A multi-problem report and a first-refusal gate
+  // are not interchangeable.
+  //
+  // THE TABLE IS THE BUILT-IN ONE, which is why the second pass is a no-op here and the verdict is
+  // unchanged for a conforming preparer: for the harness the host table IS the built-in table.
   if (
-    measured !== null &&
-    (measured.width !== prepared.width || measured.height !== prepared.height)
+    compareDeclaredGeometry({
+      bytes,
+      declared: { width: prepared.width, height: prepared.height },
+      signatures: BUILTIN_AI_IMAGE_SIGNATURES,
+    }) === 'mismatch'
   ) {
     problems.push(
       `the ${label} declared ${prepared.width}x${prepared.height} but its header says ` +
-        `${measured.width}x${measured.height}: the declared size is what the request is priced ` +
-        `on, so the two disagreeing is a billing error, not a cosmetic one`
+        `otherwise: the declared size is what the request is priced on, so the two disagreeing ` +
+        `is a billing error, not a cosmetic one`
     )
   }
   return problems

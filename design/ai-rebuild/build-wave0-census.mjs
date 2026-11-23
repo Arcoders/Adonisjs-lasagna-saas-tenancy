@@ -426,7 +426,18 @@ export const HARVEST = {
   // it either, both cases landing in a file that already existed. Fixed forward here rather than
   // hidden, which is the posture P6's own stale harvest set: the measurement is more useful
   // recorded than quiet. Read the run and not the row.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2996 },
+  // 2999 after M2, which CLOSES D11, over no new spec file and three cases in
+  // `behavior_image_prepare.spec.ts`, so `atSpecFiles` cannot see this rail either. The three are
+  // the whole invariant: a preparer declaring 100,000 square against a 512 by 384 fixture refuses
+  // with `preparer_geometry_mismatch`; the SAME case still refuses with a host signature
+  // registered over the PNG magic, which is the disarm the first design had no answer to and which
+  // the second pass against the built-in table alone defeats; and a real format outside that table
+  // stays `unmeasurable` with its declaration standing, which is the residue M2 declares rather
+  // than hides. Their neighbour, "a well-behaved preparer wins over the header", is this wave's
+  // regression guard and stayed green throughout: it declares 512 by 384 against a 512 by 384
+  // fixture, so it is structurally incapable of exhibiting the defect while its TITLE asserts the
+  // trust that was the bug. sol unchanged at 809 and at its declared floor of five.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2999 },
 }
 
 /**

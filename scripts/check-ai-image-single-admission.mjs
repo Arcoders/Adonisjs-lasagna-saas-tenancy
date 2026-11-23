@@ -72,6 +72,18 @@ export const DEPENDED_GUARD = 'scripts/check-ai-invariant-14.mjs'
 /** The brands. Both halves, because the geometry one is what reaches the price. */
 export const BRANDS = ['AdmittedImagePart', 'AdmittedImageGeometry']
 
+/** M2's shared comparator. One implementation, two callers. */
+export const COMPARATOR = 'compareDeclaredGeometry'
+
+/** The only modules that may read a header. A third is a third place the comparison re-derives. */
+export const HEADER_READERS = [MINT_MODULE, 'packages/ai/src/images/image_prepare.ts']
+
+/** Both callers the comparator must keep: the production refusal and the conformance harness. */
+export const COMPARATOR_CALLERS = [
+  'packages/ai/src/images/image_prepare.ts',
+  'packages/ai/src/testing/conformance.ts',
+]
+
 /**
  * Strip comments AND string contents.
  *
@@ -247,13 +259,76 @@ export function checkMechanismIsReached(files, dependedSource) {
   return problems
 }
 
-/** The four rules over one corpus. `depended` is the source of the guard rule 4 asserts. */
+/**
+ * Rule 5: the header reader has two callers and the comparator has one implementation.
+ *
+ * M2 (D11-I2), folded in here rather than given its own file, and the subject is the same one:
+ * M1's title says an image becomes a payload or a price only as a value the admission minted, and
+ * M2's is that the admission has ONE implementation of the declared-versus-measured comparison.
+ * The defect was a second one: `checkPreparedShape` in `testing/conformance.ts` compared declared
+ * against measured, `admitReturnedImage` reproduced four of its five checks and dropped precisely
+ * that one, and the complete implementation was the one production never ran.
+ *
+ * `readImageDimensions` is the subject because the comparison is what a caller writes AROUND it. A
+ * third module reading a header is a third place the comparison can be re-derived, which is the
+ * drift that produced the defect. When this landed the rule reported exactly the one call pair
+ * that had to move, `conformance.ts`'s import and its call.
+ *
+ * Both directions, and the second is the one that matters: `compareDeclaredGeometry` must be
+ * reached by BOTH the production refusal and the harness, because a shared comparator with one
+ * caller is two implementations again with extra ceremony.
+ */
+export function checkOneComparator(files) {
+  const problems = []
+  const readers = []
+  const comparators = []
+
+  for (const file of files) {
+    const bare = stripCommentsAndStrings(file.source)
+    if (/\breadImageDimensions\s*\(/.test(bare)) readers.push(file.path)
+    if (new RegExp(`\\b${COMPARATOR}\\s*\\(`).test(bare)) comparators.push(file.path)
+  }
+
+  for (const path of readers) {
+    if (HEADER_READERS.includes(path)) continue
+    problems.push(
+      `${path}: calls \`readImageDimensions\`, and the only two modules that may are ` +
+        `${HEADER_READERS.join(' and ')}. A third module reading a header is a third place the ` +
+        'declared-versus-measured comparison can be re-derived, which is the drift that produced ' +
+        'the defect: two implementations of image admission existed and the complete one was the ' +
+        'one production never ran.'
+    )
+  }
+  for (const path of HEADER_READERS) {
+    if (!files.some((file) => file.path === path)) {
+      problems.push(
+        `${path} is not in the scanned set, so this rule would report OK having examined nothing. ` +
+          'It is one of the two modules allowed to read a header.'
+      )
+    }
+  }
+
+  for (const path of COMPARATOR_CALLERS) {
+    if (!files.some((file) => file.path === path)) continue
+    if (comparators.includes(path)) continue
+    problems.push(
+      `${path} does not call \`${COMPARATOR}\`. A shared comparator with one caller is two ` +
+        'implementations again with extra ceremony, and which of the two stopped calling decides ' +
+        'what broke: production silently stops refusing a mis-declaring preparer, and the harness ' +
+        'silently starts certifying one.'
+    )
+  }
+  return problems
+}
+
+/** The five rules over one corpus. `depended` is the source of the guard rule 4 asserts. */
 export function auditSingleAdmission(files, depended = null) {
   return [
     ...checkCastIsSoleSited(files),
     ...checkPredicateIsExempted(files),
     ...checkAccumulatorIsNotReset(files),
     ...checkMechanismIsReached(files, depended),
+    ...checkOneComparator(files),
   ]
 }
 
@@ -267,7 +342,7 @@ function run() {
   const problems = auditSingleAdmission(files, depended)
   if (problems.length > 0) {
     console.error(
-      `check-ai-image-single-admission: ${problems.length} D11-I1 violation(s):\n  ` +
+      `check-ai-image-single-admission: ${problems.length} D11-I1/D11-I2 violation(s):\n  ` +
         problems.join('\n  ')
     )
     process.exit(1)
@@ -275,7 +350,8 @@ function run() {
   console.log(
     `check-ai-image-single-admission: OK (${files.length} file(s); the brand is cast only in ` +
       `${MINT_MODULE}, narrowed only in ${PREDICATE_MODULE}, no \`sofar\` is reset by a literal, ` +
-      `${CONSTRUCTOR} is reached, and ${DEPENDED_GUARD} still holds the rule this one leans on).`
+      `${CONSTRUCTOR} is reached, ${DEPENDED_GUARD} still holds the rule this one leans on, and ` +
+      `${COMPARATOR} has ${HEADER_READERS.length} header reader(s) and both of its callers).`
   )
 }
 
@@ -307,7 +383,17 @@ function selfTest() {
     '      const admitted = admitPreparedPart({ image, settings, sofar: parts })\n'
   )
   const depended = 'export function auditContentProjection(files) {}\nconst PARTS_CONSTRUCT = /x/\n'
-  const clean = () => [goodMint, goodPredicate, goodCaller]
+  // The clean corpus carries rule 5's subjects too, since `auditSingleAdmission` runs all five:
+  // the mint reads a header, and both declared callers reach the comparator.
+  const goodReader = {
+    path: HEADER_READERS[1],
+    source: '  compareDeclaredGeometry({ bytes, declared, signatures })\n',
+  }
+  const goodHarness = {
+    path: COMPARATOR_CALLERS[1],
+    source: '  compareDeclaredGeometry({ bytes, declared, signatures })\n',
+  }
+  const clean = () => [goodMint, goodPredicate, goodCaller, goodReader, goodHarness]
 
   check('the clean corpus passes', auditSingleAdmission(clean(), depended).length === 0)
 
@@ -439,6 +525,50 @@ function selfTest() {
     checkMechanismIsReached(clean(), null).some((p) => p.includes('could not be read'))
   )
   check('the depended guard intact passes', checkMechanismIsReached(clean(), depended).length === 0)
+
+  // Rule 5.
+  const prepareModule = (body) => ({ path: HEADER_READERS[1], source: body })
+  const harness = (body) => ({ path: COMPARATOR_CALLERS[1], source: body })
+  const readers = () => [
+    mint('  return readImageDimensions(bytes, mediaType)\n'),
+    prepareModule('  compareDeclaredGeometry({ bytes, declared, signatures })\n'),
+    harness('  compareDeclaredGeometry({ bytes, declared, signatures })\n'),
+  ]
+
+  check('the clean comparator corpus passes rule 5', checkOneComparator(readers()).length === 0)
+  check(
+    'A THIRD MODULE READING A HEADER FAILS, which is the one call pair this rule had to move',
+    checkOneComparator([...readers(), harness('  readImageDimensions(bytes, actual)\n')]).some(
+      (p) => p.includes('conformance.ts')
+    )
+  )
+  check(
+    'BOTH DIRECTIONS: production dropping the comparator fails',
+    checkOneComparator([
+      mint('  return readImageDimensions(bytes, mediaType)\n'),
+      prepareModule('  return refuse(reason, detail)\n'),
+      harness('  compareDeclaredGeometry({})\n'),
+    ]).some((p) => p.includes('image_prepare.ts does not call'))
+  )
+  check(
+    'and the HARNESS dropping it fails too, which is the half that silently certifies a liar',
+    checkOneComparator([
+      mint('  return readImageDimensions(bytes, mediaType)\n'),
+      prepareModule('  compareDeclaredGeometry({})\n'),
+      harness('  problems.push(label)\n'),
+    ]).some((p) => p.includes('conformance.ts does not call'))
+  )
+  check(
+    'ANTI-INERT: a header reader missing from the set fails rather than passing over nothing',
+    checkOneComparator([prepareModule('  compareDeclaredGeometry({})\n')]).some((p) =>
+      p.includes('examined nothing')
+    )
+  )
+  check(
+    'a header read named only in a comment is not a read',
+    checkOneComparator([...readers(), harness('  // readImageDimensions(bytes, actual) moved\n')])
+      .length === 0
+  )
 
   console.log(`check-ai-image-single-admission self-test: ${pass}/${pass + fail} cases passed`)
   if (fail > 0) process.exit(1)

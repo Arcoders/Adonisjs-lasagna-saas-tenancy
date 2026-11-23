@@ -639,6 +639,70 @@ function reject(reason: AIImageRejectCode, detail: string): AIImageAdmission {
   return { ok: false, reason, detail, fault: IMAGE_FAULT[reason] }
 }
 
+/** What {@link compareDeclaredGeometry} answers. Three members, because the domain has three. */
+export type DeclaredGeometryVerdict = 'match' | 'mismatch' | 'unmeasurable'
+
+/**
+ * Does what a preparer DECLARED about an image agree with what its bytes say?
+ *
+ * M2 of `16-images.md`, and the finding it answers is not "write a new check": **this comparison
+ * already existed, in the conditional form all three lenses asked for, and it was in the wrong
+ * building.** `checkPreparedShape` in `testing/conformance.ts` compared declared against measured
+ * and `admitReturnedImage` reproduced four of its five checks and dropped precisely this one, so
+ * there were two implementations of image admission and the complete one was the one production
+ * never ran. What this buys over a review note is three things: a second implementation is a red
+ * build, the harness and production share one verdict function by construction, and the built-in
+ * fallback below removes a config-level disarm the first design had no answer to.
+ *
+ * ## WHY THREE MEMBERS AND NEVER A BOOLEAN
+ *
+ * The domain is genuinely three-valued, and per the foundation's first trap **widening a boolean
+ * into a truthy union forces nothing**, which is why this never returns one to be widened. A format
+ * outside the built-in table is a real format nobody here can measure, which is not the same answer
+ * as a declaration that contradicts its bytes.
+ *
+ * ## THE SECOND PASS IS THE HOSTILE HALF, AND IT IS REACHABLE
+ *
+ * `resolveVisionSettings` puts host signatures FIRST, deliberately, so a host can accept a format
+ * this library has not heard of. That also means a host can register
+ * `{ mediaType: 'image/x-anything', match: [{ offset: 0, hex: '89504e470d0a1a0a' }] }` over the PNG
+ * magic, which makes every PNG resolve to a media type `readImageDimensions` cannot measure and
+ * every comparison answer `unmeasurable`. So when the first pass cannot measure, this measures
+ * again against {@link BUILTIN_AI_IMAGE_SIGNATURES} ALONE, which the host cannot reach. That is
+ * what makes the fail posture true rather than aspirational: the defence is against a buggy or
+ * hostile preparer, and the hostile half needs a table the host does not control.
+ *
+ * ## WHAT IS NOT CLOSED
+ *
+ * Nothing in TypeScript stops a future author deleting the call from `admitReturnedImage` again:
+ * the scan sees a call site, not a missing call, and the defence against deletion is one
+ * behavioural mutant. **An honest weak mechanism, in those words.** And a format genuinely outside
+ * the built-in table stays `unmeasurable`, which leaves the declaration standing; that residue is
+ * bounded by M1's ceilings and not by this invariant.
+ */
+export function compareDeclaredGeometry(options: {
+  readonly bytes: Uint8Array
+  readonly declared: ImageDimensions
+  readonly signatures: readonly AIImageSignature[]
+}): DeclaredGeometryVerdict {
+  const { bytes, declared, signatures } = options
+  const measured =
+    measureThrough(bytes, signatures) ?? measureThrough(bytes, BUILTIN_AI_IMAGE_SIGNATURES)
+  if (measured === null) return 'unmeasurable'
+  return measured.width === declared.width && measured.height === declared.height
+    ? 'match'
+    : 'mismatch'
+}
+
+/** Resolve the media type through one table and read the header, or null for either failing. */
+function measureThrough(
+  bytes: Uint8Array,
+  signatures: readonly AIImageSignature[]
+): ImageDimensions | null {
+  const mediaType = matchImageSignature(bytes, signatures)
+  return mediaType === null ? null : readImageDimensions(bytes, mediaType)
+}
+
 /** The width and height of an image, in pixels. */
 export interface ImageDimensions {
   readonly width: number
