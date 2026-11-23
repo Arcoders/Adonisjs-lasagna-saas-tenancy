@@ -134,6 +134,36 @@ export const BRANDS = Object.freeze([
     // because the function is importable from anywhere in the package.
     consumer: 'packages/ai/src/companion/companion_session.ts',
   }),
+  Object.freeze({
+    brand: 'AdmittedTask',
+    // `resolveTaskRequirements` AND NOT `mintAdmittedTask`, which this guard corrected on its
+    // first run. The cast sits in a module-private `mintAdmittedTask(shape: TaskRequirements)`,
+    // for a reason the compiler insists on (a fresh object literal cast straight to the branded
+    // intersection is `TS2352`), and naming THAT as the mint made rule 2 unsatisfiable: it wants
+    // a caller outside the mint module, and a private helper by definition has none. The function
+    // that PRODUCES the brand is the exported resolver; the assertion inside it is an
+    // implementation detail. Rule 1 is unaffected either way, being scoped to the module.
+    mint: 'resolveTaskRequirements',
+    mintModule: 'packages/ai/src/async/task_requirements.ts',
+    // X7(c), and the FIFTH row in a table whose name still says `companion`. That name has been
+    // narrower than the subject since `AiRateLimitFingerprint` joined it, and the reason to keep
+    // extending this table rather than writing a fifth single-brand guard is the rule this bundle
+    // punishes breaking: a guard holding what another guard already holds is the redundant device.
+    // Every rule here is about a residue a brand always has, the cast, and that residue is the
+    // same whatever the brand carries.
+    //
+    // NO `hop`. There is no second object to reach. What this brand carries is that
+    // `resolveTaskRequirements` RAN: `#route` used to resolve the task BELOW its no-catalog early
+    // return, so on a deployment with no `models` block a request declaring
+    // `task: "invoice_extraction"` was never validated against anything and was answered by
+    // whatever `registry.forTenant` handed back. The branded return makes that branch unwritable,
+    // since the only function producing the type is the one it was skipping.
+    //
+    // The consumer is the CONTROLLER, because `#route`'s return type is the signature the brand
+    // exists to constrain: deleting the `task:` line from either of its two returns is `TS2741`,
+    // and the router itself takes plain `requirements` and always did.
+    consumer: 'packages/ai/src/extraction/ai_extract_controller.ts',
+  }),
 ])
 
 /**

@@ -957,76 +957,43 @@ function assertVisionConfig(vision: AIVisionConfig | undefined): void {
   }
 }
 
-/** Every key `config.ai.documents` accepts. An unknown one aborts boot, as everywhere else. */
-const DOCUMENTS_KEYS: readonly string[] = [
-  'paginator',
-  'maxPages',
-  'maxPageChars',
-  'maxDocumentChars',
-  'paginateTimeoutMs',
-]
-
 /**
- * The multi-page document block, when present.
+ * The multi-page document block, which this satellite REFUSES.
  *
- * Same posture as `config.ai.vision`, and for a sharper reason: every bound here
- * is a MONEY bound. `maxPage` instead of `maxPages` would silently restore the
- * default page count, and the symptom of that is a bill for ten pages of a
- * document somebody meant to read one page of.
+ * X7(a), and the user's decision of 2026-11-23 taking `06-extraction.md` section 8's
+ * recommendation. This function used to validate the block in full, key by key and bound by
+ * bound, over a rail CONSUMED BY NOTHING: `extraction/document_paginate.ts` is imported by no
+ * module in this package, which `check-ai-config-rail-reachable.mjs` reports by walking the
+ * import graph from every published entry and every ace command. So a host could write a
+ * paginator, declare page and character bounds, boot clean, and send a multi-page document that
+ * was never paginated, past every bound in the block.
+ *
+ * VALIDATION IS NOT CONSUMPTION, and a block validated this carefully was the stronger
+ * advertisement: the care is what persuades a reader it works. That is clause (a)'s whole
+ * subject, "configured is not consumed".
+ *
+ * REFUSED RATHER THAN WIRED, which was the choice offered. Wiring the rail would add a
+ * request-path feature nobody asked for in order to close a bookkeeping defect, and the rail has
+ * never run against a real document in this repository. The refusal is loud and immediate, which
+ * is what separates it from sol's `plans.storage` case: there a host got silence, here they get a
+ * boot failure naming the block.
+ *
+ * THE PER-KEY VALIDATION IS DELETED RATHER THAN KEPT BELOW THE REFUSAL, and the compiler is what
+ * settled that: `fail` returns `never`, so a refusal at the top makes every line under it
+ * unreachable, and unreachable validation is the same R4 shape one layer down. Its arguments are
+ * not lost; they live on `AIDocumentsConfig` in `define_config.ts`, which is where a host reads
+ * about the options, and the bounds they referred to are still exported constants. The day the
+ * rail is wired, this is the function that has to come back.
  */
 function assertDocumentsConfig(documents: AIDocumentsConfig | undefined): void {
   if (documents === undefined) return
-  if (typeof documents !== 'object' || documents === null) {
-    fail('[ai] config.ai.documents, when set, must be an object')
-  }
-  for (const key of Object.keys(documents)) {
-    if (!DOCUMENTS_KEYS.includes(key)) {
-      fail(
-        `[ai] config.ai.documents.${key} is not a known option (accepts: ` +
-          `${DOCUMENTS_KEYS.join(', ')}). An unknown key is a typo more often than an ` +
-          `extension, and every bound in this block is a bound on money.`
-      )
-    }
-  }
-  if (documents.paginator !== undefined) {
-    if (typeof documents.paginator !== 'object' || documents.paginator === null) {
-      fail(
-        '[ai] config.ai.documents.paginator, when set, must be an object with a paginate() method'
-      )
-    }
-    if (typeof documents.paginator.paginate !== 'function') {
-      fail(
-        '[ai] config.ai.documents.paginator.paginate must be a function ' +
-          '({ bytes, mediaType, maxPages, signal }) => Promise<PaginatedDocument>'
-      )
-    }
-    // A declared version NEWER than this satellite understands aborts the boot,
-    // exactly as the image preparer's does: better not to start than to start
-    // reading half of a seam. Declaring none means the pre-versioning shape.
-    const declaredVersion = documents.paginator.contractVersion
-    if (declaredVersion !== undefined) {
-      if (!Number.isInteger(declaredVersion) || declaredVersion < 1) {
-        fail(
-          '[ai] config.ai.documents.paginator.contractVersion, when set, must be a positive integer'
-        )
-      }
-      if (declaredVersion > DOCUMENT_PAGINATOR_CONTRACT_VERSION) {
-        fail(
-          `[ai] config.ai.documents.paginator declares contract version ${declaredVersion}, ` +
-            `newer than the ${DOCUMENT_PAGINATOR_CONTRACT_VERSION} this satellite implements; ` +
-            `upgrade the satellite rather than booting against a seam it cannot read`
-        )
-      }
-    }
-  }
-  assertDocumentBound('maxPages', documents.maxPages, 1, MAX_AI_MAX_DOCUMENT_PAGES)
-  assertDocumentBound('maxPageChars', documents.maxPageChars, 1, MAX_AI_MAX_PAGE_CHARS)
-  assertDocumentBound('maxDocumentChars', documents.maxDocumentChars, 1, MAX_AI_MAX_DOCUMENT_CHARS)
-  assertDocumentBound(
-    'paginateTimeoutMs',
-    documents.paginateTimeoutMs,
-    1,
-    MAX_AI_DOCUMENT_PAGINATE_TIMEOUT_MS
+  fail(
+    '[ai] config.ai.documents is declared and this satellite consumes it NOWHERE. The pagination ' +
+      'rail (`extraction/document_paginate.ts`) is reached by no published entry point and no ' +
+      'command, so a paginator set here would never be called and a multi-page document would be ' +
+      'sent whole, past every bound in this block. Remove it. It is refused rather than ignored ' +
+      'because a validated option that does nothing is worse than an absent one: the care taken ' +
+      'over validating it is what persuades a reader that it works.'
   )
 }
 

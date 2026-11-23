@@ -68,7 +68,7 @@ import {
   resolveModelPriceVerdict,
   type CostPlan,
 } from '../cost/cost_gate.js'
-import { resolveTaskRequirements } from '../async/task_requirements.js'
+import { resolveTaskRequirements, type AdmittedTask } from '../async/task_requirements.js'
 import {
   denyProviderNotAllowed,
   isProviderAllowListed,
@@ -126,6 +126,7 @@ import {
   buildDerivationTrace,
   type DerivationOutput,
   type DerivationReference,
+  type ReferenceAccount,
 } from './derivation_trace.js'
 import type { PredicateOutcome } from './field_predicates.js'
 import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../config/constants.js'
@@ -619,6 +620,7 @@ export default class AiExtractController {
             settings,
             signal: run.signal,
             ctx,
+            scope: run.scope,
             spend,
           })
 
@@ -782,9 +784,34 @@ export default class AiExtractController {
      * catalog, so there is no declared bound and nothing is invented.
      */
     readonly maxOutputTokens: number | undefined
+    /**
+     * What this request is for, as the resolver admitted it.
+     *
+     * X7(c). The field is here to be REQUIRED rather than to be read: the branded type has
+     * one producer, so a branch of this method that skips the resolver has nothing to put
+     * in it and does not compile. See {@link AdmittedTask}.
+     */
+    readonly task: AdmittedTask
   }> {
     const ai = this.deps.config
     const models = ai?.models
+
+    // WHAT THIS REQUEST IS FOR, AND IT IS RESOLVED BEFORE THE CATALOG QUESTION NOW, which
+    // is X7(c). A malformed or undeclared name is `invalid_request` rather than a route to
+    // the general default: a request that asked for something specific and quietly got the
+    // general answer comes back looking like an answer, and a typo in a client's task name
+    // is the likeliest way that happens.
+    //
+    // IT USED TO SIT BELOW THE NO-CATALOG RETURN, so on a deployment that declares no
+    // catalog none of that ran. `task: "invoice_extraction"` was read off the wire,
+    // validated by nobody, and answered by whatever `registry.forTenant` handed back: the
+    // silent substitution this module's own docblock argues against, on the one path that
+    // skipped it. Passing `models` through means a no-catalog deployment refuses a declared
+    // task by the resolver's own rules and still admits the operation default for a request
+    // that declared none, so the ordinary no-catalog request is untouched.
+    const task = resolveTaskRequirements({ declared: body.task, op: 'extract', models })
+    if (!task.ok) throw new AIException('invalid_request', task.detail)
+
     if (models === undefined) {
       const provider = this.deps.registry.forTenant(tenant, ai)
       return {
@@ -792,15 +819,9 @@ export default class AiExtractController {
         model: body.model ?? provider.defaultModel ?? '',
         modelCanSee: undefined,
         maxOutputTokens: undefined,
+        task: task.requirements,
       }
     }
-
-    // What this request is for. A malformed or undeclared name is `invalid_request`
-    // rather than a route to the general default: a request that asked for something
-    // specific and quietly got the general answer comes back looking like an answer,
-    // and a typo in a client's task name is the likeliest way that happens.
-    const task = resolveTaskRequirements({ declared: body.task, op: 'extract', models })
-    if (!task.ok) throw new AIException('invalid_request', task.detail)
 
     // The catalog read happens here, before the liveness handle exists, so its only
     // cancellation is its own deadline. That is a stated limit rather than an
@@ -921,6 +942,9 @@ export default class AiExtractController {
       // `vision` before this point, so a chosen entry either has it or the request
       // carried no pictures at all.
       modelCanSee: true,
+      // X7(c). Carried out so the field has one producer per branch and the resolver cannot
+      // be skipped by either of them.
+      task: task.requirements,
       // W7: carried out rather than dropped. Extraction routes through the catalog on its
       // ORDINARY path, not only on a re-route, so this is where the clamp earns most of what
       // it is worth.
@@ -947,6 +971,14 @@ export default class AiExtractController {
       readonly signal: AbortSignal
       readonly ctx: HttpContext
       /**
+       * The request's host-seam scope, here for ONE reason and it is X7(b)'s: its
+       * `signal` is the real client disconnect and `context.signal` is not. That one is
+       * the LIVENESS handle, a drain signal for the whole process, which the spine
+       * already receives separately and composes. Handing it to the target would file a
+       * shutdown as a client hang-up, and handing the target nothing is what shipped.
+       */
+      readonly scope: HostSeamScope
+      /**
        * Where spend is recorded AS IT HAPPENS. Deliberately not returned instead: a
        * returned figure is only readable when this method returns, and most of the
        * ways it ends are throws. See the meter's declaration in `extract` for what
@@ -960,11 +992,11 @@ export default class AiExtractController {
     /** What the cross-field rules did, for the derivation trace. Never a field value. */
     readonly rules: readonly PredicateOutcome[]
     /** Which identifiers were checked and what the host answered. Never their values. */
-    readonly references: readonly DerivationReference[]
+    readonly references: ReferenceAccount
     /** What every attempt's output gate did, summed. X1's clause (c). */
     readonly output: DerivationOutput
   }> {
-    const { settings, signal, ctx, spend } = context
+    const { settings, signal, ctx, scope, spend } = context
     // What every attempt's output gate did, summed. It starts at a gate that did
     // nothing, which is the truthful reading for a deployment with no detectors and
     // no hook and also for a request that never reached one.
@@ -1029,12 +1061,22 @@ export default class AiExtractController {
         const outcome = await runOneShot({
           spine: this.deps.stream,
           maxResponseChars: settings.maxOutputChars,
-          // Explicit, because `target` is REQUIRED now: the `?? oneShotStreamTarget()`
-          // default was an escape one level up from the factory X7 closes. Wiring a
-          // REAL disconnect here is X7(b)'s half and waits for it by fix order, since
-          // X2's `caller_aborted` cause has to reach the gates first or every client
-          // that navigates away starts paging an operator about their own repository.
-          target: oneShotStreamTarget(),
+          // X7(b), AND THIS LINE IS THE WHOLE OF IT. `target` became required with X1
+          // and the factory's parameter is required now too, so there is no longer a
+          // way to ask for a one-shot target without saying where its disconnect comes
+          // from. This deployment says: the request's own latch. Before X7 a client
+          // that navigated away mid-extraction stopped the provider call in exactly no
+          // deployment, because the only production caller passed nothing and got a
+          // signal that could never fire, while the factory's docblock said the wiring
+          // was real and deliberate.
+          //
+          // The SCOPE and not `signal`, which is the liveness handle: the spine already
+          // receives that one and composes it, and it is what classifies a drain. Mixing
+          // them would report a deploy as a client hang-up. It waited for X2 by fix
+          // order, since making the hang-up routine before `caller_aborted` reached the
+          // gates would have every departing client paging an operator about their own
+          // reference repository being down.
+          target: oneShotStreamTarget({ from: 'request', scope }),
           // A BARE YIELD, and the deleted line above it is the invariant. It read
           // `calls.push(fragment.toolCall)`, inside a generator that runs strictly
           // UPSTREAM of every gate: the spine admits only what the producer already
@@ -1235,10 +1277,15 @@ export default class AiExtractController {
     schema: CompiledExtractSchema,
     value: Record<string, unknown>,
     signal: AbortSignal
-  ): Promise<readonly DerivationReference[]> {
+  ): Promise<ReferenceAccount> {
     const extract = this.deps.config?.extract
     const resolver = extract?.resolveReference
-    if (resolver === undefined) return []
+    // X7(d). Three exits, three words, and the status is what forced them apart: this used to
+    // be `return []`, which read the same as a check that ran and settled everything.
+    if (resolver === undefined) return { status: 'no_resolver', references: [] }
+    if (schema.referenceFields.length === 0) {
+      return { status: 'nothing_declared', references: [] }
+    }
 
     const verdict = await resolveReferences({
       references: collectReferences(schema, value),
@@ -1252,11 +1299,18 @@ export default class AiExtractController {
     // that resolved is as much a fact worth keeping as one that did not: it is the
     // evidence that the check ran at all.
     if (verdict.ok) {
-      return verdict.resolved.map((reference) => ({
-        path: reference.path,
-        kind: reference.kind,
-        resolved: true,
-      }))
+      return {
+        status: 'checked',
+        references: verdict.resolved.map((reference) => ({
+          path: reference.path,
+          kind: reference.kind,
+          // A `present_empty` entry was never looked up, so it is not resolved. The two
+          // facts are separate fields because collapsing them is what X7(d) found: either
+          // spelling alone says something false about one of the two cases.
+          resolved: reference.how === 'resolved',
+          how: reference.how,
+        })),
+      }
     }
 
     // Two codes, and the split is whose failure it was. `unavailable` is the host's

@@ -45,7 +45,7 @@ test.group('one shot: draining a stream into an answer', () => {
       spine: svc,
       produce: fragmentsProducer(fragments),
       stream: opts(),
-      target: oneShotStreamTarget(),
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
     })
 
     assert.deepEqual(result, {
@@ -85,7 +85,7 @@ test.group('one shot: draining a stream into an answer', () => {
       spine: svc,
       produce: fragmentsProducer(fragments),
       stream: opts(),
-      target: oneShotStreamTarget(),
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
     })
 
     assert.equal(result.outcome, 'completed')
@@ -102,7 +102,7 @@ test.group('one shot: draining a stream into an answer', () => {
       spine: svc,
       produce: fragmentsProducer([]),
       stream: opts(),
-      target: oneShotStreamTarget(),
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
     })
     assert.equal(result.outcome, 'completed')
     if (result.outcome === 'completed') assert.equal(result.text, '')
@@ -114,7 +114,7 @@ test.group('one shot: draining a stream into an answer', () => {
       spine: svc,
       produce: fragmentsProducer([{ data: 'x', tokens: 1, modelVersion: 'dated-build-1' }]),
       stream: opts(),
-      target: oneShotStreamTarget(),
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
     })
     assert.equal(result.outcome, 'completed')
     if (result.outcome === 'completed') assert.equal(result.modelVersion, 'dated-build-1')
@@ -137,7 +137,7 @@ test.group('one shot: the total bound', () => {
       produce: fragmentsProducer(fragments),
       stream: opts(),
       maxResponseChars: 6,
-      target: oneShotStreamTarget(),
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
     })
 
     assert.equal(result.outcome, 'aborted')
@@ -160,7 +160,7 @@ test.group('one shot: the total bound', () => {
       produce: fragmentsProducer([{ data: 'abcdef', tokens: 1 }]),
       stream: opts(),
       maxResponseChars: 6,
-      target: oneShotStreamTarget(),
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
     })
     assert.equal(result.outcome, 'completed')
     if (result.outcome === 'completed') assert.equal(result.text, 'abcdef')
@@ -177,7 +177,7 @@ test.group('one shot: the total bound', () => {
       produce: fragmentsProducer(fragments),
       stream: opts(),
       maxResponseChars: 8,
-      target: oneShotStreamTarget(),
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
     })
     assert.equal(result.outcome, 'completed')
     if (result.outcome === 'completed') assert.equal(result.text, 'short')
@@ -205,7 +205,7 @@ test.group("one shot: the caller's gate keeps its say", () => {
         { data: 'leaking', tokens: 1 },
       ]),
       stream: opts({ validateFragment: (m) => (m.payload === 'leaking' ? null : m) }),
-      target: oneShotStreamTarget(),
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
     })
 
     assert.equal(result.outcome, 'aborted')
@@ -227,7 +227,7 @@ test.group("one shot: the caller's gate keeps its say", () => {
       stream: opts({
         validateFragment: (m) => ({ ...m, payload: m.payload.replace(/\d/g, '*') }),
       }),
-      target: oneShotStreamTarget(),
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
     })
     assert.equal(result.outcome, 'completed')
     if (result.outcome === 'completed') assert.equal(result.text, 'card ****************')
@@ -260,7 +260,7 @@ test.group('one shot: refusals and the socket', () => {
       spine: svc,
       produce: fragmentsProducer([{ data: 'never dialed', tokens: 1 }]),
       stream: opts(),
-      target: oneShotStreamTarget(),
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
     })
 
     assert.deepEqual(result, {
@@ -270,16 +270,28 @@ test.group('one shot: refusals and the socket', () => {
     })
   })
 
-  test('the discarding target commits nothing to a socket and disposes its wiring', async ({
+  test('the discarding target commits nothing to a socket and releases no latch it does not own', async ({
     assert,
   }) => {
-    let disposed = false
-    const target = oneShotStreamTarget(() => ({
-      signal: new AbortController().signal,
-      dispose: () => {
-        disposed = true
+    // THIS CASE ASSERTED THE OPPOSITE UNTIL X7, and the reversal is the invariant
+    // rather than a relaxation. The target took a thunk and the spine disposed
+    // whatever that thunk returned, so this case pinned `disposed === true`. The
+    // `request` arm hands back the SCOPE's signal with a no-op dispose, because the
+    // scope owns that latch and releases it from the one place that owns the whole
+    // request: the routing seam, the reference gate and the predicate gate all read
+    // the same scope AFTER the stream ends, so a target that released it would detach
+    // a listener three later stages still depend on.
+    let released = false
+    const hostOwned = new AbortController()
+    const scope = {
+      get signal() {
+        return hostOwned.signal
       },
-    }))
+      release: () => {
+        released = true
+      },
+    }
+    const target = oneShotStreamTarget({ from: 'request', scope })
     const { svc } = service()
 
     const result = await runOneShot({
@@ -290,7 +302,8 @@ test.group('one shot: refusals and the socket', () => {
     })
 
     assert.equal(result.outcome, 'completed')
-    assert.isTrue(disposed)
+    assert.isFalse(released, 'the one-shot target must not release the request-owned latch')
+    assert.isFalse(hostOwned.signal.aborted, 'and must not abort it either')
     // The sink swallows every frame and never reports backpressure, so the spine's
     // writer never waits on a drain that would not come.
     assert.isTrue(target.sink.write('id: 1\nevent: token\ndata: body\n\n'))
@@ -301,7 +314,9 @@ test.group('one shot: refusals and the socket', () => {
   }) => {
     const hangUp = new AbortController()
     hangUp.abort()
-    const target = oneShotStreamTarget(() => ({ signal: hangUp.signal, dispose: () => {} }))
+    // Through the `request` arm, which is the shape the extract controller uses: the
+    // signal is read off the scope when the spine asks for it, not captured up front.
+    const target = oneShotStreamTarget({ from: 'request', scope: hangUp })
     const { svc } = service()
 
     const result = await runOneShot({
@@ -318,19 +333,22 @@ test.group('one shot: refusals and the socket', () => {
   test('a target with no request wired never aborts on its own, and is now explicit', async ({
     assert,
   }) => {
-    // THIS CASE USED TO ASSERT AN ESCAPE HATCH THAT THE ONLY PRODUCTION CALLER TOOK.
-    // `runOneShot` had `options.target ?? oneShotStreamTarget()`, so passing nothing
-    // got a target whose disconnect signal can never fire, and the extract controller
-    // passed nothing: a client hang-up mid-extraction stopped the provider call in
-    // exactly no deployment. `target` is REQUIRED now, so what this case pins is a
-    // caller deliberately choosing a signal that never fires, which a spec legitimately
-    // wants and a request path does not.
+    // THIS CASE USED TO ASSERT AN ESCAPE HATCH THAT THE ONLY PRODUCTION CALLER TOOK,
+    // and it took it by saying nothing at TWO levels. `runOneShot` had
+    // `options.target ?? oneShotStreamTarget()` and the factory's own parameter was
+    // optional with a never-firing controller behind it, so the extract controller
+    // passed nothing and a client hang-up mid-extraction stopped the provider call in
+    // exactly no deployment. X1 made `target` required and X7 made the factory's
+    // parameter required, so what this case pins now is a caller DELIBERATELY choosing
+    // a signal that never fires, in a vocabulary where that choice has a name and has
+    // to carry a reason. A spec legitimately wants it; a request path does not, and
+    // `check-ai-one-shot-disconnect.mjs` is what keeps `packages/ai/src` out of it.
     const { svc } = service()
     const result = await runOneShot({
       spine: svc,
       produce: fragmentsProducer([{ data: 'x', tokens: 1 }]),
       stream: opts(),
-      target: oneShotStreamTarget(),
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
     })
     assert.equal(result.outcome, 'completed')
   })

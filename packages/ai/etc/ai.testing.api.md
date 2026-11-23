@@ -519,6 +519,7 @@ export interface ReferenceField {
     readonly kind: string;
     // (undocumented)
     readonly path: string;
+    readonly required: boolean;
     readonly steps: readonly ExtractPathStep[];
 }
 

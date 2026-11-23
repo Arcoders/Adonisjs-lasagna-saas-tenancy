@@ -147,10 +147,33 @@ interface SpineRefusal {
   afterDialing?: boolean
 }
 
-function fakeSpine(refusal?: SpineRefusal): StreamExtensionService {
+/**
+ * What the double saw on the target it was handed. X7(b)'s witness reads this.
+ *
+ * `target` was `unknown` and the double ignored it entirely, which is why nothing in
+ * this file could tell that the extract controller handed the one-shot a disconnect
+ * signal that could never fire. The real spine reads it once per run
+ * (`const disconnect = target.disconnect()`), so modelling that one line is what makes
+ * the wiring observable from the request path instead of only from `runOneShot`'s own
+ * unit spec.
+ */
+interface SpineWatch {
+  disconnect?: { signal: AbortSignal; dispose: () => void }
+  /**
+   * Fired by the double right after it latches, which is the only moment a hang-up can
+   * be observed. `runAiGateChain`'s `finally` calls `disposeHostSeamScope`, correctly,
+   * so a spec that emits `close` after `extract` returns is emitting it at a request
+   * that has already ended and watches nothing happen. That cost this case one run.
+   */
+  hangUpMidRun?: () => void
+  /** Whether the latched signal was aborted once {@link hangUpMidRun} had fired. */
+  abortedMidRun?: boolean
+}
+
+function fakeSpine(refusal?: SpineRefusal, watch?: SpineWatch): StreamExtensionService {
   return {
     async stream(
-      target: unknown,
+      target: { disconnect(): { signal: AbortSignal; dispose: () => void } },
       produce: (signal: AbortSignal) => AsyncIterable<StreamFragment>,
       // THE DOUBLE READS THE REAL OPTION TYPE NOW, and that is a repair rather than tidying.
       // It declared the two fields it uses inline, so Q2 changing `StreamCostReservation` from a
@@ -161,6 +184,15 @@ function fakeSpine(refusal?: SpineRefusal): StreamExtensionService {
       // re-declares what it doubles cannot be told that it changed.
       options: Pick<StreamExtensionOptions, 'validateFragment' | 'cost'>
     ) {
+      // THE ONE LINE OF THE REAL SPINE THAT MAKES X7(b) OBSERVABLE, and it runs for every
+      // case rather than only the disconnect one, because latching is what the real spine
+      // does unconditionally and a double that only did it on demand would be modelling
+      // the test instead of the subject.
+      if (watch !== undefined) {
+        watch.disconnect = target.disconnect()
+        watch.hangUpMidRun?.()
+        watch.abortedMidRun = watch.disconnect.signal.aborted
+      }
       // What the real spine settles, modelled rather than stubbed: `#settleCost` meters the
       // progress and settles it, and the engine records the figure clamped to the hold, which it
       // reports back as `cumulative - clampedBy`. It runs in a `finally`, so every arm below
@@ -285,11 +317,13 @@ function build(options: {
   failAuditOn?: AiExtractionAuditEvent['outcome']
   /** Makes the spine refuse. See SpineRefusal: both arms, not just the cheap one. */
   refusal?: SpineRefusal
+  /** X7(b): lets a case read the disconnect wiring the controller handed the one-shot. */
+  watch?: SpineWatch
 }) {
   const { provider, requests } = fakeProvider(options.answers)
   const audits = options.audits ?? []
   const controller = new AiExtractController({
-    stream: fakeSpine(options.refusal),
+    stream: fakeSpine(options.refusal, options.watch),
     // `has` and `get` are what the router resolves a catalog entry's provider
     // through; `forTenant` is the no-catalog path. Both are wired so one harness
     // drives both, and so a test cannot pass by taking the branch it did not mean to.
@@ -470,6 +504,102 @@ test.group('AiExtractController', () => {
     const cached = store.written().join('')
     assert.notInclude(cached, CANARY, 'the idempotency entry must not carry it either')
     assert.include(cached, '[redacted]')
+  })
+
+  test('behavior_extraction_hang_up_reaches_the_provider_call', async ({ assert }) => {
+    // X7(b)'S WITNESS, and what it pins is a wire rather than a reaction. The extract
+    // controller called `oneShotStreamTarget()` with no argument, the factory's
+    // parameter was optional with a never-firing controller behind it, and `target`
+    // itself had a `??` default one level up, so a client that navigated away
+    // mid-extraction stopped the provider call in exactly NO deployment while the
+    // factory's docblock said the disconnect wiring was real and deliberate. Three
+    // layers of absence agreeing, which is why no single required parameter would have
+    // closed it.
+    //
+    // THE SIGNAL HAS TO BE THE REQUEST'S AND NOT THE ONE ALREADY IN SCOPE, which is
+    // the other half. `#extract` is handed `signal`, and that is the LIVENESS handle, a
+    // process drain the spine receives separately and composes. Wiring it here would
+    // file a deploy as a client hang-up, so the scope is threaded instead: its `signal`
+    // is the kernel's `onRequestDisconnect` latch, which is what `emitClose` below
+    // reaches.
+    const watch: SpineWatch = {}
+    const hangingUp = build({
+      answers: ['{"number":"F-1","total":"1.00"}'],
+      watch,
+    })
+    const { ctx, rawRequest } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'an invoice' },
+      auth: { user: { id: 'u1' } },
+    })
+    // MID-RUN, which is the only moment there is anything to see. The first version of
+    // this case emitted `close` after `extract` returned and watched nothing happen,
+    // because `runAiGateChain`'s `finally` releases the request's latch and it is right
+    // to: a listener that outlives its request is what
+    // `resilience_chat_client_disconnect_mid_stream.spec.ts` refuses. So the hang-up is
+    // fired where a real one happens, with the provider call in flight. `writableEnded`
+    // is false on this fake, which is what separates a hang-up from the ordinary
+    // end-of-response close the latch must ignore.
+    watch.hangUpMidRun = () => rawRequest.emitClose()
+
+    await hangingUp.controller.extract(ctx)
+
+    assert.isDefined(
+      watch.disconnect,
+      'the spine must have been handed a target with disconnect wiring'
+    )
+    assert.isTrue(
+      watch.abortedMidRun,
+      'a client hang-up must reach the signal the provider call is racing'
+    )
+  })
+
+  test('a declared task on a no-catalog deployment is a 400, not a silent substitution', async ({
+    assert,
+  }) => {
+    // X7(c)'S WITNESS. `#route` resolved the task BELOW its no-catalog early return, so on a
+    // deployment that declares no `models` block none of `task_requirements.ts` ran at all:
+    // `task` was read off the wire, validated by nobody, and the request was answered by
+    // whatever `registry.forTenant` handed back. That is the silent substitution that
+    // module's own docblock spends four paragraphs arguing against, surviving on the one
+    // path that skipped it, and a typo in a client's task name is the likeliest way anybody
+    // meets it.
+    //
+    // THE MECHANISM IS THAT THE BRANCH CANNOT BE WRITTEN, not that somebody remembered to
+    // add a check. `#route` promises an `AdmittedTask`, whose brand key is a `unique symbol`
+    // that `task_requirements.ts` does not export, so a branch which skips the resolver has
+    // nothing to put in that field and does not compile. Deleting the `task:` line from
+    // either return is `TS2741`.
+    const noCatalog = build({ answers: ['{"number":"F-1","total":"1.00"}'] })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'an invoice', task: 'invoice_extraction' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await noCatalog.controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 400)
+    assert.deepEqual(responseFacade.sentBody, { error: 'invalid_request' })
+    assert.lengthOf(noCatalog.requests, 0, 'and no provider call was paid for')
+  })
+
+  test('and a no-catalog request that declares NO task still runs', async ({ assert }) => {
+    // The other direction, and it is the reason the refusal is the resolver's own rather
+    // than an `if (body.task !== undefined)` in the controller: a request that declared
+    // nothing gets the operation's own name as its task, which is what every deployment had
+    // before tasks existed. A refusal written by hand here would have been wider than the
+    // rule it was enforcing, and nothing in this file would have said so.
+    const noCatalog = build({ answers: ['{"number":"F-2","total":"2.00"}'] })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'an invoice' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await noCatalog.controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
   })
 
   test('the total bound and the output gate are two codes, not one', async ({ assert }) => {

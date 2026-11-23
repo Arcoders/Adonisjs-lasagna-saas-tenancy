@@ -77,9 +77,41 @@ export interface TaskRequirements {
 /** Why a task could not be resolved. Open, like every refusal vocabulary here. */
 export type TaskRejectReason = 'malformed_task' | 'unknown_task' | (string & {})
 
+/**
+ * The brand. Not exported, so no module but this one can name the key.
+ *
+ * X7(c). `#route` used to take an early return when the deployment declares no catalog: it asked
+ * the registry for a provider, took `body.model ?? provider.defaultModel ?? ''`, and NEVER CALLED
+ * this function. So a request that declared `task: "invoice_extraction"` on a no-catalog
+ * deployment was answered by whatever the registry handed back, and the client got a confident
+ * answer from a model chosen for nothing in particular. Every argument in this module's own
+ * docblock about why an undeclared task refuses applied to that path and none of it ran there.
+ *
+ * A type cannot make the registry grow a catalog. What it can do is make the early return
+ * UNWRITABLE: `#route` promises an `AdmittedTask`, this is the only function that produces one,
+ * and a branch that skips it has nothing to return. The branch now calls this with
+ * `models: undefined`, which refuses a declared task by this module's own rules and admits the
+ * operation default for a request that declared none, so the 400 replaces the substitution and the
+ * ordinary no-catalog request is untouched.
+ */
+declare const ADMITTED_TASK: unique symbol
+
+/**
+ * {@link TaskRequirements} that came out of {@link resolveTaskRequirements}, rather than an object
+ * of the same shape somebody assembled. See {@link ADMITTED_TASK} for what that buys.
+ *
+ * An INTERSECTION and not an interface extending the shape, which is the spelling the rest of this
+ * package uses for the same reason: a cast from the bare shape to an extending interface is
+ * `TS2352`, "neither type sufficiently overlaps", and the only way past it is `as unknown as`,
+ * which is the laundered form every brand scan here forbids. The mint has to be a cast at all
+ * because the brand is a type-only declaration, so writing the key as a property is a
+ * `ReferenceError` at runtime; `audit_anchor.ts` records learning that by doing it.
+ */
+export type AdmittedTask = { readonly [ADMITTED_TASK]: true } & TaskRequirements
+
 /** What came of resolving the task. A union, so a caller cannot read requirements off a refusal. */
 export type TaskResolution =
-  | { readonly ok: true; readonly requirements: TaskRequirements }
+  | { readonly ok: true; readonly requirements: AdmittedTask }
   | { readonly ok: false; readonly reason: TaskRejectReason; readonly detail: string }
 
 /**
@@ -166,8 +198,30 @@ function admit(
     ok: true,
     // Copied rather than referenced: what the router filters on must be what was
     // read here, not an array a host's config object can still be holding.
-    requirements: { task, requires: [...(declaration?.requires ?? [])], declared },
+    //
+    requirements: mintAdmittedTask({
+      task,
+      requires: [...(declaration?.requires ?? [])],
+      declared,
+    }),
   }
+}
+
+/**
+ * The one mint of {@link AdmittedTask}, and the brand's whole mechanism is that this assertion has
+ * no second site: the key is a module-private `unique symbol`, so outside this file the type is not
+ * constructible at all, and inside it this is the only place that claims it.
+ * `check-ai-admitted-task.mjs` holds both halves, since an assertion is exactly what a brand
+ * cannot refuse.
+ *
+ * It is a FUNCTION taking the bare shape rather than a cast written at the call, which is the same
+ * arrangement `audit_anchor.ts` uses and for a reason the compiler insists on: casting a fresh
+ * object literal straight to the intersection is `TS2352`, because the literal's inferred type has
+ * no overlap with the branded half, while a parameter already typed `TaskRequirements` does. The
+ * alternative is `as unknown as`, which is the laundered form every brand scan here forbids.
+ */
+function mintAdmittedTask(shape: TaskRequirements): AdmittedTask {
+  return shape as AdmittedTask
 }
 
 /** A caller-supplied name, bounded before it reaches a message an operator reads. */

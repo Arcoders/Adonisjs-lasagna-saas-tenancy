@@ -1415,6 +1415,35 @@ test.group('behavior: the review rules that hold an answer for a person', () => 
     )
   })
 
+  test('config.ai.documents is REFUSED, because nothing in this package consumes it', ({
+    assert,
+  }) => {
+    // X7(a)'S WITNESS, and the user's decision of 2026-11-23. `assertDocumentsConfig`
+    // validated this block in full, five keys and four money bounds, over a rail
+    // `extraction/document_paginate.ts` that no module in the package imports: measured by
+    // walking the import graph from all seven published entries and all seven ace commands.
+    // A host could write a paginator, declare page and character bounds, boot clean, and
+    // send a multi-page document that was never paginated.
+    //
+    // AND NOTHING DROVE THAT VALIDATION EITHER, which is sharper than the design said. The
+    // whole per-key walk had no spec anywhere in the suite: the only two cases over
+    // `assertAiConfig` and the whole `documents` block live in the integration tier, which
+    // this runner does not run. So the block was validated carefully, consumed nowhere, and
+    // observed by nobody, and the care was the only thing persuading a reader it worked.
+    assert.throws(
+      () => assertAiConfig({ ...validClaudeOnly(), documents: { maxPages: 4 } } as AiConfig),
+      /config\.ai\.documents is declared and this satellite consumes it NOWHERE/
+    )
+    // The refusal is about the block being PRESENT, not about its contents, so an empty
+    // object refuses too. A host whose block has nothing in it still believes the rail runs.
+    assert.throws(
+      () => assertAiConfig({ ...validClaudeOnly(), documents: {} } as AiConfig),
+      /consumes it NOWHERE/
+    )
+    // And the other direction, which is most of this package's hosts: absent is fine.
+    assert.doesNotThrow(() => assertAiConfig(validClaudeOnly()))
+  })
+
   test('the same ceiling is fine with no review rules, because nothing is held', ({ assert }) => {
     // The bound belongs to the hold, not to extraction. A host that never holds an
     // answer has no reason to shrink its output for a control it does not use, and a

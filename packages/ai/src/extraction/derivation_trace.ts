@@ -174,6 +174,47 @@ export interface DerivationReference {
   readonly path: string
   readonly kind: string
   readonly resolved: boolean
+  /**
+   * How the entry was settled. X7(d), and it is why `resolved` alone was not enough.
+   *
+   * `resolved: false` could only ever have meant "the host said no", because a reference that
+   * did not resolve refuses the whole answer and there is no trace to write. An identifier the
+   * model answered EMPTY on an optional field settles without the host being asked at all, and
+   * recording that as `resolved: false` would say the host denied something nobody asked it
+   * about. A reader of this trace is a person being told why an answer shipped, so the
+   * difference between "looked up and confirmed" and "left blank, never looked up" is the whole
+   * value of the row.
+   */
+  readonly how: 'resolved' | 'present_empty'
+}
+
+/** Why a reference list is as long as it is. X7(d). See {@link ReferenceAccount}. */
+export const REFERENCE_ACCOUNT_STATUSES = ['no_resolver', 'nothing_declared', 'checked'] as const
+
+export type ReferenceAccountStatus = (typeof REFERENCE_ACCOUNT_STATUSES)[number]
+
+/**
+ * What the reference check did, with its reason REQUIRED at construction.
+ *
+ * X7(d). `#checkReferences` answered `readonly DerivationReference[]` and opened with
+ * `if (resolver === undefined) return []`, so an empty list meant three unrelated things and
+ * nothing downstream could tell them apart: this deployment wires no resolver at all, the schema
+ * declares no `x-ref` field, or the check ran over references and settled every one. The first is
+ * a deployment that has never looked anything up, which is the one a reader most wants to know
+ * about, and it looked exactly like the third.
+ *
+ * `status` is what makes them distinct, and making it REQUIRED is the whole mechanism: `return []`
+ * stops satisfying the return type, so each exit has to say which it is. There is deliberately no
+ * brand, unlike `AdmittedTask`: the shape is produced in one method and read in one, so a brand
+ * would be a device with no argument behind it. What the type buys is that a fourth exit cannot be
+ * added without a word for it.
+ *
+ * It lives HERE rather than in `reference_gate.ts` because this module already imports that one,
+ * and an account is a statement about the record this module owns.
+ */
+export interface ReferenceAccount {
+  readonly status: ReferenceAccountStatus
+  readonly references: readonly DerivationReference[]
 }
 
 /** The whole trace, as it is persisted. */
@@ -182,6 +223,8 @@ export interface DerivationTrace {
   readonly v: number
   readonly fields: readonly DerivationField[]
   readonly rules: readonly DerivationRule[]
+  /** Why {@link references} is as long as it is. X7(d). A word, never a count. */
+  readonly referenceCheck: ReferenceAccountStatus
   readonly references: readonly DerivationReference[]
   /** The review rules that fired, by name. Never the sentence they rendered. */
   readonly review: readonly string[]
@@ -202,7 +245,16 @@ export interface DerivationTrace {
 export function buildDerivationTrace(input: {
   readonly fields: readonly ExtractedFieldNote[]
   readonly rules: readonly PredicateOutcome[]
-  readonly references: readonly DerivationReference[]
+  /**
+   * The reference check and WHY its list is as long as it is. X7(d).
+   *
+   * It takes the whole {@link ReferenceAccount} rather than the array, because the status is
+   * the half that was missing: an empty list used to mean "no resolver wired", "nothing
+   * declared" or "checked and all settled", and the record said the same thing for all three.
+   * Taking the array would leave the status produced and read by nobody, which is the R4 shape
+   * this very invariant is about.
+   */
+  readonly references: ReferenceAccount
   readonly review: readonly string[]
   /**
    * What the gate did, which used to be built and dropped. Optional because this
@@ -236,10 +288,18 @@ export function buildDerivationTrace(input: {
       onFail: rule.onFail,
       verdict: rule.verdict,
     })),
-    references: input.references.map((reference) => ({
+    // X7(d). The record says why the list below is as long as it is, which no reader could
+    // work out from the list: a deployment that wires no resolver at all and one that
+    // checked everything successfully both produced `[]`.
+    referenceCheck: input.references.status,
+    references: input.references.references.map((reference) => ({
       path: reference.path,
       kind: reference.kind,
       resolved: reference.resolved,
+      // X7(d). Copied by name like every field above, which is the reason this list is
+      // written out rather than spread: a property added upstream has to be admitted here
+      // before it can reach a persisted record.
+      how: reference.how,
     })),
     review: [...input.review],
     // Copied field by field like everything above it, and for the same reason: a

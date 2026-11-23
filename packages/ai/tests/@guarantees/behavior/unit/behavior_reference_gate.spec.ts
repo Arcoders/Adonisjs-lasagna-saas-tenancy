@@ -36,11 +36,16 @@ const many = (count: number): AIReference[] => Array.from({ length: count }, (_,
 
 const resolve = (options: {
   references: readonly AIReference[]
+  /**
+   * Present-and-empty fields, which X7(d) separated from absent ones. Defaults to none, so
+   * every case that is not about them reads exactly as it did.
+   */
+  empty?: readonly { path: string; kind: string; required: boolean }[]
   resolver: (r: AIReference, c: AIReferenceContext) => boolean | Promise<boolean>
   settings?: ReturnType<typeof resolveReferenceSettings>
 }) =>
   resolveReferences({
-    references: options.references,
+    references: { dialable: options.references, empty: options.empty ?? [] },
     resolver: options.resolver,
     settings: options.settings ?? settings,
     tenantId: 'tenant-1',
@@ -75,7 +80,7 @@ test.group('the reference gate: reading references out of an answer', () => {
     })
 
     assert.deepEqual(
-      found.map((r) => `${r.path}=${r.value}`),
+      found.dialable.map((r) => `${r.path}=${r.value}`),
       ['policy=POL-9', 'parts[].sku=A', 'parts[].sku=B', 'parts[].sku=C']
     )
     // Two declarations, four lookups. This is precisely why a budget exists: the
@@ -83,7 +88,15 @@ test.group('the reference gate: reading references out of an answer', () => {
     assert.lengthOf(schema.referenceFields, 2)
   })
 
-  test('a field the answer left out contributes nothing', ({ assert }) => {
+  test('a field the answer left out contributes nothing, and an EMPTY one is not left out', ({
+    assert,
+  }) => {
+    // THIS CASE FILED THE DEFECT UNDER ITS OWN TITLE, which is what X7(d) found and why
+    // `06-extraction.md` names these lines. `collectReferences(schema, { po: '' })` was
+    // asserted to contribute nothing, in a case called "a field the answer left out", so a
+    // field the answer DID carry, on a gate whose whole contract is that every marked field
+    // is looked up, was pinned as absent by a spec. The condition was
+    // `typeof node === 'string' && node.length > 0`, and the `> 0` is the whole bug.
     const schema = compileExtractSchema({
       name: 'invoice',
       schema: {
@@ -92,17 +105,67 @@ test.group('the reference gate: reading references out of an answer', () => {
           po: { 'type': 'string', 'x-ref': 'purchase-order' },
           note: { type: 'string' },
         },
+        required: ['po'],
       },
     })
 
-    // Presence is the validator's job and it has already run by this point, so an
-    // optional field the host did not require is not something to refuse twice. A
-    // non-string is the same case: nothing to look up, and the compiler already
-    // refused a schema that declared one.
-    assert.lengthOf(collectReferences(schema, { note: 'no po on this one' }), 0)
-    assert.lengthOf(collectReferences(schema, { po: '' }), 0)
-    assert.lengthOf(collectReferences(schema, { po: 42 }), 0)
-    assert.lengthOf(collectReferences(schema, { po: 'PO-1' }), 1)
+    // Still true, and still for the stated reason: presence is the validator's job and it has
+    // already run, so an optional field the host did not require is not something to refuse
+    // twice. A non-string is the same case, and the compiler already refused a schema
+    // declaring one.
+    const absent = collectReferences(schema, { note: 'no po on this one' })
+    assert.lengthOf(absent.dialable, 0)
+    assert.lengthOf(absent.empty, 0, 'absent is not empty, which is the distinction')
+    const wrongType = collectReferences(schema, { po: 42 })
+    assert.lengthOf(wrongType.dialable, 0)
+    assert.lengthOf(wrongType.empty, 0)
+
+    const present = collectReferences(schema, { po: 'PO-1' })
+    assert.lengthOf(present.dialable, 1)
+
+    // THE THIRD CASE, with the host's own `required` carried out of the schema compiler.
+    const blank = collectReferences(schema, { po: '' })
+    assert.lengthOf(blank.dialable, 0, 'and it is never dialed, which is deliberate')
+    assert.deepEqual(blank.empty, [{ path: 'po', kind: 'purchase-order', required: true }])
+  })
+
+  test('required-ness comes off the PARENT, because that is where JSON Schema keeps it', ({
+    assert,
+  }) => {
+    // The field itself carries no trace of being required, so the compiler is the only place
+    // that can see it and the request path has no way to ask.
+    //
+    // THE THIRD ROW IS WHY THE `items` LEVEL INHERITS, AND THE SECOND IS WHY INHERITING IS NOT
+    // ENOUGH ON ITS OWN. `tables` is a required array OF identifiers, so its `items` node IS
+    // the reference field and the array's own requiredness is the only statement there is about
+    // it. `lines` is a required array of OBJECTS, and `lines[].sku` is required only if
+    // `items.required` names it, which it does not: a required array does not make its
+    // elements' properties required, and the properties level recomputes from its own
+    // `required` rather than inheriting. A first version of this case asserted `true` there and
+    // the walk was right.
+    const schema = compileExtractSchema({
+      name: 'order',
+      schema: {
+        type: 'object',
+        properties: {
+          po: { 'type': 'string', 'x-ref': 'purchase-order' },
+          lines: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { sku: { 'type': 'string', 'x-ref': 'part' } },
+            },
+          },
+          tables: { type: 'array', items: { 'type': 'string', 'x-ref': 'table' } },
+        },
+        required: ['lines', 'tables'],
+      },
+    })
+
+    assert.deepEqual(
+      schema.referenceFields.map((field) => `${field.path}:${String(field.required)}`),
+      ['po:false', 'lines[].sku:false', 'tables[]:true']
+    )
   })
 })
 
@@ -115,14 +178,73 @@ test.group('the reference gate: the verdict', () => {
     // What comes back is a path and a kind per reference. The VALUE stays behind: it
     // is the untrusted string that might be somebody's account number, and this list
     // is what the audit trail is built from.
+    // `how` rides along as of X7(d), and asserting the WHOLE object rather than the two
+    // fields is deliberate: this case is the one that pins the list content-free, so a
+    // property added upstream has to be admitted here before it can reach an audit trail.
     assert.deepEqual(
       [...verdict.resolved],
       [
-        { path: 'lines[].sku', kind: 'part' },
-        { path: 'lines[].sku', kind: 'part' },
-        { path: 'lines[].sku', kind: 'part' },
+        { path: 'lines[].sku', kind: 'part', how: 'resolved' },
+        { path: 'lines[].sku', kind: 'part', how: 'resolved' },
+        { path: 'lines[].sku', kind: 'part', how: 'resolved' },
       ]
     )
+  })
+
+  test('an optional field answered EMPTY ships, recorded, with nothing dialed', async ({
+    assert,
+  }) => {
+    // X7(d)'s other arm, and the one the user's decision of 2026-11-23 left as record-and-ship:
+    // a blank on a field the host did not require is a field the model left alone, which is
+    // ordinary. What changed is that it is no longer INVISIBLE. The resolver is not called for
+    // it, because a lookup for the empty identifier is a question the host never asked and
+    // whose answer either way would be wrong to record.
+    let dialed = 0
+    const verdict = await resolve({
+      references: [],
+      empty: [{ path: 'po', kind: 'purchase-order', required: false }],
+      resolver: () => {
+        dialed++
+        return true
+      },
+    })
+
+    assert.isTrue(verdict.ok)
+    if (!verdict.ok) return
+    assert.equal(dialed, 0, 'the host resolver is never handed an empty identifier')
+    assert.deepEqual(
+      [...verdict.resolved],
+      [{ path: 'po', kind: 'purchase-order', how: 'present_empty' }]
+    )
+  })
+
+  test('a REQUIRED field answered empty refuses the answer, without dialing', async ({
+    assert,
+  }) => {
+    // The user's decision of 2026-11-23, taking `06-extraction.md` section 8's recommendation
+    // in its own words: a required identifier that is empty is an unresolved identifier. It
+    // refuses before the budget and before any dial, because nothing about it needs the host
+    // and spending a lookup to find out would charge an operator for the model's omission.
+    let dialed = 0
+    const verdict = await resolve({
+      references: many(2),
+      empty: [{ path: 'po', kind: 'purchase-order', required: true }],
+      resolver: () => {
+        dialed++
+        return true
+      },
+    })
+
+    assert.isFalse(verdict.ok)
+    if (verdict.ok) return
+    // Narrowed on `reason` rather than asserted on it, because `at` rides on that arm alone:
+    // the verdict union is what keeps a caller from reading a path off `over_budget`.
+    assert.equal(verdict.reason, 'unresolved')
+    if (verdict.reason !== 'unresolved') return
+    assert.deepEqual(verdict.at, { path: 'po', kind: 'purchase-order' })
+    assert.equal(dialed, 0, 'and the other two references were never paid for either')
+    // Content-free, like every other refusal here: a path and a kind, never the value.
+    assert.notInclude(verdict.detail, 'P-0')
   })
 
   test('the host is told which tenant and which schema it is answering for', async ({ assert }) => {
@@ -304,7 +426,7 @@ test.group('the reference gate: the three bounds', () => {
 
     let calls = 0
     const verdict = await resolveReferences({
-      references: many(2),
+      references: { dialable: many(2), empty: [] },
       resolver: () => {
         calls++
         return true
@@ -387,7 +509,7 @@ test.group('the reference gate: references under array nesting', () => {
   test('a reference one array deep is collected', ({ assert }) => {
     const refs = collectReferences(nested(1), { tables: ['A-1', 'A-2'] })
     assert.deepEqual(
-      refs.map((r) => r.value),
+      refs.dialable.map((r) => r.value),
       ['A-1', 'A-2']
     )
   })
@@ -396,12 +518,12 @@ test.group('the reference gate: references under array nesting', () => {
     // The defect. Before the compiler emitted the hops this returned [].
     const refs = collectReferences(nested(2), { tables: [['A-1', 'A-2'], ['B-1']] })
     assert.deepEqual(
-      refs.map((r) => r.value),
+      refs.dialable.map((r) => r.value),
       ['A-1', 'A-2', 'B-1']
     )
     // The reported path is still the compiled string, because that is what the audit
     // note and the guard metadata quote.
-    assert.deepEqual(new Set(refs.map((r) => r.path)), new Set(['tables[][]']))
+    assert.deepEqual(new Set(refs.dialable.map((r) => r.path)), new Set(['tables[][]']))
   })
 
   test('a reference THREE arrays deep is collected', ({ assert }) => {
@@ -409,7 +531,7 @@ test.group('the reference gate: references under array nesting', () => {
     // it does not special-case two.
     const refs = collectReferences(nested(3), { tables: [[['A-1']], [['B-1', 'B-2']]] })
     assert.deepEqual(
-      refs.map((r) => r.value),
+      refs.dialable.map((r) => r.value),
       ['A-1', 'B-1', 'B-2']
     )
   })
@@ -419,9 +541,9 @@ test.group('the reference gate: references under array nesting', () => {
   }) => {
     // The other direction: the walk must not start inventing references out of a
     // shallower answer. Presence is the validator's job and it has already run.
-    assert.lengthOf(collectReferences(nested(2), { tables: ['A-1'] }), 0)
-    assert.lengthOf(collectReferences(nested(2), { tables: [] }), 0)
-    assert.lengthOf(collectReferences(nested(2), {}), 0)
+    assert.lengthOf(collectReferences(nested(2), { tables: ['A-1'] }).dialable, 0)
+    assert.lengthOf(collectReferences(nested(2), { tables: [] }).dialable, 0)
+    assert.lengthOf(collectReferences(nested(2), {}).dialable, 0)
   })
 
   test('nesting under a named property still reads the property first', ({ assert }) => {
@@ -444,9 +566,9 @@ test.group('the reference gate: references under array nesting', () => {
     })
     const refs = collectReferences(schema, { page: { rows: [['A-1'], ['B-1']] } })
     assert.deepEqual(
-      refs.map((r) => r.value),
+      refs.dialable.map((r) => r.value),
       ['A-1', 'B-1']
     )
-    assert.deepEqual(new Set(refs.map((r) => r.path)), new Set(['page.rows[][]']))
+    assert.deepEqual(new Set(refs.dialable.map((r) => r.path)), new Set(['page.rows[][]']))
   })
 })

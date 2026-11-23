@@ -1482,7 +1482,7 @@ export const REGISTER = [
     // `(requestMicros * 3) as WholeMicros` in `cost_gate.ts` turns rule 1 red naming the line, the
     // mint's `Math.ceil` changed to `Math.floor` turns rule 3 red, and renaming `wholeTokens`
     // turns rule 2 red naming the brand whose mint went away.
-    why: "Q1's residue, the hole every brand has, which is that the compiler accepts the claim from anybody who asserts it. Rule 1: no cast to `WholeMicros` or `WholeTokens` outside `packages/ai/src/cost/money.ts`, in all three spellings TypeScript has, with `satisfies` deliberately admitted because it checks rather than asserts. Inside the mint module the two casts ARE the mints. Rule 2: both mints are reached and both brands are named in a type position, in both directions, plus the half the brand scan it was modelled on does not need, that the module still CONTAINS both mints, since a brand whose mint was deleted leaves every cast in that file reading as the mint it no longer is. The declaring floor is one module and not two, because `cost_gate.ts` is the whole arithmetic surface by I10 and a second one would be the drift I10 spends a scan preventing. Rule 3: no `Math.floor` or `Math.trunc` in the mint module, which is DECLARED as the weakest of the three and is defeated by `| 0` or `~~x`; what actually holds the direction is a unit spec asserting `wholeMicros(0.4) === 1`, and the rule is here only because the file is two functions long. WHAT IT CANNOT DO, in Q1's own words: the brand carries WHOLE, never UP, so `wholeMicros(Math.floor(x))` at a call site type-checks and passes all three rules, because `Math.floor` is legitimate in a request-path module that floors token counts at four other boundaries. What the rules buy is that the shaving has one two-function file left to hide in instead of five arithmetic expressions across 800 lines. Comments are stripped before every rule looks, which is the mistake a parser of mine shipped in D4: it read the comment explaining a defect and reported OK over the defect. 30 self-test cases",
+    why: "Q1's residue, the hole every brand has, which is that the compiler accepts the claim from anybody who asserts it. Rule 1: no cast to `WholeMicros` or `WholeTokens` outside `packages/ai/src/cost/money.ts`, in all three spellings TypeScript has, with `satisfies` deliberately admitted because it checks rather than asserts. Inside the mint module the two casts ARE the mints. Rule 2: both mints are reached and both brands are named in a type position, in both directions, plus the half the brand scan it was modelled on does not need, that the module still CONTAINS both mints, since a brand whose mint was deleted leaves every cast in that file reading as the mint it no longer is. The declaring floor is one module and not two, because `cost_gate.ts` is the whole arithmetic surface by I10 and a second one would be the drift I10 spends a scan preventing. Rule 3: no `Math.floor` or `Math.trunc` in the mint module, which is DECLARED as the weakest of the three and is defeated by `| 0` or `~~x`; what actually holds the direction is a unit spec asserting `wholeMicros(0.4) === 1`, and the rule is here only because the file is two functions long. WHAT IT CANNOT DO, in Q1's own words: the brand carries WHOLE, never UP, so `wholeMicros(Math.floor(x))` at a call site type-checks and passes all three rules, because `Math.floor` is legitimate in a request-path module that floors token counts at four other boundaries. What the rules buy is that the shaving has one two-function file left to hide in instead of five arithmetic expressions across 800 lines. Comments are stripped before every rule looks, which is the mistake a parser of mine shipped in D4: it read the comment explaining a defect and reported OK over the defect. 32 self-test cases, over a table that carries five brands now and whose name describes three of them",
   },
   {
     file: 'check-ai-reserve-choke.mjs',
@@ -2021,7 +2021,21 @@ export const REGISTER = [
     file: 'check-ai-companion-brands.mjs',
     state: ACTIVE,
     selfTest: true,
-    wave: "the AI bundle's 14-companion.md, P6 (D8-I6)",
+    wave: "the AI bundle's 14-companion.md, P6 (D8-I6), extended by 06-extraction.md's X7 (D3-I7)",
+    // ITS NAME IS NARROWER THAN ITS SUBJECT AND HAS BEEN SINCE THE SECOND ROW. The table carries
+    // five brands now and only three are the companion's: `AiRateLimitFingerprint` is the cost
+    // rail's and `AdmittedTask` is extraction's. Extending it is deliberate rather than lazy: every
+    // rule here is about the residue a brand ALWAYS has, which is the cast, and that residue is
+    // identical whatever the brand carries. A fifth single-brand guard would be the redundant
+    // device this bundle punishes, and the alternative, renaming the file, moves a register row
+    // and a `check-ai-mutants.mjs` adapter to buy a better word.
+    //
+    // X7(c) ALSO CORRECTED A ROW ON ITS FIRST RUN, and the correction is the useful kind: the
+    // `AdmittedTask` row first named `mintAdmittedTask`, the module-private helper where the cast
+    // sits, and rule 2 reported that nothing outside the module calls it. It never could: a
+    // private helper has no outside caller by definition. The function that PRODUCES the brand is
+    // the exported `resolveTaskRequirements`; the assertion inside it is an implementation detail
+    // the compiler forced (a fresh object literal cast to the branded intersection is `TS2352`).
     // WHAT THE TYPE ALREADY DOES, so this row does not claim it. `AiCompanionBusDeps.redis`
     // answers `Promise<CompanionRedis>` over a `unique symbol` `redis_seam.ts` does not export, so
     // binding the manager straight to the bus is TS2322. Watched: P6's own mutant (b) restores
@@ -2197,6 +2211,60 @@ export const REGISTER = [
     // because `buildToolLoopProducer` consumes them INSIDE the producer to drive the next round and
     // there is no collector to mint from. Known-uncaught, not covered.
     why: "X1's scannable half, four rules over `packages/ai/src` with comments and all three string forms blanked. Rule 1: `.toolCall` is read in exactly three modules, each with a written reason, held in BOTH directions so a row that stops describing a read is deleted rather than inherited by the next module to take that path. The three are the measure, which is the sole place that decides which carrier a payload travels on; the mint; and the tool loop, which is the honesty bound. Rule 2 holds the one `as AdmittedPayload` in the mint, both ways, because a rule that only forbids goes green the moment the brand stops being produced and then every payload is whatever the compiler inferred. Rule 3 forbids that cast everywhere else and forbids `as unknown as` INSIDE the three carrier modules, which is the laundered form a direct match misses and has no legitimate use where the answer is handled; outside them it is somebody else's rule. Rule 4 is the shipped defect's exact shape, a `.push(` of a `.toolCall`, held everywhere but the one admitted pusher. `toolCalls` and `toolCallId` are deliberately not matched, since they are other things. WHAT IT CANNOT DO: rule 3 reads text, so a cast spelled through an alias escapes it, which buys an author a line that reads as a lie in any diff. 14 self-test cases, their fixtures DERIVED from the reader list rather than naming a path, because a fixture that names one module drifts the moment the list changes",
+  },
+  {
+    file: 'check-ai-config-rail-reachable.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 06-extraction.md, X7 (D3-I7) clause (a)",
+    // CONFIGURED IS NOT CONSUMED, and `config.ai.documents` is the case that named the class.
+    // `validate_config.ts` checked five keys and four money bounds there, each with an argument
+    // about why it matters, over a rail no module in the package imports. A host could write a
+    // paginator, declare page and character bounds, boot clean, and send a multi-page document
+    // that was never paginated. The care taken over the validation is what persuades a reader it
+    // works, so a block validated this well is the STRONGER advertisement.
+    //
+    // AND THE VALIDATION HAD NO WITNESS EITHER, which is sharper than the design said: the whole
+    // per-key walk was driven by no spec in the suite, the only two cases over `assertAiConfig`
+    // living in the integration tier this runner does not run. Validated with care, consumed
+    // nowhere, observed by nobody.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE TWICE and restored by the inverse edit: softening the
+    // boot refusal's wording reddens rule 2, and flipping the row from `refused-at-boot` to
+    // `wired` reddens rules 2 and 3 together with the two messages that name the two ways out.
+    //
+    // ITS OWN FIRST RUN CORRECTED THE TABLE: the vision row named
+    // `src/extraction/image_prepare.ts` and the module is `src/images/image_prepare.ts`, which
+    // rule 2's tracked-file arm reported rather than silently reading as unwired. That arm is
+    // there because an unwired rail and a renamed one need opposite repairs.
+    why: "X7(a)'s reachability scan, four rules over an import-graph walk of `packages/ai/src`. TWO ROOT SETS, and the second is not optional: the published `exports` map, plus every `filePath` in `src/boot/commands.json`, because seven modules here are reached only by that manifest and an ace command is DATA pointing at a file rather than an import edge. Walking from `exports` alone reports all seven as orphans, and a guard whose output is seven false positives and one real finding gets an allow-list and then gets silenced. Reading the manifest also makes a row pointing at a file that does not exist red, which is exactly the defect D4 found by hand: every ace command this package published failed to load, because `filePath` resolves against `src/boot/` and six rows carried a bare filename, and nothing could notice because the manifest is hand-maintained data no spec opened. Rule 1 holds the roots and refuses an empty exports map or an empty command list rather than orphaning the package. Rule 2 is the table: each config block whose whole behaviour lives behind one module declares `wired` or `refused-at-boot`, a wired rail must be REACHED, and a refused one must be unreached AND refused by name in the validator, held on the refusal's own words so softening it to a warning is red. Rule 3 holds that nothing is unreached without a reason, in both directions, with two declared tooling-only modules (`module_graph.ts` and `no_silent_ai_guard_allowlist.ts`, both read by specs and scripts, which are deliberately NOT roots because a module reached only by its own test would otherwise read as wired). Rule 4 is the anti-inert half, since a walk that reached nothing would report either everything or nothing. WHY AN IMPORT GRAPH AND NOT AN IDENTIFIER SCAN, which is the design's own correction of its first version: a rule asking whether any module mentions the block was GREEN on the very file it was written for, since the rail reads its own config perfectly. Reachability was the question. WHAT IT CANNOT DO, in its own header: it reads relative specifiers as text, so an edge assembled at runtime is invisible, and it says nothing about whether a reached module is reached on a path anybody takes. The honesty bound of `06-extraction.md` doubted that a general walk over a package this size terminates cleanly; it does, because reachability is a set and not a path, and a cycle case pins it. 21 self-test cases. Measured on the real tree: 14 roots over 195 modules, 192 reached, and the one orphan with no reason was `document_paginate.ts`, exactly as the design predicted",
+  },
+  {
+    file: 'check-ai-one-shot-disconnect.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 06-extraction.md, X7 (D3-I7) clause (b)",
+    // THREE ABSENCES AGREEING, which is why no single required parameter closed this.
+    // `runOneShot` read `options.target ?? oneShotStreamTarget()`, the factory's own parameter was
+    // optional, and the default behind it was a controller nothing holds. The extract controller
+    // took all three, so a client who navigated away mid-extraction stopped the provider call in
+    // exactly NO deployment, while the factory's docblock said "The disconnect wiring is real, and
+    // deliberately so". The first design closed the factory and left the `??` one level up.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: switching the one
+    // production call to the inert arm reddens rules 2 and 3 at the same line, two mechanisms
+    // agreeing on one defect.
+    //
+    // ITS OWN SUITE CORRECTED IT TWICE, both times for a reason this register already records from
+    // another guard. First the arm it looks for IS a string literal, so blanking string contents
+    // blanked the discriminant and rule 2 went silent over the exact defect it exists to catch;
+    // the exclusion is positional now. Then rule 2 reddened the vocabulary's own declaration,
+    // because the union's second member and the factory's `case` both have to spell the inert arm,
+    // which is a subject widened until the repair is a violation, the mistake
+    // `check-ai-entrykey-no-joiner.mjs` made from the other side. The declaring module is exempt
+    // from rule 2 and judged by rule 3 instead, so the hole that exemption opens is closed rather
+    // than accepted.
+    why: "X7(b)'s scan, four rules over `packages/ai/src`. Rule 1 holds the factory's parameter REQUIRED, by the shape of the declaration rather than by a name, and separately forbids a `??` behind the target, which is the escape one level up that the first design left: requiring the parameter and then defaulting the whole target restores the defect with an extra step. Rule 2 forbids the `nothing` disconnect arm in every production module, with no allow-list, because everything under `packages/ai/src` is a request path and that arm hands back a signal from a controller nothing holds; the declaring module is the one exception, since the union and the switch both have to spell it. Rule 3 requires every call site, INCLUDING one inside the declaring module, to write `from: 'request'` at the call, which closes rule 2's exemption and also reports a correct choice hidden behind a variable: this invariant is about a choice nobody could see being made, so a choice a reader has to resolve elsewhere is the same state one step removed. Rule 4 is the anti-inert half, since rules 2 and 3 only forbid and a package that stopped using the one-shot path would leave them silent. WHAT IT CANNOT DO, in its own header: both arms are constructible anywhere, so no type and no scan stops a module OUTSIDE this subject from picking the inert arm, and the scan reads text, so a source assembled at runtime escapes it. What it buys is that the three absences cannot re-form. 18 self-test cases, two of them pinning the string-span reader and two the declaring-module exemption from both sides",
   },
   {
     file: 'check-ai-bound-relations.mjs',

@@ -46,7 +46,10 @@ test.group('security: the derivation trace cannot quote the document', () => {
         { name: 'lines-sum-to-total', onFail: 'block', verdict: 'held' },
         { name: 'vat-matches-rate', onFail: 'warn', verdict: 'failed' },
       ],
-      references: [{ path: 'po', kind: 'purchase-order', resolved: true }],
+      references: {
+        status: 'checked',
+        references: [{ path: 'po', kind: 'purchase-order', resolved: true, how: 'resolved' }],
+      },
       review: ['total-over-approval-limit'],
     })
 
@@ -63,7 +66,7 @@ test.group('security: the derivation trace cannot quote the document', () => {
     const trace = buildDerivationTrace({
       fields: [],
       rules: [],
-      references: [],
+      references: { status: 'nothing_declared', references: [] },
       review: ['total-over-approval-limit'],
     })
 
@@ -78,7 +81,12 @@ test.group('security: the derivation trace cannot quote the document', () => {
       buildDerivationTrace({
         fields: [{ path: 'total', answered: true, confidence: 0.5 }],
         rules: [{ name: 'r', onFail: 'block', verdict: 'held' }],
-        references: [{ path: 'po', kind: 'purchase-order', resolved: false }],
+        references: {
+          status: 'checked',
+          references: [
+            { path: 'po', kind: 'purchase-order', resolved: false, how: 'present_empty' },
+          ],
+        },
         review: ['r2'],
       })!
     ) as Record<string, unknown>
@@ -91,14 +99,22 @@ test.group('security: the derivation trace cannot quote the document', () => {
     // came to be, and it inherits the property that makes the record safe: there is
     // no field a tenant's data could travel in. The detector names are the host's
     // own vocabulary, on the footing a rule name already has.
+    // AND A SIXTH KEY AS OF X7(d), which is a WORD rather than a collection:
+    // `referenceCheck` says why `references` is as long as it is. An empty list meant three
+    // unrelated things, "no resolver wired", "nothing declared" and "checked and all settled",
+    // and the record said the same thing for all three. This census going red is that rule
+    // working, exactly as it did for `output`: nothing reaches a persisted record without being
+    // admitted here first.
     assert.deepEqual(Object.keys(trace).sort(), [
       'fields',
       'output',
+      'referenceCheck',
       'references',
       'review',
       'rules',
       'v',
     ])
+    assert.equal(trace.referenceCheck, 'checked')
     assert.deepEqual(Object.keys(trace.output as Record<string, unknown>).sort(), [
       'diverged',
       'dlpBlocked',
@@ -120,7 +136,14 @@ test.group('security: the derivation trace cannot quote the document', () => {
       'onFail',
       'verdict',
     ])
+    // `how` as of X7(d), and it is content-free for the same reason `resolved` is: it is one of
+    // two words about where the entry came from. `resolved: false` could only ever have meant
+    // "the host said no", because a reference that does not resolve refuses the whole answer and
+    // there is no trace to write; an identifier the model answered EMPTY settles with the host
+    // never asked, and calling that `resolved: false` would say the host denied something nobody
+    // put to it.
     assert.deepEqual(Object.keys((trace.references as Record<string, unknown>[])[0]!).sort(), [
+      'how',
       'kind',
       'path',
       'resolved',
@@ -144,7 +167,7 @@ test.group('security: the derivation trace cannot quote the document', () => {
         },
       ],
       rules: [],
-      references: [],
+      references: { status: 'nothing_declared', references: [] },
       review: [],
     })
 
@@ -152,7 +175,14 @@ test.group('security: the derivation trace cannot quote the document', () => {
   })
 
   test('there is nothing to say, so it says null rather than an empty account', ({ assert }) => {
-    assert.isNull(buildDerivationTrace({ fields: [], rules: [], references: [], review: [] }))
+    assert.isNull(
+      buildDerivationTrace({
+        fields: [],
+        rules: [],
+        references: { status: 'nothing_declared', references: [] },
+        review: [],
+      })
+    )
   })
 
   test('an account that would not fit is dropped whole, never truncated', ({ assert }) => {
@@ -166,7 +196,7 @@ test.group('security: the derivation trace cannot quote the document', () => {
     const trace = buildDerivationTrace({
       fields: wide,
       rules: [],
-      references: [],
+      references: { status: 'nothing_declared', references: [] },
       review: [],
     })
 
@@ -175,7 +205,7 @@ test.group('security: the derivation trace cannot quote the document', () => {
     const ordinary = buildDerivationTrace({
       fields: wide.slice(0, 40),
       rules: [],
-      references: [],
+      references: { status: 'nothing_declared', references: [] },
       review: [],
     })
     assert.isString(ordinary)

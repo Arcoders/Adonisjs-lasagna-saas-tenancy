@@ -88,6 +88,18 @@ export interface ReferenceField {
   readonly kind: string
   /** The same path, pre-resolved, so the request path never parses a string. */
   readonly steps: readonly ExtractPathStep[]
+  /**
+   * Whether the host's schema names this field in its parent's `required` array.
+   *
+   * X7(d), and it is derived here because here is the only place that can see it: required-ness
+   * is a property of the PARENT in JSON Schema, so the field itself carries no trace of it and
+   * the request path has no way to ask. The gate needs it because an empty identifier means two
+   * different things: on an optional field it is a field the model left blank, and on a required
+   * one it is an identifier the model was obliged to produce and did not, which is an unresolved
+   * reference rather than an absent one. Both used to be silently DROPPED from the collection,
+   * so neither was checked and neither was recorded.
+   */
+  readonly required: boolean
 }
 
 /** Tool names every dialect accepts, and the bound each of them enforces. */
@@ -133,7 +145,10 @@ export function compileExtractSchema(declaration: ExtractSchema): CompiledExtrac
 
   const exactFields: string[] = []
   const referenceFields: ReferenceField[] = []
-  inspect(schema, name, name, { exactFields, referenceFields }, 0, [])
+  // THE ROOT IS NOT REQUIRED BY ANYBODY, which is the truthful seed rather than a convenience:
+  // nothing contains the root, so no parent names it, and a root marked `x-ref` is refused
+  // earlier anyway because the root must be an object with properties.
+  inspect(schema, name, name, { exactFields, referenceFields }, 0, [], false)
 
   return {
     name,
@@ -158,7 +173,21 @@ function inspect(
   collected: { exactFields: string[]; referenceFields: ReferenceField[] },
   depth: number,
   /** The hops taken to reach `node`, built on the same edges that build `path`. */
-  steps: readonly ExtractPathStep[]
+  steps: readonly ExtractPathStep[],
+  /**
+   * Whether the PARENT named this node in its `required` array. X7(d).
+   *
+   * Threaded rather than read off the node, because in JSON Schema required-ness is the parent's
+   * statement about its property and the property itself carries no trace of it.
+   *
+   * An `items` level INHERITS and a properties level does not, which is not an inconsistency: a
+   * required array OF identifiers has its `items` node as the reference field itself, so the
+   * array's requiredness is the only statement there is about it, while a required array of
+   * objects says nothing about whether any of those objects' properties must be there. That
+   * second half is `items.required`'s business and the properties level recomputes from it. A
+   * spec written the other way round is in `behavior_reference_gate.spec.ts` with both rows.
+   */
+  required: boolean
 ): void {
   if (typeof node !== 'object' || node === null || Array.isArray(node)) return
   if (depth > MAX_AI_EXTRACT_SCHEMA_DEPTH) {
@@ -210,7 +239,12 @@ function inspect(
           `resolves to the wrong row or to none`
       )
     }
-    collected.referenceFields.push({ path: relativePath(path, schemaName), kind: ref, steps })
+    collected.referenceFields.push({
+      path: relativePath(path, schemaName),
+      kind: ref,
+      steps,
+      required,
+    })
   }
 
   // A CONSTRAINT WITH NO TYPE, REFUSED AT BOOT AS WELL AS AT THE WALK. The walk is
@@ -234,18 +268,45 @@ function inspect(
 
   const properties = record.properties
   if (typeof properties === 'object' && properties !== null) {
+    // X7(d). The parent's own statement about which of its properties must be there, read as a
+    // SET of strings and nothing else: `required` is a caller-adjacent part of a host's schema
+    // object, so a non-array or an array of non-strings has to come out as "nothing is required"
+    // rather than as a crash in a function that runs at boot. A host that wrote it wrongly is
+    // already refused by the validator the compiled schema is handed to.
+    const names = new Set(
+      Array.isArray(record.required)
+        ? record.required.filter((name): name is string => typeof name === 'string')
+        : []
+    )
     for (const [key, child] of Object.entries(properties as Record<string, unknown>)) {
-      inspect(child, `${path}.${key}`, schemaName, collected, depth + 1, [
-        ...steps,
-        { key, arrayDepth: 0 },
-      ])
+      inspect(
+        child,
+        `${path}.${key}`,
+        schemaName,
+        collected,
+        depth + 1,
+        [...steps, { key, arrayDepth: 0 }],
+        names.has(key)
+      )
     }
   }
   if (record.items !== undefined) {
     // An `items` level descends INTO whatever the current step already reads, so it
     // deepens that step rather than adding one. This is the edge that appends `[]` to
     // the string, and doing both here is the point: one edge, one meaning.
-    inspect(record.items, `${path}[]`, schemaName, collected, depth + 1, deepenLast(steps))
+    //
+    // It inherits `required` for the reason the parameter's docblock gives: the array's
+    // presence is the parent's statement, and an element the model did produce under a
+    // required array is one the host obliged itself to resolve.
+    inspect(
+      record.items,
+      `${path}[]`,
+      schemaName,
+      collected,
+      depth + 1,
+      deepenLast(steps),
+      required
+    )
   }
 }
 

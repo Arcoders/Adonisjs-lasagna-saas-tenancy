@@ -1356,7 +1356,10 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     // turns it into a typed refusal, so the emit here carries no exception.
     trip: () =>
       resolveReferences({
-        references: [{ path: 'poNumber', kind: 'purchase-order', value: 'PO-1' }],
+        references: {
+          dialable: [{ path: 'poNumber', kind: 'purchase-order', value: 'PO-1' }],
+          empty: [],
+        },
         resolver: () => false,
         settings: resolveReferenceSettings(undefined),
         tenantId: tenant.id,
@@ -1368,7 +1371,10 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     // extraction that ships, so a guard that fired here would count answers.
     happy: () =>
       resolveReferences({
-        references: [{ path: 'poNumber', kind: 'purchase-order', value: 'PO-1' }],
+        references: {
+          dialable: [{ path: 'poNumber', kind: 'purchase-order', value: 'PO-1' }],
+          empty: [],
+        },
         resolver: () => true,
         settings: resolveReferenceSettings(undefined),
         tenantId: tenant.id,
@@ -1390,7 +1396,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
           confidence: 0.9,
         })),
         rules: [],
-        references: [],
+        references: { status: 'nothing_declared', references: [] },
         review: [],
       }),
     expectThrow: null,
@@ -1401,7 +1407,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         tenantId: tenant.id,
         fields: [{ path: 'invoice.total', answered: true, confidence: 0.9 }],
         rules: [],
-        references: [],
+        references: { status: 'nothing_declared', references: [] },
         review: [],
       }),
   },

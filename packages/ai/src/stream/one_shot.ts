@@ -197,23 +197,76 @@ const DISCARDING_SINK: SseSink = {
 }
 
 /**
+ * Where a one-shot target's disconnect signal comes from. REQUIRED and TOTAL, which
+ * is X7's correction: the parameter used to be optional with
+ * `?? (() => ({ signal: new AbortController().signal, … }))` behind it, so "I have no
+ * request to wire" and "I did not think about it" were the same call, and the one
+ * production caller made that call. A client hang-up mid-extraction stopped the
+ * provider call in exactly no deployment, while the factory's own docblock said the
+ * disconnect wiring was real and deliberate.
+ *
+ * Both arms are constructible anywhere, so the type cannot keep a request path out of
+ * the inert one. What it does is make the choice WRITTEN, and
+ * `check-ai-one-shot-disconnect.mjs` is what holds that no module under
+ * `packages/ai/src` picks `nothing`. Three parts, as everywhere in this rail: the
+ * required parameter, the closed vocabulary, and the scan over production.
+ */
+export type OneShotDisconnect =
+  | {
+      /**
+       * The request's own latch, which is the only arm a request path may pick. The
+       * scope is `hostSeamScopeFor(ctx)`, whose `signal` IS the kernel's
+       * `onRequestDisconnect`, lazily latched and released once where the request ends.
+       */
+      readonly from: 'request'
+      readonly scope: { readonly signal: AbortSignal }
+    }
+  | {
+      /**
+       * No request exists. A unit spec, and nothing else today. `reason` is required
+       * because this arm is the one that used to be reachable by saying nothing at all,
+       * and a caller that has to write a sentence has to have one.
+       */
+      readonly from: 'nothing'
+      readonly reason: string
+    }
+
+/**
  * A {@link StreamTarget} for a call whose answer is a body rather than a stream.
  *
  * Frames are discarded and `flushHeaders` does nothing, which is what leaves the
  * caller free to set a status and a JSON body after the call: the spine's commit
  * point is about the socket, and here there is nothing on the socket to commit.
- * The disconnect wiring is real, and deliberately so. A client that hangs up
- * mid-extraction should stop the provider call, exactly as it does for a stream;
- * the only difference is where the answer was going. A caller with no request to
- * wire (a unit spec) passes nothing and gets a signal that never fires.
+ *
+ * THE `request` ARM DOES NOT DISPOSE, and that is the opposite of a leak. The scope
+ * owns its latch and releases it from the one place that owns the whole request,
+ * `runAiGateChain`'s `finally`; disposing here would detach a listener that the
+ * routing seam, the reference gate and the predicate gate all still read through the
+ * same scope. Minting a SECOND `onRequestDisconnect(ctx)` here instead would attach a
+ * second raw-socket `close` listener per request, which
+ * `resilience_chat_client_disconnect_mid_stream.spec.ts` exists to refuse.
+ *
+ * The switch carries no `default` on purpose: the return type is annotated, so a third
+ * member added to {@link OneShotDisconnect} leaves a path that returns nothing and the
+ * compiler refuses the function rather than quietly routing the new case to a signal
+ * that never fires, which is how this parameter went wrong the first time.
  */
-export function oneShotStreamTarget(
-  disconnect?: () => { signal: AbortSignal; dispose: () => void }
-): StreamTarget {
-  return {
-    sink: DISCARDING_SINK,
-    flushHeaders: () => {},
-    disconnect: disconnect ?? (() => ({ signal: new AbortController().signal, dispose: () => {} })),
+export function oneShotStreamTarget(disconnect: OneShotDisconnect): StreamTarget {
+  switch (disconnect.from) {
+    case 'request': {
+      const { scope } = disconnect
+      return {
+        sink: DISCARDING_SINK,
+        flushHeaders: () => {},
+        disconnect: () => ({ signal: scope.signal, dispose: () => {} }),
+      }
+    }
+    case 'nothing':
+      return {
+        sink: DISCARDING_SINK,
+        flushHeaders: () => {},
+        disconnect: () => ({ signal: new AbortController().signal, dispose: () => {} }),
+      }
   }
 }
 
@@ -284,12 +337,12 @@ export async function runOneShot(options: {
   readonly produce: StreamProducer
   readonly stream: StreamExtensionOptions
   /**
-   * Where the frames go. REQUIRED as of X1's signature change, which is X7's
-   * correction riding with it: `options.target ?? oneShotStreamTarget()` was an
-   * escape one level up from the factory X7 closes, so a caller that passed
-   * nothing got a target whose disconnect signal can never fire and a client
-   * hang-up mid-extraction stopped nothing. A spec that wants that still has it,
-   * by calling `oneShotStreamTarget()` itself and saying so.
+   * Where the frames go. REQUIRED as of X1's signature change, and X7 closed the
+   * other half: `options.target ?? oneShotStreamTarget()` was an escape one level up
+   * from a factory whose own parameter was optional too, so a caller could pass
+   * nothing twice over and get a target whose disconnect signal can never fire. A
+   * spec that wants exactly that still has it, through
+   * {@link OneShotDisconnect}'s `nothing` arm, which makes it write down why.
    */
   readonly target: StreamTarget
   /** The total-answer bound. Absent takes the package default; see {@link resolveOneShotChars}. */
