@@ -1166,8 +1166,17 @@ export const REGISTER = [
     file: 'check-ai-invariant-10.mjs',
     state: ACTIVE,
     selfTest: false,
-    wave: "the AI bundle's 18-verification.md",
-    why: 'I10: `cost_gate.ts` is the only module that resolves a price. 165 AI source file(s). Its `PRICE_NAME_EXEMPT` table gained the `/jobs` barrel, `src/async/index.ts` since wave 1, in the carry, because ABI-02 made `/jobs` publish the price TYPES and a barrel line is a mention rather than a lookup',
+    wave: "the AI bundle's 18-verification.md, extended by 06-extraction.md's X8 (D3-I8)",
+    // X8's RULE IS THE CAST AND NOTHING ELSE, which is a decision the design records against its
+    // own first version. It wanted a syntactic rule over `worstCaseMicros` reads; that would have
+    // gone red on three LEGITIMATE aggregate reads, the audit row's `estimatedCostMicros`, the
+    // over-cap refusal and `hasCostToHold`, and a scan needing a carve-out for correct code is a
+    // scan that gets silenced. The type does the work: `hold: plan.worstCaseMicros` stops
+    // compiling. What a type cannot stop is `as CallHold`.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: writing
+    // `hold: plan.cost.worstCaseMicros as CallHold` in the extract controller reddens it by name.
+    why: 'I10: `cost_gate.ts` is the only module that resolves a price. 165 AI source file(s). Its `PRICE_NAME_EXEMPT` table gained the `/jobs` barrel, `src/async/index.ts` since wave 1, in the carry, because ABI-02 made `/jobs` publish the price TYPES and a barrel line is a mention rather than a lookup. X8 ADDS A THIRD AUDITOR, `auditScopeBrandCasts`, over the two scope brands it introduced: `as RequestWorstCase` and `as CallHold` are confined to `cost_gate.ts`, where the cast IS the mint, held in BOTH directions so a gate that stops asserting is red rather than quiet, with the laundered `as unknown as` form forbidden inside the mint too, which the other brand rules here do not need to say. The brands exist because a request aggregate and a per-call hold were one number: every repair attempt reserved everything all N calls can commit, so attempt one held the aggregate, settled what it spent, gave the rest back, and attempt two was refused a request the gate had already approved for N. Six cases in `ai_invariant_10_priced_egress.spec.ts` drive it, this guard being spec-driven rather than `--self-test`-driven',
   },
   {
     file: 'check-ai-invariant-11.mjs',

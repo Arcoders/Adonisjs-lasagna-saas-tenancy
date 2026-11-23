@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import type { CostProgress } from '../../../../src/cost/cost_gate.js'
+import type { CostPlan } from '../../../../src/cost/cost_gate.js'
 import type { CostEstimateInput } from '../../../../src/cost/cost_gate.js'
 import {
   estimateImageTokens,
@@ -505,9 +506,14 @@ test.group('behavior: every micros figure the estimator produces is whole', () =
 
 test.group('what a request reports as actually spent', () => {
   // A plan whose fixed component is loud, so a zero cannot look like zero by accident.
+  // X8. The aggregate, said in the type: `actualSpentMicros` is one of the three LEGITIMATE
+  // reads of the whole-request figure, which is why that invariant drops its first design's
+  // syntactic guard. A scan forbidding `worstCaseMicros` outside a hold would have gone red here,
+  // on the audit row's `estimatedCostMicros` and on the over-cap refusal, and a scan needing a
+  // carve-out for correct code is a scan that gets silenced.
   const plan = {
     meter: ({ outputTokens }: CostProgress) => wholeMicros(500 + outputTokens * 10),
-    worstCaseMicros: wholeMicros(20_000),
+    worstCaseMicros: wholeMicros(20_000) as CostPlan['worstCaseMicros'],
   }
 
   test('no governor configured reports null, never a fabricated zero', ({ assert }) => {

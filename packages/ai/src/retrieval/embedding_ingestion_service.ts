@@ -21,6 +21,7 @@ import {
   enforceCostGate,
   holdCost,
   reserveCostPlan,
+  nextCallHold,
   resumeCostHold,
   type CostHold,
 } from '../cost/cost_gate.js'
@@ -289,7 +290,19 @@ export default class EmbeddingIngestionService {
     // missing from.
     let costReservation: QuotaReservation | null = null
     try {
-      const placed = await reserveCostPlan(this.deps.quota, tenant, plan)
+      // X8. Round 1: the offload reserves once, in the request, for the one embedding call the
+      // worker will make. It is named in `nextCallHold`'s own docblock as a FUTURE consumer of
+      // per-round holds rather than one served today, because it reserves in one process and
+      // settles in another and that has not been measured against this.
+      //
+      // The `plan === null` arm is here rather than left to the mint for the reason `holdCost`
+      // states where it does the same: a hold is minted FROM a plan, and the alternative was a
+      // zero sentinel, which would be a second producer of a brand whose whole mechanism is
+      // having one. The ZERO-hold precondition this comment is about stays in the mint.
+      const placed =
+        plan === null
+          ? null
+          : await reserveCostPlan(this.deps.quota, tenant, plan, nextCallHold(plan, 1))
       costReservation = placed === null ? null : placed.reservation
     } catch (error) {
       throw new AIException(

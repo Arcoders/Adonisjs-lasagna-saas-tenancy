@@ -4,10 +4,15 @@ import { reservationId } from '@adonisjs-lasagna/sol/metering'
 import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
+import type { MeasuredFragment } from '../../../../src/stream/fragment_pipeline.js'
 import StreamExtensionService, {
   type StreamQuota,
 } from '../../../../src/stream/stream_extension.js'
-import { enforceCostGate, holdCost } from '../../../../src/cost/cost_gate.js'
+import { enforceCostGate, holdCost, nextCallHold } from '../../../../src/cost/cost_gate.js'
+import type {
+  StreamCostReservation,
+  StreamExtensionOptions,
+} from '../../../../src/stream/stream_extension.js'
 import type { CostPlan } from '../../../../src/cost/cost_gate.js'
 import { wholeMicros, wholeTokens } from '../../../../src/cost/money.js'
 import {
@@ -59,7 +64,12 @@ const tenant = { id: 't1' } as unknown as TenantModelContract
 function overSpendingPlan(): CostPlan {
   return {
     quota: AI_COST_QUOTA,
-    worstCaseMicros: wholeMicros(12),
+    // X8. The two scopes are two types now, and a fixture has to say which it is building: this
+    // is the whole-request aggregate, and `holdFrom` is what a single call would reserve. The
+    // fixture returns the aggregate for every round, which is a one-call plan's truthful answer
+    // and is what this spec's subject does.
+    worstCaseMicros: wholeMicros(12) as CostPlan['worstCaseMicros'],
+    holdFrom: () => wholeMicros(12) as ReturnType<CostPlan['holdFrom']>,
     inputTokens: wholeTokens(1),
     currency: 'TEST',
     meter: () => wholeMicros(5_000),
@@ -142,7 +152,25 @@ function makeStream(quota: StreamQuota, metrics: [string, string, number][] = []
   })
 }
 
-async function streamOptions(quota: StreamQuota, ai: AiConfig) {
+/**
+ * THE RETURN TYPE IS DECLARED NOW, and the `as never` at every call site is why it had to be.
+ *
+ * X8 added a required `hold` to `StreamCostReservation` and this helper kept compiling without
+ * one, because every caller launders it through `as never`: the options reached the spine with
+ * `hold: undefined`, the rail was asked to reserve `undefined` micros, and four cases failed at
+ * RUNTIME on `reserve:aiCostMicros:undefined`. That is the third instance in this rail of a
+ * double that keeps compiling against a signature which no longer exists, after the two spine
+ * doubles X1 found, and the cure is the same: name the type you are building.
+ *
+ * The `as never` casts are left at the call sites deliberately rather than swept: they predate
+ * X8, `svc.stream`'s own parameter is what they bypass, and removing them is a change to what
+ * those cases prove about the spine rather than about the cost rail. What this annotation buys is
+ * that the LAUNDERED half is now typed, which is where the drift happened.
+ */
+async function streamOptions(
+  quota: StreamQuota,
+  ai: AiConfig
+): Promise<Omit<StreamExtensionOptions, 'cost'> & { cost: StreamCostReservation | undefined }> {
   const plan = await enforceCostGate(LOOKUP, ai)
   return {
     label: 'ai:chat',
@@ -150,10 +178,18 @@ async function streamOptions(quota: StreamQuota, ai: AiConfig) {
     quota: AI_TOKENS_QUOTA,
     worstCase: 1_000,
     circuitKey: testCircuitKey,
-    validateFragment: (f: StreamFragment) => f,
+    // AND A SECOND DRIFT THE SAME CAST WAS HIDING, found by annotating the return type above
+    // rather than by looking for it: X1 changed `FragmentGate` to take a `MeasuredFragment`,
+    // because every output control in this package measured `fragment.data` while a `tool_call`
+    // frame carries its payload in `toolCall.arguments`. This helper went on declaring the old
+    // shape, and the `as never` at each call site swallowed that too.
+    validateFragment: (measured: MeasuredFragment) => measured,
     // Q2: the plan is carried whole. Three fields copied out of it here is what gave the
     // `(quota, worstCase, meter)` triple three authors in the first place.
-    cost: plan ? { plan } : undefined,
+    //
+    // X8: the hold is a SEPARATE figure from the plan's aggregate, and round 1 is what a chat
+    // request holds, which is the number this spec has always asserted.
+    cost: plan ? { plan, hold: nextCallHold(plan, 1) } : undefined,
   }
 }
 
@@ -355,7 +391,13 @@ test.group('security: the currency and token reservations are ordered and never 
       ...base,
       // A meter that immediately reports more than the hold: the same shape as a provider
       // that charged for far more tokens than the prompt suggested.
-      cost: { plan: overSpendingPlan() },
+      //
+      // X8: the hold comes from the plan under test, not from `base`. Spreading `base` and
+      // replacing only `plan` left the hold belonging to a DIFFERENT plan, so the rail reserved
+      // one number and clamped against another and the clamp metric never fired. The two were the
+      // same value before the scopes were separated, which is exactly what this invariant is
+      // about: one figure doing two jobs reads as correct until the jobs disagree.
+      cost: { plan: overSpendingPlan(), hold: nextCallHold(overSpendingPlan(), 1) },
     } as never)
 
     const clamps = metrics.filter(([, name]) => name === AI_COST_ESTIMATE_CLAMPED_METRIC)

@@ -65,6 +65,7 @@ import {
 import {
   actualSpentMicros,
   enforceCostGate,
+  nextCallHold,
   resolveModelPriceVerdict,
   type CostPlan,
 } from '../cost/cost_gate.js'
@@ -1107,6 +1108,21 @@ export default class AiExtractController {
                     // actually spent and gives the rest back, so only one hold is ever live and
                     // the ledger records the real number.
                     plan: plan.cost,
+                    // X8, AND THIS IS THE RAIL. The line above hands every attempt the same
+                    // plan, which is right: the input side is charged once per CALL rather than
+                    // shared, so a per-attempt slice of the aggregate under-reserves. What was
+                    // wrong is that the HOLD was that aggregate too. Attempt one held everything
+                    // all N calls can commit, settled what it actually spent and gave the rest
+                    // back; attempt two then asked for the whole aggregate again against a wallet
+                    // short by what attempt one spent, and was refused a request the gate had
+                    // already approved for N. A wallet that can afford the request denies its
+                    // second attempt.
+                    //
+                    // `spend.attempts` is incremented at the top of this attempt, so it is this
+                    // round's 1-based number, and `nextCallHold` re-estimates what the rounds
+                    // from here on can commit rather than subtracting money, which is what makes
+                    // it right whether or not `carryPerCall` is set.
+                    hold: nextCallHold(plan.cost, spend.attempts),
                   },
                 }
               : {}),

@@ -39,7 +39,7 @@ import type {
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { STOP_EVENT, isFatalStop, sanitizeModelVersion } from '../egress/wire/stop_reason.js'
 import type { AiStopDisposition } from '../egress/wire/stop_reason.js'
-import { reserveCostPlan } from '../cost/cost_gate.js'
+import { reserveCostPlan, type CallHold } from '../cost/cost_gate.js'
 import type { CostPlan, CostProgress } from '../cost/cost_gate.js'
 
 /** Produces the model's fragments; threads the composed abort into its transport. */
@@ -139,6 +139,19 @@ export interface StreamCostReservation {
    * had three authors and could drift at two of them. Carrying the plan gives it one.
    */
   plan: CostPlan
+  /**
+   * What THIS `stream()` reserves, which is not the plan's `worstCaseMicros`. X8.
+   *
+   * Required and branded. `plan.worstCaseMicros` is a `RequestWorstCase`, everything all N calls
+   * can commit, and handing it here is a type error: it is what every repair attempt used to
+   * reserve, so attempt one held the whole aggregate, settled what it spent, gave the rest back,
+   * and attempt two was then refused the whole aggregate against a wallet already short by what
+   * attempt one spent. A request the gate had approved for N calls was denied on its second.
+   *
+   * A caller that makes one provider call writes `nextCallHold(plan, 1)`, which is the same number
+   * it reserved before X8. Only the extraction repair loop passes anything else.
+   */
+  hold: CallHold
   /**
    * What the PRODUCER has actually sent, read once at settle. Absent for a producer
    * that makes one provider call, which is every producer but the tool loop.
@@ -624,7 +637,12 @@ export default class StreamExtensionService {
     // for ever, naming the wrong subsystem.
     if (options.cost) {
       try {
-        const placed = await reserveCostPlan(this.#quota, options.tenant, options.cost.plan)
+        const placed = await reserveCostPlan(
+          this.#quota,
+          options.tenant,
+          options.cost.plan,
+          options.cost.hold
+        )
         if (placed !== null) {
           cost = {
             reservation: placed.reservation,

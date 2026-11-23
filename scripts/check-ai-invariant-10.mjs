@@ -299,6 +299,77 @@ export function auditPriceNameExemptions(files) {
   return problems
 }
 
+/** The two scope brands X8 added, and the one module allowed to assert either. */
+const SCOPE_BRANDS = ['RequestWorstCase', 'CallHold']
+
+/**
+ * X8's cast rule, and the ONLY rule X8 adds. The first design wanted a syntactic guard over
+ * `worstCaseMicros` reads and it is dropped, because it would have gone red on three legitimate
+ * aggregate reads: the audit row's `estimatedCostMicros`, the over-cap refusal and
+ * `hasCostToHold`. A scan needing a carve-out for correct code is a scan that will be silenced.
+ *
+ * What is left is the residue every brand in this package has. `CallHold` makes
+ * `hold: plan.worstCaseMicros` a type error at the one place that used to write it, and
+ * `as CallHold` puts it straight back with the type's blessing. So the assertion is confined to
+ * `cost_gate.ts`, where it IS the mint, and held in both directions: a gate that stops asserting
+ * means the brands are no longer produced and every signature naming them is unreachable.
+ *
+ * The laundered form is forbidden in the gate too, which the other brand rules here do not need to
+ * say: `as unknown as CallHold` inside the mint module would pass a direct match while bypassing
+ * the compiler's only check on what is being minted.
+ */
+export function auditScopeBrandCasts(files) {
+  const problems = []
+  const gate = files.find((file) => file.path.replace(/\\/g, '/') === GATE)
+  if (gate === undefined) {
+    problems.push(
+      `${GATE} is not in the scanned set, so X8's cast rule examined nothing and this guard would ` +
+        'report OK. It is where the two scope brands are declared and minted.'
+    )
+    return problems
+  }
+
+  for (const brand of SCOPE_BRANDS) {
+    const direct = new RegExp(`as\\s+${brand}\\b`, 'g')
+    const laundered = new RegExp(`as\\s+unknown\\s+as\\s+${brand}\\b`)
+    let mintedHere = false
+    for (const file of files) {
+      const normalized = file.path.replace(/\\/g, '/')
+      const bare = stripComments(file.source)
+      const hits = [...bare.matchAll(direct)]
+      if (normalized === GATE) {
+        mintedHere = hits.length > 0
+        if (laundered.test(bare)) {
+          problems.push(
+            `${GATE}: asserts \`as unknown as ${brand}\`, the laundered form. Inside the mint the ` +
+              'cast IS the mint, and laundering it bypasses the compiler’s only check on ' +
+              'what is being minted.'
+          )
+        }
+        continue
+      }
+      if (hits.length > 0) {
+        problems.push(
+          `${normalized}: asserts \`as ${brand}\` ${hits.length} time(s), and the one sanctioned ` +
+            `site is ${GATE}. The two brands exist because a request aggregate and a per-call ` +
+            'hold were one number: every repair attempt reserved everything all N calls can ' +
+            'commit, so attempt two was refused a request the gate had already approved. A cast ' +
+            'here puts that back with the type’s blessing.'
+        )
+      }
+    }
+    if (!mintedHere) {
+      problems.push(
+        `${GATE} carries no \`as ${brand}\` at all. Either the brand is no longer minted, in ` +
+          'which case every signature naming it is unreachable and the scope claim is empty, or ' +
+          'the mint moved and this rule moves with it. A rule that only forbids goes green the ' +
+          'moment its subject leaves.'
+      )
+    }
+  }
+  return problems
+}
+
 function run() {
   const paths = trackedFiles(repoRoot, { subject: 'ai src (I10)', dirs: ['packages/ai/src'] })
 
@@ -306,7 +377,11 @@ function run() {
     path: rel,
     source: readFileSync(join(repoRoot, rel), 'utf8'),
   }))
-  const problems = [...auditPricedEgress(files), ...auditPriceNameExemptions(files)]
+  const problems = [
+    ...auditPricedEgress(files),
+    ...auditPriceNameExemptions(files),
+    ...auditScopeBrandCasts(files),
+  ]
 
   if (problems.length > 0) {
     console.error(

@@ -5,6 +5,7 @@ import { test } from '@japa/runner'
 import {
   auditPricedEgress,
   auditPriceNameExemptions,
+  auditScopeBrandCasts,
   PRICE_NAME_EXEMPT,
 } from '../../../../../scripts/check-ai-invariant-10.mjs'
 
@@ -259,5 +260,72 @@ test.group('architectural: I10 priced-egress guard', () => {
     const problems = auditPricedEgress(corpus().filter((file) => file.path !== INGESTION))
     assert.lengthOf(problems, 1)
     assert.match(problems[0]!, /missing/)
+  })
+})
+
+/**
+ * X8's cast rule, and it is the ONLY rule X8 adds to this guard.
+ *
+ * The first design wanted a syntactic rule over `worstCaseMicros` reads. It is dropped because it
+ * would have gone red on three LEGITIMATE aggregate reads, the audit row's `estimatedCostMicros`,
+ * the over-cap refusal and `hasCostToHold`, and a scan needing a carve-out for correct code is a
+ * scan that gets silenced. What is left is the residue every brand here has: `CallHold` makes
+ * `hold: plan.worstCaseMicros` a type error, and `as CallHold` puts it straight back.
+ */
+const MINT = [
+  'export type RequestWorstCase = WholeMicros & { readonly [REQUEST_SCOPE]: 1 }',
+  'export type CallHold = WholeMicros & { readonly [CALL_SCOPE]: 1 }',
+  'return { worstCaseMicros: worstCaseMicros as RequestWorstCase, holdFrom: () => re as CallHold }',
+].join('\n')
+
+test.group('architectural: I10, the scope brands X8 added', () => {
+  const brandCorpus = (overrides: Record<string, string> = {}) =>
+    Object.entries({ [GATE]: MINT, ...overrides }).map(([path, source]) => ({ path, source }))
+
+  test('the mint asserting both brands passes', ({ assert }) => {
+    assert.deepEqual(auditScopeBrandCasts(brandCorpus()), [])
+  })
+
+  test('A FOREIGN CAST FAILS, which is the one door the type leaves open', ({ assert }) => {
+    const problems = auditScopeBrandCasts(
+      brandCorpus({ [CHAT]: 'hold: plan.worstCaseMicros as CallHold,' })
+    )
+    assert.lengthOf(problems, 1)
+    assert.match(problems[0]!, /one sanctioned site/)
+  })
+
+  test('and the laundered form inside the mint fails too', ({ assert }) => {
+    // The other brand rules here do not need to say this; inside the mint a direct match passes
+    // while `as unknown as` bypasses the compiler's only check on what is being minted.
+    const problems = auditScopeBrandCasts(
+      brandCorpus({ [GATE]: `${MINT}\nconst forged = x as unknown as CallHold` })
+    )
+    assert.isAtLeast(problems.length, 1)
+    assert.isTrue(problems.some((problem) => /laundered/.test(problem)))
+  })
+
+  test('A MINT THAT STOPS ASSERTING FAILS, so the rule cannot go green by its subject leaving', ({
+    assert,
+  }) => {
+    const problems = auditScopeBrandCasts(
+      brandCorpus({ [GATE]: 'export type CallHold = WholeMicros\nreturn { worstCaseMicros }' })
+    )
+    assert.lengthOf(problems, 2, 'one per brand')
+    assert.isTrue(problems.every((problem) => /no \`as /.test(problem)))
+  })
+
+  test('the gate missing entirely fails rather than passing', ({ assert }) => {
+    const problems = auditScopeBrandCasts([{ path: CHAT, source: 'const x = 1' }])
+    assert.lengthOf(problems, 1)
+    assert.match(problems[0]!, /examined nothing/)
+  })
+
+  test('a cast named only in a COMMENT is not a cast', ({ assert }) => {
+    assert.deepEqual(
+      auditScopeBrandCasts(
+        brandCorpus({ [CHAT]: '// never write `x as CallHold` outside the mint' })
+      ),
+      []
+    )
   })
 })

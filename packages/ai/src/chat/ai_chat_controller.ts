@@ -51,6 +51,7 @@ import {
 } from '../cost/semantic_cache.js'
 import {
   enforceCostGate,
+  nextCallHold,
   readCostBudget,
   resolveCostSettings,
   type CostBudgetQuota,
@@ -1032,6 +1033,12 @@ export default class AiChatController {
               // here and three more at the extraction controller, which gave the
               // `(quota, worstCase, meter)` triple three authors and two places to drift.
               plan: costPlan,
+              // X8. Round 1, which for this path is the whole aggregate and therefore the exact
+              // number it reserved before the brands existed: a chat request makes one call to
+              // the spine, and the tool loop's rounds are inside the producer rather than being
+              // separate `stream()` calls. `nextCallHold`'s docblock names that loop as a future
+              // consumer of per-round holds rather than one served today.
+              hold: nextCallHold(costPlan, 1),
               // Read once, in the settle. `toolUsage` is captured rather than copied
               // because the loop is still filling it in while the stream runs.
               ...(toolUsage === null ? {} : { callProgress: () => toolUsage as ToolLoopUsage }),

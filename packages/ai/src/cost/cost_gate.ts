@@ -176,19 +176,74 @@ export type CostMeter = (progress: CostProgress) => WholeMicros
  * INPUT token count when it answers, which is better than the estimate and should replace
  * it. One meter would have forced one of the two to settle from a number it does not have.
  */
+/**
+ * The two brands, and X8 is the whole of their reason: a money figure carries its SCOPE in its
+ * type.
+ *
+ * Both are `WholeMicros` underneath, so arithmetic and comparison are unchanged and nothing is
+ * wrapped. `declare const` for the same reason {@link WholeMicros} gives: the brand carries
+ * nothing at runtime and the value is a plain number that gets compared, summed, reserved and
+ * written to an append-only row.
+ *
+ * ## WHAT GOES WRONG WITH ONE TYPE, measured rather than imagined
+ *
+ * `worstCaseMicros` is what ALL N calls of a request can commit, and it is what every repair
+ * attempt reserved. Attempt one holds the whole aggregate, settles what it actually spent and
+ * gives the rest back; attempt two then asks for the whole aggregate again against a wallet that
+ * is now short by what attempt one spent, and is DENIED a request the gate had already approved
+ * for N calls. The hold and the aggregate are different quantities that were the same number, and
+ * nothing in the type system could say so.
+ *
+ * `CallHold` is what ONE `spine.stream()` reserves, minted only by {@link nextCallHold}. So
+ * `hold: plan.worstCaseMicros` is a type error at the one place that used to write it, while the
+ * three legitimate aggregate reads (the audit row's `estimatedCostMicros`, the over-cap refusal
+ * and `hasCostToHold`) keep compiling. That is why X8 drops the first design's syntactic guard:
+ * it would have gone red on all three, and a scan needing a carve-out for correct code is a scan
+ * that will be silenced.
+ */
+declare const REQUEST_SCOPE: unique symbol
+declare const CALL_SCOPE: unique symbol
+
+/** What the whole request may commit, over all of its calls. See the brands' docblock. */
+export type RequestWorstCase = WholeMicros & { readonly [REQUEST_SCOPE]: 'requestWorstCase' }
+
+/** What ONE call reserves, minted only by {@link nextCallHold}. See the brands' docblock. */
+export type CallHold = WholeMicros & { readonly [CALL_SCOPE]: 'callHold' }
+
 export interface CostPlan {
   readonly quota: string
   /**
-   * The pre-flight worst-case estimate for the WHOLE request, in micros. What gets
-   * reserved.
+   * The pre-flight worst-case estimate for the WHOLE request, in micros.
    *
    * Whole request, not one call: a request that is allowed to make several (an
    * extraction's re-asks, a tool loop's rounds) reserves what all of them together
    * can commit. {@link meter} is the other half of that pair and reads per CALL, so
    * a caller that settles once per call settles against a hold big enough for every
    * one of them.
+   *
+   * X8. It is a {@link RequestWorstCase} now and NOT what gets reserved: what gets reserved is a
+   * {@link CallHold} from {@link nextCallHold}. For a one-call request the two are the same
+   * number, which is every caller but the extraction repair loop.
    */
-  readonly worstCaseMicros: WholeMicros
+  readonly worstCaseMicros: RequestWorstCase
+  /**
+   * What a hold must cover from `round` onward, re-estimated rather than subtracted.
+   *
+   * X8's mint, as a CLOSURE over the resolved estimate for the reason `meter` beside it is one:
+   * `cost_gate.ts` is the single pricing choke that invariant I10 pins, and the alternative,
+   * putting the estimate input on the published plan, would hand a price object to every module
+   * that holds a plan. The spine's own docblock says no price literal or price object ever
+   * reaches it.
+   *
+   * RE-ESTIMATED AND NOT SUBTRACTED, which is the half that makes it correct whether or not
+   * `carryPerCall` is set. A loop's carried prompt grows triangularly, so the remaining calls of
+   * a five-round request do not cost four fifths of the whole; subtracting money would be wrong
+   * in a direction that depends on a host's configuration. Running the estimator again over the
+   * remaining rounds is right in both configurations and costs nothing a request can notice.
+   *
+   * Called through {@link nextCallHold} rather than directly, so the brand has one producer.
+   */
+  readonly holdFrom: (round: number) => CallHold
   /** Estimated input tokens, folded into every {@link meter} reading. Recorded for calibration. */
   readonly inputTokens: WholeTokens
   readonly currency: string
@@ -816,7 +871,22 @@ export async function enforceCostGate(
   const fixedMicros = requestMicros + perThousand(inputTokens, price.inputMicrosPerKToken)
   return {
     quota: AI_COST_QUOTA,
-    worstCaseMicros,
+    worstCaseMicros: worstCaseMicros as RequestWorstCase,
+    // X8. The remaining rounds, re-estimated over the SAME input with a smaller `calls`, so the
+    // carried-prompt triangle is recomputed rather than apportioned. `round` is 1-based and
+    // clamped, because an attempt counter is a caller's number: round 0 or a round past the plan's
+    // own `calls` both mean "everything that is left", which is the conservative reading and the
+    // only one that cannot under-reserve.
+    holdFrom: (round: number) => {
+      const total = resolveCalls(estimate.calls)
+      const remaining = Math.max(1, Math.min(total, total - Math.max(1, Math.floor(round)) + 1))
+      const re = estimateWorstCaseMicros({ ...estimate, calls: remaining })
+      // Unreachable: this estimate already produced a number above, and `calls` is the only
+      // thing that changed. Falling back to the aggregate rather than throwing, because the
+      // aggregate is the behaviour every caller had before X8 and over-reserving is the safe
+      // direction; the arm exists so a future estimator change cannot make a hold `null`.
+      return (re ?? worstCaseMicros) as CallHold
+    },
     inputTokens,
     currency: settings.currency,
     meter: (progress: CostProgress) =>
@@ -902,11 +972,41 @@ export type PlacedCostReservation = {
 export async function reserveCostPlan(
   rail: Pick<CostQuotaRail, 'reserve'>,
   tenant: TenantModelContract,
-  plan: CostPlan | null
+  plan: CostPlan | null,
+  /**
+   * What THIS call holds. X8.
+   *
+   * Required and branded, so the request aggregate cannot be passed here: that is the parameter
+   * the whole invariant rests on, since `plan.worstCaseMicros` is a `RequestWorstCase` and does
+   * not satisfy it. A one-call caller writes `nextCallHold(plan, 1)`, which is the same number it
+   * reserved before X8, so nothing but the extraction repair loop changes behaviour.
+   */
+  hold: CallHold
 ): Promise<PlacedCostReservation | null> {
   if (plan === null || !hasCostToHold(plan)) return null
-  const reservation = await rail.reserve(tenant, plan.quota, plan.worstCaseMicros)
+  const reservation = await rail.reserve(tenant, plan.quota, hold)
   return { reservation, plan } as PlacedCostReservation
+}
+
+/**
+ * The one mint of a {@link CallHold}: what a hold must cover from `round` onward.
+ *
+ * X8. `round` is 1-based, so `nextCallHold(plan, 1)` is the whole aggregate and is what every
+ * caller that makes one provider call wants. The extraction repair loop passes its attempt number,
+ * which is the only behaviour change in the rail: attempt two now asks for what attempts two
+ * onward can commit, against a wallet already short by what attempt one spent, instead of asking
+ * for the whole aggregate again and being refused a request the gate approved.
+ *
+ * ## THE SCOPE CLAIM, NARROWED ON PURPOSE
+ *
+ * This serves the extract repair loop exactly. The tool loop's rounds and the async offload path
+ * are named here as FUTURE consumers rather than claimed as served: the tool loop holds once for
+ * its whole round budget and the offload reserves in one process and settles in another, and
+ * neither has been measured against this. Saying so is the point; a mint advertised as serving
+ * three paths while witnessed on one is the shape this package refuses.
+ */
+export function nextCallHold(plan: CostPlan, round: number): CallHold {
+  return plan.holdFrom(round)
 }
 
 /**
@@ -952,7 +1052,16 @@ export async function holdCost(
   // always did and settles no money, which for a zero-priced model is the whole of the correct
   // behaviour. The precondition lives in the mint now, so this function cannot be the place it is
   // missing from, which was the shape of the critical.
-  const placed = await reserveCostPlan(rail, tenant, plan)
+  // X8. Round 1, which is the whole aggregate and therefore the number this path reserved before
+  // the brands existed: a non-streaming egress makes one provider call.
+  //
+  // The `plan === null` arm is checked HERE as well as in the mint, and that is not the
+  // precondition moving back out: what the mint owns is the ZERO-hold rule, `hasCostToHold`, and
+  // it still does. This line exists only because a hold has to be minted FROM a plan, and the
+  // alternative was a zero sentinel, which would be a second producer of a brand whose whole
+  // mechanism is having one.
+  if (plan === null) return null
+  const placed = await reserveCostPlan(rail, tenant, plan, nextCallHold(plan, 1))
   if (placed === null) return null
   return resumeCostHold(rail, tenant, placed.plan, placed.reservation, emitMetric)
 }

@@ -169,6 +169,14 @@ interface SpineWatch {
   hangUpMidRun?: () => void
   /** Whether the latched signal was aborted once {@link hangUpMidRun} had fired. */
   abortedMidRun?: boolean
+  /**
+   * The currency hold this spine was handed, one entry per `stream()` call. X8's witness.
+   *
+   * The double ignored `options.cost` entirely, so nothing in this file could tell that every
+   * repair attempt reserved the whole N-call aggregate. Recording the number is all it takes,
+   * because the real spine's only use of it is `rail.reserve(tenant, plan.quota, hold)`.
+   */
+  holds?: number[]
 }
 
 function fakeSpine(refusal?: SpineRefusal, watch?: SpineWatch): StreamExtensionService {
@@ -193,6 +201,8 @@ function fakeSpine(refusal?: SpineRefusal, watch?: SpineWatch): StreamExtensionS
         watch.disconnect = target.disconnect()
         watch.hangUpMidRun?.()
         watch.abortedMidRun = watch.disconnect.signal.aborted
+        // X8. One entry per call, because the hold is per call and that is the whole claim.
+        if (options.cost !== undefined) (watch.holds ??= []).push(options.cost.hold)
       }
       // What the real spine settles, modelled rather than stubbed: `#settleCost` meters the
       // progress and settles it, and the engine records the figure clamped to the hold, which it
@@ -2144,6 +2154,45 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
         }),
       },
     } as unknown as Partial<AiConfig>)
+
+  test('each repair attempt holds LESS, so a wallet that can afford the request is not denied', async ({
+    assert,
+  }) => {
+    // X8'S WITNESS, and the plant SURVIVED without it: pinning the controller at
+    // `nextCallHold(plan.cost, 1)`, which is the shipped over-hold exactly, left all 2925 cases
+    // green. The arithmetic has a contracts spec; nothing proved the controller passes its
+    // ATTEMPT NUMBER, which is where the defect was.
+    //
+    // WHAT THE DEFECT IS. `worstCaseMicros` is what all N calls can commit, and every attempt
+    // reserved it. Attempt one holds the whole aggregate, settles what it actually spent and gives
+    // the rest back; attempt two then asks for the whole aggregate again against a wallet short by
+    // what attempt one spent, and is refused a request the gate had already approved for N. The
+    // hold and the aggregate were two quantities sharing one number, which reads as correct right
+    // up to the moment the two jobs disagree.
+    //
+    // The double records what it was handed, because the real spine's only use of the figure is
+    // `rail.reserve(tenant, plan.quota, hold)`, and a fake rail asserting a refusal would be
+    // asserting a rail's arithmetic rather than this controller's wiring.
+    const watch: SpineWatch = {}
+    const { controller } = build({
+      // Three answers that all fail validation, so all three attempts run and each one holds.
+      answers: ['{"number":1}', '{"number":2}', '{"number":3}'],
+      ai: withCost({ schemas: { invoice: INVOICE }, maxRepairAttempts: 2 }),
+      watch,
+    })
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    const holds = watch.holds ?? []
+    assert.lengthOf(holds, 3, 'three attempts, three holds')
+    assert.isAbove(holds[0]!, holds[1]!, 'attempt two holds less than attempt one')
+    assert.isAbove(holds[1]!, holds[2]!, 'and attempt three less again')
+  })
 
   test('a spine refusal before any byte is audited at zero, not at the request fee', async ({
     assert,
