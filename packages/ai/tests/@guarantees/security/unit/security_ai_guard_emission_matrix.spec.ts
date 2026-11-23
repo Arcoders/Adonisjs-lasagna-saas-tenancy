@@ -26,6 +26,8 @@ import {
   type AiGuardId,
 } from '../../../../src/guards/ai_guard_registry.js'
 import { resolveTenantProviderSelection } from '../../../../src/egress/tenant_provider_selection.js'
+import { admitImageBytes, resolveVisionSettings } from '../../../../src/images/image_gate.js'
+import { throwImageRefusal } from '../../../../src/extraction/image_refusal.js'
 import {
   authorizeAiAccess,
   authorizeIngestion,
@@ -1781,6 +1783,41 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         data: PNG_BASE64,
       })
       await harness.controller.handoff(fake.ctx)
+    },
+  },
+  'guard.ai_image_refused': {
+    reach: 'guarded',
+    // M4 of `16-images.md`. The trip is the CONVERTER, driven with a refusal the real minter
+    // produced, which is the whole reason that converter is an exported function rather than the
+    // private method the document specifies: the only comparable precedent on this surface,
+    // `companionHarness()`, is a purpose-built harness, and a witness that costs a harness is a
+    // witness that does not get written.
+    trip: () => {
+      const settings = resolveVisionSettings({})
+      const admission = admitImageBytes({
+        bytes: Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]),
+        declaredMediaType: 'image/png',
+        settings,
+      })
+      if (admission.ok) throw new Error('the matrix recipe needs a refusal and got an admission')
+      throwImageRefusal({ refusal: admission, tenantId: 'ten-matrix' })
+    },
+    expectThrow: /match no known image format/,
+    // THE HAPPY PATH OF THIS RAIL IS AN ADMITTED IMAGE, which never reaches the converter at all.
+    // There is no admissible input to `throwImageRefusal` by construction, so the honest null arm
+    // is the minter answering `ok` on a real PNG: if the emission ever moved out of the converter
+    // and into the minter, this case is what goes red.
+    happy: () => {
+      const settings = resolveVisionSettings({})
+      const png = new Uint8Array(64)
+      png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
+      png.set([0x49, 0x48, 0x44, 0x52], 12)
+      const admission = admitImageBytes({
+        bytes: png,
+        declaredMediaType: 'image/png',
+        settings,
+      })
+      if (!admission.ok) throw new Error('the matrix recipe needs an admission and got a refusal')
     },
   },
 }

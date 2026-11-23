@@ -1109,6 +1109,23 @@ export const AI_GUARD_REGISTRY = [
     reviewed: '2026-08-28',
     nextReview: '2027-02-28',
   },
+  {
+    id: 'guard.ai_image_refused',
+    pillar: 'guard',
+    bugClass: 'untrusted-input',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_image_refused:rejected',
+    severity: 'warn',
+    dispatchPolicy: 'count-only',
+    evidence: {
+      kind: 'invariant',
+      ref: "M4 of 16-images.md: an image was refused, by its bytes, its format, its geometry, the set's totals or the host preparer, and until this row NO image refusal was counted anywhere. Control grep at the time: emitAiGuardEvent( returned 87 hits in src and 0 in image_gate.ts, image_prepare.ts or the extract image path, while ai_exception.ts's own comment told the reader that a preparer returning junk shows up as a guard nobody can miss rather than as a fatal code. On this rail that sentence was false, and this row is what makes it true. The payload carries the FAULT, so the one question an operator cannot answer from a 400 count is answerable: a burst attributed to the caller is somebody probing with forged headers or a bound set below a real camera, and a burst attributed to the host seam is the deployment's own preparer. WHY IT IS THE PRECONDITION FOR THE CEILINGS and not a nicety: M1 adds three caller-reachable 400s on a rail that had no counter at all, so a ceiling shipped without this is a ceiling nobody can tune, and the user's decision of 2026-11-23 is to ship the counter at an effectively infinite bound and choose the real number off the observed p99. COUNT-ONLY, and the case is M1's rather than an anonymous route's: those three refusals are reachable by any authenticated caller on /ai/extract, the dispatch budget is shared PER SEVERITY across the whole satellite (ai_guard_registry.ts documents it beside dispatchPolicy), so the default broadcast would hand any tenant user a volume knob on the warn window for every tenant on the pod. The trip is still counted and still bridged to the per-tenant metric, so alert on the COUNTER, and the route's rate limiter is what keeps that counter a signal",
+    },
+    guardFile: 'src/extraction/image_refusal.ts',
+    reviewed: '2026-11-23',
+    nextReview: '2027-05-23',
+  },
 ] as const satisfies readonly AiGuardRegistryEntryShape[]
 
 /** Compile-time union of all registered AI guard ids. */

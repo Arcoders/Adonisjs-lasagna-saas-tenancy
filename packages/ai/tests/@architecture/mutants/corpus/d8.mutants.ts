@@ -121,8 +121,21 @@ export const D8_MUTANTS = {
       id: 'mut.ai_d8_i2_the_payload_guard_broadcasts_again',
       pattern: 'D8-I2',
       location: 'packages/ai/src/isthmus/ai_guard_registry.ts',
-      anchor: "    severity: 'warn',\n    dispatchPolicy: 'count-only',\n    evidence: {",
-      replacement: "    severity: 'warn',\n    evidence: {",
+      // RE-ANCHORED BY M4 OF `16-images.md`, in the commit that made the old anchor AMBIGUOUS
+      // rather than in the one that writes a corpus, which is what rule 1 asks for. It read
+      // `severity: 'warn',\n    dispatchPolicy: 'count-only',\n    evidence: {` and started
+      // matching TWICE the moment `guard.ai_image_refused` landed: that row is the registry's
+      // second count-only `warn` guard, and until then those three policy lines happened to be
+      // unique. AN ANCHOR THAT PINS A SHAPE IS NOT AN ANCHOR, which is what two guards in D4
+      // learned about pinning a spelling, met from the corpus side instead: the plant is still
+      // exactly the shipped state, and what changed is that the site is now named. The event line
+      // is the discriminator because it carries the guard id and no two rows share one.
+      anchor:
+        "    event: 'isthmus:guard:ai_companion_payload_rejected:rejected',\n" +
+        "    severity: 'warn',\n    dispatchPolicy: 'count-only',\n    evidence: {",
+      replacement:
+        "    event: 'isthmus:guard:ai_companion_payload_rejected:rejected',\n" +
+        "    severity: 'warn',\n    evidence: {",
       caughtBy: {
         kind: 'none',
         ticket:

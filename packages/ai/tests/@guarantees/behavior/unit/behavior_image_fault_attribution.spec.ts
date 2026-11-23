@@ -345,9 +345,12 @@ test.group('behavior: an image refusal carries whose mistake it is', () => {
       let threw: unknown
       try {
         throwImageRefusal({
-          reason: code,
-          detail: 'driven by the fault attribution spec',
-          fault: expected.fault,
+          refusal: {
+            reason: code,
+            detail: 'driven by the fault attribution spec',
+            fault: expected.fault,
+          },
+          tenantId: 'ten-attribution',
         })
       } catch (error) {
         threw = error
@@ -379,7 +382,7 @@ test.group('behavior: an image refusal carries whose mistake it is', () => {
 
       let threw: unknown
       try {
-        throwImageRefusal(refusal)
+        throwImageRefusal({ refusal, tenantId: 'ten-attribution' })
       } catch (error) {
         threw = error
       }
@@ -395,14 +398,15 @@ test.group('behavior: an image refusal carries whose mistake it is', () => {
     // because the four this replaced formatted the detail four ways.
     let threw: unknown
     try {
-      throwImageRefusal(
-        {
+      throwImageRefusal({
+        refusal: {
           reason: 'unknown_format',
           detail: 'the leading bytes match no known format',
           fault: 'caller',
         },
-        'images[2]'
-      )
+        tenantId: 'ten-attribution',
+        at: 'images[2]',
+      })
     } catch (error) {
       threw = error
     }

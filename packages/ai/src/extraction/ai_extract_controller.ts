@@ -492,8 +492,8 @@ export default class AiExtractController {
         // index and reads nothing from it, so there is no second permission to ask
         // about: the document arrives in the request.
         authorize: null,
-        validate: () => {
-          const body = parseExtractBody(ctx.request.body(), ai)
+        validate: ({ tenant }) => {
+          const body = parseExtractBody(ctx.request.body(), ai, tenant.id)
           const compiled = resolveExtractSchema(ai?.extract, body.schema)
           schema = compiled
           requestedModel = body.model ?? null
@@ -570,7 +570,7 @@ export default class AiExtractController {
         // different number of tokens from the one that was uploaded, so measuring
         // the upload would price a call that never happened.
         cost: async ({ tenant, body, selection, signal }) => {
-          const images = await this.#prepareImages(body.body.images, signal)
+          const images = await this.#prepareImages(body.body.images, tenant.id, signal)
           costPlan = await enforceCostGate(
             {
               tenant,
@@ -1432,6 +1432,7 @@ export default class AiExtractController {
    */
   async #prepareImages(
     uploads: readonly AdmittedImage[],
+    tenantId: string,
     signal: AbortSignal
   ): Promise<readonly AIImagePart[]> {
     if (uploads.length === 0) return []
@@ -1441,7 +1442,7 @@ export default class AiExtractController {
       byteLengths: uploads.map((upload) => upload.bytes.length),
       settings,
     })
-    if (!set.ok) throwImageRefusal(set)
+    if (!set.ok) throwImageRefusal({ refusal: set, tenantId })
 
     const parts: AIImagePart[] = []
     for (const upload of uploads) {
@@ -1461,13 +1462,13 @@ export default class AiExtractController {
       // tenant to back off and retry while naming a preparer that was working fine. Both are one
       // bug: fault was decided here, four codes away from the vocabulary that owns it, so it could
       // only ever be as complete as whoever last read the list.
-      if (!prepared.ok) throwImageRefusal(prepared)
+      if (!prepared.ok) throwImageRefusal({ refusal: prepared, tenantId })
       const geometry = admitPreparedImage({
         width: prepared.image.width,
         height: prepared.image.height,
         settings,
       })
-      if (!geometry.ok) throwImageRefusal(geometry)
+      if (!geometry.ok) throwImageRefusal({ refusal: geometry, tenantId })
 
       parts.push({
         kind: 'image',
@@ -2266,7 +2267,7 @@ function invalid(message: string): never {
  * became something else has a bug it can see. Error messages name the field or the
  * index, never the content.
  */
-function parseExtractBody(raw: unknown, ai: AiConfig | undefined): ExtractBody {
+function parseExtractBody(raw: unknown, ai: AiConfig | undefined, tenantId: string): ExtractBody {
   if (typeof raw !== 'object' || raw === null) {
     invalid('the extract body must be a JSON object')
   }
@@ -2318,7 +2319,7 @@ function parseExtractBody(raw: unknown, ai: AiConfig | undefined): ExtractBody {
       // answer with is the caller's: the point of one converter is that the NEXT code added to
       // this vocabulary reaches it too, and a site that hand-wrote `invalid_request` because it
       // happened to be right today is how the disjunction above came to exist.
-      if (!admission.ok) throwImageRefusal(admission, `images[${index}]`)
+      if (!admission.ok) throwImageRefusal({ refusal: admission, tenantId, at: `images[${index}]` })
       images.push({ bytes, mediaType: admission.mediaType })
     })
   }

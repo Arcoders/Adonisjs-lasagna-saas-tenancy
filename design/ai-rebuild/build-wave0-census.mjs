@@ -395,7 +395,18 @@ export const HARVEST = {
   // watched against the new file rather than that one, the rename reverted and `request_aborted`
   // re-mapped to the host seam. sol unchanged at 809 and at its declared floor of five with the
   // same five names, re-measured rather than carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2981 },
+  // 2983 after M4, over NO new spec file and two cases in the emission matrix, which is the shape
+  // `atSpecFiles` cannot see and which the staleness check therefore cannot report. The two are
+  // forced rather than written: `TRIP_MATRIX` is `Record<AiGuardId, TripRecipe>`, so
+  // `guard.ai_image_refused` was a typecheck failure until it had a recipe, and the typecheck
+  // naming the missing key is this rail's cheapest mechanism. `runtimeGuards.declared` moves 62 to
+  // 63 and that is the number worth reading: before M4 the image rail had NO counter at all, and
+  // the control grep is in the registry row. WHAT THIS COUNT STILL CANNOT SEE is the two gates M4's
+  // own guard list names, `ai_runbook_covers_guards.spec.ts` and
+  // `ai_guard_catalogue_documented.spec.ts`: both are in the `docs` tier that `bin/test.ts` names
+  // out, so a new guard id reaches neither, which is the same absence G3's inert witness measured.
+  // sol unchanged at 809 and at its declared floor of five with the same five names.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2983 },
 }
 
 /**

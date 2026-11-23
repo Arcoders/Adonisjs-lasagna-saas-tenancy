@@ -1,8 +1,16 @@
 #!/usr/bin/env node
-// check-ai-image-fault-single-seam: fault is a property of the refusal, and one seam converts it.
+// check-ai-image-fault-single-seam: fault is a property of the refusal, one seam converts it, and
+// that seam counts it.
 //
 // M3 (D11-I3) of `design/ai-rebuild/16-images.md`: "The image rail's refusal codes are a closed set,
 // and fault is a property of the refusal value rather than a decision at the throw site."
+//
+// M4 (D11-I4) of the same document, folded in here rather than given its own file, which that
+// document licenses in those words ("folded into `check-ai-image-fault-single-seam.mjs` if it stays
+// small"): "No image is refused silently, and the refusal is a registered count-only guard emitted
+// at the one conversion seam." It is the same subject one step on, the seam M3 creates being
+// exactly where M4 emits, and a second guard over the same function is the redundant device this
+// bundle punishes.
 //
 // WHAT THE COMPILER ALREADY DOES, so this guard does not claim it. `IMAGE_FAULT` is a
 // `Record<AIImageRejectCode, ImageFault>` over the closed `AI_IMAGE_REJECT_CODES` twin, so a member
@@ -38,8 +46,24 @@
 //      a fault somebody picked".
 //   4. ANTI-INERT: THE SEAM IS REACHED, more than once. A converter with no caller is a rule about
 //      nothing, and this rail has four refusal sites: the set admission, the preparer outcome, the
-//      prepared geometry and the body parser's per-entry bytes. The floor is two callers outside the
-//      converter's own module, so losing three of the four is still red.
+//      prepared geometry and the body parser's per-entry bytes. The floor is three CALL SITES
+//      outside the converter's own module, so losing two of the four is red.
+//   5. THE EMISSION IS IN THE CONVERTER'S BODY, exactly once in the package, with comments
+//      stripped. This is the rule M4 asks for and it closes two holes in
+//      `no_silent_ai_guard.spec.ts` for this one id. That spec's registry-contract case is
+//      `assert.include(src, "emitAiGuardEvent('<id>'")`, a raw string search with no comment
+//      filter, so COMMENTING THE CALL OUT KEEPS IT GREEN; and its first group's clause is
+//      `REGISTERED_FILES.has(rel) && src.includes('emitAiGuardEvent(')`, file level, so one emit
+//      anywhere in a module satisfies every refusal site in it. Here the comments are gone before
+//      the search and the subject is the brace-matched body of `throwImageRefusal`. It closes
+//      neither hole for the other fifty-odd registry ids, which `16-images.md` records as a
+//      repo-wide finding this rail surfaced and `12-conformance-and-guards.md` owns.
+//   6. NO REGISTERED GUARD'S OWN FILE IS EXCUSED FROM HAVING ONE. An ordering hole rather than a
+//      spelling: `no_silent_ai_guard.spec.ts:58` tests the allowlist BEFORE the registry, so a
+//      file in both is skipped on the allowlist's word and the emission its own registry row
+//      promises is never required. Measured zero overlap over 39 guard files and 9 entries, so the
+//      rule is real rather than aspirational. See its own docblock for the half of M4's mutant this
+//      substitutes for and cannot reproduce.
 //
 // WHAT THIS CANNOT DO. Rule 1 reads one literal, and `'invalid_request'` cannot be counted at all,
 // that spelling being used legitimately throughout the extraction controller, which M3 states in
@@ -50,7 +74,7 @@
 //
 // Pure auditors exported for the self-test and the mutant corpus.
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { trackedFiles } from './lib/tracked-files.mjs'
@@ -74,6 +98,20 @@ export const CODE_DECLARATION_MODULE = 'packages/ai/src/runtime/ai_exception.ts'
 
 /** The host-seam code, and the one literal in the rail whose siting is countable. */
 export const SEAM_CODE = "'image_prepare_failed'"
+
+/** M4's guard id, and the emission whose siting rules 5 holds. */
+export const GUARD_ID = "'guard.ai_image_refused'"
+
+/** The emission, as text. One call, inside the converter's body, comments stripped. */
+export const EMIT = `emitAiGuardEvent(${GUARD_ID}`
+
+/** The function rule 5 looks inside. */
+export const CONVERTER = 'throwImageRefusal'
+
+/** Escape a literal for use inside a `RegExp`. */
+function escape(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
 
 /**
  * Call sites of the converter the rail has to keep. See rule 4.
@@ -221,11 +259,29 @@ export function checkFaultIsNeverChosen(files) {
       if (!/(?<!\w)fault\s*:/.test(line)) return
       if (/(?:readonly\s+fault\b|\bfault\s*\?\s*:|\bfault\s*:\s*ImageFault\b)/.test(line)) return
       const at = `${file.path}:${index + 1}`
+
+      // THE LITERAL IS TESTED FIRST AND THE FORWARDING SECOND, which is the order rather than the
+      // reverse because a line can carry both. Returning on the forwarding form first would let
+      // `{ fault: refusal.fault }, { fault: 'caller' }` past, and a rule whose two halves are
+      // decided by which one the line mentions earlier is a rule somebody will walk through.
+      //
+      // The strings are already blanked, so a value side that is now empty was a quoted literal.
+      // That is the one shape this rule is really about and it needs no list of the three words.
+      const literal = /\bfault\s*:\s*(?:,|\}|$)/.test(line)
+
+      // FORWARDING IS NOT CHOOSING, and M4 is what made the distinction load-bearing. The guard
+      // emission passes `metadata: { fault: refusal.fault }`, which is a READ of the attribution
+      // the refusal already carries, and a rule that called that a decision would have gone red on
+      // the counter M4 exists to add. A value side that is a property read ending in `.fault` is
+      // admitted anywhere; what stays forbidden everywhere, the minters included, is a LITERAL.
+      if (!literal && /\bfault\s*:\s*[A-Za-z_$][\w$.]*\.fault\b/.test(line)) return
+
       if (!minters.has(file.path)) {
+        if (!literal) return
         problems.push(
-          `${at}: constructs a \`fault\` outside the two minters. A refusal's attribution comes ` +
-            "out of `IMAGE_FAULT` at the vocabulary's owner; a site that writes its own is the " +
-            'throw-site decision M3 exists to remove, wearing the field that says it is not.'
+          `${at}: writes a literal \`fault\` outside the two minters. A refusal's attribution ` +
+            "comes out of `IMAGE_FAULT` at the vocabulary's owner; a site that picks its own is " +
+            'the throw-site decision M3 exists to remove, wearing the field that says it is not.'
         )
         return
       }
@@ -276,26 +332,178 @@ export function checkSeamIsReached(files) {
   ]
 }
 
-/** The four rules over one corpus. */
-export function auditImageFaultSeam(files) {
+/**
+ * The body of a top-level `function <name>(` in `source`, brace-matched, or null.
+ *
+ * THE PARAMETER LIST IS PAREN-MATCHED FIRST and that is not caution, it is the defect
+ * `check-ai-total-code-maps.mjs` shipped: the first `{` after a signature in this package is
+ * usually the `{` of the PARAMETER TYPE, because every seam here takes one named-options object.
+ * A scan that took it for the body would read a list of field declarations and find no emission in
+ * a function that emits on its second line.
+ */
+export function bodyOf(source, name) {
+  const at = source.indexOf(`function ${name}(`)
+  if (at === -1) return null
+  let i = source.indexOf('(', at)
+  let depth = 0
+  for (; i < source.length; i++) {
+    if (source[i] === '(') depth += 1
+    else if (source[i] === ')') {
+      depth -= 1
+      if (depth === 0) break
+    }
+  }
+  const open = source.indexOf('{', i)
+  if (open === -1) return null
+  depth = 0
+  for (let j = open; j < source.length; j++) {
+    if (source[j] === '{') depth += 1
+    else if (source[j] === '}') {
+      depth -= 1
+      if (depth === 0) return source.slice(open, j + 1)
+    }
+  }
+  return null
+}
+
+/** Rule 5: the emission is in the converter's BODY, exactly once in the package, comments stripped. */
+export function checkEmissionIsInTheConverter(files) {
+  const problems = []
+  const seam = files.find((file) => file.path === SEAM_MODULE)
+  if (seam === undefined) {
+    problems.push(
+      `${SEAM_MODULE} is not in the scanned set, so this rule would report OK having examined ` +
+        'nothing. It is the module M4 puts the emission inside.'
+    )
+    return problems
+  }
+
+  for (const file of files) {
+    if (file.path === SEAM_MODULE) continue
+    const hits = [...stripComments(file.source).matchAll(new RegExp(escape(EMIT), 'g'))]
+    if (hits.length === 0) continue
+    problems.push(
+      `${file.path}: emits ${GUARD_ID} outside ${SEAM_MODULE}. M4's whole claim is ONE emission ` +
+        'site: emitting from the refusal sites gives four today and a fifth the day somebody adds ' +
+        'a reason, which is the shape that produced the misattribution M3 deleted.'
+    )
+  }
+
+  const bare = stripComments(seam.source)
+  const body = bodyOf(bare, CONVERTER)
+  if (body === null) {
+    problems.push(
+      `${SEAM_MODULE}: no top-level \`function ${CONVERTER}(\` found, so this rule cannot say ` +
+        'where the emission sits. The converter was renamed or inlined, and the rule moves with it.'
+    )
+    return problems
+  }
+
+  const inBody = [...body.matchAll(new RegExp(escape(EMIT), 'g'))].length
+  if (inBody === 0) {
+    problems.push(
+      `${SEAM_MODULE}: ${CONVERTER} does not emit ${GUARD_ID}. THIS IS THE RULE'S WHOLE REASON ` +
+        "FOR EXISTING: `no_silent_ai_guard.spec.ts`'s registry-contract case is " +
+        '`assert.include(src, "emitAiGuardEvent(\'<id>\'")`, a raw string search with no comment ' +
+        'filter over the whole FILE, so commenting the call out keeps it green and so does an emit ' +
+        'anywhere else in the module. Comments are stripped here and the subject is the body.'
+    )
+  } else if (inBody > 1) {
+    problems.push(
+      `${SEAM_MODULE}: ${CONVERTER} emits ${GUARD_ID} ${inBody} times, so one refusal is counted ` +
+        'more than once and the rate an operator alerts on is a multiple of the truth.'
+    )
+  }
+  return problems
+}
+
+/**
+ * Rule 6: no registered guard's own file is excused from having one.
+ *
+ * THE DOCUMENT'S MUTANT FOR THIS HALF IS NOT ACHIEVABLE AS WRITTEN and the substitute is stronger
+ * in one direction and silent in the other, which is worth saying out loud. M4 asks for a scan that
+ * reddens when "the allowlist's image sentence" is restored, and that sentence is PROSE inside the
+ * extraction controller's entry, a file that legitimately stays allowlisted for the
+ * `failed_preflight` relay it was really written for. No rule distinguishes a true reason from a
+ * stale one; that is the same thing `check-isthmus-pillar.mjs` says about copied rows and
+ * `check-record-closing-round.mjs` about a round nobody sat. So the reversal is argued on the
+ * record, in the entry itself and in the registry row, and is held by a reader.
+ *
+ * What IS checkable is an ordering hole in the spec that excuses these files:
+ * `no_silent_ai_guard.spec.ts:58` tests the allowlist BEFORE it tests the registry, so a file that
+ * is both the home of a registered guard and allowlisted is skipped on the allowlist's word and its
+ * emission is never required. Measured: zero overlap today over 39 guard files and 9 entries, so
+ * the rule is real rather than aspirational.
+ */
+export function checkNoRegisteredFileIsExcused(guardFiles, allowlisted) {
+  if (guardFiles.length === 0 || allowlisted.length === 0) {
+    return [
+      `rule 6 was handed ${guardFiles.length} guard file(s) and ${allowlisted.length} allowlist ` +
+        'entry(ies), and an empty side makes the overlap trivially empty. A scan with nothing to ' +
+        'scan reports what a scan that found nothing wrong reports.',
+    ]
+  }
+  const problems = []
+  const registered = new Set(guardFiles)
+  for (const path of allowlisted) {
+    if (!registered.has(path)) continue
+    problems.push(
+      `${path}: is a registered guard's own \`guardFile\` AND is in ` +
+        '`AI_NO_SILENT_GUARD_ALLOWLIST`. `no_silent_ai_guard.spec.ts` tests the allowlist before ' +
+        "the registry, so the file is skipped on the allowlist's word and the emission its own " +
+        'registry row promises is never required of it. One or the other is wrong, and the ' +
+        'allowlist is for files that genuinely cannot carry a guard.'
+    )
+  }
+  return problems
+}
+
+/** The six rules over one corpus. Rule 6 takes its two sets from the caller. */
+export function auditImageFaultSeam(files, sets = undefined) {
   return [
     ...checkOneSeamCodeDecider(files),
     ...checkOneConverter(files),
     ...checkFaultIsNeverChosen(files),
     ...checkSeamIsReached(files),
+    ...checkEmissionIsInTheConverter(files),
+    ...(sets === undefined
+      ? []
+      : checkNoRegisteredFileIsExcused(sets.guardFiles, sets.allowlisted)),
   ]
+}
+
+/**
+ * The registry's `guardFile` set and the allowlist's paths, read as TEXT off their own modules.
+ *
+ * Read rather than imported because this is a `.mjs` guard and both are `.ts`: the alternative is
+ * the transpile-and-import dance `check-ai-mutants.mjs` does for its ledger, which is worth it for
+ * a file whose mechanism IS the compiler and is not worth it for two string lists. Both halves
+ * refuse an empty read, which is what rule 6's own first problem is for.
+ */
+function registryAndAllowlistSets() {
+  const read = (rel) => {
+    const at = join(repoRoot, rel)
+    return existsSync(at) ? readFileSync(at, 'utf8') : ''
+  }
+  const registry = read('packages/ai/src/guards/ai_guard_registry.ts')
+  const allowlist = read('packages/ai/src/guards/no_silent_ai_guard_allowlist.ts')
+  return {
+    guardFiles: [...registry.matchAll(/guardFile:\s*'([^']+)'/g)].map((hit) => hit[1]),
+    allowlisted: [...allowlist.matchAll(/^\s+path:\s*'([^']+)',/gm)].map((hit) => hit[1]),
+  }
 }
 
 function run() {
   const files = trackedFiles(repoRoot, {
-    subject: 'ai src (D11-I3)',
+    subject: 'ai src (D11-I3, D11-I4)',
     dirs: ['packages/ai/src'],
   }).map((rel) => ({ path: rel, source: readFileSync(join(repoRoot, rel), 'utf8') }))
 
-  const problems = auditImageFaultSeam(files)
+  const sets = registryAndAllowlistSets()
+  const problems = auditImageFaultSeam(files, sets)
   if (problems.length > 0) {
     console.error(
-      `check-ai-image-fault-single-seam: ${problems.length} D11-I3 violation(s):\n  ` +
+      `check-ai-image-fault-single-seam: ${problems.length} D11-I3/D11-I4 violation(s):\n  ` +
         problems.join('\n  ')
     )
     process.exit(1)
@@ -303,7 +511,9 @@ function run() {
   console.log(
     `check-ai-image-fault-single-seam: OK (${files.length} file(s); ${SEAM_CODE} is decided in ` +
       `${GATE_MODULE} alone, ${SEAM_MODULE} is its one converter, every \`fault\` is read from ` +
-      '`IMAGE_FAULT`, and the converter is reached).'
+      `\`IMAGE_FAULT\`, the converter is reached, ${GUARD_ID} is emitted inside ${CONVERTER} and ` +
+      `nowhere else, and none of ${sets.guardFiles.length} guard file(s) is among the ` +
+      `${sets.allowlisted.length} allowlisted one(s)).`
   )
 }
 
@@ -334,7 +544,23 @@ function selfTest() {
   const goodPrepare = prepare(
     '  return { ok: false, reason, detail, fault: IMAGE_FAULT[reason] }\n'
   )
-  const goodSeam = seam('  throw new AIException(CODE_BY_IMAGE_FAULT[refusal.fault], detail)\n')
+  // THE CONVERTER FIXTURE CARRIES ITS REAL NAMED-OPTIONS SIGNATURE, which rule 5 needs and which
+  // the other rules are indifferent to: the parameter type's `{` is what a naive body scan takes
+  // for the body, and a fixture spelled `function f(x) {` would be a fixture unlike its subject in
+  // the one respect the subject is hard. That is the defect `check-ai-total-code-maps.mjs` shipped.
+  const converter = (body) =>
+    seam(
+      `export function ${CONVERTER}(options: {\n` +
+        '  readonly refusal: AIImageRefusal\n' +
+        '  readonly tenantId: string\n' +
+        '}): never {\n' +
+        body +
+        '}\n'
+    )
+  const goodSeam = converter(
+    `  ${EMIT}, { tenantId, metadata: { fault: refusal.fault } })\n` +
+      '  throw new AIException(CODE_BY_IMAGE_FAULT[refusal.fault], detail)\n'
+  )
   // Three sites in ONE module, which is the shape the real tree has and the shape the first
   // version of rule 4 was red on.
   const goodCallers = [
@@ -420,6 +646,20 @@ function selfTest() {
     checkFaultIsNeverChosen([...clean(), second("  emit({ fault: 'caller' })\n")]).some((p) =>
       p.includes('outside the two minters')
     )
+  )
+  check(
+    'FORWARDING THE REFUSAL’S OWN FAULT IS NOT CHOOSING, which is M4’s emission',
+    checkFaultIsNeverChosen([
+      ...clean(),
+      second('  emitAiGuardEvent(id, { metadata: { fault: refusal.fault } })\n'),
+    ]).length === 0
+  )
+  check(
+    'and a literal BESIDE a forwarded one on the same line is still caught, which is the ORDER',
+    checkFaultIsNeverChosen([
+      ...clean(),
+      second("  emit({ fault: refusal.fault }, { fault: 'caller' })\n"),
+    ]).some((p) => p.includes('ai_chat_controller.ts:1'))
   )
   check(
     'A FAULT LITERAL INSIDE A MINTER FAILS TOO, which is the half an exemption would have lost',
@@ -536,6 +776,95 @@ function selfTest() {
       other('  throwImageRefusal(set)\n  throwImageRefusal(prepared)\n'),
       second('  // throwImageRefusal(admission) would go here\n'),
     ]).some((p) => p.includes('2 site(s)'))
+  )
+
+  // Rule 5.
+  check(
+    'the clean converter passes rule 5',
+    checkEmissionIsInTheConverter([goodSeam, goodGate]).length === 0
+  )
+  check(
+    'THE COMMENTED-OUT EMIT FAILS, which is the mutant M4 names and the hole it exists for',
+    checkEmissionIsInTheConverter([
+      converter(
+        `  // ${EMIT}, { tenantId })\n` +
+          '  throw new AIException(CODE_BY_IMAGE_FAULT[refusal.fault], detail)\n'
+      ),
+      goodGate,
+    ]).some((p) => p.includes('does not emit'))
+  )
+  check(
+    'AN EMIT INSIDE THE MODULE BUT OUTSIDE THE CONVERTER FAILS, which is the file-level hole',
+    checkEmissionIsInTheConverter([
+      seam(
+        `function warmUp() {\n  ${EMIT}, {})\n}\n` +
+          `export function ${CONVERTER}(options: {\n  readonly tenantId: string\n}): never {\n` +
+          '  throw new AIException(CODE_BY_IMAGE_FAULT[refusal.fault], detail)\n}\n'
+      ),
+      goodGate,
+    ]).some((p) => p.includes('does not emit'))
+  )
+  check(
+    'THE PARAMETER TYPE IS NOT THE BODY, which is the defect a sibling guard shipped',
+    bodyOf(
+      `export function ${CONVERTER}(options: {\n  readonly tenantId: string\n}): never {\n` +
+        '  THE_BODY\n}\n',
+      CONVERTER
+    )?.includes('THE_BODY') === true
+  )
+  check(
+    'a second emit of the same id in the converter fails, since one refusal is counted once',
+    checkEmissionIsInTheConverter([converter(`  ${EMIT}, {})\n  ${EMIT}, {})\n`), goodGate]).some(
+      (p) => p.includes('2 times')
+    )
+  )
+  check(
+    'AN EMIT IN ANOTHER MODULE FAILS, since M4’s whole claim is one site',
+    checkEmissionIsInTheConverter([goodSeam, goodGate, other(`  ${EMIT}, { tenantId })\n`)]).some(
+      (p) => p.includes('ai_extract_controller.ts')
+    )
+  )
+  check(
+    'a mention of the id in another module’s comment is not an emission',
+    checkEmissionIsInTheConverter([
+      goodSeam,
+      goodGate,
+      other(`  // ${EMIT}, { tenantId }) moved to the seam\n`),
+    ]).length === 0
+  )
+  check(
+    'ANTI-INERT: the converter missing from the set fails rather than passing over nothing',
+    checkEmissionIsInTheConverter([goodGate]).some((p) => p.includes('examined nothing'))
+  )
+  check(
+    'a renamed or inlined converter fails rather than passing silently',
+    checkEmissionIsInTheConverter([
+      seam(`export function answerImageRefusal(o: { x: 1 }): never {\n  ${EMIT}, {})\n}\n`),
+      goodGate,
+    ]).some((p) => p.includes('no top-level'))
+  )
+
+  // Rule 6.
+  const guardFiles = ['src/extraction/image_refusal.ts', 'src/tools/tool_gate.ts']
+  const allowed = ['src/extraction/walk_depth.ts', 'src/audit/audit_query.ts']
+  check(
+    'disjoint sets pass rule 6',
+    checkNoRegisteredFileIsExcused(guardFiles, allowed).length === 0
+  )
+  check(
+    'A REGISTERED GUARD FILE IN THE ALLOWLIST FAILS, which is the ordering hole in the spec',
+    checkNoRegisteredFileIsExcused(guardFiles, [
+      ...allowed,
+      'src/extraction/image_refusal.ts',
+    ]).some((p) => p.includes('image_refusal.ts'))
+  )
+  check(
+    'ANTI-INERT: an empty guard-file set fails rather than finding an empty overlap',
+    checkNoRegisteredFileIsExcused([], allowed).some((p) => p.includes('0 guard file(s)'))
+  )
+  check(
+    'ANTI-INERT: an empty allowlist fails for the same reason',
+    checkNoRegisteredFileIsExcused(guardFiles, []).some((p) => p.includes('0 allowlist entry(ies)'))
   )
 
   console.log(`check-ai-image-fault-single-seam self-test: ${pass}/${pass + fail} cases passed`)

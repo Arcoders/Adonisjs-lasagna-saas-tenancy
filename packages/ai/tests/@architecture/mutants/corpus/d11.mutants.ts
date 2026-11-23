@@ -44,7 +44,11 @@ export const D11_MUTANTS = {
       id: 'mut.ai_d11_i3_fault_is_decided_at_the_throw_site',
       pattern: 'D11-I3',
       location: 'packages/ai/src/gateway/ai_extract_controller.ts',
-      anchor: '      if (!prepared.ok) throwImageRefusal(prepared)',
+      // RE-ANCHORED BY M4, which is the commit that moved the line, and not by a later corpus
+      // commit. M4 threads the tenant into the converter so a trip can be attributed, so every
+      // call site gained a named-options object. The plant is byte-for-byte the shipped
+      // disjunction either way; what moved is the one line it replaces.
+      anchor: '      if (!prepared.ok) throwImageRefusal({ refusal: prepared, tenantId })',
       replacement:
         '      if (!prepared.ok) {\n' +
         '        const preparerFault =\n' +
