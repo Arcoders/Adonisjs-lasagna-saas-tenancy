@@ -168,6 +168,60 @@ test.group('behavior: an empty document is refused before the provider is dialle
 })
 
 test.group('EmbeddingIngestionService', () => {
+  /**
+   * R1 (D13-I1), the SECOND call site of the same defect, which the review found and this suite
+   * could not see.
+   *
+   * `#embedStoreSettle` dialled the provider and reported the token count twenty-two lines later,
+   * after `quota.getLimit` and `store.insert`. Either throwing left the caller's `embeddedTokens`
+   * at 0 and its `finally` settled a fully billed document at zero. The review named one caller of
+   * that method; there are two, `ingest` and `runOffloaded`, each with a `finally` of its own.
+   *
+   * THE `getLimit` ARM IS THE ONE PLANTED, because it is a real refusal rather than an invented
+   * one: a host whose `plans` block declares no `embeddingCount` quota gets `config_missing` from
+   * MTR-06, AFTER the embed has been paid for. So this is not a hypothetical fault injection; it
+   * is the shipped refusal of a real misconfiguration, charged to the vendor and settled at zero.
+   */
+  test('a refusal AFTER the dial still settles the provider number, not zero', async ({
+    assert,
+  }) => {
+    const h = harness({
+      quota: {
+        async reserve() {
+          h.events.push('reserve')
+          return reservation
+        },
+        async settle(r, used): Promise<SettleOutcome> {
+          h.events.push(`settle:${used}`)
+          return settledLike(r, used)
+        },
+        async release() {
+          h.events.push('release')
+          return 0
+        },
+        // The unknown-quota arm, which `#embedStoreSettle` turns into `config_missing` AFTER the
+        // embed. MTR-06's refusal, reached on a host that declared `plans` and never named the
+        // embedding count.
+        async getLimit(): Promise<LimitOutcome> {
+          return { kind: 'unknown-quota' }
+        },
+      },
+    })
+
+    await assert.rejects(() =>
+      new EmbeddingIngestionService(h.deps).ingest(tenant, req(), signal())
+    )
+
+    assert.include(h.events, 'embed', 'the provider WAS dialled and the vendor charged for it')
+    assert.include(
+      h.events,
+      'settle:42',
+      'so the token rail settles the 42 the provider reported; with the defect there is no ' +
+        'settle event at all and the whole worst-case hold is released for a paid call'
+    )
+    assert.notInclude(h.events, 'settle:0')
+  })
+
   test('runs reserve -> embed -> insert -> settle -> release, in that order', async ({
     assert,
   }) => {

@@ -244,6 +244,67 @@ test.group('RetrievalService', () => {
     )
   })
 
+  /**
+   * R1 (D13-I1). THE HIGHEST-SEVERITY FINDING IN THIS RAIL, and the case the shipped suite could
+   * not have.
+   *
+   * The defect: `embeddedTokens` was assigned AFTER the awaited vector search and read from the
+   * `finally`, so a store failure after a successful dial settled a fully billed embed at ZERO on
+   * the currency rail and never settled the token rail at all, releasing the whole worst-case hold
+   * for a call the vendor had already charged for.
+   *
+   * WHY THE SPEC R1 NAMES CANNOT OBSERVE IT HERE.
+   * `resilience_vector_store_outage_during_retrieval.spec.ts:110-132` constructs exactly this
+   * failure and asserts termination and hold release, both TRUE with the defect present: it
+   * asserts termination where the property is an outcome. R1 asks for that case to be rebuilt with
+   * a real `aiConfig`, because its fixture passes `aiConfig: undefined`, so `cost` is null and the
+   * currency rail is unobservable. It is an INTEGRATION spec and `bin/test.ts` runs the unit suite
+   * plus two architecture tiers, so nothing in this repository would run the rebuild. This is the
+   * same property at the unit tier, where the harness can see both rails.
+   */
+  test('a post-dial store failure settles BOTH rails from the provider number, not from zero', async ({
+    assert,
+  }) => {
+    const h = harness({
+      // A store that fails AFTER the dial, which is the one shape that exhibits this. It is a
+      // narrow double rather than the fake environment, because `fakeVectorEnv` has no failure
+      // mode for the search and giving it one would be a wider change than this case needs.
+      store: {
+        async search() {
+          throw new Error('the vector store is down')
+        },
+      } as unknown as VectorStoreService,
+      // A configured governor, which is what makes the currency rail observable at all.
+      aiConfig: {
+        allowedProviders: ['claude'],
+        cost: {
+          priceBook: () => ({ inputMicrosPerKToken: 1000, outputMicrosPerKToken: 1000 }),
+          currency: 'TEST',
+        },
+      } as never,
+    })
+
+    await assert.rejects(() =>
+      new RetrievalService(h.deps).retrieve(tenant, request({ model: 'req-model' }), signal())
+    )
+
+    // The token rail settles the SEVEN the provider reported. With the defect this event is absent
+    // altogether, because the settle sat below the search in the `try`.
+    assert.include(h.events, 'settle:7', 'the token rail settles what the dial reported')
+    // And the currency rail settles a non-zero figure. With the defect it is `settle:0`, because
+    // `embeddedTokens` was still its initial value when the `finally` read it.
+    const settles = h.events.filter((event) => event.startsWith('settle:'))
+    assert.isTrue(
+      settles.some((event) => event !== 'settle:0'),
+      `a billed embed must not settle at zero on either rail; saw ${settles.join(', ')}`
+    )
+    assert.notInclude(
+      settles,
+      'settle:0',
+      'settle:0 after a successful dial is the defect: the vendor charged for seven tokens'
+    )
+  })
+
   test('emits integer metrics (tokens + match count) that never carry the query text', async ({
     assert,
   }) => {

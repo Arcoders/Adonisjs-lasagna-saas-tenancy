@@ -38,20 +38,64 @@ const TOOL_LOOP = 'packages/ai/src/tools/tool_loop.ts'
 const RETRIEVAL = 'packages/ai/src/retrieval/retrieval_service.ts'
 const INGESTION = 'packages/ai/src/retrieval/embedding_ingestion_service.ts'
 const ENDPOINT_CHECK = 'packages/ai/src/diagnostics/ai_endpoint_check.ts'
+/** R1 (D13-I1): the one module that calls `provider.embed(`. */
+const EMBED_DIAL = 'packages/ai/src/retrieval/embed_dial.ts'
+/** R1: the one module that settles what a dial reported. */
+const LEDGER = 'packages/ai/src/retrieval/token_ledger.ts'
 
 /**
  * The closed egress set: every module allowed to hold a provider dial, and what each one
- * owes. `admits` modules gate and observe their own call; `delegates` modules hand the
- * call to the streaming spine, which does both on their behalf.
+ * owes. `delegates` modules hand the call to the streaming spine, which gates and observes on
+ * their behalf; `diagnostic` is the probe, which must admit nothing and buy nothing.
+ *
+ * ## `admits` SPLIT INTO `gates` AND `observes`, AND R1's PRESCRIPTION IS WHY IT HAD TO
+ *
+ * D13-I1 says to add `embed_dial.ts` "with role `admits` while `RETRIEVAL` and `INGESTION` lose
+ * it". Measured against this guard, both halves of that are wrong in the direction that makes it
+ * weaker, and the run says so:
+ *
+ *   - `admits` REQUIRES `circuit.admit(` in the module. `embed_dial.ts` does not admit and must
+ *     not: the admission has to happen before the RESERVATION, so a refused call costs zero
+ *     reserved budget, and a dial module that admitted its own call would admit after the
+ *     reserve. Given that role it is red for the reason the role exists.
+ *   - A module with NO role keeps nothing. Dropping `RETRIEVAL` and `INGESTION` out of the map
+ *     drops them out of rule 2 (`circuit?.` is fail-open permission) and out of the
+ *     admit-before-reserve ordering rule, both of which still have a live subject in those two
+ *     files, because the admission and the reservation are still theirs.
+ *
+ * So the one role becomes two, which is what the repair actually did to the code. A `gates`
+ * module admits, reserves in that order, and holds no dial; an `observes` module holds the dial
+ * and records both arms, and the admission it records against is its caller's. Each of the four
+ * roles has at least one member, so none of this vocabulary is decoration.
  */
 const EGRESS_ROLES = new Map([
   [CHAT, 'delegates'],
   [EXTRACT, 'delegates'],
   [TOOL_LOOP, 'delegates'],
-  [RETRIEVAL, 'admits'],
-  [INGESTION, 'admits'],
+  [RETRIEVAL, 'gates'],
+  [INGESTION, 'gates'],
+  [EMBED_DIAL, 'observes'],
   [ENDPOINT_CHECK, 'diagnostic'],
 ])
+
+/**
+ * The modules that may CALL `settleAndRelease(` on a currency hold, and R1's rule (b).
+ *
+ * TWO, AND THE FIRST DRAFT SAID THREE. `cost_gate.ts` declares and implements it, and
+ * `token_ledger.ts` is the one caller left on the embedding paths, which used to be three
+ * `finally` blocks each reading a local the dial had not written yet.
+ *
+ * The third was the streaming spine, on a reading the run refuted: `stream_extension.ts` has a
+ * PRIVATE METHOD of its own called `#settleAndRelease`, which settles its currency hold through
+ * `money.ts` and never calls this one. It is a name collision rather than a caller, which is why
+ * the pattern below refuses a leading `#` instead of matching the bare word: a rule that counted
+ * the spine as a caller would have admitted a module that does not do this, and the reverse
+ * direction then went red over it, which is how the count was corrected.
+ *
+ * Held in BOTH directions, so a declared caller that stops calling it is as loud as a third that
+ * starts.
+ */
+const SETTLE_CALLERS = Object.freeze(['packages/ai/src/cost/cost_gate.ts', LEDGER])
 
 /** The plugin's boot file. Not an egress module: pinned so the corpus is provably reaching
  *  outside `src/`, which for most of this guard's life it was not. */
@@ -66,6 +110,8 @@ const PINNED = [
   TOOL_LOOP,
   RETRIEVAL,
   INGESTION,
+  EMBED_DIAL,
+  LEDGER,
   ENDPOINT_CHECK,
   PLUGIN,
 ]
@@ -218,23 +264,61 @@ export function auditEgressAdmission(files) {
       )
     }
 
-    if (role === 'admits') {
+    // 1d. `gates`: the module that admits and reserves, in that order, and holds no dial.
+    //     This was half of `admits` before R1 split the dial out; the half that stayed is the
+    //     ORDERING, which is the reason the dial module may not admit its own call.
+    if (role === 'gates') {
       const admitAt = lineOf(source, ADMIT)
       const dialAt = lineOf(source, DIAL)
       const reserveAt = lineOf(source, RESERVE)
 
       if (admitAt === -1) {
-        problems.push(`${path}: dials a provider without admitting it through the circuit (I9)`)
-      } else if (dialAt !== -1 && admitAt > dialAt) {
-        // An admission after the dial admits nothing: the call already went out.
         problems.push(
-          `${path}:${admitAt + 1}: the circuit admits AFTER the provider dial on line ${dialAt + 1} (I9)`
+          `${path}: gates an embedding egress and never calls circuit.admit (I9); a gate that ` +
+            `admits nothing is a dial with no breaker in front of it`
+        )
+      }
+      if (dialAt !== -1) {
+        problems.push(
+          `${path}:${dialAt + 1}: a gating module holds a provider dial (I9); the dial lives in ` +
+            `${EMBED_DIAL} and nowhere else, so the one frame that knows the provider answered ` +
+            `is the one frame that reports what it answered`
         )
       }
       if (admitAt !== -1 && reserveAt !== -1 && admitAt > reserveAt) {
         problems.push(
           `${path}:${admitAt + 1}: the circuit admits AFTER quota.reserve on line ${reserveAt + 1} (I9); ` +
             `a refused call must cost zero reserved budget`
+        )
+      }
+      // The direction that forbids nothing: a gate that cannot reach the dial gates nothing, and
+      // rules 1d above are all silent in exactly that state.
+      if (!code.includes('embed_dial.js')) {
+        problems.push(
+          `${path}: never reaches ${EMBED_DIAL} (I9); a module that admits and reserves for a ` +
+            `dial it does not perform has to hand the admission to the module that does, or the ` +
+            `whole ceremony is paid for and nothing is dialled`
+        )
+      }
+    }
+
+    // 1e. `observes`: the one module that dials, records both arms, and does NOT admit.
+    if (role === 'observes') {
+      const admitAt = lineOf(source, ADMIT)
+      const dialAt = lineOf(source, DIAL)
+
+      if (dialAt === -1) {
+        problems.push(
+          `${path}: is the declared dial module and holds no provider dial (I9); either the dial ` +
+            `moved, in which case EMBED_DIAL moves with it in the same commit, or every rule ` +
+            `here about it is judging an empty file`
+        )
+      }
+      if (admitAt !== -1) {
+        problems.push(
+          `${path}:${admitAt + 1}: the dial module admits its own call (I9); the admission has ` +
+            `to precede the RESERVATION, which happens in the caller, so an admission taken ` +
+            `here is one taken after the budget was already held`
         )
       }
       if (!RECORD.test(code)) {
@@ -245,6 +329,28 @@ export function auditEgressAdmission(files) {
           problems.push(
             `${path}: records no ${arm} outcome (I9); a breaker that only hears one arm ` +
               `either never trips or never recovers`
+          )
+        }
+      }
+
+      // 6 (R1's rule a). THE STATEMENT AFTER THE DIAL IS THE REPORT. An honest weak mechanism in
+      //    the invariant's own words: an adjacency rule over source text and not a type. What it
+      //    buys is that the one line still movable cannot move without a red build, in a function
+      //    with nothing after it to move past. What it does not buy is protection from a refactor
+      //    wrapping the dial in a file-local helper inside this module, which puts a call between
+      //    the two statements and makes this read the wrapper's line. Known-uncaught.
+      const lines = stripComments(source).split('\n')
+      const dialLine = lines.findIndex((line) => DIAL.test(line))
+      if (dialLine !== -1) {
+        const next = (lines[dialLine + 1] ?? '').trim()
+        if (!next.startsWith('ledger.observed(')) {
+          problems.push(
+            `${path}:${dialLine + 2}: the statement after the provider dial is \`${next}\` and ` +
+              `it has to be \`ledger.observed(\` (I9, D13-I1). The shipped shape copied the ` +
+              `dial's token count into a local in the CALLER and read it from a \`finally\` that ` +
+              `ran before the assignment on every failing path, so a metered embed settled at ` +
+              `zero the moment the post-dial work threw. Nothing may come between the provider ` +
+              `answering and the report of what it answered.`
           )
         }
       }
@@ -302,6 +408,41 @@ export function auditEgressAdmission(files) {
   //    never the package. Zero is somebody else's rule: the boundary spec asks for exactly one
   //    over the real corpus, and the compiler asks a sharper version of the same question,
   //    since a brand that does not exist is a type nothing can name.
+  // 7 (R1's rule b). THE CURRENCY SETTLE HAS THREE CALLERS AND THE SET IS HELD BOTH WAYS.
+  //    `cost?.settleAndRelease(embeddedTokens)` was written in three `finally` blocks, each
+  //    reading a local the dial had not written yet on the paths that mattered. The ledger is the
+  //    one caller on those paths now, and this is what stops a fourth appearing: a settle in a
+  //    `finally` beside the value it settles is exactly the shape that put a billed embed at zero.
+  //
+  //    IT IS A SOURCE SCAN AND NOT A TYPE, declared as such. `settleAndRelease` is a method on a
+  //    published interface, so nothing in TypeScript limits who may call it; what this buys is
+  //    that a new caller is a red build naming the line. The reverse direction is what keeps it
+  //    from going quiet: a declared caller that stops calling it means either the hold is settled
+  //    somewhere this rule cannot see, or it is not settled at all.
+  const SETTLE_CALL = /(?:^|[^#\w])settleAndRelease\s*\(/
+  for (const { path, source } of files) {
+    const code = stripComments(source)
+    const calls = SETTLE_CALL.test(code)
+    const admitted = SETTLE_CALLERS.includes(path)
+    if (calls && !admitted) {
+      problems.push(
+        `${path}:${lineOf(source, SETTLE_CALL) + 1}: calls settleAndRelease( outside the declared ` +
+          `set (I9, D13-I1); the embedding paths settle through ${LEDGER}, whose settle takes NO ` +
+          `argument, and the reason is that three sites used to pass a local the dial had not ` +
+          `written yet. If this caller is right, declare it in SETTLE_CALLERS in the same commit ` +
+          `with the reason its number cannot be stale`
+      )
+    }
+    if (!calls && admitted) {
+      problems.push(
+        `${path}: is declared in SETTLE_CALLERS and no longer calls settleAndRelease( (I9, ` +
+          `D13-I1); either the currency hold is settled somewhere this rule cannot see, or it is ` +
+          `not settled at all and a reservation TTL is doing the work. Both directions are held ` +
+          `so a rule that forbids cannot go quiet by losing its subject`
+      )
+    }
+  }
+
   const declaring = files.filter((file) => file.source.includes(ADMISSION_BRAND))
   if (declaring.length > 1) {
     problems.push(

@@ -1,11 +1,8 @@
 import AIException from '../runtime/ai_exception.js'
-import { classifyThrownEgressFailure } from '../egress/egress_outcome.js'
 import type { AIErrorCode } from '../runtime/ai_exception.js'
 import { AI_TOKENS_QUOTA } from '../config/constants.js'
 import type VectorStoreService from './vector_store_service.js'
 import type { VectorMatch } from './vector_store_service.js'
-import { providerHealthCode } from '../egress/provider_circuit.js'
-import type { ProviderAdmission } from '../egress/provider_circuit.js'
 import { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
 import {
@@ -15,9 +12,10 @@ import {
   resolveCostSettings,
   type CostHold,
 } from '../cost/cost_gate.js'
-import { settleTokens } from '../cost/money.js'
 import { providerKeyFingerprint, type AiRateLimitFingerprint } from '../cost/ai_rate_limiter.js'
 import type { RetrievalLimit } from './retrieval_limit.js'
+import { dialEmbedding } from './embed_dial.js'
+import { openTokenLedger } from './token_ledger.js'
 import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'
 import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../config/define_config.js'
 import type { MeteringRail, QuotaReservation } from '@adonisjs-lasagna/sol/metering'
@@ -300,73 +298,34 @@ export default class RetrievalService {
       )
     }
 
-    let embeddedTokens = 0
+    // R1 (D13-I1). THE LEDGER, AND THERE IS NO `embeddedTokens` LOCAL ANY MORE. The shipped shape
+    // held the dial's token count in a local assigned AFTER the awaited post-dial work, and read
+    // it from the `finally`, which runs on every path including the ones that never reached the
+    // assignment. So a metered embed settled as zero the moment the vector search threw, on both
+    // rails. `settleBoth()` takes no argument, so there is nothing left to pass late.
+    const ledger = openTokenLedger({
+      rail: this.deps.quota,
+      tenantId: tenant.id,
+      reservation,
+      cost,
+      emit: this.deps.emitMetric,
+      tokenMetric: 'ai_retrieval_tokens_total',
+    })
     try {
-      const embedded = await this.#embedObserved(
+      const embedded = await dialEmbedding(
+        { provider: this.deps.provider, circuit: this.deps.circuit, admission },
         { input: [request.query], model: request.model },
         signal,
-        admission
+        ledger
       )
-      const used = await use(embedded)
-      embeddedTokens = embedded.tokens
-      await settleTokens(
-        this.deps.quota,
-        tenant.id,
-        reservation,
-        embedded.tokens,
-        this.deps.emitMetric
-      )
-      this.deps.emitMetric(tenant.id, 'ai_retrieval_tokens_total', embedded.tokens)
-      return used
+      return await use(embedded)
     } catch (error) {
       this.deps.emitMetric(tenant.id, 'ai_retrieval_errors', 1)
       throw error
     } finally {
-      // Always return the unused holds, whatever happened after the reserve. The currency
-      // hold settles from the provider's REPORTED input tokens rather than from the
-      // estimate: a real number beats a conservative guess the moment one exists, and on a
-      // path that never reached the provider it is zero, which is exactly right.
-      await this.deps.quota.release(reservation).catch(() => {})
-      await cost?.settleAndRelease(embeddedTokens)
-    }
-  }
-
-  /**
-   * The one embedding dial, wrapped so the circuit hears exactly one outcome for it.
-   *
-   * It is deliberately narrower than the caller's try/catch: a vector-store failure or a
-   * settle blip happens AFTER the provider answered, and blaming the embedding backend
-   * for the database being slow would open a circuit on a provider that is perfectly
-   * healthy. Only what this call itself throws counts.
-   */
-  async #embedObserved(
-    request: { input: string[]; model?: string | undefined },
-    signal: AbortSignal,
-    admission: ProviderAdmission
-  ): Promise<Awaited<ReturnType<AIEmbeddingProviderContract['embed']>>> {
-    const dialedAt = Date.now()
-    try {
-      const embedded = await this.deps.provider.embed(request, signal)
-      this.deps.circuit.record(admission, { kind: 'success', ttfbMs: Date.now() - dialedAt })
-      return embedded
-    } catch (error) {
-      // An untyped throw goes to the ONE classifier rather than to a literal, which is the
-      // defect W2 found outside `providers/`: `provider_unavailable` was written here, in the
-      // streaming spine and in `classifyProducerError`, so a `SafeFetchError` that arrived
-      // untyped recorded an OUTAGE on the breaker even when it was an abort or a pin refusal.
-      // The classifier answers `request_aborted` for the first and `byok_endpoint_blocked` for
-      // the second, neither of which is a health code, so neither reaches the circuit.
-      const code = providerHealthCode(
-        error instanceof AIException ? error.aiCode : classifyThrownEgressFailure(error).code
-      )
-      if (code !== undefined) {
-        this.deps.circuit.record(admission, {
-          kind: 'failure',
-          ttfbMs: Date.now() - dialedAt,
-          code,
-        })
-      }
-      throw error
+      // Both rails and the release, from what the dial reported, each caught: a throwing settle
+      // inside a `finally` used to replace the store error that is the actual diagnosis.
+      await ledger.settleBoth()
     }
   }
 }

@@ -10,10 +10,10 @@ import {
   EMBEDDING_COUNT_QUOTA,
 } from '../config/constants.js'
 import type VectorStoreService from './vector_store_service.js'
-import { providerHealthCode } from '../egress/provider_circuit.js'
 import type { ProviderAdmission } from '../egress/provider_circuit.js'
-import { classifyThrownEgressFailure } from '../egress/egress_outcome.js'
-import { settleTokens } from '../cost/money.js'
+import { dialEmbedding } from './embed_dial.js'
+import { openTokenLedger } from './token_ledger.js'
+import type { TokenLedger } from './token_ledger.js'
 import { estimateEmbeddingTokens, resolveCostSettings } from '../cost/cost_gate.js'
 import { providerKeyFingerprint, type AiRateLimitFingerprint } from '../cost/ai_rate_limiter.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
@@ -215,7 +215,18 @@ export default class EmbeddingIngestionService {
       )
     }
 
-    let embeddedTokens = 0
+    // R1 (D13-I1). The ledger replaces `let embeddedTokens = 0` and the `reportTokens` callback
+    // that wrote to it. The review prescribed that callback as the CURE, having found this defect;
+    // the rebuttal is in this file, because the method taking it reported the count twenty-two
+    // lines and two throwing calls after the dial.
+    const ledger = openTokenLedger({
+      rail: this.deps.quota,
+      tenantId: tenant.id,
+      reservation,
+      cost,
+      emit: this.deps.emitMetric,
+      tokenMetric: 'ai_embedding_tokens_total',
+    })
     try {
       return await this.#embedStoreSettle(
         tenant,
@@ -227,22 +238,14 @@ export default class EmbeddingIngestionService {
           actorHash: request.actorHash,
           source: request.source,
         },
-        reservation,
         signal,
-        (tokens) => {
-          embeddedTokens = tokens
-        }
+        ledger
       )
     } catch (error) {
       this.deps.emitMetric(tenant.id, 'ai_embedding_errors', 1)
       throw error
     } finally {
-      // Always return the unused holds, whatever happened after the reserve. The currency
-      // hold settles from the provider's REPORTED tokens rather than from the estimate: a
-      // real number beats a conservative guess the moment one exists, and on a path that
-      // never reached the provider it is zero, which is exactly right.
-      await this.deps.quota.release(reservation).catch(() => {})
-      await cost?.settleAndRelease(embeddedTokens)
+      await ledger.settleBoth()
     }
   }
 
@@ -395,7 +398,11 @@ export default class EmbeddingIngestionService {
     // throw, and a throw before the `finally` was armed would sit on both holds for
     // the whole reservation TTL. The TTL is the backstop for a worker that died, not
     // for one that took a normal error branch.
-    let embeddedTokens = 0
+    // R1. The ledger is opened INSIDE the try, because the currency hold it settles is resumed
+    // inside it: on this path the second cost gate runs after the document is fetched. What stays
+    // outside is the HOLD and never the token count, which is the distinction the invariant is
+    // about. A `null` ledger means nothing was dialed, so the raw release below is the whole duty.
+    let ledger: TokenLedger | null = null
     let cost: CostHold | null = null
     try {
       const admission = this.deps.circuit.admit(this.circuitKey, tenant.id)
@@ -423,6 +430,15 @@ export default class EmbeddingIngestionService {
               this.deps.emitMetric
             )
 
+      ledger = openTokenLedger({
+        rail: this.deps.quota,
+        tenantId: tenant.id,
+        reservation: holds.tokenReservation,
+        cost,
+        emit: this.deps.emitMetric,
+        tokenMetric: 'ai_embedding_tokens_total',
+      })
+
       return await this.#embedStoreSettle(
         tenant,
         admission,
@@ -433,19 +449,17 @@ export default class EmbeddingIngestionService {
           actorHash: request.actorHash,
           source: request.source,
         },
-        holds.tokenReservation,
         signal,
-        (tokens) => {
-          embeddedTokens = tokens
-        }
+        ledger
       )
     } catch (error) {
       this.deps.emitMetric(tenant.id, 'ai_embedding_errors', 1)
       throw error
     } finally {
-      await this.deps.quota.release(holds.tokenReservation).catch(() => {})
-      // Same idiom as the inline path: settle whatever hold this run re-attached.
-      await cost?.settleAndRelease(embeddedTokens)
+      // Same idiom as the inline path, with one arm this path needs: a run that threw before the
+      // second cost gate resolved has no ledger, so the token reservation is released raw.
+      if (ledger !== null) await ledger.settleBoth()
+      else await this.deps.quota.release(holds.tokenReservation).catch(() => {})
       // A submit-time currency hold this run never re-attached to a plan is still
       // open. It happens when the governor was configured at submit and is not now,
       // or when the run refused before the second gate resolved a price. Give it back
@@ -471,14 +485,14 @@ export default class EmbeddingIngestionService {
       actorHash: string | null
       source: string
     },
-    reservation: QuotaReservation,
     signal: AbortSignal,
-    reportTokens: (tokens: number) => void
+    ledger: TokenLedger
   ): Promise<IngestionResult> {
-    const result = await this.#embedObserved(
+    const result = await dialEmbedding(
+      { provider: this.deps.provider, circuit: this.deps.circuit, admission },
       { input: texts, model: request.model },
       signal,
-      admission
+      ledger
     )
     const chunks = texts.map((content, i) => ({
       content,
@@ -512,12 +526,12 @@ export default class EmbeddingIngestionService {
       maxCount: limit.kind === 'limited' ? limit.value : Number.POSITIVE_INFINITY,
     })
 
-    reportTokens(result.tokens)
-    // Through the token settle choke (Q9), which reads the engine's own `clampedBy` and counts
-    // a clamp. It propagates what the rail throws, so this site's posture does not move.
-    await settleTokens(this.deps.quota, tenant.id, reservation, result.tokens, this.deps.emitMetric)
+    // R1. NO REPORT AND NO SETTLE HERE. `dialEmbedding` told the ledger what the provider
+    // reported, between the provider returning and its own `return`, and the ledger settles both
+    // rails from the caller's `finally`. The two statements this used to carry, a callback writing
+    // to the caller's local and a token settle, both sat AFTER `quota.getLimit` and
+    // `store.insert`: either one throwing left a fully billed document settling at zero.
     this.deps.emitMetric(tenant.id, 'ai_embeddings_ingested', stored.inserted)
-    this.deps.emitMetric(tenant.id, 'ai_embedding_tokens_total', result.tokens)
 
     return {
       ids: stored.ids,
@@ -526,44 +540,6 @@ export default class EmbeddingIngestionService {
       model: result.model,
       dimension: result.dimension,
       tokens: result.tokens,
-    }
-  }
-
-  /**
-   * The one embedding dial, wrapped so the circuit hears exactly one outcome for it.
-   *
-   * It is deliberately narrower than the caller's try/catch: the vector-store write, the
-   * quota settle and the `embeddingCount` cap all happen AFTER the provider answered, and
-   * blaming the embedding backend for a full disk would open a circuit on a provider that
-   * is perfectly healthy. Only what this call itself throws counts.
-   */
-  async #embedObserved(
-    request: { input: string[]; model?: string | undefined },
-    signal: AbortSignal,
-    admission: ProviderAdmission
-  ): Promise<Awaited<ReturnType<AIEmbeddingProviderContract['embed']>>> {
-    const dialedAt = Date.now()
-    try {
-      const embedded = await this.deps.provider.embed(request, signal)
-      this.deps.circuit.record(admission, { kind: 'success', ttfbMs: Date.now() - dialedAt })
-      return embedded
-    } catch (error) {
-      // W2 RESIDUE, FOUND WHILE THREADING W3. This was the fourth copy of the literal that
-      // commit removed from three places: an untyped `SafeFetchError` recorded an OUTAGE here
-      // even when it was an abort or a pin refusal. The classifier answers `request_aborted`
-      // and `byok_endpoint_blocked`, neither of which is a health code, so neither reaches the
-      // circuit. A config-shaped refusal still records nothing.
-      const code = providerHealthCode(
-        error instanceof AIException ? error.aiCode : classifyThrownEgressFailure(error).code
-      )
-      if (code !== undefined) {
-        this.deps.circuit.record(admission, {
-          kind: 'failure',
-          ttfbMs: Date.now() - dialedAt,
-          code,
-        })
-      }
-      throw error
     }
   }
 

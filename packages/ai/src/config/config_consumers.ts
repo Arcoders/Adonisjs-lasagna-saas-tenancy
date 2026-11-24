@@ -331,7 +331,13 @@ export const AI_CONFIG_CONSUMERS: Record<(typeof AI_CONFIG_FIELDS)[number], Fiel
   },
   'selfHosted.origins': { kind: 'read', module: 'src/boot/ai_provider.ts' },
   'semanticCache.enabled': { kind: 'read', module: 'src/async/index.ts' },
-  'semanticCache.maxDistance': { kind: 'read', module: 'src/chat/ai_chat_controller.ts' },
+  // R3 (D13-I3) MOVED THIS READ AND THIS GUARD CAUGHT IT, which is what the row is for. The chat
+  // controller read `maxDistance` through `semanticSimilarityCeiling` and then carried the answer
+  // in a local beside six others; `planSemanticCache` is the one decider now, so the read is in
+  // the module that owns the decision. The field's consumer is where the DECISION is taken, not
+  // where its consequence runs, which is the distinction the `handoffPerMinute` correction in this
+  // file's docblock was about.
+  'semanticCache.maxDistance': { kind: 'read', module: 'src/cost/semantic_cache.ts' },
   'semanticCache.maxIndexEntries': { kind: 'read', module: 'src/cost/semantic_cache.ts' },
   'semanticCache.ttlMs': { kind: 'read', module: 'src/async/idempotency.ts' },
   'timeoutMs': { kind: 'read', module: 'src/audit/ai_audit_replicator.ts' },

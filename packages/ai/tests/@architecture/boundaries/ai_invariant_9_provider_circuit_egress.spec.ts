@@ -19,16 +19,40 @@ const RETRIEVAL = 'packages/ai/src/retrieval/retrieval_service.ts'
 const INGESTION = 'packages/ai/src/retrieval/embedding_ingestion_service.ts'
 const ENDPOINT_CHECK = 'packages/ai/src/diagnostics/ai_endpoint_check.ts'
 const PLUGIN = 'packages/ai/src/boot/ai_provider.ts'
+const EMBED_DIAL = 'packages/ai/src/retrieval/embed_dial.ts'
+const LEDGER = 'packages/ai/src/retrieval/token_ledger.ts'
+const COST_GATE = 'packages/ai/src/cost/cost_gate.ts'
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
 
-/** An `admits` module in the shape the real ones have: gate, then dial, then both arms. */
-const goodAdmitter = [
+/**
+ * A `gates` module in the shape the two real ones have after R1 (D13-I1): admit, then
+ * reserve, then hand the admission to the dial module. It holds NO dial and records nothing.
+ *
+ * The role used to be `admits` and did all four things in one file. R1 split the dial out, and
+ * the split had to reach this guard, because its prescription, "`embed_dial.ts` with role
+ * `admits` while the two services lose it", makes the guard weaker in both directions: the
+ * dial module cannot admit its own call without admitting after the reservation, and a module
+ * with no role keeps neither the fail-open rule nor the ordering rule, both of which still
+ * have a live subject in those two files.
+ */
+const goodGate = [
   'this.deps.circuit.admit(this.circuitKey, tenant.id)',
   'const reservation = await this.deps.quota.reserve(tenant, q, worstCase)',
-  'const embedded = await this.deps.provider.embed(request, signal)',
-  "this.deps.circuit.record(this.circuitKey, { kind: 'success', ttfbMs: 1 })",
-  "this.deps.circuit.record(this.circuitKey, { kind: 'failure', ttfbMs: 1, code })",
+  "import { dialEmbedding } from './embed_dial.js'",
+  'const embedded = await dialEmbedding(ctx, request, signal, ledger)',
 ].join('\n')
+
+/** The `observes` module: dial, report, then both arms, and no admission of its own. */
+const goodDial = [
+  'const embedded = await ctx.provider.embed(request, signal)',
+  'ledger.observed(embedded)',
+  "ctx.circuit.record(ctx.admission, { kind: 'success', ttfbMs: 1 })",
+  "ctx.circuit.record(ctx.admission, { kind: 'failure', ttfbMs: 1, code })",
+].join('\n')
+
+/** The two declared callers of the currency settle, which rule 7 holds in both directions. */
+const goodLedger = 'await this.deps.cost?.settleAndRelease(observed ?? 0)'
+const goodCostGate = 'async settleAndRelease(actualInputTokens: number) {}'
 
 /**
  * The `diagnostic` shape: dials the probe, is bounded by a raced deadline, and neither
@@ -54,8 +78,11 @@ function corpus(overrides: Record<string, string> = {}) {
     // is (every delegate) rather than as a check on one named file.
     [EXTRACT]: 'circuitKey: { provider: p.name }\nselection.provider.stream(request, signal)',
     [TOOL_LOOP]: 'for await (const f of deps.provider.stream(request, signal)) {}',
-    [RETRIEVAL]: goodAdmitter,
-    [INGESTION]: goodAdmitter,
+    [RETRIEVAL]: goodGate,
+    [INGESTION]: goodGate,
+    [EMBED_DIAL]: goodDial,
+    [LEDGER]: goodLedger,
+    [COST_GATE]: goodCostGate,
     [ENDPOINT_CHECK]: goodProbe,
     // Not an egress module. It is here because it is where a boot-time probe would go,
     // and for most of this guard's life the corpus could not see it at all.
@@ -83,19 +110,126 @@ test.group('architectural: I9 provider-circuit egress guard', () => {
     assert.match(problems[0]!, /outside the closed egress set/)
   })
 
-  test('an admission AFTER the dial is a violation', ({ assert }) => {
+  test('R1: a GATING module that grows a dial of its own is a violation', ({ assert }) => {
+    // The case that used to be "an admission after the dial", rewritten for the split. The
+    // ordering within one file stops being expressible once the dial lives elsewhere, and what
+    // replaces it is stronger: a gate holding a dial at all is the violation, whatever order it
+    // sits in, because the frame that knows the provider answered is the frame that reports it.
     const problems = auditEgressAdmission(
       corpus({
         [RETRIEVAL]: [
-          'const embedded = await this.deps.provider.embed(request, signal)',
           'this.deps.circuit.admit(this.circuitKey, tenant.id)',
-          "this.deps.circuit.record(k, { kind: 'success', ttfbMs: 1 })",
-          "this.deps.circuit.record(k, { kind: 'failure', ttfbMs: 1, code })",
+          'const reservation = await this.deps.quota.reserve(tenant, q, worstCase)',
+          "import { dialEmbedding } from './embed_dial.js'",
+          'const embedded = await this.deps.provider.embed(request, signal)',
         ].join('\n'),
       })
     )
     assert.isAtLeast(problems.length, 1)
-    assert.match(problems[0]!, /admits AFTER the provider dial/)
+    assert.isTrue(problems.some((p) => /a gating module holds a provider dial/.test(p)))
+  })
+
+  test('R1: a gate that cannot REACH the dial module is a violation', ({ assert }) => {
+    // The direction that forbids nothing. Every rule above is silent on a gate that admits,
+    // reserves and then dials nothing: the whole ceremony is paid for and no embed happens.
+    const problems = auditEgressAdmission(
+      corpus({
+        [INGESTION]: [
+          'this.deps.circuit.admit(this.circuitKey, tenant.id)',
+          'const reservation = await this.deps.quota.reserve(tenant, q, worstCase)',
+        ].join('\n'),
+      })
+    )
+    assert.isAtLeast(problems.length, 1)
+    assert.isTrue(problems.some((p) => /never reaches/.test(p) && /embed_dial/.test(p)))
+  })
+
+  test('R1: the DIAL module admitting its own call is a violation', ({ assert }) => {
+    // Which is exactly what the invariant's own prescription would have required of it, and the
+    // reason the role is `observes` and not `admits`: an admission taken here is one taken after
+    // the caller already held the budget.
+    const problems = auditEgressAdmission(
+      corpus({
+        [EMBED_DIAL]: [
+          'ctx.circuit.admit(key, tenantId)',
+          'const embedded = await ctx.provider.embed(request, signal)',
+          'ledger.observed(embedded)',
+          "ctx.circuit.record(ctx.admission, { kind: 'success', ttfbMs: 1 })",
+          "ctx.circuit.record(ctx.admission, { kind: 'failure', ttfbMs: 1, code })",
+        ].join('\n'),
+      })
+    )
+    assert.isAtLeast(problems.length, 1)
+    assert.isTrue(problems.some((p) => /the dial module admits its own call/.test(p)))
+  })
+
+  test('R1: a statement between the dial and the report is a violation', ({ assert }) => {
+    // THE SHIPPED DEFECT, one layer up: the token count travelled from the dial's scope to its
+    // caller's by convention, and the caller's `finally` read it on paths that never reached the
+    // assignment. The adjacency rule is an honest weak mechanism and the guard says so; what it
+    // buys is that the one movable line cannot move quietly.
+    const problems = auditEgressAdmission(
+      corpus({
+        [EMBED_DIAL]: [
+          'const embedded = await ctx.provider.embed(request, signal)',
+          "ctx.circuit.record(ctx.admission, { kind: 'success', ttfbMs: 1 })",
+          'ledger.observed(embedded)',
+          "ctx.circuit.record(ctx.admission, { kind: 'failure', ttfbMs: 1, code })",
+        ].join('\n'),
+      })
+    )
+    assert.isAtLeast(problems.length, 1)
+    assert.isTrue(problems.some((p) => /has to be/.test(p) && /ledger\.observed/.test(p)))
+  })
+
+  test('R1: the dial module losing its dial is a violation, not a silent pass', ({ assert }) => {
+    const problems = auditEgressAdmission(
+      corpus({
+        [EMBED_DIAL]: [
+          "ctx.circuit.record(ctx.admission, { kind: 'success', ttfbMs: 1 })",
+          "ctx.circuit.record(ctx.admission, { kind: 'failure', ttfbMs: 1, code })",
+        ].join('\n'),
+      })
+    )
+    assert.isAtLeast(problems.length, 1)
+    assert.isTrue(problems.some((p) => /holds no provider dial/.test(p)))
+  })
+
+  test('R1: a FOURTH caller of the currency settle is a violation', ({ assert }) => {
+    // Rule 7. `cost?.settleAndRelease(embeddedTokens)` was written in three `finally` blocks,
+    // each reading a local the dial had not written yet on the paths that mattered.
+    const problems = auditEgressAdmission([
+      ...corpus(),
+      {
+        path: 'packages/ai/src/retrieval/embedding_offload.ts',
+        source: 'await cost?.settleAndRelease(embeddedTokens)',
+      },
+    ])
+    assert.isAtLeast(problems.length, 1)
+    assert.isTrue(problems.some((p) => /outside the declared set/.test(p)))
+  })
+
+  test('R1: a declared settle caller that stops calling it is a violation too', ({ assert }) => {
+    const problems = auditEgressAdmission(corpus({ [LEDGER]: 'export function open() {}' }))
+    assert.isAtLeast(problems.length, 1)
+    assert.isTrue(problems.some((p) => /no longer calls settleAndRelease/.test(p)))
+  })
+
+  test('R1: the spine PRIVATE method of the same name is not a caller', ({ assert }) => {
+    // The correction rule 7's first draft needed: `stream_extension.ts` carries its own
+    // `#settleAndRelease`, which settles its hold through `money.ts`. Counting it as a caller
+    // would have admitted a module that does not do this, and the reverse direction said so.
+    const problems = auditEgressAdmission(
+      corpus({
+        [SPINE]: [
+          'this.#circuit.admit(options.circuitKey, options.tenant.id)',
+          'await this.#quota.reserve(options.tenant, options.quota, options.worstCase)',
+          "this.#circuit.record(key, { kind: 'success', ttfbMs: 1 })",
+          'await this.#settleAndRelease(run)',
+        ].join('\n'),
+      })
+    )
+    assert.deepEqual(problems, [])
   })
 
   test('an admission AFTER the reservation is a violation', ({ assert }) => {
@@ -106,9 +240,7 @@ test.group('architectural: I9 provider-circuit egress guard', () => {
         [INGESTION]: [
           'const reservation = await this.deps.quota.reserve(tenant, q, worstCase)',
           'this.deps.circuit.admit(this.circuitKey, tenant.id)',
-          'const embedded = await this.deps.provider.embed(request, signal)',
-          "this.deps.circuit.record(k, { kind: 'success', ttfbMs: 1 })",
-          "this.deps.circuit.record(k, { kind: 'failure', ttfbMs: 1, code })",
+          "import { dialEmbedding } from './embed_dial.js'",
         ].join('\n'),
       })
     )
@@ -119,12 +251,15 @@ test.group('architectural: I9 provider-circuit egress guard', () => {
   test('a missing failure arm is a violation, because the breaker could never trip', ({
     assert,
   }) => {
+    // R1 MOVED THIS CASE'S SUBJECT from the service to the dial module, which is where the
+    // two arms now live. The property is unchanged: a breaker that only hears one arm either
+    // never trips or never recovers.
     const problems = auditEgressAdmission(
       corpus({
-        [RETRIEVAL]: [
-          'this.deps.circuit.admit(this.circuitKey, tenant.id)',
-          'const embedded = await this.deps.provider.embed(request, signal)',
-          "this.deps.circuit.record(k, { kind: 'success', ttfbMs: 1 })",
+        [EMBED_DIAL]: [
+          'const embedded = await ctx.provider.embed(request, signal)',
+          'ledger.observed(embedded)',
+          "ctx.circuit.record(ctx.admission, { kind: 'success', ttfbMs: 1 })",
         ].join('\n'),
       })
     )
@@ -209,7 +344,7 @@ test.group('architectural: I9 provider-circuit egress guard', () => {
     const problems = auditEgressAdmission(
       corpus({
         [RETRIEVAL]: [
-          goodAdmitter,
+          goodGate,
           'const candidate = registry.get(name)',
           'await candidate.probe(signal)',
         ].join('\n'),
