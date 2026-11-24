@@ -10,10 +10,10 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 104,
-    "closed": 79,
-    "byHand": 92,
-    "repaired": 32
+    "open": 99,
+    "closed": 84,
+    "byHand": 99,
+    "repaired": 34
   },
   "rows": [
     {
@@ -196,9 +196,11 @@
       "location": "packages/ai/src/gateway/ai_chat_controller.ts:740",
       "severity": "medium",
       "status": "open",
-      "anchorSource": "derived",
-      "anchor": "if (sharedScope !== null && opMac !== null && askText !== null && probeBucket !== null) {",
-      "lines": 1
+      "anchorSource": "hand",
+      "anchor": "if (willTrySimilarity && sharedScope !== null && opMac !== null && probeBucket !== null) {",
+      "lines": 1,
+      "repairedBy": "5f40c48",
+      "reason": "D13-I3's LOCATION, RE-ANCHORED BY B2 AND DELIBERATELY STILL OPEN, and the reason B2 touched it at all is in the fix order: refusing the `maxDistance` pair at boot was supposed to make the semantic-cache double count unreachable rather than fixed, and `acknowledgeInertSimilarityTier` admits exactly that posture on purpose, so the configuration stayed reachable and the row's own instruction, \\\"fix the gate in the same change or the next config that reaches it re-opens the defect\\\", bound.\\n\\nIT WAS LIVE AND THE CODE SAID IT WAS NOT. The call site checked four things and not the retrieval service, so with a distance set and no embedding backend the exact tier reported a miss here and the similarity method reported one on its way out: twice per shareable request, against the invariant stated where `willTrySimilarity` is computed. That method's own docblock calls its missing-service arm \\\"unreachable while `willTrySimilarity` gates the call site on the same fact\\\", and `willTrySimilarity` gated who REPORTS, four hundred lines up. Planted back, the witness reports FOUR misses for two requests, and the case that should have seen it, \\\"a deployment with no embeddings wired degrades to the exact tier\\\", is that exact configuration and wired no metric sink.\\n\\nIT IS NOT CLOSED BECAUSE THE ROW'S PHRASE IS A DIFFERENT MECHANISM. R3 says the four-clause gate becomes a SWITCH ON THE PLAN'S DISCRIMINANT so the two sites cannot disagree, and what landed is a four-clause gate with the right fourth clause. The defect is gone and the mechanism is weaker than the one filed, which is the case the criterion covers: a repair that satisfies the sentence closes, and in doubt the row stays open. D13-I3 owns the switch."
     },
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:130",
@@ -382,9 +384,11 @@
       "location": "packages/ai/src/gateway/ai_retrieve_controller.ts:208",
       "severity": "medium",
       "status": "open",
-      "anchorSource": "derived",
-      "anchor": "let limit = retrieval?.defaultLimit ?? DEFAULT_RETRIEVAL_LIMIT",
-      "lines": 1
+      "anchorSource": "hand",
+      "anchor": "const limit = resolveRetrievalLimit(body.limit, retrieval)",
+      "lines": 1,
+      "repairedBy": "5f40c48",
+      "reason": "D13-I9's LOCATION RATHER THAN THIS RAIL'S, RE-ANCHORED BY B2 AND DELIBERATELY STILL OPEN. The old anchor was the retrieve parser's own copy of the unclamped fallback, `let limit = retrieval?.defaultLimit ?? DEFAULT_RETRIEVAL_LIMIT`, and B2 replaced it with the one resolver, so the line moved and the row has to be closed or re-derived.\\n\\nIT IS NOT CLOSED BECAUSE R9 NAMES A MECHANISM B2 DID NOT LAND. The substance IS here: the resolver exists once, both call sites read it, the fallback and the request are clamped by one expression, and boot refuses `defaultLimit > maxLimit`. What R9 also asks for is `scripts/check-ai-retrieval-limits.mjs`, a scan holding that the two identifiers appear in one file, and that is not written. B2 landed something different in its place and not a substitute for it: the brand stops an UNMINTED number reaching the store, which R9's scan does not, and the scan stops a THIRD inline resolution, which the brand does not. R9 also names `gateway/retrieval_limits.ts` and the module is `retrieval/retrieval_limit.ts`, singular, because wave 1 moved the directory.\\n\\nSame footing as D13-I5's row, which X5 re-anchored and left open for the same reason: a rail that lands part of another rail's sentence re-anchors and records, it does not close. The anchor is the resolver call, which matches exactly once."
     },
     {
       "location": "packages/ai/src/gateway/audit_seam.ts:374",
@@ -1261,10 +1265,12 @@
     {
       "location": "packages/ai/src/services/embedding_ingestion_service.ts:280",
       "severity": "critical",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "tokenReservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, perChunk)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "5f40c48",
+      "reason": "THE LAST CRITICAL IN THE CORPUS, and the clearest instance of the shape this bundle is named after. The anchor is `tokenReservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, perChunk)` at the OFFLOAD submit, where `perChunk` was `maxEmbeddingTokens` or a free-standing 512, while the currency side of the SAME function priced `ingestionMaxBytes`, forty thousand characters, twenty lines above. Two halves of ONE reservation, and the gap on the `sourceUrl` path is about 500x because the drained document arrives as one text. Under-reserving is not merely imprecise: `QuotaService.settle` clamps a settle to its reservation, so the excess stops being RECORDED rather than being refused, and the budget reads healthy while it is spent.\\n\\nCLOSED AT ALL THREE RESERVE SITES, which is what the row asks for: the offload, the always-on inline path that was defective at about 4x in the DEFAULT posture, and `retrieval_service.ts:184`, which round 1 never filed and which was ROUTED anyway because a scan for \\\"no module reads this knob at a reserve site\\\" is only decidable with no exemptions. `estimateEmbeddingTokens` is the one reader and `embeddingTokensFor` the one derivation, called by the boot relation too, so the figure boot refuses a configuration against and the figure a site asks for are the same arithmetic. The security spec for the offload is where it reads plainest: its comment prices 10,000 tokens and its assertion now expects 10,000 where it expected 512, under a sentence calling that figure \\\"exact rather than a bound\\\"."
     },
     {
       "location": "packages/ai/src/services/embedding_ingestion_service.ts:543",
@@ -1653,18 +1659,22 @@
     {
       "location": "packages/ai/src/validate_config.ts:2176",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "assertPositiveInteger('providerCircuit.volumeThreshold', circuit.volumeThreshold)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "55e1a88",
+      "reason": "THE CONSEQUENCE THAT MATTERS MOST IN THE WHOLE RAIL, and it was one line. The anchor is `assertPositiveInteger('providerCircuit.volumeThreshold', circuit.volumeThreshold)`, the weak helper with no ceiling, while `MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS` is what caps `entry.observations.length`. So `volumeThreshold: 1000` booted clean, reported healthy in `tenant:doctor`, and the breaker could NEVER TRIP: the window holds at most 512 observations, the volume gate is never satisfied, the error metric stays flat at zero, and a flat zero is also what a healthy breaker looks like. The doctor check cannot tell the two apart, which is why the posture is a boot refusal and not a warning.\\n\\nCLOSED BY THE DELETION RATHER THAN BY AN EDIT HERE, which is the mechanism B1 rests on: `assertPositiveInteger` is gone, so all twenty-four of its call sites stopped resolving and each had to name a ceiling to compile again. The ceiling is `MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS` itself rather than a fresh number, which is what the row's own sentence asks for, and `behavior_provider_circuit_config.spec.ts` asserts both numbers in the refusal plus that 512 itself still boots. `slowTtfbMs` on the line after it was unbounded the same way and is closed by the same deletion with no location of its own, which is the argument for deleting the helper rather than patching the knob somebody filed."
     },
     {
       "location": "packages/ai/src/validate_config.ts:2237",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "assertPositiveInteger('retrieval.defaultLimit', retrieval.defaultLimit)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "5f40c48",
+      "reason": "THE CLAMP WAS WRITTEN TWICE AND NEITHER COPY COVERED THE FALLBACK. The anchor is `let limit = retrieval?.defaultLimit ?? DEFAULT_RETRIEVAL_LIMIT`, the first of two identical six-line resolutions, in `ai_retrieve_controller.ts` and in `ai_chat_controller.ts`. Both clamped the branch the client NAMED and left the branch that takes the resolved default alone, so `{ maxLimit: 5 }` with `defaultLimit` unset served 8 to every request that asked for nothing, on both paths, under a `RetrievalRequest.limit` docblock reading \\\"already clamped to `maxLimit` by the caller\\\": a docblock used as the control on the exact field while the clamp was written twice.\\n\\nAll three things the row names landed. The single minting resolver, `resolveRetrievalLimit`, with the brand on all three carriers so no unminted number can reach `LIMIT ?`. The `ordering` relation on RESOLVED values, which is the SAFETY mechanism and not the legibility one, a correction the rail made to itself: with `defaultLimit <= maxLimit` refused on resolved values the fallback branch cannot exceed `maxLimit`, so the clamp is belt and braces. And the absolute ceiling `MAX_AI_RETRIEVAL_MAX_LIMIT`, because `MAX_RETRIEVAL_LIMIT` was documented as the DEFAULT for `maxLimit` and was never a ceiling on it, so `{ defaultLimit: 5000, maxLimit: 5000 }` booted and ran a five thousand row ANN scan per request."
     },
     {
       "location": "packages/ai/src/validate_config.ts:2278",
@@ -1679,10 +1689,12 @@
     {
       "location": "packages/ai/src/validate_config.ts:2309",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "assertPositiveInteger('embedding.maxEmbeddingTokens', embedding.maxEmbeddingTokens)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "5f40c48",
+      "reason": "THE BOOT ARM OF CLUSTER 8, which is why this location is HIGH rather than medium: without it the runtime fix is re-openable by configuration, a host lowering `maxEmbeddingTokens` putting the hole straight back. The anchor is `assertPositiveInteger('embedding.maxEmbeddingTokens', embedding.maxEmbeddingTokens)`, the knob admitted with no relation to the character bound it has to cover: `maxEmbeddingTokens` and `maxChunkChars` were asserted positive on adjacent lines with nothing between them, and `behavior_ai_config.spec.ts` asserted that an eight-fold under-reservation is a valid config.\\n\\nCLOSED WITH D5-I3 AND NEVER SEPARATELY, which `FIXORDER.md` marks as a same-change constraint. The `derivation` relation evaluates on RESOLVED values in the post-block pass, because the pair crosses two blocks that never see each other, and it takes D5-I3's divisor `cost.charsPerTokenEstimate` rather than `MAX_AI_CHARS_PER_TOKEN`: the ceiling constant gives the smallest token count the config space allows, so a host on `charsPerTokenEstimate: 2` would have had the currency side reading characters over 2 while the token side read them over 4, which is D5-I3's own title violated by the boot check written to enforce it."
     },
     {
       "location": "packages/ai/src/validate_config.ts:493",
@@ -1703,10 +1715,12 @@
     {
       "location": "packages/ai/src/validate_config.ts:851",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (clause.hex.replace(/\\s+/g, '').length % 2 !== 0) {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "55e1a88",
+      "reason": "A HOST SIGNATURE THAT BOOTED CLEAN AND COULD NEVER FIRE. Two modules decided whether a clause was usable and they disagreed: this validator admitted `hex` against `/^[0-9a-fA-F\\\\s]+$/` plus an even-length test, and two spaces satisfy both, because whitespace is in the character class and zero is even. `matchesClauseAt` then refused the same clause by the one condition the validator lacked. So the signature read as configured in every report and identified no file ever. One decider now, `isWholeByteHexClause`, read by the validator and by the matcher.\\n\\nTHE ROW'S OWN MECHANISM IS CORRECTED AND THAT IS WHY THIS REASON EXISTS. It reads \\\"covered by importing image_gate.ts's own predicate\\\", and that direction is IMPOSSIBLE in this tree: `packages/ai/src/images/image_gate.ts` is a named member of `check-ai-validate-config-is-leaf.mjs`'s FORBIDDEN set, so the import would pull the image rail into the module closure of a file a host's boot reads, and a guard exists to refuse it. `AI_MODULE_GRAPH` says the same from the other side: there is no `config -> images` edge and the graph is a ratchet. The predicate lives in `config/image_signature_shape.ts` and the GATE imports it, across an edge that already exists, which is `config/tool_definition_shape.ts`'s arrangement for the same reason. The control the row describes is the one that landed; the arrow is reversed, and `behavior_image_signature_clause.spec.ts` drives both ends."
     }
   ]
 }

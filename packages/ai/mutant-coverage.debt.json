@@ -33,14 +33,19 @@
     "",
     "ONE THING TO KNOW BEFORE WRITING THE NEXT ONE: 17 of the 47 critical-or-high patterns have a",
     "single location in the census, so rule 4`s floor of two mutants from different call sites",
-    "cannot be met from the work list for them. D5-I3 is the sharpest case, the only critical with",
-    "one location. Those get a `floorExceptions` row when their mutant lands, with the reason that a",
-    "second site would be one nobody chose, which rule 1 forbids in those words. The map is empty",
-    "today because neither pattern in the corpus needs it."
+    "cannot be met from the work list for them. D5-I3 WAS named here as the sharpest case, the only",
+    "critical with one location, and the tree refuted the prediction: Q3 closed THREE reserve sites",
+    "and two of them are in the filed location's own file, so the floor is met by call sites the",
+    "repair genuinely has rather than by a site nobody chose. The correction is narrow and worth",
+    "carrying: this paragraph counts FILED locations, and a repair whose subject is a choke usually",
+    "touches more sites than the round filed, so the exception a pattern looks like it will need is",
+    "a question to re-ask when the repair lands and not before. Those that genuinely have one site",
+    "get a `floorExceptions` row with the reason that a second would be one nobody chose, which",
+    "rule 1 forbids in those words."
   ],
   "derivedBy": "design/ai-rebuild/COVERAGE.md, minus the patterns in the corpus",
   "patternsInCoverage": 97,
-  "patternsWithMutant": 65,
+  "patternsWithMutant": 68,
   "floorExceptions": {
     "D7-I3": "One call site, and a second would be one nobody chose. D7-I3's three filed locations collapsed into a single seam: the attester hands the obligation parameters to the shared judge in exactly one place, and that place is the mutant. Of the other two, `attest.ts:217` named `ATTESTED_CAPABILITIES`, which is DELETED, and code that no longer exists cannot carry a mutant without inventing a site the repair removed. `evaluate.ts:127` named the direct `capabilityById` lookup that skipped the deprecation alias, and reverting it is a NULL mutant wearing a mutant name: MEASURED, zero descriptors in `AI_CAPABILITY_MANIFEST` carry `deprecated`, so `resolveCapabilityId` returns on its first branch for every published id and the two spellings are behaviourally identical today. `ai_capability_negotiation.spec.ts:178` already says v1 ships nothing deprecated, and its alias loop iterates an empty list. So the alias half of this repair is correct and UNOBSERVABLE in this tree, which is the honest reading and is why it gets no mutant rather than a decorative one.",
     "D6-I2": "One call site, and a second would be one nobody chose. The repair EXTRACTED the code into a module that did not exist when the round was taken, so no location can ever name it and the corpus cannot plant at the repaired site at all: rule 6 requires a file the anchor census names. That is the class D4-I2 measured first and this rail hit three times. Both of this pattern’s filed locations are in ONE file, `ai_audit_writer.ts`, so even planting at the filed site twice would be two plants in one place rather than two call sites, which rule 4 exists to refuse. What the one plant buys is the sharpest thing available: it restores the forgery the REVIEW demonstrated, a verdict minted from evidence the fold synthesized out of its own locals, through the cast the brand cannot refuse. The other half of this invariant cannot be a mutant at all, since producing `intact` without a reconciliation is a COMPILE error and a compile error cannot be planted into a source the gate reads as text; that half is the gate mutant `09-audit-chain.md` section 6 names, run by hand against `npm run gate -- ai`.",
@@ -49,8 +54,6 @@
     "D8-I6": "One call site, and a second would be one nobody chose. D8-I6 files exactly ONE location, `companion_bus.ts:147`, so a second plant would be two plants in one place rather than two call sites, which rule 4 exists to refuse. It is also the pattern where the filed location cannot carry the plant at all: its anchor is `redis.subscribe(channel, opened.fanOut, {`, the three-argument call, and that line is UNCHANGED by the repair and was always correct, because the bus was right to pass the landing callbacks. There is no old line to restore. The defect lived in the TYPE of what `redis` is and in the object `ai_provider.ts` bound, and neither `runtime/redis_seam.ts` nor `boot/ai_provider.ts` is a file the anchor census names, so rule 6 refuses a mutant located at either: that is the class D4-I2 measured first and D6 hit three times. What the one plant buys is the defect in its SHIPPED shape rather than a weakening of the new code, which is the sharpest thing available here: weakening the declaration back to the unbranded carrier leaves everything compiling with the hop still in place, exactly the state the package was in, and the next author to touch that binding is free to drop it. The halves that cannot be mutants at all are the compile force and the behaviour. Binding the manager is `TS2322` against `Promise<CompanionRedis>` and a compile error cannot be planted into a source the gate reads as text, so it was watched by hand against `npm run gate -- ai`. And P6’s residue, a `.connection()` whose `subscribe` takes three arguments and ignores the third, has no mechanism anywhere: the only thing that reads it is the real-Redis case, in a tier `bin/test.integration.ts` refuses with exit 2 for want of a runner."
   },
   "patternsWithNoMutant": [
-    "D10-I1",
-    "D10-I2",
     "D10-I4",
     "D10-I5",
     "D10-I6",
@@ -79,13 +82,10 @@
     "D2-I6",
     "D2-I7",
     "D2-I8",
-    "D5-I3",
     "D6-I7 (referenced, not duplicated)",
     "D7-I6 (vocabulary from D7-I2)"
   ],
   "severityOfOwed": {
-    "D10-I1": "high",
-    "D10-I2": "high",
     "D10-I4": "high",
     "D10-I5": "medium",
     "D10-I6": "medium",
@@ -114,7 +114,6 @@
     "D2-I6": "high",
     "D2-I7": "medium",
     "D2-I8": "high",
-    "D5-I3": "critical",
     "D6-I7 (referenced, not duplicated)": "medium",
     "D7-I6 (vocabulary from D7-I2)": "low"
   }

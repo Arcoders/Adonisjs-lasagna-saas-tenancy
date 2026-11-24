@@ -1536,3 +1536,52 @@ test.group('behavior: the review rules that hold an answer for a person', () => 
     )
   })
 })
+
+/**
+ * B2 (D10-I2): the post-block relations, which are the only place a pair can be judged.
+ *
+ * Two of the three cross blocks that never see each other, `assertEmbeddingConfig` running before
+ * `assertCostConfig` and neither receiving the other's block, and all three are about numbers a
+ * host did not necessarily write: a resolved default is a value, and `{ maxLimit: 5 }` with
+ * `defaultLimit` unset is the pair that breaks. That is why the pass runs after every block and on
+ * RESOLVED values, which is the discipline `assertCompanionConfig` already states for its own two
+ * cross-field rules, applied to a table instead of to two `if`s.
+ *
+ * THESE CASES ARE THE ORACLE FOR TWO MUTANTS THAT NAME NO SCANNER, and they exist because the
+ * first version of those corpus rows named a case in this file that was not here: the ticket was
+ * written from the invariant's own mutant list rather than from a spec, the arm was planted, and
+ * it SURVIVED. Which is the honesty bound's whole subject, met inside the commit that was
+ * supposed to be honouring it.
+ */
+test.group('behavior: the derived bound relations, on resolved values', () => {
+  const config = (block: Record<string, unknown>): AiConfig =>
+    ({ ...validClaudeOnly(), ...block }) as unknown as AiConfig
+
+  test('a maxLimit below the RESOLVED default is refused, naming both numbers', ({ assert }) => {
+    // The pair the whole relation exists for. Neither number is wrong on its own and the
+    // deployment is broken from the moment it boots: every request that names no limit asks for
+    // eight rows against a cap of five.
+    assert.throws(
+      () => assertAiConfig(config({ retrieval: { maxLimit: 5 } })),
+      /defaultLimit resolves to 8 and .*maxLimit to 5/
+    )
+  })
+
+  test('the boundary is <=, so equal numbers boot', ({ assert }) => {
+    assert.doesNotThrow(() =>
+      assertAiConfig(config({ retrieval: { defaultLimit: 8, maxLimit: 8 } }))
+    )
+  })
+
+  test('a configured default below a configured cap boots', ({ assert }) => {
+    assert.doesNotThrow(() =>
+      assertAiConfig(config({ retrieval: { defaultLimit: 4, maxLimit: 50 } }))
+    )
+  })
+
+  test('an absent retrieval block boots, because the shipped pair is ordered', ({ assert }) => {
+    // The arm that says the relation reads RESOLVED values rather than written ones: with no
+    // block at all there are still two numbers, and they still have to be ordered.
+    assert.doesNotThrow(() => assertAiConfig(config({})))
+  })
+})

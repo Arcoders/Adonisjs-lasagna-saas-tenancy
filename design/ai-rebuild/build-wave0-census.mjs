@@ -497,7 +497,14 @@ export const HARVEST = {
   // Twenty-six assertions across nine carried specs also moved and not one input did: the brand
   // on `search`'s `opts.limit` makes a raw number a compile error, so every fixture reaches the
   // one mint. sol unchanged at 809 and at its declared floor of five with the same five names.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3060 },
+  // 3064 AND NOT 3060, corrected by hand in the census commit, which is what `atSpecFiles` cannot
+  // see: four cases landed in `behavior_ai_config.spec.ts`, a file that already existed, so the
+  // staleness check stayed green over a stale total. They are there because the corpus row for
+  // the ordering relation named a case in that file which did not exist: the ticket was written
+  // from the invariant's own mutant list rather than from a spec, the arm was planted, and the
+  // run came back GREEN. That is the honesty bound's whole subject met inside the commit meant to
+  // be honouring it, and the four cases plus the group docblock recording it are the repair.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3064 },
 }
 
 /**

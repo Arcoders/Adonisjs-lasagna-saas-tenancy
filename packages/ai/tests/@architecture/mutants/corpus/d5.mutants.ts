@@ -1,7 +1,18 @@
 import type { Mutant } from '../closed_patterns.js'
 
 /**
- * D5, the cost and quota rail. Two patterns have mutants today. `D5-I4` has three because three of
+ * D5, the cost and quota rail. THREE patterns have mutants today, `D5-I3` being the newest and the
+ * LAST CRITICAL in the whole corpus.
+ *
+ * ## D5-I3 NEEDED NO `floorExceptions` ROW, WHICH THE LEDGER EXPECTED IT TO
+ *
+ * `mutant-coverage.debt.json` names it the sharpest case of a critical with a single filed
+ * location, so rule 4's floor of two mutants from different call sites "cannot be met from the work
+ * list" and it would get an exception row with the reason. It did not need one: Q3 closed THREE
+ * reserve sites and two of them are in the filed location's own file, so the floor is met by call
+ * sites the repair genuinely has. The lesson is narrow and reusable: that ledger note counts FILED
+ * locations, and a repair whose subject is a choke usually touches more sites than the round
+ * filed. `D5-I4` has three because three of
  * its four locations are closed: MTR-02 retired `isCarriedReservation` in `ec2cc0f` and
  * `carriedReservation` over sol's `parseQuotaReservation` is what stands there now. `D5-I1` has
  * two, from `28b4ca9`, and they are the two faces of one promise nothing kept: a docblock saying
@@ -369,6 +380,59 @@ export const D5_MUTANTS = {
       severity: 'high',
       reviewed: '2026-11-19',
       closedBy: '581ac50',
+    },
+  ],
+  'D5-I3': [
+    {
+      id: 'mut.ai_d5_i3_the_offload_holds_one_chunk_for_a_megabyte',
+      pattern: 'D5-I3',
+      location: 'packages/ai/src/services/embedding_ingestion_service.ts',
+      anchor:
+        '      estimateEmbeddingTokens(submitChars, resolveCostSettings(this.deps.aiConfig?.cost)),',
+      replacement: '      this.deps.config?.maxEmbeddingTokens ?? 512,',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-reserve-choke.mjs',
+        auditor: 'checkTokenFigureIsDerived',
+      },
+      severity: 'critical',
+      reviewed: '2026-11-24',
+      closedBy: '5f40c48',
+      why:
+        'THE FILED LOCATION AND THE LAST CRITICAL IN THE CORPUS. At a submit the document is not ' +
+        'in hand, so the character bound the request is subject to IS `ingestionMaxBytes` -- the ' +
+        'very number the CURRENCY side of this same function passes as `promptChars` twenty lines ' +
+        'above. The token side reserved a per-chunk 512 instead, so one function priced forty ' +
+        'thousand characters and reserved 512 tokens for them, and on a `sourceUrl` ingest the ' +
+        'gap is about 500x because the drained document arrives as ONE text. Under-reserving is ' +
+        'not merely imprecise: settle clamps to the reservation, so the excess stops being ' +
+        'RECORDED rather than being refused, and the budget reads healthy while it is spent.',
+    },
+    {
+      id: 'mut.ai_d5_i3_the_inline_path_multiplies_a_constant_by_a_chunk_count',
+      pattern: 'D5-I3',
+      location: 'packages/ai/src/services/embedding_ingestion_service.ts',
+      anchor:
+        '      estimateEmbeddingTokens(promptChars, resolveCostSettings(this.deps.aiConfig?.cost)),',
+      replacement: '      texts.length * (this.deps.config?.maxEmbeddingTokens ?? 512),',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-reserve-choke.mjs',
+        auditor: 'checkTokenFigureIsDerived',
+      },
+      severity: 'critical',
+      reviewed: '2026-11-24',
+      closedBy: '5f40c48',
+      why:
+        'THE SECOND SITE, WHICH IS WHY THIS PATTERN NEEDED NO `floorExceptions` ROW after all. The ' +
+        'ledger says D5-I3 is the sharpest case of a critical with ONE filed location, so rule 4 ' +
+        'could not be met from the work list; Q3 closed three reserve sites and two of them are in ' +
+        'this file, so the floor is met by call sites the repair genuinely has rather than by a ' +
+        'site nobody chose. This is the always-on inline path, defective at about four-fold in the ' +
+        'DEFAULT posture, which is the posture almost every deployment runs: `texts.length * 512` ' +
+        'against a chunk bound of 8000 characters over a divisor of 4, which implies 2000. It is ' +
+        'also wrong in the OTHER direction, holding 300 tokens for three characters, which is the ' +
+        'half the old spec title asserted as correct.',
     },
   ],
   'D5-I1': [

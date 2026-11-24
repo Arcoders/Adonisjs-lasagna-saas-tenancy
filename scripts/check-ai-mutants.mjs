@@ -156,7 +156,12 @@ import { checkNoInertArmInProduction } from './check-ai-one-shot-disconnect.mjs'
 import { auditConfigRails } from './check-ai-config-rail-reachable.mjs'
 import { checkSurfacesUseTheRule } from './check-ai-caller-model-bounded.mjs'
 import { checkOneSeamCodeDecider } from './check-ai-image-fault-single-seam.mjs'
-import { checkValidatorsConsultAList } from './check-ai-config-bounds.mjs'
+import {
+  checkCeilingsAreNamed,
+  checkNoInlineNumericPredicate,
+  checkValidatorsConsultAList,
+} from './check-ai-config-bounds.mjs'
+import { checkTokenFigureIsDerived } from './check-ai-reserve-choke.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -230,6 +235,27 @@ export const AUDITOR_ADAPTERS = {
     checkValidatorsConsultAList(
       new Map(overlayAiSrc(files).map((file) => [file.path, file.source]))
     ),
+  // B1's rules 3 and 4, both OVERLAYING for one reason the two of them share: each one refuses to
+  // pass having judged nothing, so handed the planted file alone rule 3 reports that it found none
+  // of the five helper bodies it exempts and rule 4 reports that it judged no bound at all. Both
+  // findings name the planted file, so rule 5's filter would NOT drop them and the positive
+  // control would pass for the wrong reason, which is worse than failing: the guard would be
+  // credited with catching a plant it never read. `checkNoWeakAdmissionHelper` is deliberately not
+  // here, since no mutant plants a helper: the shipped defect was the helper EXISTING and it is
+  // deleted, so a plant that restores it is the whole of what rule 5 holds and the typecheck is
+  // what refuses it first.
+  'check-ai-config-bounds.mjs:checkNoInlineNumericPredicate': (files) =>
+    checkNoInlineNumericPredicate(
+      new Map(overlayAiSrc(files).map((file) => [file.path, file.source]))
+    ),
+  'check-ai-config-bounds.mjs:checkCeilingsAreNamed': (files) =>
+    checkCeilingsAreNamed(new Map(overlayAiSrc(files).map((file) => [file.path, file.source]))),
+  // Q3's read-site rule, and it OVERLAYS because its subject is DERIVED: it judges a module only
+  // when that module reserves against the token quota, and it refuses to pass with fewer than two
+  // readers of the estimator. Handed the planted file alone the anti-inert arm fires naming no
+  // path at all, which rule 5's filter drops, and the per-line finding would arrive beside it.
+  'check-ai-reserve-choke.mjs:checkTokenFigureIsDerived': (files) =>
+    checkTokenFigureIsDerived(overlayAiSrc(files)),
   // G1's five rules, and it OVERLAYS because four of them are held in both directions: handed one
   // file it would report the mint as missing, the prefix reader as having lost its read and both
   // engagement consumers as absent, and the real finding would arrive beside four that name other

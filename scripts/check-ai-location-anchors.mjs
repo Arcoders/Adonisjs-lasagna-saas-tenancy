@@ -493,8 +493,23 @@ const TOTAL = 183
  * count cannot see it, which is this file's floor-in-both-directions met from the third direction,
  * a repair whose site was never filed. The mutant that restores the disjunction is what records
  * it, and `check-ai-image-fault-single-seam.mjs` rule 1 is what catches it.
+ *
+ * 84 AFTER B1, B2 AND Q3, AND THE LAST CRITICAL IN THE CORPUS IS AMONG THEM. Five rows closed in
+ * one census commit, which is the most any pass here has closed, and the arithmetic is worth the
+ * sentence because B3 one commit earlier closed NONE of its two. The same three rails, measured by
+ * the counter, look like nothing and then like a lot; what separates them is whether round 1
+ * anchored on a signature or on the defective line, and that is a property of how the round wrote
+ * its rows rather than of how much a rail repaired.
+ *
+ * `embedding_ingestion_service.ts:280` is the critical: two halves of ONE reservation, one pricing
+ * forty thousand characters and the other reserving 512 tokens for them, twenty lines apart in the
+ * same function. `validate_config.ts:2176` is the breaker that could never trip and read healthy
+ * doing it. `:851` closed on a mechanism whose ARROW is reversed from the one its row describes,
+ * because the module the row says to import from is a named member of
+ * `check-ai-validate-config-is-leaf.mjs`'s forbidden set, and the row's reason carries that
+ * correction rather than the row quietly standing on a false sentence.
  */
-const CLOSED_FLOOR = 79
+const CLOSED_FLOOR = 84
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
@@ -684,8 +699,25 @@ const CLOSED_FLOOR = 79
  * heritage resolution from the generator was planted and watched: that group goes red naming
  * `apiKey` and seven cases of `behavior_ai_config.spec.ts` go red beside it, which converts the
  * rail's hardest fix-order claim from a reading into an observation.
+ *
+ * 34 AFTER B2, AND BOTH OF THE NEW TWO ARE OTHER RAILS' ROWS. `ai_retrieve_controller.ts:208` is
+ * D13-I9's and `ai_chat_controller.ts:740` is D13-I3's, and B2 moved both lines while satisfying
+ * neither sentence in full: R9 also asks for a scan that is not written, and R3 asks for the gate
+ * to become a SWITCH on the plan's discriminant where what landed is a four-clause gate with the
+ * right fourth clause. Both are re-anchored IN the commit that moved them and both stay open,
+ * which is the criterion read the only way it reads: the question is not whose row it is, it is
+ * whether the repair satisfies the sentence the row was filed under, and in doubt the row stays
+ * open.
+ *
+ * The second of the two is the one to read. The fix-order row expected B2's boot refusal to make
+ * that double count unreachable rather than fixed; `acknowledgeInertSimilarityTier` admits the
+ * posture on purpose, so the configuration stayed reachable and the row's own instruction bound.
+ * It was LIVE, and the method's docblock said it was not: it called its own missing-service arm
+ * unreachable "while `willTrySimilarity` gates the call site on the same fact", and
+ * `willTrySimilarity` gated who REPORTS, four hundred lines up. Planted back, the witness reports
+ * four misses for two requests.
  */
-const REPAIRED_FLOOR = 32
+const REPAIRED_FLOOR = 34
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60
