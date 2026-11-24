@@ -720,10 +720,18 @@ const CLOSED_FLOOR = 84
  * 38 AFTER D10's SECOND HALF, AND ALL FOUR OF ITS ROWS LAND HERE RATHER THAN IN THE CLOSED COUNT.
  * B4, B5, B6 and B7 between them repaired `define_config.ts:1367`, `routes.ts:126`,
  * `mount_gate.ts:135` and `mount_gate.ts:299`, and every one of the four anchors still matches
- * exactly once, so rule 2 forbids calling any of them closed. D10 therefore closed NOTHING across
- * its seven invariants: B3 moved neither of its two, B1 and B2 moved none, and these four are
- * repairs the counter cannot see. It is the clearest instance yet of this file's own warning that
- * the closed count is a floor on progress and not a measure of it.
+ * exactly once, so rule 2 forbids calling any of them closed.
+ *
+ * THE SENTENCE THAT STOOD HERE SAID D10 CLOSED NOTHING ACROSS ITS SEVEN INVARIANTS AND THAT WAS
+ * FALSE, which is worth leaving written down because of where it was written. D10's FIRST half
+ * closed five rows, `validate_config.ts:851` and `:2176` in `55e1a88` and
+ * `embedding_ingestion_service.ts:280` with `validate_config.ts:2237` and `:2309` in `5f40c48`,
+ * which is what took `CLOSED_FLOOR` from 79 to 84. What is true is narrower and is the thing the
+ * count is for: **this half closed none of its four**, and B3 closed neither of its two. A rail that
+ * closes five rows and then four more repairs that move no counter is exactly the mixture this
+ * file's warning is about, and stating it as "the rail closed nothing" turned a floor into a claim
+ * about the whole rail. The claim was checked against the rows after it was committed, in the
+ * message of `b367482`, which carries it uncorrected.
  *
  * The four are four different reasons, which is why they are worth reading together:
  *
