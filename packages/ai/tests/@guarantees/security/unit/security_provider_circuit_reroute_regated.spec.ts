@@ -183,18 +183,27 @@ test.group('security: re-routing around an open circuit is gated, never a bare r
       reroute: true,
       config: { residency: () => ({ allowedProviders: ['claude'] }) },
     })
-    const { ctx } = fakeHttpContext({ tenant: fakeTenant, body })
+    const { ctx, responseFacade } = fakeHttpContext({ tenant: fakeTenant, body })
 
-    let thrown: unknown
-    try {
-      await controller.chat(ctx)
-    } catch (error) {
-      thrown = error
-    }
+    await controller.chat(ctx)
 
-    assert.instanceOf(thrown, AIException)
-    assert.equal((thrown as AIException).aiCode, 'residency_denied')
-    assert.equal((thrown as AIException).httpStatus, 403)
+    // R6 (D13-I6). REWRITTEN IN PLACE, WITH THE REASON, BECAUSE THIS SPEC PINNED THE DEFECT.
+    //
+    // It asserted `instanceOf(thrown, AIException)` with `aiCode === 'residency_denied'`, which
+    // pinned the escape as INTENDED behaviour, while
+    // `behavior_chat_controller_preflight_statuses.spec.ts` pinned a rendered body for refusals a
+    // client cannot tell apart from this one. Two specs asserting contradictory renderings of two
+    // indistinguishable refusals IS the defect R6 names, and `17-chat-retrieval.md`'s fix order
+    // requires this rewrite to carry its own record rather than arrive inside a diff.
+    //
+    // What is unchanged: the 403, that the primary is never dialled, and that the candidate is
+    // never dialled either. What changed: the refusal is RENDERED by `renderAiRefusal`, the one
+    // terminus the other three operations already used, and it writes the `failed_preflight`
+    // attribution row that this path previously wrote nowhere. The escape was undocumented and
+    // the status is identical, since `AIException` was carrying `STATUS_BY_CODE` into the
+    // framework renderer; what a client receives is now the shape every other endpoint sends.
+    assert.equal(responseFacade.sentStatus, 403)
+    assert.deepEqual(responseFacade.sentBody, { error: 'residency_denied' })
     assert.lengthOf(primary.calls, 0)
     assert.lengthOf(secondary.calls, 0, 'a re-route must never outrun the residency posture')
   })

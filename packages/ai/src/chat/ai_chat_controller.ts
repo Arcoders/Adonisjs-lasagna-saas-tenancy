@@ -49,6 +49,7 @@ import {
 } from '../cost/semantic_cache.js'
 import type { SemanticCacheOutcome, SemanticCachePlan } from '../cost/semantic_cache.js'
 import { reportSemanticCacheOutcome } from '../cost/semantic_cache_report.js'
+import { renderAiRefusal } from '../runtime/refusal_terminus.js'
 import {
   enforceCostGate,
   nextCallHold,
@@ -158,6 +159,26 @@ import {
   AI_COST_SOFT_THRESHOLD_METRIC,
 } from '../config/constants.js'
 import { callerModelRejection } from '../audit/caller_bounds.js'
+
+/**
+ * R6 (D13-I6). What a refusal on `/ai/chat` records, built before the first await.
+ *
+ * MUTABLE AND NARROWED, which is the shape the invariant asks for and the reason it can exist at
+ * all: `chat()`'s catch now covers the whole request, including the three seams that were wrapped
+ * by nothing, so a refusal before step 1 answers has to be renderable. A record assembled at the
+ * point of failure cannot be, which is what eleven hand-written refusal sites were.
+ *
+ * `tenantId` is null until the tenant is resolved and the writer refuses to invent one. A refusal
+ * before then is a refusal with no tenant to file it under, which is what `resolveRequestTenant`'s
+ * own 404 already was.
+ */
+interface ChatRefusalAttribution {
+  tenantId: string | null
+  principalHash: PrincipalMac | null
+  provider: string | null
+  model: string | null
+  idempotentReplay: boolean
+}
 
 /** The chat request body. Everything else in the body is ignored. */
 interface ChatBody {
@@ -316,8 +337,61 @@ export default class AiChatController {
    * tenant actually lands.
    */
   async chat(ctx: HttpContext): Promise<void> {
+    // R6 (D13-I6). THE ATTRIBUTION RECORD, BUILT BEFORE THE FIRST AWAIT AND NARROWED AS FACTS ARE
+    // LEARNED. It exists here rather than at eleven refusal sites because the catch below is the
+    // whole request now: a refusal that happens before the tenant is resolved has to be
+    // renderable, and a record assembled at the point of failure cannot be.
+    //
+    // `tenantId` is null until step 1 answers, and the writer below refuses to invent one. That is
+    // the honest shape rather than a gap: a refusal before the tenant is known is a refusal with
+    // no tenant to file it under, which is what `resolveRequestTenant`'s own 404 already was.
+    const attribution: ChatRefusalAttribution = {
+      tenantId: null,
+      principalHash: null,
+      provider: null,
+      model: null,
+      idempotentReplay: false,
+    }
     try {
-      await this.#span(AI_SPAN.request, { op: 'chat' }, () => this.#chat(ctx))
+      await this.#span(AI_SPAN.request, { op: 'chat' }, () => this.#chat(ctx, attribution))
+    } catch (error) {
+      // THE THREE SEAMS THIS CLOSES were wrapped by nothing: `parseChatBody`,
+      // `validateIdempotencyKeyHeader` and `#selectProvider`. A body the parser refused, a
+      // malformed `Idempotency-Key` and a residency denial on a re-route candidate all left this
+      // controller as an exception, answering the framework's default body shape where every other
+      // endpoint answers `{ error: <code> }`, and writing no attribution row at all. The eleven
+      // hand-written `#failChatPreflight` sites are gone with it, which is why the count was load
+      // bearing: deleting the method made the compiler name every one of them.
+      await renderAiRefusal(ctx, error, async (refusal) => {
+        const tenantId = attribution.tenantId
+        if (tenantId === null) return
+        // A BUG IS RECORDED AS A BUG rather than skipped, which is the gate chain's posture and
+        // was not chat's: `#failChatPreflight` returned false on a non-`AIException` and wrote
+        // nothing, so a `TypeError` in a chat preflight left no attribution while the same bug in
+        // the other three operations left one. `'error'` is the same word the retrieval preflight
+        // already uses for exactly this.
+        const reason = refusal instanceof AIException ? refusal.aiCode : 'error'
+        await this.#auditSafe({
+          tenantId,
+          principalHash: attribution.principalHash,
+          provider: attribution.provider,
+          model: attribution.model,
+          idempotentReplay: attribution.idempotentReplay,
+          outcome: 'failed_preflight',
+          reason,
+          tokensSettled: 0,
+          fragments: 0,
+          occurredAt: new Date().toISOString(),
+          modelVersion: null,
+          latencyMs: null,
+          // Every refusal that reaches here is before the cost gate produced a plan (the gate's
+          // own refusals come through here too), so there is nothing priced to record. The ONE
+          // refusal with real figures is the step-7 `failed_preflight` arm, which renders through
+          // the same terminus with its own richer attribution rather than being exempt.
+          estimatedCostMicros: null,
+          actualCostMicros: null,
+        })
+      })
     } finally {
       // Chat is not on the gate chain, so it releases its own seam-scope latch. Without this the
       // raw-socket `close` listener outlives the request, which the disconnect spec pins.
@@ -370,12 +444,14 @@ export default class AiChatController {
     throw outcome.error
   }
 
-  async #chat(ctx: HttpContext): Promise<void> {
+  async #chat(ctx: HttpContext, attribution: ChatRefusalAttribution): Promise<void> {
     const ai = this.deps.config
 
     // 1. Tenant + membership gate (403s, before any cost).
     const tenant = await resolveRequestTenant(ctx)
     await authorizeAiAccess(ctx, tenant, ai)
+    // R6. The first fact the refusal row needs, learned as soon as it exists.
+    attribution.tenantId = tenant.id
 
     // 1-policy. Resolve which regulatory obligations govern this request, once, here.
     //    Early on purpose: every audit row this request writes stamps the resulting
@@ -392,6 +468,8 @@ export default class AiChatController {
 
     const principal = resolvePrincipal(ctx, ai)
     const principalHash = auditPrincipalMac(tenant.id, principal)
+    attribution.principalHash = principalHash
+    attribution.model = body.model ?? null
 
     // Action-tool confirmation tokens. The client echoes them
     // back in X-Ai-Tool-Confirmation to authorize an action a human agreed to. Their
@@ -510,14 +588,10 @@ export default class AiChatController {
           kind: 'sse',
         })
       } catch (error) {
-        const auditPreflight = {
-          tenantId: tenant.id,
-          principalHash,
-          provider: null,
-          model: body.model ?? null,
-          idempotentReplay: false,
-        }
-        if (await this.#failChatPreflight(ctx, auditPreflight, error)) return
+        // R6. The per-site attribution object is gone with the per-site renderer. Everything it
+        // carried, the tenant, the principal hash and the requested model, is on the record
+        // `chat()` built before its first await, and `idempotentReplay` is false on every path
+        // that reaches the catch because a replay that served is not a refusal.
         throw error
       }
       if (cached) {
@@ -620,6 +694,12 @@ export default class AiChatController {
       model: chosenModel ?? null,
       idempotentReplay: false,
     }
+    // R6. The same two facts on the refusal record, so every site that used to hand `auditBase` to
+    // a renderer of its own is covered by the one catch without having to. The record only ever
+    // narrows: it carried the REQUESTED model until here and carries the CHOSEN one from here,
+    // which is the same preference `auditBase` states above and for the same reason.
+    attribution.provider = provider.name
+    attribution.model = chosenModel ?? null
 
     // 5-injection. Input-side prompt-injection detection (OWASP LLM01),
     //    defense-in-depth and NEVER the isolation control (structural role
@@ -628,20 +708,17 @@ export default class AiChatController {
     //    blocked request spends nothing and is audited failed_preflight with the
     //    pinned 400. The classifier's own error is fail-open by default; async is
     //    free because this runs on input, before the first streamed byte.
-    try {
-      await this.#span(AI_SPAN.inputGuard, { 'tenant.id': tenant.id }, () =>
-        enforceInjectionClassifier(
-          ctx,
-          tenant,
-          ai?.injection,
-          userTurnInputs(body.messages),
-          this.deps.emitMetric
-        )
+    // R6. The try/catch that used to wrap this is GONE rather than re-pointed: `chat()`'s
+    // catch owns every refusal now, so a wrapper whose only job was to render one is a no-op.
+    await this.#span(AI_SPAN.inputGuard, { 'tenant.id': tenant.id }, () =>
+      enforceInjectionClassifier(
+        ctx,
+        tenant,
+        ai?.injection,
+        userTurnInputs(body.messages),
+        this.deps.emitMetric
       )
-    } catch (error) {
-      if (await this.#failChatPreflight(ctx, auditBase, error)) return
-      throw error
-    }
+    )
 
     // 5a. Conversation memory session, pre-cost. When memory is
     //     enabled AND a principal is resolvable, a supplied sessionId is validated
@@ -659,17 +736,15 @@ export default class AiChatController {
     let memorySnapshotAt: number | undefined
     if (memory?.enabled && principal !== null) {
       memorySnapshotAt = Date.now()
-      try {
-        if (body.sessionId !== undefined) {
-          memorySession = memory.resolveSession(body.sessionId, tenant.id, principal)
-        } else {
-          const minted = memory.mintSession(tenant.id, principal)
-          memorySession = { storageKey: minted.storageKey }
-          mintedSessionToken = minted.token
-        }
-      } catch (error) {
-        if (await this.#failChatPreflight(ctx, auditBase, error)) return
-        throw error
+      // R6. The try/catch that used to wrap this is GONE rather than re-pointed: `chat()`'s
+      // catch owns every refusal now, so a wrapper whose only job was to render one is a
+      // no-op.
+      if (body.sessionId !== undefined) {
+        memorySession = memory.resolveSession(body.sessionId, tenant.id, principal)
+      } else {
+        const minted = memory.mintSession(tenant.id, principal)
+        memorySession = { storageKey: minted.storageKey }
+        mintedSessionToken = minted.token
       }
     }
 
@@ -679,12 +754,9 @@ export default class AiChatController {
     //     rate-limit hit). Only the cheap authorization resolves here; the metered
     //     query embed stays after the limiter (6a).
     let retrievalScope: RetrievalScope | undefined
-    try {
-      retrievalScope = await this.#retrievePreflight(ctx, tenant, body, ai, principalHash)
-    } catch (error) {
-      if (await this.#failChatPreflight(ctx, auditBase, error)) return
-      throw error
-    }
+    // R6. The try/catch that used to wrap this is GONE rather than re-pointed: `chat()`'s
+    // catch owns every refusal now, so a wrapper whose only job was to render one is a no-op.
+    retrievalScope = await this.#retrievePreflight(ctx, tenant, body, ai, principalHash)
 
     // 5c. Per-key request rate limit, pre-flight so a 429/503 lands
     //     before any reservation or byte. A replay already returned above, so a
@@ -692,16 +764,13 @@ export default class AiChatController {
     //     like the reserve/retrieval preflights so a refusal returns the pinned
     //     `{ error: <code> }` body (e.g. `rate_limited`) and is audited, instead of
     //     escaping to the framework's default exception renderer.
-    try {
-      await (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
-        op: 'chat',
-        tenantId: tenant.id,
-        fingerprint: providerKeyFingerprint(provider),
-      })
-    } catch (error) {
-      if (await this.#failChatPreflight(ctx, auditBase, error)) return
-      throw error
-    }
+    // R6. The try/catch that used to wrap this is GONE rather than re-pointed: `chat()`'s
+    // catch owns every refusal now, so a wrapper whose only job was to render one is a no-op.
+    await (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
+      op: 'chat',
+      tenantId: tenant.id,
+      fingerprint: providerKeyFingerprint(provider),
+    })
 
     // 5d. Tool-loop planning. Only when the host opted into tools AND
     //     the executor is wired (the route injects it solely then), so a non-tool
@@ -713,36 +782,28 @@ export default class AiChatController {
     //     other preflights.
     let toolPlan: ToolLoopPlan | undefined
     if (this.deps.tools && ai?.tools) {
-      try {
-        const fullSet = await resolveToolRegistry(ctx, tenant, ai.tools)
-        const advertised = advertisedTools(fullSet, ai.tools)
-        if (advertised.length > 0) {
-          // A conditionally-required capability: a tool loop against a
-          // provider that does not declare `capabilities.tools` fails CLOSED
-          // (403 provider_not_allowed), rather than advertising tools the provider
-          // will silently drop and answering as if tool calling were unavailable.
-          if (provider.capabilities.tools !== true) {
-            throw new AIException(
-              'provider_not_allowed',
-              'the selected provider does not support tool calling'
-            )
-          }
-          toolPlan = {
-            fullSet,
-            advertised,
-            toolsConfig: ai.tools,
-            executor: this.deps.tools.forRequest(
-              ctx,
-              tenant,
-              fullSet,
-              principalHash,
-              confirmations
-            ),
-          }
+      // R6. The try/catch that used to wrap this is GONE rather than re-pointed: `chat()`'s
+      // catch owns every refusal now, so a wrapper whose only job was to render one is a
+      // no-op.
+      const fullSet = await resolveToolRegistry(ctx, tenant, ai.tools)
+      const advertised = advertisedTools(fullSet, ai.tools)
+      if (advertised.length > 0) {
+        // A conditionally-required capability: a tool loop against a
+        // provider that does not declare `capabilities.tools` fails CLOSED
+        // (403 provider_not_allowed), rather than advertising tools the provider
+        // will silently drop and answering as if tool calling were unavailable.
+        if (provider.capabilities.tools !== true) {
+          throw new AIException(
+            'provider_not_allowed',
+            'the selected provider does not support tool calling'
+          )
         }
-      } catch (error) {
-        if (await this.#failChatPreflight(ctx, auditBase, error)) return
-        throw error
+        toolPlan = {
+          fullSet,
+          advertised,
+          toolsConfig: ai.tools,
+          executor: this.deps.tools.forRequest(ctx, tenant, fullSet, principalHash, confirmations),
+        }
       }
     }
 
@@ -753,15 +814,12 @@ export default class AiChatController {
     //    `too_many_concurrent`, so a flood of expensive multi-round loops cannot
     //    starve the connection pool. Plain chat acquires uncapped and never throws.
     let liveness: { signal: AbortSignal; dispose: () => void }
-    try {
-      liveness = this.deps.liveness.acquire(
-        tenant.id,
-        toolPlan ? { maxConcurrent: resolveMaxConcurrent(toolPlan.toolsConfig) } : {}
-      )
-    } catch (error) {
-      if (await this.#failChatPreflight(ctx, auditBase, error)) return
-      throw error
-    }
+    // R6. The try/catch that used to wrap this is GONE rather than re-pointed: `chat()`'s
+    // catch owns every refusal now, so a wrapper whose only job was to render one is a no-op.
+    liveness = this.deps.liveness.acquire(
+      tenant.id,
+      toolPlan ? { maxConcurrent: resolveMaxConcurrent(toolPlan.toolsConfig) } : {}
+    )
     const recorder = recordingStreamTarget(httpStreamTarget(ctx), {
       maxBytes: AI_IDEMPOTENCY_MAX_BYTES,
     })
@@ -853,27 +911,25 @@ export default class AiChatController {
       // boolean rather than an expression reaching into the request body. Telemetry
       // reads only from names like this one (invariant I11).
       const retrievalRequested = body.retrieve !== undefined
-      try {
-        const retrieved = await this.#span(
-          AI_SPAN.retrieval,
-          { 'tenant.id': tenant.id, 'requested': retrievalRequested },
-          () =>
-            this.#applyRetrieval(
-              ctx,
-              tenant,
-              body,
-              ai,
-              principalHash,
-              retrievalScope,
-              liveness.signal
-            )
-        )
-        messages = retrieved.messages
-        provenance = retrieved.provenance
-      } catch (error) {
-        if (await this.#failChatPreflight(ctx, auditBase, error)) return
-        throw error
-      }
+      // R6. The try/catch that used to wrap this is GONE rather than re-pointed: `chat()`'s
+      // catch owns every refusal now, so a wrapper whose only job was to render one is a
+      // no-op.
+      const retrieved = await this.#span(
+        AI_SPAN.retrieval,
+        { 'tenant.id': tenant.id, 'requested': retrievalRequested },
+        () =>
+          this.#applyRetrieval(
+            ctx,
+            tenant,
+            body,
+            ai,
+            principalHash,
+            retrievalScope,
+            liveness.signal
+          )
+      )
+      messages = retrieved.messages
+      provenance = retrieved.provenance
 
       // 6b. Conversation memory replay. Load the session's prior
       //     turns (a store/decrypt failure degrades to none, never fails the chat)
@@ -910,7 +966,6 @@ export default class AiChatController {
           'provider_not_allowed',
           `this model cannot be sent images: ${visionVerdict.detail}`
         )
-        if (await this.#failChatPreflight(ctx, auditBase, refusal)) return
         throw refusal
       }
 
@@ -920,52 +975,50 @@ export default class AiChatController {
       //     estimating before them would under-reserve exactly the requests that cost the
       //     most. A model the host's price book does not cover is refused 402 here, having
       //     spent nothing and held nothing.
-      try {
-        costPlan = await this.#span(
-          AI_SPAN.costGate,
-          { 'tenant.id': tenant.id, 'provider': provider.name },
-          () =>
-            enforceCostGate(
-              {
-                tenant,
-                provider: provider.name,
-                model: chosenModel ?? provider.defaultModel ?? '',
-                promptChars: assembledPromptChars(messages),
-                // The request's own deadline, which the price-book race composes on top of. The
-                // liveness handle is the right parent here: when the client is gone there is
-                // nothing left to price.
-                signal: liveness.signal,
-                // Images are priced by area, so they travel as geometry rather than
-                // being folded into the character count. Empty for a text-only
-                // request, which prices exactly as it did before vision existed.
-                images,
-                // One round's output cap, with the round COUNT and the prompt growth
-                // beside it. Multiplying the cap by the rounds was not the aggregate:
-                // it scaled the output term and left the request fee and the whole
-                // input side reserved once for a request that pays both on every
-                // round. A tool loop also grows its own prompt, re-sending the model's
-                // answers and the tool results it collected, so the carry is what the
-                // ceilings this host set allow one round to leave for the next.
-                maxOutputTokens: dialWorstCase,
-                ...(toolPlan
-                  ? {
-                      calls: resolveMaxRounds(toolPlan.toolsConfig.maxRounds),
-                      carryPerCall: {
-                        outputTokens: dialWorstCase,
-                        chars:
-                          resolveMaxToolsPerRound(toolPlan.toolsConfig.maxToolsPerRound) *
-                          resolveMaxToolResultChars(toolPlan.toolsConfig.maxToolResultChars),
-                      },
-                    }
-                  : {}),
-              },
-              ai
-            )
-        )
-      } catch (error) {
-        if (await this.#failChatPreflight(ctx, auditBase, error)) return
-        throw error
-      }
+      // R6. The try/catch that used to wrap this is GONE rather than re-pointed: `chat()`'s
+      // catch owns every refusal now, so a wrapper whose only job was to render one is a
+      // no-op.
+      costPlan = await this.#span(
+        AI_SPAN.costGate,
+        { 'tenant.id': tenant.id, 'provider': provider.name },
+        () =>
+          enforceCostGate(
+            {
+              tenant,
+              provider: provider.name,
+              model: chosenModel ?? provider.defaultModel ?? '',
+              promptChars: assembledPromptChars(messages),
+              // The request's own deadline, which the price-book race composes on top of. The
+              // liveness handle is the right parent here: when the client is gone there is
+              // nothing left to price.
+              signal: liveness.signal,
+              // Images are priced by area, so they travel as geometry rather than
+              // being folded into the character count. Empty for a text-only
+              // request, which prices exactly as it did before vision existed.
+              images,
+              // One round's output cap, with the round COUNT and the prompt growth
+              // beside it. Multiplying the cap by the rounds was not the aggregate:
+              // it scaled the output term and left the request fee and the whole
+              // input side reserved once for a request that pays both on every
+              // round. A tool loop also grows its own prompt, re-sending the model's
+              // answers and the tool results it collected, so the carry is what the
+              // ceilings this host set allow one round to leave for the next.
+              maxOutputTokens: dialWorstCase,
+              ...(toolPlan
+                ? {
+                    calls: resolveMaxRounds(toolPlan.toolsConfig.maxRounds),
+                    carryPerCall: {
+                      outputTokens: dialWorstCase,
+                      chars:
+                        resolveMaxToolsPerRound(toolPlan.toolsConfig.maxToolsPerRound) *
+                        resolveMaxToolResultChars(toolPlan.toolsConfig.maxToolResultChars),
+                    },
+                  }
+                : {}),
+            },
+            ai
+          )
+      )
 
       // The client's own view of the budget, best-effort and set BEFORE the stream
       // commits (an SSE response cannot grow headers once it has flushed). A client that
@@ -981,29 +1034,27 @@ export default class AiChatController {
       //     action-tool pattern (`#claimAndAuditIntent`) generalized to chat, and
       //     an intent with no settled row is exactly what a crashed mid-effect looks
       //     like, which is the point rather than a gap.
-      try {
-        await this.#auditSpan('intent', () =>
-          this.#audit().append({
-            ...auditBase,
-            outcome: 'intent',
-            reason: null,
-            tokensSettled: 0,
-            fragments: 0,
-            occurredAt: new Date().toISOString(),
-            modelVersion: null,
-            latencyMs: null,
-            // The estimate lands on the INTENT row, where it is evidence of what was
-            // authorized; the settled row carries what was actually spent. The gap between
-            // the two is the only way to tell after the fact whether the estimator is
-            // calibrated, which is what makes a clamp diagnosable rather than mysterious.
-            estimatedCostMicros: costPlan?.worstCaseMicros ?? null,
-            actualCostMicros: null,
-          })
-        )
-      } catch (error) {
-        if (await this.#failChatPreflight(ctx, auditBase, error)) return
-        throw error
-      }
+      // R6. The try/catch that used to wrap this is GONE rather than re-pointed: `chat()`'s
+      // catch owns every refusal now, so a wrapper whose only job was to render one is a
+      // no-op.
+      await this.#auditSpan('intent', () =>
+        this.#audit().append({
+          ...auditBase,
+          outcome: 'intent',
+          reason: null,
+          tokensSettled: 0,
+          fragments: 0,
+          occurredAt: new Date().toISOString(),
+          modelVersion: null,
+          latencyMs: null,
+          // The estimate lands on the INTENT row, where it is evidence of what was
+          // authorized; the settled row carries what was actually spent. The gap between
+          // the two is the only way to tell after the fact whether the estimator is
+          // calibrated, which is what makes a clamp diagnosable rather than mysterious.
+          estimatedCostMicros: costPlan?.worstCaseMicros ?? null,
+          actualCostMicros: null,
+        })
+      )
 
       // Hand the freshly minted session token back only once the request is about
       // to stream: a preflight failure above never emits it, so the token maps
@@ -1161,30 +1212,45 @@ export default class AiChatController {
     //    frame. Every path lands one attribution event on the audit seam.
     switch (result.outcome) {
       case 'failed_preflight': {
-        // A breaker refusal knows roughly how long it will hold, so say so instead of
-        // leaving the client to guess a backoff. Only this code carries the hint; the
-        // other pre-flight failures have no honest number to offer.
-        if (result.error === 'provider_circuit_open') {
-          const retryAfter = this.deps.circuit.retryAfterSeconds(circuitKey)
-          if (retryAfter !== undefined) ctx.response.header('Retry-After', String(retryAfter))
-        }
-        ctx.response.status(httpStatusForAiCode(result.error)).send({ error: result.error })
-        await this.#auditSafe({
-          ...settled,
-          outcome: 'failed_preflight',
-          reason: result.error,
-          tokensSettled: 0,
-          fragments: 0,
-          modelVersion: null,
-          // NOT hard-coded zero. `failed_preflight` is returned from two places in the
-          // spine: before any byte, where nothing was sent and zero is the truth, and
-          // after the producer dialed the provider and the call failed before the first
-          // fragment — where `#settleAndRelease` has already charged the fee plus the
-          // whole input estimate. Only the spine can tell them apart, so it reports the
-          // figure and this reads it. Hard-coding zero recorded a free request for money
-          // the vendor billed, on an append-only row, throughout a provider incident.
-          actualCostMicros: actualCostMicros(result.spentMicros),
-        })
+        // R6. THE RETURN-BASED REFUSAL, THROUGH THE SAME RENDERER. This arm is why a catch-based
+        // terminus alone would not have been enough: chat refuses by RETURNING here, rendering its
+        // own body from the spine's outcome, and pairing it with a `settled` row carrying real
+        // cost figures that the catch-side record (`estimatedCostMicros: null`) cannot produce. So
+        // one renderer serves two attributions rather than one of them being exempt, which is what
+        // the zero-occurrence rule on `ctx.response.status(` is for.
+        //
+        // A breaker refusal knows roughly how long it will hold, so say so instead of leaving the
+        // client to guess a backoff. Only this code carries the hint; the other pre-flight
+        // failures have no honest number to offer, and it travels on the exception now because
+        // that is where the terminus reads it from.
+        const retryAfter =
+          result.error === 'provider_circuit_open'
+            ? this.deps.circuit.retryAfterSeconds(circuitKey)
+            : undefined
+        await renderAiRefusal(
+          ctx,
+          new AIException(result.error, 'the ai gateway refused before the stream committed', {
+            ...(retryAfter === undefined ? {} : { retryAfterSeconds: retryAfter }),
+          }),
+          async () => {
+            await this.#auditSafe({
+              ...settled,
+              outcome: 'failed_preflight',
+              reason: result.error,
+              tokensSettled: 0,
+              fragments: 0,
+              modelVersion: null,
+              // NOT hard-coded zero. `failed_preflight` is returned from two places in the
+              // spine: before any byte, where nothing was sent and zero is the truth, and
+              // after the producer dialed the provider and the call failed before the first
+              // fragment — where `#settleAndRelease` has already charged the fee plus the
+              // whole input estimate. Only the spine can tell them apart, so it reports the
+              // figure and this reads it. Hard-coding zero recorded a free request for money
+              // the vendor billed, on an append-only row, throughout a provider incident.
+              actualCostMicros: actualCostMicros(result.spentMicros),
+            })
+          }
+        )
         return
       }
       case 'completed': {
@@ -1782,42 +1848,6 @@ export default class AiChatController {
       )
     }
     return { messages, provenance: provenanceOf(matches) }
-  }
-
-  /**
-   * Map a chat pre-flight AIException to its pinned HTTP status + a
-   * `failed_preflight` chat audit event, returning true when handled (so the
-   * caller returns). A non-AIException returns false so the caller rethrows.
-   * Shared by the document-ACL preflight (5a) and the retrieval-apply step (6a).
-   */
-  async #failChatPreflight(
-    ctx: HttpContext,
-    auditBase: {
-      tenantId: string
-      principalHash: PrincipalMac | null
-      provider: string | null
-      model: string | null
-      idempotentReplay: boolean
-    },
-    error: unknown
-  ): Promise<boolean> {
-    if (!(error instanceof AIException)) return false
-    ctx.response.status(error.httpStatus).send({ error: error.aiCode })
-    await this.#auditSafe({
-      ...auditBase,
-      outcome: 'failed_preflight',
-      reason: error.aiCode,
-      tokensSettled: 0,
-      fragments: 0,
-      occurredAt: new Date().toISOString(),
-      modelVersion: null,
-      latencyMs: null,
-      // Every caller of this path refuses BEFORE the cost gate has produced a plan (the
-      // gate's own refusals come through here too), so there is nothing priced to record.
-      estimatedCostMicros: null,
-      actualCostMicros: null,
-    })
-    return true
   }
 
   /**

@@ -52,6 +52,7 @@ import type { AiOperationName } from '../async/idempotency.js'
 import AIException from '../runtime/ai_exception.js'
 import { authorizeAiAccess, resolveRequestTenant } from './access_gate.js'
 import { disposeHostSeamScope, hostSeamScopeFor } from '../runtime/host_seam.js'
+import { renderAiRefusal } from '../runtime/refusal_terminus.js'
 import type { HostSeamScope } from '../runtime/host_seam.js'
 
 /**
@@ -344,17 +345,19 @@ export async function runAiGateChain<TAuth, TBody, TSel, TCost>(
 
     await stages.perform(priced)
   } catch (error) {
-    await chain.auditFailure(base, error)
-    if (error instanceof AIException) {
-      // A refusal that knows when it will stop refusing says so (the provider-health
-      // circuit is the one that does today), rather than leaving the client to guess.
-      if (error.retryAfterSeconds !== undefined) {
-        ctx.response.header('Retry-After', String(error.retryAfterSeconds))
-      }
-      ctx.response.status(error.httpStatus).send({ error: error.aiCode })
-      return
-    }
-    throw error
+    // R6 (D13-I6). THE RENDERER MOVED OUT AND THE SEQUENCE DID NOT. What used to be eleven lines
+    // here is `renderAiRefusal`, so chat renders the same refusal the same way: the row, then the
+    // `Retry-After`, then the body, with a non-`AIException` re-thrown. Chat is the fourth site of
+    // what this chain was written to close, and it could not be put on the chain, because a stage
+    // every other operation declares `null` for is a stage that never runs.
+    //
+    // It RETURNS rather than re-throwing on the rendered path, and `renderAiRefusal` throws on
+    // the two paths that are not rendered: a non-`AIException`, which was never this chain's to
+    // answer, and a refusal past the commit point, where a JSON body would break a stream.
+    await renderAiRefusal(ctx, error, async () => {
+      await chain.auditFailure(base, error)
+    })
+    return
   } finally {
     liveness?.dispose()
     // The seam scope's disconnect latch, released here for the same reason the handle is: this is

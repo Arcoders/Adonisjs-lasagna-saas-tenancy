@@ -60,6 +60,19 @@ export class FakeServerResponse {
   flushed = false
   ended = false
   writableEnded = false
+  /**
+   * The COMMIT POINT, which this fake could not express until R6 (D13-I6) needed it.
+   *
+   * The real `ServerResponse` sets `headersSent` the moment headers go out, and
+   * `renderAiRefusal` reads it to decide whether a refusal can still be rendered as a JSON body
+   * or whether the stream already owns the wire. A fake that cannot say so is a fake no witness
+   * for that branch can be written against: the first version of R6's commit-point case passed a
+   * flushed response to the terminus and watched it render a 503 on top of a streamed frame,
+   * which is the exact failure the branch exists to refuse.
+   *
+   * Both doors set it, the same two the real one has: flushing the headers and writing a body.
+   */
+  headersSent = false
   writeError: Error | undefined
 
   setHeader(name: string, value: string): void {
@@ -68,10 +81,12 @@ export class FakeServerResponse {
 
   flushHeaders(): void {
     this.flushed = true
+    this.headersSent = true
   }
 
   write(chunk: string): boolean {
     if (this.writeError) throw this.writeError
+    this.headersSent = true
     this.chunks.push(chunk)
     return true
   }
