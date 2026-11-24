@@ -10,6 +10,7 @@ import {
 } from '../config/constants.js'
 import { embeddingTenantBinding } from './embedding_binding.js'
 import type { RetrievalScope } from '../config/define_config.js'
+import type { RetrievalLimit } from './retrieval_limit.js'
 import type { TableLocation } from '@adonisjs-lasagna/sol/isolation'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
@@ -342,7 +343,7 @@ export default class VectorStoreService {
   async search(
     tenant: TenantModelContract,
     query: VectorSearchQuery,
-    opts: { limit: number; filter?: RetrievalScope }
+    opts: { limit: RetrievalLimit; filter?: RetrievalScope }
   ): Promise<VectorMatch[]> {
     const filter = opts.filter ?? { kind: 'all' }
     if (filter.kind === 'sources' && filter.sources.length === 0) return []

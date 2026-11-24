@@ -14,6 +14,9 @@ import {
   MAX_AI_IMAGE_PIXELS_PER_TOKEN,
   MAX_AI_PRICE_BOOK_TIMEOUT_MS,
 } from '../config/constants.js'
+// Q3: the ONE derivation the boot relation also calls, so the number boot refuses a configuration
+// against and the number this reserve site asks for are the same arithmetic.
+import { embeddingTokensFor } from '../config/bound_relations.js'
 import type { AICostConfig, AiConfig, ModelPrice } from '../config/define_config.js'
 // TYPE-ONLY, so the layering walker adds no `cost -> images` edge. See the note where
 // `CostImage` used to be declared for why this is the geometry half of M1's brand and not the part.
@@ -398,6 +401,32 @@ export function estimateInputTokens(promptChars: number, charsPerToken: number):
   const chars = Number.isFinite(promptChars) ? Math.max(0, Math.floor(promptChars)) : 0
   const divisor = Math.max(1, Math.min(Math.floor(charsPerToken) || 1, MAX_AI_CHARS_PER_TOKEN))
   return wholeTokens(chars / divisor)
+}
+
+/**
+ * The `aiTokens` an embedding reservation must hold for a given character bound.
+ *
+ * Q3 (D5-I3): THE TWO HALVES OF ONE RESERVATION READ THE SAME BOUND AND THE SAME DIVISOR, and
+ * before this they read neither. The currency half estimated over the real characters, through
+ * `enforceCostGate`'s `promptChars`; the token half reserved `maxEmbeddingTokens` per chunk, a
+ * free-standing 512 that no bound and no divisor produced. On the `sourceUrl` path the gap was
+ * about 500x: the whole fetched document goes in as ONE text, so one chunk's 512 tokens stood in
+ * for a megabyte.
+ *
+ * Under-reserving is not merely imprecise. `QuotaService.settle` clamps a settle to its
+ * reservation, so the excess is not overspent, it stops being RECORDED, and a budget reads healthy
+ * while it is being blown. That is why the honest figure is a refusal rather than a correction.
+ *
+ * It is the one reader of `embeddingTokensFor`, which the boot relation also calls, so the number
+ * boot refuses a configuration against and the number the reserve site asks for are the same
+ * arithmetic rather than two authors agreeing. `settings.charsPerTokenEstimate` is already clamped
+ * downward by `resolveCostSettings`, which is what makes the divisor the HOST's and never the
+ * ceiling constant: on `charsPerTokenEstimate: 2` the currency side reads characters over 2, and
+ * so does this.
+ */
+export function estimateEmbeddingTokens(chars: number, settings: CostSettings): WholeTokens {
+  const bounded = Number.isFinite(chars) ? Math.max(0, Math.floor(chars)) : 0
+  return wholeTokens(embeddingTokensFor(bounded, settings.charsPerTokenEstimate))
 }
 
 /**

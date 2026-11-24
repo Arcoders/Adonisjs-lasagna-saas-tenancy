@@ -237,6 +237,15 @@ test.group('behavior | the similarity tier is wired into the chat sequence', () 
   test('a deployment with no embeddings wired degrades to the exact tier', async ({ assert }) => {
     // `retrieval` is the only path to a vector, so its absence has to mean "no near
     // hits" rather than a refused chat.
+    //
+    // THIS IS THE DOUBLE-COUNT CONFIGURATION AND THIS CASE COULD NOT SEE IT. It asserted two
+    // answers and no refusal, which was true, and wired no metric sink, so the fact that both
+    // tiers reported a miss for the same request went unmeasured. The exact tier reported one
+    // because `willTrySimilarity` was false with no retrieval service, and the similarity method
+    // reported one on its way out because the CALL SITE never checked that service: it checked
+    // four other things, so the method's own docblock calling that arm unreachable was false.
+    // B2 moved the call site onto `willTrySimilarity` and this case now counts.
+    const misses: number[] = []
     const { svc } = makeService(new FakeQuota())
     const { provider, calls } = countingProvider()
     const registry = new AIProviderRegistry()
@@ -267,11 +276,21 @@ test.group('behavior | the similarity tier is wired into the chat sequence', () 
         resolvePrincipal: () => 'user-1',
         semanticCache: { enabled: true, maxDistance: 0.2 },
       } as AiConfig,
+      emitMetric: (_tenantId: string, name: string, value: number) => {
+        if (name === AI_SEMANTIC_CACHE_MISS_METRIC) misses.push(value)
+      },
     })
 
     await ask(controller, 'how do I reset my password')
     await ask(controller, 'what is the way to reset my password again')
     assert.equal(calls.n, 2, 'two answers, and neither request was refused')
+    assert.deepEqual(
+      misses,
+      [1, 1],
+      'and ONE miss per request: the three series of ai_semantic_cache_total partition the ' +
+        'eligible requests, so exactly one of them may be incremented per request, which is the ' +
+        'invariant stated where willTrySimilarity is computed'
+    )
   })
 
   test('an identical repeat is the EXACT tier, and is not reported as a near hit', async ({

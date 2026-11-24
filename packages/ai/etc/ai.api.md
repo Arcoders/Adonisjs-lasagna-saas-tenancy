@@ -259,6 +259,7 @@ export interface AIComplianceConfig {
 // @public
 export interface AiConfig {
     accessAuthorizerTimeoutMs?: number;
+    acknowledgeInertSimilarityTier?: boolean;
     acknowledgeNoMembershipGate?: boolean;
     acknowledgeSinglePodIdempotency?: boolean;
     acknowledgeUnattributedPurge?: boolean;
@@ -1453,6 +1454,11 @@ export function resolveVisionSettings(vision: AIVisionConfig | undefined): Visio
 
 // @public
 export type RetrievalFilter = (ctx: HttpContext, tenant: TenantModelContract) => RetrievalScope | Promise<RetrievalScope>;
+
+// @public
+export type RetrievalLimit = number & {
+    readonly [RETRIEVAL_LIMIT]: 'retrieval';
+};
 
 // @public
 export type RetrievalScope = {

@@ -211,9 +211,21 @@ test.group('security: the offload reserves at submit, against the configured cei
 
     // 40_000 chars / 4 chars-per-token = 10_000 tokens, at 8 micros per 1000.
     assert.equal(holds.costReservation?.worstCase, 80)
-    // The token side is exact rather than a bound: a sourceUrl ingest resolves to
-    // exactly one chunk (the drained document).
-    assert.equal(holds.tokenReservation.worstCase, 512)
+    /**
+     * REWRITTEN BY Q3 (D5-I3), AND THIS CASE IS WHERE THE DEFECT READ MOST PLAINLY.
+     *
+     * It asserted 512 here, under a comment calling the figure "exact rather than a bound:
+     * a sourceUrl ingest resolves to exactly one chunk (the drained document)". Both halves of
+     * that sentence are true and the conclusion does not follow: the drained document IS the
+     * chunk, so the chunk is `ingestionMaxBytes` long, not `maxChunkChars` long, and a per-chunk
+     * constant of 512 stood in for forty thousand characters. The line above it, in this same
+     * case, prices exactly 10_000 tokens for the same submit. Two halves of ONE reservation,
+     * twenty-fold apart, asserted as correct side by side.
+     *
+     * They read the same bound and the same divisor now, which is the whole of Q3's title, and
+     * the two numbers in this case are the same number arrived at twice.
+     */
+    assert.equal(holds.tokenReservation.worstCase, 10_000)
     // Money first, tokens second, matching the inline path and the streaming spine.
     assert.deepEqual(h.events, ['reserve:aiCostMicros', 'reserve:aiTokens'])
     assert.notInclude(h.events, 'fetch')

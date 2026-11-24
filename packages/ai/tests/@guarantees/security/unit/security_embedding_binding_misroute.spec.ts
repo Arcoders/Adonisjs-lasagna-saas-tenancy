@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { resolveRetrievalLimit } from '../../../../src/retrieval/retrieval_limit.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
@@ -75,7 +76,7 @@ test.group('embedding tenant binding: a misrouted connection fails at the databa
     const hits = await new VectorStoreService(env.deps).search(
       tenantA,
       { model: 'm', vector: vec(8) },
-      { limit: 5 }
+      { limit: resolveRetrievalLimit(5, undefined) }
     )
 
     assert.deepEqual(hits, [], "a misrouted read must not surface another tenant's rows")
@@ -127,7 +128,11 @@ test.group('embedding tenant binding: a misrouted connection fails at the databa
     })
     const store = new VectorStoreService(env.deps)
 
-    const hits = await store.search(tenantA, { model: 'm', vector: vec(8) }, { limit: 5 })
+    const hits = await store.search(
+      tenantA,
+      { model: 'm', vector: vec(8) },
+      { limit: resolveRetrievalLimit(5, undefined) }
+    )
     assert.deepEqual(
       hits.map((h) => h.content),
       ['secret-of-A']
@@ -145,7 +150,7 @@ test.group('embedding tenant binding: a misrouted connection fails at the databa
     const hits = await new VectorStoreService(env.deps).search(
       tenantA,
       { model: 'm', vector: vec(8) },
-      { limit: 5 }
+      { limit: resolveRetrievalLimit(5, undefined) }
     )
 
     assert.deepEqual(hits, [])
@@ -161,7 +166,11 @@ test.group('embedding tenant binding: a misrouted connection fails at the databa
     const binding = embeddingTenantBinding(tenantA.id)
 
     await store.insert(tenantA, 'doc', [chunk(vec(8))], { maxCount: 10 })
-    await store.search(tenantA, { model: 'm', vector: vec(8) }, { limit: 3 })
+    await store.search(
+      tenantA,
+      { model: 'm', vector: vec(8) },
+      { limit: resolveRetrievalLimit(3, undefined) }
+    )
     await store.count(tenantA)
     await store.countByActor(tenantA, ['actor-hash'])
     await store.countBySource(tenantA, 'doc')

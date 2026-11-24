@@ -257,6 +257,7 @@ export interface AIComplianceConfig {
 // @public
 export interface AiConfig {
     accessAuthorizerTimeoutMs?: number;
+    acknowledgeInertSimilarityTier?: boolean;
     acknowledgeNoMembershipGate?: boolean;
     acknowledgeSinglePodIdempotency?: boolean;
     acknowledgeUnattributedPurge?: boolean;
@@ -1239,6 +1240,11 @@ export type ResidencySeam = HostSeam<[TenantModelContract], ResidencyPosture>;
 export type RetrievalFilter = (ctx: HttpContext, tenant: TenantModelContract) => RetrievalScope | Promise<RetrievalScope>;
 
 // @public
+export type RetrievalLimit = number & {
+    readonly [RETRIEVAL_LIMIT]: 'retrieval';
+};
+
+// @public
 export type RetrievalScope = {
     readonly kind: 'all';
 } | {
@@ -1362,7 +1368,7 @@ export class VectorStoreService {
     }>;
     purgeTenant(tenant: TenantModelContract): Promise<number>;
     search(tenant: TenantModelContract, query: VectorSearchQuery, opts: {
-        limit: number;
+        limit: RetrievalLimit;
         filter?: RetrievalScope;
     }): Promise<VectorMatch[]>;
 }

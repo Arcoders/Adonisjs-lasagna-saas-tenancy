@@ -21,12 +21,19 @@ import {
   MAX_RETRIEVAL_LIMIT,
 } from '../config/constants.js'
 import { callerModelRejection } from '../audit/caller_bounds.js'
+import { resolveRetrievalLimit } from './retrieval_limit.js'
+import type { RetrievalLimit } from './retrieval_limit.js'
 
-/** The retrieve request body. Everything else is ignored. */
+/**
+ * The retrieve request body. Everything else is ignored.
+ *
+ * `limit` is a `RetrievalLimit` and not a `number`, which is B2's mechanism: the brand travels on
+ * the carriers so that the value reaching `LIMIT ?` provably came from one resolver.
+ */
 interface RetrieveBody {
   query: string
   model?: string | undefined
-  limit: number
+  limit: RetrievalLimit
 }
 
 export interface AiRetrieveControllerDeps {
@@ -214,14 +221,16 @@ function parseRetrieveBody(raw: unknown, retrieval: AIRetrievalConfig | undefine
   const modelRejection = callerModelRejection(body.model)
   if (modelRejection !== undefined) invalid(modelRejection)
 
-  const maxLimit = retrieval?.maxLimit ?? MAX_RETRIEVAL_LIMIT
-  let limit = retrieval?.defaultLimit ?? DEFAULT_RETRIEVAL_LIMIT
+  // B2: the SHAPE check stays here, because a request body is untrusted and this is where a 400
+  // is still possible; the RESOLUTION moved to the one producer, which clamps both branches. The
+  // copy this replaces clamped only the branch the client named, so a host with a maxLimit below
+  // the resolved default served the default to every request that asked for nothing.
   if (body.limit !== undefined) {
     if (typeof body.limit !== 'number' || !Number.isInteger(body.limit) || body.limit <= 0) {
       invalid('limit, when set, must be a positive integer')
     }
-    limit = Math.min(body.limit, maxLimit)
   }
+  const limit = resolveRetrievalLimit(body.limit, retrieval)
 
   return {
     query: body.query,

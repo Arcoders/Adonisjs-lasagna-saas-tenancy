@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-24',
-  atSpecFiles: 358,
+  atSpecFiles: 360,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -468,7 +468,36 @@ export const HARVEST = {
   // 1 and N" now says "must be a positive integer <= N" from the single helper, and the field
   // name stays in every regex because what each case is about is which knob was refused.
   // sol unchanged at 809 and at its declared floor of five with the same five names.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3031 },
+  // 3060 after B2 and Q3, which `FIXORDER.md` marks as one change rather than two, over TWO new
+  // spec files: `behavior_retrieval_limit.spec.ts` and
+  // `behavior_ai_semantic_cache_check.spec.ts`. Nineteen cases, and three of them are the rail
+  // rather than its packaging.
+  //
+  // The eight in the resolver's file exist because the clamp was written TWICE and both copies
+  // clamped the branch the client named and left the fallback alone, so `{ maxLimit: 5 }` with
+  // `defaultLimit` unset served the resolved default of 8 to every request that asked for
+  // nothing, on both paths. Its group docblock carries the sentence the invariant insists on:
+  // the spec constructs the resolver's arguments DIRECTLY and does not go through
+  // `assertAiConfig`, because a pure resolver is specified over its whole input domain and not
+  // over the domain boot admits. That is not style. Boot refuses the self-contradictory pair now,
+  // so a later simplification routing these through `assertAiConfig` would make it
+  // unconstructible and quietly delete the only thing that kills the unclamped-fallback mutant.
+  //
+  // THE ONE TO READ IS IN A FILE THAT ALREADY EXISTED and `atSpecFiles` cannot see it. The case
+  // in `behavior_chat_semantic_near_hit.spec.ts` titled "a deployment with no embeddings wired
+  // degrades to the exact tier" is the double-count configuration and it could not see it: it
+  // asserted two answers and no refusal, which was true, and wired no metric sink. Planted, it
+  // reports FOUR misses for two requests. The exact tier reported one because
+  // `willTrySimilarity` was false with no retrieval service, and the similarity method reported
+  // one on its way out because the CALL SITE never checked that service, so the method's own
+  // docblock calling that arm unreachable was false. The fix-order row expected B2's refusal to
+  // make this latent; `acknowledgeInertSimilarityTier` admits exactly that posture on purpose, so
+  // the configuration stayed reachable and the gate had to move in the same change.
+  //
+  // Twenty-six assertions across nine carried specs also moved and not one input did: the brand
+  // on `search`'s `opts.limit` makes a raw number a compile error, so every fixture reaches the
+  // one mint. sol unchanged at 809 and at its declared floor of five with the same five names.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3060 },
 }
 
 /**

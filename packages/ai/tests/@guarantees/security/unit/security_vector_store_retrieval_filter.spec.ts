@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { resolveRetrievalLimit } from '../../../../src/retrieval/retrieval_limit.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
@@ -63,7 +64,10 @@ test.group('VectorStoreService: retrievalFilter scope', (group) => {
   }) => {
     const env = fakeVectorEnv({ dimension: 8, searchHits: [searchHit] })
     const store = new VectorStoreService(env.deps)
-    const matches = await store.search(tenant, query, { limit: 5, filter: { kind: 'all' } })
+    const matches = await store.search(tenant, query, {
+      limit: resolveRetrievalLimit(5, undefined),
+      filter: { kind: 'all' },
+    })
 
     const q = env.queries[0]!
     assert.notMatch(q.sql, /source in/i)
@@ -85,7 +89,7 @@ test.group('VectorStoreService: retrievalFilter scope', (group) => {
     const env = fakeVectorEnv({ dimension: 8, searchHits: [searchHit] })
     const store = new VectorStoreService(env.deps)
     await store.search(tenant, query, {
-      limit: 5,
+      limit: resolveRetrievalLimit(5, undefined),
       filter: { kind: 'sources', sources: ['doc-a', 'doc-b'] },
     })
 
@@ -107,7 +111,7 @@ test.group('VectorStoreService: retrievalFilter scope', (group) => {
     const env = fakeVectorEnv({ dimension: 8, searchHits: [searchHit] })
     const store = new VectorStoreService(env.deps)
     const matches = await store.search(tenant, query, {
-      limit: 5,
+      limit: resolveRetrievalLimit(5, undefined),
       filter: { kind: 'sources', sources: [] },
     })
     assert.deepEqual(matches, [])
@@ -118,7 +122,7 @@ test.group('VectorStoreService: retrievalFilter scope', (group) => {
     const env = fakeVectorEnv({ dimension: 8, searchHits: [searchHit] })
     const store = new VectorStoreService(env.deps)
     await store.search(tenant, query, {
-      limit: 3,
+      limit: resolveRetrievalLimit(3, undefined),
       filter: { kind: 'metadata', match: { team: 'eng', level: 2 } },
     })
 
@@ -132,7 +136,11 @@ test.group('VectorStoreService: retrievalFilter scope', (group) => {
   }) => {
     const store = new VectorStoreService(fakeVectorEnv({ activeScope: 'someone-else' }).deps)
     await assert.rejects(
-      () => store.search(tenant, query, { limit: 5, filter: { kind: 'all' } }),
+      () =>
+        store.search(tenant, query, {
+          limit: resolveRetrievalLimit(5, undefined),
+          filter: { kind: 'all' },
+        }),
       /does not match the active tenancy scope/
     )
     await settle()
@@ -144,7 +152,7 @@ test.group('VectorStoreService: retrievalFilter scope', (group) => {
     await assert.rejects(
       () =>
         store.search(tenant, query, {
-          limit: 5,
+          limit: resolveRetrievalLimit(5, undefined),
           filter: { kind: 'sources', sources: ['doc-a'] },
         }),
       /rowscope isolation/

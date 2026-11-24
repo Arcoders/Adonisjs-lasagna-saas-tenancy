@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { resolveRetrievalLimit } from '../../../src/retrieval/retrieval_limit.js'
 import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
 import { getConfig } from '@adonisjs-lasagna/sol'
@@ -144,7 +145,7 @@ test.group('fault: a connection routed at another tenant embeddings', (group) =>
     const hits = await storeFor(tenantA, connB).search(
       tenantA,
       { model: 'm', vector: [1, 0, 0, 0] },
-      { limit: 10 }
+      { limit: resolveRetrievalLimit(10, undefined) }
     )
 
     assert.deepEqual(hits, [], "tenant A read tenant B's embeddings")
@@ -197,7 +198,7 @@ test.group('fault: a connection routed at another tenant embeddings', (group) =>
     const hits = await storeFor(tenantB, connB).search(
       tenantB,
       { model: 'm', vector: [1, 0, 0, 0] },
-      { limit: 10 }
+      { limit: resolveRetrievalLimit(10, undefined) }
     )
     assert.deepEqual(
       hits.map((h) => h.content),

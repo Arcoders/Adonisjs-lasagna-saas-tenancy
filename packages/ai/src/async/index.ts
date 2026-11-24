@@ -45,6 +45,24 @@ export type { AiMetricEmitter } from '../guards/ai_metric_counters.js'
  */
 export { countOf } from './reported_count.js'
 export type { ReportedCount } from './reported_count.js'
+
+/**
+ * B2's brand, published as a TYPE from this entry because a published signature reaches it.
+ *
+ * `VectorStoreService.search`'s `opts.limit` is in this entry's golden and it is a
+ * `RetrievalLimit` now, so api-extractor refuses the surface without the name: the lesson D11
+ * recorded as two predicted names becoming eight, met again. The document claimed the retrieval
+ * brand was "additive at the public surface"; it is additive in the sense that nothing a host
+ * writes today stops compiling, and it is NOT additive in the sense of adding no name.
+ *
+ * The MINT is deliberately not published with it, which is the opposite of what N7's brand above
+ * needed and for a reason worth the contrast. An `AiMetricEmitter` is something a host has to
+ * SUPPLY, so publishing the type without the minter would be a requirement no host could meet. A
+ * `RetrievalLimit` is something a host RECEIVES: every published signature that carries one is one
+ * this package calls, so the name resolves to nothing constructible outside the package and that
+ * is exactly the guarantee. It is the arrangement sol uses for `ActiveTenantScope`.
+ */
+export type { RetrievalLimit } from '../retrieval/retrieval_limit.js'
 import { runAiIngestionJob, type AiIngestionJobResult } from './ai_ingestion_job.js'
 import { runAiBatchJob } from './ai_batch_job.js'
 import {

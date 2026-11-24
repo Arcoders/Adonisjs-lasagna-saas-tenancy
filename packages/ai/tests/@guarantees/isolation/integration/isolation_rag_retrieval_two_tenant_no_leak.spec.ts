@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { resolveRetrievalLimit } from '../../../../src/retrieval/retrieval_limit.js'
 import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
 import { getConfig } from '@adonisjs-lasagna/sol'
@@ -107,7 +108,7 @@ test.group('RAG retrieval two-tenant + filter isolation (real pgvector)', (group
     assert,
   }) => {
     const engOnly = await storeAs('A').search(tenantA, query, {
-      limit: 10,
+      limit: resolveRetrievalLimit(10, undefined),
       filter: { kind: 'sources', sources: ['kb-eng'] },
     })
     assert.deepEqual(
@@ -119,7 +120,7 @@ test.group('RAG retrieval two-tenant + filter isolation (real pgvector)', (group
 
   test('a jsonb metadata scope narrows to matching rows', async ({ assert }) => {
     const eng = await storeAs('A').search(tenantA, query, {
-      limit: 10,
+      limit: resolveRetrievalLimit(10, undefined),
       filter: { kind: 'metadata', match: { team: 'eng' } },
     })
     assert.deepEqual(
@@ -127,7 +128,7 @@ test.group('RAG retrieval two-tenant + filter isolation (real pgvector)', (group
       ['A eng']
     )
     const sales = await storeAs('A').search(tenantA, query, {
-      limit: 10,
+      limit: resolveRetrievalLimit(10, undefined),
       filter: { kind: 'metadata', match: { team: 'sales' } },
     })
     assert.deepEqual(
@@ -139,7 +140,10 @@ test.group('RAG retrieval two-tenant + filter isolation (real pgvector)', (group
   test('kind:all returns the whole tenant corpus and never the other tenant', async ({
     assert,
   }) => {
-    const all = await storeAs('A').search(tenantA, query, { limit: 10, filter: { kind: 'all' } })
+    const all = await storeAs('A').search(tenantA, query, {
+      limit: resolveRetrievalLimit(10, undefined),
+      filter: { kind: 'all' },
+    })
     assert.deepEqual(all.map((h) => h.content).sort(), ['A eng', 'A public'])
     assert.notInclude(
       all.map((h) => h.content),
@@ -150,8 +154,14 @@ test.group('RAG retrieval two-tenant + filter isolation (real pgvector)', (group
 
   test('the SAME sources filter yields disjoint rows per tenant', async ({ assert }) => {
     const filter = { kind: 'sources', sources: ['kb-eng'] } as const
-    const a = await storeAs('A').search(tenantA, query, { limit: 10, filter })
-    const b = await storeAs('B').search(tenantB, query, { limit: 10, filter })
+    const a = await storeAs('A').search(tenantA, query, {
+      limit: resolveRetrievalLimit(10, undefined),
+      filter,
+    })
+    const b = await storeAs('B').search(tenantB, query, {
+      limit: resolveRetrievalLimit(10, undefined),
+      filter,
+    })
     assert.deepEqual(
       a.map((h) => h.content),
       ['A eng']
@@ -167,7 +177,7 @@ test.group('RAG retrieval two-tenant + filter isolation (real pgvector)', (group
     assert,
   }) => {
     const none = await storeAs('A').search(tenantA, query, {
-      limit: 10,
+      limit: resolveRetrievalLimit(10, undefined),
       filter: { kind: 'sources', sources: [] },
     })
     assert.deepEqual(none, [])

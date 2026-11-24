@@ -1,16 +1,23 @@
 import AIException from '../runtime/ai_exception.js'
 import { classifyThrownEgressFailure } from '../egress/egress_outcome.js'
 import type { AIErrorCode } from '../runtime/ai_exception.js'
-import { AI_TOKENS_QUOTA, DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK } from '../config/constants.js'
+import { AI_TOKENS_QUOTA } from '../config/constants.js'
 import type VectorStoreService from './vector_store_service.js'
 import type { VectorMatch } from './vector_store_service.js'
 import { providerHealthCode } from '../egress/provider_circuit.js'
 import type { ProviderAdmission } from '../egress/provider_circuit.js'
 import { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
-import { enforceCostGate, holdCost, type CostHold } from '../cost/cost_gate.js'
+import {
+  enforceCostGate,
+  estimateEmbeddingTokens,
+  holdCost,
+  resolveCostSettings,
+  type CostHold,
+} from '../cost/cost_gate.js'
 import { settleTokens } from '../cost/money.js'
 import { providerKeyFingerprint, type AiRateLimitFingerprint } from '../cost/ai_rate_limiter.js'
+import type { RetrievalLimit } from './retrieval_limit.js'
 import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'
 import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../config/define_config.js'
 import type { MeteringRail, QuotaReservation } from '@adonisjs-lasagna/sol/metering'
@@ -29,8 +36,15 @@ export interface RetrievalRequest {
   readonly query: string
   /** Per-request embedding model override (validated against the provider allow-list). */
   readonly model?: string | undefined
-  /** How many nearest matches to return (already clamped to `maxLimit` by the caller). */
-  readonly limit: number
+  /**
+   * How many nearest matches to return.
+   *
+   * B2: a `RetrievalLimit` and not a `number`, and the docblock that used to say "already clamped
+   * to `maxLimit` by the caller" is gone with the reason it was wrong: it was a docblock used as
+   * the control on the exact field, while the clamp was written twice and neither copy covered
+   * the fallback branch. The type is the claim now.
+   */
+  readonly limit: RetrievalLimit
   /** The per-user document ACL the retrievalFilter hook resolved. */
   readonly scope: RetrievalScope
 }
@@ -192,7 +206,15 @@ export default class RetrievalService {
     // apart, so the admission travels rather than being re-derived at the end.
     const admission = this.deps.circuit.admit(this.circuitKey, tenant.id)
 
-    const worstCase = this.deps.config?.maxEmbeddingTokens ?? DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK
+    // Q3 ROUTES THIS SITE THOUGH IT IS NOT A FILED LOCATION, and the reason is the scan rather
+    // than the defect: "no module reads `maxEmbeddingTokens` at a reserve site" is only decidable
+    // with no exemptions, so one read left behind would make the rule worth nothing. The honest
+    // figure here is the query's own length, which is what the currency side four lines down
+    // estimates over, with the knob as a floor.
+    const worstCase = Math.max(
+      estimateEmbeddingTokens(request.query.length, resolveCostSettings(this.deps.aiConfig?.cost)),
+      this.deps.config?.maxEmbeddingTokens ?? 0
+    )
 
     // A query embed is priced egress like any other: the currency gate runs before both
     // reservations, so an unpriced embedding model is refused 402 having held nothing.

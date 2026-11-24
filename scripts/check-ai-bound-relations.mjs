@@ -54,6 +54,9 @@ export const CONSTANTS_MODULE = 'packages/ai/src/config/constants.ts'
 /** Where the relations live. */
 export const RELATIONS_MODULE = 'packages/ai/src/config/bound_relations.ts'
 
+/** B3's generated key lists, which rule 5 resolves every advertised config path against. */
+export const GENERATED_KEYS_MODULE = 'packages/ai/src/config/config_keys.generated.ts'
+
 /** The naming convention a ceiling follows. See the header on what this cannot do. */
 export const CEILING_NAME = /^AI_[A-Z0-9_]*_MAX_(?:BYTES|CHARS)$/
 
@@ -208,13 +211,139 @@ export function checkAdvertisedMaximumIsDerived(constantsSource) {
   return problems
 }
 
-/** The four rules over the two sources. */
-export function auditBoundRelations(constantsSource, relationsSource) {
+/**
+ * Rule 5 (B2, D10-I2): every `config.ai` path a relation row names is a key the config has.
+ *
+ * B2 added three kinds of relation to this table and none of them carries a `ceiling`, so rules 1
+ * to 3 are silent about all three: what they name is not a package constant but two host-writable
+ * PATHS. Those paths are what the boot refusal interpolates, so a typo in one produces a refusal
+ * naming a field that does not exist, which sends an operator looking for a knob they do not have
+ * while the relation itself goes on holding.
+ *
+ * It resolves them against B3's generated key lists, which is the point of the two rails landing
+ * in this order: `config.ai.retrieval.defaultLimit` is the block `retrieval` and the key
+ * `defaultLimit`, and both halves are read off the declarations rather than off a list here. So a
+ * field renamed in `define_config.ts` is a red run in this guard too, and not only in the one that
+ * owns the generator.
+ *
+ * **What it cannot do:** it checks the path a row ADVERTISES and never what the row's `resolve`
+ * reads, which is ordinary TypeScript the scan does not follow. A row naming one field and
+ * resolving another is a wrong message over a right relation, and the specs are what hold that.
+ */
+export function checkRelationPathsResolve(relationsSource, keySpecs) {
+  const problems = []
+  // EVERY PATH OCCURRENCE AND NOT EVERY PATH FIELD, which the first version got wrong. One field
+  // is PROSE: the `derivation-trace` row's `configured` reads "config.ai.extract.schemas (its leaf
+  // count) and config.ai.extract.review", because what that relation is about is two things at
+  // once. Reading the field whole gave a block name with a parenthesis in it. Reading every
+  // occurrence instead resolves both halves of that sentence and is strictly stronger: a typo
+  // inside prose an operator reads is exactly as misleading as a typo in a field.
+  const all = [
+    ...new Set(
+      [...relationsSource.matchAll(/config\.ai(?:\.[A-Za-z_][\w]*)+/g)].map((hit) => hit[0])
+    ),
+  ]
+
+  if (all.length === 0) {
+    problems.push(
+      `${RELATIONS_MODULE}: no \`config.ai\` path was found in any relation row, so rule 5 ` +
+        'examined nothing. B2 added three rows whose whole content is two host-writable paths; ' +
+        'if none matched, the rows moved or the field names did.'
+    )
+    return problems
+  }
+
+  // ANTI-INERT, and it exists because this rule WAS inert for one run. An open block is skipped,
+  // so a key-spec map that parsed every block as open makes rule 5 a function that reports
+  // nothing whatever the paths say. That is what happened: a capture-group index was off by one,
+  // a planted typo in an advertised path survived, and the guard printed OK.
+  const closed = Object.values(keySpecs).filter((spec) => spec.kind === 'closed').length
+  if (closed === 0) {
+    problems.push(
+      `${GENERATED_KEYS_MODULE}: no CLOSED block was parsed out of the generated key lists, so ` +
+        'every path resolves trivially and rule 5 would report nothing whatever a row named. The ' +
+        'generated file has forty-nine closed blocks; if none parsed, this reader broke.'
+    )
+    return problems
+  }
+
+  for (const path of all) {
+    const parts = path.split('.').slice(2)
+    if (parts.length === 0) continue
+    const key = parts.pop()
+    const block = parts.length === 0 ? 'root' : parts.join('.')
+    const spec = keySpecs[block]
+    if (spec === undefined) {
+      problems.push(
+        `${RELATIONS_MODULE}: a relation names \`${path}\` and \`${block}\` is not a config ` +
+          'block. The generated key lists are read off the declarations, so either the block was ' +
+          'renamed or this path never named one.'
+      )
+      continue
+    }
+    if (spec.kind === 'open') continue
+    if (spec.keys.includes(key)) continue
+    problems.push(
+      `${RELATIONS_MODULE}: a relation names \`${path}\` and \`${block}\` has no key ` +
+        `\`${key}\`. That path is what the boot refusal prints, so a typo here sends an operator ` +
+        'looking for a knob they do not have while the relation goes on holding.'
+    )
+  }
+
+  return problems
+}
+
+/** The four rules over the two sources, plus B2's over the generated key lists. */
+export function auditBoundRelations(constantsSource, relationsSource, keySpecs) {
   return [
     ...checkRelationsNameRealConstants(constantsSource, relationsSource),
     ...checkCeilingsAreAccountedFor(constantsSource, relationsSource),
     ...checkAdvertisedMaximumIsDerived(constantsSource),
+    ...(keySpecs === undefined ? [] : checkRelationPathsResolve(relationsSource, keySpecs)),
   ]
+}
+
+/**
+ * B3's generated key lists, read as DATA off the generated file rather than parsed again.
+ *
+ * The file is a `Record` of literal objects with no imports but a type-only one, so a regex over
+ * it is a reader and not an evaluator. Rule 5 needs only the block names and their keys, and
+ * taking them from the generator's own output is what makes a field renamed in
+ * `define_config.ts` a red run here too rather than only in the guard that owns the generator.
+ */
+export function parseKeySpecs(generatedSource) {
+  const specs = {}
+  const rows = generatedSource.matchAll(
+    /^ {2}(?:'([^']+)'|([A-Za-z_][\w]*)): \{\s*(?:kind: 'open', reason: '[^']*' \},|kind: 'closed',\s*keys: \[([^\]]*)\],)/gm
+  )
+  for (const row of rows) {
+    const block = row[1] ?? row[2]
+    // GROUP 3 AND NOT GROUP 4, which is the whole of a defect this reader shipped with for one
+    // run. The `reason: '...'` alternative is non-capturing, so the keys are the THIRD group;
+    // reading the fourth made every block parse as `open`, open blocks are skipped by the rule,
+    // and the rule was therefore inert while reporting OK. A planted typo in an advertised path
+    // survived, which is the only reason it was found, and it is why `parseKeySpecs` now refuses a
+    // source with no closed block at all rather than returning a map of nothing.
+    const keys = row[3]
+    if (keys === undefined) {
+      specs[block] = { kind: 'open' }
+      continue
+    }
+    specs[block] = {
+      kind: 'closed',
+      keys: [...keys.matchAll(/'([^']+)'/g)].map((hit) => hit[1]),
+    }
+  }
+  return specs
+}
+
+/** The generated key lists as this guard reads them, or an empty object when the file is absent. */
+function readKeySpecs() {
+  try {
+    return parseKeySpecs(read(GENERATED_KEYS_MODULE))
+  } catch {
+    return {}
+  }
 }
 
 /**
@@ -241,7 +370,11 @@ function run() {
       process.exit(1)
     }
   }
-  const problems = auditBoundRelations(read(CONSTANTS_MODULE), read(RELATIONS_MODULE))
+  const problems = auditBoundRelations(
+    read(CONSTANTS_MODULE),
+    read(RELATIONS_MODULE),
+    readKeySpecs()
+  )
   if (problems.length > 0) {
     console.error(
       `check-ai-bound-relations: ${problems.length} D3-I6 violation(s):\n  ` + problems.join('\n  ')
@@ -280,6 +413,74 @@ function selfTest() {
   const clean = () => [RELATED + ANNOTATED + DERIVED, RELATIONS]
 
   check('the clean corpus passes', auditBoundRelations(...clean()).length === 0)
+
+  /* ---------------------------------------------------------------- rule 5 (B2) */
+
+  const GENERATED =
+    "export const AI_CONFIG_KEY_SPECS: Record<AiConfigBlock, KeySpec> = {\n" +
+    "  retrieval: {\n    kind: 'closed',\n    keys: [\n      'defaultLimit',\n      'maxLimit',\n    ],\n  },\n" +
+    "  'models.tasks': { kind: 'open', reason: 'Readonly<Record<string, AITaskDeclaration>>' },\n" +
+    '}\n'
+  const SPECS = parseKeySpecs(GENERATED)
+  const PATHS = "  { lower: 'config.ai.retrieval.defaultLimit', upper: 'config.ai.retrieval.maxLimit' },\n"
+
+  check(
+    '5 the reader finds a CLOSED block and its keys, which is the bug it shipped with',
+    // Off by one, group 4 instead of group 3: every block parsed as `open`, open blocks are
+    // skipped, and the rule reported nothing whatever a row named. A planted typo survived and
+    // that is the only reason it was found.
+    SPECS.retrieval?.kind === 'closed' && SPECS.retrieval.keys.length === 2
+  )
+  check('5 an open block is still read as open', SPECS['models.tasks']?.kind === 'open')
+  check('5 the clean paths resolve', checkRelationPathsResolve(PATHS, SPECS).length === 0)
+  check(
+    '5 a typo in an advertised path is caught, and the message names the key',
+    (() => {
+      const problems = checkRelationPathsResolve(
+        PATHS.replace('defaultLimit', 'defaultLimitt'),
+        SPECS
+      )
+      return problems.length === 1 && problems[0].includes('defaultLimitt')
+    })()
+  )
+  check(
+    '5 a path naming no block at all is caught',
+    checkRelationPathsResolve("  { lower: 'config.ai.retreival.defaultLimit' },\n", SPECS).some(
+      (p) => p.includes('is not a config block')
+    )
+  )
+  check(
+    '5 a key under an OPEN block resolves, because the host chooses those',
+    checkRelationPathsResolve("  { configured: 'config.ai.models.tasks.whatever' },\n", SPECS)
+      .length === 0
+  )
+  check(
+    '5 PROSE naming two paths resolves both, which the field-wise reader could not',
+    // The `derivation-trace` row's `configured` reads "config.ai.extract.schemas (its leaf count)
+    // and config.ai.extract.review". Read whole it gave a block name with a parenthesis in it.
+    checkRelationPathsResolve(
+      "  { configured: 'config.ai.retrieval.defaultLimit (its resolved value) and config.ai.retrieval.maxLimitt' },\n",
+      SPECS
+    ).some((p) => p.includes('maxLimitt'))
+  )
+  check(
+    '5 no path at all is a refusal rather than a pass',
+    checkRelationPathsResolve('const rows = []\n', SPECS).some((p) => p.includes('examined nothing'))
+  )
+  check(
+    '5 ANTI-INERT: a key-spec map with no closed block is a refusal',
+    checkRelationPathsResolve(PATHS, { 'models.tasks': { kind: 'open' } }).some((p) =>
+      p.includes('no CLOSED block was parsed')
+    )
+  )
+  check(
+    '5 joins the composite, and the composite without specs skips it',
+    // The clean relations fixture carries a `ceiling` row and NO paths, which rules 1 to 3 are
+    // about, so rule 5 reports "examined nothing" over it and rightly: the composite case has to
+    // supply what each rule's subject is, which is the fixture's job and not the rule's.
+    auditBoundRelations(clean()[0], RELATIONS + PATHS, SPECS).length === 0 &&
+      auditBoundRelations(...clean()).length === 0
+  )
 
   // Rule 1.
   check(

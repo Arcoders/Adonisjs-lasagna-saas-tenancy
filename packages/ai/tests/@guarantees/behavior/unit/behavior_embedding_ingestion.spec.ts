@@ -180,7 +180,20 @@ test.group('EmbeddingIngestionService', () => {
     assert.equal(result.count, 1)
   })
 
-  test('reserves the worst case across all chunks (per-chunk token bound)', async ({ assert }) => {
+  /**
+   * REWRITTEN BY Q3 (D5-I3), AND ITS TITLE WAS THE OLD MODEL'S NAME.
+   *
+   * It asserted `chunks * maxEmbeddingTokens`, three one-character chunks against a knob of 100
+   * reserving 300. That model is wrong in both directions at once, which is what makes it worth
+   * writing out: three characters held 300 tokens, and a one-megabyte `sourceUrl` document held
+   * 512, because the document arrives as ONE text. The figure is derived from the characters over
+   * `cost.charsPerTokenEstimate` now, and the knob is a FLOOR on the result.
+   *
+   * So this case is the floor's case: three characters imply one token and the host asked for at
+   * least 100, so 100 is reserved. The one below it is the derivation's, where the characters
+   * imply more than the floor and the floor stops mattering.
+   */
+  test('the token knob is a FLOOR on the hold, not the hold', async ({ assert }) => {
     let reservedWorstCase = 0
     const h = harness({
       quota: {
@@ -205,7 +218,44 @@ test.group('EmbeddingIngestionService', () => {
       req({ input: ['a', 'b', 'c'] }),
       signal()
     )
-    assert.equal(reservedWorstCase, 300)
+    assert.equal(reservedWorstCase, 100)
+  })
+
+  test('and the DERIVATION wins when the characters imply more than the floor', async ({
+    assert,
+  }) => {
+    // 8000 characters over the default divisor of 4 is 2000 tokens, against a floor of 100. This
+    // is the direction the old model got wrong and the one that costs money: under-reserving is
+    // not corrected by settle, which clamps to the reservation, so the excess stops being
+    // RECORDED rather than being refused.
+    // COPIED from the case above rather than written again: the first version of this fake left
+    // `settle` off and failed on `rail.settle is not a function`, which reads nothing like the
+    // assertion under test.
+    let reservedWorstCase = 0
+    const h = harness({
+      quota: {
+        async reserve(_t, _q, worstCase) {
+          reservedWorstCase = worstCase
+          return reservation
+        },
+        async settle(): Promise<SettleOutcome> {
+          return { kind: 'inert' }
+        },
+        async release() {
+          return 0
+        },
+        async getLimit(): Promise<LimitOutcome> {
+          return { kind: 'unlimited' }
+        },
+      },
+      config: { maxEmbeddingTokens: 100 } as never,
+    })
+    await new EmbeddingIngestionService(h.deps).ingest(
+      tenant,
+      req({ input: ['x'.repeat(8_000)] }),
+      signal()
+    )
+    assert.equal(reservedWorstCase, 2_000)
   })
 
   test('emits integer metrics that never carry chunk content', async ({ assert }) => {

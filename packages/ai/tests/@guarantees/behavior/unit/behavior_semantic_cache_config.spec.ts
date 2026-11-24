@@ -35,9 +35,57 @@ test.group('behavior | the semantic cache config refuses what it cannot mean', (
     assert.doesNotThrow(() => assertAiConfig(withCache({ enabled: true })))
   })
 
-  test('a distance ceiling inside the interval is accepted', ({ assert }) => {
-    assert.doesNotThrow(() => assertAiConfig(withCache({ enabled: true, maxDistance: 0.08 })))
-    assert.doesNotThrow(() => assertAiConfig(withCache({ enabled: true, maxDistance: 0.999 })))
+  /**
+   * REWRITTEN BY B2 (D10-I2), AND IT ASSERTED THE DEFECT STATE AS THE CONTRACT.
+   *
+   * It read `withCache({ enabled: true, maxDistance: 0.08 })` with `embedding` OMITTED and
+   * asserted that boots. It does not any more, and the case did not merely miss its defect: the
+   * similarity tier only runs when there is an embedding backend to produce a vector, so a
+   * distance set without one is a number validated, clamped, stored and read by nothing, which is
+   * the severest pattern in this domain. With the old case in place the repair reads as a
+   * regression, which is why `19-execution.md` section 5 wants the move written out rather than
+   * folded into a diff.
+   *
+   * The helper already took `embedding` as an optional second argument, which is the part that
+   * makes the rewrite small: every case that means "a distance the tier can use" now says so.
+   */
+  test('a distance ceiling inside the interval is accepted, with a backend to use it', ({
+    assert,
+  }) => {
+    // A COMPLETE minimal block, copied from what `assertEmbeddingConfig` requires rather than
+    // guessed: `baseUrl` is required too, and the first version of this fixture omitted it and
+    // failed on the wrong refusal, which reads exactly like the refusal under test.
+    const embedding = {
+      apiKey: 'k',
+      baseUrl: 'https://api.openai.com/v1',
+    } as AiConfig['embedding']
+    assert.doesNotThrow(() =>
+      assertAiConfig(withCache({ enabled: true, maxDistance: 0.08 }, embedding))
+    )
+    assert.doesNotThrow(() =>
+      assertAiConfig(withCache({ enabled: true, maxDistance: 0.999 }, embedding))
+    )
+  })
+
+  test('the same distance with NO embedding block is refused, naming the acknowledgement', ({
+    assert,
+  }) => {
+    assert.throws(
+      () => assertAiConfig(withCache({ enabled: true, maxDistance: 0.08 })),
+      /acknowledgeInertSimilarityTier/
+    )
+  })
+
+  test('and the inert posture is admitted when a host says it is deliberate', ({ assert }) => {
+    // A real case rather than an escape hatch: a host staging an embedding rollout can write the
+    // distance it intends to use before the backend exists. The `ai_semantic_cache` doctor check
+    // keeps reporting the posture, so it does not become invisible by being accepted.
+    assert.doesNotThrow(() =>
+      assertAiConfig({
+        ...withCache({ enabled: true, maxDistance: 0.08 }),
+        acknowledgeInertSimilarityTier: true,
+      })
+    )
   })
 
   test('a ceiling at or past orthogonality is refused, with the reason', ({ assert }) => {

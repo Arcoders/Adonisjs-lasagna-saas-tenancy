@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { resolveRetrievalLimit } from '../../../../src/retrieval/retrieval_limit.js'
 import { settledLike, heldReservation } from '../../../helpers/quota_holds.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
@@ -103,7 +104,7 @@ function harness(over: Partial<RetrievalServiceDeps> = {}): Harness {
 
 const request = (over: Partial<RetrievalRequest> = {}): RetrievalRequest => ({
   query: 'find things',
-  limit: 5,
+  limit: resolveRetrievalLimit(5, undefined),
   scope: { kind: 'all' },
   ...over,
 })
@@ -115,7 +116,11 @@ test.group('RetrievalService', () => {
     const h = harness()
     const result = await new RetrievalService(h.deps).retrieve(tenant, request(), signal())
 
-    assert.deepEqual(h.events, ['reserve:512', 'embed:find things:none', 'settle:7', 'release'])
+    // Q3: `reserve:3` and not `reserve:512`. The query is 'find things', eleven characters, which
+    // over the default divisor of 4 is three tokens. 512 was the free-standing per-chunk constant
+    // standing in for a query's length, which on this path means a one-word question reserved the
+    // same budget as a page.
+    assert.deepEqual(h.events, ['reserve:3', 'embed:find things:none', 'settle:7', 'release'])
     assert.deepEqual(result.matches, decodedHits)
     assert.equal(result.model, 'eff-model')
     assert.equal(result.tokens, 7)
@@ -226,7 +231,7 @@ test.group('RetrievalService', () => {
     }
     const h = harness({ provider })
     await assert.rejects(() => new RetrievalService(h.deps).retrieve(tenant, request(), signal()))
-    assert.include(h.events, 'reserve:512')
+    assert.include(h.events, 'reserve:3')
     assert.include(h.events, 'release')
     assert.isFalse(h.events.some((e) => e.startsWith('settle')))
     assert.deepEqual(

@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { resolveRetrievalLimit } from '../../../../src/retrieval/retrieval_limit.js'
 import db from '@adonisjs/lucid/services/db'
 import { randomUUID } from 'node:crypto'
 import { getConfig } from '@adonisjs-lasagna/sol'
@@ -108,8 +109,16 @@ test.group('vector store two-tenant isolation (real pgvector)', (group) => {
       maxCount: 100,
     })
 
-    const aHits = await storeAs('A').search(tenantA, { model: 'm', vector }, { limit: 10 })
-    const bHits = await storeAs('B').search(tenantB, { model: 'm', vector }, { limit: 10 })
+    const aHits = await storeAs('A').search(
+      tenantA,
+      { model: 'm', vector },
+      { limit: resolveRetrievalLimit(10, undefined) }
+    )
+    const bHits = await storeAs('B').search(
+      tenantB,
+      { model: 'm', vector },
+      { limit: resolveRetrievalLimit(10, undefined) }
+    )
 
     assert.deepEqual(
       aHits.map((h) => h.content),

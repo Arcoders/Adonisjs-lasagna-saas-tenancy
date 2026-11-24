@@ -339,6 +339,15 @@ export const DOCTOR_CODES = Object.freeze([
   'ai_providers_unavailable',
   'ai_purge_attribution_acknowledged',
   'ai_purge_attribution_unavailable',
+  // B2 (D10-I2)'s five, which the `ai_semantic_cache` check brings. Four are postures and
+  // one is the state boot refuses unless a host acknowledges it: `semanticCache` appeared in
+  // no file under `services/` before this, so the one feature here that can hand a customer
+  // an answer computed for somebody else had no code an operator could alert on at all.
+  'ai_semantic_cache_absent',
+  'ai_semantic_cache_disabled',
+  'ai_semantic_cache_exact_only',
+  'ai_semantic_cache_similarity_inert',
+  'ai_semantic_cache_similarity_on',
   'ai_retrieval_gate_acknowledged',
   'ai_retrieval_gate_refused',
   'ai_tools_acknowledged',

@@ -118,6 +118,7 @@ import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import type RetrievalService from '../retrieval/retrieval_service.js'
 import type { QueryEmbedding } from '../retrieval/retrieval_service.js'
 import type { VectorMatch } from '../retrieval/vector_store_service.js'
+import { resolveRetrievalLimit } from '../retrieval/retrieval_limit.js'
 import type {
   AiConfig,
   AIRetrievalConfig,
@@ -790,7 +791,22 @@ export default class AiChatController {
       //     cheap thing it is supposed to be. It cannot go where the exact replay is, at
       //     step 4, because that lookup's whole contract is that it reserves nothing and
       //     calls nothing, and this one spends a metered embed.
-      if (sharedScope !== null && opMac !== null && askText !== null && probeBucket !== null) {
+      // `willTrySimilarity` AND NOT `askText !== null`, which B2 corrected and which the method
+      // below already believed. Its own docblock says the early return for a missing retrieval
+      // service is "unreachable while `willTrySimilarity` gates the call site on the same fact",
+      // and that was false: `willTrySimilarity` gated who REPORTS the outcome, four hundred lines
+      // up, and this call site checked four other things and not the retrieval service. So with a
+      // `maxDistance` set and no embedding backend the exact tier reported a miss here AND the
+      // method reported one on its way out, twice per shareable request, against the invariant
+      // stated where `willTrySimilarity` is computed.
+      //
+      // Boot refuses that configuration now, through the `semantic-cache-tier` relation, which is
+      // why the fix-order row expected this to become latent rather than fixed. It did not,
+      // because `acknowledgeInertSimilarityTier` admits exactly that posture on purpose, so the
+      // configuration is still reachable and the gate had to move in the same change. What D13-I3
+      // owns in `17-chat-retrieval.md` is the wider invariant about this gate; what B2 owed was
+      // not leaving a false comment standing over a live double count.
+      if (willTrySimilarity && sharedScope !== null && opMac !== null && probeBucket !== null) {
         const near = await this.#nearReplay(ctx, tenant, ai, {
           body,
           principalHash,
@@ -1680,7 +1696,7 @@ export default class AiChatController {
     const startedAt = Date.now()
     let matches: readonly VectorMatch[]
     try {
-      const limit = resolveRetrieveLimit(body.retrieve.limit, ai?.retrieval)
+      const limit = resolveRetrievalLimit(body.retrieve.limit, ai?.retrieval)
       const result = await retrieval.retrieve(
         tenant,
         { query: body.retrieve.query, limit, scope },
@@ -2079,16 +2095,6 @@ function lastUserContent(messages: AIMessage[]): string | null {
     if (message.role === 'user') return message.content
   }
   return null
-}
-
-/** The RAG match count: the request's ask, clamped by maxLimit, defaulting to defaultLimit. */
-function resolveRetrieveLimit(
-  requested: number | undefined,
-  retrieval: AIRetrievalConfig | undefined
-): number {
-  const maxLimit = retrieval?.maxLimit ?? MAX_RETRIEVAL_LIMIT
-  const fallback = retrieval?.defaultLimit ?? DEFAULT_RETRIEVAL_LIMIT
-  return requested === undefined ? fallback : Math.min(requested, maxLimit)
 }
 
 /**

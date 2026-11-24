@@ -1312,6 +1312,51 @@
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
       "why": "B1. Three regexes, no case added or removed, and every input unchanged. `semanticCache.maxDistance` re-implemented `assertFraction` byte for byte, which is why the review read the field as ceiling-less when it is the most tightly bounded number in the block, so the field now calls the helper and these three cases assert the shared message instead of the copy's wording. The sentence about what a cosine distance MEANS here survives as the helper's note, which is why the assertion can still be about this field rather than about any fraction."
     },
+    "tests/@guarantees/isolation/integration/isolation_ai_cross_tenant_fuzz.spec.ts": {
+      "node": "13-config-boot.md's B2 (D10-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B2. `limit:` routed through the one mint, and nothing else touched. The brand on `search`'s `opts.limit` makes a raw number a compile error, which is the mechanism rather than a side effect: `search` has exactly one caller, so once the three carriers are branded no unminted number can reach `LIMIT ?`. A fixture cannot cast its way to one either, the brand symbol not being exported, so every one of these calls `resolveRetrievalLimit(n, undefined)`. That is the honest form rather than a nuisance: what the brand asserts is that the number came from the resolver, and a fixture asserting it another way would be asserting something the production path does not do."
+    },
+    "tests/@guarantees/isolation/integration/isolation_rag_retrieval_two_tenant_no_leak.spec.ts": {
+      "node": "13-config-boot.md's B2 (D10-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B2. `limit:` routed through the one mint, and nothing else touched. The brand on `search`'s `opts.limit` makes a raw number a compile error, which is the mechanism rather than a side effect: `search` has exactly one caller, so once the three carriers are branded no unminted number can reach `LIMIT ?`. A fixture cannot cast its way to one either, the brand symbol not being exported, so every one of these calls `resolveRetrievalLimit(n, undefined)`. That is the honest form rather than a nuisance: what the brand asserts is that the number came from the resolver, and a fixture asserting it another way would be asserting something the production path does not do."
+    },
+    "tests/@guarantees/isolation/integration/isolation_vector_store_two_tenant_no_leak.spec.ts": {
+      "node": "13-config-boot.md's B2 (D10-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B2. `limit:` routed through the one mint, and nothing else touched. The brand on `search`'s `opts.limit` makes a raw number a compile error, which is the mechanism rather than a side effect: `search` has exactly one caller, so once the three carriers are branded no unminted number can reach `LIMIT ?`. A fixture cannot cast its way to one either, the brand symbol not being exported, so every one of these calls `resolveRetrievalLimit(n, undefined)`. That is the honest form rather than a nuisance: what the brand asserts is that the number came from the resolver, and a fixture asserting it another way would be asserting something the production path does not do."
+    },
+    "tests/@guarantees/resilience/integration/resilience_vector_store_outage_during_retrieval.spec.ts": {
+      "node": "13-config-boot.md's B2 (D10-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B2. `limit:` routed through the one mint, and nothing else touched. The brand on `search`'s `opts.limit` makes a raw number a compile error, which is the mechanism rather than a side effect: `search` has exactly one caller, so once the three carriers are branded no unminted number can reach `LIMIT ?`. A fixture cannot cast its way to one either, the brand symbol not being exported, so every one of these calls `resolveRetrievalLimit(n, undefined)`. That is the honest form rather than a nuisance: what the brand asserts is that the number came from the resolver, and a fixture asserting it another way would be asserting something the production path does not do."
+    },
+    "tests/@guarantees/resilience/unit/resilience_vector_store_outage.spec.ts": {
+      "node": "13-config-boot.md's B2 (D10-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B2. `limit:` routed through the one mint, and nothing else touched. The brand on `search`'s `opts.limit` makes a raw number a compile error, which is the mechanism rather than a side effect: `search` has exactly one caller, so once the three carriers are branded no unminted number can reach `LIMIT ?`. A fixture cannot cast its way to one either, the brand symbol not being exported, so every one of these calls `resolveRetrievalLimit(n, undefined)`. That is the honest form rather than a nuisance: what the brand asserts is that the number came from the resolver, and a fixture asserting it another way would be asserting something the production path does not do."
+    },
+    "tests/@guarantees/security/unit/security_vector_store.spec.ts": {
+      "node": "13-config-boot.md's B2 (D10-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B2. `limit:` routed through the one mint, and nothing else touched. The brand on `search`'s `opts.limit` makes a raw number a compile error, which is the mechanism rather than a side effect: `search` has exactly one caller, so once the three carriers are branded no unminted number can reach `LIMIT ?`. A fixture cannot cast its way to one either, the brand symbol not being exported, so every one of these calls `resolveRetrievalLimit(n, undefined)`. That is the honest form rather than a nuisance: what the brand asserts is that the number came from the resolver, and a fixture asserting it another way would be asserting something the production path does not do."
+    },
+    "tests/@guarantees/security/unit/security_vector_store_content_at_rest.spec.ts": {
+      "node": "13-config-boot.md's B2 (D10-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B2. `limit:` routed through the one mint, and nothing else touched. The brand on `search`'s `opts.limit` makes a raw number a compile error, which is the mechanism rather than a side effect: `search` has exactly one caller, so once the three carriers are branded no unminted number can reach `LIMIT ?`. A fixture cannot cast its way to one either, the brand symbol not being exported, so every one of these calls `resolveRetrievalLimit(n, undefined)`. That is the honest form rather than a nuisance: what the brand asserts is that the number came from the resolver, and a fixture asserting it another way would be asserting something the production path does not do."
+    },
+    "tests/@guarantees/security/unit/security_vector_store_retrieval_filter.spec.ts": {
+      "node": "13-config-boot.md's B2 (D10-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B2. `limit:` routed through the one mint, and nothing else touched. The brand on `search`'s `opts.limit` makes a raw number a compile error, which is the mechanism rather than a side effect: `search` has exactly one caller, so once the three carriers are branded no unminted number can reach `LIMIT ?`. A fixture cannot cast its way to one either, the brand symbol not being exported, so every one of these calls `resolveRetrievalLimit(n, undefined)`. That is the honest form rather than a nuisance: what the brand asserts is that the number came from the resolver, and a fixture asserting it another way would be asserting something the production path does not do."
+    },
+    "tests/@integration/fault_injection/embedding_connection_misroute.spec.ts": {
+      "node": "13-config-boot.md's B2 (D10-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B2. `limit:` routed through the one mint, and nothing else touched. The brand on `search`'s `opts.limit` makes a raw number a compile error, which is the mechanism rather than a side effect: `search` has exactly one caller, so once the three carriers are branded no unminted number can reach `LIMIT ?`. A fixture cannot cast its way to one either, the brand symbol not being exported, so every one of these calls `resolveRetrievalLimit(n, undefined)`. That is the honest form rather than a nuisance: what the brand asserts is that the number came from the resolver, and a fixture asserting it another way would be asserting something the production path does not do."
+    },
     "tests/@guarantees/behavior/unit/behavior_reference_gate.spec.ts": {
       "node": "06-extraction.md's X7 (D3-I7)",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",

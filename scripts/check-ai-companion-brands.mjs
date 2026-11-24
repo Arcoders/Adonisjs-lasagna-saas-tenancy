@@ -164,6 +164,28 @@ export const BRANDS = Object.freeze([
     // and the router itself takes plain `requirements` and always did.
     consumer: 'packages/ai/src/extraction/ai_extract_controller.ts',
   }),
+  Object.freeze({
+    brand: 'RetrievalLimit',
+    mint: 'resolveRetrievalLimit',
+    mintModule: 'packages/ai/src/retrieval/retrieval_limit.ts',
+    // NO `hop`. There is no second object to reach: the brand is a NUMBER, and what it carries is
+    // that the number came from the one resolver rather than from a clamp somebody wrote again.
+    // B2 (D10-I2)'s subject is that the clamp WAS written again, in `ai_retrieve_controller.ts`
+    // and in `ai_chat_controller.ts`, and both copies clamped the branch the client named and
+    // left the fallback branch alone, so `{ maxLimit: 5 }` with `defaultLimit` unset served the
+    // resolved default of 8 to every request that asked for nothing, on both paths.
+    //
+    // THE CONSUMER IS THE STORE AND THAT IS THE POINT OF PUTTING THE BRAND ON THE CARRIERS.
+    // `search` has exactly one caller, so once `RetrieveBody.limit`, `RetrievalRequest.limit` and
+    // `search`'s `opts.limit` are all branded, no unminted number can reach `LIMIT ?`. Rule 2's
+    // caller arm reaches outside the mint because the two controllers are what resolve a request.
+    //
+    // What rule 1 buys and what it does not: the invariant's own words are that the brand forces
+    // the PATH and not the clamp. It does not make the resolver compute correctly, which is what
+    // `behavior_retrieval_limit.spec.ts` is for, and that spec's docblock says why it must keep
+    // constructing the resolver's arguments directly instead of going through `assertAiConfig`.
+    consumer: 'packages/ai/src/retrieval/vector_store_service.ts',
+  }),
 ])
 
 /**

@@ -170,6 +170,7 @@ import { aiInjectionCheck } from '../diagnostics/ai_injection_check.js'
 import { aiMemoryCheck } from '../diagnostics/ai_memory_check.js'
 import { aiModelSunsetCheck } from '../diagnostics/ai_model_sunset_check.js'
 import { aiProviderCircuitCheck } from '../diagnostics/ai_provider_circuit_check.js'
+import { aiSemanticCacheCheck } from '../diagnostics/ai_semantic_cache_check.js'
 import { aiToolsCheck, aiToolsPosture } from '../diagnostics/ai_tools_check.js'
 import { setAiGuardMetricSink } from '../guards/ai_guard_audit.js'
 import {
@@ -974,6 +975,16 @@ export default definePlugin({
     // when there is no `models` block rather than being absent.
     doctor.register(
       aiModelSunsetCheck({
+        getAiConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
+      })
+    )
+    // B2 (D10-I2). Registered unconditionally for the reason the row above states, and that
+    // reason binds harder here: `semanticCache` appeared in no file under `services/` before
+    // this, so the one feature in this package that can hand a customer an answer computed for
+    // somebody else had no line in `tenant:doctor` at all. A check that appeared only when the
+    // block was present could not tell an operator the cache is off.
+    doctor.register(
+      aiSemanticCacheCheck({
         getAiConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
       })
     )

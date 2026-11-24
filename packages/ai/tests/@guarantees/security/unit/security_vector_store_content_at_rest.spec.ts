@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { resolveRetrievalLimit } from '../../../../src/retrieval/retrieval_limit.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
@@ -130,7 +131,7 @@ test.group('VectorStoreService: content-at-rest', () => {
     const matches = await new VectorStoreService(env.deps).search(
       tenant,
       { model: 'm', vector: vec(8) },
-      { limit: 8 }
+      { limit: resolveRetrievalLimit(8, undefined) }
     )
     assert.lengthOf(matches, 1)
     assert.equal(matches[0]!.content, 'hello', 'the sealed content is opened after the ANN scan')
@@ -155,7 +156,10 @@ test.group('VectorStoreService: content-at-rest fail postures', (group) => {
         await store.search(
           tenant,
           { model: 'm', vector: vec(8) },
-          { limit: 8, filter: { kind: 'metadata', match: { k: 'v' } } }
+          {
+            limit: resolveRetrievalLimit(8, undefined),
+            filter: { kind: 'metadata', match: { k: 'v' } },
+          }
         )
       } catch (error) {
         assert.instanceOf(error, AIException)
@@ -215,7 +219,7 @@ test.group('VectorStoreService: content-at-rest fail postures', (group) => {
     const matches = await new VectorStoreService(env.deps).search(
       tenant,
       { model: 'm', vector: vec(8) },
-      { limit: 8 }
+      { limit: resolveRetrievalLimit(8, undefined) }
     )
     assert.lengthOf(matches, 0, 'a row whose DEK was shredded is dropped, not a 500')
     assert.deepInclude(env.metrics, {

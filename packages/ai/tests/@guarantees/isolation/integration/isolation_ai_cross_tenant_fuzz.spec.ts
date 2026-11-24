@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { resolveRetrievalLimit } from '../../../../src/retrieval/retrieval_limit.js'
 import db from '@adonisjs/lucid/services/db'
 import app from '@adonisjs/core/services/app'
 import { randomUUID, createHash } from 'node:crypto'
@@ -178,7 +179,7 @@ test.group(
       // Read-back: each tenant sees ONLY its own embeddings and its own memory turns.
       for (const t of tenants) {
         const rows = await storeFor(t.i).search(t.tenant, query, {
-          limit: 100,
+          limit: resolveRetrievalLimit(100, undefined),
           filter: { kind: 'all' },
         })
         assert.equal(rows.length, PER, `tenant ${t.i} sees exactly its own ${PER} docs`)

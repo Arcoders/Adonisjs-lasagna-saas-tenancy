@@ -423,3 +423,5 @@ export type { ExtractPathStep, ReferenceField } from '../extraction/extract_sche
 export type { AiCompanionRouteOptions } from './mount_gate.js'
 export type { AI_AUDIT_FIELDS_VERSIONS, AiAuditFieldsVersion } from '../audit/ai_audit_writer.js'
 export type { VectorMatch } from '../retrieval/vector_store_service.js'
+/** B2's brand. See the longer note in `src/async/index.ts`: the type is published and the mint is not. */
+export type { RetrievalLimit } from '../retrieval/retrieval_limit.js'

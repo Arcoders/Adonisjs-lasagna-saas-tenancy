@@ -1,4 +1,5 @@
-import { admittedChars, relationById } from './bound_relations.js'
+import { AI_DERIVED_BOUND_RELATIONS, admittedChars, envelopeById } from './bound_relations.js'
+import type { BoundRelationInputs, DerivedBoundRelation } from './bound_relations.js'
 import { isIP } from 'node:net'
 import { AI_CONFIG_KEY_SPECS } from './config_keys.generated.js'
 import type { AiConfigBlock, KeySpec } from './config_blocks.js'
@@ -433,6 +434,78 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   assertSemanticCacheConfig(config.semanticCache, config.embedding)
   assertToolsConfig(config.tools)
   assertComplianceConfig(config.compliance)
+  if (
+    config.acknowledgeInertSimilarityTier !== undefined &&
+    typeof config.acknowledgeInertSimilarityTier !== 'boolean'
+  ) {
+    fail('[ai] config.ai.acknowledgeInertSimilarityTier, when set, must be a boolean')
+  }
+  // B2 (D10-I2): THE RELATIONS, AFTER EVERY BLOCK AND ON RESOLVED VALUES, which is the only place
+  // they can be evaluated. Two of the three cross blocks that never see each other,
+  // `assertEmbeddingConfig` running above and `assertCostConfig` below it, and all three are about
+  // numbers a host did not necessarily write: a resolved default is a value, and
+  // `{ maxLimit: 5 }` with `defaultLimit` unset is the pair that breaks. This is the discipline
+  // `assertCompanionConfig` already states for its two cross-field rules, applied to a table
+  // instead of to two `if`s.
+  assertDerivedBoundRelations(config)
+}
+
+/**
+ * Every relation in `AI_DERIVED_BOUND_RELATIONS` that the post-block pass owns, in table order.
+ *
+ * The switch is TOTAL over `kind` and that is the mechanism rather than the style: a fourth kind
+ * of relation does not compile here until somebody says what the boot pass does with it, which is
+ * the failure mode a table of optional callbacks has. The `envelope` arm does nothing on purpose
+ * and says why: those three are evaluated inside `assertExtractConfig`, where the compiled schema
+ * and the host's rule names are in hand, and nothing out here has them.
+ */
+function assertDerivedBoundRelations(config: BoundRelationInputs): void {
+  for (const relation of AI_DERIVED_BOUND_RELATIONS) {
+    const refusal = boundRelationRefusal(relation, config)
+    if (refusal !== null) fail(refusal)
+  }
+}
+
+/**
+ * Why one relation refuses this configuration, or `null`.
+ *
+ * It RETURNS the message rather than calling `fail` inside the switch, so every arm ends in a
+ * value and the compiler can see the switch is exhaustive. The first version called `fail` in each
+ * arm, which typechecks because `fail` returns `never` and then needs an eslint suppression per
+ * case to quiet `no-fallthrough`: three suppressions to work around a shape that was avoidable.
+ */
+function boundRelationRefusal(
+  relation: DerivedBoundRelation,
+  config: BoundRelationInputs
+): string | null {
+  switch (relation.kind) {
+    case 'envelope':
+      return null
+    case 'ordering': {
+      const { lower, upper } = relation.resolve(config)
+      if (lower <= upper) return null
+      return (
+        `[ai] ${relation.lower} resolves to ${lower} and ${relation.upper} to ${upper}: ` +
+        relation.why
+      )
+    }
+    case 'derivation': {
+      const { declared, implied } = relation.resolve(config)
+      if (declared >= implied) return null
+      return (
+        `[ai] ${relation.configured} resolves to ${declared} and ` +
+        `${relation.from.join(' over ')} imply ${implied}: ${relation.why}`
+      )
+    }
+    case 'requires-block': {
+      const { set, present, acknowledged } = relation.resolve(config)
+      if (!set || present || acknowledged) return null
+      return (
+        `[ai] ${relation.configured} is set and ${relation.requires} is absent: ` +
+        `${relation.why}. Set ${relation.acknowledgement}: true to accept the inert posture.`
+      )
+    }
+  }
 }
 
 /**
@@ -1211,8 +1284,8 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
   //
   // `admittedChars` is the one derivation, so the number in the refusal and the
   // number `MAX_AI_MAX_EXTRACT_CHARS` advertises cannot drift apart.
-  const holdRelation = relationById('review-hold')
-  const cacheRelation = relationById('answer-cache')
+  const holdRelation = envelopeById('review-hold')
+  const cacheRelation = envelopeById('answer-cache')
   if (holdRelation === undefined || cacheRelation === undefined) {
     // Not a host's fault and not reachable without an edit to the table, which is
     // exactly why it refuses rather than skipping: a relation that stopped existing
@@ -1338,7 +1411,7 @@ function assertTraceFits(
   compiled: ReturnType<typeof compileExtractSchema>,
   extract: Pick<AIExtractConfig, 'predicates' | 'review'>
 ): void {
-  const relation = relationById('derivation-trace')
+  const relation = envelopeById('derivation-trace')
   if (relation === undefined) {
     fail('[ai] the derived bound relations are missing the derivation-trace row')
   }

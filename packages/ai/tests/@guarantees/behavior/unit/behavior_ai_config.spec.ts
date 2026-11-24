@@ -265,7 +265,24 @@ test.group('assertAiConfig: the embedding block', () => {
   const withEmbedding = (embedding: Record<string, unknown>): AiConfig =>
     ({ ...validClaudeOnly(), embedding }) as unknown as AiConfig
 
-  test('a valid embedding block passes', ({ assert }) => {
+  /**
+   * REWRITTEN BY B2 (D10-I2) AND Q3 (D5-I3), AND IT ASSERTED AN EIGHT-FOLD UNDER-RESERVATION AS A
+   * VALID CONFIG.
+   *
+   * It wrote `maxEmbeddingTokens: 256` against the default `maxChunkChars` of 8000 and a divisor
+   * of 4, which imply 2000, and asserted the config boots. It does not any more. The case did not
+   * merely miss its defect: a token hold below what the character bound implies under-reserves,
+   * and because `QuotaService.settle` clamps a settle to its reservation the excess stops being
+   * RECORDED rather than being refused, so the budget reads healthy while it is being spent. With
+   * the old number in place the repair reads as a regression, which is why `19-execution.md`
+   * section 5 wants the move written out rather than folded into a diff.
+   *
+   * 2000 is the figure the relation derives, so the case now writes the number a host would be
+   * told to write, and the one below it is the refusal.
+   */
+  test('a valid embedding block passes, with a token hold its chunk bound implies', ({
+    assert,
+  }) => {
     assert.doesNotThrow(() =>
       assertAiConfig(
         withEmbedding({
@@ -273,6 +290,40 @@ test.group('assertAiConfig: the embedding block', () => {
           baseUrl: 'https://api.openai.com/v1',
           defaultModel: 'text-embedding-3-small',
           dimension: 1536,
+          maxEmbeddingTokens: 2000,
+        })
+      )
+    )
+  })
+
+  test('a token hold below what the chunk bound implies is refused, with both numbers', ({
+    assert,
+  }) => {
+    assert.throws(
+      () =>
+        assertAiConfig(
+          withEmbedding({
+            apiKey: 'sk-embed',
+            baseUrl: 'https://api.openai.com/v1',
+            maxEmbeddingTokens: 256,
+          })
+        ),
+      /maxEmbeddingTokens resolves to 256 and .* imply 2000/
+    )
+  })
+
+  test('and the pair is read on RESOLVED values, so a smaller chunk bound admits 256', ({
+    assert,
+  }) => {
+    // The half that says the relation is a relation and not a second ceiling on one field: 256
+    // tokens is right for a 1024-character chunk and wrong for an 8000-character one, and the
+    // only way to know which is to resolve both.
+    assert.doesNotThrow(() =>
+      assertAiConfig(
+        withEmbedding({
+          apiKey: 'sk-embed',
+          baseUrl: 'https://api.openai.com/v1',
+          maxChunkChars: 1024,
           maxEmbeddingTokens: 256,
         })
       )

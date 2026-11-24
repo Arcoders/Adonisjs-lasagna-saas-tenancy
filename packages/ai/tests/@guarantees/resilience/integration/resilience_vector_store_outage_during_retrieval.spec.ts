@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { resolveRetrievalLimit } from '../../../../src/retrieval/retrieval_limit.js'
 import app from '@adonisjs/core/services/app'
 import redis from '@adonisjs/redis/services/main'
 import { randomUUID } from 'node:crypto'
@@ -116,7 +117,11 @@ test.group('vector-store outage during retrieval fails closed, no leaked hold (1
     try {
       await service.retrieve(
         tenant,
-        { query: 'what is the refund policy', limit: 5, scope: { kind: 'all' } },
+        {
+          query: 'what is the refund policy',
+          limit: resolveRetrievalLimit(5, undefined),
+          scope: { kind: 'all' },
+        },
         new AbortController().signal
       )
     } catch (err) {
@@ -137,7 +142,11 @@ test.group('vector-store outage during retrieval fails closed, no leaked hold (1
 
     const result = await service.retrieve(
       tenant,
-      { query: 'what is the refund policy', limit: 5, scope: { kind: 'all' } },
+      {
+        query: 'what is the refund policy',
+        limit: resolveRetrievalLimit(5, undefined),
+        scope: { kind: 'all' },
+      },
       new AbortController().signal
     )
 

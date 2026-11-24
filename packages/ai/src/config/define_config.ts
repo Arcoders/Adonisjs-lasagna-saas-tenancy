@@ -97,8 +97,9 @@ export interface AISelfHostedConfig {
  * embeddings. It configures the single embedding provider (a generic
  * OpenAI-compatible backend by default) plus the storage shape. `dimension` is
  * baked into the `vector(N)` column at migrate time and validated to 1..2000 at
- * boot. `maxEmbeddingTokens` is the per-chunk worst-case reserved against
- * `aiTokens`. `authorizeIngestion` is the write gate (distinct from
+ * boot. `maxEmbeddingTokens` is a FLOOR on what one request reserves against
+ * `aiTokens`, the figure itself being derived from the character bound over
+ * `cost.charsPerTokenEstimate`. `authorizeIngestion` is the write gate (distinct from
  * `authorizeAIAccess`), and the `*Max*` bounds cap one ingest request.
  */
 export interface AIEmbeddingConfig extends AIProviderConfig {
@@ -106,7 +107,26 @@ export interface AIEmbeddingConfig extends AIProviderConfig {
   provider?: AIProviderName
   /** The vector dimension baked into the embeddings column. Default 1536; must be 1..2000. */
   dimension?: number
-  /** Per-chunk worst-case token estimate reserved against `aiTokens`. Default 512. */
+  /**
+   * A FLOOR on the `aiTokens` one embedding request reserves. Default: derived.
+   *
+   * Q3 (D5-I3) changed what this field is and the change is worth reading before setting it. It
+   * was the whole reservation, a free-standing 512 multiplied by the chunk count, so the number no
+   * bound and no divisor produced was what every embedding request held: four-fold short in the
+   * default posture and about 500x short on a `sourceUrl` ingest, where the whole fetched document
+   * goes in as one text. The reservation is DERIVED now, at each of the three reserve sites, from
+   * the character bound that request is subject to over `cost.charsPerTokenEstimate`, which is the
+   * same bound and the same divisor the currency estimate reads.
+   *
+   * So what this field does is raise the hold, never lower it: the site reserves whichever of the
+   * two is larger, and boot REFUSES a value below what `maxChunkChars` over the divisor implies.
+   * One direction, and it is the safe one. Over-reserving is corrected by settle, which releases
+   * what was not spent; under-reserving is not, because settle clamps to the reservation, so the
+   * excess stops being RECORDED and the budget reads healthy while it is being spent.
+   *
+   * Unset is the honest default and the one to prefer: the derivation follows `maxChunkChars` and
+   * the divisor when a host changes either, and a number written here does not.
+   */
   maxEmbeddingTokens?: number
   /** Max characters per input chunk. A longer chunk is a 400 before any cost. */
   maxChunkChars?: number
@@ -1873,6 +1893,25 @@ export interface AiConfig {
    * authorization, which is the host's job.
    */
   acknowledgeUnscopedRetrieval?: boolean
+  /**
+   * Accept that `semanticCache.maxDistance` is set while there is no embedding backend to use it.
+   *
+   * The similarity tier only runs when `config.ai.embedding` is present, because a shared answer
+   * is found by comparing vectors and there is nothing to produce one without it. So a distance
+   * set with no embedding block is a number this package validates, clamps, stores, documents and
+   * reads nowhere, which is the severest pattern in the config domain and the reason B2 refuses
+   * the pair at boot.
+   *
+   * Setting this to `true` says the posture is deliberate, which is a real case: a host staging an
+   * embedding rollout can write the distance it intends to use before the backend exists. The
+   * `ai_semantic_cache` doctor check then reports the accepted posture (info) rather than the
+   * unacknowledged one, so a tier that is off stays on an operator's radar instead of living in a
+   * config file nobody reads.
+   *
+   * It changes nothing about what is cached. With no embedding block the exact tier is all there
+   * is, which is what every deployment had before the similarity tier existed.
+   */
+  acknowledgeInertSimilarityTier?: boolean
 
   /**
    * Accept that `tenant:ai:purge` may record an erasure with NO operator attribution.

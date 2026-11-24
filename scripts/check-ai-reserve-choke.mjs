@@ -318,6 +318,159 @@ export function checkSettleOwner(files) {
   return problems
 }
 
+/* ------------------------------------------------------------------ Q3's read-site rule */
+
+/** The one reader of the per-chunk token figure, and the one derivation behind it. */
+export const TOKEN_ESTIMATOR = 'estimateEmbeddingTokens'
+export const TOKEN_ESTIMATOR_MODULE = 'packages/ai/src/cost/cost_gate.ts'
+export const TOKEN_DERIVATION = 'embeddingTokensFor'
+export const TOKEN_DERIVATION_MODULE = 'packages/ai/src/config/bound_relations.ts'
+
+/** The field whose reads the rule counts, and the shipped default behind it. */
+export const TOKEN_KNOB = 'maxEmbeddingTokens'
+export const TOKEN_DEFAULT = 'DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK'
+
+/**
+ * Blank all three string forms, length-preserving.
+ *
+ * The generated key list writes `'maxEmbeddingTokens'` out as text, so without this the rule
+ * reports the file whose whole job is to name config fields. Length is preserved for the reason
+ * B1's strip records: a strip that shortens the text cannot be mixed with anything that counts
+ * lines or offsets.
+ */
+export function stripStrings(text) {
+  const blank = (hit) => hit.replace(/[^\n]/g, ' ')
+  return text
+    .replace(/`(?:\\.|[^`\\])*`/g, blank)
+    .replace(/'(?:\\.|[^'\\\n])*'/g, blank)
+    .replace(/"(?:\\.|[^"\\\n])*"/g, blank)
+}
+
+/**
+ * Rule 5 (Q3, D5-I3): the token figure has ONE derivation and the knob is never the whole answer.
+ *
+ * **ZERO EXEMPTIONS, AND THAT IS WHY THE RAIL ROUTED A SITE IT HAD NOT FILED.** The defect Q3
+ * closes is that `maxEmbeddingTokens` WAS the reservation: a free-standing 512, multiplied by a
+ * chunk count, with no bound and no divisor behind it. A rule shaped as "no module reads this
+ * knob at a reserve site, except these" is worth nothing, because the exception list is where the
+ * next one goes. So the rule is that the knob appears only as a FLOOR beside the estimator, and
+ * the query-embed site in `retrieval_service.ts` was routed to satisfy it even though round 1
+ * never filed it.
+ *
+ * It holds three things, and the third is the one that stops the other two being decoration:
+ *
+ *   1. Every module that names the knob or its default also names the estimator on the same line
+ *      or within the two lines after it. A read with no estimator beside it is the shipped defect.
+ *   2. The estimator is declared once, in the cost rail, and the derivation once, in the config
+ *      rail, so the figure boot refuses a configuration against and the figure a reserve site
+ *      asks for are the same arithmetic rather than two authors agreeing.
+ *   3. ANTI-INERT: the estimator is reached from at least two modules. Q3's whole claim is that
+ *      three reserve sites share one figure, and a rule that only forbids goes green the moment
+ *      the readers leave.
+ *
+ * **What it cannot do:** it reads text, so a figure laundered through a local variable in another
+ * file escapes it, and it cannot tell a correct derivation from a plausible one. What holds the
+ * arithmetic is `behavior_embedding_ingestion.spec.ts` and the offload's own security spec, where
+ * the currency figure and the token figure are asserted as the same number arrived at twice.
+ */
+export function checkTokenFigureIsDerived(files) {
+  const problems = []
+  let estimatorDeclarations = 0
+  let derivationDeclarations = 0
+  const readers = new Set()
+
+  for (const { path, source } of files) {
+    const bare = stripComments(source)
+    if (bare.includes(`export function ${TOKEN_ESTIMATOR}(`)) {
+      estimatorDeclarations += 1
+      if (path !== TOKEN_ESTIMATOR_MODULE) {
+        problems.push(
+          `${path}: declares \`${TOKEN_ESTIMATOR}\` and it belongs in ` +
+            `\`${TOKEN_ESTIMATOR_MODULE}\`. The token half of a reservation is the cost rail's, ` +
+            'beside the currency half it has to agree with.'
+        )
+      }
+    }
+    if (bare.includes(`export function ${TOKEN_DERIVATION}(`)) {
+      derivationDeclarations += 1
+      if (path !== TOKEN_DERIVATION_MODULE) {
+        problems.push(
+          `${path}: declares \`${TOKEN_DERIVATION}\` and it belongs in ` +
+            `\`${TOKEN_DERIVATION_MODULE}\`, where the boot relation reads it too. Two copies of ` +
+            'this arithmetic is how the boot refusal and the reserve site stop agreeing.'
+        )
+      }
+    }
+    if (path === TOKEN_ESTIMATOR_MODULE || path === TOKEN_DERIVATION_MODULE) continue
+
+    // THE SUBJECT IS DERIVED AND NOT LISTED: a module that reserves against the token quota.
+    // That is what the defect is about, and it is why there is no name list here. The validator
+    // reads `maxEmbeddingTokens` too, because B1 bounds the field at boot, and bounding a field
+    // is the opposite of the defect rather than an instance of it; a name exemption for that file
+    // would also have exempted whatever else somebody put in it.
+    if (!bare.includes('AI_TOKENS_QUOTA')) continue
+
+    // WHAT COUNTS AS A READ, and the first version counted four things that are not one. A key
+    // name inside the generated list is TEXT, so strings are blanked as well as comments, which is
+    // the same strip B1's rules use and for the same reason: the mutant corpus writes defects out
+    // as text and a generated list writes field names out as text. A DECLARATION is not a read, so
+    // `constants.ts` declaring the default and `define_config.ts` declaring the field are not
+    // findings. And an IMPORT is not a read either, which is the one of the four that turned out
+    // to matter: both reserve-site modules were still importing the default after Q3 stopped
+    // using it, so the rule's crudest arm found two dead imports before it was sharpened.
+    const lines = stripStrings(bare).split('\n')
+    lines.forEach((line, index) => {
+      if (!line.includes(TOKEN_KNOB) && !line.includes(TOKEN_DEFAULT)) return
+      const trimmed = line.trim()
+      // A DECLARATION OF THESE TWO NAMES is not a read, and the exemption says WHICH names. The
+      // first version skipped any line starting with `const`, which is the shipped defect's own
+      // spelling: `const perChunk = this.deps.config?.maxEmbeddingTokens ?? DEFAULT_...`. Planting
+      // that defect back then tripped only the anti-inert arm, which is the one reason it was
+      // caught, and it is exactly the class D4 measured twice: the rule pinned a grammar and not
+      // the thing.
+      if (new RegExp(`^(export\\s+)?(const|let|var)\\s+${TOKEN_DEFAULT}\\b`).test(trimmed)) return
+      if (new RegExp(`^(export\\s+)?import\\b`).test(trimmed)) return
+      if (new RegExp(`^${TOKEN_KNOB}\\??:`).test(trimmed)) return
+      const window = lines.slice(Math.max(0, index - 2), index + 3).join('\n')
+      if (window.includes(`${TOKEN_ESTIMATOR}(`)) {
+        readers.add(path)
+        return
+      }
+      problems.push(
+        `${path}:${index + 1}: reads \`${TOKEN_KNOB}\` with no \`${TOKEN_ESTIMATOR}(\` beside ` +
+          'it. That is the shipped defect: the knob WAS the reservation, a free-standing number ' +
+          'no bound and no divisor produced, four-fold short in the default posture and about ' +
+          '500x short on a `sourceUrl` ingest. It is a FLOOR now, beside the derived figure. ' +
+          'This rule has no exemption list on purpose, which is why the rail routed a site it ' +
+          'had never filed.'
+      )
+    })
+  }
+
+  if (estimatorDeclarations !== 1) {
+    problems.push(
+      `${TOKEN_ESTIMATOR_MODULE}: \`${TOKEN_ESTIMATOR}\` is declared ${estimatorDeclarations} ` +
+        'time(s) and the rule wants exactly one. Zero means the figure has no owner and the ' +
+        'rule above would pass over every site; two means the reserve sites can disagree.'
+    )
+  }
+  if (derivationDeclarations !== 1) {
+    problems.push(
+      `${TOKEN_DERIVATION_MODULE}: \`${TOKEN_DERIVATION}\` is declared ` +
+        `${derivationDeclarations} time(s) and the rule wants exactly one.`
+    )
+  }
+  if (readers.size < 2) {
+    problems.push(
+      `ANTI-INERT: \`${TOKEN_ESTIMATOR}\` is read beside the knob in ${readers.size} module(s) ` +
+        'and Q3 claims three reserve sites share one figure. A rule that only forbids goes green ' +
+        'the moment the readers leave, and the state it would then be green over is the defect.'
+    )
+  }
+
+  return problems
+}
+
 /** Every rule over one file set. */
 export function auditReserveChoke(files) {
   return [
@@ -325,6 +478,7 @@ export function auditReserveChoke(files) {
     ...checkNoForeignCast(files),
     ...checkMintsAreReached(files),
     ...checkSettleOwner(files),
+    ...checkTokenFigureIsDerived(files),
   ]
 }
 
@@ -382,16 +536,26 @@ function selfTest() {
       'export async function settleCostMicros(rail, id, r, micros, emit) {\n' +
       '  const outcome = await rail.settle(r, micros)\n}\n',
   }
+  // Q3's rule shares this set, so both reserve-site fixtures carry BOTH subjects, which is what
+  // the real files do: a token reserve beside the derived figure it is reserving.
+  const derivedHold =
+    '  const worstCase = Math.max(\n' +
+    '    estimateEmbeddingTokens(chars, settings),\n' +
+    '    this.deps.config?.maxEmbeddingTokens ?? 0\n' +
+    '  )\n'
   const ingestion = {
     path: 'packages/ai/src/retrieval/embedding_ingestion_service.ts',
     source:
       '  const placed = await reserveCostPlan(this.deps.quota, tenant, plan)\n' +
+      derivedHold +
       '  reservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, worstCase)\n' +
       '  await settleTokens(this.deps.quota, tenant.id, reservation, used, emit)\n',
   }
   const retrieval = {
     path: 'packages/ai/src/retrieval/retrieval_service.ts',
-    source: '  reservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, worstCase)\n',
+    source:
+      derivedHold +
+      '  reservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, worstCase)\n',
   }
   const spine = {
     path: 'packages/ai/src/stream/stream_extension.ts',
@@ -404,7 +568,22 @@ function selfTest() {
     path: row.path,
     source: `  await ${row.receiver}.settle(tenant.id, key, value)\n`,
   }))
-  const clean = [mint, money, ingestion, retrieval, spine, ...ledgers]
+  // Q3's two declaration files join the clean set, so the composite case at the bottom is over a
+  // set every rule can be green on. Rules 1 to 4 read their own subjects and two more files
+  // change nothing for them.
+  const tokenOwners = [
+    {
+      path: TOKEN_ESTIMATOR_MODULE,
+      source:
+        `export function ${TOKEN_ESTIMATOR}(chars, settings) {\n` +
+        `  return ${TOKEN_DERIVATION}(chars, settings.charsPerTokenEstimate)\n}\n`,
+    },
+    {
+      path: TOKEN_DERIVATION_MODULE,
+      source: `export function ${TOKEN_DERIVATION}(chars, divisor) {\n  return Math.ceil(chars / divisor)\n}\n`,
+    },
+  ]
+  const clean = [mint, money, ingestion, retrieval, spine, ...ledgers, ...tokenOwners]
   const one = (problems) => problems.length === 1
 
   // Rules 1 to 3.
@@ -611,6 +790,117 @@ function selfTest() {
   check(
     'span runs to the end when the close is missing',
     spanOfFunction('function f() {\n  body()\n', 'f')?.to === 3
+  )
+
+  /* ---------------------------------------------------------------- rule 5 (Q3) */
+
+  // The same two owners the shared clean set carries, rather than a second pair: two fixtures for
+  // one subject is how a self-test comes to pass over a shape the real rule never sees.
+  const [estimator, derivation] = tokenOwners
+  const siteA = {
+    path: 'packages/ai/src/retrieval/embedding_ingestion_service.ts',
+    source: `const q = AI_TOKENS_QUOTA\nconst hold = Math.max(\n  ${TOKEN_ESTIMATOR}(chars, settings),\n  config?.${TOKEN_KNOB} ?? 0\n)\n`,
+  }
+  const siteB = {
+    path: 'packages/ai/src/retrieval/retrieval_service.ts',
+    source: `const q = AI_TOKENS_QUOTA\nconst hold = Math.max(\n  ${TOKEN_ESTIMATOR}(chars, settings),\n  config?.${TOKEN_KNOB} ?? 0\n)\n`,
+  }
+  const tokenClean = [estimator, derivation, siteA, siteB]
+
+  check('5 the clean set passes', checkTokenFigureIsDerived(tokenClean).length === 0)
+  check(
+    '5 the shared clean set passes, which is the one every rule is judged on',
+    checkTokenFigureIsDerived(clean).length === 0
+  )
+  check(
+    '5 the shipped defect is caught, and the finding names the file',
+    (() => {
+      const shipped = {
+        path: siteB.path,
+        source: `const q = AI_TOKENS_QUOTA\nconst perChunk = config?.${TOKEN_KNOB} ?? ${TOKEN_DEFAULT}\n`,
+      }
+      const problems = checkTokenFigureIsDerived([estimator, derivation, siteA, shipped])
+      return problems.some((p) => p.includes(siteB.path) && p.includes('no `'))
+    })()
+  )
+  check(
+    '5 a local `const` is NOT exempt, which the first version got wrong',
+    // The exemption is for a declaration of the DEFAULT's own name. Written as "any line starting
+    // with const" it exempted the defect's own spelling, and planting the defect back then tripped
+    // only the anti-inert arm.
+    checkTokenFigureIsDerived([
+      estimator,
+      derivation,
+      siteA,
+      {
+        path: siteB.path,
+        source: `const q = AI_TOKENS_QUOTA\nconst perChunk = config?.${TOKEN_KNOB} ?? 512\n`,
+      },
+    ]).some((p) => p.includes(siteB.path))
+  )
+  check(
+    "5 the DEFAULT's own declaration is not a read",
+    checkTokenFigureIsDerived([
+      ...tokenClean,
+      {
+        path: 'packages/ai/src/config/constants.ts',
+        source: `const q = AI_TOKENS_QUOTA\nexport const ${TOKEN_DEFAULT} = Math.ceil(a / b)\n`,
+      },
+    ]).length === 0
+  )
+  check(
+    '5 the field name inside a STRING is not a read',
+    checkTokenFigureIsDerived([
+      ...tokenClean,
+      {
+        path: 'packages/ai/src/config/config_keys.generated.ts',
+        source: `const q = AI_TOKENS_QUOTA\nconst keys = ['${TOKEN_KNOB}', 'maxChunkChars']\n`,
+      },
+    ]).length === 0
+  )
+  check(
+    '5 a module that does not reserve the token quota is out of subject',
+    // The validator bounds this field at boot, which is the opposite of the defect, and the
+    // subject is DERIVED from `AI_TOKENS_QUOTA` rather than exempting that file by name.
+    checkTokenFigureIsDerived([
+      ...tokenClean,
+      {
+        path: 'packages/ai/src/config/validate_config.ts',
+        source: `assertBoundedInteger('embedding.${TOKEN_KNOB}', embedding.${TOKEN_KNOB}, MAX)\n`,
+      },
+    ]).length === 0
+  )
+  check(
+    '5 a SECOND estimator is a finding',
+    checkTokenFigureIsDerived([
+      ...tokenClean,
+      {
+        path: 'packages/ai/src/retrieval/elsewhere.ts',
+        source: `export function ${TOKEN_ESTIMATOR}(chars) {\n  return chars\n}\n`,
+      },
+    ]).some((p) => p.includes('elsewhere.ts'))
+  )
+  check(
+    '5 a SECOND copy of the derivation is a finding',
+    checkTokenFigureIsDerived([
+      ...tokenClean,
+      {
+        path: 'packages/ai/src/cost/elsewhere.ts',
+        source: `export function ${TOKEN_DERIVATION}(chars, d) {\n  return chars / d\n}\n`,
+      },
+    ]).some((p) => p.includes('stop agreeing'))
+  )
+  check(
+    '5 a MISSING estimator is a refusal rather than a pass over every site',
+    checkTokenFigureIsDerived([derivation, siteA, siteB]).some((p) =>
+      p.includes('declared 0 time(s)')
+    )
+  )
+  check(
+    '5 ANTI-INERT: one reader left is a finding even with nothing forbidden',
+    checkTokenFigureIsDerived([estimator, derivation, siteA]).some((p) =>
+      p.includes('ANTI-INERT')
+    )
   )
 
   // All rules.

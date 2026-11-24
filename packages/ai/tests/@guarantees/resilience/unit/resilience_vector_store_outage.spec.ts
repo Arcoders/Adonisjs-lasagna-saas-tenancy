@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { resolveRetrievalLimit } from '../../../../src/retrieval/retrieval_limit.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import VectorStoreService, {
   type VectorStoreDeps,
@@ -68,7 +69,11 @@ test.group('resilience: the vector store classifies a backend outage', () => {
     const store = failingStore(coded('read ECONNRESET', 'ECONNRESET'))
     await assert.rejects(async () => {
       try {
-        await store.search(tenant, { model: 'm', vector: [1, 2, 3, 4, 5, 6, 7, 8] }, { limit: 4 })
+        await store.search(
+          tenant,
+          { model: 'm', vector: [1, 2, 3, 4, 5, 6, 7, 8] },
+          { limit: resolveRetrievalLimit(4, undefined) }
+        )
       } catch (error) {
         assert.instanceOf(error, AIException)
         assert.equal((error as AIException).aiCode, 'vector_store_unavailable')

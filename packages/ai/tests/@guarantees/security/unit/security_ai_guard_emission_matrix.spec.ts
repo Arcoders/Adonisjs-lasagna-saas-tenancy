@@ -1,4 +1,5 @@
 import { admissionFor } from '../../../../src/egress/provider_circuit.js'
+import { resolveRetrievalLimit } from '../../../../src/retrieval/retrieval_limit.js'
 import { clientScopeFor } from '../../../helpers/idempotency_doubles.js'
 import { classifyEgressFailure } from '../../../../src/egress/egress_outcome.js'
 import { storedPrincipalMac } from '../../../../src/audit/audit_seam.js'
@@ -927,14 +928,17 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       new VectorStoreService(fakeVectorEnv({ dimension: 3, encryptMetadata: true }).deps).search(
         tenant,
         { model: 'm', vector: [1, 2, 3] },
-        { limit: 8, filter: { kind: 'metadata', match: { a: 1 } } }
+        {
+          limit: resolveRetrievalLimit(8, undefined),
+          filter: { kind: 'metadata', match: { a: 1 } },
+        }
       ),
     expectThrow: /metadata is encrypted/,
     happy: () =>
       new VectorStoreService(fakeVectorEnv({ dimension: 3, encryptMetadata: true }).deps).search(
         tenant,
         { model: 'm', vector: [1, 2, 3] },
-        { limit: 8, filter: { kind: 'sources', sources: ['s'] } }
+        { limit: resolveRetrievalLimit(8, undefined), filter: { kind: 'sources', sources: ['s'] } }
       ),
   },
   'guard.ai_ingestion_denied': {

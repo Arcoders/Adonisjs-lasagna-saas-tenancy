@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { resolveRetrievalLimit } from '../../../../src/retrieval/retrieval_limit.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import VectorStoreService from '../../../../src/retrieval/vector_store_service.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
@@ -157,7 +158,11 @@ test.group('VectorStoreService: storage', (group) => {
   test('search scopes by (model, dim) and orders by cosine distance', async ({ assert }) => {
     const env = fakeVectorEnv({ dimension: 8 })
     const store = new VectorStoreService(env.deps)
-    await store.search(tenant, { model: 'm', vector: vec(8) }, { limit: 5 })
+    await store.search(
+      tenant,
+      { model: 'm', vector: vec(8) },
+      { limit: resolveRetrievalLimit(5, undefined) }
+    )
     const q = env.queries[0]!
     assert.match(q.sql, /WHERE tenant_binding = \? AND model = \? AND dim = \?/i)
     assert.match(q.sql, /ORDER BY embedding <=> \?::vector/i)

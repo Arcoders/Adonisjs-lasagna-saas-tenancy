@@ -7,7 +7,6 @@ import {
   AI_TOKENS_QUOTA,
   DEFAULT_INGESTION_MAX_BYTES,
   DEFAULT_INGESTION_TIMEOUT_MS,
-  DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK,
   EMBEDDING_COUNT_QUOTA,
 } from '../config/constants.js'
 import type VectorStoreService from './vector_store_service.js'
@@ -15,6 +14,7 @@ import { providerHealthCode } from '../egress/provider_circuit.js'
 import type { ProviderAdmission } from '../egress/provider_circuit.js'
 import { classifyThrownEgressFailure } from '../egress/egress_outcome.js'
 import { settleTokens } from '../cost/money.js'
+import { estimateEmbeddingTokens, resolveCostSettings } from '../cost/cost_gate.js'
 import { providerKeyFingerprint, type AiRateLimitFingerprint } from '../cost/ai_rate_limiter.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../egress/provider_circuit.js'
 import {
@@ -159,8 +159,17 @@ export default class EmbeddingIngestionService {
       throw new AIException('invalid_request', 'an ingest needs a non-empty input or a sourceUrl')
     }
 
-    const perChunk = this.deps.config?.maxEmbeddingTokens ?? DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK
-    const worstCase = texts.length * perChunk
+    // Q3: THE SAME BOUND AND THE SAME DIVISOR AS THE CURRENCY SIDE, which reads `promptChars`
+    // four lines below from this very sum. It was `texts.length * maxEmbeddingTokens`, so a
+    // `sourceUrl` document arriving as ONE text reserved one chunk's worth of tokens whatever
+    // its size, and `maxEmbeddingTokens` was a free-standing 512 that no bound and no divisor
+    // produced. The knob is still the host's say in the matter and it is now a FLOOR the boot
+    // relation holds above the derivation, rather than the figure itself.
+    const promptChars = texts.reduce((total, text) => total + text.length, 0)
+    const worstCase = Math.max(
+      estimateEmbeddingTokens(promptChars, resolveCostSettings(this.deps.aiConfig?.cost)),
+      this.deps.config?.maxEmbeddingTokens ?? 0
+    )
 
     // Priced egress, so the currency gate runs before both reservations. The estimate is
     // over the RESOLVED texts, which is why it sits after the document fetch: a `sourceUrl`
@@ -170,7 +179,7 @@ export default class EmbeddingIngestionService {
         tenant,
         provider: this.deps.provider.name,
         model: request.model ?? this.deps.config?.defaultModel ?? '',
-        promptChars: texts.reduce((total, text) => total + text.length, 0),
+        promptChars,
         // An embedding produces a vector, not tokens: the whole estimate is the input side.
         maxOutputTokens: 0,
         signal,
@@ -265,12 +274,17 @@ export default class EmbeddingIngestionService {
     // queues a job and dials nothing, so it records no outcome and holds no probe.
     void this.deps.circuit.admit(this.circuitKey, tenant.id)
 
+    // Q3: ONE name for the bound both halves of this reservation read. A submit has no document
+    // yet, so what it is subject to is the byte ceiling, and writing it twice is how the currency
+    // side came to price a megabyte while the token side reserved 512 tokens for it.
+    const submitChars = this.deps.config?.ingestionMaxBytes ?? DEFAULT_INGESTION_MAX_BYTES
+
     const plan = await enforceCostGate(
       {
         tenant,
         provider: this.deps.provider.name,
         model: request.model ?? this.deps.config?.defaultModel ?? '',
-        promptChars: this.deps.config?.ingestionMaxBytes ?? DEFAULT_INGESTION_MAX_BYTES,
+        promptChars: submitChars,
         maxOutputTokens: 0,
         // Q6: threaded from the controller, which is the submit's own request. A submit that the
         // client abandoned should not still be waiting on a price book, and the deadline bounds it
@@ -312,12 +326,19 @@ export default class EmbeddingIngestionService {
       )
     }
 
-    // A `sourceUrl` ingest resolves to exactly one chunk (the drained document),
-    // so unlike the currency side this worst case is exact rather than a bound.
-    const perChunk = this.deps.config?.maxEmbeddingTokens ?? DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK
+    // Q3: the document is not in hand at a submit, so the character bound the request is
+    // subject to IS `ingestionMaxBytes` -- which is the very number the currency side of this
+    // function passes as `promptChars` twenty lines above. That asymmetry was the defect: one
+    // half of one reservation priced a megabyte and the other reserved 512 tokens for it. The
+    // old comment here called the per-chunk figure "exact rather than a bound", which was true
+    // of a chunk and false of this path, where the drained document is the chunk.
+    const tokenCeiling = Math.max(
+      estimateEmbeddingTokens(submitChars, resolveCostSettings(this.deps.aiConfig?.cost)),
+      this.deps.config?.maxEmbeddingTokens ?? 0
+    )
     let tokenReservation: QuotaReservation
     try {
-      tokenReservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, perChunk)
+      tokenReservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, tokenCeiling)
     } catch (error) {
       // Money first, tokens second, and the money comes back if the tokens refuse.
       if (costReservation) await this.deps.quota.release(costReservation).catch(() => {})
