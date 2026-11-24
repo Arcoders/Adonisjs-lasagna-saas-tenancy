@@ -472,7 +472,9 @@ export default class AiCompanionController {
           await this.#auditStream(tenant.id, auth.principalHash, opened, result, startedAt)
         },
       },
-      auditFailure: ({ tenant }, error) => this.#exitAttach(tenant.id, identity, error),
+      // R7. One row, as before; an attach opens no intent at all, so the receipt is null here
+      // on every path.
+      auditFailureFor: ({ tenant }, _opened, error) => this.#exitAttach(tenant.id, identity, error),
     })
   }
 

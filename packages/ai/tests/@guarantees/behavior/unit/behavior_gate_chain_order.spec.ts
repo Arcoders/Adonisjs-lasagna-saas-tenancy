@@ -60,6 +60,16 @@ function recordingChain(
     replayServes?: boolean
     performThrows?: unknown
     validateThrows?: unknown
+    /** R7: how many intent rows the stage writes. One, like every operation but embed. */
+    intentRows?: number
+    /** R7: throw from the intent stage after this many rows have been opened. */
+    intentThrowsAfter?: number
+    /**
+     * R7: append a row at this index and DO NOT mint a receipt for it, which is the invariant's
+     * own declared residue. A guard cannot plant what a type closes, so this plants what it does
+     * not.
+     */
+    intentSkipsMintAt?: number
   } = {}
 ) {
   const { ctx, responseFacade } = fakeHttpContext({
@@ -76,6 +86,10 @@ function recordingChain(
     return resolveTenant()
   }
   const failures: unknown[] = []
+  /** R7: the source of each intent the failure path was addressed to, in order. */
+  const openedAtFailure: (string | null)[] = []
+  /** R7: every row the intent stage appended, mint or no mint. */
+  const appended: string[] = []
   const liveness = new TenantLivenessWatcher()
 
   const run = () =>
@@ -114,20 +128,29 @@ function recordingChain(
           trace.push('cost')
           return 'cost'
         },
-        intent: async () => {
+        intent: async ({ open }) => {
           trace.push('intent')
+          // R7 (D13-I7): the stage APPENDS a row and MINTS a receipt for it, as two statements,
+          // which is what lets a case plant the invariant's declared residue by skipping one mint.
+          const rows = overrides.intentRows ?? 1
+          for (let i = 0; i < rows; i++) {
+            if (overrides.intentThrowsAfter === i) throw new Error('the intent store died')
+            appended.push(`doc-${i}`)
+            if (overrides.intentSkipsMintAt !== i) open(`doc-${i}`)
+          }
         },
         perform: async () => {
           trace.push('perform')
           if (overrides.performThrows) throw overrides.performThrows
         },
       },
-      auditFailure: async (_run, error) => {
+      auditFailureFor: async (_run, opened, error) => {
         failures.push(error)
+        openedAtFailure.push(opened === null ? null : opened.source)
       },
     })
 
-  return { run, responseFacade, failures, liveness }
+  return { run, responseFacade, failures, openedAtFailure, appended, liveness }
 }
 
 test.group('the AI gate chain runs the order it publishes', () => {
@@ -201,6 +224,91 @@ test.group('the AI gate chain runs the order it publishes', () => {
     await assert.rejects(() => run(), /cannot read properties of undefined/)
     assert.deepEqual(failures, [bug])
     assert.isUndefined(responseFacade.sentStatus, 'a bug never becomes a tidy JSON error')
+  })
+
+  /**
+   * R7 (D13-I7). A refusal BEFORE the intent stage writes ONE failure row addressed to nothing,
+   * not N addressed to documents that have no intent row.
+   *
+   * The defect: `auditFailure` was handed the request's base and nothing else, so an operation
+   * that writes N intent rows reconstructed the fan-out from whatever data it had. The embed
+   * controller reconstructed it from `batchSources`, a DATA variable that says nothing about how
+   * many rows were written, and its own docblock promised "one failure row per document that got
+   * an intent row" with no mechanism behind the sentence.
+   */
+  test('R7: a refusal before the intent stage writes ONE failure row, addressed to null', async ({
+    assert,
+  }) => {
+    const trace: string[] = []
+    const refusal = new AIException('rate_limited', 'the tenant is over its per-minute policy')
+    const { run, failures, openedAtFailure } = recordingChain(trace, { validateThrows: refusal })
+
+    await run()
+
+    assert.notInclude(trace, 'intent', 'the intent stage never ran')
+    assert.deepEqual(failures, [refusal])
+    assert.deepEqual(
+      openedAtFailure,
+      [null],
+      'one row and it names no document, because no document has an intent row to close'
+    )
+  })
+
+  /**
+   * R7's exact half: the fan-out is the set of rows that EXIST, whatever stage threw and wherever
+   * inside a loop it threw. The first design answered this with a stage ORDINAL, which is deleted
+   * rather than repaired: an ordinal names the last COMPLETED stage, so it cannot tell a throw
+   * after twelve rows from a throw after none.
+   */
+  test('R7: a throw PART WAY through the intent loop closes exactly the rows it opened', async ({
+    assert,
+  }) => {
+    const trace: string[] = []
+    const { run, failures, openedAtFailure } = recordingChain(trace, {
+      intentRows: 25,
+      intentThrowsAfter: 12,
+    })
+
+    await assert.rejects(() => run(), /the intent store died/)
+
+    assert.lengthOf(failures, 12, 'twelve rows were written, so twelve are closed')
+    assert.deepEqual(
+      openedAtFailure,
+      Array.from({ length: 12 }, (_unused, i) => `doc-${i}`),
+      'and each one names the document it was opened for, in the order it was opened'
+    )
+  })
+
+  /**
+   * R7's declared residue, planted. The type does not force the intent stage to call `open()` for
+   * every row it appends, so an author can append a row without minting a handle. Closing it
+   * properly would mean handing the stage an appender that mints as a side effect of appending,
+   * which merges two seams this chain deliberately keeps apart.
+   */
+  test('R7: a row appended with no mint is invisible to the fan-out, which is the known residue', async ({
+    assert,
+  }) => {
+    const trace: string[] = []
+    // TWELVE ROWS APPENDED AND ELEVEN MINTED, which is the residue and not a mid-loop throw: the
+    // first version of this case used `intentThrowsAfter: 11`, which reproduces the case above and
+    // asserts nothing about a missing mint. A case whose name says it watches the residue while it
+    // watches the previous property is the inert witness this bundle keeps measuring.
+    const { run, openedAtFailure, appended } = recordingChain(trace, {
+      intentRows: 12,
+      intentSkipsMintAt: 5,
+      performThrows: new Error('the provider died'),
+    })
+
+    await assert.rejects(() => run())
+
+    assert.lengthOf(appended, 12, 'twelve rows exist')
+    assert.lengthOf(
+      openedAtFailure,
+      11,
+      'the fan-out is the set of MINTS, so a row appended without one leaves an intent nothing ' +
+        'closes. That is stated in the invariant and in `gate_chain.ts`, and it is one line in ' +
+        'one stage rather than something a type here reaches.'
+    )
   })
 
   test('the liveness handle is released whatever happened', async ({ assert }) => {

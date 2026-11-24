@@ -214,7 +214,11 @@ export interface AiGateStages<TAuth, TBody, TSel, TCost> {
    */
   readonly cost: ((run: AiGateLive<TAuth, TBody, TSel>) => Promise<TCost>) | null
   /** The durable pre-flight row. Fail-closed by being on the chain before `perform`. */
-  readonly intent: ((run: AiGatePriced<TAuth, TBody, TSel, TCost>) => Awaitable<void>) | null
+  readonly intent:
+    | ((
+        run: AiGatePriced<TAuth, TBody, TSel, TCost> & { readonly open: OpenIntent }
+      ) => Awaitable<void>)
+    | null
   /** The work, its settled attribution, and the response. Required. */
   readonly perform: (run: AiGatePriced<TAuth, TBody, TSel, TCost>) => Promise<void>
 }
@@ -250,6 +254,65 @@ void STAGES_COVER_THE_ORDER
 export type AiGateOperationName = AiOperationName | 'companion'
 
 /** One operation's whole chain: what it is, what it needs, and what it supplies. */
+/**
+ * R7 (D13-I7). The receipt for an intent row that WAS written, and the only thing a failure row
+ * may be addressed to.
+ *
+ * ## THE DEFECT WAS A MISSING CARRIER ON A SEAM FOUR OPERATIONS SHARE
+ *
+ * `auditFailure` was handed the request's base and nothing else, so an operation that writes N
+ * intent rows had to reconstruct the fan-out from whatever data it had lying around. The embed
+ * controller reconstructed it from `batchSources`, a DATA variable that says nothing about how
+ * many rows were written: a batch refused BEFORE the intent stage wrote N failure rows closing
+ * zero intent rows, and its own docblock promised "one failure row per document that got an intent
+ * row" with no mechanism behind the sentence.
+ *
+ * The misinference is available to every future operation, which is why the fix is on the seam
+ * rather than in that controller. The first design answered it with a stage ORDINAL, and that is
+ * deleted rather than repaired: an ordinal names the last COMPLETED stage, while the intent stage
+ * writes N rows in an unguarded loop, so an ordinal cannot tell a throw after three rows from a
+ * throw after none. Only the code that wrote a row knows a row was written.
+ *
+ * ## NOMINAL BY A PRIVATE FIELD
+ *
+ * The class is unexported and carries a `#private` field, so `const sources = batchSources.length
+ * > 0 ? batchSources : [null]` has nothing to be: there is no spelling of this type a call site
+ * can construct, and a handle is obtainable only from the `open` the runner passes into the intent
+ * stage.
+ *
+ * ## WHAT IS NOT CLOSED
+ *
+ * The type does not force the intent stage to call `open()` for every row it appends. An author
+ * can append a row without minting a handle; that is one line in one stage, it is what the third
+ * mutant plants, and closing it properly would mean handing the stage an appender that mints as a
+ * side effect of appending, which merges two seams this chain deliberately keeps apart.
+ */
+class RecordedIntent {
+  /** The field that makes this type nominal. */
+  #source: string | null
+
+  constructor(source: string | null) {
+    this.#source = source
+  }
+
+  /** What the row was opened FOR: a document source, or null when the operation names none. */
+  get source(): string | null {
+    return this.#source
+  }
+}
+
+/** A receipt for one intent row the operation actually wrote. Minted by {@link OpenIntent} alone. */
+export type OpenedIntent = RecordedIntent
+
+/**
+ * The handle the runner passes into the intent stage: call it once per row you append.
+ *
+ * It RECORDS as well as mints, so the runner knows how many rows exist without asking the
+ * operation, which is the half that makes the fan-out exact whatever stage threw and wherever
+ * inside a loop it threw.
+ */
+export type OpenIntent = (source?: string | null) => OpenedIntent
+
 export interface AiGateChain<TAuth, TBody, TSel, TCost> {
   /** Names the endpoint in the conflict guard's metadata and in the operation MAC. */
   readonly op: AiGateOperationName
@@ -271,7 +334,11 @@ export interface AiGateChain<TAuth, TBody, TSel, TCost> {
    * The tenant is the one exception because the composer resolved it on the
    * operation's behalf, and every attribution row needs it.
    */
-  readonly auditFailure: (run: AiGateBase, error: unknown) => Promise<void>
+  readonly auditFailureFor: (
+    run: AiGateBase,
+    opened: OpenedIntent | null,
+    error: unknown
+  ) => Promise<void>
 }
 
 /**
@@ -296,6 +363,14 @@ export async function runAiGateChain<TAuth, TBody, TSel, TCost>(
   chain: AiGateChain<TAuth, TBody, TSel, TCost>
 ): Promise<void> {
   const { ctx, config, stages } = chain
+  // R7. What the intent stage recorded, in the order it recorded it. The runner owns this list
+  // and the operation never sees it.
+  const opened: OpenedIntent[] = []
+  const open: OpenIntent = (source = null) => {
+    const intent = new RecordedIntent(source)
+    opened.push(intent)
+    return intent
+  }
 
   // `tenant` and `access`, outside the audited path. A caller the membership gate
   // refuses is not a request that happened: it has no attribution to write, and
@@ -341,7 +416,10 @@ export async function runAiGateChain<TAuth, TBody, TSel, TCost>(
     const cost = stages.cost ? await stages.cost(live) : (null as TCost)
     const priced: AiGatePriced<TAuth, TBody, TSel, TCost> = { ...live, cost }
 
-    if (stages.intent) await stages.intent(priced)
+    // R7. The intent stage gets a MINT, and what it mints is what the catch below loops over.
+    // Nothing hands the operation a list, so writing N failure rows for zero intent rows is not a
+    // shape an operation can express: there is no N in scope.
+    if (stages.intent) await stages.intent({ ...priced, open })
 
     await stages.perform(priced)
   } catch (error) {
@@ -355,7 +433,13 @@ export async function runAiGateChain<TAuth, TBody, TSel, TCost>(
     // the two paths that are not rendered: a non-`AIException`, which was never this chain's to
     // answer, and a refusal past the commit point, where a JSON body would break a stream.
     await renderAiRefusal(ctx, error, async () => {
-      await chain.auditFailure(base, error)
+      // R7. ONE FAILURE ROW PER INTENT ROW THE OPERATION ACTUALLY OPENED, or one row with `null`
+      // when it opened none. The set of failure rows becomes the set of intent rows whatever
+      // stage threw and wherever inside a loop it threw, which is what a data variable like
+      // `batchSources` could never say: a batch refused before the intent stage wrote N failure
+      // rows closing zero intent rows.
+      if (opened.length === 0) await chain.auditFailureFor(base, null, error)
+      else for (const intent of opened) await chain.auditFailureFor(base, intent, error)
     })
     return
   } finally {

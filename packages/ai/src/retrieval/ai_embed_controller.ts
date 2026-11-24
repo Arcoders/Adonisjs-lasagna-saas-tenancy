@@ -181,13 +181,21 @@ export default class AiEmbedController {
         // ingest reserves budget, ships documents to a remote backend and writes
         // rows; a crash between the provider call and the settled write would
         // otherwise leave no record that any of it happened.
-        intent: async ({ tenant, body }) => {
+        intent: async ({ tenant, body, open }) => {
           // One row per DOCUMENT, which for a batch is N rows before the 202. The
           // alternative, one row for the batch, would leave the worker's per-item
           // completion rows with nothing to close and no way to tell a document
           // that was never attempted from one that was.
+          //
+          // R7 (D13-I7). `open(source)` IS CALLED BESIDE EVERY APPEND, and the runner's own list
+          // of what it minted is what the failure path fans out over. The loop still iterates a
+          // data variable HERE, which is correct: this is the code that decides how many rows to
+          // write. What it no longer does is let the FAILURE path re-derive that number from the
+          // same variable, which is where it was wrong, because `batchSources` says nothing about
+          // how many rows were actually appended before a throw.
           const sources = body.items.length > 0 ? batchSources : [body.source]
           for (const source of sources) {
+            open(source)
             await this.#audit().append({
               ...this.#auditBase(tenant.id, principal, source),
               model: body.model ?? null,
@@ -271,25 +279,24 @@ export default class AiEmbedController {
           })
         },
       },
-      auditFailure: async ({ tenant }, error) => {
-        // One failure row per document that got an intent row, so a refused batch
-        // leaves a readable chain instead of N open intents and one row that names
-        // nothing. `batchSources` is empty for a single ingest and for a batch that
-        // failed before it was parsed, which is the same single-row shape as before.
-        const sources = batchSources.length > 0 ? batchSources : [null]
-        for (const source of sources) {
-          await this.#auditFailure(
-            {
-              tenantId: tenant.id,
-              actorHash: auditPrincipalMac(tenant.id, principal),
-              // `requestedSource` is the one a single ingest named, and it is null for a batch
-              // and for a request that died before `validate`, which is what the null row means.
-              sourceHash: auditSourceMac(tenant.id, source ?? requestedSource),
-            },
-            requestedModel,
-            error
-          )
-        }
+      // R7. ONE ROW, AND THE LOOP IS GONE. The docblock this replaces promised "one failure row
+      // per document that got an intent row" and had no mechanism behind the sentence: it
+      // reconstructed the fan-out from `batchSources`, a data variable that says nothing about
+      // how many rows were written, so a batch refused BEFORE the intent stage wrote N failure
+      // rows closing zero intent rows. The runner calls this once per intent the stage actually
+      // opened, so there is no N in scope to get wrong, and the promise is the type's statement.
+      auditFailureFor: async ({ tenant }, opened, error) => {
+        await this.#auditFailure(
+          {
+            tenantId: tenant.id,
+            actorHash: auditPrincipalMac(tenant.id, principal),
+            // `requestedSource` is the one a single ingest named, and it is null for a batch and
+            // for a request that died before `validate`, which is what the null row means.
+            sourceHash: auditSourceMac(tenant.id, opened?.source ?? requestedSource),
+          },
+          requestedModel,
+          error
+        )
       },
     })
   }

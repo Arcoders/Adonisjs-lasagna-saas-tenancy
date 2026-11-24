@@ -731,7 +731,9 @@ export default class AiExtractController {
           ctx.response.status(200).send(answer)
         },
       },
-      auditFailure: async ({ tenant }, error) => {
+      // R7. One row, as before. See `gate_chain.ts`: the rename is what made the compiler name
+      // all four implementations so each was rewritten against the new shape in one change.
+      auditFailureFor: async ({ tenant }, _opened, error) => {
         const code = error instanceof AIException ? error.aiCode : null
         // The writer already tripped its own guard on an audit outage, and
         // re-auditing only fails again and double-trips it.

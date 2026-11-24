@@ -143,7 +143,9 @@ export default class AiRetrieveController {
           ctx.response.status(200).send({ matches: result.matches })
         },
       },
-      auditFailure: ({ tenant }, error) =>
+      // R7. One row, as before: this operation opens exactly one intent, so the receipt is
+      // read by nothing here and the shape is what changed.
+      auditFailureFor: ({ tenant }, _opened, error) =>
         this.#auditFailure(
           { tenantId: tenant.id, actorHash: auditPrincipalMac(tenant.id, principal) },
           requestedModel,
