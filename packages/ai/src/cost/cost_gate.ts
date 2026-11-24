@@ -1,4 +1,5 @@
 import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import type { AiGuardReasonOf } from '../guards/ai_guard_registry.js'
 import AIException from '../runtime/ai_exception.js'
 import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,
@@ -649,6 +650,13 @@ export type AiUnpricedReason =
   // boot one because the crossing needs the price book, which the host fetches per request.
   | 'estimate_unrepresentable'
 
+/**
+ * THE SLICE IS GONE HERE TOO, and this is the site that explains the `derived` arm of
+ * {@link AiGuardReasons}. `AiUnpricedReason` is a nine-member closed union whose longest word is
+ * 24 characters, and `reason.slice(0, 64)` over it bounded nothing while widening the payload to
+ * `string`. So a vocabulary another type already owned reached the event bus as free-form text,
+ * and this registry could not have named an owner for it while that line stood.
+ */
 function denyUnpriced(
   tenant: TenantModelContract,
   reason: AiUnpricedReason,
@@ -656,16 +664,27 @@ function denyUnpriced(
 ): never {
   emitAiGuardEvent('guard.ai_cost_price_unknown', {
     tenantId: tenant.id,
-    metadata: { reason: reason.slice(0, AI_GUARD_METADATA_MAX_CHARS) },
+    metadata: { reason },
   })
   throw new AIException('cost_price_unknown', message)
 }
 
-/** Refuse a request whose worst case is over the per-request cap. See {@link denyUnpriced}. */
-function denyOverCap(tenant: TenantModelContract, reason: string, message: string): never {
+/**
+ * Refuse a request whose worst case is over the per-request cap. See {@link denyUnpriced}.
+ *
+ * ONE WORD, AND THE SLICE IS GONE. The bound was applied to a `string` parameter whose single
+ * caller passes a literal, so it bounded nothing and cost the type: B5 of `13-config-boot.md`
+ * narrows this from the registry, and `AI_GUARD_METADATA_MAX_CHARS` belongs on a value a model or
+ * a host authored rather than on a word written twelve lines away.
+ */
+function denyOverCap(
+  tenant: TenantModelContract,
+  reason: AiGuardReasonOf<'guard.ai_cost_cap_exceeded'>,
+  message: string
+): never {
   emitAiGuardEvent('guard.ai_cost_cap_exceeded', {
     tenantId: tenant.id,
-    metadata: { reason: reason.slice(0, AI_GUARD_METADATA_MAX_CHARS) },
+    metadata: { reason },
   })
   throw new AIException('cost_cap_exceeded', message)
 }

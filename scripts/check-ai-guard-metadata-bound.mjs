@@ -118,9 +118,116 @@ export function sourceFiles(dir) {
   return out
 }
 
-/** Comments blanked, so a numeral inside a sentence about the numeral is not a site. */
+/**
+ * Comments AND string literals blanked, so a numeral inside a sentence about the numeral is not a
+ * site.
+ *
+ * THE SENTENCE ABOVE WAS THIS FUNCTION'S DOCBLOCK BEFORE IT WAS TRUE OF STRINGS, and B5 of
+ * `13-config-boot.md` is what found it: `guards/ai_guard_registry.ts` gained a `reasons` row whose
+ * `why` argues, in prose, that `reason.slice(0, 64)` over a nine-member closed union bounded
+ * nothing, and rule 3 read that sentence as a bare slice bound and went red over the registry. The
+ * intent was already written down here; only comments were covered.
+ *
+ * It is the same hole D9's `check-ai-no-count-cast.mjs` had and the same answer: the compiler reads
+ * six words of text, so a bound inside a string literal is not a bound anywhere, and the repair is
+ * a wider strip rather than an admitted-file row. An exemption for this file would have been a door
+ * a real bare slice could walk through.
+ *
+ * ONE PASS AND LENGTH-PRESERVING. A single scanner rather than two regexes, because a `//` inside a
+ * string is not a comment and a quote inside a comment does not open a string, and the two cannot
+ * be sequenced without one of them being wrong. Length is preserved for every blanked span,
+ * including the block comments the previous version collapsed to one space: no rule here reads an
+ * offset today, and a strip that changes length cannot be mixed with a parse, which is a defect
+ * this repository has already shipped once.
+ */
 export function stripComments(text) {
-  return text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1')
+  const blank = (span) => span.replace(/[^\n]/g, ' ')
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const two = text.slice(i, i + 2)
+    // NO `[^:]` GUARD, AND ITS REMOVAL IS THE POINT. The old regex needed one because it ran over
+    // raw text, where `"a://b"` read as a comment opener; this scanner reaches the opening quote
+    // first and blanks the string, so the URL can never be seen as a comment. Keeping the guard
+    // would now be strictly worse: a real comment written `cond ? 1 ://why` is preceded by a colon
+    // and would survive the strip as code.
+    if (two === '//') {
+      const end = text.indexOf('\n', i)
+      const stop = end === -1 ? text.length : end
+      out += blank(text.slice(i, stop))
+      i = stop
+      continue
+    }
+    if (two === '/*') {
+      const end = text.indexOf('*/', i + 2)
+      const stop = end === -1 ? text.length : end + 2
+      out += blank(text.slice(i, stop))
+      i = stop
+      continue
+    }
+    const quote = text[i]
+    if (quote === "'" || quote === '"') {
+      // Walk to the closing quote, stepping over a backslash escape as two characters so that
+      // `'it\'s 64'` does not close early and leave the rest of the line read as code. Getting
+      // that wrong is fail-OPEN, because the blanking would then run past the string and swallow a
+      // real `slice(0, 64)` after it, which is what a first version of this did.
+      let j = i + 1
+      while (j < text.length && text[j] !== quote) j += text[j] === '\\' ? 2 : 1
+      const closed = j < text.length
+      // Both quotes kept, contents blanked: a reader of the stripped text still sees that a string
+      // was there, and rule 4 matches on `slice(0, …)` rather than on a quote. An unterminated
+      // string blanks to the end, which is the fail-closed direction for a file that does not parse.
+      out += quote + blank(text.slice(i + 1, j)) + (closed ? quote : '')
+      i = closed ? j + 1 : j
+      continue
+    }
+    if (quote === '`') {
+      // A TEMPLATE'S SUBSTITUTIONS ARE CODE AND ITS CHUNKS ARE NOT, and conflating the two is
+      // fail-open. `async/batch_offload.ts` writes
+      // `` `payload_unknown_field:${unknown.sort().join(',').slice(0, 64)}` ``, a real bare bound
+      // living inside a template, and a first version of this blanked the whole literal and lost
+      // it. Rule 3's reverse direction is what said so: ADMITTED_BARE declared the file and the
+      // rule reported that it no longer writes the numeral, which is the arm that exists precisely
+      // so a strip cannot quietly go blind.
+      out += '`'
+      i++
+      while (i < text.length && text[i] !== '`') {
+        if (text[i] === '\\') {
+          out += blank(text.slice(i, i + 2))
+          i += 2
+          continue
+        }
+        if (text.slice(i, i + 2) === '${') {
+          // Kept verbatim, and nested by depth so a substitution containing an object literal or
+          // another template closes at the right brace.
+          let depth = 0
+          let j = i + 1
+          for (; j < text.length; j++) {
+            if (text[j] === '{') depth++
+            else if (text[j] === '}') {
+              depth--
+              if (depth === 0) break
+            }
+          }
+          const stop = Math.min(j + 1, text.length)
+          // Recursed, so a string or a comment INSIDE the substitution is still blanked.
+          out += '${' + stripComments(text.slice(i + 2, stop - 1)) + (j < text.length ? '}' : '')
+          i = stop
+          continue
+        }
+        out += text[i] === '\n' ? '\n' : ' '
+        i++
+      }
+      if (i < text.length) {
+        out += '`'
+        i++
+      }
+      continue
+    }
+    out += text[i]
+    i++
+  }
+  return out
 }
 
 /** Rule 1: the declaration, exactly once, as a literal, in its one home. */
@@ -390,6 +497,65 @@ function selfTest() {
     auditBareSlices([{ path: 'packages/ai/src/async/one.ts', source: 's.slice(0, 64)\n' }], admitted, '64')
       .length === 0
   )
+  // B5 of `13-config-boot.md` found the hole these four close: the strip blanked comments only, so
+  // a sentence ABOUT the numeral written in a string literal read as a bare slice bound. The
+  // registry's `reasons` row argues in prose that `reason.slice(0, 64)` over a closed union bounded
+  // nothing, and rule 3 went red over it.
+  check(
+    'r3 a bound inside a string literal is not a bound',
+    auditBareSlices(
+      [{ path: 'packages/ai/src/x.ts', source: "const why = 'it wrote s.slice(0, 64) and bounded nothing'\n" }],
+      {},
+      '64'
+    ).length === 0
+  )
+  check(
+    'r3 a bound inside a template literal is not a bound either',
+    auditBareSlices(
+      [{ path: 'packages/ai/src/x.ts', source: 'const why = `s.slice(0, 64)`\n' }],
+      {},
+      '64'
+    ).length === 0
+  )
+  // The fail-open direction, which is the one that matters: blanking a string must stop AT the
+  // closing quote. An escape handled wrong swallows the rest of the line, and a real bare bound
+  // after a string with an apostrophe in it would go unseen.
+  check(
+    'r3 a real bound after a string carrying an escaped quote still fails',
+    only(
+      auditBareSlices(
+        [
+          {
+            path: 'packages/ai/src/x.ts',
+            source: "const why = 'it" + String.fromCharCode(92) + "'s fine'\ns.slice(0, 64)\n",
+          },
+        ],
+        {},
+        '64'
+      ),
+      'writes the bound out as the numeral 64'
+    ).length === 1
+  )
+  check(
+    'r3 a real bound after a string containing a comment opener still fails',
+    only(
+      auditBareSlices(
+        [{ path: 'packages/ai/src/x.ts', source: 'const why = "a // b"\ns.slice(0, 64)\n' }],
+        {},
+        '64'
+      ),
+      'writes the bound out as the numeral 64'
+    ).length === 1
+  )
+  // Length preservation, held rather than assumed. No rule here reads an offset today, and the
+  // previous strip collapsed a block comment to one space, so this pins the property before
+  // somebody writes a rule that does.
+  check(
+    'the strip preserves length',
+    ['s.slice(0, 64)', "const a = 'x 64'", '/* 64 */ s.slice(0, 64)', '// 64\ns.slice(0, 64)'].every(
+      (source) => stripComments(source).length === source.length
+    )
+  )
   check(
     'r3 a declaration with no site fails',
     only(
@@ -464,11 +630,32 @@ function selfTest() {
 
   check(
     'the comment stripper leaves code either side of a block comment',
-    stripComments('a /* x */ b') === 'a   b'
+    // Asserted as the property this case is NAMED for rather than as the exact width. The strip
+    // is length-preserving since B5, so a block comment blanks to its own span instead of
+    // collapsing to one space, and pinning `'a   b'` made this case a pin on the spacing too.
+    /^a {9}b$/.test(stripComments('a /* x */ b'))
   )
-  check('the comment stripper keeps a protocol-relative URL', stripComments('const u = "a://b"').includes('://b'))
+  // THIS CASE CHANGED ITS SUBJECT IN B5 AND KEPT ITS PROPERTY. It used to assert that a URL inside
+  // a string SURVIVES the strip, which was the only way to express "a `//` after a colon is not a
+  // comment" while strings were left alone. Strings are blanked now, so the URL cannot survive; the
+  // property it was protecting is that the `//` must not be read as a comment and swallow the rest
+  // of the line, which is what the closing quote proves.
+  check(
+    'a URL inside a string is not read as a comment opener',
+    stripComments('const u = "a://b"\ns.slice(0, 64)') === 'const u = "     "\ns.slice(0, 64)'
+  )
+  check(
+    'and a real comment written after a colon is still stripped',
+    stripComments('const n = c ? 1 ://why\n2') === 'const n = c ? 1 :     \n2'
+  )
+  // The template arm, which is the one that was fail-open: a substitution is code and its chunks
+  // are not. `async/batch_offload.ts` is the real site this case is derived from.
+  check(
+    'a template substitution survives the strip while its chunks do not',
+    stripComments("`payload:${x.join(',').slice(0, 64)}`") === "`        ${x.join(' ').slice(0, 64)}`"
+  )
 
-  const total = 34
+  const total = 41
   if (failures > 0) {
     console.error(`check-ai-guard-metadata-bound self-test: ${total - failures}/${total} cases passed`)
     return 1

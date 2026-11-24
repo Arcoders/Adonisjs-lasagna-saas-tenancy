@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
 import { crossFence, emitAiGuardEvent, leaveAnonymousReach } from '../guards/ai_guard_audit.js'
+import type { AiGuardReasonOf } from '../guards/ai_guard_registry.js'
 import { runAiGateChain } from '../access/gate_chain.js'
 import { httpStreamTarget } from '../stream/stream_extension.js'
 // From the kernel and no longer from the spine beside it: `stream_extension.ts` stopped declaring a
@@ -997,12 +998,20 @@ export default class AiCompanionController {
     }
   }
 
-  /** One emission site for every payload refusal, so the guard cannot be forgotten. */
+  /**
+   * One emission site for every payload refusal, so the guard cannot be forgotten.
+   *
+   * `reason` is typed FROM THE REGISTRY and not restated, which is B5 of `13-config-boot.md`
+   * reaching one step back from the emit site. It was `string`, and that one parameter is what
+   * made this guard's vocabulary open: every caller passes a literal, nine of them, and the
+   * helper in the middle erased all nine. A helper that bounds a payload is exactly where a
+   * vocabulary goes to die, so the type comes from the only place that enumerates it.
+   */
   #refusePayload(
     tenant: TenantModelContract,
     sessionId: string,
     code: PayloadRefusal,
-    reason: string
+    reason: AiGuardReasonOf<'guard.ai_companion_payload_rejected'>
   ): never {
     emitAiGuardEvent('guard.ai_companion_payload_rejected', {
       tenantId: tenant.id,

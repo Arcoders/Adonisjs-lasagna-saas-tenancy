@@ -5,6 +5,7 @@ import type { AIToolDefinition } from '../config/ai_provider_contract.js'
 import AIException from '../runtime/ai_exception.js'
 import { assertNever, tokenizeTenantId } from '@adonisjs-lasagna/sol/sdk'
 import { AI_GUARD_METADATA_MAX_CHARS, emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import type { AiGuardReasonOf } from '../guards/ai_guard_registry.js'
 import { checkToolDefinition } from '../config/tool_definition_shape.js'
 import {
   boundedHumanText,
@@ -889,8 +890,21 @@ export function isToolScope(value: unknown): value is ToolScope {
   return false
 }
 
-/** Emit `guard.ai_tool_denied` and throw `tool_denied`. Typed `never` so callers narrow. */
-function denyTool(tenantId: string, toolName: string, reason: string, cause?: unknown): never {
+/**
+ * Emit `guard.ai_tool_denied` and throw `tool_denied`. Typed `never` so callers narrow.
+ *
+ * `reason` comes from the registry rather than being restated, the same repair B5 of
+ * `13-config-boot.md` forced on the companion's payload refusal: four of this guard's nine words
+ * are written at emit sites that pass a literal straight to `emitAiGuardEvent`, and the other five
+ * arrived through this helper's `string` parameter, which is why the vocabulary read as open while
+ * every caller in the file was writing a word.
+ */
+function denyTool(
+  tenantId: string,
+  toolName: string,
+  reason: AiGuardReasonOf<'guard.ai_tool_denied'>,
+  cause?: unknown
+): never {
   emitAiGuardEvent('guard.ai_tool_denied', {
     tenantId,
     metadata: { tool: String(toolName).slice(0, AI_GUARD_METADATA_MAX_CHARS), reason },

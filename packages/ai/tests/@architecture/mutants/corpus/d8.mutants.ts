@@ -130,12 +130,21 @@ export const D8_MUTANTS = {
       // learned about pinning a spelling, met from the corpus side instead: the plant is still
       // exactly the shipped state, and what changed is that the site is now named. The event line
       // is the discriminator because it carries the guard id and no two rows share one.
+      //
+      // RE-ANCHORED AGAIN BY B5 OF `13-config-boot.md`, in the commit that moved it, which is the
+      // rule for a foreign row losing its line. B5 made `reasons` a required member of every
+      // registry entry and it lands between `dispatchPolicy` and `evidence`, so the four-line
+      // sequence stopped matching and rule 1 said so by name. THE ANCHOR NO LONGER REACHES
+      // `evidence:` at all: it stops at the line the plant deletes, which is one line shorter and
+      // spans no field a later rail can insert into. M4's lesson was that an anchor pinning a
+      // SHAPE is not an anchor; this one adds that an anchor spanning a gap is an anchor every
+      // future field walks through.
       anchor:
         "    event: 'isthmus:guard:ai_companion_payload_rejected:rejected',\n" +
-        "    severity: 'warn',\n    dispatchPolicy: 'count-only',\n    evidence: {",
+        "    severity: 'warn',\n    dispatchPolicy: 'count-only',\n",
       replacement:
         "    event: 'isthmus:guard:ai_companion_payload_rejected:rejected',\n" +
-        "    severity: 'warn',\n    evidence: {",
+        "    severity: 'warn',\n",
       caughtBy: {
         kind: 'none',
         ticket:

@@ -5,7 +5,7 @@ import type {
   GuardEmitOptions,
   GuardMetricSink,
 } from '@adonisjs-lasagna/sol/sdk'
-import { aiGuardEntry, type AiGuardId } from './ai_guard_registry.js'
+import { aiGuardEntry, type AiGuardId, type AiGuardReasonOf } from './ai_guard_registry.js'
 
 /**
  * The AI satellite's Isthmus guard-audit: one instance of the shared
@@ -111,7 +111,10 @@ export const setAiGuardMetricSink = audit.setMetricSink
  * the line BEFORE the guard's throw, never after. Must not read config:
  * config-phase guards trip before the app exists.
  */
-export function emitAiGuardEvent(id: AiGuardId, options: AiGuardEmitOptions = {}): void {
+export function emitAiGuardEvent<Id extends AiGuardId>(
+  id: Id,
+  options: AiGuardEmitOptionsFor<Id> = {}
+): void {
   // The anonymous-reach scope ORs into the caller's own `dispatch: false`, and the
   // direction is the whole safety argument: this can only ever SUPPRESS a broadcast and
   // never enable one, so a mis-scoped region costs alerting fidelity and can never
@@ -214,3 +217,32 @@ export function leaveAnonymousReach(proof: FenceCrossed): void {
 export type AiGuardMetricSink = GuardMetricSink
 export type AiGuardEmitOptions = GuardEmitOptions
 export type AiGuardCountersSnapshot = GuardCountersSnapshot<AiGuardId>
+
+/**
+ * {@link AiGuardEmitOptions} with `metadata.reason` narrowed to what this guard's registry entry
+ * declares. B5 of `13-config-boot.md`.
+ *
+ * The intersection is what makes this work and it is worth one sentence, because the obvious
+ * spelling does not. The kernel types `metadata` as
+ * `Record<string, string | number | boolean | null>`, so `reason` already resolves through the
+ * index signature; intersecting a narrower `reason` makes the property's type the INTERSECTION of
+ * the two, which is the declared words for a `'closed'` guard and `never` for a `'none'` one.
+ * Replacing the index signature instead would have forbidden the other eleven metadata keys the
+ * package passes beside a reason.
+ *
+ * THE NARROWING LIVES HERE AND NOT AT THE KERNEL EMITTER, which is this mechanism's first weak
+ * half and B5 says so in those words: `createGuardAudit`'s own `emit` still takes a plain
+ * `GuardEmitOptions`, so a satellite module that reached past this wrapper would be unnarrowed.
+ * Nothing does, and `check-ai-invariant-11.mjs` is what reads the emit sites.
+ *
+ * THE SECOND WEAK HALF IS THAT A REASON IS STILL OPTIONAL. A `'closed'` guard emitted with no
+ * reason at all compiles, and that is deliberate rather than overlooked: three ids pass a reason at
+ * some sites and not others today, and forcing one at the silent sites would have invented
+ * vocabulary for payloads nobody has designed. What this closes is a reason that is WRONG, not a
+ * reason that is absent.
+ */
+export type AiGuardEmitOptionsFor<Id extends AiGuardId> = Omit<AiGuardEmitOptions, 'metadata'> & {
+  readonly metadata?: Readonly<Record<string, string | number | boolean | null>> & {
+    readonly reason?: AiGuardReasonOf<Id>
+  }
+}
