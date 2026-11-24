@@ -223,11 +223,13 @@ export const AI_GUARD_REGISTRY = [
       kind: 'closed',
       words: [
         'middleware_missing',
+        'middleware_invalid',
         'config_missing',
         'no_membership_gate',
         'review_without_audit',
         'review_without_app_key',
         'companion_middleware_missing',
+        'companion_middleware_invalid',
         'companion_no_gate',
         'operations_not_a_list',
         'operations_empty',

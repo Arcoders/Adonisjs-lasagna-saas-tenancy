@@ -7,6 +7,7 @@ import {
   assertAiExtractReviewEvidenced,
   assertAiMountAllowed,
   isAbsentAiMiddleware,
+  parseAiMiddleware,
 } from '../../../../src/boot/mount_gate.js'
 import {
   __resetAiGuardCounters,
@@ -88,6 +89,97 @@ test.group('AI mount gate', (group) => {
     for (const present of ['auth', () => {}, [() => {}], { handle: () => {} }, ['auth']]) {
       assert.isFalse(isAbsentAiMiddleware(present))
     }
+    // B6's public-surface half. `false` is NOT absent, and the whole reason the parse is published
+    // beside the boolean is that these two answers are different facts: a host pre-checking a
+    // malformed chain used to read "absent" and go looking for the field they had already set.
+    assert.isFalse(isAbsentAiMiddleware(false))
+    assert.deepEqual(parseAiMiddleware(false), { ok: false, reason: 'not_an_entry' })
+    assert.deepEqual(parseAiMiddleware(undefined), { ok: false, reason: 'absent' })
+  })
+
+  test('parseAiMiddleware admits the three entry shapes and nothing else', ({ assert }) => {
+    const fn = (): void => {}
+    const named = { handle: (): void => {} }
+    // A single entry is normalised to a chain, so the sink below has one type and not two.
+    assert.deepEqual(parseAiMiddleware('auth'), { ok: true, chain: ['auth'] })
+    assert.deepEqual(parseAiMiddleware(fn), { ok: true, chain: [fn] })
+    assert.deepEqual(parseAiMiddleware(named), { ok: true, chain: [named] })
+    assert.deepEqual(parseAiMiddleware(['auth', fn, named]), {
+      ok: true,
+      chain: ['auth', fn, named],
+    })
+
+    // THE SHIPPED ENUMERATION ADMITTED EVERY ONE OF THESE, which is what makes this a mutant and
+    // not a restatement: the predicate it replaces listed the values it thought were bad, over a
+    // type owned by somebody else, so anything it had not thought of reached `group.use`.
+    for (const bad of [false, 0, {}, [false], [undefined], [null], [''], [{}], ['auth', false]]) {
+      assert.deepEqual(
+        parseAiMiddleware(bad),
+        { ok: false, reason: 'not_an_entry' },
+        `should be malformed: ${JSON.stringify(bad)}`
+      )
+    }
+  })
+
+  test('a malformed middleware chain refuses to mount (reason middleware_invalid)', async ({
+    assert,
+  }) => {
+    const bad = [false, 0, {}, [false], [undefined], [null], ['']]
+    for (const middleware of bad) {
+      assert.throws(
+        () => assertAiMountAllowed({ middleware: middleware as never }, aiWith()),
+        /is not a middleware chain/
+      )
+    }
+    await settle()
+    assert.lengthOf(captured, bad.length)
+    for (const payload of captured) {
+      assert.equal(payload.id, 'guard.ai_route_mount')
+      assert.equal(payload.metadata.reason, 'middleware_invalid')
+    }
+  })
+
+  test('and the same chain on the companion handoff refuses too', async ({ assert }) => {
+    // THE CASE THAT WAS RED ON THE SHIPPED TREE. The companion route is the one this package
+    // mounts with no principal on it, and its chain went through the same predicate, so every
+    // value above mounted an unauthenticated, body-carrying route behind a chain the router
+    // either skips or cannot run.
+    const bad = [false, 0, {}, [false], [undefined], [null], ['']]
+    for (const handoffMiddleware of bad) {
+      assert.throws(
+        () =>
+          assertCompanionMountAllowed(
+            {
+              middleware: ['tenantGuard'],
+              companion: { handoffMiddleware: handoffMiddleware as never },
+            },
+            aiWithCompanion({ enabled: true, acknowledgeNoCompanionGate: true })
+          ),
+        /is not a middleware chain/
+      )
+    }
+    await settle()
+    assert.lengthOf(captured, bad.length)
+    for (const payload of captured) {
+      assert.equal(payload.metadata.reason, 'companion_middleware_invalid')
+    }
+  })
+
+  test('an admitted mount hands back the parsed chain, which is what reaches group.use', ({
+    assert,
+  }) => {
+    // The half that makes the refusals worth having: `routes.ts` passes THIS value to
+    // `group.use`, so the sink no longer accepts `unknown`. A single entry arrives as a chain.
+    const single = assertAiMountAllowed(
+      { middleware: 'tenantGuard' },
+      aiWith({ authorizeAIAccess: () => true })
+    )
+    assert.deepEqual(single.chain, ['tenantGuard'])
+    const many = assertAiMountAllowed(
+      { middleware: ['tenantGuard', 'auth'] },
+      aiWith({ authorizeAIAccess: () => true })
+    )
+    assert.deepEqual(many.chain, ['tenantGuard', 'auth'])
   })
 
   test('an absent middleware chain refuses to mount (reason middleware_missing)', async ({
@@ -141,7 +233,12 @@ test.group('AI mount gate', (group) => {
       { middleware: ['auth'] },
       aiWith({ authorizeAIAccess: () => true })
     )
-    assert.deepEqual(result, {})
+    // `{ chain }` and no `warning`, since B6 widened the return to carry the parsed chain. The
+    // assertion is on the absence of a warning rather than on the whole object, because this case
+    // is about the posture being silent and `deepEqual(result, {})` made it also a pin on the
+    // return's shape, which is how it came to be the one case B6 reddened.
+    assert.deepEqual(result.chain, ['auth'])
+    assert.isUndefined(result.warning)
     await settle()
     assert.lengthOf(captured, 0)
   })

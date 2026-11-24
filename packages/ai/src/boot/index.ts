@@ -357,7 +357,15 @@ export type {
   AiRouteOperation,
   MultitenancyAiRoutesOptions,
 } from './mount_gate.js'
-export { aiMembershipGateRisk, isAbsentAiMiddleware } from './mount_gate.js'
+export {
+  aiMembershipGateRisk,
+  isAbsentAiMiddleware,
+  // B6 of `13-config-boot.md`, and the user's decision 3 of its section 8. Published BESIDE
+  // the boolean rather than instead of it: `isAbsentAiMiddleware` is already part of the
+  // surface and answers a real question, and leaving only the boolean is what forces a host
+  // pre-checking a chain to read "absent" for "malformed".
+  parseAiMiddleware,
+} from './mount_gate.js'
 
 // THE TYPES THIS ENTRY'S OWN SIGNATURES REACH, published rather than left forgotten.
 //

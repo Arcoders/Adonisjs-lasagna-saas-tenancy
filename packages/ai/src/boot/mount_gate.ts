@@ -148,16 +148,93 @@ export interface AiCompanionRouteOptions {
 }
 
 /**
+ * Why a middleware chain was refused. Two members and deliberately not one.
+ *
+ * B6 of `13-config-boot.md`. Folding these into a boolean is what told a host pre-checking a
+ * MALFORMED chain that their chain was absent, which is absence conflated with a value
+ * reintroduced at the public surface by the fix for a hand-rolled foreign contract.
+ */
+export type AiMiddlewareParseFailure = 'absent' | 'not_an_entry'
+
+/** A middleware chain that was admitted, or the reason it was not. */
+export type AiMiddlewareParse =
+  | { readonly ok: true; readonly chain: readonly AiMiddlewareEntry[] }
+  | { readonly ok: false; readonly reason: AiMiddlewareParseFailure }
+
+/**
+ * Admit a middleware chain, or say which way it was wrong.
+ *
+ * B6 of `13-config-boot.md`, and the construct it replaces is the reason this is a parse rather
+ * than a tidier predicate. {@link isAbsentAiMiddleware} used to enumerate the values it thought
+ * were BAD, over a type owned by somebody else: `undefined`, `null`, `''` and the empty array. So
+ * everything else was admitted, including `false`, `0`, `{}`, `[false]`, `[undefined]`, `[null]`
+ * and `['']`, each of which reaches `group.use` through the `as any` the router's typings require.
+ *
+ * WHAT THAT COSTS IS NOT TIDINESS, and it is worst exactly where the warning says it should be
+ * best. Under `acknowledgeNoMembershipGate: true` the mount gate's own warning states that the
+ * host chain is the only access control, so a chain the router silently skips in that posture is
+ * an unauthenticated, cost-bearing mount; on the companion handoff it is worse, because that route
+ * carries no principal at all by design.
+ *
+ * So this admits exactly the three shapes {@link AiMiddlewareEntry} names and refuses every other
+ * value, element-wise. The parse is DELIBERATELY INDEPENDENT of the router's behaviour: two lenses
+ * of the design round disagreed about whether `RouteGroup.use(false)` reads as the end of the chain
+ * or merely mounts a chain the router cannot run, and under a total parse the disagreement stops
+ * mattering. This rail did not verify `@adonisjs/http-server` and does not need to.
+ *
+ * Pure, so the mount-gate matrix unit-tests without the router service.
+ */
+export function parseAiMiddleware(value: unknown): AiMiddlewareParse {
+  if (value === undefined || value === null) return { ok: false, reason: 'absent' }
+  // The empty string and the empty array are ABSENT rather than malformed, which is the one place
+  // this parse keeps the shipped reading on purpose: a host that wrote `''` or `[]` left the chain
+  // out, and telling them it is malformed would send them looking for a bad entry.
+  if (value === '') return { ok: false, reason: 'absent' }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return { ok: false, reason: 'absent' }
+    const chain: AiMiddlewareEntry[] = []
+    for (const element of value) {
+      if (!isMiddlewareEntry(element)) return { ok: false, reason: 'not_an_entry' }
+      chain.push(element)
+    }
+    return { ok: true, chain }
+  }
+  return isMiddlewareEntry(value)
+    ? { ok: true, chain: [value] }
+    : { ok: false, reason: 'not_an_entry' }
+}
+
+/**
+ * One entry, in any of the three shapes Adonis' `group.use(...)` accepts: a registered middleware
+ * name, a middleware function, or the `middleware.tenantGuard()` shape that carries a `handle`
+ * method.
+ *
+ * A non-empty string, because `''` is not a registered middleware name and admitting it would put
+ * the shipped empty-string hole back one level down, inside an array.
+ */
+function isMiddlewareEntry(value: unknown): value is AiMiddlewareEntry {
+  if (typeof value === 'string') return value.length > 0
+  if (typeof value === 'function') return true
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { handle?: unknown }).handle === 'function'
+  )
+}
+
+/**
  * True when the middleware chain is effectively absent: undefined, null, an
  * empty string, or the dangerous EMPTY ARRAY (which `group.use` would accept
- * and silently guard nothing). Pure, so the mount-gate matrix unit-tests without the
- * router service.
+ * and silently guard nothing).
+ *
+ * IT ANSWERS ONLY ITS OWN QUESTION NOW, which is the whole of B6's public-surface decision. It is
+ * one arm of {@link parseAiMiddleware} rather than a second implementation, so the two cannot
+ * disagree, and {@link parseAiMiddleware} is published beside it: a host holding only the boolean
+ * reads `false` for a chain that is malformed, which is the same conflation in the other direction.
  */
 export function isAbsentAiMiddleware(middleware: unknown): boolean {
-  if (middleware === undefined || middleware === null) return true
-  if (middleware === '') return true
-  if (Array.isArray(middleware) && middleware.length === 0) return true
-  return false
+  const parse = parseAiMiddleware(middleware)
+  return !parse.ok && parse.reason === 'absent'
 }
 
 /**
@@ -192,14 +269,25 @@ export function aiMembershipGateRisk(ai: AiConfig | undefined): string | null {
 export function assertAiMountAllowed(
   options: MultitenancyAiRoutesOptions,
   ai: AiConfig | undefined
-): { warning?: string | undefined } {
-  if (isAbsentAiMiddleware(options.middleware)) {
+): { warning?: string | undefined; chain: readonly AiMiddlewareEntry[] } {
+  const parse = parseAiMiddleware(options.middleware)
+  if (!parse.ok && parse.reason === 'absent') {
     emitAiGuardEvent('guard.ai_route_mount', { metadata: { reason: 'middleware_missing' } })
     throw new Error(
       'multitenancyAiRoutes: Refusing to mount AI routes without a middleware chain. Pass ' +
         'your TenantGuard + auth middleware, e.g. multitenancyAiRoutes({ middleware: ' +
         '[middleware.tenantGuard(), middleware.auth()] }). There is no public opt-out: AI ' +
         'routes are tenant-scoped and cost-bearing.'
+    )
+  }
+  if (!parse.ok) {
+    emitAiGuardEvent('guard.ai_route_mount', { metadata: { reason: 'middleware_invalid' } })
+    throw new Error(
+      'multitenancyAiRoutes: Refusing to mount AI routes: `middleware` is not a middleware ' +
+        'chain. Every entry must be a registered middleware name, a function, or the ' +
+        '`middleware.tenantGuard()` shape that carries a `handle` method. A value the router ' +
+        'cannot run is worse than none, because the mount succeeds and every request answers ' +
+        'with whatever is behind a chain that never ran.'
     )
   }
 
@@ -223,9 +311,9 @@ export function assertAiMountAllowed(
   }
 
   if (typeof ai.authorizeAIAccess !== 'function') {
-    return { warning: aiMembershipGateRisk(ai) ?? undefined }
+    return { warning: aiMembershipGateRisk(ai) ?? undefined, chain: parse.chain }
   }
-  return {}
+  return { chain: parse.chain }
 }
 
 /**
@@ -320,8 +408,9 @@ export function aiCompanionGateRisk(ai: AiConfig | undefined): string | null {
 export function assertCompanionMountAllowed(
   options: MultitenancyAiRoutesOptions,
   ai: AiConfig | undefined
-): { warning?: string | undefined } {
-  if (isAbsentAiMiddleware(options.companion?.handoffMiddleware)) {
+): { warning?: string | undefined; chain: readonly AiMiddlewareEntry[] } {
+  const parse = parseAiMiddleware(options.companion?.handoffMiddleware)
+  if (!parse.ok && parse.reason === 'absent') {
     emitAiGuardEvent('guard.ai_route_mount', {
       metadata: { reason: 'companion_middleware_missing' },
     })
@@ -331,6 +420,19 @@ export function assertCompanionMountAllowed(
         'cannot run the chain the other AI routes run and is declared outside their group. ' +
         'Pass a chain that accepts the media types you allow and caps the request body at or ' +
         'below config.ai.companion.payloadMaxBytes.'
+    )
+  }
+  if (!parse.ok) {
+    emitAiGuardEvent('guard.ai_route_mount', {
+      metadata: { reason: 'companion_middleware_invalid' },
+    })
+    throw new Error(
+      'multitenancyAiRoutes: Refusing to mount the companion routes: ' +
+        '`companion.handoffMiddleware` is not a middleware chain. Every entry must be a ' +
+        'registered middleware name, a function, or the `middleware.tenantGuard()` shape that ' +
+        'carries a `handle` method. This is the one AI route that carries no principal, so a ' +
+        'chain the router cannot run leaves it with the pairing token and a body limit of ' +
+        'whatever the application default happens to be.'
     )
   }
 
@@ -350,9 +452,9 @@ export function assertCompanionMountAllowed(
   }
 
   if (typeof companion?.authorizeHandoff !== 'function') {
-    return { warning: aiCompanionGateRisk(ai) ?? undefined }
+    return { warning: aiCompanionGateRisk(ai) ?? undefined, chain: parse.chain }
   }
-  return {}
+  return { chain: parse.chain }
 }
 
 /**

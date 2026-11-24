@@ -133,7 +133,11 @@ function mountUnauthenticated(
  */
 export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void {
   const ai = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
-  const { warning } = assertAiMountAllowed(options, ai)
+  // B6 of `13-config-boot.md`: the gate hands back the PARSED chain, and that value is what
+  // reaches `group.use` below. `options.middleware` is never read again in this function, which
+  // `check-ai-route-chain-parsed.mjs` holds: the sink stops accepting `unknown`, and re-widening
+  // it takes a second deliberate `as any` the scan can see.
+  const { warning, chain } = assertAiMountAllowed(options, ai)
   if (warning) logger.warn(warning)
 
   const mounted = resolveAiRouteOperations(options.operations)
@@ -154,7 +158,10 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
   const companionMounted = mounted.has('companion') && ai?.companion?.enabled === true
   let mountCompanionAttach: (() => void) | undefined
   if (companionMounted) {
-    const { warning: companionWarning } = assertCompanionMountAllowed(options, ai)
+    const { warning: companionWarning, chain: handoffChain } = assertCompanionMountAllowed(
+      options,
+      ai
+    )
     if (companionWarning) logger.warn(companionWarning)
     const load = preload(() => import('../companion/routes/companion.js'))
     const handoff = mountUnauthenticated(
@@ -163,7 +170,7 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
       `${prefix}/companion/handoff`,
       async (ctx) => (await load()).handoff(ctx)
     )
-    ;(handoff as any).use(options.companion!.handoffMiddleware)
+    ;(handoff as any).use(handoffChain)
     mountCompanionAttach = () => {
       router.post('/companion', async (ctx) => (await load()).attach(ctx))
     }
@@ -235,7 +242,7 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
     }
   })
   if (prefix) group.prefix(prefix)
-  ;(group as any).use(options.middleware)
+  ;(group as any).use(chain)
 }
 
 /**
