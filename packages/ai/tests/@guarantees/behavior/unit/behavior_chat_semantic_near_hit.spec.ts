@@ -234,6 +234,43 @@ test.group('behavior | the similarity tier is wired into the chat sequence', () 
     )
   })
 
+  /**
+   * R3 (D13-I3). The `off` arm of the plan, which is the half that keeps the DENOMINATOR honest
+   * rather than the numerator.
+   *
+   * A request that was never eligible is not in the population the three series partition, so it
+   * must increment none of them. The shipped code held that incidentally, through
+   * `sharedScope !== null` guarding one site and `#nearReplay` never being reached on the other;
+   * `reportSemanticCacheOutcome` holds it by reading the plan, and returns on `off` before it
+   * touches the emit seam. Without this case the plan could carry an outcome for an ineligible
+   * request and every ratio in the family would be computed against a population that includes
+   * every session-bound chat the deployment serves.
+   */
+  test('an INELIGIBLE request increments none of the three, because it is not in the denominator', async ({
+    assert,
+  }) => {
+    const { controller, metrics, embeds } = build()
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      // A session disqualifies the request: conversation memory replays prior turns the MAC does
+      // not carry and that belong to one caller. `decideSemanticCacheSharing` answers
+      // `session_bound`, so the plan is `off`.
+      body: {
+        messages: [{ role: 'user', content: 'how do I reset my password' }],
+        sessionId: 's1',
+      },
+    })
+    await controller.chat(ctx)
+
+    assert.lengthOf(
+      metrics.filter((metric) => metric.name.startsWith('ai_semantic_cache_')),
+      0,
+      'a request that is not eligible is not a miss: counting it would make every ratio in the ' +
+        'family a function of how many sessions the deployment runs'
+    )
+    assert.equal(embeds.n, 0, 'and it pays for no probe embed either')
+  })
+
   test('a deployment with no embeddings wired degrades to the exact tier', async ({ assert }) => {
     // `retrieval` is the only path to a vector, so its absence has to mean "no near
     // hits" rather than a refused chat.

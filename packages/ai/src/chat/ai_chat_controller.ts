@@ -39,16 +39,16 @@ import {
   resolveRetrievalScope,
 } from '../access/access_gate.js'
 import {
-  decideSemanticCacheSharing,
   encodeQueryVector,
   nearestNeighbour,
+  planSemanticCache,
   resolveSemanticCacheTtlMs,
   resolveSemanticIndexEntries,
   semanticCacheScope,
-  semanticProbeText,
-  semanticSimilarityCeiling,
   shareableEntry,
 } from '../cost/semantic_cache.js'
+import type { SemanticCacheOutcome, SemanticCachePlan } from '../cost/semantic_cache.js'
+import { reportSemanticCacheOutcome } from '../cost/semantic_cache_report.js'
 import {
   enforceCostGate,
   nextCallHold,
@@ -156,9 +156,6 @@ import {
   AI_BUDGET_REMAINING_HEADER,
   AI_BUDGET_WARNING_HEADER,
   AI_COST_SOFT_THRESHOLD_METRIC,
-  AI_SEMANTIC_CACHE_HIT_METRIC,
-  AI_SEMANTIC_CACHE_MISS_METRIC,
-  AI_SEMANTIC_CACHE_NEAR_HIT_METRIC,
 } from '../config/constants.js'
 import { callerModelRejection } from '../audit/caller_bounds.js'
 
@@ -432,54 +429,55 @@ export default class AiChatController {
       suppressed: confirmations.length > 0,
     })
 
-    // 3c. The SHARED answer cache. A separate decision from the client's own replay
-    //     scope above, and a stricter one: that scope hands a caller back their own
-    //     answer, this one hands them somebody else's. It is only taken when the
-    //     request has been proven principal-invariant, because the operation MAC binds
-    //     the ASK and deliberately not the resolved document ACL, so byte-identical
-    //     requests from two colleagues are not the same question.
-    const sharing = decideSemanticCacheSharing({
+    // 3b. The operation MAC: what the client actually asked for, as opposed to the
+    //     scope the answer may be shared within. Computed once and used for every
+    //     lookup and every save, so a key reused for a different ask is refused rather
+    //     than replayed. Only computed when something will address an entry with it,
+    //     so a request that is neither idempotent nor shareable pays nothing.
+    //
+    // R3. MEMOISED RATHER THAN CONDITIONAL, because two readers now ask for it: the caller's own
+    // idempotency scope below and the shared cache's plan. The shipped form was
+    // `scope || sharing.shareable ? operationMac(...) : null`, which needed the sharing decision
+    // in hand first and therefore made the plan's own inputs depend on a fragment of the plan.
+    // One thunk, one computation, and the property that made the condition worth having is kept:
+    // a request that addresses nothing calls nothing.
+    let memoisedOpMac: string | null = null
+    const askMac = () =>
+      (memoisedOpMac ??= this.deps.idempotency.operationMac(describeChat(body, worstCase)))
+
+    // 3c. The SHARED answer cache, as ONE value. A separate decision from the client's
+    //     own replay scope above, and a stricter one: that scope hands a caller back
+    //     their own answer, this one hands them somebody else's. It is only taken when
+    //     the request has been proven principal-invariant, because the operation MAC
+    //     binds the ASK and deliberately not the resolved document ACL, so
+    //     byte-identical requests from two colleagues are not the same question.
+    //
+    // R3 (D13-I3). This was SEVEN locals and two independent derivations of one fact, and the two
+    // disagreed: the similarity tier's eligibility was re-tested at its call site four hundred
+    // lines below, over four conditions that did not include the retrieval service, so a host with
+    // a distance ceiling and no embedding backend had the exact tier report a miss here and the
+    // similarity method report one on its way out. One plan now, minted once, and the call site
+    // switches on its discriminant. The bucket is the SAME operation MAC over the SAME descriptor
+    // with the messages taken out, which is everything the client decided that is not the text:
+    // deriving it that way rather than from a hand-picked tuple is what makes it total, so the day
+    // the descriptor grows a field two asks differing only by that field stop being one question
+    // without anybody remembering to come back.
+    const plan = planSemanticCache({
       config: ai?.semanticCache,
       principal,
       sessionId: body.sessionId ?? null,
       hasRetrieval: body.retrieve !== undefined,
       mayUseTools: Boolean(this.deps.tools && ai?.tools),
       hasToolConfirmation: confirmations.length > 0,
+      tenantId: tenant.id,
+      mac: askMac,
+      messages: body.messages,
+      bucket: () =>
+        this.deps.idempotency.operationMac({ ...describeChat(body, worstCase), messages: [] }),
+      retrieval: this.deps.retrieval,
     })
-
-    // 3b. The operation MAC: what the client actually asked for, as opposed to the
-    //     scope the answer may be shared within. Computed once and used for every
-    //     lookup and every save, so a key reused for a different ask is refused rather
-    //     than replayed. Only computed when something will address an entry with it,
-    //     so a request that is neither idempotent nor shareable pays nothing.
-    const opMac =
-      scope || sharing.shareable
-        ? this.deps.idempotency.operationMac(describeChat(body, worstCase))
-        : null
-
-    // The shared entry's address IS the MAC, so this scope carries no client-chosen
-    // name at all and no principal: that is what lets the next person asking the same
-    // question find it.
-    const sharedScope =
-      sharing.shareable && opMac !== null
-        ? semanticCacheScope({ tenantId: tenant.id, operationMac: opMac })
-        : null
-
-    // 3d. The similarity tier's two inputs, resolved beside the MAC so all three
-    //     describe the same ask. `askText` is the text that gets compared and is null for
-    //     a request too long to read in full; `bucket` is the SAME operation MAC over
-    //     the SAME descriptor with the messages taken out, which is everything the
-    //     client decided that is not the text. Deriving the bucket that way rather than
-    //     from a hand-picked tuple is what makes it total: the day the descriptor grows
-    //     a field, it is in here, and two asks differing only by that field stop being
-    //     one question without anybody remembering to come back.
-    const similarityCeiling = semanticSimilarityCeiling(ai?.semanticCache)
-    const askText =
-      sharedScope !== null && similarityCeiling !== null ? semanticProbeText(body.messages) : null
-    const probeBucket =
-      askText === null
-        ? null
-        : this.deps.idempotency.operationMac({ ...describeChat(body, worstCase), messages: [] })
+    const opMac = plan.kind === 'off' ? (scope !== null ? askMac() : null) : plan.opMac
+    const sharedScope = plan.kind === 'off' ? null : plan.sharedScope
 
     // 4. Replay: same bytes, no reservation, no provider call, no charge. A
     //    key-reuse conflict throws here (422 idempotency_key_reused), before the
@@ -498,6 +496,9 @@ export default class AiChatController {
       ...(sharedScope !== null ? [{ scope: sharedScope, outcome: 'shared_replay' as const }] : []),
     ]
 
+    // R3. Which source served, as a value, so the exact tier's whole verdict is ONE expression
+    // below rather than a metric call inside the loop and a second one after it.
+    let servedBy: 'replayed' | 'shared_replay' | null = null
     for (const source of replaySources) {
       if (opMac === null) break
       let cached: CachedSseResponse | null
@@ -521,9 +522,7 @@ export default class AiChatController {
       }
       if (cached) {
         this.#replay(ctx, cached, ctx.request.header('last-event-id'))
-        if (source.outcome === 'shared_replay') {
-          this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_HIT_METRIC, 1)
-        }
+        servedBy = source.outcome
         // A replay performs no egress, so it writes no intent row. It still writes
         // a row of its own: the client received an answer, and without this the
         // operation-bound cache and the intent/settle pair would combine into a
@@ -549,18 +548,40 @@ export default class AiChatController {
           estimatedCostMicros: ai?.cost ? 0 : null,
           actualCostMicros: ai?.cost ? 0 : null,
         })
-        return
+        break
       }
     }
-    // Whether the second tier is going to run, which decides WHO reports the outcome.
-    // The three series of `ai_semantic_cache_total` partition the eligible requests, so
-    // exactly one of them may be incremented per request: when there is a similarity
-    // tier, it owns the verdict and reports `near_hit` or `miss` itself; when there is
-    // not, the exact tier's miss is the whole answer and is reported here.
-    const willTrySimilarity = askText !== null && this.deps.retrieval !== undefined
-    if (sharedScope !== null && !willTrySimilarity) {
-      this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_MISS_METRIC, 1)
+
+    // R3. THE EXACT TIER'S WHOLE VERDICT, in one expression over the plan's discriminant.
+    //
+    // The three series of `ai_semantic_cache_total` partition the ELIGIBLE requests, so exactly
+    // one of them may be incremented per request. The shipped code stated that in a comment here
+    // and held it with a predicate, `willTrySimilarity`, which a second predicate four hundred
+    // lines down was supposed to agree with and did not. The discriminant replaces both: on
+    // `exact+similarity` the near tier owns the verdict and reports it where it runs, and on
+    // `exact` the miss is the whole answer and is reported here.
+    //
+    // IT IS REPORTED HERE AND NOT AT THE NEAR TIER'S JUNCTION ON PURPOSE, which is a denominator
+    // question rather than a tidiness one. Provider selection, residency and the rate limiter all
+    // sit between the two points, and a shareable request refused by one of them was eligible and
+    // did miss the cache. Deferring the `exact` miss past those gates would quietly drop every
+    // refused request out of the hit rate's denominator, which is the measurement going wrong in
+    // the direction that flatters the feature.
+    // The `off` test is the TYPE'S and not a readability choice: `reportSemanticCacheOutcome`
+    // takes a `ReportableSemanticCachePlan`, so an ineligible request cannot be reported at all
+    // and this site has to prove eligibility before it can name an outcome.
+    if (plan.kind !== 'off') {
+      const exactOutcome: SemanticCacheOutcome | null =
+        servedBy === 'shared_replay'
+          ? 'hit'
+          : servedBy === null && plan.kind === 'exact'
+            ? 'miss'
+            : null
+      if (exactOutcome !== null) {
+        reportSemanticCacheOutcome(this.deps.emitMetric, tenant.id, plan, exactOutcome)
+      }
     }
+    if (servedBy !== null) return
 
     // 5. Provider selection (default-deny; AIException statuses propagate:
     //    403 provider_not_allowed / 503 provider_unavailable / 500 config_missing),
@@ -789,30 +810,31 @@ export default class AiChatController {
       //     cheap thing it is supposed to be. It cannot go where the exact replay is, at
       //     step 4, because that lookup's whole contract is that it reserves nothing and
       //     calls nothing, and this one spends a metered embed.
-      // `willTrySimilarity` AND NOT `askText !== null`, which B2 corrected and which the method
-      // below already believed. Its own docblock says the early return for a missing retrieval
-      // service is "unreachable while `willTrySimilarity` gates the call site on the same fact",
-      // and that was false: `willTrySimilarity` gated who REPORTS the outcome, four hundred lines
-      // up, and this call site checked four other things and not the retrieval service. So with a
-      // `maxDistance` set and no embedding backend the exact tier reported a miss here AND the
-      // method reported one on its way out, twice per shareable request, against the invariant
-      // stated where `willTrySimilarity` is computed.
+      // R3 (D13-I3). ONE CONDITION, AND IT IS THE PLAN'S DISCRIMINANT.
       //
-      // Boot refuses that configuration now, through the `semantic-cache-tier` relation, which is
-      // why the fix-order row expected this to become latent rather than fixed. It did not,
-      // because `acknowledgeInertSimilarityTier` admits exactly that posture on purpose, so the
-      // configuration is still reachable and the gate had to move in the same change. What D13-I3
-      // owns in `17-chat-retrieval.md` is the wider invariant about this gate; what B2 owed was
-      // not leaving a false comment standing over a live double count.
-      if (willTrySimilarity && sharedScope !== null && opMac !== null && probeBucket !== null) {
-        const near = await this.#nearReplay(ctx, tenant, ai, {
+      // This was a four-clause gate, and the clauses were a re-derivation of a decision taken four
+      // hundred lines up: `willTrySimilarity` read the retrieval service, this site read
+      // `askText`, `sharedScope`, `opMac` and `probeBucket` and not the service, and the two fell
+      // out of step. B2 added the missing clause; what it could not do was make a fifth clause
+      // unwritable. There is no clause to add now, because every precondition the tier has is a
+      // member of the arm that carries it: `plan.retrieval` is required, so the method below has
+      // no branch for its absence, and `askText`, `bucket` and `ceiling` are non-null by type.
+      //
+      // Boot also refuses the configuration that exhibited the double count, through the
+      // `semantic-cache-tier` relation, which is why the fix-order row expected this to become
+      // latent rather than fixed. It did not: `acknowledgeInertSimilarityTier` admits exactly that
+      // posture on purpose, so the configuration stays reachable and the discriminant is what
+      // makes the disagreement inexpressible rather than merely absent.
+      if (plan.kind === 'exact+similarity') {
+        const near = await this.#nearReplay(ctx, tenant, ai, plan, {
           body,
           principalHash,
-          askText,
-          bucket: probeBucket,
-          maxDistance: similarityCeiling ?? 0,
           signal: liveness.signal,
         })
+        // The similarity tier owns the verdict for every request that reaches it, and it hands it
+        // back as DATA. Nothing inside that method emits a metric, so a path returning without
+        // reporting is not a shape it has.
+        reportSemanticCacheOutcome(this.deps.emitMetric, tenant.id, plan, near.outcome)
         if (near.served) return
         remember = near.remember
       }
@@ -1198,16 +1220,21 @@ export default class AiChatController {
           // question under. What changed is that a shared answer with no filable question is now a
           // plain `save`, which is the honest shape, rather than the first half of a pair whose
           // second half was skipped.
-          if (sharedScope !== null) {
+          //
+          // R3. The bucket is read OFF THE PLAN rather than off a local, and that collapses two
+          // conditions into one: a vector exists only when the similarity tier ran, and the
+          // similarity tier runs only on the arm that carries a bucket, so `remember !== null &&
+          // probeBucket !== null` was two tests of one fact with no type relating them.
+          if (plan.kind !== 'off') {
             const sharedTtlMs = resolveSemanticCacheTtlMs(ai?.semanticCache)
-            if (remember !== null && probeBucket !== null) {
+            if (plan.kind === 'exact+similarity' && remember !== null) {
               await this.deps.idempotency.rememberShareable(
-                sharedScope,
+                plan.sharedScope,
                 shareableEntry(entry),
                 {
-                  mac: opMac,
+                  mac: plan.opMac,
                   model: remember.model,
-                  bucket: probeBucket,
+                  bucket: plan.bucket,
                   vector: encodeQueryVector(remember.vector),
                 },
                 {
@@ -1216,7 +1243,7 @@ export default class AiChatController {
                 }
               )
             } else {
-              await this.deps.idempotency.save(sharedScope, shareableEntry(entry), {
+              await this.deps.idempotency.save(plan.sharedScope, shareableEntry(entry), {
                 ttlMs: sharedTtlMs,
               })
             }
@@ -1823,35 +1850,33 @@ export default class AiChatController {
     ctx: HttpContext,
     tenant: TenantModelContract,
     ai: AiConfig | undefined,
+    plan: Extract<SemanticCachePlan, { kind: 'exact+similarity' }>,
     options: {
       readonly body: ChatBody
       readonly principalHash: PrincipalMac | null
-      readonly askText: string
-      readonly bucket: string
-      readonly maxDistance: number
       readonly signal: AbortSignal
     }
   ): Promise<{
     readonly served: boolean
+    readonly outcome: SemanticCacheOutcome
     readonly remember: { readonly model: string; readonly vector: readonly number[] } | null
   }> {
-    // Reported on every path out of this method, exactly once, because this method owns
-    // the verdict for every request that reaches it (see `willTrySimilarity`). A path
-    // that returned without reporting would silently shrink the denominator of the hit
-    // rate rather than move it.
-    const miss = () => {
-      this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_MISS_METRIC, 1)
-    }
-    const retrieval = this.deps.retrieval
-    // Unreachable while `willTrySimilarity` gates the call site on the same fact, and
-    // kept because this method must be answerable on its own: it is the one that reports
-    // the outcome, so it cannot depend on a caller's condition to stay total.
-    if (retrieval === undefined) {
-      miss()
-      return { served: false, remember: null }
-    }
+    // R3. THIS METHOD EMITS NOTHING AND RETURNS ITS VERDICT AS DATA, which is the half that makes
+    // the partition one expression at the call site rather than a promise kept in two files. The
+    // shipped form had a `miss` closure called from five early returns and the near-hit emitted
+    // inline, so "exactly once per request" was a property of this method's control flow and the
+    // caller's predicate agreeing, and they did not agree.
+    //
+    // THE `retrieval === undefined` ARM IS GONE AND THE COMPILER DELETED IT. `plan.retrieval` is a
+    // required member of the arm this parameter is narrowed to, so there is no absence to guard.
+    // That arm was the second half of the double count: its own docblock called it "unreachable
+    // while `willTrySimilarity` gates the call site on the same fact", and the call site gated four
+    // other facts, so with a ceiling configured and no embedding backend it fired on every
+    // shareable request while the exact tier reported a miss of its own.
+    const retrieval = plan.retrieval
+    const missed = { served: false, outcome: 'miss' as const }
 
-    let embedded: QueryEmbedding
+    let embedded: Awaited<ReturnType<typeof retrieval.embedQuery>>
     try {
       await enforceEmbeddingResidency(
         hostSeamScopeFor(ctx),
@@ -1862,10 +1887,9 @@ export default class AiChatController {
       // The ONE dial, and it is somebody else's: the same metered ceremony the RAG query
       // embed runs through, so this path grows no second circuit, no second cost gate and
       // no second pair of reservations to keep in step with those.
-      embedded = await retrieval.embedQuery(tenant, { query: options.askText }, options.signal)
+      embedded = await retrieval.embedQuery(tenant, { query: plan.askText }, options.signal)
     } catch {
-      miss()
-      return { served: false, remember: null }
+      return { ...missed, remember: null }
     }
 
     const remember = { model: embedded.model, vector: embedded.vector } as const
@@ -1874,13 +1898,12 @@ export default class AiChatController {
     const neighbour = nearestNeighbour({
       vector,
       model: embedded.model,
-      bucket: options.bucket,
+      bucket: plan.bucket,
       entries,
-      maxDistance: options.maxDistance,
+      maxDistance: plan.ceiling,
     })
     if (neighbour === null) {
-      miss()
-      return { served: false, remember }
+      return { ...missed, remember }
     }
 
     // The neighbour's answer is addressed by the neighbour's OWN MAC, in the shared
@@ -1900,16 +1923,13 @@ export default class AiChatController {
       // Including the 422 a key-reuse conflict raises. On the exact tier that conflict is
       // the client's own key being misused and it must be reported; here the address came
       // from this package's own index, so it is a stale row and not the caller's problem.
-      miss()
-      return { served: false, remember }
+      return { ...missed, remember }
     }
     if (cached === null) {
-      miss()
-      return { served: false, remember }
+      return { ...missed, remember }
     }
 
     this.#replay(ctx, cached, ctx.request.header('last-event-id'))
-    this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_NEAR_HIT_METRIC, 1)
     await this.#auditSafe({
       tenantId: tenant.id,
       principalHash: options.principalHash,
@@ -1932,7 +1952,7 @@ export default class AiChatController {
       estimatedCostMicros: ai?.cost ? 0 : null,
       actualCostMicros: ai?.cost ? 0 : null,
     })
-    return { served: true, remember: null }
+    return { served: true, outcome: 'near_hit', remember: null }
   }
 
   /**

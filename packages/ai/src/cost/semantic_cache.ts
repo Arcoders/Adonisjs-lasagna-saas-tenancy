@@ -11,6 +11,7 @@ import type {
   AiSemanticIndexEntry,
   CachedSseResponse,
 } from '../async/idempotency.js'
+import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /**
  * The semantic cache: one answer, served to a second person who asked the same thing.
@@ -128,6 +129,184 @@ export function decideSemanticCacheSharing(input: SemanticCacheInput): SemanticC
   }
   if (input.mayUseTools) return { shareable: false, reason: 'tool_loop' }
   return { shareable: true }
+}
+
+/**
+ * R3 (D13-I3). The one value that decides which tier owns this request's verdict.
+ *
+ * ## WHAT IT REPLACES AND WHY SEVEN LOCALS WERE ONE BUG
+ *
+ * The controller held `sharing`, `opMac`, `sharedScope`, `similarityCeiling`, `askText`,
+ * `probeBucket` and `willTrySimilarity`, and the similarity tier's eligibility was re-derived
+ * from four of them at the call site four hundred lines below where `willTrySimilarity` was
+ * computed. The two derivations DISAGREED: `willTrySimilarity` read the retrieval service and the
+ * call-site gate did not, so with a distance ceiling configured and no embedding backend wired the
+ * exact tier reported a miss here and the similarity method reported one on its way out. Two
+ * misses per shareable request, against the partition invariant stated where `willTrySimilarity`
+ * is computed, and the method's own docblock called its missing-service arm unreachable "while
+ * `willTrySimilarity` gates the call site on the same fact" while that fact was never the one
+ * being gated. B2 corrected the fourth clause; R3 deletes the possibility of a fourth clause.
+ *
+ * ## THE BRAND, AND WHAT IT BUYS THAT A PLAIN UNION DOES NOT
+ *
+ * The symbol is NOT exported, so `{ kind: 'exact' }` written at a call site is not a
+ * `SemanticCachePlan` and cannot be handed to `#nearReplay` or to
+ * {@link reportSemanticCacheOutcome}. That is the half that makes "one module decides" a type
+ * rather than a convention: a second decision cannot be assembled anywhere, because the shape has
+ * no spelling outside this module.
+ *
+ * ## THE `retrieval` SEAM IS NON-OPTIONAL ON THE SIMILARITY ARM, WHICH IS THE REPAIR
+ *
+ * `exact+similarity` carries the embedding seam as a required member, so the similarity method's
+ * `retrieval === undefined` branch is DELETED BY THE COMPILER rather than guarded. That branch was
+ * the one reporting the second miss, and the reason it existed was that the method could not trust
+ * a caller's condition to stay total. It no longer has to: the condition is the discriminant.
+ *
+ * ## THE BRAND IS A TYPE AND NEVER A RUNTIME KEY, WHICH THIS RAIL PAID FOR ONCE
+ *
+ * The first mint was `{ [SEMANTIC_CACHE_PLAN]: 'plan', kind: 'off', ... }`. `declare const` gives
+ * no runtime value, so that TYPECHECKS and throws a `ReferenceError` on the first request: 126
+ * cases went red where the typecheck was clean. D11 landed the identical defect and recorded the
+ * house idiom, which is what this uses: the shape has no brand member at all and {@link mint} is
+ * the single cast, held by `check-ai-companion-brands.mjs` rule 1 rather than by reading.
+ */
+declare const SEMANTIC_CACHE_PLAN: unique symbol
+
+/** The embedding dial the similarity tier needs, and nothing else of the retrieval service. */
+export interface SemanticCacheRetrievalSeam {
+  readonly embedQuery: (
+    tenant: TenantModelContract,
+    request: { readonly query: string },
+    signal: AbortSignal
+  ) => Promise<{
+    readonly vector: readonly number[]
+    readonly model: string
+    readonly tokens: number
+  }>
+}
+
+/** Everything the exact tier needs, carried by both arms that have one. */
+interface SemanticCacheExactPlan {
+  /** The address a shared entry is read from and written to. */
+  readonly sharedScope: AiIdempotencyScope
+  /** The operation MAC of the ask: the address itself. */
+  readonly opMac: string
+}
+
+/**
+ * Which tier owns this request's verdict, and everything that tier needs to run.
+ *
+ * `off` carries the reason the exact tier did not apply, which is what keeps a request that is not
+ * eligible out of the denominator rather than counted as a miss.
+ */
+type SemanticCachePlanMember =
+  | { readonly kind: 'off'; readonly reason: SemanticCacheRefusal }
+  | ({ readonly kind: 'exact' } & SemanticCacheExactPlan)
+  | ({
+      readonly kind: 'exact+similarity'
+      /** The text that gets compared, never null: a request too long to read is `exact`. */
+      readonly askText: string
+      /** The operation MAC over the same descriptor with the messages taken out. */
+      readonly bucket: string
+      /** The host's distance ceiling. Never null on this arm. */
+      readonly ceiling: number
+      /** The dial. Required, which is what deletes the method's unreachable arm. */
+      readonly retrieval: SemanticCacheRetrievalSeam
+    } & SemanticCacheExactPlan)
+
+export type SemanticCachePlan = {
+  readonly [SEMANTIC_CACHE_PLAN]: 'plan'
+} & SemanticCachePlanMember
+
+/**
+ * A plan that HAS an outcome to report, which is every arm but `off`.
+ *
+ * It exists so {@link reportSemanticCacheOutcome} needs no runtime test for ineligibility. A
+ * request that was never eligible is not in the population the three series partition, and the
+ * first version of the reporter held that with an `if (plan.kind === 'off') return`, which is an
+ * arm no caller can reach: `off` carries no shared scope, so neither tier runs. An unreachable arm
+ * in the code written to delete unreachable arms is this rail's own subject, so the exclusion is a
+ * type and the arm is gone.
+ */
+export type ReportableSemanticCachePlan = { readonly [SEMANTIC_CACHE_PLAN]: 'plan' } & Exclude<
+  SemanticCachePlanMember,
+  { readonly kind: 'off' }
+>
+
+/**
+ * The one cast, and the reason it is a cast rather than a property.
+ *
+ * `declare const` declares a type and produces no value, so writing the symbol as a runtime key is
+ * a `ReferenceError` on the first request behind a clean typecheck. This rail landed that defect
+ * and 126 cases said so. The brand is therefore purely nominal and this is the single site that
+ * asserts it; `check-ai-companion-brands.mjs` rule 1 refuses the same cast anywhere else.
+ */
+function mint(plan: SemanticCachePlanMember): SemanticCachePlan {
+  return plan as SemanticCachePlan
+}
+
+/** What happened to one eligible request, as a value rather than as a metric call. */
+export type SemanticCacheOutcome = 'hit' | 'near_hit' | 'miss'
+
+/**
+ * Everything the plan is a function of.
+ *
+ * BOTH MACS ARE THUNKS AND NEITHER IS A VALUE, which preserves the property the shipped code had
+ * and the reason it had it: each is an `operationMac` call, and a request that is neither
+ * idempotent nor shareable must pay for neither. Passing computed values would charge every
+ * request for a tier most of them are not eligible for.
+ *
+ * It also deletes an arm rather than adding one. Written with `opMac: string | null` the mint
+ * needs a member for "shareable but nothing addressed it", which no caller can produce, because
+ * the shipped controller computes the MAC exactly when `scope || sharing.shareable`. An
+ * unreachable arm in the value that exists to delete an unreachable arm is the failure this rail
+ * is about, one level in. The caller memoises the thunk so its own idempotency scope and this
+ * plan read ONE MAC, which is the half that matters: two producers of one address is the same
+ * defect wearing different clothes.
+ */
+export interface SemanticCachePlanInput extends SemanticCacheInput {
+  readonly tenantId: string
+  /** The operation MAC of the ask: the shared entry's own address. Computed if shareable. */
+  readonly mac: () => string
+  /** The messages the similarity probe is rendered from. */
+  readonly messages: readonly { readonly role: string; readonly content: string }[]
+  /** The bucket MAC, computed only on the arm that carries one. */
+  readonly bucket: () => string
+  /** The embedding seam, absent when the host wired no retrieval service. */
+  readonly retrieval: SemanticCacheRetrievalSeam | undefined
+}
+
+/**
+ * The sole mint. Every arm is reached by one pass over the facts, in the order of certainty.
+ *
+ * THE SIMILARITY TIER'S FOUR PRECONDITIONS ARE TESTED HERE AND NOWHERE ELSE, which is the whole
+ * invariant: a ceiling the host configured, a probe text short enough to embed, a shared scope to
+ * file the question under, and a retrieval service to dial. Any one of them absent lands on
+ * `exact`, so the exact tier owns the verdict and reports it once.
+ */
+export function planSemanticCache(input: SemanticCachePlanInput): SemanticCachePlan {
+  const sharing = decideSemanticCacheSharing(input)
+  if (!sharing.shareable) return mint({ kind: 'off', reason: sharing.reason })
+  const opMac = input.mac()
+  const exact = {
+    sharedScope: semanticCacheScope({ tenantId: input.tenantId, operationMac: opMac }),
+    opMac,
+  } as const
+  const ceiling = semanticSimilarityCeiling(input.config)
+  if (ceiling === null) return mint({ kind: 'exact', ...exact })
+  const askText = semanticProbeText(input.messages)
+  if (askText === null) return mint({ kind: 'exact', ...exact })
+  // The clause the shipped call site did not test, four hundred lines from where the invariant
+  // was stated. It is the discriminant now, so the similarity method has no arm for its absence.
+  if (input.retrieval === undefined) return mint({ kind: 'exact', ...exact })
+  return mint({
+    kind: 'exact+similarity',
+    ...exact,
+    askText,
+    bucket: input.bucket(),
+    ceiling,
+    retrieval: input.retrieval,
+  })
 }
 
 /**
