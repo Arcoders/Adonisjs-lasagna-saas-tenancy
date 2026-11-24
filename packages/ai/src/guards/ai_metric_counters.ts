@@ -5,6 +5,9 @@ import type { AiGuardId } from './ai_guard_registry.js'
 import type { ProviderCircuitSample } from '../egress/provider_circuit.js'
 import {
   AI_ANOMALY_METRIC,
+  AI_AUDIT_CHAIN_BROKEN_METRIC,
+  AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC,
+  AI_MEMORY_DEK_UNAVAILABLE_METRIC,
   AI_AUDIT_REPLICATION_LAG_METRIC,
   AI_COMPANION_BUS_OUTCOMES,
   AI_COMPANION_PAYLOAD_OUTCOMES,
@@ -20,6 +23,7 @@ import {
   AI_COST_MICROS_METRIC,
   AI_COST_RESERVE_ORPHANED_METRIC,
   AI_COST_SOFT_THRESHOLD_METRIC,
+  AI_RESPONSE_UNCACHEABLE_METRIC,
   AI_SEMANTIC_CACHE_HIT_METRIC,
   AI_SEMANTIC_CACHE_MISS_METRIC,
   AI_SEMANTIC_CACHE_NEAR_HIT_METRIC,
@@ -220,6 +224,15 @@ const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
   // a near hit served the answer to a question somebody else worded differently, and
   // watching that series is how an operator finds out their distance ceiling is set too
   // wide before a customer does.
+  // R8 (D13-I8). The recording overflow, which was four silent drops and no signal of any kind.
+  // A SINGLETON FAMILY ON PURPOSE: the cap is one threshold with one outcome, and there is no
+  // second series to partition against, so a label here would be a dimension with one value. What
+  // an operator reads off it is whether the 256 KiB ceiling is being hit at all, which is the
+  // datum R8's fix order says to gather BEFORE deciding whether the number is right.
+  [AI_RESPONSE_UNCACHEABLE_METRIC]: {
+    family: 'ai_response_uncacheable_total',
+    labels: {},
+  },
   [AI_SEMANTIC_CACHE_HIT_METRIC]: {
     family: 'ai_semantic_cache_total',
     labels: { outcome: 'hit' },
@@ -334,6 +347,23 @@ const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
     labels: { outcome: 'batch_item_skipped' },
   },
   [AI_ANOMALY_METRIC]: { family: 'ai_anomaly_total', labels: {} },
+  // R8 (D13-I8)'s OWN RAIL FOUND THESE THREE ON ITS FIRST RUN, which is the direction the
+  // invariant says nothing in this repository checked: `behavior_ai_metric_families.spec.ts`
+  // asserts produced-within-declared and explicitly pins an unmapped name as a supported outcome,
+  // so three metrics this package EMITS reached the scrape with no family and no help text, and
+  // were missing from every list the docs and the other specs consult.
+  //
+  // THREE FAMILIES AND NOT ONE `ai_degraded_total` WITH THREE LABELS. A family's sum has to be a
+  // population for its ratios to mean anything, and these three share nothing but the word: a
+  // broken hash chain is an integrity finding on an append-only trail, an unresolvable DEK is a
+  // key-management outage, and an unopenable row is one corrupt or shredded record among many.
+  // Folding them would make each rate a function of the other two.
+  [AI_AUDIT_CHAIN_BROKEN_METRIC]: { family: 'ai_audit_chain_broken_total', labels: {} },
+  [AI_MEMORY_DEK_UNAVAILABLE_METRIC]: { family: 'ai_memory_dek_unavailable_total', labels: {} },
+  [AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC]: {
+    family: 'ai_embedding_content_undecryptable_total',
+    labels: {},
+  },
 }
 
 /** Help text per family. A family with no help renders a bare HELP line, which reads as a bug. */
@@ -349,6 +379,8 @@ const FAMILY_HELP: Readonly<Record<string, string>> = {
     'Token rail events. Today one: event="clamped", a settle the engine clamped because the reservation was sized under what the model actually used. The excess was not overspent, it stopped being RECORDED, so a rate of these means a budget that reads healthier than it is.',
   ai_semantic_cache_total:
     'Shared-answer cache outcomes over the requests that were ELIGIBLE to be shared. outcome="hit" served a different caller an answer to this exact ask; outcome="near_hit" served one written for a question the distance ceiling judged close enough. Exactly one of the three is incremented per request, so the sum is the population and each ratio is a real rate. With the similarity tier on, a request refused between the two lookups (rate limit, provider selection, the concurrency cap) increments none of them: it was never going to be answered, so it is not a miss.',
+  ai_response_uncacheable_total:
+    'Streamed responses whose recorded bytes passed `AI_IDEMPOTENCY_MAX_BYTES` (256 KiB). The cap dropped FOUR things with no signal of any kind: the idempotency save, the shared cache copy, the semantic-index append and the memory turn. Each drop is deliberate, because reconstructing a partial answer into a session history would fabricate an assistant turn, so this counts the degradation rather than reporting an error. A non-zero rate is the datum for deciding whether 256 KiB is the right number; it is not a failure.',
   ai_tool_calls_total:
     'Tool calls by outcome. outcome="attempted" is every call the model asked for; denied, error and budget_exhausted are subsets of it.',
   ai_output_guarded_total: 'Output and injection guard actions by kind.',
@@ -362,6 +394,12 @@ const FAMILY_HELP: Readonly<Record<string, string>> = {
   ai_ingestion_total:
     'Async ingestion offload jobs by outcome. submitted counts enqueued ingests; completed and failed count finished jobs, so submitted minus the other two is the in-flight backlog, not a discrepancy. The batch_ series is the same shape one level up: batch_submitted, batch_completed and batch_failed count BATCHES, while batch_item_completed, batch_item_failed and batch_item_skipped count DOCUMENTS and partition a finished batch exactly. batch_failed means the run stopped early on a shared failure, not that every document failed; the item series says which.',
   ai_anomaly_total: 'Guard-trip velocity anomalies detected.',
+  ai_audit_chain_broken_total:
+    'Chain breaks a scheduled or alerting verify found in the append-only AI audit trail. NOT a rate to watch for trends: one is an integrity finding, and the verify job names which sequence. A non-zero value with no operator action is the state the whole WORM rail exists to prevent.',
+  ai_memory_dek_unavailable_total:
+    'Conversation-memory reads whose per-tenant DEK could not be resolved, which is a KMS or KeyProvider outage or a shredded DEK. Deliberately a separate series from the undecryptable blob, so a key-management outage is not read as a botched rotation. The read degrades to empty memory rather than failing, which is the same posture a store outage has, so this counter is the only signal that a tenant is being served without their history.',
+  ai_embedding_content_undecryptable_total:
+    'Vector-search rows whose sealed content or metadata would not open, because the tenant corpus was shredded or one row is corrupt. The row is dropped from the result set rather than failing the search, consistent with the memory read, so a retrieval that quietly returns fewer matches than it found is visible here and nowhere else.',
   ai_companion_sessions_total:
     'Companion desktop attaches that STARTED a stream: opened counts a new session, resumed an existing one. refused counts EVERY attach this controller turned away, which since the refusal exits were unified is all eight of its refusal conditions and not only the per-principal live-stream cap: a missing principal, a handle that did not verify, an expired or unreadable session, an owner mismatch, a malformed handle, the stream cap and an absent APP_KEY. Before that it counted the cap alone, so a deployment refusing one hundred per cent of its attaches read as zero traffic here. The guards still fire where they fired, so ai_guard_rejections_total remains the place to read WHY for the three refusals that trip one. Sums to attaches that started plus attaches refused, which is attaches attempted minus the ones the membership gate turned away before this controller saw them.',
   ai_companion_session_endings_total:

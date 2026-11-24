@@ -157,6 +157,7 @@ import {
   AI_BUDGET_REMAINING_HEADER,
   AI_BUDGET_WARNING_HEADER,
   AI_COST_SOFT_THRESHOLD_METRIC,
+  AI_RESPONSE_UNCACHEABLE_METRIC,
 } from '../config/constants.js'
 import { callerModelRejection } from '../audit/caller_bounds.js'
 
@@ -820,7 +821,14 @@ export default class AiChatController {
       tenant.id,
       toolPlan ? { maxConcurrent: resolveMaxConcurrent(toolPlan.toolsConfig) } : {}
     )
+    // R8 (D13-I8). `onOverflow` IS REQUIRED, so this construction site had to decide what an
+    // overflow means, and what it means is a counted outcome. The cap silently dropped four
+    // things, the idempotency save, the shared cache copy, the semantic-index append and the
+    // memory turn, and the metric fires once where the fact is observed rather than at each of
+    // them: three of the four would otherwise stay behind a boolean the next consumer also reads
+    // as a boolean. The drops themselves are unchanged and deliberate.
     const recorder = recordingStreamTarget(httpStreamTarget(ctx), {
+      onOverflow: () => this.deps.emitMetric?.(tenant.id, AI_RESPONSE_UNCACHEABLE_METRIC, 1),
       maxBytes: AI_IDEMPOTENCY_MAX_BYTES,
     })
     // The output gate: the mandatory byte bound first and last, with the built-in
@@ -1255,12 +1263,16 @@ export default class AiChatController {
       }
       case 'completed': {
         this.#finishSse(ctx, { outcome: 'completed' })
-        if (opMac !== null && !recorder.overflowed) {
+        // R8. NARROWED, because `frames` does not exist on the overflowed member. It used to be
+        // `!recorder.overflowed` beside a `recorder.frames()` that answered an EMPTIED array,
+        // which reads exactly like a response with nothing in it.
+        const recording = recorder.recording()
+        if (opMac !== null && recording.kind === 'complete') {
           const entry = {
             v: 5,
             kind: 'sse',
             op: opMac,
-            frames: recorder.frames(),
+            frames: recording.frames,
             lastEventId: result.lastEventId,
             result: {
               tokensSettled: result.tokensSettled,
@@ -1318,12 +1330,15 @@ export default class AiChatController {
         // Persist the completed exchange. Gated on !overflowed so the
         // frames are complete; best-effort inside `append`, so it never fails an
         // already-sent response.
-        if (memory && memorySession && !recorder.overflowed) {
+        // R8's withdrawn claim lives here: this compiles with the overflow case unmentioned,
+        // because TypeScript enforces no exhaustiveness outside an explicit `never` check. What
+        // the union buys is that `frames` cannot be read without narrowing first.
+        if (memory && memorySession && recording.kind === 'complete') {
           await this.#persistMemory(
             tenant.id,
             memorySession.storageKey,
             body,
-            recorder.frames(),
+            recording.frames,
             memorySnapshotAt
           )
         }
