@@ -89,8 +89,8 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
  */
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
-  takenAt: '2026-11-23',
-  atSpecFiles: 356,
+  takenAt: '2026-11-24',
+  atSpecFiles: 357,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -437,7 +437,23 @@ export const HARVEST = {
   // regression guard and stayed green throughout: it declares 512 by 384 against a 512 by 384
   // fixture, so it is structurally incapable of exhibiting the defect while its TITLE asserts the
   // trust that was the bug. sol unchanged at 809 and at its declared floor of five.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2999 },
+  // 3022 after B3, and `atSpecFiles` CAN see this rail, which makes it the exception worth
+  // naming: the staleness check is a file count and B3 is the first rail in six to land a new
+  // spec file, `ai_invariant_d10_i3_config_keys.spec.ts`, so the gate went red by itself instead
+  // of needing the total re-measured by hand. The twenty-three cases are ten in that file, twelve
+  // in the rewritten `ai_config_keys_match_interface.spec.ts` and one in
+  // `behavior_ai_cost_config.spec.ts`. The twelve are the ones to read: the shipped group had
+  // three cases over one hand list and a fourth asserting the parse ran over a real interface,
+  // and the rewrite splits the inheritance half out BY NAME, one case per inherited field, over
+  // both of the package's two `extends` instances. That split is the whole point. The reader the
+  // old group used stops at `node.members`, so the `embedding` list it would have produced omits
+  // `apiKey`, which is required, and a walk against it refuses every valid embedding config while
+  // a guard diffing the generated file against a fresh run of the same parse reads green. Writing
+  // a second heritage-resolving reader in the spec would have reproduced that exactly, the two
+  // agreeing because they implement the same algorithm, which is why the naive reader is kept and
+  // confined to interfaces with no heritage clause and refuses outright on one that has it.
+  // sol unchanged at 809 and at its declared floor of five with the same five names.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3022 },
 }
 
 /**

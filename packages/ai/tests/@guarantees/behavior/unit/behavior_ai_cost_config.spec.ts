@@ -132,4 +132,25 @@ test.group('behavior: config.ai.cost validation', () => {
     assert.throws(() => assertAiConfig(withCost('enabled')), /config\.ai\.cost/)
     assert.throws(() => assertAiConfig(withCost(null)), /config\.ai\.cost/)
   })
+
+  /**
+   * B3 (D10-I3): this block had NO key walk at all, and it is one of eleven that did not.
+   *
+   * The singular `maxRequestMicro` is the whole point. It boots clean today, the cap it was
+   * meant to set stays at no cap, and nothing in the deployment can tell the difference between
+   * a cap somebody turned off and a cap somebody mistyped. The block is assembled in a variable
+   * deliberately: TypeScript's excess-property check already refuses this written inline inside
+   * `defineAiConfig`, and what survives that check is a block built in a variable, a spread, a
+   * `Record` value, a cast, or a plain-JS host, which is the residue the walk is for.
+   *
+   * It asserts the ACCEPTED LIST is in the message as well as the key, because a refusal that
+   * names the mistake and not the alternatives sends an operator to the source.
+   */
+  test('an unknown cost key is refused, and the message names it and the accepted list', ({
+    assert,
+  }) => {
+    const mistyped = { ...valid, maxRequestMicro: 50_000 }
+    assert.throws(() => assertAiConfig(withCost(mistyped)), /config\.ai\.cost\.maxRequestMicro /)
+    assert.throws(() => assertAiConfig(withCost(mistyped)), /accepts: .*maxRequestMicros/)
+  })
 })

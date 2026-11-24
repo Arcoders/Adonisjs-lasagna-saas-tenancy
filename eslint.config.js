@@ -5,7 +5,15 @@ export default [
   // `.adonisjs/` is the framework's codegen directory: it is gitignored and untracked,
   // so linting it reports formatting errors in a file nobody can fix and that is
   // rewritten on every `ace` run.
-  { ignores: ['**/build/**', '**/coverage/**', '**/.adonisjs/**'] },
+  // `*.generated.ts` joined the list with B3 of the AI bundle, which landed the first generated
+  // file that lives in `src` rather than in a build directory. A formatting error in a file nobody
+  // edits by hand is a lint failure with no fix: the only way to change it is to change the
+  // generator, and teaching a generator prettier's line-breaking is a second implementation of
+  // prettier. THE SUFFIX IS NOT AN ESCAPE HATCH, and that is held rather than asserted: rule 1 of
+  // `check-ai-config-bounds.mjs` demands that the set of `*.generated.ts` files under
+  // `packages/ai/src` is exactly the one file a generator reproduces, in both directions, so a
+  // hand-written module cannot leave the lint set by taking the name.
+  { ignores: ['**/build/**', '**/coverage/**', '**/.adonisjs/**', '**/*.generated.ts'] },
   ...configApp(),
   {
     // Scope to TypeScript sources only, mirroring configApp so this block does

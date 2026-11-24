@@ -1297,6 +1297,11 @@
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
       "why": "X1. The eval harness mints its `raw` through `admittedForTests`, which is the honest reading of what that harness is: it dials a real provider and scores extraction QUALITY, with no spine, no output gate and no bound in the loop at all. So its payload genuinely passed nothing, and saying so with the stand-in is truer than standing up a collector to launder it. What X1 protects is the request path, and the request path has its own witnesses."
     },
+    "tests/@guarantees/behavior/unit/behavior_ai_cost_config.spec.ts": {
+      "node": "13-config-boot.md's B3 (D10-I3)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B3. One case added and nothing else touched: `config.ai.cost` is one of the eleven nested blocks that had NO unknown-key walk at all, so the singular `maxRequestMicro` booted clean, left the cap it was meant to set at no cap, and nothing in the deployment could tell a cap somebody turned off from a cap somebody mistyped. The case asserts the refusal names the key AND the accepted list, because a refusal that names the mistake and not the alternatives sends an operator to the source. The block is assembled in a variable deliberately, through this file's own `withCost` helper: TypeScript's excess-property check already refuses this written inline inside `defineAiConfig`, and what survives that check is a block built in a variable, a spread, a `Record` value, a cast or a plain-JS host, which is the whole residue the walk exists for."
+    },
     "tests/@guarantees/behavior/unit/behavior_reference_gate.spec.ts": {
       "node": "06-extraction.md's X7 (D3-I7)",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",

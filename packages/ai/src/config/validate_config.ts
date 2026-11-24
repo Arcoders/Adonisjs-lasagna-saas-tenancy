@@ -1,5 +1,7 @@
 import { admittedChars, relationById } from './bound_relations.js'
 import { isIP } from 'node:net'
+import { AI_CONFIG_KEY_SPECS } from './config_keys.generated.js'
+import type { AiConfigBlock, KeySpec } from './config_blocks.js'
 import { checkToolDefinition } from './tool_definition_shape.js'
 import { resolveCompanionSettings } from './companion_settings.js'
 import { AI_AUDIT_ANCHOR_MODES } from './constants.js'
@@ -185,72 +187,62 @@ export function failAiConfig(message: string): never {
 }
 
 /**
- * Every key `config.ai` accepts, pinned against `interface AiConfig` itself by
- * `contracts_ai_config_keys_match_interface.spec.ts` so the two cannot drift.
+ * The one unknown-key walk, over the generated list of the block it is given.
  *
- * Seven nested blocks already refuse an unknown key; the top level did not, which
- * meant a host writing `maxPromtChars` booted clean and then ran at the 32000
- * default forever. A bound that is off because of a typo reads exactly like a
- * bound that is off because someone chose it.
+ * B3 (D10-I3). This replaces eight hand-copied walks against seven hand-written lists. All seven
+ * were correct at `b4f1f64`, measured key by key in both directions, so what shipped wrong was
+ * never a list: it was that eleven further nested blocks had no walk at all, and that coverage was
+ * whatever the last author remembered. `AI_CONFIG_KEY_SPECS` is read off the declarations with
+ * heritage resolved, so `embedding` carries the five fields `AIProviderConfig` contributes and a
+ * walk over it does not refuse every valid embedding config.
  *
- * `preset` is listed because it is a real authoring field. It must nevertheless be
- * gone by the time anything validates, which is a different question and gets its
- * own refusal above.
+ * An `open` block returns having refused nothing, and that is a decision rather than an omission:
+ * its keys are the host's to choose, the generator computed that from an index signature, and the
+ * `reason` it carries is the declaration that made it so. `compliance.…requires[].params` is one
+ * of those, and the capability-parameter walk that judges it against the DESCRIPTOR it names is a
+ * different control in a different place, which stays.
+ *
+ * `note.advertised` defaults to the accepted list and diverges at exactly one call site, the top
+ * level. `preset` is accepted there, because a host that writes `{ preset: undefined }` gets the
+ * same object back from `defineAiConfig` with the key still on it, and it is nevertheless the one
+ * key that has to be GONE by the time anything validates. Advertising it in a message emitted by
+ * the very function that refuses it two checks earlier sends an operator off to add the key and
+ * earn a second boot abort from the same call.
+ *
+ * `note.consequence` is the one thing the collapse would otherwise have thrown away. The eight
+ * walks shared an opening sentence and each ended in a different clause saying what a typo in THAT
+ * block costs, and five of those clauses are the most useful words in the message: a typo in
+ * `companion` turns a bound off on the one surface a request reaches without the host's auth
+ * chain. The key list is generated and the prose is not, which is the right division: a block
+ * whose typo has a consequence worth naming names it, and the other forty-nine get the general
+ * sentence rather than a clause somebody invented to fill the parameter.
  */
-export const AI_CONFIG_KEYS: readonly string[] = [
-  'preset',
-  'defaultProvider',
-  'allowedProviders',
-  'claude',
-  'deepseek',
-  'kimi',
-  'embedding',
-  'retrieval',
-  'memory',
-  'heartbeatMs',
-  'timeoutMs',
-  'maxTokens',
-  'authorizeAIAccess',
-  'acknowledgeNoMembershipGate',
-  'resolvePrincipal',
-  'idempotencyTtlMs',
-  'semanticCache',
-  'maxPromptChars',
-  'rateLimit',
-  'acknowledgeUnbudgetedAiTokens',
-  'acknowledgeUnscopedRetrieval',
-  'acknowledgeUnattributedPurge',
-  'acknowledgeSinglePodIdempotency',
-  'audit',
-  'resilience',
-  'providerCircuit',
-  'selfHosted',
-  'cost',
-  'tools',
-  'vision',
-  'documents',
-  'extract',
-  'companion',
-  'models',
-  'residency',
-  'residencyResolverTimeoutMs',
-  'accessAuthorizerTimeoutMs',
-  'compliance',
-  'redactOutput',
-  'outputDlp',
-  'injection',
-  'purgeStatementTimeoutMs',
-]
+function assertKnownKeys(
+  path: string,
+  value: object,
+  spec: KeySpec,
+  note?: { readonly advertised?: readonly string[]; readonly consequence?: string }
+): void {
+  if (spec.kind === 'open') return
+  const advertised = note?.advertised ?? spec.keys
+  const consequence =
+    note?.consequence ??
+    'leaves the option it was meant to set at its default with nothing to say so'
+  for (const key of Object.keys(value)) {
+    if (!spec.keys.includes(key)) {
+      fail(
+        `[ai] ${path}.${key} is not a known option (accepts: ${advertised.join(', ')}). ` +
+          `An unknown key is a typo more often than an extension, and a typo here ${consequence}.`
+      )
+    }
+  }
+}
 
-/**
- * What the unknown-key refusal advertises, which is not the same list.
- *
- * `preset` is a real authoring field and belongs above, but it is the one key that
- * has to be GONE by the time anything validates. Listing it as accepted, in a message
- * emitted by the very function that refuses it two checks earlier, sends an operator
- * off to add the key and earn a second boot abort from the same call.
- */
-const ACCEPTED_HERE: readonly string[] = AI_CONFIG_KEYS.filter((key) => key !== 'preset')
+/** The generated list for a block, narrowed to the closed case for the rare caller that needs keys. */
+function acceptedKeysOf(block: AiConfigBlock): readonly string[] {
+  const spec = AI_CONFIG_KEY_SPECS[block]
+  return spec.kind === 'closed' ? spec.keys : []
+}
 
 /**
  * Eager, pure validation of the `ai` config block so a bad shape fails at boot
@@ -278,15 +270,9 @@ export function assertAiConfig(config: AiConfig | undefined): void {
     )
   }
 
-  for (const key of Object.keys(config)) {
-    if (!AI_CONFIG_KEYS.includes(key)) {
-      fail(
-        `[ai] config.ai.${key} is not a known option (accepts: ${ACCEPTED_HERE.join(', ')}). ` +
-          `An unknown key is a typo more often than an extension, and a typo here leaves the ` +
-          `option it was meant to set at its default with nothing to say so.`
-      )
-    }
-  }
+  assertKnownKeys('config.ai', config, AI_CONFIG_KEY_SPECS.root, {
+    advertised: acceptedKeysOf('root').filter((key) => key !== 'preset'),
+  })
 
   // Validated before anything that reads an endpoint, because every `baseUrl` is
   // judged against it: a provider block may be plain HTTP only when its origin is
@@ -420,6 +406,7 @@ function assertComplianceConfig(compliance: AIComplianceConfig | undefined): voi
   if (typeof compliance !== 'object' || compliance === null) {
     fail(`${at}, when set, must be an object`)
   }
+  assertKnownKeys('config.ai.compliance', compliance, AI_CONFIG_KEY_SPECS.compliance)
   if (typeof compliance.applicableProfiles !== 'function') {
     fail(`${at}.applicableProfiles is required and must be a function (tenant, ctx) => string[]`)
   }
@@ -450,6 +437,7 @@ function assertProfile(profile: RegulatoryProfile, at: string, seen: Set<string>
   if (typeof profile !== 'object' || profile === null) {
     fail(`${at} must be a regulatory profile object`)
   }
+  assertKnownKeys(at, profile, AI_CONFIG_KEY_SPECS['compliance.profiles[]'])
   if (typeof profile.id !== 'string' || profile.id.length === 0) {
     fail(`${at}.id must be a non-empty string`)
   }
@@ -486,6 +474,7 @@ function assertObligation(obligation: Obligation, at: string, seen: Set<string>)
   if (typeof obligation !== 'object' || obligation === null) {
     fail(`${at} must be an obligation object`)
   }
+  assertKnownKeys(at, obligation, AI_CONFIG_KEY_SPECS['compliance.profiles[].obligations[]'])
   for (const key of ['id', 'framework', 'citation', 'title'] as const) {
     if (typeof obligation[key] !== 'string' || obligation[key].length === 0) {
       fail(`${at}.${key} must be a non-empty string`)
@@ -535,6 +524,11 @@ function assertRequirement(requirement: ObligationRequirement, at: string): void
   if (typeof requirement !== 'object' || requirement === null) {
     fail(`${at} must be an object { capability, params? }`)
   }
+  assertKnownKeys(
+    at,
+    requirement,
+    AI_CONFIG_KEY_SPECS['compliance.profiles[].obligations[].requires[]']
+  )
   if (typeof requirement.capability !== 'string' || requirement.capability.length === 0) {
     fail(`${at}.capability must be a non-empty string`)
   }
@@ -638,6 +632,7 @@ function assertOutputDlpConfig(dlp: AIOutputDlpConfig | undefined): void {
   if (typeof dlp !== 'object' || dlp === null) {
     fail('[ai] config.ai.outputDlp, when set, must be an object')
   }
+  assertKnownKeys('config.ai.outputDlp', dlp, AI_CONFIG_KEY_SPECS.outputDlp)
   if (!Array.isArray(dlp.detectors)) {
     fail(
       `[ai] config.ai.outputDlp.detectors must be an array of detector names ` +
@@ -673,54 +668,29 @@ function assertOutputDlpConfig(dlp: AIOutputDlpConfig | undefined): void {
 }
 
 /**
- * Every key `config.ai.companion` accepts. An unknown one aborts boot; see below.
- *
- * EXPORTED, AND IT WAS HELD BY NOTHING UNTIL P1, which is a hole this rail walked straight into.
- * `AI_CONFIG_KEYS` has a contract spec reading the fields off `interface AiConfig` and comparing
- * both directions, and the nested lists have none, so this one agreed with itself by construction.
- * Adding `handoffPerTenantPerMinute` to `AICompanionConfig` and forgetting it here would have
- * refused the boot of every host that set the new field, with the message "is not a known option",
- * and the only thing that would have noticed is a host. `ai_config_keys_match_interface.spec.ts`
- * walks this list against the interface now, in both directions, for the same reason the top-level
- * one does: a name missing from the list refuses a config that should work, and a field added to
- * the interface without a row here is an option a host can write and never have read.
- */
-export const COMPANION_KEYS: readonly string[] = [
-  'enabled',
-  'authorizeHandoff',
-  'acknowledgeNoCompanionGate',
-  'acceptedMediaTypes',
-  'sessionTtlMs',
-  'tokenTtlMs',
-  'maxStreamsPerUser',
-  'payloadMaxBytes',
-  'handoffPerMinute',
-  'handoffPerTenantPerMinute',
-  'attachPerUserPerMinute',
-]
-
-/**
  * The companion block, when present.
  *
  * Two of these checks are cross-field, and both refuse a configuration that would
  * be discovered only by a person holding a phone. A token that outlives its session
  * is a credential addressing a key that is already gone; a session that outlives the
  * published retention bound is a promise this package has told operators it keeps.
+ *
+ * ITS KEY LIST WAS THE ONE NESTED LIST ANYTHING HELD, and the hole it was written for is worth
+ * keeping after B3 generated them all. `COMPANION_KEYS` was exported and compared to nothing until
+ * P1, so it agreed with itself by construction: adding `handoffPerTenantPerMinute` to
+ * `AICompanionConfig` and forgetting the list would have refused the boot of every host that set
+ * the new field, with the message "is not a known option", and the only thing that could have
+ * noticed is a host. That failure mode is now unspellable in either direction for all fifty-four
+ * blocks rather than checked for one.
  */
 function assertCompanionConfig(companion: AICompanionConfig | undefined): void {
   if (companion === undefined) return
   if (typeof companion !== 'object' || companion === null) {
     fail('[ai] config.ai.companion, when set, must be an object')
   }
-  for (const key of Object.keys(companion)) {
-    if (!COMPANION_KEYS.includes(key)) {
-      fail(
-        `[ai] config.ai.companion.${key} is not a known option (accepts: ${COMPANION_KEYS.join(', ')}). ` +
-          `An unknown key is a typo more often than an extension, and a typo here turns a ` +
-          `bound off on the one surface a request reaches without your auth chain.`
-      )
-    }
-  }
+  assertKnownKeys('config.ai.companion', companion, AI_CONFIG_KEY_SPECS.companion, {
+    consequence: 'turns a bound off on the one surface a request reaches without your auth chain',
+  })
   if (companion.enabled !== undefined && typeof companion.enabled !== 'boolean') {
     fail('[ai] config.ai.companion.enabled, when set, must be a boolean')
   }
@@ -834,19 +804,6 @@ function assertCompanionConfig(companion: AICompanionConfig | undefined): void {
   }
 }
 
-const VISION_KEYS: readonly string[] = [
-  'preparer',
-  'prepareTimeoutMs',
-  'maxImageBytes',
-  'maxImagesPerRequest',
-  'maxImageBytesPerRequest',
-  'maxImagePixels',
-  'maxImagePixelsPerRequest',
-  'minImageLongEdgePx',
-  'signatures',
-  'models',
-]
-
 /**
  * The image-input block, when present.
  *
@@ -866,15 +823,9 @@ function assertVisionConfig(vision: AIVisionConfig | undefined): void {
   if (typeof vision !== 'object' || vision === null) {
     fail('[ai] config.ai.vision, when set, must be an object')
   }
-  for (const key of Object.keys(vision)) {
-    if (!VISION_KEYS.includes(key)) {
-      fail(
-        `[ai] config.ai.vision.${key} is not a known option (accepts: ${VISION_KEYS.join(', ')}). ` +
-          `An unknown key is a typo more often than an extension, and a typo here turns a ` +
-          `bound off without any symptom until a bill or a bad reading.`
-      )
-    }
-  }
+  assertKnownKeys('config.ai.vision', vision, AI_CONFIG_KEY_SPECS.vision, {
+    consequence: 'turns a bound off without any symptom until a bill or a bad reading',
+  })
   if (vision.preparer !== undefined) {
     if (typeof vision.preparer !== 'object' || vision.preparer === null) {
       fail('[ai] config.ai.vision.preparer, when set, must be an object with a prepare() method')
@@ -931,6 +882,11 @@ function assertVisionConfig(vision: AIVisionConfig | undefined): void {
     vision.signatures.forEach((signature, index) => {
       const at = `[ai] config.ai.vision.signatures[${index}]`
       if (typeof signature !== 'object' || signature === null) fail(`${at} must be an object`)
+      assertKnownKeys(
+        `config.ai.vision.signatures[${index}]`,
+        signature,
+        AI_CONFIG_KEY_SPECS['vision.signatures[]']
+      )
       if (typeof signature.mediaType !== 'string' || signature.mediaType.length === 0) {
         fail(`${at}.mediaType must be a non-empty string`)
       }
@@ -943,6 +899,11 @@ function assertVisionConfig(vision: AIVisionConfig | undefined): void {
       signature.match.forEach((clause: AIImageSignatureClause, clauseIndex: number) => {
         const clauseAt = `${at}.match[${clauseIndex}]`
         if (typeof clause !== 'object' || clause === null) fail(`${clauseAt} must be an object`)
+        assertKnownKeys(
+          `config.ai.vision.signatures[${index}].match[${clauseIndex}]`,
+          clause,
+          AI_CONFIG_KEY_SPECS['vision.signatures[].match[]']
+        )
         if (!Number.isInteger(clause.offset) || clause.offset < 0) {
           fail(`${clauseAt}.offset must be a non-negative integer`)
         }
@@ -1032,25 +993,6 @@ function assertBound(key: string, value: number | undefined, min: number, max: n
   }
 }
 
-/** Every key `config.ai.extract` accepts. An unknown one aborts boot; see below. */
-const EXTRACT_KEYS: readonly string[] = [
-  'schemas',
-  'prompt',
-  'inspectBody',
-  'parseOutput',
-  'parseTimeoutMs',
-  'maxRepairAttempts',
-  'maxOutputChars',
-  'resolveReference',
-  'maxReferences',
-  'referenceConcurrency',
-  'referenceTimeoutMs',
-  'predicates',
-  'predicateTimeoutMs',
-  'review',
-  'reviewTimeoutMs',
-]
-
 /** The roles a host may write in its extraction preamble. */
 const EXTRACT_PROMPT_ROLES: readonly string[] = ['system', 'user']
 
@@ -1068,15 +1010,9 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
   if (typeof extract !== 'object' || extract === null) {
     fail('[ai] config.ai.extract, when set, must be an object')
   }
-  for (const key of Object.keys(extract)) {
-    if (!EXTRACT_KEYS.includes(key)) {
-      fail(
-        `[ai] config.ai.extract.${key} is not a known option (accepts: ${EXTRACT_KEYS.join(', ')}). ` +
-          `An unknown key is a typo more often than an extension, and a typo here turns a ` +
-          `validator off without any symptom until a wrong answer is believed.`
-      )
-    }
-  }
+  assertKnownKeys('config.ai.extract', extract, AI_CONFIG_KEY_SPECS.extract, {
+    consequence: 'turns a validator off without any symptom until a wrong answer is believed',
+  })
 
   assertExtractSchemas(extract.schemas, extract)
   assertExtractPrompt(extract.prompt)
@@ -1267,7 +1203,10 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
  * on the request path, and keeping them here would mean a second place that decides
  * what a schema is.
  */
-function assertExtractSchemas(schemas: AIExtractConfig['schemas'], extract: AIExtractConfig): void {
+function assertExtractSchemas(
+  schemas: AIExtractConfig['schemas'],
+  extract: Pick<AIExtractConfig, 'predicates' | 'review'>
+): void {
   if (schemas === undefined) return
   if (typeof schemas !== 'object' || schemas === null || Array.isArray(schemas)) {
     fail('[ai] config.ai.extract.schemas, when set, must be an object keyed by schema name')
@@ -1312,7 +1251,7 @@ function assertExtractSchemas(schemas: AIExtractConfig['schemas'], extract: AIEx
 function assertTraceFits(
   key: string,
   compiled: ReturnType<typeof compileExtractSchema>,
-  extract: AIExtractConfig
+  extract: Pick<AIExtractConfig, 'predicates' | 'review'>
 ): void {
   const relation = relationById('derivation-trace')
   if (relation === undefined) {
@@ -1397,6 +1336,11 @@ function assertExtractPrompt(prompt: readonly AIExtractPromptTurn[] | undefined)
     if (typeof turn !== 'object' || turn === null) {
       fail(`[ai] config.ai.extract.prompt[${index}] must be a { role, content } object`)
     }
+    assertKnownKeys(
+      `config.ai.extract.prompt[${index}]`,
+      turn,
+      AI_CONFIG_KEY_SPECS['extract.prompt[]']
+    )
     if (!EXTRACT_PROMPT_ROLES.includes(turn.role)) {
       fail(
         `[ai] config.ai.extract.prompt[${index}].role must be one of ` +
@@ -1453,6 +1397,7 @@ function assertFieldPredicates(
     if (typeof predicate !== 'object' || predicate === null) {
       fail(`[ai] ${at} must be a { name, onFail, check } rule`)
     }
+    assertKnownKeys(at, predicate, AI_CONFIG_KEY_SPECS['extract.predicates[]'])
     if (typeof predicate.name !== 'string' || predicate.name.trim().length === 0) {
       fail(
         `[ai] ${at}.name must be a non-empty string. It is what the refusal names, what the ` +
@@ -1556,6 +1501,7 @@ function assertExtractReviewRules(
     if (typeof rule !== 'object' || rule === null) {
       fail(`[ai] ${at} must be a { name, when, summarize } rule`)
     }
+    assertKnownKeys(at, rule, AI_CONFIG_KEY_SPECS['extract.review[]'])
     if (typeof rule.name !== 'string' || rule.name.trim().length === 0) {
       fail(
         `[ai] ${at}.name must be a non-empty string. It is what the challenge names, what ` +
@@ -1664,8 +1610,14 @@ function assertExtractBound(
  * those two waves the catalog was declared and not yet consulted, so refusing the
  * pair then would have switched vision off in a deployment that had done
  * everything right.
+ *
+ * ITS PARAMETER IS THE TWO FIELDS IT READS, which B3 narrowed from `AiConfig`. The presence rule
+ * keys on a validator's declared type, so a cross-field check annotated with the whole config read
+ * as a validator of the root block owing a key walk the root's own validator already does. A
+ * function that reads two fields saying it reads two fields is the honest form and it makes the
+ * rule total rather than exempt.
  */
-function assertOneVisionDeclaration(config: AiConfig): void {
+function assertOneVisionDeclaration(config: Pick<AiConfig, 'models' | 'vision'>): void {
   const listed = config.vision?.models
   if (config.models === undefined || listed === undefined) return
   fail(
@@ -1675,12 +1627,6 @@ function assertOneVisionDeclaration(config: AiConfig): void {
       '(the preparer and the bounds) stays exactly as it is.'
   )
 }
-
-/** Every key `config.ai.models` accepts. An unknown one aborts boot; see below. */
-const MODELS_KEYS: readonly string[] = ['catalog', 'resolverTimeoutMs', 'tasks', 'route']
-
-/** Every key `config.ai.models.route` accepts. */
-const ROUTE_KEYS: readonly string[] = ['order']
 
 /** Ceiling on declared tasks. A vocabulary, not a catalogue of every prompt somebody wrote. */
 const MAX_DECLARED_TASKS = 64
@@ -1710,15 +1656,10 @@ function assertModelsConfig(models: AIModelsConfig | undefined): void {
   if (typeof models !== 'object' || models === null) {
     fail('[ai] config.ai.models, when set, must be an object')
   }
-  for (const key of Object.keys(models)) {
-    if (!MODELS_KEYS.includes(key)) {
-      fail(
-        `[ai] config.ai.models.${key} is not a known option (accepts: ${MODELS_KEYS.join(', ')}). ` +
-          `An unknown key is a typo more often than an extension, and a typo here leaves a ` +
-          `deployment that believes it routes by capability doing nothing of the kind.`
-      )
-    }
-  }
+  assertKnownKeys('config.ai.models', models, AI_CONFIG_KEY_SPECS.models, {
+    consequence:
+      'leaves a deployment that believes it routes by capability doing nothing of the kind',
+  })
 
   if (typeof models.catalog !== 'object' || models.catalog === null) {
     fail(
@@ -1775,14 +1716,7 @@ function assertRouteConfig(route: AIModelRouteConfig | undefined): void {
   if (typeof route !== 'object' || route === null || Array.isArray(route)) {
     fail('[ai] config.ai.models.route, when set, must be an object')
   }
-  for (const key of Object.keys(route)) {
-    if (!ROUTE_KEYS.includes(key)) {
-      fail(
-        `[ai] config.ai.models.route.${key} is not a known option ` +
-          `(accepts: ${ROUTE_KEYS.join(', ')})`
-      )
-    }
-  }
+  assertKnownKeys('config.ai.models.route', route, AI_CONFIG_KEY_SPECS['models.route'])
 
   const order = route.order
   if (order === undefined) return
@@ -1876,11 +1810,7 @@ function assertTaskDeclarations(
     if (typeof declaration !== 'object' || declaration === null || Array.isArray(declaration)) {
       fail(`[ai] ${at} must be an object, even when it requires nothing`)
     }
-    for (const key of Object.keys(declaration)) {
-      if (key !== 'requires') {
-        fail(`[ai] ${at}.${key} is not a known option (accepts: requires)`)
-      }
-    }
+    assertKnownKeys(at, declaration, AI_CONFIG_KEY_SPECS['models.tasks.*'])
     const requires = declaration.requires
     if (requires === undefined) continue
     if (!Array.isArray(requires)) {
@@ -1905,14 +1835,6 @@ function assertTaskDeclarations(
     }
   }
 }
-
-/** Every key `config.ai.semanticCache` accepts. An unknown one aborts boot, as everywhere else. */
-const SEMANTIC_CACHE_KEYS: readonly string[] = [
-  'enabled',
-  'ttlMs',
-  'maxDistance',
-  'maxIndexEntries',
-]
 
 /**
  * The shared answer cache, when present.
@@ -1942,16 +1864,9 @@ function assertSemanticCacheConfig(
   if (typeof cache !== 'object' || cache === null) {
     fail('[ai] config.ai.semanticCache, when set, must be an object')
   }
-  for (const key of Object.keys(cache)) {
-    if (!SEMANTIC_CACHE_KEYS.includes(key)) {
-      fail(
-        `[ai] config.ai.semanticCache.${key} is not a known option (accepts: ` +
-          `${SEMANTIC_CACHE_KEYS.join(', ')}). An unknown key is a typo more often than ` +
-          `an extension, and a typo in this block is one that leaves answer sharing in ` +
-          `whatever state the host did not choose.`
-      )
-    }
-  }
+  assertKnownKeys('config.ai.semanticCache', cache, AI_CONFIG_KEY_SPECS.semanticCache, {
+    consequence: 'leaves answer sharing in whatever state the host did not choose',
+  })
   if (typeof cache.enabled !== 'boolean') {
     fail(
       '[ai] config.ai.semanticCache.enabled must be true or false. There is no default, ' +
@@ -2009,8 +1924,8 @@ function assertSemanticCacheConfig(
  * wrong one.
  */
 function assertSemanticIndexFits(
-  cache: AiSemanticCacheConfig,
-  embedding: AIEmbeddingConfig | undefined
+  cache: Pick<AiSemanticCacheConfig, 'maxIndexEntries'>,
+  embedding: Pick<AIEmbeddingConfig, 'dimension'> | undefined
 ): void {
   const entries = cache.maxIndexEntries ?? DEFAULT_AI_SEMANTIC_INDEX_ENTRIES
   const dimension = embedding?.dimension ?? DEFAULT_EMBEDDING_DIM
@@ -2049,6 +1964,7 @@ function assertCostConfig(cost: AICostConfig | undefined): void {
   if (typeof cost !== 'object' || cost === null) {
     fail('[ai] config.ai.cost, when set, must be an object')
   }
+  assertKnownKeys('config.ai.cost', cost, AI_CONFIG_KEY_SPECS.cost)
   if (typeof cost.priceBook !== 'function') {
     fail(
       '[ai] config.ai.cost.priceBook must be a function (tenant, { provider, model }) => ModelPrice | null; ' +
@@ -2107,6 +2023,15 @@ function assertToolsConfig(tools: AIToolsConfig | undefined): void {
   if (tools === undefined) return
   if (typeof tools !== 'object' || tools === null) {
     fail('[ai] config.ai.tools, when set, must be an object')
+  }
+  assertKnownKeys('config.ai.tools', tools, AI_CONFIG_KEY_SPECS.tools)
+  if (typeof tools.actionTools === 'object' && tools.actionTools !== null) {
+    assertKnownKeys(
+      'config.ai.tools.actionTools',
+      tools.actionTools,
+      AI_CONFIG_KEY_SPECS['tools.actionTools'],
+      { consequence: 'leaves every action tool refused while the config says they are enabled' }
+    )
   }
 
   if (tools.resolveTools !== undefined && typeof tools.resolveTools !== 'function') {
@@ -2191,6 +2116,7 @@ function assertMemoryConfig(memory: AIMemoryConfig | undefined): void {
   if (typeof memory !== 'object' || memory === null) {
     fail('[ai] config.ai.memory, when set, must be an object')
   }
+  assertKnownKeys('config.ai.memory', memory, AI_CONFIG_KEY_SPECS.memory)
   assertPositiveInteger('memory.maxTurns', memory.maxTurns)
   assertPositiveInteger('memory.maxChars', memory.maxChars)
   assertPositiveInteger('memory.ttlMs', memory.ttlMs)
@@ -2220,6 +2146,7 @@ function assertAuditConfig(audit: AIAuditConfig | undefined): void {
   if (typeof audit !== 'object' || audit === null) {
     fail('[ai] config.ai.audit, when set, must be an object')
   }
+  assertKnownKeys('config.ai.audit', audit, AI_CONFIG_KEY_SPECS.audit)
   if (audit.enabled !== undefined && typeof audit.enabled !== 'boolean') {
     fail('[ai] config.ai.audit.enabled, when set, must be a boolean')
   }
@@ -2233,6 +2160,7 @@ function assertAuditConfig(audit: AIAuditConfig | undefined): void {
     if (typeof audit.anomaly !== 'object' || audit.anomaly === null) {
       fail('[ai] config.ai.audit.anomaly, when set, must be an object { windowMs?, threshold? }')
     }
+    assertKnownKeys('config.ai.audit.anomaly', audit.anomaly, AI_CONFIG_KEY_SPECS['audit.anomaly'])
     assertPositiveInteger('audit.anomaly.windowMs', audit.anomaly.windowMs)
     assertPositiveInteger('audit.anomaly.threshold', audit.anomaly.threshold)
   }
@@ -2240,6 +2168,7 @@ function assertAuditConfig(audit: AIAuditConfig | undefined): void {
     if (typeof audit.verify !== 'object' || audit.verify === null) {
       fail('[ai] config.ai.audit.verify, when set, must be an object { schedule? }')
     }
+    assertKnownKeys('config.ai.audit.verify', audit.verify, AI_CONFIG_KEY_SPECS['audit.verify'])
     // A cron string, never a source literal. Non-empty; the scheduler validates the
     // exact cron grammar, so here we only refuse an empty/non-string schedule.
     if (
@@ -2267,6 +2196,11 @@ function assertAuditConfig(audit: AIAuditConfig | undefined): void {
     if (typeof audit.replication !== 'object' || audit.replication === null) {
       fail('[ai] config.ai.audit.replication, when set, must be an object { sink? }')
     }
+    assertKnownKeys(
+      'config.ai.audit.replication',
+      audit.replication,
+      AI_CONFIG_KEY_SPECS['audit.replication']
+    )
     // Type only, like every other host seam here. Whether the destination is genuinely
     // write-once is exactly what this library cannot check, so it does not pretend to:
     // it checks that a sink is callable and leaves the immutability claim where it
@@ -2290,18 +2224,32 @@ function assertResilienceConfig(resilience: AIResilienceConfig | undefined): voi
   if (typeof resilience !== 'object' || resilience === null) {
     fail('[ai] config.ai.resilience, when set, must be an object')
   }
+  assertKnownKeys('config.ai.resilience', resilience, AI_CONFIG_KEY_SPECS.resilience)
   assertResiliencePolicyBlock('memory', resilience.memory)
   assertResiliencePolicyBlock('idempotency', resilience.idempotency)
   assertResiliencePolicyBlock('rateLimit', resilience.rateLimit)
   assertResiliencePolicyBlock('companion', resilience.companion)
 }
 
-/** One `config.ai.resilience.<op>` block: an object whose optional `policy` is a valid FailurePolicy. */
-function assertResiliencePolicyBlock(name: string, block: { policy?: unknown } | undefined): void {
+/**
+ * One `config.ai.resilience.<op>` block: an object whose optional `policy` is a valid
+ * FailurePolicy.
+ *
+ * `name` is the four operations rather than `string`, which B3 narrowed and which is the whole
+ * reason this function can consult a generated list at all: `resilience.${name}` is then a block
+ * name the `Record` is total over, so a fifth operation added to `AIResilienceConfig` does not
+ * compile here until it has a key list. With `string` the index resolves to nothing and the walk
+ * would have had to be hand-written for the fourth time in this file.
+ */
+function assertResiliencePolicyBlock(
+  name: 'memory' | 'idempotency' | 'rateLimit' | 'companion',
+  block: { policy?: unknown } | undefined
+): void {
   if (block === undefined) return
   if (typeof block !== 'object' || block === null) {
     fail(`[ai] config.ai.resilience.${name}, when set, must be an object`)
   }
+  assertKnownKeys(`config.ai.resilience.${name}`, block, AI_CONFIG_KEY_SPECS[`resilience.${name}`])
   // READ OFF THE KERNEL'S OWN ARRAY, and this one was not a style question: the two equality
   // tests this replaces REFUSED `fail-open-announced`, a policy sol publishes, so a host that asked
   // for an announced open posture could not boot at all. Membership against `FAILURE_POLICIES` is
@@ -2333,6 +2281,10 @@ function assertProviderCircuitConfig(circuit: AIProviderCircuitConfig | undefine
   if (typeof circuit !== 'object' || circuit === null) {
     fail('[ai] config.ai.providerCircuit, when set, must be an object')
   }
+  assertKnownKeys('config.ai.providerCircuit', circuit, AI_CONFIG_KEY_SPECS.providerCircuit, {
+    consequence:
+      'leaves a breaker an operator believes is armed reading healthy and never tripping',
+  })
   for (const flag of ['enabled', 'reroute'] as const) {
     if (circuit[flag] !== undefined && typeof circuit[flag] !== 'boolean') {
       fail(`[ai] config.ai.providerCircuit.${flag}, when set, must be a boolean`)
@@ -2377,6 +2329,7 @@ function assertInjectionConfig(injection: AIInjectionConfig | undefined): void {
   if (typeof injection !== 'object' || injection === null) {
     fail('[ai] config.ai.injection, when set, must be an object')
   }
+  assertKnownKeys('config.ai.injection', injection, AI_CONFIG_KEY_SPECS.injection)
   if (injection.classifier !== undefined && typeof injection.classifier !== 'function') {
     fail('[ai] config.ai.injection.classifier, when set, must be a function (ctx, tenant, input)')
   }
@@ -2404,6 +2357,7 @@ function assertRetrievalConfig(retrieval: AIRetrievalConfig | undefined): void {
   if (typeof retrieval !== 'object' || retrieval === null) {
     fail('[ai] config.ai.retrieval, when set, must be an object')
   }
+  assertKnownKeys('config.ai.retrieval', retrieval, AI_CONFIG_KEY_SPECS.retrieval)
   if (retrieval.retrievalFilter !== undefined && typeof retrieval.retrievalFilter !== 'function') {
     fail('[ai] config.ai.retrieval.retrievalFilter, when set, must be a function (ctx, tenant)')
   }
@@ -2431,6 +2385,11 @@ function assertIngestionConfig(ingestion: AIIngestionConfig | undefined): void {
   if (typeof ingestion !== 'object' || ingestion === null) {
     fail(`${at}, when set, must be an object`)
   }
+  assertKnownKeys(
+    'config.ai.embedding.ingestion',
+    ingestion,
+    AI_CONFIG_KEY_SPECS['embedding.ingestion']
+  )
   if (ingestion.enabled !== undefined && typeof ingestion.enabled !== 'boolean') {
     fail(`${at}.enabled, when set, must be a boolean`)
   }
@@ -2456,6 +2415,17 @@ function assertEmbeddingConfig(
   if (typeof embedding !== 'object' || embedding === null) {
     fail('[ai] config.ai.embedding, when set, must be an object')
   }
+  // THE BLOCK B3 IS ABOUT, and the one a hand-written list would have broken. `AIEmbeddingConfig
+  // extends AIProviderConfig`, so a list read off `node.members` carries twelve keys and not
+  // seventeen, and `apiKey` is one of the five it drops while being REQUIRED and read nine lines
+  // below. A walk against that list refuses every valid embedding config, and a guard diffing the
+  // generated file against a fresh run of the same incomplete parse reads green throughout.
+  // Heritage is resolved in the generator and asserted by name in the contract spec.
+  assertKnownKeys('config.ai.embedding', embedding, AI_CONFIG_KEY_SPECS.embedding, {
+    consequence:
+      'can leave ingestion authorization unwired, which is the one host hook whose absence ' +
+      'fails OPEN, so the writes succeed and nothing says they were never authorized',
+  })
   if (typeof embedding.apiKey !== 'string' || embedding.apiKey.length === 0) {
     fail(
       '[ai] config.ai.embedding.apiKey must be a non-empty string (read it from the environment)'
@@ -2529,6 +2499,9 @@ function assertRateLimit(rateLimit: AiConfig['rateLimit']): void {
   if (typeof rateLimit !== 'object' || rateLimit === null) {
     fail('[ai] config.ai.rateLimit, when set, must be an object { limit, windowSeconds }')
   }
+  assertKnownKeys('config.ai.rateLimit', rateLimit, AI_CONFIG_KEY_SPECS.rateLimit, {
+    consequence: 'leaves the denial-of-wallet rail off while the config says it is on',
+  })
   for (const field of ['limit', 'windowSeconds'] as const) {
     const value = rateLimit[field]
     if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
@@ -2551,13 +2524,17 @@ function assertAllowedProviders(allowedProviders: AiConfig['allowedProviders']):
 
 /** A built-in provider that is allow-listed must carry a valid config block. */
 function assertProviderBlock(
-  name: string,
+  name: (typeof BUILTIN_PROVIDERS)[number],
   block: AIProviderConfig | undefined,
   selfHosted: readonly string[]
 ): void {
   if (!block || typeof block !== 'object') {
     fail(`[ai] provider "${name}" is allow-listed but config.ai.${name} is missing`)
   }
+  // Three blocks, one interface, three generated lists, which is why the block name is the config
+  // path rather than the type: a field added to `AIProviderConfig` has to appear in `claude`,
+  // `deepseek`, `kimi` AND `embedding` at once, and the contract spec goes red for all four.
+  assertKnownKeys(`config.ai.${name}`, block, AI_CONFIG_KEY_SPECS[name])
   if (typeof block.apiKey !== 'string' || block.apiKey.length === 0) {
     fail(`[ai] config.ai.${name}.apiKey must be a non-empty string (read it from the environment)`)
   }
@@ -2618,6 +2595,7 @@ function assertSelfHostedConfig(selfHosted: AISelfHostedConfig | undefined): rea
   if (typeof selfHosted !== 'object' || selfHosted === null) {
     fail(`${at}, when set, must be an object`)
   }
+  assertKnownKeys('config.ai.selfHosted', selfHosted, AI_CONFIG_KEY_SPECS.selfHosted)
   if (!Array.isArray(selfHosted.origins) || selfHosted.origins.length === 0) {
     fail(
       `${at}.origins must be a non-empty array of exact origins ` +
