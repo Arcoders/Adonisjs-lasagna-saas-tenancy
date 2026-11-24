@@ -102,6 +102,7 @@ import {
   MAX_AI_COST_CURRENCY_CHARS,
   MAX_AI_COST_REQUEST_MICROS,
   MAX_AI_ACCESS_AUTHORIZER_TIMEOUT_MS,
+  MAX_AI_INJECTION_CLASSIFIER_TIMEOUT_MS,
   MAX_AI_PRICE_BOOK_TIMEOUT_MS,
   MAX_AI_RESIDENCY_RESOLVER_TIMEOUT_MS,
   MAX_AI_PROVIDER_CIRCUIT_OPEN_MS,
@@ -2501,6 +2502,11 @@ function assertInjectionConfig(injection: AIInjectionConfig | undefined): void {
   ) {
     fail("[ai] config.ai.injection.onError, when set, must be 'open' or 'closed'")
   }
+  assertBoundedInteger(
+    'injection.classifierTimeoutMs',
+    injection.classifierTimeoutMs,
+    MAX_AI_INJECTION_CLASSIFIER_TIMEOUT_MS
+  )
   if (injection.scanRetrieved !== undefined && typeof injection.scanRetrieved !== 'boolean') {
     fail('[ai] config.ai.injection.scanRetrieved, when set, must be a boolean')
   }

@@ -968,7 +968,21 @@ export const AI_GUARD_REGISTRY = [
     phase: 'runtime',
     event: 'isthmus:guard:ai_injection_detected:rejected',
     severity: 'high',
-    reasons: { kind: 'none' },
+    reasons: {
+      kind: 'closed',
+      // B4 of `13-config-boot.md`. It was `kind: 'none'` one commit ago and that was an
+      // accurate reading of a defect: the block arm passed no reason and the failure arm
+      // passed its cause under the key `cause`, so this guard's two quite different trips
+      // were told apart by a field being ABSENT. Both arms carry a reason now and the four
+      // detector causes stop collapsing into one word.
+      words: [
+        'blocked',
+        'detector_threw',
+        'detector_malformed',
+        'detector_timeout',
+        'detector_disconnected',
+      ],
+    },
     evidence: {
       kind: 'invariant',
       ref: 'LLM01 Wave 3: an optional host InjectionClassifier (defense-in-depth, NEVER the boundary) returned a block verdict on an input turn, refused before the reserve with a 400 injection_detected and zero spend. The classifier is not the isolation control (structural role separation plus I4 is), so its own error is fail-open by default; only a block verdict, or an onError:closed detector outage, trips this',

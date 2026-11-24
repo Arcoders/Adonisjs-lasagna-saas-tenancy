@@ -57,10 +57,15 @@ export type ClosedReasonsNarrow = AssertTrue<
   Equals<AiGuardReasonOf<'guard.ai_tool_budget_exhausted'>, 'max_rounds' | 'max_calls'>
 >
 
-/** `none` resolves to `never`, which is what makes passing any reason a compile error. */
-export type NoReasonIsNever = AssertTrue<
-  Equals<AiGuardReasonOf<'guard.ai_injection_detected'>, never>
->
+/**
+ * `none` resolves to `never`, which is what makes passing any reason a compile error.
+ *
+ * IT NAMED `guard.ai_injection_detected` FOR ONE COMMIT AND B4 MOVED IT, which this alias caught by
+ * going red: that guard carries a closed vocabulary now, because its two arms used to be told apart
+ * by a field being absent. `guard.ai_tool_unknown` is a genuine silent guard, passing only the tool
+ * name, and it is one of 38.
+ */
+export type NoReasonIsNever = AssertTrue<Equals<AiGuardReasonOf<'guard.ai_tool_unknown'>, never>>
 
 /** `derived` declines to narrow, and says so as a type rather than in prose. */
 export type DerivedReasonIsString = AssertTrue<

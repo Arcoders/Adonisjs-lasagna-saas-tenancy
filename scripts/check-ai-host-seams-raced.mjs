@@ -170,10 +170,9 @@ export const HOST_CALLBACKS = Object.freeze({
     why: "The second of the three, and the one whose call site had to grow the whole config rather than the embedding block, because the deadline lives on `AiConfig`. The compiler found both call sites; one of them had been hidden behind an `as never` in a spec and was silently finding no hook at all.",
   },
   'AIInjectionConfig.classifier': {
-    mechanism: 'none',
-    ticket:
-      "`13-config-boot.md`'s B4 brings the `classifierTimeoutMs` field and the race together, which is the order the fix-order table insists on: a timeout field with no race is worse than no field, because the operator then believes the classifier is bounded.",
-    why: 'Awaited, unbounded, owned by the config rail.',
+    mechanism: 'raceDeadline',
+    where: 'packages/ai/src/runtime/host_seam.ts',
+    why: "CLOSED BY B4 OF `13-config-boot.md`, field and race in one commit, which is the order this row's own ticket insisted on: a timeout field with no race is worse than no field, because the operator then believes the classifier is bounded. It was the last `mechanism: 'none'` row whose owner was the config rail. The repair is NOT the one B4 specifies: that invariant asks for a required `signal` on the classifier's third argument object, and the tree had since shipped something stronger, so the type became a `HostSeam` and `await classifier(...)` stopped compiling anywhere rather than only at the sites that forgot a property. The deadline is `config.ai.injection.classifierTimeoutMs`, clamped by `MAX_AI_INJECTION_CLASSIFIER_TIMEOUT_MS`, and the outcome reaches the gate as a four-member union, because `runHostCallback` separates a client hang-up from this seam running out of time and B4 folds those two into one.",
   },
   'AICompanionConfig.authorizeHandoff': {
     mechanism: 'none',

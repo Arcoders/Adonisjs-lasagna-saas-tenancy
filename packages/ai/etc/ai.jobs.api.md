@@ -531,6 +531,7 @@ export interface AiIngestionJobResult {
 // @public
 export interface AIInjectionConfig {
     classifier?: InjectionClassifier;
+    classifierTimeoutMs?: number;
     onError?: 'open' | 'closed';
     scanRetrieved?: boolean;
 }
@@ -984,10 +985,14 @@ export interface IngestionResult {
 }
 
 // @public
-export type InjectionClassifier = (ctx: HttpContext, tenant: TenantModelContract, input: {
+export type InjectionClassifier = HostSeam<[
+HttpContext,
+TenantModelContract,
+    {
     readonly text: string;
     readonly origin: 'user' | 'retrieved' | 'tool';
-}) => InjectionVerdict | Promise<InjectionVerdict>;
+}
+], InjectionVerdict>;
 
 // @public
 export interface InjectionVerdict {

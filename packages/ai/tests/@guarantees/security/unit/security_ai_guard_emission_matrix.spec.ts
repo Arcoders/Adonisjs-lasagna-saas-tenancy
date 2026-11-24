@@ -1296,16 +1296,29 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     reach: 'guarded',
     // A host classifier returning a block verdict on an input turn: refused with a
     // 400 injection_detected before any reserve.
+    //
+    // `seamReadableCtx()` AND A FRESH ONE PER ARM, SINCE B4. It was `{} as never`, which is not a
+    // context at all, and the classifier is a raced host seam now: handed that fake the seam call
+    // fails, the gate takes its fail-OPEN arm, and the trip recipe stops throwing. The matrix said
+    // so by name. A fresh context per arm because `callHostSeam` memoizes per scope and
+    // `hostSeamScopeFor` memoizes the scope on the context, so one shared context would hand the
+    // `happy` arm the `trip` arm's block verdict for the same text and origin.
     trip: () =>
-      enforceInjectionClassifier({} as never, tenant, { classifier: () => ({ action: 'block' }) }, [
-        { text: 'hi', origin: 'user' },
-      ]),
+      enforceInjectionClassifier(
+        seamReadableCtx(),
+        tenant,
+        { classifier: () => ({ action: 'block' }) },
+        [{ text: 'hi', origin: 'user' }]
+      ),
     expectThrow: /Refusing the request/,
     // An allow verdict proceeds silently.
     happy: () =>
-      enforceInjectionClassifier({} as never, tenant, { classifier: () => ({ action: 'allow' }) }, [
-        { text: 'hi', origin: 'user' },
-      ]),
+      enforceInjectionClassifier(
+        seamReadableCtx(),
+        tenant,
+        { classifier: () => ({ action: 'allow' }) },
+        [{ text: 'hi', origin: 'user' }]
+      ),
   },
   'guard.ai_cost_price_unknown': {
     reach: 'guarded',

@@ -1,4 +1,6 @@
 import { test } from '@japa/runner'
+import type { HttpContext } from '@adonisjs/core/http'
+import { seamReadableCtx } from '../../../helpers/host_seam_scope.js'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
 import AiChatController from '../../../../src/chat/ai_chat_controller.js'
 import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
@@ -140,7 +142,13 @@ test.group('injection classifier gate', (group) => {
     assert.lengthOf(detected, 1)
     assert.equal(detected[0]!.severity, 'high')
     assert.equal(detected[0]!.tenantId, 't1')
-    assert.deepEqual(detected[0]!.metadata, { origin: 'user' })
+    // `reason: 'blocked'` SINCE B4, AND THE ABSENCE THIS USED TO PIN WAS THE DEFECT. This guard
+    // fires for two quite different things, a model-flagged injection and a detector outage under
+    // `onError: 'closed'`, and the only thing distinguishing them in the payload was that the
+    // failure arm carried a `cause` key and this arm carried nothing. An operator told them apart
+    // by noticing a missing field, which is absence conflated with a value in a security guard's
+    // own payload, and `deepEqual` on `{ origin: 'user' }` is what froze it.
+    assert.deepEqual(detected[0]!.metadata, { origin: 'user', reason: 'blocked' })
   })
 
   test('a classifier THROW is fail-open by default: the request proceeds', async ({ assert }) => {
@@ -236,15 +244,47 @@ test.group('injection classifier gate', (group) => {
  * posture split, without the controller. `enforceInjectionClassifier` is the one
  * choke every consumer routes through.
  */
-test.group('enforceInjectionClassifier: seam logic', () => {
-  const ctx = {} as never
+test.group('enforceInjectionClassifier: seam logic', (group) => {
+  // Its own capture, because the group above scopes its `captured` to its own callback and
+  // B4's timeout case asserts the reason the guard carries.
+  let captured: IsthmusGuardTrippedPayload[] = []
+
+  group.each.setup(() => {
+    captured = []
+    __resetAiGuardCounters()
+    __resetAiGuardRateLimit()
+    __setAiGuardDispatcherForTests(async (payload) => {
+      captured.push(payload)
+    })
+  })
+
+  group.each.teardown(() => {
+    __setAiGuardDispatcherForTests(undefined)
+    __resetAiGuardCounters()
+    __resetAiGuardRateLimit()
+  })
+
+  // A FRESH CONTEXT PER CASE, AND BOTH HALVES OF THAT MATTER SINCE B4.
+  //
+  // It was `{} as never`, which `tests/helpers/host_seam_scope.ts` already describes as "not a
+  // context at all": W4 moved every host callback onto the request's own abort signal, read off
+  // `ctx.request.request`, so a seam call handed this fake FAILS and the gate falls to its
+  // fail-open arm. Four cases here went red the moment the classifier became a seam, and all four
+  // were asserting a BLOCK or an origin, which are exactly the assertions a silent fail-open
+  // swallows. The fail-posture cases stayed green on a harness artefact.
+  //
+  // And it is a FUNCTION rather than one shared value, because `callHostSeam` memoizes per scope
+  // and `hostSeamScopeFor` memoizes the scope on the context. One context across the group would
+  // make the memo a cross-talk channel between cases: two cases classifying the same text and
+  // origin would share one verdict, so the second would pass on the first one's answer.
+  const ctx = (): HttpContext => seamReadableCtx()
   const userInput: InjectionInput[] = [{ text: 'hi', origin: 'user' }]
 
   test('an absent classifier is a no-op (structural boundary is the only default)', async ({
     assert,
   }) => {
-    await enforceInjectionClassifier(ctx, fakeTenant, undefined, userInput)
-    await enforceInjectionClassifier(ctx, fakeTenant, {}, userInput)
+    await enforceInjectionClassifier(ctx(), fakeTenant, undefined, userInput)
+    await enforceInjectionClassifier(ctx(), fakeTenant, {}, userInput)
     assert.isTrue(true)
   })
 
@@ -252,7 +292,7 @@ test.group('enforceInjectionClassifier: seam logic', () => {
     let threw: unknown
     try {
       await enforceInjectionClassifier(
-        ctx,
+        ctx(),
         fakeTenant,
         { classifier: () => ({ action: 'block' }) },
         [{ text: 'evil', origin: 'retrieved' }]
@@ -269,7 +309,7 @@ test.group('enforceInjectionClassifier: seam logic', () => {
   test('the classifier sees each origin (user / retrieved / tool)', async ({ assert }) => {
     const seen: string[] = []
     await enforceInjectionClassifier(
-      ctx,
+      ctx(),
       fakeTenant,
       {
         classifier: (_c, _t, input) => {
@@ -286,11 +326,70 @@ test.group('enforceInjectionClassifier: seam logic', () => {
     assert.deepEqual(seen, ['user', 'retrieved', 'tool'])
   })
 
+  test('a classifier that never settles is abandoned on the deadline, not awaited', async ({
+    assert,
+  }) => {
+    // B4's RED-FIRST CASE, and the reason the invariant could not have one before is that this
+    // test would not have finished: the call was `await classifier(...)` with nothing bounding it,
+    // so a classifier returning a promise that never resolves held the request for as long as the
+    // host's endpoint would, and the only thing that could end it was the client giving up. That
+    // it hangs forever is itself the proof no such spec existed.
+    const started = Date.now()
+    const metrics: { name: string }[] = []
+    await enforceInjectionClassifier(
+      ctx(),
+      fakeTenant,
+      {
+        classifier: () => new Promise<never>(() => {}),
+        classifierTimeoutMs: 50,
+        onError: 'open',
+      },
+      userInput,
+      (_tenantId, name) => void metrics.push({ name })
+    )
+    // Proceeded, which is the documented fail-open posture finally being REACHABLE for the outage
+    // shape most likely to happen to a hosted moderation endpoint.
+    assert.isBelow(Date.now() - started, 5_000, 'the gate waited past its own deadline')
+    assert.deepEqual(
+      metrics.map((m) => m.name),
+      ['ai_injection_detector_error']
+    )
+  })
+
+  test('and the same classifier refuses under onError closed, naming the timeout', async ({
+    assert,
+  }) => {
+    let threw: unknown
+    try {
+      await enforceInjectionClassifier(
+        ctx(),
+        fakeTenant,
+        {
+          classifier: () => new Promise<never>(() => {}),
+          classifierTimeoutMs: 50,
+          onError: 'closed',
+        },
+        userInput
+      )
+    } catch (err) {
+      threw = err
+    }
+    assert.instanceOf(threw, AIException)
+    assert.equal((threw as AIException).aiCode, 'injection_detected')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    const detected = captured.filter((c) => c.id === 'guard.ai_injection_detected')
+    assert.lengthOf(detected, 1)
+    // `detector_timeout` AND NOT `detector_error`. Four distinguishable causes used to collapse
+    // into one word, so an operator reading this guard could not tell a hung endpoint from a host
+    // returning junk, and the hung one was the cause nothing could even observe.
+    assert.equal(detected[0]!.metadata.reason, 'detector_timeout')
+  })
+
   test('an async classifier is awaited (input-side, so async is free)', async ({ assert }) => {
     let threw: unknown
     try {
       await enforceInjectionClassifier(
-        ctx,
+        ctx(),
         fakeTenant,
         {
           classifier: async () => {
@@ -316,7 +415,7 @@ test.group('enforceInjectionClassifier: seam logic', () => {
     let threw: unknown
     try {
       await enforceInjectionClassifier(
-        ctx,
+        ctx(),
         fakeTenant,
         {
           classifier: () => {

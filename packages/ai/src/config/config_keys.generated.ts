@@ -257,6 +257,7 @@ export const AI_CONFIG_KEY_SPECS: Record<AiConfigBlock, KeySpec> = {
     kind: 'closed',
     keys: [
       'classifier',
+      'classifierTimeoutMs',
       'onError',
       'scanRetrieved',
     ],

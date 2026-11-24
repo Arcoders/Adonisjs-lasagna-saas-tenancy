@@ -1569,12 +1569,33 @@ export interface InjectionVerdict {
  * every request when a moderation endpoint has a bad minute is availability damage for
  * no security gain. A host whose threat model prefers the stricter coupling sets
  * {@link AIInjectionConfig.onError} to `'closed'`.
+ *
+ * ## IT IS A SEAM AND NOT A CALLABLE VALUE, SINCE B4
+ *
+ * B4 of `13-config-boot.md` (D10-I4), and the repair is NOT the one that invariant describes. B4
+ * asks for a required `readonly signal: AbortSignal` on the third argument object, so that
+ * `classifier(ctx, tenant, { text, origin })` stops compiling until a signal is in scope. That was
+ * the strongest construct available when the invariant was written and the tree has since shipped a
+ * stronger one: W4 of `05-egress.md` landed {@link HostSeam}, a union whose arms are not all
+ * callable, so `await classifier(...)` is a compile error at every site the compiler can find
+ * rather than at the sites that forgot a property. The ONE place a seam is invoked is `invokeSeam`
+ * in `runtime/host_seam.ts`, reached only through `callHostSeam`, which composes the request's
+ * signal with this seam's deadline, hands the composed signal to the callback and races the wait
+ * against it.
+ *
+ * `A` is `[HttpContext, TenantModelContract, InjectionInput]` and the signal is appended by
+ * `callHostSeam`, never by a caller, which is what stops a site inventing one. Additive for every
+ * host: a plain `(ctx, tenant, input) => verdict` is assignable to the function arm, and a host
+ * that wants the signal writes a fourth parameter.
  */
-export type InjectionClassifier = (
-  ctx: HttpContext,
-  tenant: TenantModelContract,
-  input: { readonly text: string; readonly origin: 'user' | 'retrieved' | 'tool' }
-) => InjectionVerdict | Promise<InjectionVerdict>
+export type InjectionClassifier = HostSeam<
+  [
+    HttpContext,
+    TenantModelContract,
+    { readonly text: string; readonly origin: 'user' | 'retrieved' | 'tool' },
+  ],
+  InjectionVerdict
+>
 
 /**
  * The optional injection block. Absent means the structural boundary is the
@@ -1590,6 +1611,25 @@ export interface AIInjectionConfig {
    * traffic). `'closed'` couples availability to the detector, knowingly.
    */
   onError?: 'open' | 'closed'
+  /**
+   * How long one classifier call may take before the gate gives up on it and applies
+   * {@link onError}.
+   *
+   * B4 of `13-config-boot.md`. THIS FIELD IS WHAT MAKES THE LINE ABOVE REACHABLE, which is the
+   * whole of its argument. `onError` is a two-valued answer to a failure domain that had three
+   * members and could only ever observe two of them: a classifier that THREW and one that returned
+   * a malformed verdict both reached the fail posture, and one that never settled reached nothing
+   * at all, because no code in this package ever decided it had failed. So the documented
+   * fail-open promise, that a moderation outage must not deny traffic, was false for the outage
+   * shape most likely to happen to a hosted endpoint.
+   *
+   * Default {@link DEFAULT_AI_INJECTION_CLASSIFIER_TIMEOUT_MS}, clamped at boot to
+   * {@link MAX_AI_INJECTION_CLASSIFIER_TIMEOUT_MS}. Fail-closed at boot for a value out of range,
+   * and fail-open at request time when the deadline passes, which is the posture
+   * {@link onError} names and is unchanged: what changes is that a timeout now REACHES that
+   * decision instead of being an unbounded wait.
+   */
+  classifierTimeoutMs?: number
   /**
    * Also run the classifier over the assembled retrieved-context block (`origin:
    * 'retrieved'`). Default false: the structural fence + `user`-role separation
