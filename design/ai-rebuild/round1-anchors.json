@@ -13,7 +13,7 @@
     "open": 104,
     "closed": 79,
     "byHand": 92,
-    "repaired": 30
+    "repaired": 32
   },
   "rows": [
     {
@@ -1638,7 +1638,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "function assertCostConfig(cost: AICostConfig | undefined): void {",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "eb1560f",
+      "reason": "B3's FIRST FILED LOCATION, repaired without its anchored line moving. The anchor is `function assertCostConfig(cost: AICostConfig | undefined): void {`, the signature itself, because what round 1 filed is that this validator decides on its own what keys the block accepts. It decided by not asking: `cost` was one of ELEVEN nested blocks with no unknown-key walk at all, so `maxRequestMicro` singular booted clean, left the cap it was meant to set at no cap, and nothing in the deployment could tell a cap somebody turned off from a cap somebody mistyped.\n\nTHE REPAIR ADDS A CLAUSE INSIDE THE BODY, so the signature is untouched, matches exactly once, and rule 2 forbids calling the row closed. `assertKnownKeys('config.ai.cost', cost, AI_CONFIG_KEY_SPECS.cost)` is the second statement of the body now, the list is read off `interface AICostConfig` by `scripts/generate-ai-config-keys.mjs` with heritage resolved, and `check-ai-config-bounds.mjs` rule 2 makes a validator over a closed block with no walk a red build rather than a review question. `behavior_ai_cost_config.spec.ts` carries the behavioural half, asserting that the singular key is refused BY NAME and that the message names the accepted list.\n\nWHAT IS NOT CLOSED, in the invariant's own words: nothing forces the validator to consult the RIGHT list, since `assertKnownKeys('config.ai.cost', cost, AI_CONFIG_KEY_SPECS.embedding)` typechecks and the rule sees a call. The identifier-matching rule that would close it is deferred by `13-config-boot.md` and recorded, because it is a rule about the fix rather than about the defect. The mutant for this site is `mut.ai_d10_i3_the_cost_block_decides_for_itself`."
     },
     {
       "location": "packages/ai/src/validate_config.ts:1969",
@@ -1670,7 +1672,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "function assertEmbeddingConfig(",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "eb1560f",
+      "reason": "B3's SECOND FILED LOCATION, repaired without its anchored line moving, and the block the whole rail is ordered around. The anchor is `function assertEmbeddingConfig(`, so the repair adding a walk inside the body leaves it matching exactly once and rule 2 forbids calling the row closed.\n\nWHY THIS BLOCK IS THE ORDERING. A swallowed key here leaves no runtime symptom at all, because `authorizeIngestion` is the one host authorization hook whose absence fails OPEN: the ingestion requests succeed, which is what the host expected them to do only for authorized writers, so a typo in that field name is indistinguishable from a deployment that never wired it. And it is the block a naive generator breaks: `AIEmbeddingConfig extends AIProviderConfig`, so a reader that stops at `node.members` emits twelve keys instead of seventeen and drops `apiKey`, which is REQUIRED and read nine lines below the walk.\n\nTHAT HALF IS NOW AN OBSERVATION RATHER THAN A READING, which is what `18-verification.md` item one asks of this bundle. Heritage resolution was DELETED from the generator and the file regenerated: the anti-incomplete-parse group of `ai_config_keys_match_interface.spec.ts` went red naming `apiKey`, and `behavior_ai_config.spec.ts`'s `a valid embedding block passes` went red with it, seven cases in that file at once. So the fix-order row's central claim, that landing a walk before the parse is fixed is a boot-breaking regression protected by its own green guard, is planted and watched. Restored by the inverse edit, tree byte-identical. The mutant for this site is `mut.ai_d10_i3_the_embedding_block_decides_for_itself`."
     },
     {
       "location": "packages/ai/src/validate_config.ts:2309",

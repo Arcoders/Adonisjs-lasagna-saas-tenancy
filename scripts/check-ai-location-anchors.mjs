@@ -668,8 +668,24 @@ const CLOSED_FLOOR = 79
  * stays, because a preparer that declared nothing has nothing to compare; what the round filed
  * there is the comparison that was missing above it, which already existed in
  * `testing/conformance.ts` and which production never ran.
+ *
+ * 32 AFTER B3 (D10-I3), AND IT IS THE FIRST RAIL WHOSE CLOSED COUNT DOES NOT MOVE AT ALL. Both of
+ * its filed locations are repaired in place and neither closes, which is not an accident of two
+ * rows but a property of what round 1 filed there: the anchors are `function assertCostConfig(`
+ * and `function assertEmbeddingConfig(`, the SIGNATURES, because the finding is that each
+ * validator decides on its own what a key of its block is. A repair to that decides it elsewhere,
+ * in a generated list, and adds a walk inside the body, so the signature is exactly where it was.
+ * D11 moved the counter by one of six; this rail moves it by none of two. The shape is now
+ * ordinary enough that the useful question about a rail is not how many rows it closed.
+ *
+ * What holds these two is the scan, `check-ai-config-bounds.mjs` rule 2, plus
+ * `behavior_ai_cost_config.spec.ts`'s unknown-key case and the anti-incomplete-parse group of
+ * `ai_config_keys_match_interface.spec.ts`. The second is the one worth naming, because deleting
+ * heritage resolution from the generator was planted and watched: that group goes red naming
+ * `apiKey` and seven cases of `behavior_ai_config.spec.ts` go red beside it, which converts the
+ * rail's hardest fix-order claim from a reading into an observation.
  */
-const REPAIRED_FLOOR = 30
+const REPAIRED_FLOOR = 32
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

@@ -156,6 +156,7 @@ import { checkNoInertArmInProduction } from './check-ai-one-shot-disconnect.mjs'
 import { auditConfigRails } from './check-ai-config-rail-reachable.mjs'
 import { checkSurfacesUseTheRule } from './check-ai-caller-model-bounded.mjs'
 import { checkOneSeamCodeDecider } from './check-ai-image-fault-single-seam.mjs'
+import { checkValidatorsConsultAList } from './check-ai-config-bounds.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -216,6 +217,19 @@ export const AUDITOR_ADAPTERS = {
   // rule 6 refuses one, `caller_bounds.ts` being a module the anchor census cannot name.
   'check-ai-caller-model-bounded.mjs:checkSurfacesUseTheRule': (files) =>
     checkSurfacesUseTheRule(overlayAiSrc(files)),
+  // B3's presence rule, and it OVERLAYS for a reason narrower and harder than the others: this
+  // auditor cannot know which parameter types are config blocks until it has resolved the whole
+  // tree from `define_config.ts`, and it refuses to pass having judged nothing. Handed the planted
+  // file alone it reports that the tree does not resolve, naming `define_config.ts`, rule 5's
+  // `includes(target)` filter drops that, and the positive control reads as though the guard had
+  // stopped catching the defect while the guard is fine. It takes the planter's list as a Map,
+  // which is this auditor's shape. `checkGeneratedKeysReproduce` is deliberately NOT here: no
+  // mutant plants in the generated file, because rule 6 refuses one at a path the anchor census
+  // cannot name, and the generator's own `--check` is what holds it.
+  'check-ai-config-bounds.mjs:checkValidatorsConsultAList': (files) =>
+    checkValidatorsConsultAList(
+      new Map(overlayAiSrc(files).map((file) => [file.path, file.source]))
+    ),
   // G1's five rules, and it OVERLAYS because four of them are held in both directions: handed one
   // file it would report the mint as missing, the prefix reader as having lost its read and both
   // engagement consumers as absent, and the real finding would arrive beside four that name other
