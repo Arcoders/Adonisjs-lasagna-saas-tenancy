@@ -4,7 +4,7 @@ import {
   AI_BATCH_PAYLOAD_FIELDS,
   AI_QUEUE_PAYLOAD_MAX_BYTES,
   AI_BATCH_PAYLOAD_VERSION,
-  AI_MAX_BATCH_DOCUMENTS_CEILING,
+  MAX_AI_BATCH_DOCUMENTS,
   DEFAULT_MAX_BATCH_DOCUMENTS,
 } from '../config/constants.js'
 import { carriedReservation } from './ingestion_offload.js'
@@ -84,7 +84,7 @@ export interface BatchSettings {
 export function resolveBatchSettings(ingestion: AIIngestionConfig | undefined): BatchSettings {
   const requested = ingestion?.maxDocuments ?? DEFAULT_MAX_BATCH_DOCUMENTS
   return {
-    maxDocuments: Math.min(Math.max(1, Math.floor(requested)), AI_MAX_BATCH_DOCUMENTS_CEILING),
+    maxDocuments: Math.min(Math.max(1, Math.floor(requested)), MAX_AI_BATCH_DOCUMENTS),
   }
 }
 

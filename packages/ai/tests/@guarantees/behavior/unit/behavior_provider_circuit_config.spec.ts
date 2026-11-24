@@ -8,7 +8,9 @@ import {
   DEFAULT_AI_PROVIDER_CIRCUIT_SLOW_TTFB_MS,
   DEFAULT_AI_PROVIDER_CIRCUIT_VOLUME_THRESHOLD,
   DEFAULT_AI_PROVIDER_CIRCUIT_WINDOW_MS,
+  MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS,
   MAX_AI_PROVIDER_CIRCUIT_OPEN_MS,
+  MAX_AI_TIMEOUT_MS,
 } from '../../../../src/config/constants.js'
 import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { ProviderCircuitSample } from '../../../../src/egress/provider_circuit.js'
@@ -186,5 +188,45 @@ test.group('behavior: the ai_provider_circuit doctor check', () => {
     const check = aiProviderCircuitCheck({ getAiConfig: () => undefined, snapshot: () => [] })
     assert.equal(check.name, 'ai_provider_circuit')
     assert.isAbove(check.description.length, 20)
+  })
+
+  /**
+   * B1 (D10-I1): THE CONSEQUENCE THAT MATTERS MOST IN THE WHOLE RAIL, AND IT IS ONE LINE.
+   *
+   * `volumeThreshold` was admitted by the weak helper with no ceiling, while
+   * `MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS` is what caps `entry.observations.length`. So
+   * `volumeThreshold: 1000` booted clean, reported healthy in `tenant:doctor`, and the breaker
+   * could NEVER TRIP: the window holds at most 512 observations, so the volume gate is never
+   * satisfied, the error metric stays flat at zero, and a flat zero is also what a healthy
+   * breaker looks like. The doctor check cannot tell the two apart, which is why the posture is
+   * a boot refusal rather than a warning: a warning about a state that already reads healthy is
+   * ignorable by construction.
+   *
+   * The refusal has to name BOTH numbers, because an operator who chose 1000 needs to know what
+   * the real ceiling is, not merely that theirs was wrong.
+   */
+  test('a volumeThreshold above the observation window is refused, naming both numbers', ({
+    assert,
+  }) => {
+    assert.throws(
+      () => assertAiConfig(withCircuit({ volumeThreshold: 513 })),
+      /providerCircuit\.volumeThreshold must be a positive integer <= 512/
+    )
+    // And 512 itself boots, because the bound is the window and not one below it.
+    assert.doesNotThrow(() =>
+      assertAiConfig(withCircuit({ volumeThreshold: MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS }))
+    )
+  })
+
+  /**
+   * `slowTtfbMs` is the line below it and was unbounded the same way, which silently disables
+   * the latency arm. It is not a filed location: one deletion closes both, which is the argument
+   * for deleting the helper rather than patching the knob somebody filed.
+   */
+  test('slowTtfbMs is bounded too, by the deadline a request can never outlive', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withCircuit({ slowTtfbMs: MAX_AI_TIMEOUT_MS + 1 })),
+      /providerCircuit\.slowTtfbMs must be a positive integer <= 600000/
+    )
   })
 })

@@ -13,7 +13,7 @@ import {
 } from '../../../../src/async/batch_offload.js'
 import {
   AI_QUEUE_PAYLOAD_MAX_BYTES,
-  AI_MAX_BATCH_DOCUMENTS_CEILING,
+  MAX_AI_BATCH_DOCUMENTS,
   DEFAULT_MAX_BATCH_DOCUMENTS,
 } from '../../../../src/config/constants.js'
 import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
@@ -139,7 +139,7 @@ test.group('batch payload: fail-closed on the way out of Redis', () => {
     // shrink while a legally submitted batch waits. Refusing the queued work then
     // would strand a job whose money is already held, so the worker only requires
     // the list to be non-empty and well formed.
-    const many = Array.from({ length: AI_MAX_BATCH_DOCUMENTS_CEILING + 5 }, (_, i) =>
+    const many = Array.from({ length: MAX_AI_BATCH_DOCUMENTS + 5 }, (_, i) =>
       item({ source: `doc-${i}` })
     )
     const parsed = parseBatchJobPayload(payload(many))
@@ -180,7 +180,7 @@ test.group('batch settings', () => {
     // here without passing through it.
     assert.equal(
       resolveBatchSettings({ maxDocuments: 10_000 }).maxDocuments,
-      AI_MAX_BATCH_DOCUMENTS_CEILING
+      MAX_AI_BATCH_DOCUMENTS
     )
     assert.equal(resolveBatchSettings({ maxDocuments: 0 }).maxDocuments, 1)
   })

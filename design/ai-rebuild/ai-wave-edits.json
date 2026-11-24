@@ -1302,6 +1302,16 @@
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
       "why": "B3. One case added and nothing else touched: `config.ai.cost` is one of the eleven nested blocks that had NO unknown-key walk at all, so the singular `maxRequestMicro` booted clean, left the cap it was meant to set at no cap, and nothing in the deployment could tell a cap somebody turned off from a cap somebody mistyped. The case asserts the refusal names the key AND the accepted list, because a refusal that names the mistake and not the alternatives sends an operator to the source. The block is assembled in a variable deliberately, through this file's own `withCost` helper: TypeScript's excess-property check already refuses this written inline inside `defineAiConfig`, and what survives that check is a block built in a variable, a spread, a `Record` value, a cast or a plain-JS host, which is the whole residue the walk exists for."
     },
+    "tests/@guarantees/behavior/unit/behavior_provider_circuit_config.spec.ts": {
+      "node": "13-config-boot.md's B1 (D10-I1)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B1. Two cases added and nothing else touched, and the first is the consequence that matters most in the whole rail. `providerCircuit.volumeThreshold` was admitted by the weak helper with no ceiling while `MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS` is what caps `entry.observations.length`, so `volumeThreshold: 1000` booted clean, reported healthy in `tenant:doctor`, and the breaker could NEVER TRIP: the window holds at most 512 observations, the volume gate is never satisfied, and the error metric stays flat at zero, which is also what a healthy breaker looks like. The refusal has to name BOTH numbers, because an operator who chose 1000 needs to know what the real ceiling is and not merely that theirs was wrong, and the case asserts 512 itself still boots so the bound is the window rather than one below it.\n\nThe second case is `slowTtfbMs`, the line after it, unbounded the same way and silently disabling the latency arm. It is NOT a filed location and it is covered anyway, which is the argument for deleting the helper rather than patching the knob somebody filed: one deletion closed both."
+    },
+    "tests/@guarantees/behavior/unit/behavior_semantic_cache_config.spec.ts": {
+      "node": "13-config-boot.md's B1 (D10-I1)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "B1. Three regexes, no case added or removed, and every input unchanged. `semanticCache.maxDistance` re-implemented `assertFraction` byte for byte, which is why the review read the field as ceiling-less when it is the most tightly bounded number in the block, so the field now calls the helper and these three cases assert the shared message instead of the copy's wording. The sentence about what a cosine distance MEANS here survives as the helper's note, which is why the assertion can still be about this field rather than about any fraction."
+    },
     "tests/@guarantees/behavior/unit/behavior_reference_gate.spec.ts": {
       "node": "06-extraction.md's X7 (D3-I7)",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",

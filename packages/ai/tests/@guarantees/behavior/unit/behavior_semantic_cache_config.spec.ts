@@ -55,7 +55,7 @@ test.group('behavior | the semantic cache config refuses what it cannot mean', (
     for (const maxDistance of [0, -0.1]) {
       assert.throws(
         () => assertAiConfig(withCache({ enabled: true, maxDistance })),
-        /must be a cosine distance/
+        /must be a fraction between 0 and 1 exclusive/
       )
     }
   })
@@ -64,12 +64,12 @@ test.group('behavior | the semantic cache config refuses what it cannot mean', (
     for (const maxDistance of [Number.NaN, Number.POSITIVE_INFINITY]) {
       assert.throws(
         () => assertAiConfig(withCache({ enabled: true, maxDistance })),
-        /must be a cosine distance/
+        /must be a fraction between 0 and 1 exclusive/
       )
     }
     assert.throws(
       () => assertAiConfig(withCache({ enabled: true, maxDistance: '0.1' as unknown as number })),
-      /must be a cosine distance/
+      /must be a fraction between 0 and 1 exclusive/
     )
   })
 

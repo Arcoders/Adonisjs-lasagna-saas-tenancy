@@ -8,8 +8,12 @@ import { join } from 'node:path'
 // cheapest place to watch that fail is beside the generator.
 import {
   VALIDATOR_MODULE,
+  checkCeilingsAreNamed,
   checkGeneratedKeysReproduce,
+  checkNoInlineNumericPredicate,
+  checkNoWeakAdmissionHelper,
   checkValidatorsConsultAList,
+  stripForScan,
 } from '../../../../../scripts/check-ai-config-bounds.mjs'
 import {
   GENERATED,
@@ -116,5 +120,116 @@ test.group('boundaries | D10-I3: a validator over a config block consults a list
     )
     assert.lengthOf(problems, 1)
     assert.include(problems[0], 'passed over nothing')
+  })
+})
+
+/**
+ * B1 (D10-I1)'s three scan rules, over the same real-tree fixture.
+ *
+ * The invariant's own words for what this half is: totality over the file is a SCAN and not a
+ * type, because nothing in TypeScript stops an author writing `if (!Number.isInteger(x) || x <= 0)
+ * fail(...)` inline. The compile-forced half is the deletion of `assertPositiveInteger`, which is
+ * what made all twenty-four of its call sites name a ceiling, and these three are what keep the
+ * inline form a red build rather than a review question.
+ */
+test.group('boundaries | D10-I1: one admission helper, and a named ceiling', () => {
+  const validators = readFileSync(join(repoRoot, VALIDATOR_MODULE), 'utf8')
+  const planted = (source: string) => new Map(real).set(VALIDATOR_MODULE, source)
+
+  /**
+   * A plant that asserts its own anchor.
+   *
+   * `String.replace` returns the string unchanged when it matches nothing, so a plant whose
+   * anchor has drifted hands the rule the CLEAN file and the case then says whatever the clean
+   * file says. Here that happens to read red, because every plant case expects a finding; the
+   * next person to write one expecting silence would get green over nothing. It is already not
+   * hypothetical: prettier reflowed the `volumeThreshold` call the first time this file was
+   * formatted and two anchors spanning that line break stopped matching.
+   */
+  const at = (needle: string, replacement: string) => {
+    if (!validators.includes(needle)) {
+      throw new Error(`the plant's own anchor matched nothing: ${needle}`)
+    }
+    return planted(validators.replace(needle, replacement))
+  }
+
+  test('the shipped file writes no numeric predicate outside the helpers', ({ assert }) => {
+    assert.deepEqual(checkNoInlineNumericPredicate(real), [])
+  })
+
+  test('an admission written inline is caught, and the finding names the file', ({ assert }) => {
+    const problems = checkNoInlineNumericPredicate(
+      at(
+        "  assertBoundedInteger('memory.maxTurns', memory.maxTurns, MAX_AI_MEMORY_MAX_TURNS)",
+        '  if (!Number.isInteger(memory.maxTurns)) fail(`nope`)'
+      )
+    )
+    assert.lengthOf(problems, 1)
+    assert.include(problems[0], VALIDATOR_MODULE)
+  })
+
+  test('the strip preserves length, which is what lets a hit be placed in a body', ({ assert }) => {
+    // The bug this case exists for: the first version deleted line comments instead of blanking
+    // them, so every offset after one shifted and the rule reported four of the five helper
+    // bodies it exempts as violations. The exemption was right and the arithmetic was not.
+    const source = 'const a = 1 // Number.isInteger(\nconst b = `x`\n'
+    assert.equal(stripForScan(source).length, source.length)
+    assert.notInclude(stripForScan(source), 'Number.isInteger(')
+  })
+
+  test('every bound in the shipped file is a named ceiling', ({ assert }) => {
+    assert.deepEqual(checkCeilingsAreNamed(real), [])
+  })
+
+  test('a literal ceiling is caught and quoted back', ({ assert }) => {
+    // Anchored on the identifier's own LINE and not on the call, because prettier reflowed that
+    // call and an anchor spanning a line break is an anchor a formatter owns.
+    const problems = checkCeilingsAreNamed(
+      at('    MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS\n  )', '    512\n  )')
+    )
+    assert.lengthOf(problems, 1)
+    assert.include(problems[0], '512')
+  })
+
+  test('a floor of 0 or 1 is admitted and any other floor is not', ({ assert }) => {
+    // The narrowing this rule declares: a floor of zero or one is a structural fact about the
+    // quantity rather than a bound somebody chose, and those are the only two the file uses.
+    assert.deepEqual(checkCeilingsAreNamed(real), [])
+    const problems = checkCeilingsAreNamed(
+      at('    dlp.overlapChars,\n    0,', '    dlp.overlapChars,\n    7,')
+    )
+    assert.isTrue(problems.some((problem: string) => problem.includes('`7`')))
+  })
+
+  test('the deleted helper coming back is caught by name', ({ assert }) => {
+    const problems = checkNoWeakAdmissionHelper(
+      planted(
+        `${validators}\nfunction assertPositiveInteger(label: string, value: unknown): void {\n  if (!Number.isInteger(value)) fail(label)\n}\n`
+      )
+    )
+    assert.lengthOf(problems, 1)
+    assert.include(problems[0], 'assertPositiveInteger')
+  })
+
+  test('and a new one under another name is caught by shape', ({ assert }) => {
+    // One function restores the free choice at every call site at once, so the name is not what
+    // the rule can afford to rest on.
+    const problems = checkNoWeakAdmissionHelper(
+      planted(
+        `${validators}\nfunction assertCount(label: string, value: unknown): void {\n  if (!Number.isInteger(value) || value <= 0) fail(label)\n}\n`
+      )
+    )
+    assert.isTrue(problems.some((problem: string) => problem.includes('assertCount')))
+  })
+
+  test('a two-parameter helper with a bound is exactly what B1 wants', ({ assert }) => {
+    assert.deepEqual(
+      checkNoWeakAdmissionHelper(
+        planted(
+          `${validators}\nfunction assertCount(label: string, value: unknown, max: number): void {\n  if (!Number.isInteger(value) || value > max) fail(label)\n}\n`
+        )
+      ),
+      []
+    )
   })
 })

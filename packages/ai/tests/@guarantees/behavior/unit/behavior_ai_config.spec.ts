@@ -308,7 +308,7 @@ test.group('assertAiConfig: the embedding block', () => {
           assertAiConfig(
             withEmbedding({ apiKey: 'k', baseUrl: 'https://x.example.com', dimension })
           ),
-        /dimension must be an integer in 1\.\.2000/
+        /dimension must be a positive integer <= 2000/
       )
     }
     assert.doesNotThrow(() =>
@@ -697,15 +697,15 @@ test.group('assertAiConfig: the image-input block', () => {
   }) => {
     assert.throws(
       () => assertAiConfig(withVision({ maxImageBytes: 999_999_999 })),
-      /config\.ai\.vision\.maxImageBytes must be an integer between/
+      /config\.ai\.vision\.maxImageBytes must be a positive integer <=/
     )
     assert.throws(
       () => assertAiConfig(withVision({ maxImagesPerRequest: 0 })),
-      /config\.ai\.vision\.maxImagesPerRequest must be an integer between/
+      /config\.ai\.vision\.maxImagesPerRequest must be a positive integer <=/
     )
     assert.throws(
       () => assertAiConfig(withVision({ prepareTimeoutMs: 10 * 60 * 1000 })),
-      /config\.ai\.vision\.prepareTimeoutMs must be an integer between/
+      /config\.ai\.vision\.prepareTimeoutMs must be a positive integer <=/
     )
   })
 
@@ -765,13 +765,42 @@ test.group('assertAiConfig: the image-input block', () => {
     const bad = (match: unknown) => withVision({ signatures: [{ mediaType: 'image/x', match }] })
     assert.throws(
       () => assertAiConfig(bad([{ offset: -1, hex: 'ff' }])),
-      /offset must be a non-negative integer/
+      /offset must be an integer between 0 and/
     )
-    assert.throws(() => assertAiConfig(bad([{ offset: 0, hex: 'zz' }])), /hex must be a hex string/)
+    assert.throws(
+      () => assertAiConfig(bad([{ offset: 0, hex: 'zz' }])),
+      /hex must be a whole number of bytes/
+    )
     assert.throws(
       () => assertAiConfig(bad([{ offset: 0, hex: 'fff' }])),
-      /even number of hex digits/
+      /hex must be a whole number of bytes/
     )
+  })
+
+  /**
+   * B1 (D10-I1): the clause that BOOTS CLEAN TODAY and can never match anything.
+   *
+   * Two modules decided whether a clause was usable and they disagreed. This validator admitted
+   * it with a regex plus an even-length test, and whitespace passes the regex while zero is an
+   * even number, so a clause of two spaces was accepted. `matchesClauseAt` then refused it, by
+   * the one condition the validator did not have, so the host's signature booted clean, read as
+   * configured, and identified no file ever. The predicate has one owner now, in `config/`, and
+   * both sides read it.
+   *
+   * Whitespace INSIDE a real clause stays admitted, which is the half a stricter regex would have
+   * broken: `'89 50 4e 47'` is how a person writes a PNG magic number and it has to keep working.
+   */
+  test('a clause that is whitespace only is refused, and a spaced-out one is not', ({ assert }) => {
+    const sig = (match: unknown) => withVision({ signatures: [{ mediaType: 'image/avif', match }] })
+    assert.throws(
+      () => assertAiConfig(sig([{ offset: 0, hex: '  ' }])),
+      /hex must be a whole number of bytes/
+    )
+    assert.throws(
+      () => assertAiConfig(sig([{ offset: 0, hex: '' }])),
+      /hex must be a whole number of bytes/
+    )
+    assert.doesNotThrow(() => assertAiConfig(sig([{ offset: 0, hex: '89 50 4e 47' }])))
   })
 
   test('the list of models that can see is a list of model ids', ({ assert }) => {
@@ -840,11 +869,11 @@ test.group('behavior: the structured-output block', () => {
     )
     assert.throws(
       () => assertAiConfig(withExtract({ parseTimeoutMs: 10_000_000 })),
-      /config\.ai\.extract\.parseTimeoutMs must be an integer between/
+      /config\.ai\.extract\.parseTimeoutMs must be a positive integer <=/
     )
     assert.throws(
       () => assertAiConfig(withExtract({ maxOutputChars: 0 })),
-      /config\.ai\.extract\.maxOutputChars must be an integer between/
+      /config\.ai\.extract\.maxOutputChars must be a positive integer <=/
     )
   })
 
@@ -992,19 +1021,19 @@ test.group('behavior: the structured-output block', () => {
     // how a budget stops being the number anybody believes.
     assert.throws(
       () => assertAiConfig(withExtract({ maxReferences: 500 })),
-      /config\.ai\.extract\.maxReferences must be an integer between 1 and 64/
+      /config\.ai\.extract\.maxReferences must be a positive integer <= 64/
     )
     assert.throws(
       () => assertAiConfig(withExtract({ maxReferences: 0 })),
-      /config\.ai\.extract\.maxReferences must be an integer between 1 and 64/
+      /config\.ai\.extract\.maxReferences must be a positive integer <= 64/
     )
     assert.throws(
       () => assertAiConfig(withExtract({ referenceConcurrency: 64 })),
-      /config\.ai\.extract\.referenceConcurrency must be an integer between 1 and 16/
+      /config\.ai\.extract\.referenceConcurrency must be a positive integer <= 16/
     )
     assert.throws(
       () => assertAiConfig(withExtract({ referenceTimeoutMs: 600_000 })),
-      /config\.ai\.extract\.referenceTimeoutMs must be an integer between 1 and 30000/
+      /config\.ai\.extract\.referenceTimeoutMs must be a positive integer <= 30000/
     )
     assert.doesNotThrow(() =>
       assertAiConfig(
@@ -1123,7 +1152,7 @@ test.group('behavior: the structured-output block', () => {
     assert.doesNotThrow(() => assertAiConfig(withExtract({ predicates: many.slice(0, 32) })))
     assert.throws(
       () => assertAiConfig(withExtract({ predicateTimeoutMs: 600_000 })),
-      /config\.ai\.extract\.predicateTimeoutMs must be an integer between 1 and 30000/
+      /config\.ai\.extract\.predicateTimeoutMs must be a positive integer <= 30000/
     )
   })
 

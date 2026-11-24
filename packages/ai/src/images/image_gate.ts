@@ -44,6 +44,7 @@ import {
   MAX_AI_MIN_IMAGE_LONG_EDGE_PX,
 } from '../config/constants.js'
 import type { AIImagePart } from '../config/ai_provider_contract.js'
+import { isWholeByteHexClause } from '../config/image_signature_shape.js'
 
 /**
  * The formats every current vision model reads, as byte signatures. Not a policy
@@ -405,8 +406,12 @@ export function matchImageSignature(
 }
 
 function matchesClauseAt(bytes: Uint8Array, offset: number, hex: string): boolean {
+  // B1: the admission question has ONE decider now, in `config/image_signature_shape.ts`, because
+  // this function and the boot validator were each answering it and disagreed. `hex: '  '` passed
+  // the validator's regex, survived its even-length test because zero is even, and was refused
+  // here, so a host's signature booted clean and could never fire.
+  if (!isWholeByteHexClause(hex)) return false
   const clean = hex.replace(/\s+/g, '').toLowerCase()
-  if (clean.length === 0 || clean.length % 2 !== 0) return false
   const start = Number.isInteger(offset) && offset >= 0 ? offset : 0
   const length = clean.length / 2
   if (bytes.length < start + length) return false

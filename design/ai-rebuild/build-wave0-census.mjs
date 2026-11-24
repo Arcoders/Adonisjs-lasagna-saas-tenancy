@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-24',
-  atSpecFiles: 357,
+  atSpecFiles: 358,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -453,7 +453,22 @@ export const HARVEST = {
   // agreeing because they implement the same algorithm, which is why the naive reader is kept and
   // confined to interfaces with no heritage clause and refuses outright on one that has it.
   // sol unchanged at 809 and at its declared floor of five with the same five names.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3022 },
+  // 3031 after B1, over ONE new spec file, `behavior_image_signature_clause.spec.ts`, so
+  // `atSpecFiles` sees this rail too. The nine cases are six in that file, two in
+  // `behavior_provider_circuit_config.spec.ts` and one in `behavior_ai_config.spec.ts`, and the
+  // six are the ones to read: they are the parity between the boot validator and the matcher,
+  // driven from both ends. The two modules each decided whether a host's image-signature clause
+  // was usable and they disagreed, so `hex: '  '` passed the validator's regex (whitespace is in
+  // the character class) and its even-length test (zero is even) and was then refused by the
+  // matcher. A host's signature booted clean, read as configured in every report, and identified
+  // no file ever. The second group drives `matchImageSignature` rather than a copy of the rule,
+  // because the invariant is not that the test exists but that there is no second place it could
+  // be missing from. TWENTY-SIX ASSERTIONS IN TWO SPECS ALSO MOVED, and none of them is a case:
+  // B1 replaced four admission helpers with one, so a bound that said "must be an integer between
+  // 1 and N" now says "must be a positive integer <= N" from the single helper, and the field
+  // name stays in every regex because what each case is about is which knob was refused.
+  // sol unchanged at 809 and at its declared floor of five with the same five names.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3031 },
 }
 
 /**

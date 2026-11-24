@@ -195,9 +195,219 @@ export function checkValidatorsConsultAList(sources) {
   return problems
 }
 
-/** Both rules over one source map. */
+/* ------------------------------------------------------------------ rules 3, 4 and 5 (B1) */
+
+/** The three numeric admission helpers B1 leaves, plus the two shape helpers beside them. */
+export const ADMISSION_HELPERS = ['assertBoundedInteger', 'assertRange', 'assertFraction']
+
+/** The helpers whose bodies are the only place a numeric predicate may be written. */
+export const PREDICATE_HOMES = [...ADMISSION_HELPERS, 'assertBoundedList', 'assertContractVersion']
+
+/** The peers B1 deleted. A re-introduced one is the free choice coming back. */
+export const DELETED_PEERS = [
+  'assertPositiveInteger',
+  'assertDocumentBound',
+  'assertBound',
+  'assertExtractBound',
+]
+
+/**
+ * Blank comments and all three string forms, so prose and a message never read as code.
+ *
+ * EVERY REPLACEMENT PRESERVES LENGTH, and that is not tidiness. Rule 3 finds its hits in the
+ * stripped text and decides whether each one sits inside a helper body whose span the TypeScript
+ * parser measured on the original, so a replacement that shortens the text shifts every offset
+ * after it. The first version deleted line comments outright and the rule then reported four of
+ * the five helper bodies it exempts as violations: the exemption was correct and the arithmetic
+ * was not. A strip that changes length is a strip that cannot be mixed with a parse.
+ */
+export function stripForScan(source) {
+  const blank = (hit) => hit.replace(/[^\n]/g, ' ')
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, blank)
+    .replace(/\/\/[^\n]*/g, blank)
+    .replace(/`(?:\\.|[^`\\])*`/g, blank)
+    .replace(/'(?:\\.|[^'\\\n])*'/g, blank)
+    .replace(/"(?:\\.|[^"\\\n])*"/g, blank)
+}
+
+/** The line a character offset falls on, one-indexed. */
+function lineAt(text, index) {
+  return text.slice(0, index).split('\n').length
+}
+
+/** The body span of each named top-level function, as [start, end) offsets. */
+function bodySpans(file, text, names) {
+  const spans = []
+  file.forEachChild((node) => {
+    if (!ts.isFunctionDeclaration(node) || node.body === undefined) return
+    if (!names.includes(node.name?.text ?? '')) return
+    spans.push([node.body.getStart(file), node.body.getEnd()])
+  })
+  void text
+  return spans
+}
+
+/**
+ * Rule 3: `Number.isInteger(` and `Number.isFinite(` appear nowhere outside the helper bodies.
+ *
+ * This is the half the invariant labels an HONEST WEAK MECHANISM in those words: totality over the
+ * file is a scan and not a type, because nothing in TypeScript stops an author writing
+ * `if (!Number.isInteger(x) || x <= 0) fail(...)` inline. What the scan buys is that the inline
+ * form is a red build rather than a review question, and what the helper collapse buys is that it
+ * needs NO EXEMPTION LIST: the six identical contract-version copies were the largest legitimate
+ * inline population, and each became one call.
+ */
+export function checkNoInlineNumericPredicate(sources) {
+  const problems = []
+  const text = sources.get(VALIDATOR_MODULE)
+  if (text === undefined) {
+    return [`${VALIDATOR_MODULE} is not in the scanned set, so rule 3 would examine nothing.`]
+  }
+  const file = ts.createSourceFile(VALIDATOR_MODULE, text, ts.ScriptTarget.Latest, true)
+  const spans = bodySpans(file, text, PREDICATE_HOMES)
+  if (spans.length !== PREDICATE_HOMES.length) {
+    problems.push(
+      `${VALIDATOR_MODULE}: rule 3 found ${spans.length} of the ${PREDICATE_HOMES.length} helper ` +
+        `bodies it exempts (${PREDICATE_HOMES.join(', ')}). A missing helper means the admission ` +
+        'moved, and a scan that cannot find its exemptions is about to report the whole file.'
+    )
+    return problems
+  }
+  const bare = stripForScan(text)
+  for (const hit of bare.matchAll(/Number\.is(?:Integer|Finite)\(/g)) {
+    if (spans.some(([from, to]) => hit.index >= from && hit.index < to)) continue
+    problems.push(
+      `${VALIDATOR_MODULE}:${lineAt(bare, hit.index)}: \`${hit[0]}\` is written outside the ` +
+        'admission helpers. A number admitted inline is a number with whatever bound its author ' +
+        `reached for; route it through ${ADMISSION_HELPERS.join(', ')} or, for a seam version, ` +
+        'assertContractVersion.'
+    )
+  }
+  return problems
+}
+
+/**
+ * Rule 4: a ceiling is an identifier, never a literal.
+ *
+ * It holds the third argument of `assertBoundedInteger` and the third and fourth of `assertRange`.
+ * **What it cannot do, in those words: it proves an identifier named `MAX_*` was passed and never
+ * that its value is right.** What it buys is that changing a bound is a change to a declaration
+ * that carries a docblock saying what the number is for, rather than a digit somewhere in two
+ * thousand lines of validator, and that the twenty-two ceilings this rail added can be read side
+ * by side.
+ */
+export function checkCeilingsAreNamed(sources) {
+  const problems = []
+  const text = sources.get(VALIDATOR_MODULE)
+  if (text === undefined) {
+    return [`${VALIDATOR_MODULE} is not in the scanned set, so rule 4 would examine nothing.`]
+  }
+  const file = ts.createSourceFile(VALIDATOR_MODULE, text, ts.ScriptTarget.Latest, true)
+  let judged = 0
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      const name = node.expression.text
+      const positions =
+        name === 'assertBoundedInteger' || name === 'assertBoundedList'
+          ? [2]
+          : name === 'assertRange'
+            ? [2, 3]
+            : []
+      for (const at of positions) {
+        const argument = node.arguments[at]
+        if (argument === undefined) continue
+        judged++
+        // THE FLOOR POSITION ADMITS 0 AND 1 AND NOTHING ELSE, which narrows what
+        // `13-config-boot.md` asks for and says why. It wants no literal in a `min` or a `max`
+        // position; the rule is about a bound somebody CHOSE, and a floor of zero or one is a
+        // structural fact about the quantity rather than a choice: zero means "no retained tail"
+        // and one means "at least one of the thing". `MIN_ZERO = 0` would be ceremony with a
+        // docblock. Any other floor IS a choice and is refused here like a ceiling.
+        if (name === 'assertRange' && at === 2 && ts.isNumericLiteral(argument)) {
+          if (argument.text === '0' || argument.text === '1') continue
+        }
+        if (ts.isIdentifier(argument)) {
+          if (/^MAX_/.test(argument.text)) continue
+          problems.push(
+            `${VALIDATOR_MODULE}:${lineAt(text, argument.getStart(file))}: \`${name}\` is given ` +
+              `\`${argument.text}\` as a bound and the rule wants a \`MAX_*\` declaration. A ` +
+              'ceiling whose name does not say it is one is a ceiling nobody finds when they ' +
+              'go looking for the number.'
+          )
+          continue
+        }
+        problems.push(
+          `${VALIDATOR_MODULE}:${lineAt(text, argument.getStart(file))}: \`${name}\` is given the ` +
+            `literal \`${argument.getText(file)}\` as a bound. Declare it as a \`MAX_*\` const ` +
+            'with a docblock saying what the number is for: a bound written at its call site is ' +
+            'a number with no argument attached to it.'
+        )
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+  if (judged === 0) {
+    problems.push(
+      `${VALIDATOR_MODULE}: rule 4 judged no bound at all, so it passed over nothing. This file ` +
+        'admits more than forty bounded knobs; if none resolved, the helpers were renamed.'
+    )
+  }
+  return problems
+}
+
+/**
+ * Rule 5: no two-parameter admission helper comes back.
+ *
+ * Deleting `assertPositiveInteger` is the mechanism of the whole invariant: its twenty-four call
+ * sites stopped resolving, so each had to name a ceiling to compile again. That mechanism lasts
+ * exactly as long as nobody writes the helper back, which costs one function and would re-open
+ * every site at once, so the four deleted peers are held by NAME and a new helper taking a label
+ * and a value and nothing else is refused by SHAPE.
+ */
+export function checkNoWeakAdmissionHelper(sources) {
+  const problems = []
+  const text = sources.get(VALIDATOR_MODULE)
+  if (text === undefined) {
+    return [`${VALIDATOR_MODULE} is not in the scanned set, so rule 5 would examine nothing.`]
+  }
+  const file = ts.createSourceFile(VALIDATOR_MODULE, text, ts.ScriptTarget.Latest, true)
+  file.forEachChild((node) => {
+    if (!ts.isFunctionDeclaration(node) || node.body === undefined) return
+    const name = node.name?.text ?? ''
+    const line = lineAt(text, node.getStart(file))
+    if (DELETED_PEERS.includes(name)) {
+      problems.push(
+        `${VALIDATOR_MODULE}:${line}: \`${name}\` is back. B1 deleted it so that every call site ` +
+          'would have to name a ceiling to compile; one function restores the free choice at all ' +
+          'of them at once.'
+      )
+      return
+    }
+    if (PREDICATE_HOMES.includes(name)) return
+    // By shape: a validator that takes a label and a value and nothing else, and decides what a
+    // number is, is `assertPositiveInteger` under another name.
+    if (node.parameters.length !== 2) return
+    const body = node.body.getText(file)
+    if (!/Number\.is(?:Integer|Finite)\(/.test(stripForScan(body))) return
+    problems.push(
+      `${VALIDATOR_MODULE}:${line}: \`${name}\` takes two parameters and decides what a number ` +
+        'is, which is the admission helper B1 deleted wearing a different name. Give it a bound.'
+    )
+  })
+  return problems
+}
+
+/** All five rules over one source map. */
 export function auditConfigBounds(sources) {
-  return [...checkGeneratedKeysReproduce(sources), ...checkValidatorsConsultAList(sources)]
+  return [
+    ...checkGeneratedKeysReproduce(sources),
+    ...checkValidatorsConsultAList(sources),
+    ...checkNoInlineNumericPredicate(sources),
+    ...checkCeilingsAreNamed(sources),
+    ...checkNoWeakAdmissionHelper(sources),
+  ]
 }
 
 function run() {
@@ -356,7 +566,153 @@ function selfTest() {
     ).some((p) => p.includes('passed over nothing'))
   )
 
-  check('both rules report together over the real tree', auditConfigBounds(real).length === 0)
+  /* ---------------------------------------------------------------- rules 3, 4, 5 (B1) */
+
+  const planted = (source) => new Map(real).set(VALIDATOR_MODULE, source)
+  // Every plant asserts its own anchor. A self-test whose `replace` silently matched nothing
+  // reports the rule green over the file it never changed, which is the shape this repository is
+  // named after living inside the suite that exists to catch it.
+  const at = (needle, replacement) => {
+    if (!validators.includes(needle)) {
+      throw new Error(`the self-test's own anchor moved and matched nothing: ${needle}`)
+    }
+    return planted(validators.replace(needle, replacement))
+  }
+
+  check(
+    '3 the real file has no inline numeric predicate',
+    checkNoInlineNumericPredicate(real).length === 0
+  )
+  check(
+    '3 an inline positive-integer test is caught, and the message names the file',
+    (() => {
+      const problems = checkNoInlineNumericPredicate(
+        at(
+          "  assertKnownKeys('config.ai.cost', cost, AI_CONFIG_KEY_SPECS.cost)",
+          "  if (!Number.isInteger(cost.maxRequestMicros)) fail('nope')"
+        )
+      )
+      return problems.length === 1 && problems[0].includes(VALIDATOR_MODULE)
+    })()
+  )
+  check(
+    '3 the SAME predicate inside a helper body is not a finding',
+    // The exemption, from the other side: the helpers decide what a number is and that is their
+    // job. This is the arm the first version broke, by stripping line comments to nothing and
+    // shifting every offset it then compared against a parsed span.
+    checkNoInlineNumericPredicate(real).length === 0 &&
+      validators.includes('!Number.isInteger(value) || value <= 0 || value > max')
+  )
+  check(
+    '3 a mention in a COMMENT is not a predicate',
+    checkNoInlineNumericPredicate(
+      at(
+        "  assertKnownKeys('config.ai.cost', cost, AI_CONFIG_KEY_SPECS.cost)",
+        "  // Number.isInteger( is named here on purpose\n  assertKnownKeys('config.ai.cost', cost, AI_CONFIG_KEY_SPECS.cost)"
+      )
+    ).length === 0
+  )
+  check(
+    '3 a mention inside a STRING is not a predicate either',
+    checkNoInlineNumericPredicate(
+      at(
+        "  assertKnownKeys('config.ai.cost', cost, AI_CONFIG_KEY_SPECS.cost)",
+        "  const hint = 'use Number.isInteger( through a helper'\n  void hint\n  assertKnownKeys('config.ai.cost', cost, AI_CONFIG_KEY_SPECS.cost)"
+      )
+    ).length === 0
+  )
+  check(
+    '3 a helper that VANISHED is a refusal, not a pass over the whole file',
+    checkNoInlineNumericPredicate(at('function assertRange(', 'function assertRangeRenamed(')).some(
+      (p) => p.includes('about to report the whole file')
+    )
+  )
+
+  check('4 every real bound is a MAX_ identifier', checkCeilingsAreNamed(real).length === 0)
+  check(
+    '4 a literal ceiling is caught and quoted back',
+    (() => {
+      const problems = checkCeilingsAreNamed(
+        // Anchored on the identifier's own LINE rather than on the call, because prettier
+        // reflowed that call the first time this file was formatted and the anchor assertion
+        // above caught it: an anchor that spans a line break is an anchor a formatter owns.
+        at('    MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS\n  )', '    512\n  )')
+      )
+      return problems.length === 1 && problems[0].includes('512')
+    })()
+  )
+  check(
+    '4 an identifier that is not named like a ceiling is caught',
+    checkCeilingsAreNamed(
+      at('    MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS\n  )', '    OBSERVATION_WINDOW\n  )')
+    ).some((p) => p.includes('OBSERVATION_WINDOW'))
+  )
+  check(
+    '4 a FLOOR of 0 or 1 is admitted, which is the narrowing this rule declares',
+    checkCeilingsAreNamed(real).length === 0 &&
+      validators.includes('    0,\n    MAX_AI_OUTPUT_OVERLAP_CHARS,')
+  )
+  check(
+    '4 any OTHER floor literal is refused like a ceiling',
+    checkCeilingsAreNamed(
+      at(
+        "    'outputDlp.overlapChars',\n    dlp.overlapChars,\n    0,",
+        "    'outputDlp.overlapChars',\n    dlp.overlapChars,\n    7,"
+      )
+    ).some((p) => p.includes('`7`'))
+  )
+  check(
+    '4 ANTI-INERT: a file with no bounded call at all fails',
+    checkCeilingsAreNamed(planted('export function nothing(): void {}\n')).some((p) =>
+      p.includes('judged no bound at all')
+    )
+  )
+
+  check(
+    '5 no weak admission helper in the real file',
+    checkNoWeakAdmissionHelper(real).length === 0
+  )
+  check(
+    '5 the deleted helper coming back is caught BY NAME',
+    (() => {
+      const problems = checkNoWeakAdmissionHelper(
+        planted(
+          validators +
+            '\nfunction assertPositiveInteger(label: string, value: unknown): void {\n  if (!Number.isInteger(value)) fail(label)\n}\n'
+        )
+      )
+      return problems.length === 1 && problems[0].includes('assertPositiveInteger')
+    })()
+  )
+  check(
+    '5 and a new one under another name is caught BY SHAPE',
+    checkNoWeakAdmissionHelper(
+      planted(
+        validators +
+          '\nfunction assertCount(label: string, value: unknown): void {\n  if (!Number.isInteger(value) || value <= 0) fail(label)\n}\n'
+      )
+    ).some((p) => p.includes('assertCount'))
+  )
+  check(
+    '5 a two-parameter helper that decides nothing numeric is fine',
+    checkNoWeakAdmissionHelper(
+      planted(
+        validators +
+          '\nfunction assertWord(label: string, value: unknown): void {\n  if (typeof value !== "string") fail(label)\n}\n'
+      )
+    ).length === 0
+  )
+  check(
+    '5 and one with a BOUND is fine, which is the whole point',
+    checkNoWeakAdmissionHelper(
+      planted(
+        validators +
+          '\nfunction assertCount(label: string, value: unknown, max: number): void {\n  if (!Number.isInteger(value) || value > max) fail(label)\n}\n'
+      )
+    ).length === 0
+  )
+
+  check('all five rules report together over the real tree', auditConfigBounds(real).length === 0)
 
   console.log(`check-ai-config-bounds self-test: ${pass}/${pass + fail} cases passed`)
   if (fail > 0) process.exit(1)
