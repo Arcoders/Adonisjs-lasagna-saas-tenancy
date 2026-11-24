@@ -15,11 +15,7 @@ import {
 } from '../audit/audit_seam.js'
 import AIException from '../runtime/ai_exception.js'
 import type { AiConfig, AIRetrievalConfig, RetrievalScope } from '../config/define_config.js'
-import {
-  DEFAULT_MAX_QUERY_CHARS,
-  DEFAULT_RETRIEVAL_LIMIT,
-  MAX_RETRIEVAL_LIMIT,
-} from '../config/constants.js'
+import { DEFAULT_MAX_QUERY_CHARS } from '../config/constants.js'
 import { callerModelRejection } from '../audit/caller_bounds.js'
 import { resolveRetrievalLimit } from './retrieval_limit.js'
 import type { RetrievalLimit } from './retrieval_limit.js'

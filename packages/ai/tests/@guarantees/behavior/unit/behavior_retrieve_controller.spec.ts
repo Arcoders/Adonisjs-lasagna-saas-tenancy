@@ -95,6 +95,38 @@ test.group('AiRetrieveController behavior', () => {
     assert.equal(requests[0]!.query, 'refund policy')
   })
 
+  /**
+   * R9 (D13-I9), the half the shipped pair of copies got backwards: a request that names NO limit
+   * is served the resolved default, and both copies of the clamp bounded the requested branch and
+   * left the fallback alone. `behavior_retrieval_limit.spec.ts` pins that property on the resolver;
+   * this is the only case that pins the CONTROLLER reaching it on that branch, which is what a
+   * resolver nobody calls would pass without.
+   *
+   * THE PAIR THIS CONFIGURES IS REFUSED AT BOOT, and that is why the case is here rather than
+   * being thought unreachable. `assertDerivedBoundRelations` aborts on `defaultLimit > maxLimit`,
+   * so a booted host cannot hold it; this spec constructs the controller directly, which is
+   * exactly the population the resolver's own docblock calls "what holds if somebody ever weakens
+   * it". The clamp is belt and braces and the boot relation is the guarantee, and the two are
+   * asserted in the two places they live.
+   */
+  test('an UNASKED limit is clamped to the cap too, which neither shipped copy did', async ({
+    assert,
+  }) => {
+    const { service, requests } = capturingRetrieval()
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { query: 'refund policy' },
+      auth: { user: { id: 'u1' } },
+    })
+    await build({ retrieval: { defaultLimit: 1000, maxLimit: 50 } }, service).retrieve(ctx)
+    assert.lengthOf(requests, 1)
+    assert.equal(
+      requests[0]!.limit,
+      50,
+      'the fallback branch resolves through the one resolver and is clamped by maxLimit'
+    )
+  })
+
   test('a missing query is a 400 before any retrieval', async ({ assert }) => {
     const { service, requests } = capturingRetrieval()
     const { ctx, responseFacade } = fakeHttpContext({
