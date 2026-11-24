@@ -580,6 +580,18 @@ export type AiMiddlewareEntry = string | ((...args: any[]) => any) | {
 };
 
 // @public
+export type AiMiddlewareParse = {
+    readonly ok: true;
+    readonly chain: readonly AiMiddlewareEntry[];
+} | {
+    readonly ok: false;
+    readonly reason: AiMiddlewareParseFailure;
+};
+
+// @public
+export type AiMiddlewareParseFailure = 'absent' | 'not_an_entry';
+
+// @public
 export type AiModelCapability = 'vision' | 'tools' | 'jsonMode' | 'reasoning' | 'longContext' | 'embeddings' | (string & {});
 
 // @public
@@ -1382,6 +1394,9 @@ export interface PaginatedDocument {
     readonly pages: readonly DocumentPage[];
     readonly totalPages?: number | undefined;
 }
+
+// @public
+export function parseAiMiddleware(value: unknown): AiMiddlewareParse;
 
 // @public
 export interface PreparedImage {

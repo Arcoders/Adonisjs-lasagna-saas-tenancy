@@ -7,7 +7,9 @@ import {
   assertAiExtractReviewEvidenced,
   assertAiMountAllowed,
   isAbsentAiMiddleware,
+  judgeAiMount,
   parseAiMiddleware,
+  type AiRouteOperation,
 } from '../../../../src/boot/mount_gate.js'
 import {
   __resetAiGuardCounters,
@@ -163,6 +165,91 @@ test.group('AI mount gate', (group) => {
     for (const payload of captured) {
       assert.equal(payload.metadata.reason, 'companion_middleware_invalid')
     }
+  })
+
+  test('a walk that registered nothing refuses, naming what it skipped', async ({ assert }) => {
+    // B5's zero-route end state, and the shape round 1 filed: `multitenancyAiRoutes` mounted a
+    // group with zero routes, in silence, when the only named operation was condition-gated off.
+    // The host gets a pile of 404s and nothing to explain them.
+    assert.throws(
+      () =>
+        judgeAiMount(
+          { registered: [], skipped: [{ operation: 'extract', reason: 'extract_no_schemas' }] },
+          new Set<AiRouteOperation>(['extract'])
+        ),
+      /registered no routes at all/
+    )
+    await settle()
+    assert.lengthOf(captured, 1)
+    assert.equal(captured[0]!.id, 'guard.ai_route_mount')
+    assert.equal(captured[0]!.metadata.reason, 'operations_none_registered')
+    // The payload names the operation, which is the diagnostic the refusal exists to carry: the
+    // refusal is useless if the operator cannot tell WHICH operation declined and why.
+    assert.equal(captured[0]!.metadata.skipped, 'extract')
+  })
+
+  test('the refusal takes precedence over the per-operation notice', async ({ assert }) => {
+    // One event per boot outcome and not two. A boot about to die should not emit a permissive
+    // notice about the same operation it is refusing over; `guard.ai_route_mount` already carries
+    // the whole story in its payload.
+    assert.throws(
+      () =>
+        judgeAiMount(
+          { registered: [], skipped: [{ operation: 'extract', reason: 'extract_no_schemas' }] },
+          new Set<AiRouteOperation>(['extract'])
+        ),
+      /registered no routes at all/
+    )
+    await settle()
+    assert.lengthOf(captured, 1)
+    assert.notEqual(captured[0]!.id, 'guard.ai_route_mount_incomplete')
+  })
+
+  test('a named operation that skipped warns once and emits once', async ({ assert }) => {
+    const { warnings } = judgeAiMount(
+      { registered: ['/chat'], skipped: [{ operation: 'extract', reason: 'extract_no_schemas' }] },
+      new Set<AiRouteOperation>(['chat', 'extract'])
+    )
+    assert.lengthOf(warnings, 1)
+    assert.match(warnings[0]!, /`extract` operation was named/)
+    await settle()
+    assert.lengthOf(captured, 1)
+    assert.equal(captured[0]!.id, 'guard.ai_route_mount_incomplete')
+    assert.equal(captured[0]!.metadata.reason, 'operation_skipped')
+    assert.equal(captured[0]!.metadata.operation, 'extract')
+    assert.equal(captured[0]!.metadata.cause, 'extract_no_schemas')
+  })
+
+  test('a skip the host never asked for is silent, which is B5 null mutant', async ({ assert }) => {
+    // THE NULL MUTANT, AND IT IS THE REASON `named` EXISTS AT ALL. A host that passes no
+    // `operations` gets every operation this version knows about, so a skip there is this package
+    // declining to mount a feature the deployment has no opinion on. Warning about it would fire
+    // the diagnostic at every such host, which is exactly the noise that gets guards disabled, and
+    // before B5 the walk could not tell the two apart: `resolveAiRouteOperations` returned a bare
+    // Set, so "the host named this" was not a value anybody could read.
+    const { warnings } = judgeAiMount(
+      {
+        registered: ['/chat'],
+        skipped: [
+          { operation: 'extract', reason: 'extract_no_schemas' },
+          { operation: 'companion', reason: 'companion_disabled' },
+        ],
+      },
+      'all'
+    )
+    assert.lengthOf(warnings, 0)
+    await settle()
+    assert.lengthOf(captured, 0, 'a defaulted skip must emit nothing')
+  })
+
+  test('and a named operation that registered something is silent too', async ({ assert }) => {
+    const { warnings } = judgeAiMount(
+      { registered: ['/chat', '/budget'], skipped: [] },
+      new Set<AiRouteOperation>(['chat', 'budget'])
+    )
+    assert.lengthOf(warnings, 0)
+    await settle()
+    assert.lengthOf(captured, 0)
   })
 
   test('an admitted mount hands back the parsed chain, which is what reaches group.use', ({

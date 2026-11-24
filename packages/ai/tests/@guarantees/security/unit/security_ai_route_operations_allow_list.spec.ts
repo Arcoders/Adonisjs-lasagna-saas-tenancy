@@ -48,17 +48,20 @@ test.group('AI route operations allow-list', (group) => {
     // The compatibility half. A host upgrading into this option must see no change at
     // all until it decides to write a list.
     assert.deepEqual(
-      [...resolveAiRouteOperations(undefined)].sort(),
+      [...resolveAiRouteOperations(undefined).mounted].sort(),
       [...AI_ROUTE_OPERATIONS].sort()
     )
   })
 
   test('a list mounts what it names and nothing else', ({ assert }) => {
-    assert.deepEqual([...resolveAiRouteOperations(['budget'])], ['budget'])
-    assert.deepEqual([...resolveAiRouteOperations(['chat', 'audit'])].sort(), ['audit', 'chat'])
+    assert.deepEqual([...resolveAiRouteOperations(['budget']).mounted], ['budget'])
+    assert.deepEqual([...resolveAiRouteOperations(['chat', 'audit']).mounted].sort(), [
+      'audit',
+      'chat',
+    ])
     // Duplicates are a host's problem to write, not ours to refuse: the set collapses
     // them and the mount walk visits each operation once regardless.
-    assert.deepEqual([...resolveAiRouteOperations(['chat', 'chat'])], ['chat'])
+    assert.deepEqual([...resolveAiRouteOperations(['chat', 'chat']).mounted], ['chat'])
   })
 
   test('an empty list refuses to mount rather than mounting nothing', async ({ assert }) => {
@@ -108,12 +111,12 @@ test.group('AI route operations allow-list', (group) => {
     const asked: readonly AiRouteOperation[] = ['chat', 'budget']
     const resolved = resolveAiRouteOperations(asked)
 
-    assert.deepEqual([...resolved].sort(), ['budget', 'chat'])
+    assert.deepEqual([...resolved.mounted].sort(), ['budget', 'chat'])
     const notAsked = AI_ROUTE_OPERATIONS.filter((operation) => !asked.includes(operation))
     assert.isAbove(notAsked.length, 0, 'the catalogue must hold more than this list asks for')
     for (const operation of notAsked) {
       assert.isFalse(
-        resolved.has(operation),
+        resolved.mounted.has(operation),
         `${operation} was never asked for and must not be mounted, today or after an upgrade`
       )
     }

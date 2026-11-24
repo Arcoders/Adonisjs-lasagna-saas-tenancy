@@ -6,7 +6,10 @@ import {
   assertAiExtractReviewEvidenced,
   assertAiMountAllowed,
   assertCompanionMountAllowed,
+  judgeAiMount,
   resolveAiRouteOperations,
+  type AiMountOutcome,
+  type AiMountSkipReason,
   type AiRouteOperation,
   type AiRouteReach,
   type MultitenancyAiRoutesOptions,
@@ -140,7 +143,7 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
   const { warning, chain } = assertAiMountAllowed(options, ai)
   if (warning) logger.warn(warning)
 
-  const mounted = resolveAiRouteOperations(options.operations)
+  const { mounted, named } = resolveAiRouteOperations(options.operations)
   const prefix = options.prefix ?? '/ai'
 
   // The companion operation is the one that cannot be registered entirely from
@@ -181,26 +184,32 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
   // mount site with no name does not either. That matters more than it looks, because
   // an operation missing from the union would be an operation no host could ever
   // allow-list and every host would silently get.
-  const mount: Record<AiRouteOperation, () => void> = {
+  const mount: Record<AiRouteOperation, () => AiMountOutcome> = {
     chat: () => {
       const load = preload(() => import('../chat/routes/chat.js'))
       router.post('/chat', async (ctx) => (await load()).chat(ctx))
+      return { registered: ['/chat'] }
     },
     embed: () => {
       const load = preload(() => import('../retrieval/routes/embed.js'))
       router.post('/embed', async (ctx) => (await load()).embed(ctx))
       router.get('/embed/jobs/:id', async (ctx) => (await load()).jobStatus(ctx))
+      return { registered: ['/embed', '/embed/jobs/:id'] }
     },
     retrieve: () => {
       const load = preload(() => import('../retrieval/routes/retrieve.js'))
       router.post('/retrieve', async (ctx) => (await load()).retrieve(ctx))
+      return { registered: ['/retrieve'] }
     },
     extract: () => {
       // Structured extraction. Mounted only when the host declared at least one schema,
       // for the same reason /budget was once conditional: a route whose every answer is
       // "no such schema" is worse than no route at all. Checked BEFORE the preload, so a
       // deployment with no schemas does not load the extraction stack to not use it.
-      if (!hasExtractSchemas(ai?.extract)) return
+      // A NAMED SKIP REASON AND NOT A BARE RETURN, which is B5's whole mechanism at this one
+      // line: the closure's return type has no empty member, so the skip has to be reported and a
+      // new skip condition with no reason is a compile error until the union widens.
+      if (!hasExtractSchemas(ai?.extract)) return { skipped: 'extract_no_schemas' }
       // A review rule with nothing to evidence it refuses the boot rather than the
       // hundredth paid extraction. Here rather than in `validate_config` because the
       // rule only applies to a deployment that actually serves this route, and because
@@ -214,14 +223,17 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
       // gets both or neither rather than being able to serve answers it has no way
       // to be told are wrong.
       router.post('/extract/feedback', async (ctx) => (await load()).extractFeedback(ctx))
+      return { registered: ['/extract', '/extract/feedback'] }
     },
     budget: () => {
       const load = preload(() => import('../cost/routes/budget.js'))
       router.get('/budget', async (ctx) => (await load()).budget(ctx))
+      return { registered: ['/budget'] }
     },
     audit: () => {
       const load = preload(() => import('../audit/routes/audit.js'))
       router.get('/audit', async (ctx) => (await load()).audit(ctx))
+      return { registered: ['/audit'] }
     },
     companion: () => {
       // Conditional on `config.ai.companion.enabled`, for the reason `/extract` is
@@ -230,19 +242,37 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
       // accepts one, and a route whose every answer is "this feature is off" is
       // worse than no route. The phone's half was already registered above, along
       // with the gate that refuses this mount without a handoff chain.
-      mountCompanionAttach?.()
+      if (mountCompanionAttach === undefined) return { skipped: 'companion_disabled' }
+      mountCompanionAttach()
+      // The handoff is registered OUTSIDE the group, above, and it is reported here because this
+      // is the operation that owns it: an operation's `registered` list is what the host asked for
+      // and got, not what this particular closure happened to call the router for.
+      return { registered: ['/companion', '/companion/handoff'] }
     },
   }
 
+  const registered: string[] = []
+  const skipped: { operation: AiRouteOperation; reason: AiMountSkipReason }[] = []
   const group = router.group(() => {
     // Walked in the catalogue's order rather than the host's, so two deployments that
     // asked for the same operations register the same routes in the same order.
     for (const operation of AI_ROUTE_OPERATIONS) {
-      if (mounted.has(operation)) mount[operation]()
+      if (!mounted.has(operation)) continue
+      const outcome = mount[operation]()
+      if ('skipped' in outcome) skipped.push({ operation, reason: outcome.skipped })
+      else registered.push(...outcome.registered)
     }
   })
   if (prefix) group.prefix(prefix)
   ;(group as any).use(chain)
+
+  // JUDGED AFTER THE GROUP IS WIRED AND NOT INSIDE THE WALK, which matters for the refusal: a
+  // throw from inside `router.group`'s callback leaves the group half-built and the chain
+  // unattached, so the one posture that refuses would be the one that leaves the router in a state
+  // nothing here chose. The accumulation is pure data and `judgeAiMount` is a function of it, so
+  // the whole decision unit-tests with no router at all.
+  const { warnings } = judgeAiMount({ registered, skipped }, named)
+  for (const notice of warnings) logger.warn(notice)
 }
 
 /**

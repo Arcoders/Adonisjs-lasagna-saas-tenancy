@@ -80,7 +80,11 @@ import AiIngestionQueue from '../../../../src/async/ingestion_queue.js'
 import AiAuditReplicator from '../../../../src/audit/ai_audit_replicator.js'
 import type AiAuditReader from '../../../../src/audit/ai_audit_reader.js'
 import { buildIngestionJobPayload } from '../../../../src/async/ingestion_offload.js'
-import { assertAiMountAllowed } from '../../../../src/boot/mount_gate.js'
+import {
+  assertAiMountAllowed,
+  judgeAiMount,
+  type AiRouteOperation,
+} from '../../../../src/boot/mount_gate.js'
 import AIProviderRegistry from '../../../../src/egress/ai_provider_registry.js'
 import type ProviderCircuit from '../../../../src/egress/provider_circuit.js'
 import AiRateLimiter, {
@@ -785,6 +789,33 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         allowedProviders: ['claude'],
         authorizeAIAccess: () => true,
       } as AiConfig),
+  },
+  'guard.ai_route_mount_incomplete': {
+    reach: 'guarded',
+    // A SIGNAL GUARD: `expectThrow: null`, because B5's asymmetry is the whole design. A 404 for a
+    // feature the config switched off is intended behaviour, so one skipped operation is observable
+    // and permissive while a mount that registered NOTHING refuses on `guard.ai_route_mount`.
+    trip: () =>
+      judgeAiMount(
+        {
+          registered: ['/chat'],
+          skipped: [{ operation: 'extract', reason: 'extract_no_schemas' }],
+        },
+        new Set<AiRouteOperation>(['chat', 'extract'])
+      ),
+    expectThrow: null,
+    // The same walk under `named: 'all'`, which is the host that named nothing and must emit
+    // NOTHING. It is B5's own null mutant sitting in the matrix: if `named` were ever dropped, the
+    // diagnostic would fire at every deployment that never passed `operations`, and this arm is
+    // what goes red when it does.
+    happy: () =>
+      judgeAiMount(
+        {
+          registered: ['/chat'],
+          skipped: [{ operation: 'extract', reason: 'extract_no_schemas' }],
+        },
+        'all'
+      ),
   },
   'guard.ai_access': {
     reach: 'guarded',

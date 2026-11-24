@@ -353,6 +353,15 @@ export type { OpenAiEmbeddingParams } from '../egress/providers/openai_compatibl
 // erased type surface is re-exported here.
 export type {
   AiMiddlewareEntry,
+  // B6 of `13-config-boot.md`. These two are reached by `parseAiMiddleware`'s published return
+  // type, and api-extractor demands every name a published signature reaches: without them the
+  // golden ships an `ae-forgotten-export` warning about `AiMiddlewareParse`, which is the shape
+  // `03-public-surface.md` section 2a names and the one the gate refuses to write. B2 hit the
+  // identical thing one rail earlier with `RetrievalLimit`, which had to publish from two entries
+  // without any ABI row predicting it, so the lesson transfers: publishing a function publishes
+  // its vocabulary.
+  AiMiddlewareParse,
+  AiMiddlewareParseFailure,
   AiRouteMiddleware,
   AiRouteOperation,
   MultitenancyAiRoutesOptions,

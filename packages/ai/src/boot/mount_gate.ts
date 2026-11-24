@@ -458,6 +458,109 @@ export function assertCompanionMountAllowed(
 }
 
 /**
+ * Why an operation this satellite knows how to mount registered nothing.
+ *
+ * B5 of `13-config-boot.md`. A closed union, so a new skip condition with no reason is a compile
+ * error until somebody widens it, and the author of that condition has to choose a word rather than
+ * writing a bare `return`.
+ */
+export type AiMountSkipReason = 'extract_no_schemas' | 'companion_disabled'
+
+/**
+ * What one operation's mount closure did.
+ *
+ * THE UNION HAS NO EMPTY MEMBER AND THAT IS THE MECHANISM. A closure that registers nothing and
+ * returns nothing does not typecheck, so the author must choose a named skip reason. Before this
+ * the table was `Record<AiRouteOperation, () => void>`, and the reason there was no diagnostic for
+ * a silent skip is not an omitted `logger.warn`: the closure's return type could not carry one.
+ */
+export type AiMountOutcome =
+  | { readonly registered: readonly string[] }
+  | { readonly skipped: AiMountSkipReason }
+
+/**
+ * What a completed mount walk did, accumulated across every operation it visited.
+ *
+ * Pure data, so {@link judgeAiMount} is a function of it and the whole decision unit-tests with no
+ * router at all. B5 specifies the two integration cases on "an isolated router fixture"; this is
+ * stronger and is the split this file's own docblock already states it exists for.
+ */
+export interface AiMountReport {
+  readonly registered: readonly string[]
+  readonly skipped: readonly {
+    readonly operation: AiRouteOperation
+    readonly reason: AiMountSkipReason
+  }[]
+}
+
+/**
+ * What the host asked for, as a VALUE rather than an inference.
+ *
+ * `named` is the half B5 adds and the reason the diagnostic can exist at all: the walk could not
+ * tell an operation the host NAMED from one it got by default, so warning about a skip would have
+ * warned every deployment that never passed `operations` about a feature it had not asked for.
+ * `'all'` is the host that named nothing.
+ */
+export interface AiRouteOperationPlan {
+  readonly mounted: ReadonlySet<AiRouteOperation>
+  readonly named: 'all' | ReadonlySet<AiRouteOperation>
+}
+
+/**
+ * Judge a completed mount walk: warn for a named operation that registered nothing, refuse a mount
+ * that registered nothing at all.
+ *
+ * THE ASYMMETRY IS THE PANEL'S AND IT IS DELIBERATE. A 404 for a feature the config switched off is
+ * intended behaviour, so refusing the whole boot over one skipped operation is the noise that gets
+ * guards disabled. A gateway with no routes at all is a config bug every time, and the refusal
+ * matches the one {@link resolveAiRouteOperations} already writes for an empty `operations` list.
+ *
+ * THE ZERO-ROUTE REFUSAL TAKES PRECEDENCE OVER THE NOTICES, so a boot that is about to die emits
+ * one event naming every skipped operation rather than one event per operation and then a throw.
+ * An operator reading `guard.ai_route_mount` gets the whole story in the payload it already has.
+ */
+export function judgeAiMount(
+  report: AiMountReport,
+  named: AiRouteOperationPlan['named']
+): { readonly warnings: readonly string[] } {
+  const asked = report.skipped.filter((entry) => named !== 'all' && named.has(entry.operation))
+
+  if (report.registered.length === 0) {
+    emitAiGuardEvent('guard.ai_route_mount', {
+      metadata: {
+        reason: 'operations_none_registered',
+        skipped: report.skipped.map((entry) => entry.operation).join(',') || 'none',
+      },
+    })
+    throw new Error(
+      'multitenancyAiRoutes: Refusing to mount: the walk registered no routes at all. ' +
+        (report.skipped.length === 0
+          ? 'No operation was asked for. '
+          : `Every operation asked for was skipped: ${report.skipped
+              .map((entry) => `${entry.operation} (${entry.reason})`)
+              .join(', ')}. `) +
+        'Every AI request would 404 with nothing to explain why, which is what this refusal ' +
+        'exists to replace. Either declare the config each operation needs, or stop naming the ' +
+        'operations this deployment cannot serve.'
+    )
+  }
+
+  const warnings: string[] = []
+  for (const entry of asked) {
+    emitAiGuardEvent('guard.ai_route_mount_incomplete', {
+      metadata: { reason: 'operation_skipped', operation: entry.operation, cause: entry.reason },
+    })
+    warnings.push(
+      `multitenancy/ai: the \`${entry.operation}\` operation was named in \`operations\` and ` +
+        `registered nothing (${entry.reason}). Its endpoints will answer 404. This is the ` +
+        'configuration asking for an operation whose config block is absent or switched off, ' +
+        'which is a deployment that pays for surface it does not get.'
+    )
+  }
+  return { warnings }
+}
+
+/**
  * The operations a mount will actually register, from what the host asked for.
  *
  * Kept apart from {@link assertAiMountAllowed} because it answers a different
@@ -472,8 +575,14 @@ export function assertCompanionMountAllowed(
  */
 export function resolveAiRouteOperations(
   operations: readonly AiRouteOperation[] | undefined
-): ReadonlySet<AiRouteOperation> {
-  if (operations === undefined) return new Set(AI_ROUTE_OPERATIONS)
+): AiRouteOperationPlan {
+  // `named: 'all'` is the host that named nothing, and it is the half B5 adds. An operation
+  // skipped under it is SILENT, because the host did not ask for it: warning there would fire the
+  // diagnostic at every deployment that never passed `operations`, about a feature it has no
+  // opinion on. That is B5's own null mutant and it is the one this plan makes expressible.
+  if (operations === undefined) {
+    return { mounted: new Set(AI_ROUTE_OPERATIONS), named: 'all' }
+  }
 
   // A JS host, or a value built from something that turned out not to be a list.
   // Without this, a bare string sails through as an iterable of characters and every
@@ -508,5 +617,8 @@ export function resolveAiRouteOperations(
     )
   }
 
-  return new Set(operations)
+  const mounted = new Set(operations)
+  // `named` is the same set and not an alias of `mounted`, because the two diverge the moment a
+  // condition removes an operation from the walk: what the host ASKED for never changes.
+  return { mounted, named: new Set(operations) }
 }

@@ -234,6 +234,7 @@ export const AI_GUARD_REGISTRY = [
         'operations_not_a_list',
         'operations_empty',
         'operations_unknown',
+        'operations_none_registered',
       ],
     },
     evidence: {
@@ -245,6 +246,40 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-02',
   },
   {
+    id: 'guard.ai_route_mount_incomplete',
+    pillar: 'guard',
+    bugClass: 'unguarded-mount',
+    // ITS OWN ENTRY AND NOT A REASON ON `guard.ai_route_mount`, which is B5's argument and holds:
+    // that guard is `failMode: 'closed'` at `severity: 'high'`, which is the right posture for a
+    // mount that refuses and the wrong one for a notice. An operator paging on a high closed
+    // route-mount trip would be paged for a deliberately switched-off feature.
+    failMode: 'open',
+    phase: 'config',
+    // `:rejected` UNDER `failMode: 'open'`, which is this registry's established pair rather than
+    // a third verb. Eight entries already read that way, `guard.ai_tool_confirmation_dropped` and
+    // `guard.ai_derivation_trace_dropped` among them, and it is the same shape: something specific
+    // was refused and the flow DEGRADED rather than stopped. What was rejected here is the
+    // operation's registration, which the host asked for and did not get. `rehearsed` is the other
+    // open verb and it means "what WOULD have happened", which is false of a skip that did.
+    event: 'isthmus:guard:ai_route_mount_incomplete:rejected',
+    // `warn` AND NOT THE `medium` B5 SPECIFIES, because `IsthmusSeverity` is the kernel's closed
+    // four, `critical | high | warn | info`, and `medium` is not a word in it. The compiler said
+    // so; it is the same correction `guard.ai_advisory_would_refuse` made when `low` turned out
+    // not to exist either. `warn` is what B5's argument asks for: the deployment comes up and
+    // serves everything else, so the harm is a pile of 404s on one operation rather than an
+    // exposure, and it is not `info` because somebody wrote that operation down and is not
+    // getting it.
+    severity: 'warn',
+    reasons: { kind: 'closed', words: ['operation_skipped'] },
+    evidence: {
+      kind: 'invariant',
+      ref: "B5 of 13-config-boot.md: `multitenancyAiRoutes` registered a group with zero routes, in silence, when the only named operation was condition-gated off, and the reason there was no diagnostic is not an omitted logger.warn. The mount table was `Record<AiRouteOperation, () => void>`, so a closure that registered nothing could not report it, and `resolveAiRouteOperations` returned a bare Set, so the walk could not tell an operation the host NAMED from one it got by default. Both halves had to become values before a warning could be honest: the diagnostic fires only for an operation in `named`, because warning on a defaulted skip would fire at every deployment that never passed `operations` about a feature it never asked for, which is B5's own null mutant. The zero-route end state is the other half and it REFUSES rather than warning, on `guard.ai_route_mount`, matching the refusal resolveAiRouteOperations already writes for an empty list",
+    },
+    guardFile: 'src/boot/mount_gate.ts',
+    reviewed: '2026-11-24',
+    nextReview: '2027-05-24',
+  },
+  {
     id: 'guard.ai_access',
     pillar: 'guard',
     bugClass: 'missing-authorization',
@@ -252,7 +287,18 @@ export const AI_GUARD_REGISTRY = [
     phase: 'runtime',
     event: 'isthmus:guard:ai_access:rejected',
     severity: 'warn',
-    reasons: { kind: 'closed', words: ['no_tenant', 'no_gate', 'hook_error', 'denied', 'audit_no_gate', 'audit_hook_error', 'audit_denied'] },
+    reasons: {
+      kind: 'closed',
+      words: [
+        'no_tenant',
+        'no_gate',
+        'hook_error',
+        'denied',
+        'audit_no_gate',
+        'audit_hook_error',
+        'audit_denied',
+      ],
+    },
     evidence: {
       kind: 'invariant',
       ref: 'the gateway sequence authorizes FIRST so a denied caller spends nothing (G4); severity warn because membership denials are normal operations, not presumptive intrusion',
@@ -366,8 +412,7 @@ export const AI_GUARD_REGISTRY = [
     severity: 'warn',
     reasons: {
       kind: 'free',
-      why:
-        'Three sites and two shapes, both genuinely open. The validator passes its WHOLE message, which is the sentence naming the field and the bound it broke, and the two budget doctor checks pass a posture code assembled from the deployment own numbers. A tuple here would have to enumerate every refusal `validate_config.ts` can write, which is the file B1 and B3 exist to keep total by other means.',
+      why: 'Three sites and two shapes, both genuinely open. The validator passes its WHOLE message, which is the sentence naming the field and the bound it broke, and the two budget doctor checks pass a posture code assembled from the deployment own numbers. A tuple here would have to enumerate every refusal `validate_config.ts` can write, which is the file B1 and B3 exist to keep total by other means.',
     },
     evidence: {
       kind: 'invariant',
@@ -557,8 +602,7 @@ export const AI_GUARD_REGISTRY = [
     severity: 'high',
     reasons: {
       kind: 'free',
-      why:
-        'MEASURED OPEN RATHER THAN ASSUMED, and it is the row that settles the shape of this field. Most of its reasons are words, and `judgePolicy` ends with `policy:${first.obligationId}:${first.reason}`, where the obligation id is host data from a compliance profile. So the vocabulary is unbounded by construction and no enumeration written here could ever be complete.',
+      why: 'MEASURED OPEN RATHER THAN ASSUMED, and it is the row that settles the shape of this field. Most of its reasons are words, and `judgePolicy` ends with `policy:${first.obligationId}:${first.reason}`, where the obligation id is host data from a compliance profile. So the vocabulary is unbounded by construction and no enumeration written here could ever be complete.',
     },
     evidence: {
       kind: 'invariant',
@@ -583,8 +627,7 @@ export const AI_GUARD_REGISTRY = [
     reasons: {
       kind: 'derived',
       from: 'ActorAttribution["code"]',
-      why:
-        'D7\'s attribution owns the two ways an operating-system user is unreadable, and the purge passes `intent.actor.code` rather than deciding anything, so this registry would be describing a decision it does not take.',
+      why: "D7's attribution owns the two ways an operating-system user is unreadable, and the purge passes `intent.actor.code` rather than deciding anything, so this registry would be describing a decision it does not take.",
     },
     evidence: {
       kind: 'invariant',
@@ -614,8 +657,7 @@ export const AI_GUARD_REGISTRY = [
     severity: 'info',
     reasons: {
       kind: 'free',
-      why:
-        'An advisory obligation rehearsal carries the obligation own refusal text, which is host-authored and in the host own words. It is bounded to 64 characters and it is not a vocabulary.',
+      why: 'An advisory obligation rehearsal carries the obligation own refusal text, which is host-authored and in the host own words. It is bounded to 64 characters and it is not a vocabulary.',
     },
     evidence: {
       kind: 'invariant',
@@ -667,7 +709,20 @@ export const AI_GUARD_REGISTRY = [
     phase: 'runtime',
     event: 'isthmus:guard:ai_tool_denied:rejected',
     severity: 'warn',
-    reasons: { kind: 'closed', words: ['malformed_definition', 'resolver_error', 'registry_over_cap', 'action_requires_principal', 'action_requires_authorizer', 'unauthorized_unacknowledged', 'hook_error', 'invalid_scope', 'denied'] },
+    reasons: {
+      kind: 'closed',
+      words: [
+        'malformed_definition',
+        'resolver_error',
+        'registry_over_cap',
+        'action_requires_principal',
+        'action_requires_authorizer',
+        'unauthorized_unacknowledged',
+        'hook_error',
+        'invalid_scope',
+        'denied',
+      ],
+    },
     evidence: {
       kind: 'invariant',
       ref: 'WS-AI-11 I7: the per-tool authorizeTool hook resolves before execution; an absent hook, a throw, or a deny/invalid scope fails closed (never a 500) so a tool cannot run unauthorized; severity warn because tool denials are normal operations',
@@ -738,8 +793,7 @@ export const AI_GUARD_REGISTRY = [
     reasons: {
       kind: 'derived',
       from: 'ActionRefusalReason',
-      why:
-        '`ACTION_REFUSAL_REASONS` in `tools/tool_gate.ts` is already a closed array with a `Record` keyed on it rendering one message per word, so a second copy here would be the peer-table shape with the messages as the tie-breaker nobody reads.',
+      why: '`ACTION_REFUSAL_REASONS` in `tools/tool_gate.ts` is already a closed array with a `Record` keyed on it rendering one message per word, so a second copy here would be the peer-table shape with the messages as the tie-breaker nobody reads.',
     },
     evidence: {
       kind: 'invariant',
@@ -777,8 +831,7 @@ export const AI_GUARD_REGISTRY = [
     reasons: {
       kind: 'derived',
       from: '`replay_${ClaimReplayState}`',
-      why:
-        'The one row whose words are a TEMPLATE over somebody else closed union: `claimRefusal` emits `replay_${state}` over the three `CLAIM_REPLAY_STATES`. The value set is finite and a template literal type would express it, and it is still derived rather than closed because the three states are owned by the replay table and adding a fourth there must not need an edit here to keep compiling.',
+      why: 'The one row whose words are a TEMPLATE over somebody else closed union: `claimRefusal` emits `replay_${state}` over the three `CLAIM_REPLAY_STATES`. The value set is finite and a template literal type would express it, and it is still derived rather than closed because the three states are owned by the replay table and adding a fourth there must not need an edit here to keep compiling.',
     },
     evidence: {
       kind: 'inherent-risk',
@@ -935,8 +988,7 @@ export const AI_GUARD_REGISTRY = [
     reasons: {
       kind: 'derived',
       from: 'AiUnpricedReason',
-      why:
-        'Nine members on `cost/cost_gate.ts`, and the reason this arm exists rather than a tuple: `denyUnpriced` took the closed union and then wrote `reason.slice(0, 64)` into the payload, so a defensive bound over identifiers that are never longer than 24 characters was the only thing that widened the type to `string`. The slice is gone and the union reaches the metadata, which is why this row can name an owner at all.',
+      why: 'Nine members on `cost/cost_gate.ts`, and the reason this arm exists rather than a tuple: `denyUnpriced` took the closed union and then wrote `reason.slice(0, 64)` into the payload, so a defensive bound over identifiers that are never longer than 24 characters was the only thing that widened the type to `string`. The slice is gone and the union reaches the metadata, which is why this row can name an owner at all.',
     },
     evidence: {
       kind: 'invariant',
@@ -1178,8 +1230,7 @@ export const AI_GUARD_REGISTRY = [
     reasons: {
       kind: 'derived',
       from: 'AiChainBreak["reason"]',
-      why:
-        'The chain verifier owns its five break kinds and both emit sites pass one straight through. Copying them here would put the words that decide whether an audit trail is intact in two places, which is the one vocabulary in this package that must not drift.',
+      why: 'The chain verifier owns its five break kinds and both emit sites pass one straight through. Copying them here would put the words that decide whether an audit trail is intact in two places, which is the one vocabulary in this package that must not drift.',
     },
     evidence: {
       kind: 'invariant',
@@ -1301,7 +1352,20 @@ export const AI_GUARD_REGISTRY = [
     event: 'isthmus:guard:ai_companion_payload_rejected:rejected',
     severity: 'warn',
     dispatchPolicy: 'count-only',
-    reasons: { kind: 'closed', words: ['no_data', 'declared_length', 'not_base64', 'decoded_length', 'unknown_format', 'declared_mismatch', 'not_accepted', 'hook_error', 'hook_denied'] },
+    reasons: {
+      kind: 'closed',
+      words: [
+        'no_data',
+        'declared_length',
+        'not_base64',
+        'decoded_length',
+        'unknown_format',
+        'declared_mismatch',
+        'not_accepted',
+        'hook_error',
+        'hook_denied',
+      ],
+    },
     evidence: {
       kind: 'invariant',
       ref: "E: a payload was refused on its size, on what its leading bytes turned out to be, or by the host's own classifyPayload hook. The bytes decide the media type and the declared content type is never believed, so this is the guard that fires when a request claims image/jpeg and carries something else. Severity warn because a phone sending an unexpected format is ordinary, and because the refusal is already visible to the person holding the phone: the value here is the RATE, which is what tells an operator that a legitimate format is being turned away rather than that somebody is probing. COUNT-ONLY SINCE P2, and the case is not the one its sibling at ai_companion_token_invalid makes. This guard trips PAST the token burn, so K5's anonymous-reach scope has already ended and an attacker cannot reach it without spending a credential this package minted: K5's own rebuttal argues, correctly, that a post-fence guard is not anonymously floodable and should broadcast. What that argument is silent about is the case this rail found, which needs no attacker at all. A deployment whose authorizeHandoff hook denies broadly, or whose acceptedMediaTypes misses the format its fleet of phones actually sends, emits one broadcast warn per LEGITIMATE handoff, and the warn window is shared per severity by thirty AI guards: the flood is the deployment's own traffic, and what it buries is ai_output_dlp_blocked, ai_tool_denied and ai_rowscope_refused for every tenant on the pod. So the registry entry is the only mechanism for this one, and it is why P2's row in the fix order says both halves survive K5. The trip is still counted and still bridged to the per-tenant metric, which is what the RATE sentence above tells an operator to read",
@@ -1322,8 +1386,7 @@ export const AI_GUARD_REGISTRY = [
     reasons: {
       kind: 'derived',
       from: 'AIImageRejectCode',
-      why:
-        'M3 of `16-images.md` made the refusal own its code and `AI_IMAGE_REJECT_CODES` is the array behind it, the identical pair to `AI_ERROR_CODES`/`AIErrorCode`. Seventeen words, one owner, published from two entries already.',
+      why: 'M3 of `16-images.md` made the refusal own its code and `AI_IMAGE_REJECT_CODES` is the array behind it, the identical pair to `AI_ERROR_CODES`/`AIErrorCode`. Seventeen words, one owner, published from two entries already.',
     },
     evidence: {
       kind: 'invariant',

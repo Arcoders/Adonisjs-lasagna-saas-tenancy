@@ -49,16 +49,12 @@ import {
 const SRC = fileURLToPath(new URL('../../../src/', import.meta.url))
 
 type AssertTrue<T extends true> = T
-type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
-  ? true
-  : false
+type Equals<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 
 /** `closed` resolves to exactly the declared words. */
 export type ClosedReasonsNarrow = AssertTrue<
-  Equals<
-    AiGuardReasonOf<'guard.ai_tool_budget_exhausted'>,
-    'max_rounds' | 'max_calls'
-  >
+  Equals<AiGuardReasonOf<'guard.ai_tool_budget_exhausted'>, 'max_rounds' | 'max_calls'>
 >
 
 /** `none` resolves to `never`, which is what makes passing any reason a compile error. */
@@ -98,7 +94,11 @@ function sources(): string[] {
     .filter((rel) => rel.endsWith('.ts') && rel !== REGISTRY_MODULE)
   // The exclusion is held rather than assumed: a rename of the registry would silently put it back
   // in the corpus and make this rule inert again in exactly the way it already was once.
-  if (files.length === readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((rel) => rel.endsWith('.ts')).length) {
+  if (
+    files.length ===
+    readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((rel) => rel.endsWith('.ts'))
+      .length
+  ) {
     throw new Error(
       `${REGISTRY_MODULE} is not in the tree under this name, so it was never excluded and this ` +
         'rule is reading its own subject again. Re-point REGISTRY_MODULE.'
