@@ -13,7 +13,7 @@
     "open": 99,
     "closed": 84,
     "byHand": 99,
-    "repaired": 34
+    "repaired": 38
   },
   "rows": [
     {
@@ -110,7 +110,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "onError?: 'open' | 'closed'",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "8a1fe25",
+      "reason": "B4 (D10-I4), repaired without its anchored line moving, and the line is why. Finding 33 is \"the injection classifier is the only host seam with no deadline, and `onError` is a two-valued answer to a three-member failure domain\", and BOTH halves are closed: the classifier is a `HostSeam` called through `callHostSeam`, bounded by `config.ai.injection.classifierTimeoutMs`, and the outcome reaches the gate as a four-member union. The anchor is the `onError` declaration, which legitimately STAYS at two values: the fail POSTURE is a binary choice a host makes and it was never the defect. What was collapsed is the failure DOMAIN, which lived in a boolean named `detectorFailed` set in two places with the cause being whatever had fallen out of a bare catch. So the row reads open against a declaration that is correct, and rule 2 forbids calling it closed while the anchor matches.\n\nFOUR MEMBERS AND THE FINDING SAYS THREE. `runHostCallback` already separates a client hang-up from this seam running out of time, and the finding folds both into one: they are the same event to the callback and different incidents to whoever reads the logs, which is the correction `host_deadline.ts` records as having sent an operator to look at a database that was fine.\n\nAND THE DEADLINE IS WHAT MADE THE DOCUMENTED PROMISE REACHABLE. The gate's docblock promises that a moderation outage must not deny traffic. That was true of a classifier which threw and FALSE of one that hung, because nothing in the package ever decided the detector had failed: the request waited as long as the host's endpoint would, holding the connection before anything had been reserved, and the only thing that could end it was the client giving up. B4's red-first spec could not have existed before, which is its own proof."
     },
     {
       "location": "packages/ai/src/gateway/ai_audit_controller.ts:59",
@@ -1045,7 +1047,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "if (!hasExtractSchemas(ai?.extract)) return",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "2c01599",
+      "reason": "B5 (D10-I5)'s mount half, and this is the one row of the four whose repair is AT its anchored line. Finding 53 is \"`multitenancyAiRoutes` mounts a group with zero routes, in silence, when the only named operation is condition-gated off\", and the anchor is the bare `return` that made the skip invisible. It is not bare any more: the closure returns `{ skipped: 'extract_no_schemas' }`, a named member of a closed union, so the anchor survives only as a PREFIX of the repaired line and rule 2 forbids calling the row closed.\n\nTHE REASON THERE WAS NO DIAGNOSTIC WAS NOT AN OMITTED `logger.warn`, which is the finding the review added and the altitude the row was filed at misses. Two things had to become values first. The mount table was `Record<AiRouteOperation, () => void>`, so a closure that registered nothing COULD NOT report it; it is `() => AiMountOutcome` now, a union with no empty member, so a closure that returns nothing does not typecheck. And `resolveAiRouteOperations` returned a bare Set, so the walk could not tell an operation the host NAMED from one it got by default; it returns `{ mounted, named }` now.\n\nTHAT SECOND HALF IS WHAT MAKES THE WARNING HONEST. A skip under `named: 'all'` is silent, because the host did not ask for the operation, and warning there would fire at every deployment that never passed `operations` about a feature it has no opinion on. Planting the `named` thread out of `judgeAiMount` reddens that one case alone, watched. The zero-route end state refuses instead of warning, on `guard.ai_route_mount` with reason `operations_none_registered`, and takes precedence over the notice so a boot about to die emits one event rather than two."
     },
     {
       "location": "packages/ai/src/routes/mount_gate.ts:135",
@@ -1053,7 +1057,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "export function isAbsentAiMiddleware(middleware: unknown): boolean {",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "1cb3230",
+      "reason": "B6 (D10-I6), repaired in place because the anchor is the function's SIGNATURE and the function stays. Findings 54 and 71 both say `isAbsentAiMiddleware` accepts `false`, the one value the option's own docblock says is not accepted and the documented public opt-out of both sibling satellites, so the mount succeeds and every AI request answers from behind a chain that never ran. `parseAiMiddleware(false)` is `not_an_entry` now and both mount gates refuse it by name.\n\nTHE FUNCTION IS KEPT DELIBERATELY AND THAT IS WHY THE LINE DOES NOT MOVE. It is one arm of the parse rather than a second implementation, so the two cannot disagree, and it is already part of the public surface answering a real question. Deleting it to move this counter would have removed a published symbol to make a number look better.\n\nTHE DEFECT WAS THE SHAPE OF THE CHECK AND NOT THE MISSING VALUE. It enumerated the values it thought were bad, over a type owned by somebody else, so everything it had not thought of was admitted: `false`, `0`, `{}`, `[false]`, `[undefined]`, `[null]`, `['']`. Adding `false` to the list would have left the other six. The shipped spec iterated exactly the implementation's own four values, so it asserted the predicate's list back to itself and could not see what the list omitted; the four cases that replace it were watched going red against the enumeration planted back, the companion one among them, which is the case that was red on the shipped tree."
     },
     {
       "location": "packages/ai/src/routes/mount_gate.ts:299",
@@ -1061,7 +1067,9 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "export function assertCompanionMountAllowed(",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "59345e2",
+      "reason": "B7 (D10-I7), and this row is the one of the four whose repair is MOSTLY SOMEBODY ELSE'S, which is worth recording rather than taking credit for. Finding 93 is \"the only anonymous route this package mounts has no rate limit in the default configuration\", and what makes that false today is `14-companion.md`'s P1 and P3: the handoff's bucket key stopped being a client-chosen header, `handoffPerMinute` and `handoffPerTenantPerMinute` reach live policies in `cost/ai_rate_limiter.ts`, and the attach got its own window. B7's honesty bound claims only the BOOT-TIME half of this location in those words, with the wiring and the bucket key belonging to the companion rail.\n\nSO WHAT B7 ADDS IS THE RECORD AND NOT THE BOUND. `config_consumers.ts` classifies `companion.handoffPerMinute` as read by `cost/ai_rate_limiter.ts`, which is exactly the entry the fix order's CROSS row said would become honest once a repaired D8-I1 landed and would have been a lie before it. The anchor is the gate's signature line and the gate's boot-time job is unchanged, so rule 2 forbids calling the row closed.\n\nAND THE CLASSIFICATION ALMOST WENT IN WRONG. The derivation that produced the 200 rows picked `diagnostics/ai_companion_check.ts` for this field: a true reader, and the weakest possible answer about the one knob this rail was filed for, because a doctor check REPORTS a bound and does not apply one. The cross-table pin against `COMPANION_BOUND_CONSUMERS` is what forced the enforcing module, which is decision 4's own argument arriving as a measurement."
     },
     {
       "location": "packages/ai/src/services/action_ledger.ts:187",

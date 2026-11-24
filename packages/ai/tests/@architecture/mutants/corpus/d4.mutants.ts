@@ -215,20 +215,24 @@ export const D4_MUTANTS = {
       anchor:
         "  if ((tool.requiresConfirmation as unknown) === false) return 'auto_execute_unsupported'",
       replacement: '  // the clause the shipped advertise filter omitted',
+      // THIS ROW GAINED A SCANNER FROM A LATER RAIL AND THE CATCH IS INCIDENTAL, which is worth
+      // reading before trusting it. B7 of `13-config-boot.md` classifies
+      // `tools.registry[].requiresConfirmation` as read by this module, and the anchored line is
+      // the ONLY read of that identifier here: the other three mentions are a docblock, a comment
+      // and a string, none of which an AST reading counts. So planting this defect deletes the
+      // classified read and `check-ai-config-consumers.mjs` reddens by name.
+      //
+      // IT IS NOT A CONTROL FOR THIS INVARIANT and the ticket below stays as the argument. B7's
+      // rule answers "does anything still read this config field", not "does the predicate carry
+      // its three clauses", and a refactor that moved the read one line out of this function would
+      // leave the defect catchable only by the spec. The guard is named because the corpus holds
+      // that a `none` arm something catches must be re-declared, so the count of declared-uncaught
+      // mutants falls when a guard really does fire; the sentences that follow are why the spec is
+      // still the oracle a reader should go to.
       caughtBy: {
-        kind: 'none',
-        ticket:
-          'No scanner refuses this and none should: which clauses the predicate carries is a ' +
-          'question about behaviour, not a pattern in a line. The oracle is ' +
-          '`tests/@guarantees/security/unit/security_tool_registry_advertise_equals_execute.spec.ts`, ' +
-          'and WHICH of its tests reddens is the thing to know. The agreement row STAYS GREEN, ' +
-          'because with the clause gone both readers admit the tool and the two sides still ' +
-          'agree: agreement is cheap once there is one function. What reddens is `the predicate ' +
-          'is what both sides read`, which carries an absolute expected answer per row, plus ' +
-          '`each refusal carries its own message`. Both were watched. That is the measured ' +
-          'argument for why `07-tools-hitl.md` asks contract specs for absolute verdicts rather ' +
-          'than agreement checks, and the spec docblock says so to stop somebody deleting the ' +
-          'absolute test as redundant.',
+        kind: 'scanner',
+        script: 'check-ai-config-consumers.mjs',
+        auditor: 'checkReadRowsNameARealReader',
       },
       why:
         'The advertise filter re-derived the refusal rule from two of its three clauses and ' +
@@ -237,7 +241,18 @@ export const D4_MUTANTS = {
         'prevented. D4-I3 makes the two sides one predicate, and this mutant removes the clause ' +
         'from that one predicate, which is the same defect reached through the repair: the ' +
         'omission is now a single edit in a single place rather than a divergence, and that is ' +
-        'the improvement, not an absence of risk.',
+        'the improvement, not an absence of risk. ' +
+        'THE SPEC IS STILL THE ORACLE A READER SHOULD GO TO, which is why the argument that was ' +
+        'this row’s ticket is kept here. No scanner refuses this defect on purpose: which ' +
+        'clauses the predicate carries is a question about behaviour, not a pattern in a line, ' +
+        'and the oracle is ' +
+        '`security_tool_registry_advertise_equals_execute.spec.ts`. WHICH of its tests reddens ' +
+        'is the thing to know: the agreement row STAYS GREEN, because with the clause gone both ' +
+        'readers admit the tool and the two sides still agree, agreement being cheap once there ' +
+        'is one function. What reddens is `the predicate is what both sides read`, which carries ' +
+        'an absolute expected answer per row, plus `each refusal carries its own message`. Both ' +
+        'were watched. That is the measured argument for why `07-tools-hitl.md` asks contract ' +
+        'specs for absolute verdicts rather than agreement checks.',
       severity: 'high',
       reviewed: '2026-11-12',
       closedBy: 'e920095',

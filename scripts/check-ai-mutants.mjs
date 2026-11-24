@@ -93,6 +93,18 @@ import { stripComments } from '../design/sol-build/carry-readers.mjs'
 import { readRenames, todayPath } from '../design/ai-rebuild/ai-renames.mjs'
 import { judge as judgeBoundedReads } from './check-bounded-reads.mjs'
 import { checkNoGrownLocals } from './check-ai-wire-bound.mjs'
+import {
+  checkSinksTakeAParsedChain,
+  readMountFile,
+  MOUNT_MODULE,
+} from './check-ai-route-chain-parsed.mjs'
+import {
+  checkReadRowsNameARealReader,
+  readConsumerTable,
+  readsByModule,
+  TABLE as CONSUMER_TABLE,
+  PACKAGE as CONSUMER_PACKAGE,
+} from './check-ai-config-consumers.mjs'
 import { checkCappedOnce, checkOneMint } from './check-ai-invariant-18.mjs'
 import { checkNoForeignCast } from './check-ai-invariant-17.mjs'
 import { checkNoForeignCast as checkNoMoneyCast } from './check-ai-money-mint.mjs'
@@ -403,6 +415,39 @@ export const AUDITOR_ADAPTERS = {
     checkRoutesOutsideTheGroupAreScoped(files),
   'check-ai-anonymous-route-scoped.mjs:checkDeclaredReachIsMounted': (files) =>
     checkDeclaredReachIsMounted(files),
+  // B6's sink rule. Its whole subject is ONE file, `boot/routes.ts`, so the adapter forwards the
+  // planted copy and answers SILENCE for a plant anywhere else: a rule whose subject the planter
+  // did not hand over has nothing to say, and reading the real file instead would make every
+  // unrelated plant report B6's own clean state as a finding.
+  'check-ai-route-chain-parsed.mjs:checkSinksTakeAParsedChain': (files) => {
+    const planted = files.find((file) => file.path === MOUNT_MODULE)
+    return planted === undefined ? [] : checkSinksTakeAParsedChain(readMountFile(planted.source))
+  },
+  // B7's read rule, and this is the second adapter here that has to OVERLAY rather than forward.
+  // The rule's subject is the whole package: the classification comes from `config_consumers.ts`
+  // and the evidence from every module outside `src/config/`, so handed one planted controller it
+  // would report 196 rows as unread, every message naming a module other than the plant, and
+  // rule 5's filter would drop them all while the positive control read as though the guard had
+  // stopped catching its defect. Same reason as `checkNothingHeavyIsReached` above, reached from
+  // the other direction: there because the rule walks a graph, here because it walks a package.
+  'check-ai-config-consumers.mjs:checkReadRowsNameARealReader': (files) => {
+    const supplied = new Map(files.map((file) => [file.path, file]))
+    const tree = trackedFiles(ROOT, {
+      subject: 'ai src (B7 adapter)',
+      dirs: [`${CONSUMER_PACKAGE}/src`],
+    })
+      .filter((rel) => rel.endsWith('.ts'))
+      .map((rel) =>
+        supplied.has(rel) ? supplied.get(rel) : { path: rel, source: readFileSync(join(ROOT, rel), 'utf8') }
+      )
+    const overlaid = [...tree, ...files.filter((file) => !tree.some((row) => row.path === file.path))]
+    const byPath = new Map(overlaid.map((file) => [file.path, file.source]))
+    return checkReadRowsNameARealReader(
+      readConsumerTable(byPath.get(CONSUMER_TABLE) ?? ''),
+      readsByModule(overlaid),
+      (module) => byPath.has(`${CONSUMER_PACKAGE}/${module}`)
+    )
+  },
   // D8-I3's proof half, and the adapter is the IDENTITY where its sibling below needs two files
   // from disk. Rule 1 judges every file it is handed and reports `path:line`, so a planter handing
   // over one file gets a finding that names it; the rule it enforces is the one escape a brand

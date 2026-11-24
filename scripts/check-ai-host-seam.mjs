@@ -128,6 +128,9 @@ export const SCOPE_PRODUCERS = Object.freeze({
   'packages/ai/src/async/ai_batch_job.ts': {
     why: 'The same, for the batch job. Both re-gate residency before the fetch, so both need a scope before anything is embedded.',
   },
+  'packages/ai/src/access/injection_gate.ts': {
+    why: "B4 of `13-config-boot.md` (D10-I4) made the injection classifier a seam, and it mints for the reason `access_gate.ts` one row above does: it is handed a `ctx` and not a chain base, because the chat controller calls it directly at two points rather than through a stage. `hostSeamScopeFor` memoizes the scope on the HttpContext, so minting here and minting in the controller yield the same scope for the same request and the memo is not split. WHAT THIS ROW HAS TO SAY THAT THE OTHERS DO NOT is the memo key: this is the only seam in the package asked SEVERAL TIMES per request with a DIFFERENT question each time, once per classifiable input and again for the retrieved block, so the key is the origin and the text rather than a position. An index-keyed memo would hand the second call the first call's verdict, and an unclassified injection reading as allowed is the one failure this gate must not have.",
+  },
 })
 
 /**

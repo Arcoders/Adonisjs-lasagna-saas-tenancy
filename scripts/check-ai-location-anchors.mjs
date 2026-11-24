@@ -716,8 +716,29 @@ const CLOSED_FLOOR = 84
  * unreachable "while `willTrySimilarity` gates the call site on the same fact", and
  * `willTrySimilarity` gated who REPORTS, four hundred lines up. Planted back, the witness reports
  * four misses for two requests.
+ *
+ * 38 AFTER D10's SECOND HALF, AND ALL FOUR OF ITS ROWS LAND HERE RATHER THAN IN THE CLOSED COUNT.
+ * B4, B5, B6 and B7 between them repaired `define_config.ts:1367`, `routes.ts:126`,
+ * `mount_gate.ts:135` and `mount_gate.ts:299`, and every one of the four anchors still matches
+ * exactly once, so rule 2 forbids calling any of them closed. D10 therefore closed NOTHING across
+ * its seven invariants: B3 moved neither of its two, B1 and B2 moved none, and these four are
+ * repairs the counter cannot see. It is the clearest instance yet of this file's own warning that
+ * the closed count is a floor on progress and not a measure of it.
+ *
+ * The four are four different reasons, which is why they are worth reading together:
+ *
+ *   - `mount_gate.ts:135` is a SIGNATURE, and `isAbsentAiMiddleware` is kept deliberately as one
+ *     arm of the new parse. Deleting it would have moved this counter by removing a published
+ *     symbol that answers a real question.
+ *   - `define_config.ts:1367` is a declaration that was never the defect. `onError` is correctly
+ *     two-valued; what was collapsed was the failure DOMAIN behind it, which lived in a boolean.
+ *   - `routes.ts:126` is the only one whose repair is AT its line: the bare `return` returns a
+ *     named skip reason now, so the anchor survives as a PREFIX of the repaired line.
+ *   - `mount_gate.ts:299` is a row whose repair is mostly somebody else's. What made its finding
+ *     false is the companion rail's P1 and P3 wiring the handoff's bounds; B7 adds the record that
+ *     says so, which its own honesty bound already limited itself to in those words.
  */
-const REPAIRED_FLOOR = 34
+const REPAIRED_FLOOR = 38
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

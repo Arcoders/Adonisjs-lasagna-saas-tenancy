@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-24',
-  atSpecFiles: 360,
+  atSpecFiles: 361,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -504,7 +504,32 @@ export const HARVEST = {
   // from the invariant's own mutant list rather than from a spec, the arm was planted, and the
   // run came back GREEN. That is the honesty bound's whole subject met inside the commit meant to
   // be honouring it, and the four cases plus the group docblock recording it are the repair.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3064 },
+  // 3082 after D10's SECOND HALF, which closes D10, over ONE new spec file and eighteen cases
+  // across four rails. `atSpecFiles` moves by one, `ai_guard_reasons_are_declared.spec.ts` in the
+  // contracts tier, and cannot see the other fourteen: five went into the mount-refusal spec for
+  // B6 and five more for B5, two into the injection gate spec for B4, one into the emission matrix
+  // and two into the companion bounds contract, all files that already existed. So the AI total is
+  // re-measured by hand for the seventh rail running.
+  //
+  // `runtimeGuards.declared` MOVES 63 TO 64 AND THAT IS THE NUMBER WORTH READING. B5's permissive
+  // notice, `guard.ai_route_mount_incomplete`, is its own registry entry rather than a reason on
+  // `guard.ai_route_mount`, because that guard is `failMode: 'closed'` at `severity: 'high'` and
+  // an operator paging on a high closed route-mount trip should not be paged for a deliberately
+  // switched-off feature. Its verb needed no widening of the taxonomy: EIGHT entries already read
+  // `failMode: 'open'` with `:rejected`, which is the established pair for something specific
+  // refused and a flow degraded rather than stopped.
+  //
+  // AND IT STILL CANNOT SEE THE TWO DOCS GATES a new guard id owes, `ai_runbook_covers_guards` and
+  // `ai_guard_catalogue_documented`, because both sit in the `docs` tier `bin/test.ts` names out
+  // while the docs tree is uncarried. That is the same absence M4 recorded and it is declared debt
+  // rather than this rail's: `check-docs-code.mjs` is red in the guard register for it.
+  //
+  // THE ONE CASE THAT IS A CORRECTION RATHER THAN AN ADDITION: `a wired hook mounts clean` had
+  // asserted `deepEqual(result, {})`, which made a case about a silent posture also a pin on the
+  // mount gate's return shape, and B6 widens that return to carry the parsed chain. sol unchanged
+  // at 809 and at its declared floor of five with the same five names, re-measured rather than
+  // carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3082 },
 }
 
 /**

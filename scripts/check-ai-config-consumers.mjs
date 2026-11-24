@@ -189,10 +189,14 @@ export function checkReadRowsNameARealReader(rows, reads, moduleExists) {
     const identifier = identifierOf(row.field)
     if (names === undefined || !names.has(identifier)) {
       problems.push(
-        `${TABLE}: \`${row.field}\` is classified as read by \`${row.module}\`, and that module ` +
-          `never mentions \`${identifier}\` as a property, a string index or a destructured ` +
-          'binding. Either the read moved, in which case re-point the row, or it is gone, in ' +
-          'which case the field is a knob nobody consults and the row should say so.'
+        // The module's FULL repo-relative path, which is not a tidiness choice: the mutant
+        // corpus filters a guard's findings to the ones naming the planted file, so a message
+        // carrying only `src/...` is dropped and the positive control reads as though the guard
+        // had stopped catching its own defect. Measured, by watching exactly that happen.
+        `${TABLE}: \`${row.field}\` is classified as read by \`${PACKAGE}/${row.module}\`, and ` +
+          `that module never mentions \`${identifier}\` as a property, a string index or a ` +
+          'destructured binding. Either the read moved, in which case re-point the row, or it is ' +
+          'gone, in which case the field is a knob nobody consults and the row should say so.'
       )
     }
   }

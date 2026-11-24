@@ -29,6 +29,33 @@ import type { Mutant } from '../closed_patterns.js'
  * had stopped catching the defect while the guard is fine and the corpus is asking it to resolve a
  * package of one file. Same reason as `checkSurfacesUseTheRule` and `auditPostureReadings`.
  *
+ * ## D10-I4 CANNOT HAVE A MUTANT HERE, AND IT IS RULE 6's SIXTH REFUSAL
+ *
+ * B4's filed location is `define_config.ts:1367`, the `onError` declaration, and rule 6 requires a
+ * mutant's file to be one the anchor census names for its pattern. Every observable form of B4's
+ * defect lives in `injection_gate.ts`, which the census names no location in, so both plants are
+ * refused. The class is D4-I2's, D6's, D7-I3's and D11-I4's: the census counts what a round FILED,
+ * so a corpus keyed to it carries mutants only for defects somebody filed at a site where the
+ * behaviour is.
+ *
+ * WHAT IS NOT AVAILABLE IS THE INTERESTING HALF. A plant inside `define_config.ts` would be legal
+ * and there is no useful one: reverting `InjectionClassifier` from a `HostSeam` to a bare function
+ * type still compiles and still races, because a function is assignable to the seam's function arm;
+ * deleting `classifierTimeoutMs` is a TYPECHECK failure, which is a real oracle and not one this
+ * gate can run; and `check-ai-host-seams-raced.mjs` derives its corpus from function-typed fields,
+ * so neither edit reddens it. The one thing that makes B4's deadline unwritable is the non-callable
+ * union, and a mechanism whose mutant does not compile is not a replacement a planter can apply,
+ * which is B1's situation stated one rail earlier.
+ *
+ * BOTH PLANTS WERE MADE AND WATCHED ANYWAY, which is the posture the other five refusals set.
+ * `timeout: 'detector_timeout'` changed to `'detector_error'` reddens "and the same classifier
+ * refuses under onError closed, naming the timeout" alone, 13 of 14; dropping `reason: 'blocked'`
+ * from the block arm reddens "a block verdict fires guard.ai_injection_detected" alone, 13 of 14.
+ * Both were restored by the inverse edit. The non-callable union was watched as TS2349 naming
+ * `HostSeamRunner` as the arm with no call signatures, and the deadline itself by ignoring the
+ * configured value, which reddens both timeout cases through japa's own per-test timeout rather
+ * than hanging the suite.
+ *
  * ## THE DEFECT IS ALSO CAUGHT BEHAVIOURALLY, AND THE SCANNER IS NAMED ANYWAY
  *
  * Removing the `cost` walk also reddens `behavior_ai_cost_config.spec.ts`'s new case, the one
@@ -208,6 +235,154 @@ export const D10_MUTANTS = {
         'the object literal the real call opens, so the plant removes the WALK and not the lines ' +
         'after it; an edit that deleted the whole call would have been a syntax error rather than ' +
         'a defect, and a mutant that cannot parse tests the planter instead of the guard.',
+    },
+  ],
+  'D10-I5': [
+    {
+      id: 'mut.ai_d10_i5_the_walk_forgets_what_the_host_asked_for',
+      pattern: 'D10-I5',
+      location: 'packages/ai/src/routes/mount_gate.ts',
+      anchor:
+        "  const asked = report.skipped.filter((entry) => named !== 'all' && named.has(entry.operation))",
+      replacement: '  void named\n  const asked = report.skipped',
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The oracle is the case "a skip the host never asked for is silent, which is B5 null ' +
+          'mutant" in `security_ai_routes_mount_refusal.spec.ts`, which goes red ALONE under ' +
+          'this plant: watched, 22 of 23 passing. The emission matrix’s `happy` arm for ' +
+          '`guard.ai_route_mount_incomplete` is the same property a second time, so the matrix ' +
+          'reddens too. No scan, because the subject is a value threaded through one function ' +
+          'and a rule asserting that `named` is read would hold the shape rather than the rule, ' +
+          'which is what two guards in D4 were corrected for.',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-24',
+      closedBy: '2c01599',
+      why:
+        'THE HALF OF B5 THAT MAKES THE DIAGNOSTIC HONEST, AND THE ONE A CARELESS REPAIR DROPS. ' +
+        'The defect filed was a mount that registers nothing in silence, and the obvious fix is ' +
+        'a warning on every skip. That fix is worse than the silence: a host passing no ' +
+        '`operations` gets every operation this version knows about, so a skip there is this ' +
+        'package declining to mount a feature the deployment has no opinion on, and warning ' +
+        'about it fires at EVERY such deployment. That is the noise that gets guards disabled. ' +
+        'The plant keeps the whole diagnostic and removes only the question of whether the host ' +
+        'asked, so what it reproduces is a warning that is correct for the operation it names and ' +
+        'wrong for everybody who never named one.',
+    },
+  ],
+  'D10-I6': [
+    {
+      id: 'mut.ai_d10_i6_the_raw_option_reaches_the_sink_again',
+      pattern: 'D10-I6',
+      location: 'packages/ai/src/routes.ts',
+      anchor: '  ;(group as any).use(chain)',
+      replacement: '  ;(group as any).use(options.middleware)',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-route-chain-parsed.mjs',
+        auditor: 'checkSinksTakeAParsedChain',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-24',
+      closedBy: '1cb3230',
+      why:
+        'THE SHIPPED LINE, AND THE REASON IT IS SPELLABLE AT ALL IS B6’S OWN WITHDRAWN ' +
+        'CLAIM. The invariant first said the parse made this enforced by the type system alone, ' +
+        'and that is false: `options` is the function parameter and stays in scope for the whole ' +
+        'of `multitenancyAiRoutes`, and the `as any` the router’s typings require is exactly ' +
+        'the construct that makes this compile. So the claim is "is not written, at two call ' +
+        'sites, by construction, pinned by a scan", and this plant is what pins it. Watched red ' +
+        'against the real file with rules 1 and 2 firing together on the same line, which is the ' +
+        'scan reading the SINK rather than the source: B6 words its rule as "the raw option may ' +
+        'appear only as an argument to the gates", and written that way it is inert after the ' +
+        'repair, because the repair passes `options` whole and reads neither member anywhere.',
+    },
+    {
+      id: 'mut.ai_d10_i6_the_entry_predicate_admits_anything',
+      pattern: 'D10-I6',
+      location: 'packages/ai/src/routes/mount_gate.ts',
+      anchor: "  if (typeof value === 'string') return value.length > 0",
+      replacement: "  if (typeof value !== 'symbol') return true",
+      caughtBy: {
+        kind: 'none',
+        ticket:
+          'The oracle is `security_ai_routes_mount_refusal.spec.ts`, where three cases go red ' +
+          'together: the admit-list case iterating `[false, 0, {}, [false], [undefined], ' +
+          "[null], [''], [{}], ['auth', false]]`, and the two mount cases asserting " +
+          '`middleware_invalid` and `companion_middleware_invalid`. No scan, because the subject ' +
+          'is a total function and a rule restating which values it admits would be the ' +
+          'enumeration this invariant exists to delete, written a second time where nothing ' +
+          'runs it.',
+      },
+      severity: 'medium',
+      reviewed: '2026-11-24',
+      closedBy: '1cb3230',
+      why:
+        'THE DEFECT’S SHAPE RATHER THAN ITS FOUR VALUES, which is what makes this a mutant ' +
+        'and not a restatement of the shipped predicate. `isAbsentAiMiddleware` enumerated the ' +
+        'values it thought were BAD over a type owned by somebody else, so everything it had not ' +
+        'thought of was admitted, and `false` is the one value the option’s own docblock ' +
+        'says is not accepted. The plant makes the ENTRY test admit rather than restoring the ' +
+        'four-value list, so it reproduces the class instead of the instance: a hand-rolled check ' +
+        'over a foreign contract that is wrong by omission. The shipped spec could not have ' +
+        'caught either, because it iterated exactly the implementation’s own four values and ' +
+        'therefore asserted the predicate’s list back to itself.',
+    },
+  ],
+  'D10-I7': [
+    {
+      id: 'mut.ai_d10_i7_a_classified_read_quietly_stops_reading',
+      pattern: 'D10-I7',
+      location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+      anchor: '            cap: settings.maxStreamsPerUser,',
+      replacement: '            cap: 3,',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-config-consumers.mjs',
+        auditor: 'checkReadRowsNameARealReader',
+      },
+      severity: 'high',
+      reviewed: '2026-11-24',
+      closedBy: '59345e2',
+      why:
+        'THE MUTANT THAT PROVES THE SCAN IS NOT VACUOUS, which matters because 197 of the 200 ' +
+        'rows are `kind: "read"` and every one of them is true today. A field with a real ' +
+        'consumer losing its read site is the drift this rule exists for, and the stream cap is ' +
+        'the honest site to plant it at: ONE read, `settings.maxStreamsPerUser` at the point the ' +
+        'limiter is handed its bound. A literal there is precisely how a knob becomes R4, and ' +
+        'nothing else in the package would notice, because the cap still exists and the limiter ' +
+        'still refuses. THIS IS ALSO THE ROW THE CROSS-TABLE PIN ARGUED ABOUT: the derivation ' +
+        'first pointed it at `companion_limiter.ts`, to satisfy decision 4’s module ' +
+        'equality, and the scan went red because the limiter never names the field. The two ' +
+        'tables name different stages and that equality is refuted.',
+    },
+    {
+      id: 'mut.ai_d10_i7_a_second_classified_read_stops_reading',
+      pattern: 'D10-I7',
+      location: 'packages/ai/src/gateway/ai_companion_controller.ts',
+      anchor:
+        '    if (settings.acceptedMediaTypes.size > 0 && !settings.acceptedMediaTypes.has(detected!)) {',
+      replacement: '    if (false) {',
+      caughtBy: {
+        kind: 'scanner',
+        script: 'check-ai-config-consumers.mjs',
+        auditor: 'checkReadRowsNameARealReader',
+      },
+      severity: 'high',
+      reviewed: '2026-11-24',
+      closedBy: '59345e2',
+      why:
+        'THE SECOND SITE, AND IT IS A DIFFERENT ROW ON PURPOSE. Decision 4 names `enabled`, ' +
+        '`payloadMaxBytes` and `acceptedMediaTypes` as carrying the same divergence risk as the ' +
+        'field the rail argued about, and says in those words that a pin written to one key ' +
+        'would not see them, so the corpus should not plant twice on one key either. This is ' +
+        'also the only companion field whose single read site is a WHOLE PREDICATE rather than ' +
+        'an argument: `if (false)` leaves a reachable branch the compiler accepts and removes ' +
+        'the media-type gate on the one route in this package that carries no principal. ' +
+        '`payloadMaxBytes` was the field B7 names for this mutant and it has TWO read sites, so ' +
+        'planting one leaves the other and the scan stays green, which is measured rather than ' +
+        'assumed: a single-site plant there does not fire.',
     },
   ],
 } as const satisfies Record<string, readonly Mutant[]>

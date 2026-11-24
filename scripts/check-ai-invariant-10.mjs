@@ -87,6 +87,10 @@ export const PRICE_NAME_EXEMPT = {
     'boot-validates that the host supplied a priceBook function and names ModelPrice in the failure text so the operator reads the signature it wants. A typeof check is not a lookup, and the PRICE_RESOLVE rule still forbids this file calling one',
   'packages/ai/src/async/index.ts':
     're-exports the price types for the same reason `src/boot/index.ts` above does, and it is the AI carry of 2026-11-11 that made it necessary: `/jobs` publishes signatures reaching AiConfig, so ABI-02 reported ModelPrice and ModelPriceResolver as forgotten exports of that entry and refused its golden until the entry named them. A barrel line is the weakest possible mention, and the PRICE_RESOLVE rule still forbids this file looking a price up',
+  'packages/ai/src/config/config_keys.generated.ts':
+    "B7 (D10-I7)'s field census, and the mention is the dotted PATH `cost.priceBook` inside a string literal. `PRICE_BOOK` matches `.priceBook`, which a config path spells the same way a property access does, so this is a match on data rather than on code: the file is a generated list of every leaf field reachable from AiConfig and contains no expression at all. Nothing hand-edits it, and the PRICE_RESOLVE rule still forbids it looking a price up",
+  'packages/ai/src/config/config_consumers.ts':
+    "B7 (D10-I7)'s consumer table, and the mention is the same dotted path as a `Record` key, `'cost.priceBook': { kind: 'read', module: 'src/cost/cost_gate.ts' }`. The row NAMES the gate as the reader, which is this invariant's own answer written down where a later author will see it, so the mention is the opposite of a second resolver. An entry here buys the right to mention a price and never the right to look one up, and this file is HAND-written, which is exactly why the unexempted PRICE_RESOLVE rule is what keeps it honest",
 }
 // The reservations a priced egress places. The currency one must not come after the
 // token one: the money gate is the tighter of the two and refusing after a token hold

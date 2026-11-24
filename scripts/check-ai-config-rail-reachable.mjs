@@ -94,6 +94,17 @@ export const READ_BY_TOOLING = Object.freeze({
   [`${SRC}/guards/no_silent_ai_guard_allowlist.ts`]:
     "the allow-list for `no_silent_ai_guard.spec.ts`'s census of guard ids with no emit site. A " +
     'guard’s own allow-list has no business being imported by production code.',
+  [`${SRC}/config/config_consumers.ts`]:
+    "B7 (D10-I7)'s classification of who reads each config field. Read by " +
+    '`check-ai-config-consumers.mjs` and by ' +
+    '`ai_companion_bounds_have_consumers.spec.ts`, and by nothing on a request path, which is ' +
+    'correct rather than regrettable: what the table buys is a `Record` over the generated ' +
+    '`AI_CONFIG_FIELDS`, so a config field nobody classified does not COMPILE, and importing it ' +
+    'from a runtime module would add an edge for a value no request has any use for. THE IRONY IS ' +
+    'WORTH THE SENTENCE, because this rule caught it: the module whose whole subject is "does ' +
+    'anything read this" is itself a module nothing reaches, which is clause (a) exactly. The ' +
+    'answer is the one clause (a) admits, that the reader is the tooling, and this row is where it ' +
+    'has to be written down instead of assumed.',
 })
 
 /** Relative specifiers, static and dynamic. `import type` counts: it is still a declared edge. */

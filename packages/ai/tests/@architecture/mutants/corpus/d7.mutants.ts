@@ -225,20 +225,22 @@ export const D7_MUTANTS = {
       // The resolver call, which is the one place the posture learns what a match does.
       anchor: "return { kind: 'on', detectors, action: resolveDlpAction(ai?.outputDlp?.onMatch) }",
       replacement: "return { kind: 'on', detectors, action: 'block' }",
+      // THIS ROW GAINED A SCANNER FROM A LATER RAIL AND THE CATCH IS INCIDENTAL. B7 of
+      // `13-config-boot.md` classifies `outputDlp.onMatch` as read by this module, and the
+      // anchored line is the ONLY read of that identifier here: the other two mentions are both in
+      // the docblock above it, which an AST reading does not count. So planting this defect
+      // deletes the classified read and `check-ai-config-consumers.mjs` reddens by name.
+      //
+      // IT IS NOT A CONTROL FOR THIS INVARIANT. B7's rule answers "does anything still read this
+      // config field", not "is the attested action the applied one", and a repair that resolved
+      // the action from a different module would leave the defect catchable only by the spec. The
+      // guard is named because this corpus holds that a `none` arm something catches must be
+      // re-declared, so the declared-uncaught count falls when a guard really fires; the
+      // measurement that follows in `why` is why the parity case is still the oracle to read.
       caughtBy: {
-        kind: 'none',
-        ticket:
-          'The oracle is three cases of one spec and not a scanner, measured with this planted ' +
-          'ALONE: check-ai-location-anchors.mjs stays GREEN, because the closed row for this ' +
-          'location matches nothing either way and this plant does not write its old line back, ' +
-          'and the typecheck is silent, because a literal action is a legal `AiDlpAction`. What ' +
-          'reddens, all three by assertion in ' +
-          'security_output_dlp_action_is_attested.spec.ts, is "an obligation requiring a block ' +
-          'refuses a deployment that only observes", "the report says action-needed where it used ' +
-          'to say satisfied" and "the attested action is the one the gate applies, for every ' +
-          'member". The third is the one that matters: the first two compare the posture with an ' +
-          'obligation, and only the parity case drives the real composeOutputGate, so it is the ' +
-          'one that can tell an attested action from an applied one.',
+        kind: 'scanner',
+        script: 'check-ai-config-consumers.mjs',
+        auditor: 'checkReadRowsNameARealReader',
       },
       severity: 'high',
       reviewed: '2026-11-18',
@@ -252,7 +254,20 @@ export const D7_MUTANTS = {
         '`observe` is the documented rollout mode, so a deployment sits in it legitimately for ' +
         'weeks, which is exactly when a compliance report is read. This plant is that state with ' +
         'the new type kept: the field has the right shape and the value is a constant, which is how ' +
-        'a second read of the same default would fail silently, and why the resolver has one home.',
+        'a second read of the same default would fail silently, and why the resolver has one ' +
+        'home. ' +
+        'THE PARITY CASE IS STILL THE ORACLE TO READ, which is the measurement this row carried ' +
+        'as a ticket before it gained a scanner. Planted alone, ' +
+        '`check-ai-location-anchors.mjs` stays GREEN, because the closed row for this location ' +
+        'matches nothing either way and the plant does not write its old line back, and the ' +
+        'typecheck is silent, because a literal action is a legal `AiDlpAction`. What reddens, ' +
+        'all three by assertion in `security_output_dlp_action_is_attested.spec.ts`, is "an ' +
+        'obligation requiring a block refuses a deployment that only observes", "the report says ' +
+        'action-needed where it used to say satisfied" and "the attested action is the one the ' +
+        'gate applies, for every member". The third is the one that matters: the first two ' +
+        'compare the posture with an obligation, and only the parity case drives the real ' +
+        '`composeOutputGate`, so it is the one that can tell an attested action from an applied ' +
+        'one.',
     },
     {
       id: 'mut.ai_d7_i2_an_unconfigured_deployment_reports_an_action',

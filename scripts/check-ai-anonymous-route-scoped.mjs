@@ -140,18 +140,27 @@ export const SCOPED_SPANS = Object.freeze([
     name: 'the authenticated group callback',
     opener: /const group = router\.group\(\(\) => \{/,
     invokedFrom: null,
-    why: 'Adonis calls it, and `(group as any).use(options.middleware)` is what puts the host chain in front of everything it registers',
+    why: 'Adonis calls it, and `(group as any).use(chain)` is what puts the host chain in front of everything it registers. B6 of `13-config-boot.md` is why that reads `chain` and not `options.middleware`: the raw option is never read in that file now, and `check-ai-route-chain-parsed.mjs` holds that the value reaching this sink came through `parseAiMiddleware`',
   }),
   Object.freeze({
     name: 'the mount table',
-    opener: /const mount: Record<AiRouteOperation, \(\) => void> = \{/,
+    // RE-DECLARED BY B5 OF `13-config-boot.md`, in the commit that moved it, which is what rule 1
+    // asks for. The closure's return type went from `void` to `AiMountOutcome`, because a mount
+    // that registers nothing had no way to report it, and this opener pinned the old signature.
+    // The scan said so by name and reported five registrations as outside every span, which is
+    // the right failure: a span it cannot find is a span admitting nothing.
+    opener: /const mount: Record<AiRouteOperation, \(\) => AiMountOutcome> = \{/,
     invokedFrom: { parent: 'the authenticated group callback', call: /mount\[/ },
     why: 'an object literal of thunks, walked in the catalogue order from inside the group callback so two deployments asking for the same operations register the same routes in the same order',
   }),
   Object.freeze({
     name: "the companion attach closure",
     opener: /mountCompanionAttach = \(\) => \{/,
-    invokedFrom: { parent: 'the mount table', call: /mountCompanionAttach\?\.\(/ },
+    // ALSO RE-DECLARED BY B5. The call was `mountCompanionAttach?.()`, whose `?.` WAS the skip:
+    // an undefined thunk meant the companion was switched off and the operation registered
+    // nothing, silently, which is the defect. It is a refusal and a named reason now, so the
+    // call is unconditional below an explicit `undefined` test.
+    invokedFrom: { parent: 'the mount table', call: /mountCompanionAttach\(\)/ },
     why: "the desktop's half of the companion operation, deferred out of the mount table because the phone's half next to it had to be registered before the table existed",
   }),
   Object.freeze({
@@ -526,12 +535,15 @@ function selfTest() {
       "      router.post('/companion', async (ctx) => (await load()).attach(ctx))",
       '    }',
       '  }',
-      '  const mount: Record<AiRouteOperation, () => void> = {',
+      '  const mount: Record<AiRouteOperation, () => AiMountOutcome> = {',
       '    chat: () => {',
       "      router.post('/chat', async (ctx) => (await load()).chat(ctx))",
+      "      return { registered: ['/chat'] }",
       '    },',
       '    companion: () => {',
-      '      mountCompanionAttach?.()',
+      "      if (mountCompanionAttach === undefined) return { skipped: 'companion_disabled' }",
+      '      mountCompanionAttach()',
+      "      return { registered: ['/companion', '/companion/handoff'] }",
       '    },',
       '  }',
       '  const group = router.group(() => {',
