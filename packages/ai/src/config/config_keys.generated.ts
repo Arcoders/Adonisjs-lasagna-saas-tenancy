@@ -440,6 +440,7 @@ export const AI_CONFIG_KEY_SPECS: Record<AiConfigBlock, KeySpec> = {
   semanticCache: {
     kind: 'closed',
     keys: [
+      'acknowledgeCallerInvariantRedaction',
       'enabled',
       'maxDistance',
       'maxIndexEntries',
@@ -694,6 +695,7 @@ export const AI_CONFIG_FIELDS = [
   'retrieval.maxQueryChars',
   'retrieval.retrievalFilter',
   'selfHosted.origins',
+  'semanticCache.acknowledgeCallerInvariantRedaction',
   'semanticCache.enabled',
   'semanticCache.maxDistance',
   'semanticCache.maxIndexEntries',

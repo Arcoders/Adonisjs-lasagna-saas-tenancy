@@ -1155,6 +1155,29 @@ export interface AiSemanticCacheConfig {
    * the ring quietly stop being written on the day it fills up.
    */
   maxIndexEntries?: number
+
+  /**
+   * Accept that a wired `redactOutput` or injection `classifier` is CALLER-INVARIANT, so answer
+   * sharing stays on for this deployment.
+   *
+   * R4 (D13-I4). This module's whole eligibility test is whether an answer can differ between two
+   * callers who sent identical bytes, and until R4 that question was asked of the request body
+   * alone. It was blind to the response pipeline: a shared replay returns BEFORE the per-request
+   * output gate and before the input guard, so a `redactOutput` that masked a field for one
+   * caller does not run on the bytes handed to the next, and a `classifier` that blocked one
+   * caller's turn is skipped for the other. The bytes handed over are another principal's answer.
+   *
+   * The package cannot prove a host hook is caller-invariant, so the default refuses to share
+   * when either is wired, and an operator who KNOWS their hook does not read the caller says so
+   * here. The documented example hook is caller-invariant, so a deployment following the docs
+   * sets this once. The cost of leaving it unset is a hit-rate regression and never a wrong
+   * answer, which is the direction to be wrong in.
+   *
+   * It is NOT a blanket acknowledgement of caller variance: the other nine hooks the derivation
+   * finds are classified in `AI_CALLER_VARYING_HOOK_VERDICTS`, and the ones that can vary an
+   * answer are refused by a rung this flag does not reach.
+   */
+  acknowledgeCallerInvariantRedaction?: boolean
 }
 
 /**

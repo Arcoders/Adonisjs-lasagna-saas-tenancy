@@ -2016,6 +2016,18 @@ function assertSemanticCacheConfig(
         'Say `enabled: false` to configure it without turning it on.'
     )
   }
+  // R4 (D13-I4). Shape only, like every other acknowledgement in this block: what it MEANS is
+  // read by `decideSemanticCacheSharing`, which is the one place the sharing ladder asks about the
+  // response pipeline at all.
+  if (
+    cache.acknowledgeCallerInvariantRedaction !== undefined &&
+    typeof cache.acknowledgeCallerInvariantRedaction !== 'boolean'
+  ) {
+    fail(
+      '[ai] config.ai.semanticCache.acknowledgeCallerInvariantRedaction, when set, must be a ' +
+        'boolean'
+    )
+  }
   if (cache.ttlMs !== undefined) {
     assertBoundedInteger('semanticCache.ttlMs', cache.ttlMs, MAX_AI_SEMANTIC_CACHE_TTL_MS)
   }

@@ -93,6 +93,31 @@ function interfaceKeys(source: string, interfaceName: string): string[] {
   return keys
 }
 
+/**
+ * Every caller-varying hook UNWIRED, which is what makes a bare fixture shareable.
+ *
+ * R4 (D13-I4) widened this decision's domain from the request body to the body plus the response
+ * pipeline, and `SemanticCacheInput.hooks` is required with no default for the reason every field
+ * beside it is: a default would be a request quietly admitted to the shared cache because
+ * somebody did not think about it. Spelt out rather than built from the array, so a twelfth hook
+ * does not compile here either.
+ */
+function noHooks(): SemanticCacheInput['hooks'] {
+  return {
+    authorizeAIAccess: false,
+    authorizeAudit: false,
+    authorizeHandoff: false,
+    authorizeIngestion: false,
+    authorizeTool: false,
+    classifier: false,
+    handler: false,
+    redactOutput: false,
+    resolvePrincipal: false,
+    resolveTools: false,
+    retrievalFilter: false,
+  }
+}
+
 /** A request that IS shareable, so each case below changes exactly one thing. */
 function shareable(): SemanticCacheInput {
   return {
@@ -102,6 +127,7 @@ function shareable(): SemanticCacheInput {
     hasRetrieval: false,
     mayUseTools: false,
     hasToolConfirmation: false,
+    hooks: noHooks(),
   }
 }
 

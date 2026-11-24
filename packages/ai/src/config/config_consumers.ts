@@ -337,6 +337,13 @@ export const AI_CONFIG_CONSUMERS: Record<(typeof AI_CONFIG_FIELDS)[number], Fiel
   // the module that owns the decision. The field's consumer is where the DECISION is taken, not
   // where its consequence runs, which is the distinction the `handoffPerMinute` correction in this
   // file's docblock was about.
+  // R4 (D13-I4). The operator's statement that their output transform or injection classifier does
+  // not read the caller, which `decideSemanticCacheSharing` reads at the one place the sharing
+  // ladder asks about the response pipeline.
+  'semanticCache.acknowledgeCallerInvariantRedaction': {
+    kind: 'read',
+    module: 'src/cost/semantic_cache.ts',
+  },
   'semanticCache.maxDistance': { kind: 'read', module: 'src/cost/semantic_cache.ts' },
   'semanticCache.maxIndexEntries': { kind: 'read', module: 'src/cost/semantic_cache.ts' },
   'semanticCache.ttlMs': { kind: 'read', module: 'src/async/idempotency.ts' },

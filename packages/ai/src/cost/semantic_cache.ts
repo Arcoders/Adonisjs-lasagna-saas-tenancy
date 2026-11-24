@@ -64,7 +64,177 @@ export type SemanticCacheRefusal =
   | 'tool_confirmation'
   /** No resolvable principal. Nothing is refused ON their behalf, but an unauthenticated caller must not populate a shared store either. */
   | 'no_principal'
+  /**
+   * R4 (D13-I4): a wired `redactOutput`. The per-request output gate never runs on a replay, so a
+   * caller-dependent transform is skipped for the second caller on another principal's bytes.
+   */
+  | 'output_transform'
+  /**
+   * R4: a wired injection `classifier`. Same shape one stage earlier: a shared replay returns
+   * before the input guard, so a verdict that ran for caller A is skipped for caller B.
+   */
+  | 'input_guard'
   | (string & {})
+
+/**
+ * R4 (D13-I4). Every host hook in the config tree that can SEE an `HttpContext`, and therefore
+ * every hook whose answer could depend on who is asking.
+ *
+ * ## THE DOMAIN IS THE FINDING, which R4 calls the bundle's trap arriving from a third direction
+ *
+ * `decideSemanticCacheSharing` is total over the chat BODY and was blind to the response pipeline.
+ * Its own eligibility test is whether the answer can differ between two callers who sent identical
+ * bytes, and the body is only half of what decides that. R4's first form enumerated "`AiConfig`
+ * members whose declared type mentions `HttpContext`", which returns exactly ONE member,
+ * `resolvePrincipal`, and misses `redactOutput`, the hook the whole invariant exists for, because
+ * that member names an alias. The mechanism was not weak; it was pointed at a domain that did not
+ * contain the hazard, and the invariant would have shipped green.
+ *
+ * ## THE SET IS ELEVEN AND R4 PREDICTS SIX, measured by the scan rather than argued
+ *
+ * `scripts/check-ai-caller-varying-hooks.mjs` derives this set from `define_config.ts` with
+ * one-hop alias resolution plus a transitive walk, and it finds eleven. R4's anti-inert list names
+ * six; the five it does not name are four authorization gates and a tool `handler`, each of which
+ * sees a context for a reason that has nothing to do with the answer varying. They are classified
+ * rather than dropped, because the point of a derived set is that a member cannot be left out by
+ * not being thought about.
+ *
+ * ## THE VERDICT HAS THREE MEMBERS AND R4 GIVES IT TWO, which is the second correction
+ *
+ * R4 types the classification `SemanticCacheRefusal | typeof CALLER_INVARIANT`, so a hook is
+ * either harmless or disqualifying. Three of its own six named hooks are neither: wiring a
+ * `retrievalFilter` does not make a non-RAG chat vary by caller, and the request that DOES carry a
+ * retrieve block is already refused `retrieval_ask` by the rung above. Typed with two members, a
+ * `retrievalFilter` would have to read as disqualifying-when-wired, which would disable sharing for
+ * every deployment that has one, on every request, which is a hit-rate regression R4 does not
+ * describe and would not want.
+ *
+ * So `covered-by-request` is its own member: the hook can vary the answer, AND a rung that already
+ * exists refuses exactly the requests where it does. That is a claim a reviewer checks against the
+ * named reason, and it is the honest shape rather than two members and a footnote.
+ */
+export const AI_CALLER_VARYING_HOOKS = [
+  'authorizeAIAccess',
+  'authorizeAudit',
+  'authorizeHandoff',
+  'authorizeIngestion',
+  'authorizeTool',
+  'classifier',
+  'handler',
+  'redactOutput',
+  'resolvePrincipal',
+  'resolveTools',
+  'retrievalFilter',
+] as const
+
+/** One of the eleven. */
+export type AiCallerVaryingHook = (typeof AI_CALLER_VARYING_HOOKS)[number]
+
+/**
+ * What a hook's existence means for sharing. Total over the three ways a context-bearing hook can
+ * relate to the question "can this answer differ between two callers who sent identical bytes".
+ */
+export type AiCallerVaryingVerdict =
+  /** It cannot vary the ANSWER. The reason is written out, because that is the whole claim. */
+  | { readonly kind: 'invariant'; readonly why: string }
+  /** Wiring it disqualifies every shareable request. The only arm the ladder reads. */
+  | {
+      readonly kind: 'refuses-when-wired'
+      readonly reason: SemanticCacheRefusal
+      readonly why: string
+    }
+  /** It can vary the answer and an existing rung already refuses exactly those requests. */
+  | {
+      readonly kind: 'covered-by-request'
+      readonly reason: SemanticCacheRefusal
+      readonly why: string
+    }
+
+/**
+ * Every member classified. A `Record` over the closed array, so a twelfth hook does not compile
+ * until somebody says which of the three it is.
+ */
+export const AI_CALLER_VARYING_HOOK_VERDICTS: Record<AiCallerVaryingHook, AiCallerVaryingVerdict> =
+  {
+    authorizeAIAccess: {
+      kind: 'invariant',
+      why:
+        'A membership gate decides whether this caller is served AT ALL, and it runs on every ' +
+        'request before any cache lookup. Caller B passes their own gate or gets nothing, so it ' +
+        'cannot shape an answer B is given.',
+    },
+    authorizeAudit: {
+      kind: 'invariant',
+      why: 'Gates the audit READ surface. It never runs on a chat completion.',
+    },
+    authorizeHandoff: {
+      kind: 'invariant',
+      why: 'Gates the companion handoff. It never runs on a chat completion.',
+    },
+    authorizeIngestion: {
+      kind: 'invariant',
+      why: 'Gates an embedding ingest. It never runs on a chat completion.',
+    },
+    authorizeTool: {
+      kind: 'covered-by-request',
+      reason: 'tool_loop',
+      why:
+        'It scopes a single tool call per caller, so it can shape the answer. Every request that ' +
+        'could reach a tool is already refused `tool_loop`, on the coarse fact that the deployment ' +
+        'configured tools at all, which over-refuses in the direction to over-refuse in.',
+    },
+    classifier: {
+      kind: 'refuses-when-wired',
+      reason: 'input_guard',
+      why:
+        'A shared replay returns BEFORE the input guard runs, so a block verdict that fired for ' +
+        'caller A is skipped for caller B on the same bytes. The package cannot prove a host ' +
+        'classifier is caller-invariant, and the module own test is that an unprovable case is not ' +
+        'shareable.',
+    },
+    handler: {
+      kind: 'covered-by-request',
+      reason: 'tool_loop',
+      why:
+        'A tool handler runs under the caller own authority and its result reaches the answer, so ' +
+        'it varies by caller. The `tool_loop` rung refuses every request that could reach one.',
+    },
+    redactOutput: {
+      kind: 'refuses-when-wired',
+      reason: 'output_transform',
+      why:
+        'THE HOOK THE INVARIANT EXISTS FOR. The per-request output gate never runs on a replay, so ' +
+        'a transform that masked a field for caller A does not run on the bytes handed to caller ' +
+        'B, and the bytes handed over are another principal answer.',
+    },
+    resolvePrincipal: {
+      kind: 'invariant',
+      why:
+        'It decides WHO is asking, which is an input to this decision rather than to the answer. A ' +
+        'caller it cannot resolve is refused `no_principal` by the rung above; a caller it can is ' +
+        'one the shared scope deliberately does not carry.',
+    },
+    resolveTools: {
+      kind: 'covered-by-request',
+      reason: 'tool_loop',
+      why:
+        'The registry resolves per caller, so the tools the model is offered vary. The `tool_loop` ' +
+        'rung refuses every request that could reach one.',
+    },
+    retrievalFilter: {
+      kind: 'covered-by-request',
+      reason: 'retrieval_ask',
+      why:
+        'The document ACL resolves per user AFTER the lookup, which is the hazard this whole module ' +
+        'was built around. A request carrying a retrieve block is refused `retrieval_ask`; a chat ' +
+        'that asks for no retrieval never reaches the filter, so wiring one does not disqualify it.',
+    },
+  }
+
+/** The hooks whose mere presence disqualifies a request, derived from the table. */
+const REFUSES_WHEN_WIRED = AI_CALLER_VARYING_HOOKS.filter(
+  (hook) => AI_CALLER_VARYING_HOOK_VERDICTS[hook].kind === 'refuses-when-wired'
+)
 
 /** Whether one request may read from, and write to, the shared cache. */
 export type SemanticCacheDecision =
@@ -104,6 +274,16 @@ export interface SemanticCacheInput {
   readonly mayUseTools: boolean
   /** Whether the client presented an `X-Ai-Tool-Confirmation` token. */
   readonly hasToolConfirmation: boolean
+  /**
+   * R4 (D13-I4). Which caller-varying host hooks this deployment has WIRED.
+   *
+   * Required with no default, like every field beside it and for the same reason: a default here
+   * would be a request quietly admitted to the shared cache because somebody did not think about
+   * it. Keyed on the closed array rather than on the open refusal union, so a twelfth hook is a
+   * compile error at this construction site and at the classification table until both supply an
+   * entry.
+   */
+  readonly hooks: Record<AiCallerVaryingHook, boolean>
 }
 
 /**
@@ -128,6 +308,30 @@ export function decideSemanticCacheSharing(input: SemanticCacheInput): SemanticC
     return { shareable: false, reason: 'session_bound' }
   }
   if (input.mayUseTools) return { shareable: false, reason: 'tool_loop' }
+  // R4 (D13-I4). THE RESPONSE PIPELINE, which this decision was blind to. The four rungs above
+  // read the BODY; these read what the deployment WIRED, which is the other half of "can the
+  // answer differ between two callers who sent identical bytes". The set is derived from the
+  // config declarations by `check-ai-caller-varying-hooks.mjs` and classified in
+  // `AI_CALLER_VARYING_HOOK_VERDICTS`, so a twelfth context-bearing hook is a red build rather
+  // than a hole somebody has to notice.
+  //
+  // FAIL-CLOSED ON THE SHARING ARM: the package cannot prove a host hook is caller-invariant, and
+  // the module's own test is that an unprovable case is not shareable. An operator who knows
+  // better says so once, with the acknowledgement.
+  // R4's additive escape, `semanticCache.acknowledgeCallerInvariantRedaction`, read HERE off the
+  // block this function already holds rather than threaded as a twelfth input field. The package
+  // cannot prove a host hook is caller-invariant; an operator can, and this is where they say so.
+  // The documented example hook is caller-invariant, so a deployment following the docs sets it
+  // once. It is read where the DECISION is taken, which is what `config_consumers.ts` means by a
+  // field's reader and what the `handoffPerMinute` correction in that file's docblock is about.
+  if (input.config.acknowledgeCallerInvariantRedaction !== true) {
+    for (const hook of REFUSES_WHEN_WIRED) {
+      if (!input.hooks[hook]) continue
+      const verdict = AI_CALLER_VARYING_HOOK_VERDICTS[hook]
+      if (verdict.kind !== 'refuses-when-wired') continue
+      return { shareable: false, reason: verdict.reason }
+    }
+  }
   return { shareable: true }
 }
 

@@ -548,6 +548,28 @@ export default class AiChatController {
       hasRetrieval: body.retrieve !== undefined,
       mayUseTools: Boolean(this.deps.tools && ai?.tools),
       hasToolConfirmation: confirmations.length > 0,
+      // R4 (D13-I4). WHICH CALLER-VARYING HOOKS THIS DEPLOYMENT WIRED, read off the config tree
+      // the scan derives the set from. Every entry is required, so the day a twelfth
+      // context-bearing hook is declared this object does not compile.
+      hooks: {
+        authorizeAIAccess: ai?.authorizeAIAccess !== undefined,
+        authorizeAudit: ai?.audit?.authorizeAudit !== undefined,
+        authorizeHandoff: ai?.companion?.authorizeHandoff !== undefined,
+        authorizeIngestion: ai?.embedding?.authorizeIngestion !== undefined,
+        authorizeTool: ai?.tools?.authorizeTool !== undefined,
+        classifier: ai?.injection?.classifier !== undefined,
+        // `handler` is a member of `AIToolHostDefinition`, so it is wired per TOOL rather than
+        // once per deployment, and its verdict is `covered-by-request` under `tool_loop`: the
+        // rung that refuses a request which could reach a tool refuses it whether or not this
+        // registry happens to be populated right now. Answering "is a handler wired" with a
+        // registry walk would be a per-caller `resolveTools` call before the cheapest possible
+        // cache lookup, which inverts the point of having a cache.
+        handler: Boolean(this.deps.tools && ai?.tools),
+        redactOutput: ai?.redactOutput !== undefined,
+        resolvePrincipal: ai?.resolvePrincipal !== undefined,
+        resolveTools: ai?.tools?.resolveTools !== undefined,
+        retrievalFilter: ai?.retrieval?.retrievalFilter !== undefined,
+      },
       tenantId: tenant.id,
       mac: askMac,
       messages: body.messages,
