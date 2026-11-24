@@ -86,6 +86,8 @@ test.group('behavior: memory purge hardening', () => {
     const before = Date.now()
     await svc.purgeUser(TENANT, 'user-a') // stamps the user tombstone (>= before)
     const after = Date.now()
+    // R10 (D13-I10): the comment above reads ">= before" and the code used to be `>`, which is
+    // the one-millisecond gap the equal-stamp case below is about.
 
     // A turn whose request began BEFORE the purge is stale; it must be dropped.
     await svc.append(TENANT, storageKey, { user: 'late', assistant: 'late' }, before - 10)
@@ -98,5 +100,75 @@ test.group('behavior: memory purge hardening', () => {
       { role: 'user', content: 'fresh' },
       { role: 'assistant', content: 'ok' },
     ])
+  })
+
+  /**
+   * R10 (D13-I10). THE TIE, which is the reachable defect the pack filed and the reason the rest
+   * of its sentence was withdrawn.
+   *
+   * This site compared `stamp > turnStartedAt`, so a tombstone written at the EXACT millisecond a
+   * turn began let the write through, while `companion_session.ts` compared `openedAt <= at`
+   * twenty files away and dropped it, with the argument for dropping written above it. The same
+   * control, correct at one site and inverted at the other.
+   *
+   * It is constructible because `append` takes the stamp as a parameter and `FakeRedisLists`
+   * exposes its data, so the case reads back the value `#writeTombstone` wrote rather than
+   * guessing at it. The case beside it tests `before - 10` and `after + 10` and steps around the
+   * boundary, which is how a one-millisecond window survives a suite.
+   */
+  test('a turn starting at the tombstone EXACT stamp is dropped, not written', async ({
+    assert,
+  }) => {
+    const redis = new FakeRedisLists()
+    const { svc, metrics } = serviceWith(redis)
+    const { storageKey } = svc.mintSession(TENANT, 'user-a')
+
+    await svc.purgeUser(TENANT, 'user-a')
+    const stamped = [...redis.scalars.entries()].find(([key]) => key.includes(':tomb:'))
+    assert.isDefined(stamped, 'the purge must have armed a tombstone for this to mean anything')
+    const exact = Number(stamped![1])
+    assert.isTrue(Number.isSafeInteger(exact))
+
+    await svc.append(TENANT, storageKey, { user: 'tie', assistant: 'tie' }, exact)
+
+    assert.deepEqual(
+      await svc.load(TENANT, storageKey),
+      [],
+      'two clocks with no ordering relation cannot prove a tie means "after", so an erasure ' +
+        'path drops the unprovable case'
+    )
+    assert.isTrue(metrics.some((m) => m.name === AI_MEMORY_PURGED_DROP_METRIC))
+  })
+
+  /**
+   * R10's SECOND reachable fail-open, one step past where the review stopped.
+   *
+   * `toMillis` answered 0 for a mark that is PRESENT and unparseable as well as for an absent one,
+   * so a corrupted erasure mark read as "no erasure" and the write proceeded. That is an erasure
+   * boundary failing open on a value that exists, and it is why `absent` and `unreadable` must not
+   * share an encoding. The withdrawn clause of the finding, "a missing mark is `null`, never `0`",
+   * closes nothing reachable: `Math.max(0, 0) > turnStartedAt` is false for any `Date.now()` stamp
+   * and stays false under `>=`.
+   */
+  test('a present but unparseable tombstone drops the write, rather than reading as no erasure', async ({
+    assert,
+  }) => {
+    const redis = new FakeRedisLists()
+    const { svc, metrics } = serviceWith(redis)
+    const { storageKey } = svc.mintSession(TENANT, 'user-a')
+
+    await svc.purgeUser(TENANT, 'user-a')
+    const key = [...redis.scalars.keys()].find((k) => k.includes(':tomb:'))
+    assert.isDefined(key)
+    redis.scalars.set(key!, 'not-a-number')
+
+    await svc.append(TENANT, storageKey, { user: 'late', assistant: 'late' }, Date.now() + 10_000)
+
+    assert.deepEqual(
+      await svc.load(TENANT, storageKey),
+      [],
+      'a corrupted erasure mark is a mark that EXISTS; reading it as absence is the fail-open'
+    )
+    assert.isTrue(metrics.some((m) => m.name === AI_MEMORY_PURGED_DROP_METRIC))
   })
 })

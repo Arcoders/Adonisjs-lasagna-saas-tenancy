@@ -14,6 +14,7 @@ import type { AiRedisMemory } from '../runtime/redis_seam.js'
 import { scanDelete } from '../runtime/redis_keyspace.js'
 import { runResilientPassthrough, type RunResilient } from '../runtime/resilience_seam.js'
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability'
+import { blocksWrite, erasureMarksOf } from '../compliance/erasure_boundary.js'
 
 /**
  * Conversation memory: per-(tenant, user, session) chat history,
@@ -429,12 +430,26 @@ export default class ConversationMemoryService {
     const rest = storageKey.slice(`${AI_MEMORY_KEY_PREFIX}:${tenantId}:`.length)
     const userMac = rest.split(':')[0]
     const redis = await this.#deps.getRedis()
-    const [tenantTomb, userTomb] = await redis.mget(
-      `${AI_MEMORY_KEY_PREFIX}:${AI_MEMORY_TOMBSTONE_INFIX}:${tenantId}`,
-      `${AI_MEMORY_KEY_PREFIX}:${AI_MEMORY_TOMBSTONE_INFIX}:${tenantId}:${userMac}`
+    // R10 (D13-I10). ONE DECIDER, AND THE TIE DROPS NOW. This compared `stamp > turnStartedAt`,
+    // so a tombstone written at the exact millisecond a turn started let the write through, while
+    // `companion_session.ts` compared `openedAt <= at` twenty files away and dropped it, with the
+    // argument for dropping written above it. Two clocks taken by two processes with no ordering
+    // relation cannot prove a tie means "after", so on an erasure path the unprovable case drops.
+    //
+    // AND `Math.max(toMillis(a), toMillis(b))` IS GONE WITH IT, which closes the reachable
+    // fail-open the review stopped one step short of: `toMillis` answered 0 for a PRESENT but
+    // unparseable mark as well as for an absent one, so a corrupted erasure mark read as "no
+    // erasure" and the write proceeded. `parseErasureMark` separates the two and `blocksWrite`
+    // drops on `unreadable`.
+    return blocksWrite(
+      erasureMarksOf(
+        await redis.mget(
+          `${AI_MEMORY_KEY_PREFIX}:${AI_MEMORY_TOMBSTONE_INFIX}:${tenantId}`,
+          `${AI_MEMORY_KEY_PREFIX}:${AI_MEMORY_TOMBSTONE_INFIX}:${tenantId}:${userMac}`
+        )
+      ),
+      turnStartedAt
     )
-    const stamp = Math.max(toMillis(tenantTomb), toMillis(userTomb))
-    return stamp > turnStartedAt
   }
 
   #metric(tenantId: string, name: string): void {
@@ -452,11 +467,4 @@ function timingSafeEqualHex(a: string, b: string): boolean {
   const bufB = Buffer.from(b, 'hex')
   if (bufA.length === 0 || bufA.length !== bufB.length) return false
   return timingSafeEqual(bufA, bufB)
-}
-
-/** Parse a tombstone value (ms since epoch) to a number; 0 when absent or malformed. */
-function toMillis(value: unknown): number {
-  if (typeof value !== 'string') return 0
-  const n = Number(value)
-  return Number.isFinite(n) ? n : 0
 }

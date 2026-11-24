@@ -21,6 +21,7 @@ import {
 import type { CompanionLease } from './companion_lease.js'
 import AIException from '../runtime/ai_exception.js'
 import type { AiRedisCompanion } from '../runtime/redis_seam.js'
+import { blocksWrite, erasureMarksOf } from '../compliance/erasure_boundary.js'
 import {
   deletedCountOf,
   scanDelete,
@@ -510,12 +511,12 @@ export default class AiCompanionSessionStore {
         redis.get(companionTombstoneKey(tenantId, record.owner)),
       ])
     })
-    for (const mark of marks) {
-      if (mark === null) continue
-      const at = Number.parseInt(mark, 10)
-      if (Number.isSafeInteger(at) && record.openedAt <= at) return true
-    }
-    return false
+    // R10 (D13-I10). THE DECISION MOVED OUT, AND THIS SITE HAD THE TIE RIGHT ALREADY: the loop it
+    // replaces compared `record.openedAt <= at`, which drops, while the memory twin compared
+    // `stamp > turnStartedAt`, which writes. What this site had WRONG is the other half: a mark
+    // that is present and not a safe integer was SKIPPED, so a corrupted erasure mark read as "no
+    // erasure" and the handoff proceeded. `blocksWrite` drops on `unreadable`.
+    return blocksWrite(erasureMarksOf(marks), record.openedAt)
   }
 
   /**
