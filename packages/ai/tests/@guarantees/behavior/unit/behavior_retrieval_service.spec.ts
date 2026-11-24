@@ -122,6 +122,10 @@ test.group('RetrievalService', () => {
     // same budget as a page.
     assert.deepEqual(h.events, ['reserve:3', 'embed:find things:none', 'settle:7', 'release'])
     assert.deepEqual(result.matches, decodedHits)
+    // R2. The narrowing is the assertion: `model` and `tokens` do not exist until this case says
+    // which member it is looking at, and a search that ran is the `dialed: true` one.
+    assert.isTrue(result.dialed, 'a search that reached the provider reports that it did')
+    if (!result.dialed) return
     assert.equal(result.model, 'eff-model')
     assert.equal(result.tokens, 7)
   })

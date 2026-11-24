@@ -74,13 +74,51 @@ export interface QueryEmbedding {
   readonly tokens: number
 }
 
-export interface RetrievalResult {
-  readonly matches: VectorMatch[]
-  /** The effective embedding model the provider reported (what the search filtered on). */
-  readonly model: string
-  /** Provider-reported tokens settled for the query embed. */
-  readonly tokens: number
-}
+/**
+ * What a retrieval returned, with "no provider was dialed" as a MEMBER rather than as a value.
+ *
+ * R2 (D13-I2). A sources allow-list authorizing zero documents can never match a row, so
+ * {@link RetrievalService.retrieve} short-circuits without spending an embed. The shipped shape
+ * had `model: string` and `tokens: number` on one interface, so that arm had to invent both, and
+ * what it invented was `model: request.model ?? ''`: the CLIENT'S asked-for name, written into a
+ * column whose own docblock says "the effective embedding model the provider reported, never the
+ * requested name", on an append-only row. The panel narrowed where that bites: on the chat RAG
+ * path `request.model` is undefined, so the chat row recorded `''` rather than a client string,
+ * and the client-typed-name reading holds only for `/ai/retrieve`. Both are the same defect, an
+ * ACL that authorized nothing audited as a completed search.
+ *
+ * ## WHY A MEMBER AND NOT A NULLABLE FIELD
+ *
+ * The per-site fix is `model: ''`, which the panel's own impact lens calls the defensible minimum,
+ * and it leaves `''` spanning "the client named no model" and "no provider ran". `string | null`
+ * is barely better: it makes `model: request.model ?? null` the obvious next line. Deleting the
+ * members is what forces the question, because every `.model` and `.tokens` read stops resolving
+ * until it has narrowed, which is the rename effect reached by subtraction. The compiler then
+ * enumerates both in-package readers.
+ *
+ * ## WHAT IS NOT CLOSED, AND THIS DOES NOT CLAIM IT IS
+ *
+ * The type does not force the narrowed branch to write the right value: inside
+ * `if (!result.dialed)` a writer can still put `model: request.model ?? ''`. A brand forces a
+ * shape and never a behaviour, and that applies to a union too. That half is held by
+ * `security_retrieval_zero_source_row.spec.ts` and by nothing else, which is said here rather
+ * than implied.
+ */
+export type RetrievalResult =
+  | {
+      /** No provider was dialed, so there is no model and no token count to report. */
+      readonly dialed: false
+      /** Always empty: a scope that sees nothing can match nothing. */
+      readonly matches: readonly []
+    }
+  | {
+      readonly dialed: true
+      readonly matches: VectorMatch[]
+      /** The effective embedding model the provider reported (what the search filtered on). */
+      readonly model: string
+      /** Provider-reported tokens settled for the query embed. */
+      readonly tokens: number
+    }
 
 export interface RetrievalServiceDeps {
   store: VectorStoreService
@@ -146,8 +184,13 @@ export default class RetrievalService {
   ): Promise<RetrievalResult> {
     // A sources allow-list authorizing zero documents can never match a row, so
     // return without spending an embed (a scope that sees nothing costs nothing).
+    //
+    // R2. It returns the `dialed: false` MEMBER, which has no `model` and no `tokens` to invent.
+    // It used to return `model: request.model ?? ''`, the client's asked-for name in a column
+    // documented as provider-reported, and the audit writers downstream could not tell that row
+    // from a search that ran.
     if (request.scope.kind === 'sources' && request.scope.sources.length === 0) {
-      return { matches: [], model: request.model ?? '', tokens: 0 }
+      return { dialed: false, matches: [] }
     }
 
     return this.#metered(tenant, request, signal, async (embedded) => {
@@ -158,7 +201,7 @@ export default class RetrievalService {
         { limit: request.limit, filter: request.scope }
       )
       this.deps.emitMetric(tenant.id, 'ai_retrieval_matches', matches.length)
-      return { matches, model: embedded.model, tokens: embedded.tokens }
+      return { dialed: true, matches, model: embedded.model, tokens: embedded.tokens }
     })
   }
 

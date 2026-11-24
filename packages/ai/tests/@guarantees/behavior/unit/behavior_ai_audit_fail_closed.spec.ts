@@ -70,7 +70,11 @@ const okIngest = {
 const okRetrieve = {
   providerFingerprint: 'fp',
   async retrieve() {
+    // R2. `dialed: true`: this double stands in for a search that reached the provider, and
+    // the `dialed: false` member exists only for the zero-source short-circuit inside the real
+    // service. The cast below hides the shape from the compiler, so it is written out by hand.
     return {
+      dialed: true,
       matches: [{ id: 'm', content: 'c', metadata: {}, distance: 0.1 }],
       model: 'text-embed',
       tokens: 3,
@@ -182,7 +186,7 @@ test.group('behavior: AI audit fail-closed at the pre-response controllers', () 
       providerFingerprint: 'fp',
       async retrieve() {
         retrieved = true
-        return { matches: [], model: 'text-embed', tokens: 3 }
+        return { dialed: true, matches: [], model: 'text-embed', tokens: 3 }
       },
     } as unknown as RetrievalService
     const controller = new AiRetrieveController({

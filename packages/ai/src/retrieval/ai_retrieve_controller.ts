@@ -124,12 +124,17 @@ export default class AiRetrieveController {
             signal
           )
 
+          // R2. NARROWED, because `model` and `tokens` do not exist on the un-dialed member. The
+          // honest value on that arm is `null`, per the doctrine at `audit_seam.ts`: null means
+          // "not metered" and zero means "metered, at nothing". An empty string and a zero
+          // silently reconcile as facts in a spend report; a null cannot, which is the whole
+          // reason this is a type change rather than a one-line default.
           await this.#audit().append({
             tenantId: tenant.id,
             actorHash: auditPrincipalMac(tenant.id, principal),
-            model: result.model,
+            model: result.dialed ? result.model : null,
             matchCount: result.matches.length,
-            tokens: result.tokens,
+            tokens: result.dialed ? result.tokens : 0,
             outcome: 'completed',
             reason: null,
             occurredAt: new Date().toISOString(),

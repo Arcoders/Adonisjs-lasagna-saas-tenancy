@@ -1381,6 +1381,16 @@
       "node": "17-chat-retrieval.md's R9 (D13-I9)",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
       "why": "R9. One case added, the only one in the package that pins the CONTROLLER reaching the resolver on the FALLBACK branch. The case beside it configures `maxLimit: 25` and asks for 999, which exercises the branch both shipped copies of the clamp already bounded; what neither copy bounded was the branch the client named nothing on, and a resolver nobody calls would pass every assertion in `behavior_retrieval_limit.spec.ts` while the controller re-derived its own answer.\n\nTHE PAIR IT CONFIGURES IS REFUSED AT BOOT and the case says so in its own docblock rather than leaving a reader to wonder. `assertDerivedBoundRelations` aborts on `defaultLimit > maxLimit`, so no booted host holds `{ defaultLimit: 1000, maxLimit: 50 }`; this spec builds the controller directly, which is the population the resolver's docblock calls \"what holds if somebody ever weakens it\". The boot relation is the guarantee and the clamp is belt and braces, and the two are asserted where each lives."
+    },
+    "tests/@guarantees/behavior/unit/behavior_ai_audit_fail_closed.spec.ts": {
+      "node": "17-chat-retrieval.md's R2 (D13-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "R2. Two retrieval doubles gain `dialed: true`, and NEITHER WAS NAMED BY THE COMPILER, which is the finding worth the row. `RetrievalResult` became a discriminated union and `tsc` enumerated eight fixtures in five files; these two sit behind `as unknown as RetrievalService`, so the cast launders the shape and the rename effect cannot reach them. What catches a laundered double is a case that asserts a value, and the one here does not, so these two were corrected by reading the grep rather than by a red run. A fixture that stands in for a search which reached the provider must say so: the `dialed: false` member exists only for the zero-source short-circuit inside the real service, and a double that omits the discriminant is asserting a shape the service cannot return."
+    },
+    "tests/@guarantees/security/unit/security_retrieve_controller_authz_first.spec.ts": {
+      "node": "17-chat-retrieval.md's R2 (D13-I2)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "R2. One retrieval double gains `dialed: true`, for the reason the sibling row carries: it is laundered through `as unknown as RetrievalService`, so the compiler did not name it when the result type gained its discriminant. This spec's subject is the ORDER of authorization against retrieval, and it asserts the service was never reached, so the shape of what it would have returned is not what any case here reads. The discriminant is still written out, because a double whose shape the service cannot produce is a fixture that will mislead the next reader of this file."
     }
   }
 }

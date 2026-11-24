@@ -43,7 +43,12 @@ function capturingProvider(): { provider: AIProviderContract; seen: AIMessage[][
   return { provider, seen }
 }
 
-function fakeRetrieval(result: RetrievalResult = { matches: [], model: 'text-embed', tokens: 3 }): {
+function fakeRetrieval(
+  // R2. `dialed: true` on every fixture, because a fake that omits it is a fake asserting
+  // something the service cannot return. The only fixture meaning "no provider ran" goes
+  // through the REAL service, in `security_retrieval_zero_source_row.spec.ts`.
+  result: RetrievalResult = { dialed: true, matches: [], model: 'text-embed', tokens: 3 }
+): {
   service: RetrievalService
   box: { calls: number }
 } {
@@ -118,6 +123,7 @@ test.group('chat RAG flow', () => {
           distance: 0.1,
         },
       ],
+      dialed: true,
       model: 'text-embed',
       tokens: 4,
     })
@@ -190,7 +196,12 @@ test.group('chat RAG flow', () => {
   })
 
   test('no matches: the messages are unchanged (nothing to inject)', async ({ assert }) => {
-    const { service } = fakeRetrieval({ matches: [], model: 'text-embed', tokens: 2 })
+    const { service } = fakeRetrieval({
+      dialed: true,
+      matches: [],
+      model: 'text-embed',
+      tokens: 2,
+    })
     const { controller, seen } = build({ retrieval: service })
     const { ctx } = fakeHttpContext({
       tenant: fakeTenant,
@@ -214,6 +225,7 @@ test.group('chat RAG provenance: the sources frame on the wire', () => {
 
   test('a RAG turn emits one sources frame BEFORE the first token', async ({ assert }) => {
     const { service } = fakeRetrieval({
+      dialed: true,
       matches: [retrieved('policy.md', 'a'.repeat(64)), retrieved('faq.md', 'b'.repeat(64))],
       model: 'text-embed',
       tokens: 3,
@@ -247,7 +259,12 @@ test.group('chat RAG provenance: the sources frame on the wire', () => {
   })
 
   test('a RAG turn that matched nothing emits no sources frame', async ({ assert }) => {
-    const { service } = fakeRetrieval({ matches: [], model: 'text-embed', tokens: 2 })
+    const { service } = fakeRetrieval({
+      dialed: true,
+      matches: [],
+      model: 'text-embed',
+      tokens: 2,
+    })
     const { controller } = build({ retrieval: service })
     const { ctx, res } = fakeHttpContext({
       tenant: fakeTenant,
@@ -260,6 +277,7 @@ test.group('chat RAG provenance: the sources frame on the wire', () => {
 
   test('the frame is written exactly once, whatever the fragment count', async ({ assert }) => {
     const { service } = fakeRetrieval({
+      dialed: true,
       matches: [retrieved('policy.md', 'h')],
       model: 'text-embed',
       tokens: 3,

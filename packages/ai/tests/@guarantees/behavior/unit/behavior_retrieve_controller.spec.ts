@@ -29,7 +29,7 @@ const matches = [
 ]
 
 function capturingRetrieval(
-  result: RetrievalResult = { matches, model: 'text-embed', tokens: 5 }
+  result: RetrievalResult = { dialed: true, matches, model: 'text-embed', tokens: 5 }
 ): { service: RetrievalService; requests: RetrievalRequest[] } {
   const requests: RetrievalRequest[] = []
   const service = {

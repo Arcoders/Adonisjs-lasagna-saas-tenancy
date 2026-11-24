@@ -42,7 +42,15 @@ function buildController(sink: AiRetrievalAuditSink) {
   const retrieval = {
     providerFingerprint: 'fp',
     async retrieve() {
+      // R2. `dialed: true`, and THIS FIXTURE IS WHY THAT IS WORTH A COMMENT. The double is
+      // laundered through `as unknown as RetrievalService` below, so the compiler never saw it
+      // when `RetrievalResult` gained its discriminant: it enumerated eight fixtures in five
+      // files and not this one. What caught it was the case asserting `tokens === 7`, which went
+      // red because the controller read `result.dialed` as undefined and wrote the un-dialed
+      // values. A cast-laundered double is invisible to a rename effect, which is the honest
+      // limit of "the compiler enumerates both readers".
       return {
+        dialed: true,
         matches: [{ id: 'm1', content: SECRET_DOC, metadata: {}, distance: 0.1 }],
         model: 'text-embed',
         tokens: 7,

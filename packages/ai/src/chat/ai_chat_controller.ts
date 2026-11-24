@@ -1727,11 +1727,14 @@ export default class AiChatController {
         { query: body.retrieve.query, limit, scope },
         signal
       )
+      // R2. NARROWED, and on this path the shipped value was `''` rather than a client string,
+      // because the chat RAG call passes no model at all. Same defect in the other spelling: an
+      // ACL that authorized nothing, audited as a completed search against a model nobody ran.
       await this.#retrievalAuditSafe({
         ...retrievalBase,
-        model: result.model,
+        model: result.dialed ? result.model : null,
         matchCount: result.matches.length,
-        tokens: result.tokens,
+        tokens: result.dialed ? result.tokens : 0,
         outcome: 'completed',
         reason: null,
         occurredAt: new Date().toISOString(),

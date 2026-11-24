@@ -18,7 +18,7 @@ function retrievalSpy(): { service: RetrievalService; state: { calls: number } }
     providerFingerprint: 'fp',
     async retrieve() {
       state.calls += 1
-      return { matches: [], model: 'm', tokens: 0 }
+      return { dialed: true, matches: [], model: 'm', tokens: 0 }
     },
   } as unknown as RetrievalService
   return { service, state }
