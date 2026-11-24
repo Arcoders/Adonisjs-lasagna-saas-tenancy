@@ -536,7 +536,57 @@ export function renderConfigKeys(sources) {
     lines.push(`  },`)
   }
 
-  return `${HEADER}${lines.join('\n')}\n}\n`
+  return `${HEADER}${lines.join('\n')}\n}\n${renderConfigFields(blocks)}`
+}
+
+/**
+ * B7 (D10-I7)'s second emission from the SAME walk: every LEAF field reachable from `AiConfig`.
+ *
+ * Not a second generator, which is the point. The tree is already resolved with heritage, so this
+ * is the blocks' own key lists read a second way, and the one thing it decides is which keys are
+ * leaves.
+ *
+ * ## LEAVES AND NOT EVERY FIELD, AND THE DIVISION IS WITH B3
+ *
+ * A key whose own value is a block is B3's subject: `AI_CONFIG_BLOCKS` already refuses a nested
+ * block with no entry, in both directions, so classifying "who reads the `companion` block" would
+ * be a second table over the same names. It would also be a question every validator answers by
+ * destructuring it, which is a row that cannot be false and therefore cannot catch anything. The
+ * R4 instances this invariant was filed for, `handoffPerMinute`, `maxDistance` and
+ * `volumeThreshold`, are all leaves. 250 declared fields, 51 of them block-valued, 199 leaves.
+ *
+ * An `open` block contributes nothing: its keys are the host's to choose, so there is no field
+ * name here for anybody to classify.
+ */
+function renderConfigFields(blocks) {
+  const blockPaths = new Set(blocks.keys())
+  const fields = []
+  for (const [path, spec] of blocks) {
+    if (spec.kind === 'open') continue
+    const prefix = path === ROOT_BLOCK ? '' : `${path}.`
+    for (const key of spec.keys) {
+      const full = `${prefix}${key}`
+      const valueIsBlock =
+        blockPaths.has(full) || blockPaths.has(`${full}[]`) || blockPaths.has(`${full}.*`)
+      if (!valueIsBlock) fields.push(full)
+    }
+  }
+  fields.sort()
+
+  const quote = (value) => `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+  return `
+/**
+ * B7 (D10-I7): every LEAF config field reachable from \`AiConfig\`, with heritage resolved, as the
+ * dotted path a host writes under \`config.ai\`.
+ *
+ * \`config_consumers.ts\` declares a \`Record\` over this, so a field added to any config interface
+ * does not compile until somebody says who reads it. A field whose own value is a BLOCK is not
+ * here: those are \`AI_CONFIG_BLOCKS\`'s subject and B3 already holds them in both directions.
+ */
+export const AI_CONFIG_FIELDS = [
+${fields.map((name) => `  ${quote(name)},`).join('\n')}
+] as const
+`
 }
 
 /** The source map every run reads: every tracked `.ts` of the package's own source. */

@@ -5,6 +5,8 @@ import {
   COMPANION_BOUND_CONSUMERS,
   resolveCompanionSettings,
 } from '../../../src/config/companion_settings.js'
+import { AI_CONFIG_CONSUMERS } from '../../../src/config/config_consumers.js'
+import { AI_CONFIG_FIELDS } from '../../../src/config/config_keys.generated.js'
 
 const PACKAGE_ROOT = new URL('../../../', import.meta.url)
 
@@ -103,20 +105,89 @@ test.group('contracts | every companion bound names the code that applies it', (
     }
   })
 
-  test('the cross-record pin against config_consumers.ts is WAVE 10 and is not asserted here', ({
+  /**
+   * The three keys that legitimately sit on one side only.
+   *
+   * Decision 4 of `13-config-boot.md` names exactly these and the point of listing them is that a
+   * FOURTH cannot be added silently. `authorizeHandoff` and `acknowledgeNoCompanionGate` are
+   * declared config that never becomes a resolved setting; `leaseTtlMs` is derived from the
+   * heartbeat and is never a config field.
+   */
+  const ONE_SIDED = {
+    configOnly: ['companion.authorizeHandoff', 'companion.acknowledgeNoCompanionGate'],
+    settingsOnly: ['leaseTtlMs'],
+  } as const
+
+  test('the two companion records agree about which keys exist on each side', ({ assert }) => {
+    // B7 has landed, so the pin decision 4 put in wave 10 is asserted here and this case replaces
+    // the tripwire that stood in its place. Both sides are walked rather than one key being
+    // checked, which is the half of decision 4 that matters: `handoffPerMinute` is only the field
+    // the rail argued about, and `enabled`, `payloadMaxBytes` and `acceptedMediaTypes` carry the
+    // same divergence risk while a pin written to one key would not see them.
+    const configSide = AI_CONFIG_FIELDS.filter((field) => field.startsWith('companion.'))
+    const settingsSide = Object.keys(COMPANION_BOUND_CONSUMERS)
+
+    // The overlap is NINE, not the seven decision 4 measured nor the eight it predicted: P1 added
+    // `handoffPerTenantPerMinute` and P3 added `attachPerUserPerMinute` as config fields, both of
+    // which it anticipated, and both have since landed.
+    const shared = settingsSide.filter((key) =>
+      (configSide as readonly string[]).includes(`companion.${key}`)
+    )
+    assert.lengthOf(shared, 9, 'the overlap moved; read decision 4 before changing this number')
+
+    const configOnly = (configSide as readonly string[]).filter(
+      (field: string) => !settingsSide.includes(field.slice('companion.'.length))
+    )
+    const settingsOnly = settingsSide.filter(
+      (key) => !(configSide as readonly string[]).includes(`companion.${key}`)
+    )
+    assert.deepEqual([...configOnly].sort(), [...ONE_SIDED.configOnly].sort())
+    assert.deepEqual([...settingsOnly].sort(), [...ONE_SIDED.settingsOnly].sort())
+  })
+
+  test('every shared key is classified as read on the config side', ({ assert }) => {
+    const shared = Object.keys(COMPANION_BOUND_CONSUMERS).filter((key) =>
+      (AI_CONFIG_FIELDS as readonly string[]).includes(`companion.${key}`)
+    )
+    assert.isAbove(shared.length, 0, 'no shared key found, so this case asserted nothing')
+    for (const key of shared) {
+      const consumer = AI_CONFIG_CONSUMERS[`companion.${key}` as keyof typeof AI_CONFIG_CONSUMERS]
+      assert.equal(
+        consumer.kind,
+        'read',
+        `companion.${key} is a resolved bound with a named consumer, so it cannot be an exemption ` +
+          'in config_consumers.ts'
+      )
+    }
+  })
+
+  test('and the MODULE half of decision 4 is refuted, which is recorded rather than asserted', ({
     assert,
   }) => {
-    // Not a gap: `13-config-boot.md`'s B7 generates `AI_CONFIG_FIELDS` and declares
-    // `config_consumers.ts`, and until it lands there is no second record to disagree with. P5 and
-    // `13-config-boot.md`'s open decision 4 both put the pin in that wave. This case exists so the
-    // absence is a statement in the suite rather than something a reader has to notice, and it is
-    // the one that has to be replaced when B7 arrives.
-    assert.isFalse(
-      existsSync(resolvePath('src/config/config_consumers.ts')),
-      'config_consumers.ts exists now, so B7 has landed and this case owes its replacement: the ' +
-        'pin walks both sides, requiring every shared `companion.<k>` path to be `{ kind: read }` ' +
-        'with a module matching COMPANION_BOUND_CONSUMERS[k].file, and a one-sided key to be one ' +
-        'of the three named exemptions'
+    // DECISION 4 ASKS FOR MORE THAN IS TRUE, and B7 measured it. Its recommendation is that a key
+    // present on both sides "name the same module in `config_consumers.ts` and in
+    // `COMPANION_BOUND_CONSUMERS`". The two tables name different STAGES: this one names where a
+    // resolved bound is APPLIED, and `config_consumers.ts` names where the config FIELD is read,
+    // and `resolveCompanionSettings` exists precisely to separate those. `maxStreamsPerUser` is
+    // the witness: the controller reads `settings.maxStreamsPerUser` and hands the limiter a `cap`
+    // argument that never carries the name, so this table says `companion_limiter.ts` and that one
+    // says `ai_companion_controller.ts` and both are true. Pointing the row at the limiter to
+    // satisfy the equality turned `check-ai-config-consumers.mjs` red, which is how this was found.
+    //
+    // So the pin that landed is the KEY-SET agreement above, and this case exists so the missing
+    // half is a statement in the suite rather than something a reader has to notice.
+    const divergent = Object.entries(COMPANION_BOUND_CONSUMERS).filter(([key, consumer]) => {
+      const field = `companion.${key}` as keyof typeof AI_CONFIG_CONSUMERS
+      if (!(AI_CONFIG_FIELDS as readonly string[]).includes(field)) return false
+      const row = AI_CONFIG_CONSUMERS[field]
+      return row.kind === 'read' && row.module !== consumer.file
+    })
+    // Named, so a reader sees exactly which keys the stages separate for and a new divergence is a
+    // change to this list rather than a silent one.
+    assert.deepEqual(
+      divergent.map(([key]) => key).sort(),
+      ['maxStreamsPerUser'],
+      'the set of keys whose field-read module differs from its bound-applying module moved'
     )
   })
 })
