@@ -106,6 +106,14 @@ import {
   PACKAGE as CONSUMER_PACKAGE,
 } from './check-ai-config-consumers.mjs'
 import { checkCappedOnce, checkOneMint } from './check-ai-invariant-18.mjs'
+import { checkNoForeignSeries } from './check-ai-semantic-cache-report.mjs'
+import { checkChatRendersNothing } from './check-ai-chat-refusal-terminus.mjs'
+import { checkNoForeignRead } from './check-ai-retrieval-limits.mjs'
+import { checkConsumersDecideThere } from './check-ai-erasure-boundary.mjs'
+import {
+  auditCallerVaryingHooks,
+  CACHE as HOOKS_CACHE,
+} from './check-ai-caller-varying-hooks.mjs'
 import { checkNoForeignCast } from './check-ai-invariant-17.mjs'
 import { checkNoForeignCast as checkNoMoneyCast } from './check-ai-money-mint.mjs'
 import { checkReserveOwners } from './check-ai-reserve-choke.mjs'
@@ -698,6 +706,35 @@ export const AUDITOR_ADAPTERS = {
   // quietly gets harder to satisfy.
   'check-ai-image-fault-single-seam.mjs:checkOneSeamCodeDecider': (files) =>
     checkOneSeamCodeDecider(overlayAiSrc(files)),
+  // R3 (D13-I3). Its subject is every file but the three admitted ones, and it judges each one it
+  // is handed, so the identity is right: handed a planted chat controller it reports the series
+  // named there and nothing else. `checkCorpusExcludesSubjects` is deliberately NOT here, because
+  // its findings name the ADMITTED modules rather than the plant and rule 5's filter would drop
+  // them, which is an adapter nothing drives.
+  'check-ai-semantic-cache-report.mjs:checkNoForeignSeries': (files) => checkNoForeignSeries(files),
+  // R6 (D13-I6). It judges ONE file, the chat controller, so a plant anywhere else leaves it
+  // silent, which is what a `none` arm needs from it.
+  'check-ai-chat-refusal-terminus.mjs:checkChatRendersNothing': (files) =>
+    checkChatRendersNothing(files),
+  // R9 (D13-I9). Identity: it judges each file it is handed for a read of the two retrieval knobs.
+  'check-ai-retrieval-limits.mjs:checkNoForeignRead': (files) => checkNoForeignRead(files),
+  // R10 (D13-I10). Its subject is the two declared consumers, so it fires on a plant in either
+  // and is silent on everything else.
+  'check-ai-erasure-boundary.mjs:checkConsumersDecideThere': (files) =>
+    checkConsumersDecideThere(files),
+  // R4 (D13-I4). THE ONE ADAPTER HERE THAT SUPPLIES ITS SIBLING FROM DISK, for the reason
+  // `check-ai-single-resolver`'s does: the rule's subject is the DISAGREEMENT between two files,
+  // so handed one of them its anti-inert arm reports "has no subject" naming both paths, and one
+  // of those paths is the plant, so rule 5's filter would NOT drop it and the positive control
+  // would read as caught for the floor's reason rather than the rule's. With the classified array
+  // read from the tree the real derivation runs and rule 1 names the hook and the file.
+  'check-ai-caller-varying-hooks.mjs:auditCallerVaryingHooks': (files) => {
+    const cache = readFileSync(join(ROOT, HOOKS_CACHE), 'utf8')
+    const overlaid = files.some((file) => file.path === HOOKS_CACHE)
+      ? files
+      : [...files, { path: HOOKS_CACHE, source: cache }]
+    return auditCallerVaryingHooks(overlaid)
+  },
 }
 
 /**

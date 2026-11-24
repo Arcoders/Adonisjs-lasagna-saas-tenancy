@@ -794,6 +794,7 @@ export interface AISelfHostedConfig {
 
 // @public
 export interface AiSemanticCacheConfig {
+    acknowledgeCallerInvariantRedaction?: boolean;
     enabled: boolean;
     maxDistance?: number;
     maxIndexEntries?: number;

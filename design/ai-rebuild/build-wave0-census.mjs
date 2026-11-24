@@ -90,7 +90,7 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
   takenAt: '2026-11-24',
-  atSpecFiles: 361,
+  atSpecFiles: 365,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -529,7 +529,31 @@ export const HARVEST = {
   // mount gate's return shape, and B6 widens that return to carry the parsed chain. sol unchanged
   // at 809 and at its declared floor of five with the same five names, re-measured rather than
   // carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3082 },
+  //
+  // 3119 after D13, over FOUR new spec files and thirty-seven cases across ten rails, re-measured
+  // rather than carried forward. `atSpecFiles` moved by four, which is the staleness check doing
+  // what it exists for: 361 to 365.
+  //
+  // THREE OF THE FOUR EXIST BECAUSE THE DOCUMENT'S OWN WITNESS COULD NOT BE WRITTEN AS SPECIFIED,
+  // which is the thing to carry out of this harvest.
+  // `security_retrieval_zero_source_row.spec.ts` drives the REAL retrieval service over the fake
+  // vector environment, because the short-circuit R2 is about lives inside
+  // `RetrievalService.retrieve` and every spec that hands a controller a fake retrieval bypasses
+  // the subject; it is also where the producer-side mutant R2 names was watched SURVIVING.
+  // `security_audit_client_fields_are_bounded.spec.ts` is the four-endpoint witness R5 says its
+  // own strength rests on, and writing it is what found R6's defect: the chat case failed because
+  // the parser's refusal escaped the controller, which is a fix-order constraint neither document
+  // states. And `security_semantic_cache_output_transform.spec.ts` asserts the DECISION rather
+  // than the streaming pair R4 asks for, because with the repair in place such a request is not
+  // shareable, so the pair has an observable outcome only in the tree that still has the defect.
+  //
+  // The fourth, `behavior_recording_overflow_is_counted.spec.ts`, is the first spec in this
+  // package to assert anything at all about the overflow path: nothing at `e861abd` did, and
+  // `behavior_chat_memory_flow.spec.ts` never reaches 256 KiB.
+  //
+  // sol unchanged at 809 and at its declared floor of five with the same five names, re-measured
+  // rather than carried forward.
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3119 },
 }
 
 /**

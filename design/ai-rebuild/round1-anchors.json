@@ -10,10 +10,10 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 99,
-    "closed": 84,
-    "byHand": 99,
-    "repaired": 38
+    "open": 91,
+    "closed": 92,
+    "byHand": 107,
+    "repaired": 41
   },
   "rows": [
     {
@@ -147,10 +147,12 @@
     {
       "location": "packages/ai/src/gateway/ai_chat_controller.ts:1142",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (memory && memorySession && !recorder.overflowed) {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "81ff75c",
+      "reason": "R8 (D13-I8). The anchor is the fourth silent drop, `if (memory && memorySession && !recorder.overflowed) {`: the memory turn, beside the idempotency save, the shared cache copy and the semantic-index append, all dropped by a byte cap no client can see with no signal of any kind. `onOverflow` is a REQUIRED field called once where the fact is observed, `ai_response_uncacheable` has a family entry and help text, and the flag beside the array is a `Recording` union, so the consumer narrows to `complete` instead of reading a boolean. R8's claim that the union forces exhaustiveness is withdrawn in the type's own docblock, and the drops themselves are unchanged and deliberate: reconstructing a partial answer into a session's history would fabricate an assistant turn."
     },
     {
       "location": "packages/ai/src/gateway/ai_chat_controller.ts:2118",
@@ -159,7 +161,8 @@
       "anchorSource": "hand",
       "anchor": "const modelRejection = callerModelRejection(body.model)",
       "lines": 1,
-      "reason": "D13-I5's location rather than this rail's, RE-ANCHORED by X5 and deliberately still OPEN. The old anchor was the chat parser’s own copy of the unbounded model check, and X5 replaced it with the shared rule, so the line moved and the row has to be closed or re-derived.\n\nIT IS NOT CLOSED BECAUSE R5 NAMES TWO MECHANISMS X5 DID NOT LAND. `17-chat-retrieval.md`’s R5 is the same sentence from the other end, \"a client-supplied string that reaches an audit column is bounded at the parser by that column’s own declared width\", and its substance IS landed here: the bound is at the parser, derived from the column’s declared width, fail-closed toward the client as a 400, on all six surfaces. What is not landed is R5’s `ClientText` brand with a column key, and R5’s own `security_audit_client_fields_are_bounded.spec.ts` posting `model: 'a'.repeat(300)` to chat, retrieve, embed AND extract and asserting both the 400 and that `guard.ai_audit_write_failed` was not emitted. X5 has one endpoint witnessed end to end and a scan over all six.\n\nR5 ITSELF SAYS ITS STRENGTH RESTS ON THAT SPEC rather than on the brand, in those words: \"Nothing at the type level closes that short of one brand per column, one type per column for a set of size one today, so it is held by the four-endpoint spec and stated rather than claimed away.\" So the honest reading is that the row is most of the way closed and the thing that closes it is a spec somebody still has to write. Leaving it open overstates what is left; closing it would understate it, and that is the worse error, because an overstatement is what the next rail finds."
+      "repairedBy": "c864986",
+      "reason": "D13-I5's LOCATION, RE-ANCHORED BY X5, REPAIRED BY R5 AND STILL OPEN. The row named exactly what was owed and it has landed: `security_audit_client_fields_are_bounded.spec.ts` posts a 300-character `model` to chat, retrieve, embed AND extract, asserting a 400 `invalid_request` on each and that `guard.ai_audit_write_failed` was not emitted, with the direction that keeps the four honest beside them, a model AT the bound passing. R5 itself says its strength rests on that spec rather than on the brand, in those words, and the brand was declined one rail earlier with the measurement `audit/caller_bounds.ts` carries.\n\nThe anchor is the shared rule's call, `const modelRejection = callerModelRejection(body.model)`, which is the repair and matches once, so rule 1 forbids closing it.\n\nWRITING THAT SPEC IS WHAT FOUND R6's DEFECT, which is the thing to carry out of this row: the chat case failed, because the parser's refusal ESCAPED the controller instead of being rendered. R5's four-endpoint witness cannot pass without R6's terminus, which is a fix-order constraint neither document states."
     },
     {
       "location": "packages/ai/src/gateway/ai_chat_controller.ts:490",
@@ -167,23 +170,29 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "await this.#auditSafe({\n          tenantId: tenant.id,",
-      "lines": 2
+      "lines": 2,
+      "repairedBy": "776c2fd",
+      "reason": "R4 (D13-I4), REPAIRED WITHOUT ITS ANCHORED LINE MOVING. The anchor is the shared replay's own audit row, which is correct and stays: a replay that served somebody else's answer must record that it did, under its own outcome. The defect is one frame earlier, that the request was SHAREABLE at all while a caller-dependent `redactOutput` was wired, because the replay returns before the per-request output gate runs.\n\nWhat closes it is `AI_CALLER_VARYING_HOOKS`, derived from the config declarations by `check-ai-caller-varying-hooks.mjs` and classified in full, with `redactOutput` and `classifier` refusing on being wired unless the operator acknowledges. TWO NUMBERS IN R4 ARE CORRECTED BY THE SCAN: the set is ELEVEN hooks and R4 predicts six, and the verdict needs THREE kinds where R4 types two, because wiring a `retrievalFilter` does not make a non-RAG chat vary by caller and typing it as disqualifying-when-wired would have disabled sharing for every deployment that has one."
     },
     {
       "location": "packages/ai/src/gateway/ai_chat_controller.ts:517",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const willTrySimilarity = askText !== null && this.deps.retrieval !== undefined",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "29cadda",
+      "reason": "R3 (D13-I3). The anchor is the first of the two predicates that disagreed, `const willTrySimilarity = askText !== null && this.deps.retrieval !== undefined`. There is one discriminant now, `SemanticCachePlan.kind`, minted once and branded, so there is no second condition to fall out of step with the first and no local for one to be computed into."
     },
     {
       "location": "packages/ai/src/gateway/ai_chat_controller.ts:518",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (sharedScope !== null && !willTrySimilarity) {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "29cadda",
+      "reason": "R3 (D13-I3). The anchor is the exact tier's own emission gate, `if (sharedScope !== null && !willTrySimilarity) {`, which decided WHO reports the outcome from a predicate the call site four hundred lines below re-derived differently. The verdict is one expression over the plan's discriminant now, and the three series are nameable only inside `cost/semantic_cache_report.ts`."
     },
     {
       "location": "packages/ai/src/gateway/ai_chat_controller.ts:536",
@@ -192,17 +201,18 @@
       "anchorSource": "hand",
       "anchor": "const auditBase = {",
       "lines": 1,
-      "reason": "The line is the third of a comment explaining the attribution base the refusal paths share. Finding 39 is that provider-selection and residency refusals are unaudited and answer a different body shape, so the construct the prose documents, the auditBase object those paths would have to use, is the handle: an edit to it is an edit to the thing the finding is about."
+      "repairedBy": "c864986",
+      "reason": "D13-I6's LOCATION, A `prose` ROW, REPAIRED BY R6 AND STILL OPEN. Its reason named the handle: the line is a comment about the attribution base the refusal paths share, and finding 39 is that provider-selection and residency refusals are unaudited and answer a different body shape, so an edit to `auditBase` is an edit to the thing the finding is about.\n\nBOTH HALVES ARE CLOSED AND THE ANCHOR STAYS. Every refusal on `/ai/chat` is rendered by `renderAiRefusal` and writes a `failed_preflight` row, including the three seams that were wrapped by nothing, and the controller contains ZERO `ctx.response.status(`. What keeps the row open is that `const auditBase = {` is correct and still there: it is what the settled rows read, and the refusal record is a second, narrower object built before the first await. The repair added a record rather than moving this one."
     },
     {
       "location": "packages/ai/src/gateway/ai_chat_controller.ts:740",
       "severity": "medium",
-      "status": "open",
+      "status": "closed",
       "anchorSource": "hand",
-      "anchor": "if (willTrySimilarity && sharedScope !== null && opMac !== null && probeBucket !== null) {",
+      "anchor": "if (sharedScope !== null && opMac !== null && askText !== null && probeBucket !== null) {",
       "lines": 1,
-      "repairedBy": "5f40c48",
-      "reason": "D13-I3's LOCATION, RE-ANCHORED BY B2 AND DELIBERATELY STILL OPEN, and the reason B2 touched it at all is in the fix order: refusing the `maxDistance` pair at boot was supposed to make the semantic-cache double count unreachable rather than fixed, and `acknowledgeInertSimilarityTier` admits exactly that posture on purpose, so the configuration stayed reachable and the row's own instruction, \\\"fix the gate in the same change or the next config that reaches it re-opens the defect\\\", bound.\\n\\nIT WAS LIVE AND THE CODE SAID IT WAS NOT. The call site checked four things and not the retrieval service, so with a distance set and no embedding backend the exact tier reported a miss here and the similarity method reported one on its way out: twice per shareable request, against the invariant stated where `willTrySimilarity` is computed. That method's own docblock calls its missing-service arm \\\"unreachable while `willTrySimilarity` gates the call site on the same fact\\\", and `willTrySimilarity` gated who REPORTS, four hundred lines up. Planted back, the witness reports FOUR misses for two requests, and the case that should have seen it, \\\"a deployment with no embeddings wired degrades to the exact tier\\\", is that exact configuration and wired no metric sink.\\n\\nIT IS NOT CLOSED BECAUSE THE ROW'S PHRASE IS A DIFFERENT MECHANISM. R3 says the four-clause gate becomes a SWITCH ON THE PLAN'S DISCRIMINANT so the two sites cannot disagree, and what landed is a four-clause gate with the right fourth clause. The defect is gone and the mechanism is weaker than the one filed, which is the case the criterion covers: a repair that satisfies the sentence closes, and in doubt the row stays open. D13-I3 owns the switch."
+      "closedBy": "29cadda",
+      "reason": "R3 (D13-I3), and this row was RE-ANCHORED BY B2 and left deliberately open with the sentence it was waiting for: \"R3 says the four-clause gate becomes a SWITCH ON THE PLAN'S DISCRIMINANT so the two sites cannot disagree, and what landed is a four-clause gate with the right fourth clause.\" The switch is what landed here. `plan.kind === 'exact+similarity'` is the whole condition, every precondition the tier has is a member of the arm that carries it, and `plan.retrieval` being required is what DELETED the method's unreachable arm rather than guarding it. There is no fifth clause to add, which is the difference between the defect being gone and the mechanism being the one filed."
     },
     {
       "location": "packages/ai/src/gateway/ai_companion_controller.ts:130",
@@ -297,10 +307,12 @@
     {
       "location": "packages/ai/src/gateway/ai_embed_controller.ts:258",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const sources = batchSources.length > 0 ? batchSources : [null]",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "ed1b074",
+      "reason": "R7 (D13-I7). The anchor is the misinference itself, `const sources = batchSources.length > 0 ? batchSources : [null]`: the failure path reconstructed the fan-out from a DATA variable that says nothing about how many intent rows were written, so a batch refused before the intent stage wrote N failure rows closing zero intent rows. The runner calls `auditFailureFor` once per `OpenedIntent` it recorded, so the expression has nothing to be: there is no N in scope and a receipt cannot be forged from a data variable. The docblock's promise, \"one failure row per document that got an intent row\", is the type's statement now."
     },
     {
       "location": "packages/ai/src/gateway/ai_extract_controller.ts:1144",
@@ -389,8 +401,8 @@
       "anchorSource": "hand",
       "anchor": "const limit = resolveRetrievalLimit(body.limit, retrieval)",
       "lines": 1,
-      "repairedBy": "5f40c48",
-      "reason": "D13-I9's LOCATION RATHER THAN THIS RAIL'S, RE-ANCHORED BY B2 AND DELIBERATELY STILL OPEN. The old anchor was the retrieve parser's own copy of the unclamped fallback, `let limit = retrieval?.defaultLimit ?? DEFAULT_RETRIEVAL_LIMIT`, and B2 replaced it with the one resolver, so the line moved and the row has to be closed or re-derived.\\n\\nIT IS NOT CLOSED BECAUSE R9 NAMES A MECHANISM B2 DID NOT LAND. The substance IS here: the resolver exists once, both call sites read it, the fallback and the request are clamped by one expression, and boot refuses `defaultLimit > maxLimit`. What R9 also asks for is `scripts/check-ai-retrieval-limits.mjs`, a scan holding that the two identifiers appear in one file, and that is not written. B2 landed something different in its place and not a substitute for it: the brand stops an UNMINTED number reaching the store, which R9's scan does not, and the scan stops a THIRD inline resolution, which the brand does not. R9 also names `gateway/retrieval_limits.ts` and the module is `retrieval/retrieval_limit.ts`, singular, because wave 1 moved the directory.\\n\\nSame footing as D13-I5's row, which X5 re-anchored and left open for the same reason: a rail that lands part of another rail's sentence re-anchors and records, it does not close. The anchor is the resolver call, which matches exactly once."
+      "repairedBy": "8742c95",
+      "reason": "D13-I9's LOCATION, RE-ANCHORED BY B2, REPAIRED BY R9 AND STILL OPEN, which is the repaired-in-place class rather than an omission. R9's mechanism landed: `check-ai-retrieval-limits.mjs` holds that `defaultLimit` and `maxLimit` are read only in `retrieval/retrieval_limit.ts`, with the direction that forbids nothing beside it, and the two constants are imported nowhere else either. What keeps the row open is rule 1: the anchor `const limit = resolveRetrievalLimit(body.limit, retrieval)` is the REPAIR and it matches exactly once, so there is nothing to close.\n\nTHE SCAN'S SUBJECT IS WIDER THAN R9's AND IT WENT RED ON THE TREE. R9 scopes the rule to `packages/ai/src/gateway/`, a directory wave 1 deleted, which would have left the chat call site in a sibling nothing read. Scoped to everything but `src/config/` it closes by construction the residue R9 declares open, and its third rule found a real leftover: the chat and retrieve controllers each imported `DEFAULT_RETRIEVAL_LIMIT` and `MAX_RETRIEVAL_LIMIT` and used NEITHER, left behind when B2 moved the resolution out, with lint silent on an unused named import.\n\nAND SECTION 8's DECISION 6 WAS ALREADY ANSWERED BY THE TREE: it recommends the clamp plus a boot WARNING with the hard `fail()` deferred, and B2 landed the hard `fail()` through the `retrieval-limits` ordering relation. The shipped posture is stronger than the recommendation, so there was nothing to take."
     },
     {
       "location": "packages/ai/src/gateway/audit_seam.ts:374",
@@ -532,9 +544,11 @@
       "location": "packages/ai/src/gateway/gate_chain.ts:334",
       "severity": "high",
       "status": "open",
-      "anchorSource": "derived",
-      "anchor": "await chain.auditFailure(base, error)",
-      "lines": 1
+      "anchorSource": "hand",
+      "anchor": "await chain.auditFailureFor(base, null, error)",
+      "lines": 1,
+      "repairedBy": "ed1b074",
+      "reason": "D2-I6's LOCATION, RE-ANCHORED BY R7 AND NOT CLOSED, which is the foreign-row class this census has met twice before. R7 renamed `auditFailure` to `auditFailureFor` so every one of the four in-package implementations was rewritten against the new shape in one change, and the rename moved this row's anchored line without touching its defect.\n\nD2-I6's own coverage row says what it is about and it is not R7's: \"fully covered for a throwing seam, by the wrapper plus the architectural spec pinning `chain.auditFailure`'s single reference. NOT covered: a seam that hangs rather than throws.\" The wrapper is still the wrapper and the hanging seam is still open, so the row stays open under `04-carrier.md` and the anchor moves to the line the rename produced. `D2` has not started.\n\nThe new anchor is the `null` arm rather than the loop, because that is the one of the two calls that matches exactly once: the loop's call is the same text inside a `for`."
     },
     {
       "location": "packages/ai/src/gateway/idempotency.ts:1096",
@@ -1255,10 +1269,12 @@
     {
       "location": "packages/ai/src/services/conversation_memory_service.ts:437",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "return stamp > turnStartedAt",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "25ddf75",
+      "reason": "R10 (D13-I10). The anchor is the inverted tie, `return stamp > turnStartedAt`, which let a write through at the exact millisecond a tombstone was written while `companion_session.ts` dropped it twenty files away with the argument for dropping written above it. One decider now, `blocksWrite`, comparing `ms >= startedAt` over branded marks a call site cannot assemble. `toMillis` is deleted with it, which closes the second reachable fail-open: it answered 0 for a mark that is PRESENT and unparseable as well as for an absent one."
     },
     {
       "location": "packages/ai/src/services/embedding_ingestion_service.ts:265",
@@ -1459,18 +1475,22 @@
     {
       "location": "packages/ai/src/services/retrieval_service.ts:128",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "return { matches: [], model: request.model ?? '', tokens: 0 }",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "4e39fca",
+      "reason": "R2 (D13-I2). The anchor is the invented row: `return { matches: [], model: request.model ?? '', tokens: 0 }` wrote the CLIENT'S asked-for name into a column whose own docblock says it records what the provider reported. The un-dialed arm of `RetrievalResult` has no `model` and no `tokens` to invent now, so the expression the location named cannot be written: both members are gone from the un-narrowed type and the compiler enumerated both in-package readers."
     },
     {
       "location": "packages/ai/src/services/retrieval_service.ts:233",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "embeddedTokens = embedded.tokens",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "c7af97a",
+      "reason": "R1 (D13-I1), the rail's highest-severity finding. The anchor IS the defect: `embeddedTokens = embedded.tokens` sat after the awaited post-dial work and its `finally` read the local on every path including the ones that never reached the assignment, so a metered embed settled at zero on both rails the moment the vector search threw. There is no `embeddedTokens` local in `packages/ai/src` any more: the provider's count is reported inside `dialEmbedding`, between the provider returning and its own `return`, and `TokenLedger.settleBoth()` takes NO argument, so there is nothing left to pass late. `cost?.settleAndRelease(embeddedTokens)` does not compile."
     },
     {
       "location": "packages/ai/src/services/tool_executor.ts:232",

@@ -271,7 +271,12 @@ export function checkSetsAgree(derived, declared) {
   for (const name of derived) {
     if (declared.includes(name)) continue
     problems.push(
-      `\`${name}\` is a config hook that can see an HttpContext and ${ARRAY} does not list it, ` +
+      // THE MESSAGE NAMES THE FILE, and that is not decoration: the mutant corpus filters a
+      // guard's findings to the ones naming the file it planted in, so a message carrying only
+      // the hook name reads as though the guard had stopped catching its own defect. D10 measured
+      // that exact failure in `check-ai-config-consumers.mjs`.
+      `${CONFIG}: \`${name}\` is a config hook that can see an HttpContext and ${ARRAY} does ` +
+        'not list it, ' +
         'so the sharing decision is blind to it. A caller-varying hook the semantic cache has ' +
         'not classified is a control that ran for caller A and is skipped for caller B: add it ' +
         `to the array and classify it in ${TABLE}, which is a compile error until you do.`

@@ -508,8 +508,26 @@ const TOTAL = 183
  * because the module the row says to import from is a named member of
  * `check-ai-validate-config-is-leaf.mjs`'s forbidden set, and the row's reason carries that
  * correction rather than the row quietly standing on a false sentence.
+ *
+ * 92 AFTER D13, WHICH CLOSED EIGHT OF ITS TWELVE AND IS THE MOST ANY RAIL HERE HAS CLOSED. The
+ * arithmetic is worth the sentence for the same reason the 84 was: D10 closed FIVE in its first
+ * half and NONE in its second over four invariants, and D11 moved the counter on ONE of its six
+ * rows. What separates them is still whether round 1 anchored on the defective line or on a
+ * signature, and D13's round anchored on the line nearly everywhere: `embeddedTokens = embedded
+ * .tokens`, `return { matches: [], model: request.model ?? '', tokens: 0 }`,
+ * `return stamp > turnStartedAt` and `const sources = batchSources.length > 0 ? batchSources :
+ * [null]` are each the defect written out, so deleting the defect deleted the anchor.
+ *
+ * THE FOUR THAT DID NOT CLOSE ARE FOUR DIFFERENT REASONS and only the rows carry them. Two,
+ * `ai_retrieve_controller.ts:208` and `ai_chat_controller.ts:2118`, were re-anchored by earlier
+ * rails onto the REPAIR, so their anchors match and rule 1 forbids closing them; what D13 landed
+ * is the mechanism each row said was still owed, a scan and a four-endpoint spec. `:536` is a
+ * `prose` row whose anchored object is correct and stays, because the repair added a second,
+ * narrower attribution record rather than moving this one. And `:490` is the shared replay's own
+ * audit row, which must stay: a replay that served somebody else's answer has to record that it
+ * did, and the defect was one frame earlier, that the request was shareable at all.
  */
-const CLOSED_FLOOR = 84
+const CLOSED_FLOOR = 92
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
@@ -745,8 +763,18 @@ const CLOSED_FLOOR = 84
  *   - `mount_gate.ts:299` is a row whose repair is mostly somebody else's. What made its finding
  *     false is the companion rail's P1 and P3 wiring the handoff's bounds; B7 adds the record that
  *     says so, which its own honesty bound already limited itself to in those words.
+ *
+ * 41 AFTER D13, and the three it adds are three shapes this count has not carried together before.
+ * `ai_chat_controller.ts:536` is a `prose` row gaining a `repairedBy` for the first time, which is
+ * what the field was added for: the line is a comment about the construct the finding is about, the
+ * construct is correct and stays, and the repair is a second record beside it. `:490` is the
+ * ordinary in-place shape, an audit row that must survive a repair one frame earlier than itself.
+ * And `gate_chain.ts:334` is the FOREIGN-ROW shape for the third time in this census: it is
+ * D2-I6's location, D2 has not started, and R7's rename of `auditFailure` moved the anchored line
+ * without touching the defect, so the row is re-anchored and left open rather than closed. Its own
+ * coverage row says what it is about and it is not R7's: a seam that HANGS rather than throws.
  */
-const REPAIRED_FLOOR = 38
+const REPAIRED_FLOOR = 41
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60
