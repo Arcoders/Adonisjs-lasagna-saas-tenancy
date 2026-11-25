@@ -153,6 +153,35 @@ test.group('behavior: the model catalog conformance suite', () => {
     assert.include(problems.join(' '), 'two consecutive calls returned different models')
   })
 
+  test('an admissible catalog followed by an inadmissible one is reported, naming the second call', async ({
+    assert,
+  }) => {
+    // K2 (D12-I2)'s SECOND mutant, and this case exists because the plant for it SURVIVED. The
+    // defect at `conformance.ts:726` is an outcome whose failing arm was dropped: the second read
+    // came back inadmissible, `if (secondAdmitted.ok)` was false, and the determinism comparison
+    // vanished rather than reporting. `foldOutcome` makes the arm a compile error, so the repair
+    // landed; what did not exist was anything that would notice if somebody passed the fold a
+    // throwaway accumulator. The document names this mutant and the suite had no witness for it,
+    // which is the inverse of the shape D13 measured twice: there the plant was wrong, here the
+    // plant is right and the witness was missing.
+    let calls = 0
+    const problems = await checkModelCatalogBehavior({
+      catalog: resolverOf(async () => {
+        calls += 1
+        return calls === 1
+          ? { models: [ENTRY] }
+          : ({ models: [{ ...ENTRY, status: 'retired' }] } as never)
+      }),
+      tenant: fakeTenant,
+      expectModel: 'm-1',
+    })
+    assert.isAbove(calls, 1, 'the suite never asked a second time')
+    // The LABEL is what makes it the second call rather than the first, which is the whole of what
+    // `foldOutcome`'s first parameter buys: the same production entry is called twice and the two
+    // reports have to be told apart.
+    assert.include(problems.join(' '), 'the catalog, asked again')
+  })
+
   test('a resolver that answers on an aborted signal is caught', async ({ assert }) => {
     const problems = await checkModelCatalogBehavior({
       catalog: ignoringAbort(async () => ({ models: [ENTRY] })),

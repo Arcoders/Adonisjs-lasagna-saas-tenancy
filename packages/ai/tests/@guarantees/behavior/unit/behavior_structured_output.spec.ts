@@ -160,6 +160,36 @@ test.group('behavior: the host’s own parseOutput', () => {
     if (outcome.ok) assert.deepEqual(outcome.value, { number: 'A-1', total: '1.00' })
   })
 
+  test('a parser that ERASES the answer is refused, and not re-asked', async ({ assert }) => {
+    // K1 (D12-I1). `admitParserReturn` is the rule and this is its production half: the return
+    // REPLACES the answer, so a validator handing back `{}` turned an extraction into nothing
+    // and the only signal was an empty audit row. Nothing on either side compared the two.
+    //
+    // `schema_unusable` AND NOT `schema_invalid`, which is the decision rather than the shape: a
+    // parser that erases the answer erases it again on the next attempt, so the re-askable arm
+    // would buy a paid re-ask per configured repair and blame the model for the host's parser,
+    // which is the correction `CHECK_FAILURE_ARMS` records one screen up.
+    const outcome = await validate('{"number":"A-1","total":"1.00"}', {
+      parseOutput: parser(() => ({})),
+    })
+    assert.isFalse(outcome.ok)
+    if (!outcome.ok) assert.equal(outcome.rejection, 'schema_unusable')
+  })
+
+  test('and a parser that restructures rather than erasing is still accepted', async ({
+    assert,
+  }) => {
+    // THE ANTI-OVER-FIRE HALF, and it is the case that REFUTED K1's second erasure clause. The
+    // invariant reads "zero own keys where `input` carried keys, OR ONE DROPPING EVERY TOP-LEVEL
+    // KEY", and `config/output_parser.ts` explicitly permits a parser to coerce, restructure and
+    // add derived fields. Implemented as written, the sibling case below went red: it shares no
+    // top-level key with its input and is a parser doing its job.
+    const outcome = await validate('{"number":"A-1","total":"1.00"}', {
+      parseOutput: parser(() => ({ ok: true })),
+    })
+    assert.isTrue(outcome.ok)
+  })
+
   test('what it returns is sanitized on the way back too', async ({ assert }) => {
     const outcome = await validate('{"number":"A-1","total":"1.00"}', {
       parseOutput: parser(() => JSON.parse('{"ok":true,"nested":{"__proto__":{"bad":true}}}')),

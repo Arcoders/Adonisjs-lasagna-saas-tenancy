@@ -77,8 +77,17 @@ export const HARNESS = 'packages/ai/src/testing/conformance.ts'
 /** The module that owns the carrier and the only mints. */
 export const CARRIER = 'packages/ai/src/testing/seam_problem.ts'
 
-/** Where a seam's contract version is declared. The derivation's whole subject. */
-export const CONFIG_DIR = 'packages/ai/src/config'
+/**
+ * Where the derivation looks for a seam's contract version.
+ *
+ * `packages/ai/src` AND NOT `packages/ai/src/config`, which is the correction a plant forced. The
+ * first version scanned the config directory, because that is where the five host seams declare
+ * theirs, and the PROVIDER seam declares `AI_CONTRACT_VERSION` in `src/runtime/contract_version.ts`.
+ * So the one seam whose location this rail actually files, `conformance.ts:44`, was the one seam
+ * the derived rule could not see, and the plant that puts the harness's paraphrase of the
+ * streaming gate back where `admitAIProvider` is called passed the whole scan.
+ */
+export const SRC_DIR = 'packages/ai/src'
 
 /** The data file rule 1 reads. Named, because its three deferred rows are the point of it. */
 export const SEAMS_FILE = 'packages/ai/conformance-seams.json'
@@ -96,7 +105,7 @@ export function declaredSeams(files) {
   const seams = []
   for (const file of files) {
     const path = file.path.replace(/\\/g, '/')
-    if (!path.startsWith(`${CONFIG_DIR}/`) || !path.endsWith('.ts')) continue
+    if (!path.startsWith(`${SRC_DIR}/`) || !path.endsWith('.ts')) continue
     const source = ts.createSourceFile(path, file.source, ts.ScriptTarget.Latest, true)
     source.forEachChild((node) => {
       if (!ts.isVariableStatement(node)) return
@@ -122,6 +131,29 @@ export function importedNames(source) {
     for (const element of bindings.elements) names.add(element.name.text)
   })
   return names
+}
+
+/**
+ * Every identifier the harness CALLS. The half rule 1 was missing.
+ *
+ * An import is a declared edge and a call is a use, and the plant that separated them is the one
+ * this rule exists for: putting the harness's paraphrase of the streaming gate back where
+ * `admitAIProvider(provider)` is called leaves the import standing, leaves the per-function mint
+ * COUNT unchanged, because a paraphrase replaces an admission one for one, and leaves every rule
+ * green. `feedback_verify_symbol_is_used_not_just_present` is the house name for this: a grep that
+ * finds the symbol proves it EXISTS, not that it is used.
+ */
+export function calledNames(source) {
+  const file = ts.createSourceFile(HARNESS, source, ts.ScriptTarget.Latest, true)
+  const called = new Set()
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      called.add(node.expression.text)
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(file, visit)
+  return called
 }
 
 /** Every top-level function the harness declares. */
@@ -190,7 +222,7 @@ export function checkSeamsAreAccountedFor(input) {
     if (!names.has(name)) {
       problems.push(
         `${SEAMS_FILE}: the row for \`${name}\` names no \`*_CONTRACT_VERSION\` export under ` +
-          `${CONFIG_DIR}. Either the seam is gone and the row goes with it, or the derivation ` +
+          `${SRC_DIR}. Either the seam is gone and the row goes with it, or the derivation ` +
           'stopped seeing it, which would make every other row read as covered over nothing.'
       )
     }
@@ -202,6 +234,7 @@ export function checkSeamsAreAccountedFor(input) {
   }
   const functions = declaredFunctions(harness)
   const imported = importedNames(harness)
+  const called = calledNames(harness)
 
   for (const row of rows.values()) {
     if (typeof row.deferred === 'string') {
@@ -236,6 +269,16 @@ export function checkSeamsAreAccountedFor(input) {
           `${HARNESS}: \`${row.contractVersion}\` names \`${entry}\` as a production entry point ` +
             'and this module does not import it. That is the whole of K1: a conformance checker ' +
             'that does not call the production rule is not a contract, it is a second opinion.'
+        )
+        continue
+      }
+      if (!called.has(entry)) {
+        problems.push(
+          `${HARNESS}: \`${row.contractVersion}\` names \`${entry}\` as a production entry point, ` +
+            'this module imports it and CALLS IT NOWHERE. An import is a declared edge and a call ' +
+            'is a use: the plant this half exists for puts the harness\'s own paraphrase back ' +
+            'where the admission was called and leaves the import standing, which every other ' +
+            'rule here passes over.'
         )
       }
     }
@@ -439,10 +482,10 @@ function selfTest() {
 
   const f = (path, source) => ({ path, source })
   const configFile = f(
-    `${CONFIG_DIR}/widget.ts`,
+    `${SRC_DIR}/config/widget.ts`,
     "export const WIDGET_CONTRACT_VERSION = 1\nexport const NOT_A_SEAM = 2\n"
   )
-  const secondConfig = f(`${CONFIG_DIR}/gadget.ts`, 'export const GADGET_CONTRACT_VERSION = 1\n')
+  const secondConfig = f(`${SRC_DIR}/config/gadget.ts`, 'export const GADGET_CONTRACT_VERSION = 1\n')
   const carrier = f(CARRIER, 'class MintedSeamProblem {}\nexport type SeamProblem = MintedSeamProblem\n')
   const harnessSource =
     "import { admitWidget } from '../widgets/admit.js'\n" +
@@ -458,14 +501,14 @@ function selfTest() {
     seams: [
       {
         contractVersion: 'WIDGET_CONTRACT_VERSION',
-        module: `${CONFIG_DIR}/widget.ts`,
+        module: `${SRC_DIR}/config/widget.ts`,
         conformance: 'checkWidgetConformance',
         behavior: 'checkWidgetBehavior',
         entries: ['admitWidget'],
       },
       {
         contractVersion: 'GADGET_CONTRACT_VERSION',
-        module: `${CONFIG_DIR}/gadget.ts`,
+        module: `${SRC_DIR}/config/gadget.ts`,
         deferred:
           'No conformance suite at all, and a host implementing this seam has nothing to run.',
       },
@@ -487,9 +530,21 @@ function selfTest() {
     declaredSeams([configFile]).length === 1
   )
   check(
-    'the derivation ignores a contract version outside src/config',
-    declaredSeams([f('packages/ai/src/egress/x.ts', 'export const X_CONTRACT_VERSION = 1\n')])
-      .length === 0
+    'the derivation reads a contract version ANYWHERE under src, which a plant forced',
+    declaredSeams([f('packages/ai/src/runtime/x.ts', 'export const X_CONTRACT_VERSION = 1\n')])
+      .length === 1
+  )
+  check(
+    'and ignores one outside the package',
+    declaredSeams([f('packages/sol/src/x.ts', 'export const X_CONTRACT_VERSION = 1\n')]).length ===
+      0
+  )
+  check(
+    'THE MUTANT FAILS: an entry point imported and called NOWHERE',
+    checkSeamsAreAccountedFor({
+      ...clean,
+      harness: harnessSource.replace('  return admitWidget()\n', '  return []\n'),
+    }).some((p) => p.includes('CALLS IT NOWHERE'))
   )
   check(
     'A SEAM WITH NO ROW FAILS',

@@ -32,32 +32,52 @@
   "derivedFrom": "packages/ai/src/config/*.ts exports matching *_CONTRACT_VERSION",
   "seams": [
     {
+      "contractVersion": "AI_CONTRACT_VERSION",
+      "module": "packages/ai/src/runtime/contract_version.ts",
+      "conformance": "checkAIProviderConformance",
+      "behavior": "checkAIProviderConformance",
+      "entries": ["admitAIProvider"],
+      "_": [
+        "THE SEAM THE DERIVATION COULD NOT SEE, and a plant is what found it. The other six",
+        "declare their contract version under `src/config`, where the first version of the",
+        "scan looked; the provider declares `AI_CONTRACT_VERSION` in",
+        "`src/runtime/contract_version.ts`, so the one seam this rail actually files a",
+        "location for, `conformance.ts:44`, was the one seam no derived rule reached. The",
+        "derivation is over `packages/ai/src` now.",
+        "",
+        "`conformance` and `behavior` NAME THE SAME FUNCTION, which is honest rather than a",
+        "placeholder: a provider is judged without a network, so there is no behavioural half",
+        "to have, which is why `checkAIProviderConformance` is synchronous where the four seam",
+        "checkers come in pairs."
+      ]
+    },
+    {
       "contractVersion": "IMAGE_PREPARER_CONTRACT_VERSION",
       "module": "packages/ai/src/config/image_preparer.ts",
       "conformance": "checkImagePreparerConformance",
       "behavior": "checkImagePreparerBehavior",
-      "entries": ["prepareImage", "admitPreparedPart", "resolveVisionSettings"]
+      "entries": ["admitSeamContract", "prepareImage", "admitPreparedPart", "resolveVisionSettings"]
     },
     {
       "contractVersion": "DOCUMENT_PAGINATOR_CONTRACT_VERSION",
       "module": "packages/ai/src/config/document_paginator.ts",
       "conformance": "checkDocumentPaginatorConformance",
       "behavior": "checkDocumentPaginatorBehavior",
-      "entries": ["paginateDocument", "resolveDocumentSettings"]
+      "entries": ["admitSeamContract", "paginateDocument", "resolveDocumentSettings"]
     },
     {
       "contractVersion": "OUTPUT_PARSER_CONTRACT_VERSION",
       "module": "packages/ai/src/config/output_parser.ts",
       "conformance": "checkOutputParserConformance",
       "behavior": "checkOutputParserBehavior",
-      "entries": ["admitParserReturn"]
+      "entries": ["admitSeamContract", "admitParserReturn"]
     },
     {
       "contractVersion": "MODEL_CATALOG_CONTRACT_VERSION",
       "module": "packages/ai/src/config/model_catalog.ts",
       "conformance": "checkModelCatalogConformance",
       "behavior": "checkModelCatalogBehavior",
-      "entries": ["resolveModelCatalog", "resolveModelCatalogSettings"]
+      "entries": ["admitSeamContract", "resolveModelCatalog", "resolveModelCatalogSettings"]
     },
     {
       "contractVersion": "FIELD_PREDICATE_CONTRACT_VERSION",

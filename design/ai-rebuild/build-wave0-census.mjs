@@ -89,8 +89,8 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
  */
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
-  takenAt: '2026-11-24',
-  atSpecFiles: 365,
+  takenAt: '2026-11-25',
+  atSpecFiles: 368,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -553,7 +553,36 @@ export const HARVEST = {
   //
   // sol unchanged at 809 and at its declared floor of five with the same five names, re-measured
   // rather than carried forward.
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3119 },
+  //
+  // 3159 after D12, over THREE new spec files and forty cases, re-measured rather than carried
+  // forward. The three are worth naming individually, because two of them exist only because
+  // something was MISSING rather than wrong, which is a different reason from the usual one.
+  //
+  // `behavior_document_paginator_conformance.spec.ts` is the one K4 opens with and it is the
+  // sharpest absence this rail found: the control the invariant publishes is
+  // `grep -rln "checkDocumentPaginatorBehavior" packages/ai/tests` returning NOTHING while the
+  // same grep for each of the other three behavioural checkers returns one file. So that location
+  // was not behind an inert guard, it was behind no guard, and the only way to demonstrate the
+  // defect was to write the file first and watch one of its ten cases fail against the shipped
+  // comparator.
+  //
+  // `security_image_metadata_refused.spec.ts` carries both halves of K3's posture, and neither
+  // alone is the acceptance: a host-prepared image carrying metadata must be REFUSED, and an
+  // EXIF-bearing phone JPEG with no preparer must be ADMITTED. The second is the case that goes
+  // red the day somebody makes the posture uniform, which is the only mechanism there can be
+  // against a change that reads as a security improvement.
+  //
+  // `behavior_ai_image_metadata_check.spec.ts` is the posture doctor check, which exists at all
+  // because the check K3 specifies cannot work: it asks for a count of images shipped unverified
+  // and `tenant:doctor` runs in a CLI process whose counters are fresh, so that reads zero on
+  // every deployment forever.
+  //
+  // Four more cases landed in files that already existed and two of them are the measurement:
+  // K2's "an admissible catalog followed by an inadmissible one" exists because the plant for it
+  // SURVIVED on a suite that had no witness for the mutant the document names, and the two
+  // erasure cases exist on BOTH sides of the parser seam because the gap table's row says the
+  // defect was "caught by neither side".
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3159 },
 }
 
 /**

@@ -142,6 +142,52 @@ test.group('behavior: output parser conformance, the half that matters', () => {
     assert.match(problems[0] ?? '', /parseOutput must return an object/)
   })
 
+  test('catches a parser that ERASES the answer, which neither side could see before', async ({
+    assert,
+  }) => {
+    // K1 (D12-I1)'s third positive mutant, and the gap table's row whose production side did not
+    // exist: "`admitParserReturn`, which does not exist", with the consequence that "a parser that
+    // erases the answer is caught by neither side". `runHostParser` already held the input as
+    // `safe` and never compared the two, and the whole return becomes the answer, so a parser
+    // handing back `{}` replaced an extraction with nothing and the only signal was an empty audit
+    // row. `behavior_structured_output.spec.ts` carries the production half of this case.
+    const problems = await checkOutputParserBehavior(
+      fixtures(
+        almost(({ value }) => {
+          if (typeof (value as Record<string, unknown>).total !== 'string') {
+            throw new Error('total is required')
+          }
+          return {}
+        })
+      )
+    )
+    assert.lengthOf(problems, 1)
+    assert.match(problems[0] ?? '', /no keys at all/)
+  })
+
+  test('catches a parser that ERASES the answer, which neither side could see before', async ({
+    assert,
+  }) => {
+    // K1 (D12-I1)'s third positive mutant, and the gap table's row whose production side did not
+    // exist: "`admitParserReturn`, which does not exist", with the consequence that "a parser that
+    // erases the answer is caught by neither side". `runHostParser` already held the input as
+    // `safe` and never compared the two, and the whole return becomes the answer, so a parser
+    // handing back `{}` replaced an extraction with nothing and the only signal was an empty audit
+    // row. `behavior_structured_output.spec.ts` carries the production half of this case.
+    const problems = await checkOutputParserBehavior(
+      fixtures(
+        almost(({ value }) => {
+          if (typeof (value as Record<string, unknown>).total !== 'string') {
+            throw new Error('total is required')
+          }
+          return {}
+        })
+      )
+    )
+    assert.lengthOf(problems, 1)
+    assert.match(problems[0] ?? '', /no keys at all/)
+  })
+
   test('catches a parser that ignores an aborted signal', async ({ assert }) => {
     const problems = await checkOutputParserBehavior(
       fixtures({

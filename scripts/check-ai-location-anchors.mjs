@@ -526,8 +526,29 @@ const TOTAL = 183
  * narrower attribution record rather than moving this one. And `:490` is the shared replay's own
  * audit row, which must stay: a replay that served somebody else's answer has to record that it
  * did, and the defect was one frame earlier, that the request was shareable at all.
+ *
+ * 101 AFTER D12, WHICH CLOSED NINE OF ITS TEN, and that is a higher rate than D13's eight of
+ * twelve. The arithmetic says the same thing it has said four times now and it is still a property
+ * of how ROUND 1 WROTE ITS ROWS rather than of how much a rail repairs: eight of these ten anchors
+ * are the defective line written out, `if (!sample) return undefined`,
+ * `comparisons[leaf.path] ?? 'exact'`, `if (first === null) return problems`,
+ * `return left.every((page, index) => page.kind === right[index]?.kind)`, so deleting the defect
+ * deleted the anchor. D10 anchored four of its own on SIGNATURES and closed none of them.
+ *
+ * WHAT IS WORTH MORE THAN THE NUMBER IS THAT SEVEN OF THE NINE SIT IN ONE FILE, which is the
+ * shape of this rail rather than a coincidence: `testing/conformance.ts` held a second, weaker
+ * copy of five admission rules, so the round filed five locations in it and one repoint closed
+ * them together. `12-conformance-and-guards.md` says it in one line, that a conformance checker
+ * which does not call the production gate is not a contract but a second opinion, and the count is
+ * what that sentence looks like applied once.
+ *
+ * AND THE ONE THAT DID NOT CLOSE IS THE SHAPE THIS FILE KEEPS WARNING ABOUT. `eval_score.ts:182`
+ * is repaired in place: its anchor is the `Object.entries(comparisons)` loop header, UNCHANGED
+ * TEXT that moved into `resolveComparisons`, so rule 2 forbids closing it while what is false
+ * about the location is now its claim rather than its line. Only the row's reason tells it apart
+ * from a row nobody touched, which is why `REPAIRED_FLOOR` exists.
  */
-const CLOSED_FLOOR = 92
+const CLOSED_FLOOR = 101
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
@@ -773,8 +794,16 @@ const CLOSED_FLOOR = 92
  * D2-I6's location, D2 has not started, and R7's rename of `auditFailure` moved the anchored line
  * without touching the defect, so the row is re-anchored and left open rather than closed. Its own
  * coverage row says what it is about and it is not R7's: a seam that HANGS rather than throws.
+ *
+ * 42 AFTER D12, AND THE ONE IT ADDS IS THE CHEAPEST POSSIBLE INSTANCE OF WHY THIS COUNT EXISTS.
+ * `eval_score.ts:182` and `:195` are two ends of ONE loop, and the rail repaired both in one
+ * change: `:195` was the `?? 'exact'` and it is gone, so it closes, while `:182` is the loop header
+ * that walks the overrides, which is unchanged TEXT that moved into `resolveComparisons` and still
+ * matches exactly once. The same commit, the same repair, the same function, and one row closes
+ * while the other cannot. The reader who trusts the closed count here learns that half of K7
+ * landed; the reader who reads the rows learns that all of it did.
  */
-const REPAIRED_FLOOR = 41
+const REPAIRED_FLOOR = 42
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

@@ -10,10 +10,10 @@
   "frozenRef": "e861abd",
   "counts": {
     "total": 183,
-    "open": 91,
-    "closed": 92,
-    "byHand": 107,
-    "repaired": 41
+    "open": 82,
+    "closed": 101,
+    "byHand": 116,
+    "repaired": 42
   },
   "rows": [
     {
@@ -926,10 +926,12 @@
     {
       "location": "packages/ai/src/isthmus/ai_metric_counters.ts:514",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (!sample) return undefined",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "84706ad",
+      "reason": "K6 (D12-I6). The anchor IS the defect: `if (!sample) return undefined` folded FOUR facts onto one value, no reader wired, a reader answering nothing, one answering a non-finite number and one that threw, while the family's help text assigned absence exactly one meaning. `AiReplicationReading` is three states and `AiReplicationLagSample` is gone, so every `return undefined` stopped compiling. THE MECHANISM IS AN ANNOTATED HELPER AND IT WAS RUN, NOT READ: the invariant claimed a fourth member \"fails to typecheck\" and imported K4's rating while leaving K4's CONDITION behind, and a probe under this package's own compilerOptions showed the statement-position switch this site had is CLEAN with no diagnostic while the annotated helper is `TS2366`. `FAMILY_HELP` gains a required `absence` with FOUR members where the document writes three, because emitted for one of three wired states the lag family's absence is not single-caused and `unwired_only` would have been false of it."
     },
     {
       "location": "packages/ai/src/jobs/ai_batch_job.ts:226",
@@ -1549,58 +1551,72 @@
     {
       "location": "packages/ai/src/testing/conformance.ts:281",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "return left.every((page, index) => page.kind === right[index]?.kind)",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "cd5ab0e",
+      "reason": "K4 (D12-I4). The anchor IS the defect: `samePageShapes` compared `page.kind` and the array length and nothing else, so for a homogeneous document, the normal case for a text-extracted or a rasterised PDF, the determinism check degraded to a page COUNT comparison and five text pages returned in a different order every run reported nothing. `samePages` switches exhaustively over the union with no `default:` arm and compares `page.text`, or `(kind, mediaType, bytes.length)` for an image page, in sequence. WHAT MADE THIS DEMONSTRABLE AT ALL was writing the spec that did not exist: the control the invariant publishes is `grep -rln \"checkDocumentPaginatorBehavior\" packages/ai/tests` returning nothing while the same grep for each of the other three behavioural checkers returns one file, so this location was not behind an inert guard but behind NO guard, and ten cases landed with one of them red against the shipped comparator before a line moved. Both halves of the compile claim were run rather than read: a third `DocumentPage` kind is `TS2366` at the annotated `.every` callback, and with the annotation removed and the same third kind planted `tsc --noEmit` over the package is CLEAN."
     },
     {
       "location": "packages/ai/src/testing/conformance.ts:367",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "problems.push(...checkPreparedShape(turned, 'rotated'))",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "70ad286",
+      "reason": "K3 (D12-I3). The anchor is the rotated image's `checkPreparedShape` push, and that helper is deleted: it reproduced four of `admitReturnedImage`'s checks and had no opinion at all about the per-image byte bound, the pixel ceilings, the long-edge FLOOR or the per-request totals, which is why the gap table's third row read \"Nothing at all\" against the part admission. The harness calls `prepareImage` and then `admitPreparedPart` with the accumulator, mirroring `#prepareImages`'s loop, so a preparer downsampling below `minImageLongEdgePx` is reported here instead of at request time. K1 landed the repoint and K3 the deletion, which is the fix order rather than a divergence."
     },
     {
       "location": "packages/ai/src/testing/conformance.ts:44",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (\n    provider.capabilities?.tools !== undefined &&",
-      "lines": 2
+      "lines": 2,
+      "closedBy": "030818d",
+      "reason": "K1 (D12-I1). The anchor is one of the four hand-rolled provider shape checks, and `checkAIProviderConformance`'s admission half is `admitAIProvider` now, the predicate `register()` itself reads. What the harness had was a paraphrase of the streaming gate, no contract-version comparison for a provider at all, and NOTHING for the asymmetry this registry turns on: `checkContractCompat` warns an absent version while `assertContractCompat` throws only on `fail`, so an unversioned TOOL-CARRYING provider walked past the version gate and was thrown out by `assertShape` one line later. A host passed conformance and failed the deploy, which is the sentence `03-public-surface.md` says a conformance checker exists to prevent, and a new case asserts the harness and `register` on that provider together."
     },
     {
       "location": "packages/ai/src/testing/conformance.ts:451",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (matchImageSignature(bytes, BUILTIN_AI_IMAGE_SIGNATURES) !== 'image/jpeg') return []",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "70ad286",
+      "reason": "K3 (D12-I3). The anchor is `checkMetadataStripped`'s JPEG-only early return, and the whole function is deleted. Two facts sat under this one line. It returned an empty problem list both for an image it had verified and for one whose format it could not read, so \"I did not look\" and \"I looked and it was clean\" were one value, which `MetadataState`'s third member separates. And it was the ONLY EXIF-detecting code in the satellite, so a host who never ran the suite shipped GPS coordinates to a vendor with nothing noticing: production reads the metadata now, on both of `prepareImage`'s return sites including the one `admitReturnedImage` never crosses, which was the review's fatal finding about the first draft's mechanism. The reader is stronger in two directions the old one could not reach: it walks the JPEG segment chain instead of raw-scanning 64 KiB for six bytes that occur inside compressed scan data by coincidence, and it reads PNG and WebP, which the old one returned early for."
     },
     {
       "location": "packages/ai/src/testing/conformance.ts:582",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (returned !== undefined && returned !== null && typeof returned !== 'object') {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "030818d",
+      "reason": "K1 (D12-I1). The anchor is the parser-return check, and this is the gap table's row whose production side DID NOT EXIST: the table reads \"`admitParserReturn`, which does not exist\", and its consequence is that a parser erasing the answer was caught by neither side. `runHostParser` already held the input as `safe` and never compared the two, and the whole return becomes the answer, so a parser handing back `{}` replaced an extraction with nothing and the only signal was an empty audit row. THE RULE IS NARROWER THAN THE INVARIANT WROTE IT, and a shipped spec refuted the second clause: \"one dropping every top-level key of `input`\" refuses exactly the restructure `config/output_parser.ts` documents the seam as permitting, and `behavior_structured_output.spec.ts`'s \"what it returns is sanitized on the way back too\" went red under it. `answer_erased` routes to `unusable` rather than to the re-askable arm, because a parser that erases the answer erases it again on the next attempt."
     },
     {
       "location": "packages/ai/src/testing/conformance.ts:706",
       "severity": "high",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (first === null) return problems",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "030818d",
+      "reason": "K2 (D12-I2). The anchor IS the collision: `resolveOrExplain` returned `Promise<unknown>` and a bare `null` from its catch, so `if (first === null)` could not tell a refusal from a resolver that ANSWERED `null`. It was one of three copies of one helper, written correctly twice and wrong once, and the sentinel half is genuinely inexpressible now: there is no `T | null` left for a resolved `null` to collide with, because `resolveModelCatalog` returns a `ModelCatalogOutcome` and a resolver answering `null` reaches `admitModelCatalog` and is refused by the rule the router uses. The panel's mitigation that the seam is TYPED `Promise<ModelCatalog>` is irrelevant in both directions: this repository's own spec bypasses it with `as never`, and `row?.catalog ?? null` typechecks whenever a Lucid column is `any`."
     },
     {
       "location": "packages/ai/src/testing/conformance.ts:726",
       "severity": "medium",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "if (secondAdmitted.ok) {",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "030818d",
+      "reason": "K2 (D12-I2), the discarded-arm half. The anchor is `if (secondAdmitted.ok) {`, an outcome whose failing arm was dropped in silence: a second catalog read that came back inadmissible made the determinism comparison vanish rather than report. The four sites go through `foldOutcome` now, whose handler object requires BOTH `onOk` and `onRefused`, so this one is a compile error rather than a discipline. HONEST WEAK MECHANISM for the future, in the invariant's own words: nothing in TypeScript forbids a fifth `if (o.ok)` with no else. What it buys is that the existing four went by compile error and that the correct form is now SHORTER than the incorrect one. The scan that claimed to forbid the fifth is deleted rather than reworded, because `const { ok } = outcome`, `outcome['ok']`, `== null` and `!('detail' in outcome)` each defeat it in one line, and a scan four one-liners defeat is worse than an honest absence."
     },
     {
       "location": "packages/ai/src/testing/eval_score.ts:182",
@@ -1608,15 +1624,19 @@
       "status": "open",
       "anchorSource": "derived",
       "anchor": "for (const [path, comparison] of Object.entries(comparisons)) {",
-      "lines": 1
+      "lines": 1,
+      "repairedBy": "adc438e",
+      "reason": "K7 (D12-I7), repaired without its anchored line moving, and the anchor is why. This row and `:195` are two ends of ONE loop: the validation pass here already walked every entry of `comparisons` and already held `schema.exactFields`, while the leaf set it needed was built one line below at `:193`, so filing them as two patches produces a validation pass that checks two of the three ways an override can be wrong. The anchor is the loop header, `for (const [path, comparison] of Object.entries(comparisons))`, which is UNCHANGED TEXT that moved into `resolveComparisons` and still matches exactly once, so rule 2 forbids closing it. What is false about this location now is its claim rather than its line: the pass rejects all three mis-declarations, a contradiction of an `x-exact` mark, a key inside this schema's root namespace matching no declared leaf, and a key from another namespace, and it is the only reader of the overrides rather than the first of two. Same footing as `tool_executor.ts:346` and `define_config.ts:1367`, which only the rows' reasons tell apart from a row nobody touched."
     },
     {
       "location": "packages/ai/src/testing/eval_score.ts:195",
       "severity": "low",
-      "status": "open",
-      "anchorSource": "derived",
+      "status": "closed",
+      "anchorSource": "hand",
       "anchor": "const comparison: EvalComparison = exact ? 'exact' : (comparisons[leaf.path] ?? 'exact')",
-      "lines": 1
+      "lines": 1,
+      "closedBy": "adc438e",
+      "reason": "K7 (D12-I7). The anchor IS the defect: `comparisons[leaf.path] ?? 'exact'` made a mis-addressed override indistinguishable from an absent one, so an override aimed at `lines[0].amount` where the declared leaf is the index-free `lines[].amount` was dropped in silence and the field scored `exact`, which on an amount is the comparison that reports a changed figure as a match. `resolveComparisons` is the only reader now and every key lands in exactly one of three buckets. The refusal is NARROWED to this schema's namespace, which is the review's correction: `EvalExpectation` is per document and carries its own schema name, so a host holding one shared `comparisons` map across sibling schemas scores correctly today and is traced on `foreignComparisons` rather than refused."
     },
     {
       "location": "packages/ai/src/types/model_catalog.ts:107",

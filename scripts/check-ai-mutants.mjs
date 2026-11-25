@@ -98,6 +98,7 @@ import {
   readMountFile,
   MOUNT_MODULE,
 } from './check-ai-route-chain-parsed.mjs'
+import { checkSeamsAreAccountedFor } from './check-ai-conformance-mints-problems.mjs'
 import {
   checkReadRowsNameARealReader,
   readConsumerTable,
@@ -716,6 +717,22 @@ export const AUDITOR_ADAPTERS = {
   // silent, which is what a `none` arm needs from it.
   'check-ai-chat-refusal-terminus.mjs:checkChatRendersNothing': (files) =>
     checkChatRendersNothing(files),
+  // K1 (D12-I1). IT OVERLAYS AND IT SUPPLIES THE SEAMS FILE FROM DISK, for the reason the two
+  // adapters below it have: rule 1's subject is DERIVED, from every `*_CONTRACT_VERSION` export
+  // under `packages/ai/src` held against `conformance-seams.json`, so handed the planted file
+  // alone it reports all eight seams as having no export and the real finding arrives beside eight
+  // that name the data file rather than a path. A seams file supplied by the corpus would be worse
+  // still: the rule would be judged against a table nobody ships.
+  'check-ai-conformance-mints-problems.mjs:checkSeamsAreAccountedFor': (files) => {
+    const overlaid = overlayAiSrc(files)
+    return checkSeamsAreAccountedFor({
+      files: overlaid,
+      seams: JSON.parse(readFileSync(join(ROOT, 'packages/ai/conformance-seams.json'), 'utf8')),
+      harness: overlaid.find(
+        (file) => file.path.replace(/\\/g, '/') === 'packages/ai/src/testing/conformance.ts'
+      )?.source,
+    })
+  },
   // R9 (D13-I9). Identity: it judges each file it is handed for a read of the two retrieval knobs.
   'check-ai-retrieval-limits.mjs:checkNoForeignRead': (files) => checkNoForeignRead(files),
   // R10 (D13-I10). Its subject is the two declared consumers, so it fires on a plant in either
