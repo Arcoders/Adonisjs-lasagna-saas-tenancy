@@ -49,7 +49,18 @@ export type {
 // import before these lines is what it can import after. What changes is that a signature naming one
 // of these is nameable by the host that has to satisfy it, which is the only reason a published
 // signature may mention a type at all.
-export type { AIProviderName } from '../config/define_config.js'
+// K1 (D12-I1) ADDS `AIVisionConfig` TO THIS SET, and what put it here is the mechanism the block
+// above describes rather than a judgement: `ImagePreparerFixtures` gained a required
+// `config: AIVisionConfig`, so api-extractor wrote `ae-forgotten-export` into the golden and
+// ABI-02 refused the run. A host has to satisfy that field, so a host has to be able to name its
+// type. Publishing a field publishes its vocabulary, which is what B5 measured for
+// `parseAiMiddleware` and B2 for `RetrievalLimit`.
+export type {
+  AIImageSignature,
+  AIImageSignatureClause,
+  AIProviderName,
+  AIVisionConfig,
+} from '../config/define_config.js'
 export type {
   CompiledExtractSchema,
   ExtractPathStep,

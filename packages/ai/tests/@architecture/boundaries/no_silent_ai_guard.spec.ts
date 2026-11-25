@@ -126,15 +126,26 @@ test.group('architectural: no silent AI guard', () => {
 
 test.group('architectural: AI guard registry contract', () => {
   test('every guardFile exists and contains an emit call', ({ assert }) => {
+    // IT PINNED A SPELLING AND NOT THE RULE, and K1 (D12-I1) is what showed it. The assertion was
+    // `emitAiGuardEvent('<id>'`, the id ADJACENT to the call, and `ai_provider_registry.ts` emits
+    // `guard.ai_streaming_capability` through `GUARD_BY_PROVIDER_REFUSAL`, a total
+    // `Record<AIProviderRefusal, AiGuardId | null>`, so that a refusal added without a decision
+    // about guards does not compile. The emission still happens, in the same file, with the same
+    // id, at the same point before the throw: what moved is that the id is a value in a table
+    // rather than a literal in the argument. That is the class D4 measured in two guards of its
+    // own, a rule about where the characters sit standing in for a rule about what the file does.
+    //
+    // THE TWO HALVES ARE SEPARATE NOW, and the cost of the second is stated rather than implied: a
+    // file carrying the id only in prose beside an unrelated emit would pass. What carries the
+    // real weight is the behavioural witness next door, `TRIP_MATRIX`'s recipe per guard id, which
+    // DRIVES the refusal and asserts the dispatch: for this guard it registers a non-streaming
+    // provider and watches the event. A text scan cannot do that and should not pretend to.
     for (const entry of AI_GUARD_REGISTRY) {
       const full = join(AI_ROOT, entry.guardFile)
       assert.isTrue(existsSync(full), `${entry.id}: guardFile missing (${entry.guardFile})`)
       const src = readFileSync(full, 'utf8')
-      assert.include(
-        src,
-        `emitAiGuardEvent('${entry.id}'`,
-        `${entry.id}: guardFile never emits its own id`
-      )
+      assert.include(src, 'emitAiGuardEvent(', `${entry.id}: guardFile emits no guard at all`)
+      assert.include(src, `'${entry.id}'`, `${entry.id}: guardFile never names its own id`)
     }
   })
 

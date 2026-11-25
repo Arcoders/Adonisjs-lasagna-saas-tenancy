@@ -1,24 +1,92 @@
 import type { AIProviderContract } from '../config/ai_provider_contract.js'
 import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'
-import type { ImagePreparer, PreparedImage } from '../config/image_preparer.js'
+import type { ImagePreparer } from '../config/image_preparer.js'
 import {
   DOCUMENT_PAGINATOR_CONTRACT_VERSION,
   type DocumentPage,
   type DocumentPaginator,
-  type PaginatedDocument,
 } from '../config/document_paginator.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from '../config/image_preparer.js'
 import type { OutputParser } from '../config/output_parser.js'
 import { OUTPUT_PARSER_CONTRACT_VERSION } from '../config/output_parser.js'
 import type { ModelCatalogResolver } from '../config/model_catalog.js'
 import { MODEL_CATALOG_CONTRACT_VERSION } from '../config/model_catalog.js'
-import { admitModelCatalog } from '../egress/model_catalog.js'
+import type { AIVisionConfig } from '../config/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
+
+// K1 (D12-I1). THE PRODUCTION ADMISSIONS, and the import list IS half the mechanism: the derived
+// rule of `scripts/check-ai-conformance-mints-problems.mjs` requires one of these per seam, so
+// deleting a line here is a red check rather than a harness that has quietly gone back to judging
+// by a paraphrase of its own. Every one of them is the function a request path or a boot calls.
+import { admitAIProvider } from '../egress/ai_provider_registry.js'
+import { admitSeamContract } from '../config/seam_contract.js'
+import { prepareImage } from '../images/image_prepare.js'
+import {
+  admitPreparedPart,
+  resolveVisionSettings,
+  type AdmittedImagePart,
+} from '../images/image_gate.js'
+import { paginateDocument, resolveDocumentSettings } from '../extraction/document_paginate.js'
+import { resolveModelCatalog, resolveModelCatalogSettings } from '../egress/model_catalog.js'
+import { admitParserReturn } from '../extraction/structured_output.js'
 import {
   BUILTIN_AI_IMAGE_SIGNATURES,
-  compareDeclaredGeometry,
+  imageDigest,
   matchImageSignature,
 } from '../images/image_gate.js'
+import {
+  foldOutcome,
+  harnessProblem,
+  problemOf,
+  renderProblems,
+  type SeamProblem,
+} from './seam_problem.js'
+
+/**
+ * The conformance harness: the executable definition of five host seams.
+ *
+ * ## K1's GOVERNING SENTENCE, which is the only thing to read first
+ *
+ * **Every behavioural checker imports the production admission gate.** A conformance checker that
+ * does not call the production rule is not a contract, it is a second opinion, and before this rail
+ * only the model-catalog checker did it right. Under the eleven filed locations was one habit: the
+ * package wrote each admission rule twice and this file held the weaker copy. The contract-version
+ * rule alone had ten implementations, four of them here.
+ *
+ * ## WHAT THAT COST A HOST, and it is three populations rather than a principle
+ *
+ * A paginator whose pages sit inside the default bounds and outside the deployment's configured
+ * ones. A preparer that downsamples below `minImageLongEdgePx`, which nothing here ran at all. And
+ * a preparer that keeps metadata on an image it claims to have prepared, which K3 closes one
+ * module over. `03-public-surface.md` files the change as CONFORMANCE STRICTNESS, its own kind of
+ * breaking change with its own announcement, because a host seam that passes today can start
+ * failing tomorrow with no code change on the host's side, no type change on ours, and no diff in
+ * `etc/ai.testing.api.md`.
+ *
+ * ## THE BREAK, and the break is the point
+ *
+ * Every `*Fixtures` interface that admits against deployment configuration gains a required
+ * `config` field, so every such host spec needs one line added. There is no version of "anything
+ * it accepts here is accepted there" that a fixture without the deployment's bounds can make true.
+ * `ImagePreparerFixtures` is that interface. `DocumentPaginatorFixtures` is NOT, and that is a
+ * measured narrowing rather than an omission: `06-extraction.md`'s X7 refuses `config.ai.documents`
+ * at boot BY NAME, so the only document bounds any deployment can present are
+ * `resolveDocumentSettings(undefined)`, and a required field whose one legal value is the default
+ * would be a place for a host to write bounds their boot refuses. Section 2a's divergence is real
+ * for vision and empty for documents.
+ *
+ * ## ONE BEHAVIOUR CHANGE INHERITED RATHER THAN CHOSEN
+ *
+ * The checkers inherit production's DEADLINE along with production's rules, so a slow fixture
+ * becomes a timeout problem instead of a hang. That is disclosed rather than absorbed.
+ *
+ * ## WHAT A PROBLEM IS NOW
+ *
+ * Every accumulator here is `SeamProblem[]`, which `./seam_problem.ts` makes unforgeable, and each
+ * exported checker maps to `string[]` at its return so the published element type does not move.
+ * A second copy of an admission rule cannot reach the output whatever its function is called, which
+ * is what replaced the name regex the review defeated three ways in one line each.
+ */
 
 /**
  * A pure conformance check every AI provider must pass, shipped so satellite
@@ -32,28 +100,37 @@ import {
  * omits it (or sets it `false`) is conformant and simply serves no tools.
  */
 export function checkAIProviderConformance(provider: AIProviderContract): string[] {
-  const problems: string[] = []
+  const problems: SeamProblem[] = []
+  // THE THREE SHAPE CHECKS WITH NO PRODUCTION COUNTERPART, which is why they are harness problems
+  // and not a paraphrase: `register()` never asks whether the name is non-empty or whether the two
+  // methods are functions, because a provider that reaches it was constructed by a host in
+  // TypeScript. They are worth keeping for the host writing one in JavaScript, and the pinned list
+  // in `check-ai-conformance-mints-problems.mjs` is what stops a fourth appearing beside a
+  // production rule it is restating.
   if (typeof provider.name !== 'string' || provider.name.length === 0) {
-    problems.push('provider.name must be a non-empty string')
-  }
-  if (provider.capabilities?.streaming !== true) {
-    problems.push(
-      'provider.capabilities.streaming must be true (the registry presence gate rejects otherwise)'
-    )
-  }
-  if (
-    provider.capabilities?.tools !== undefined &&
-    typeof provider.capabilities.tools !== 'boolean'
-  ) {
-    problems.push('provider.capabilities.tools, when present, must be a boolean')
+    problems.push(harnessProblem('provider', 'provider.name must be a non-empty string'))
   }
   if (typeof provider.verifyConfig !== 'function') {
-    problems.push('provider.verifyConfig must be a function')
+    problems.push(harnessProblem('provider', 'provider.verifyConfig must be a function'))
   }
   if (typeof provider.stream !== 'function') {
-    problems.push('provider.stream must be a function')
+    problems.push(harnessProblem('provider', 'provider.stream must be a function'))
   }
-  return problems
+
+  // AND THE ADMISSION, which is the whole of K1 at this seam. It decides the streaming gate, the
+  // contract-version comparison and the tools-before-v2 shape, and the harness used to paraphrase
+  // the first, hand-roll the second nowhere at all for a provider, and MISS the third: an
+  // unversioned tool-carrying provider passed conformance and failed the deploy, which is the
+  // sentence `03-public-surface.md` says a conformance checker exists to prevent.
+  //
+  // IT IS A FIRST-REFUSAL GATE AND THE OLD CHECKER WAS A MULTI-PROBLEM REPORT, disclosed rather
+  // than absorbed: a provider that is both non-streaming and tools-before-v2 reports one problem
+  // where it used to report two, and the sentence it reports is production's own.
+  const admission = admitAIProvider(provider)
+  if (admission.level === 'fail') {
+    problems.push(harnessProblem('provider', admission.message))
+  }
+  return renderProblems(problems)
 }
 
 /**
@@ -65,20 +142,27 @@ export function checkAIProviderConformance(provider: AIProviderContract): string
 export function checkAIEmbeddingProviderConformance(
   provider: AIEmbeddingProviderContract
 ): string[] {
-  const problems: string[] = []
+  // NO PRODUCTION ADMISSION TO CALL, and saying so is better than inventing one. There is no
+  // `*_CONTRACT_VERSION` for this seam and no registry gate over it, so the derived rule of
+  // `check-ai-conformance-mints-problems.mjs` does not reach this checker: all four of these are
+  // shape questions a host writing a provider in JavaScript can get wrong, and none of them is a
+  // rule production holds a second copy of.
+  const problems: SeamProblem[] = []
   if (typeof provider.name !== 'string' || provider.name.length === 0) {
-    problems.push('provider.name must be a non-empty string')
+    problems.push(harnessProblem('embedding provider', 'provider.name must be a non-empty string'))
   }
   if (provider.capabilities?.embedding !== true) {
-    problems.push('provider.capabilities.embedding must be true')
+    problems.push(
+      harnessProblem('embedding provider', 'provider.capabilities.embedding must be true')
+    )
   }
   if (typeof provider.verifyConfig !== 'function') {
-    problems.push('provider.verifyConfig must be a function')
+    problems.push(harnessProblem('embedding provider', 'provider.verifyConfig must be a function'))
   }
   if (typeof provider.embed !== 'function') {
-    problems.push('provider.embed must be a function')
+    problems.push(harnessProblem('embedding provider', 'provider.embed must be a function'))
   }
-  return problems
+  return renderProblems(problems)
 }
 
 /**
@@ -94,27 +178,29 @@ export function checkAIEmbeddingProviderConformance(
  * preparer can pass everything here and still return a sideways document.
  */
 export function checkImagePreparerConformance(preparer: ImagePreparer): string[] {
-  const problems: string[] = []
+  const problems: SeamProblem[] = []
   if (typeof preparer !== 'object' || preparer === null) {
     return ['preparer must be an object with a prepare() method']
   }
   if (typeof preparer.prepare !== 'function') {
     problems.push(
-      'preparer.prepare must be a function ({ bytes, mediaType, signal }) => Promise<PreparedImage>'
+      harnessProblem(
+        '',
+        'preparer.prepare must be a function ({ bytes, mediaType, signal }) => Promise<PreparedImage>'
+      )
     )
   }
-  const version = preparer.contractVersion
-  if (version !== undefined) {
-    if (!Number.isInteger(version) || version < 0) {
-      problems.push('preparer.contractVersion, when declared, must be a non-negative integer')
-    } else if (version > IMAGE_PREPARER_CONTRACT_VERSION) {
-      problems.push(
-        `preparer.contractVersion ${version} is newer than this package's ` +
-          `${IMAGE_PREPARER_CONTRACT_VERSION}; upgrade the satellite rather than calling a seam it cannot read`
-      )
-    }
-  }
-  return problems
+  // K1. ONE OF THE FOUR HAND-ROLLS, GONE. `admitSeamContract` is what a boot calls, and the
+  // two rules did not agree: this one refused a version that is not NON-NEGATIVE and the
+  // validator refused one that is not POSITIVE, so `contractVersion: 0` passed here and
+  // failed the deploy, which is the divergence this rail is named for.
+  const compat = admitSeamContract({
+    seam: 'preparer',
+    declared: preparer.contractVersion,
+    implemented: IMAGE_PREPARER_CONTRACT_VERSION,
+  })
+  if (!compat.ok) problems.push(problemOf('', compat))
+  return renderProblems(problems)
 }
 
 /**
@@ -125,28 +211,27 @@ export function checkImagePreparerConformance(preparer: ImagePreparer): string[]
  * wrote, before any document exists to try it on.
  */
 export function checkDocumentPaginatorConformance(paginator: DocumentPaginator): string[] {
-  const problems: string[] = []
+  const problems: SeamProblem[] = []
   if (typeof paginator !== 'object' || paginator === null) {
     return ['paginator must be an object with a paginate() method']
   }
   if (typeof paginator.paginate !== 'function') {
     problems.push(
-      'paginator.paginate must be a function ' +
-        '({ bytes, mediaType, maxPages, signal }) => Promise<PaginatedDocument>'
+      harnessProblem(
+        '',
+        'paginator.paginate must be a function ' +
+          '({ bytes, mediaType, maxPages, signal }) => Promise<PaginatedDocument>'
+      )
     )
   }
-  const version = paginator.contractVersion
-  if (version !== undefined) {
-    if (!Number.isInteger(version) || version < 0) {
-      problems.push('paginator.contractVersion, when declared, must be a non-negative integer')
-    } else if (version > DOCUMENT_PAGINATOR_CONTRACT_VERSION) {
-      problems.push(
-        `paginator.contractVersion ${version} is newer than this package's ` +
-          `${DOCUMENT_PAGINATOR_CONTRACT_VERSION}; upgrade the satellite rather than calling a seam it cannot read`
-      )
-    }
-  }
-  return problems
+  // K1. The same one admission a boot calls. See `checkImagePreparerConformance`.
+  const compat = admitSeamContract({
+    seam: 'paginator',
+    declared: paginator.contractVersion,
+    implemented: DOCUMENT_PAGINATOR_CONTRACT_VERSION,
+  })
+  if (!compat.ok) problems.push(problemOf('', compat))
+  return renderProblems(problems)
 }
 
 /** The document a behavioral conformance run is given to work with. */
@@ -170,8 +255,7 @@ export interface DocumentPaginatorFixtures {
 }
 
 /**
- * The behavioral half: hand the paginator a real document and check what comes
- * back.
+ * The behavioral half: hand the paginator a real document and check what comes back.
  *
  * Every assertion corresponds to a way a working-looking paginator costs money or
  * loses meaning with no sign of it:
@@ -186,14 +270,35 @@ export interface DocumentPaginatorFixtures {
  *    trivial from the values already in hand.
  *  - A signal ignored means a disconnected client's document keeps rendering.
  *
+ * ## K1: IT CALLS `paginateDocument`, AND THIS INTERFACE CARRIES NO `config`
+ *
+ * Every page shape, the page count against the bound, the per-page character bound and the
+ * running document total are `admitReturnedPages`'s rules now, inside `paginateDocument`, and the
+ * harness's own `checkPageShape` is deleted. That function reproduced four of production's checks
+ * and had no opinion at all about characters, so a paginator returning one page of four megabytes
+ * of extracted text passed conformance and was refused at request time.
+ *
+ * **The `config` field K1(b) requires is NOT here, and that is measured rather than forgotten.**
+ * `06-extraction.md`'s X7 refuses `config.ai.documents` AT BOOT BY NAME, because the rail it
+ * configures is imported by nothing on a request path, so the only document bounds any deployment
+ * can present are `resolveDocumentSettings(undefined)`. A required field whose single legal value
+ * is the default would be a place for a host to write bounds their own boot refuses, which is the
+ * advertisement X7 deleted, arriving back through a fixture. Section 2a's divergence between the
+ * harness's numbers and production's is real for vision and EMPTY for documents.
+ *
+ * `maxPages` is the one bound this harness chooses, and it chooses it because `maxPages` is the
+ * CALLER's ask rather than the deployment's: `DocumentPaginateRequest.maxPages` is documented as
+ * "the most pages the caller will look at", and the suite is a caller asking twice, once for the
+ * whole document and once for one page.
+ *
  * Async, because none of that can be established by looking at the object.
  */
 export async function checkDocumentPaginatorBehavior(
   fixtures: DocumentPaginatorFixtures
 ): Promise<string[]> {
   const { paginator, sample } = fixtures
-  const problems: string[] = [...checkDocumentPaginatorConformance(paginator)]
-  if (problems.length > 0) return problems
+  const shape = checkDocumentPaginatorConformance(paginator)
+  if (shape.length > 0) return shape
 
   if (!Number.isInteger(sample.expectPages) || sample.expectPages < 2) {
     return [
@@ -202,39 +307,57 @@ export async function checkDocumentPaginatorBehavior(
     ]
   }
 
-  const full = await paginateOrExplain(paginator, sample, sample.expectPages, problems, 'full')
+  const problems: SeamProblem[] = []
+  const full = await paginate(
+    paginator,
+    sample,
+    sample.expectPages,
+    problems,
+    'the full pagination'
+  )
   if (full !== null) {
     if (full.pages.length !== sample.expectPages) {
       problems.push(
-        `paginating with maxPages=${sample.expectPages} returned ${full.pages.length} pages; ` +
-          `the fixture says the document has ${sample.expectPages}`
+        harnessProblem(
+          'the full pagination',
+          `paginating with maxPages=${sample.expectPages} returned ${full.pages.length} pages; ` +
+            `the fixture says the document has ${sample.expectPages}`
+        )
       )
-    }
-    for (const [index, page] of full.pages.entries()) {
-      problems.push(...checkPageShape(page, index))
     }
 
     // Determinism. Two runs of the same bytes must agree, or nothing downstream
     // can rely on "page 3" meaning the same thing twice.
-    const again = await paginateOrExplain(paginator, sample, sample.expectPages, problems, 'repeat')
+    const again = await paginate(
+      paginator,
+      sample,
+      sample.expectPages,
+      problems,
+      'the repeat pagination'
+    )
     if (again !== null && !samePages(full.pages, again.pages)) {
       problems.push(
-        'paginating the same document twice produced different pages; order and count must be ' +
-          'deterministic or "page 3" means nothing'
+        harnessProblem(
+          'the repeat pagination',
+          'paginating the same document twice produced different pages; order and count must be ' +
+            'deterministic or "page 3" means nothing'
+        )
       )
     }
   }
 
-  // The bound, asked for in the one way that can fail.
-  const bounded = await paginateOrExplain(paginator, sample, 1, problems, 'bounded')
-  if (bounded !== null && bounded.pages.length > 1) {
-    problems.push(
-      `paginating with maxPages=1 returned ${bounded.pages.length} pages; every page is prompt ` +
-        `and an image page is priced by area, so the bound is a bound on money`
-    )
-  }
+  // The bound, asked for in the one way that can fail. Production refuses it now, so what this
+  // reports is `paginator_exceeded_bound` and its sentence rather than a paraphrase.
+  await paginate(paginator, sample, 1, problems, 'the bounded pagination')
 
-  // The signal. An already-aborted request must not come back with work done.
+  // THE SIGNAL, AND IT CANNOT GO THROUGH PRODUCTION, measured rather than assumed.
+  // `runHostCallback` composes the deadline from the caller's signal, and `raceDeadline` REJECTS
+  // IMMEDIATELY when that composed signal is already aborted, without calling the seam at all. So
+  // `paginateDocument` handed an already-aborted signal answers `request_aborted` whether or not
+  // the paginator honours anything, and routing this check through it would make it structurally
+  // unable to fail: the shape `conformance.ts:196-201` already names, a green gate over an unread
+  // file. It stays a direct seam call and a harness problem, which is what K1(c)'s entry-point
+  // list cannot cover.
   const aborted = AbortSignal.abort()
   try {
     const ignored = await paginator.paginate({
@@ -245,35 +368,18 @@ export async function checkDocumentPaginatorBehavior(
     })
     if (Array.isArray(ignored?.pages) && ignored.pages.length > 0) {
       problems.push(
-        'paginate() resolved with pages for an already-aborted signal; a disconnected client ' +
-          'must stop the work, not merely be ignored by it'
+        harnessProblem(
+          'the aborted pagination',
+          'paginate() resolved with pages for an already-aborted signal; a disconnected client ' +
+            'must stop the work, not merely be ignored by it'
+        )
       )
     }
   } catch {
     // Throwing on an aborted signal is the correct behaviour.
   }
 
-  return problems
-}
-
-/** One returned page, checked against the union the contract declares. */
-function checkPageShape(page: DocumentPage, index: number): string[] {
-  if (typeof page !== 'object' || page === null) return [`page ${index} is not an object`]
-  if (page.kind === 'text') {
-    return typeof page.text === 'string' ? [] : [`text page ${index} carries no string`]
-  }
-  if (page.kind === 'image') {
-    const problems: string[] = []
-    if (!(page.bytes instanceof Uint8Array) || page.bytes.length === 0) {
-      problems.push(`image page ${index} carries no bytes`)
-    }
-    if (typeof page.mediaType !== 'string' || page.mediaType.length === 0) {
-      problems.push(`image page ${index} declares no media type`)
-    }
-    return problems
-  }
-  const kind = (page as { kind?: unknown }).kind
-  return [`page ${index} declares kind ${JSON.stringify(kind)}; only text and image exist`]
+  return renderProblems(problems)
 }
 
 /**
@@ -289,9 +395,9 @@ function checkPageShape(page: DocumentPage, index: number): string[] {
  * `left.every((page, index) => …)`, the callback's return type is INFERRED, a third `DocumentPage`
  * kind falls out of the switch as `undefined`, and the outer `: boolean` annotation does not reach
  * in to stop it; `12-conformance-and-guards.md` section 4 records the probe that separates the two
- * cases, compiled with this repository's own `tsc`. Written as below the same third kind is
- * `TS2366`. A default arm would absorb a new member and compare it as silently equal, which is the
- * trap this is the opposite of.
+ * cases, and this rail ran it in this tree: with the annotation a third kind is `TS2366` naming
+ * this file, and without it `tsc --noEmit` over the package is clean. A default arm would absorb a
+ * new member and compare it as silently equal, which is the trap this is the opposite of.
  *
  * IMAGE BYTES ARE DELIBERATELY NOT COMPARED. A rasteriser is not bit-reproducible under encoder
  * timestamps and antialiasing, so byte identity would false-fail an honest paginator whose pages
@@ -321,38 +427,67 @@ function samePages(left: readonly DocumentPage[], right: readonly DocumentPage[]
   })
 }
 
-async function paginateOrExplain(
+/**
+ * One pagination, through production, folded.
+ *
+ * K2 (D12-I2). `paginateOrExplain` was one of three copies of this helper and the one that was
+ * written correctly; what replaces it is the fold, so there is no `T | null` convention left for a
+ * fourth copy to get wrong, and the refusal arm cannot be dropped because `onRefused` is a
+ * required property of the handler object. The `null` it still returns is this function's own
+ * signal to its caller that there is nothing to compare, which is a different thing from an
+ * outcome: the problem has already been recorded by the time it is read.
+ */
+async function paginate(
   paginator: DocumentPaginator,
   sample: DocumentPaginatorFixtures['sample'],
   maxPages: number,
-  problems: string[],
+  problems: SeamProblem[],
   label: string
-): Promise<PaginatedDocument | null> {
-  try {
-    const result = await paginator.paginate({
-      bytes: sample.bytes,
-      mediaType: sample.mediaType,
-      maxPages,
-      signal: new AbortController().signal,
-    })
-    if (typeof result !== 'object' || result === null || !Array.isArray(result.pages)) {
-      problems.push(
-        `the ${label} pagination resolved with something that is not a PaginatedDocument`
-      )
+): Promise<{ readonly pages: readonly DocumentPage[] } | null> {
+  const outcome = await paginateDocument({
+    bytes: sample.bytes,
+    mediaType: sample.mediaType,
+    // The three deployment bounds as every deployment has them, since the block that would move
+    // them is refused at boot. `maxPages` is the caller's ask.
+    settings: { ...resolveDocumentSettings(undefined), maxPages },
+    paginator,
+    signal: new AbortController().signal,
+  })
+  return foldOutcome(label, outcome, {
+    onOk: (ok) => ({ pages: ok.pages }),
+    onRefused: (problem) => {
+      problems.push(problem)
       return null
-    }
-    return result
-  } catch (error) {
-    problems.push(
-      `the ${label} pagination threw: ${error instanceof Error ? error.message : 'a non-Error value'}`
-    )
-    return null
-  }
+    },
+  })
 }
 
 /** The images a behavioral conformance run is given to work with. */
 export interface ImagePreparerFixtures {
   readonly preparer: ImagePreparer
+  /**
+   * The deployment's own `config.ai.vision` block, REQUIRED.
+   *
+   * K1(b), and it is the break. The three production entry points this suite now calls admit
+   * against resolved `VisionSettings`, so a harness that synthesised the defaults would judge a
+   * preparer by numbers the deployment does not use: a host running
+   * `config.ai.vision.minImageLongEdgePx: 1024` got a green suite and a request-path refusal, and
+   * the published sentence "anything it accepts here is accepted there" was false for exactly the
+   * deployments that tuned anything. Collapsing the rules while leaving the bounds divergent
+   * converts a divergence in rules into a divergence in NUMBERS, which is harder to see and reads
+   * identically to a host.
+   *
+   * There is no version of that sentence a fixture without the deployment's bounds can make true,
+   * so the field is required rather than defaulted, and `{}` is the honest spelling for a host
+   * that configures nothing: `resolveVisionSettings` reads an absent block as the whole rail being
+   * OFF, which is not the same deployment as one running the defaults.
+   *
+   * WHAT THIS DOES NOT CLOSE, and K1 lists it as a residue: nothing relates this block to the one
+   * the app boots with, because a unit spec has no app. The integration-tier helper that would
+   * read `config.ai` out of the container is a known-uncaught row and a ticket, by the user's
+   * decision, rather than a field that reads as a complete answer.
+   */
+  readonly config: AIVisionConfig
   /**
    * Any image the preparer is expected to accept. Required, because a behavioral
    * suite with nothing to prepare would return an empty problem list having
@@ -385,123 +520,136 @@ export interface ImagePreparerFixtures {
  * sideways document and produces a fluent, confident, wrong reading. A signal
  * ignored means a disconnected client's image keeps decoding.
  *
+ * ## K1: IT CALLS `prepareImage` AND THEN `admitPreparedPart`, which is what production does
+ *
+ * `checkPreparedShape` is deleted. It reproduced bytes-present, signature, declared-media-type and
+ * the geometry comparison, and had no opinion about the per-image byte bound, the pixel ceilings,
+ * the long-edge FLOOR or the per-request totals, so the gap table's third row read "Nothing at
+ * all" against `admitPreparedPart`: a preparer downsampling below `minImageLongEdgePx` passed
+ * conformance and was refused at request time.
+ *
+ * `sofar` IS THE ACCUMULATOR AND NOT A LITERAL, mirroring `#prepareImages`'s loop one for one.
+ * That is not deference to `check-ai-image-single-admission.mjs`'s rule 3, which forbids
+ * `sofar: []` in `packages/ai/src`: it is what makes the running totals real here too, so a
+ * fixture whose sample and rotated image together cross `maxImageBytesPerRequest` is reported by
+ * the same arithmetic a request would use.
+ *
  * Async, unlike the two provider suites, because none of that can be established
  * by looking at the object.
  */
 export async function checkImagePreparerBehavior(
   fixtures: ImagePreparerFixtures
 ): Promise<string[]> {
-  const { preparer, sample, rotated } = fixtures
-  const problems: string[] = [...checkImagePreparerConformance(preparer)]
-  if (problems.length > 0) return problems
+  const { preparer, config, sample, rotated } = fixtures
+  const shape = checkImagePreparerConformance(preparer)
+  if (shape.length > 0) return shape
 
-  const prepared = await prepareOrExplain(preparer, sample, problems, 'sample')
-  if (prepared !== null) {
-    problems.push(...checkPreparedShape(prepared, 'sample'))
-    problems.push(...checkMetadataStripped(prepared))
-  }
+  const settings = resolveVisionSettings(config)
+  const problems: SeamProblem[] = []
+  const admitted: AdmittedImagePart[] = []
+
+  const prepared = await prepare(preparer, sample, settings, admitted, problems, 'the sample')
+  if (prepared !== null) problems.push(...checkMetadataStripped(prepared.bytes))
 
   if (rotated !== undefined) {
-    const turned = await prepareOrExplain(preparer, rotated, problems, 'rotated')
+    const turned = await prepare(preparer, rotated, settings, admitted, problems, 'the rotated')
     if (turned !== null) {
-      problems.push(...checkPreparedShape(turned, 'rotated'))
       if (turned.width !== rotated.expectWidth || turned.height !== rotated.expectHeight) {
         problems.push(
-          `the rotated sample came back ${turned.width}x${turned.height} instead of ` +
-            `${rotated.expectWidth}x${rotated.expectHeight}: the EXIF orientation was not applied ` +
-            `before the metadata was stripped, so the model will read a sideways document`
+          harnessProblem(
+            'the rotated',
+            `the rotated sample came back ${turned.width}x${turned.height} instead of ` +
+              `${rotated.expectWidth}x${rotated.expectHeight}: the EXIF orientation was not ` +
+              `applied before the metadata was stripped, so the model will read a sideways document`
+          )
         )
       }
     }
   }
 
   problems.push(...(await checkAbortHonored(preparer, sample)))
-  return problems
+  return renderProblems(problems)
 }
 
-async function prepareOrExplain(
+/**
+ * Prepare one image through production and admit it as a message part, folded.
+ *
+ * TWO ENTRY POINTS AND NOT ONE, because production crosses both and the second is where the
+ * bounds this harness never had live: `prepareImage` runs the seam on a leash and re-identifies
+ * what came back, and `admitPreparedPart` holds the per-image bytes, the pixel ceiling, the
+ * long-edge floor and the two running per-request totals. A harness that stopped at the first
+ * would have closed the gap table's second row and left its third open.
+ */
+async function prepare(
   preparer: ImagePreparer,
   image: { readonly bytes: Uint8Array; readonly mediaType: string },
-  problems: string[],
+  settings: ReturnType<typeof resolveVisionSettings>,
+  admitted: AdmittedImagePart[],
+  problems: SeamProblem[],
   label: string
-): Promise<PreparedImage | null> {
-  try {
-    const result = await preparer.prepare({
-      bytes: image.bytes,
-      mediaType: image.mediaType,
-      signal: new AbortController().signal,
-    })
-    if (typeof result !== 'object' || result === null) {
-      problems.push(`the ${label} resolved with something that is not a PreparedImage`)
+): Promise<{ readonly bytes: Uint8Array; readonly width: number; readonly height: number } | null> {
+  const outcome = await prepareImage({
+    bytes: image.bytes,
+    mediaType: image.mediaType,
+    settings,
+    preparer,
+    signal: new AbortController().signal,
+  })
+  return foldOutcome(label, outcome, {
+    onOk: (ok) => {
+      const part = admitPreparedPart({
+        image: {
+          kind: 'image',
+          mediaType: ok.image.mediaType,
+          bytes: ok.image.bytes,
+          width: ok.image.width,
+          height: ok.image.height,
+          digest: imageDigest(ok.image.bytes),
+        },
+        settings,
+        sofar: admitted,
+      })
+      return foldOutcome(label, part, {
+        onOk: (good) => {
+          admitted.push(good.part)
+          return {
+            bytes: ok.image.bytes,
+            width: ok.image.width,
+            height: ok.image.height,
+          }
+        },
+        onRefused: (problem) => {
+          problems.push(problem)
+          return null
+        },
+      })
+    },
+    onRefused: (problem) => {
+      problems.push(problem)
       return null
-    }
-    return result
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    problems.push(`the ${label} was rejected by the preparer: ${message}`)
-    return null
-  }
-}
-
-function checkPreparedShape(prepared: PreparedImage, label: string): string[] {
-  const problems: string[] = []
-  const bytes = prepared.bytes
-  if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
-    problems.push(`the ${label} came back with no bytes`)
-    return problems
-  }
-  if (!isPositive(prepared.width) || !isPositive(prepared.height)) {
-    problems.push(
-      `the ${label} came back without positive integer width and height, which the ` +
-        `contract requires because an image with no area cannot be priced`
-    )
-  }
-  const actual = matchImageSignature(bytes, BUILTIN_AI_IMAGE_SIGNATURES)
-  if (actual === null) {
-    problems.push(`the bytes the ${label} came back as match no known image format`)
-    return problems
-  }
-  if (typeof prepared.mediaType === 'string' && prepared.mediaType.toLowerCase() !== actual) {
-    problems.push(`the ${label} came back as ${actual} bytes while declaring ${prepared.mediaType}`)
-  }
-  // M2. THE SHARED COMPARATOR, and this call is the reason it exists: this harness and
-  // `admitReturnedImage` each had their own comparison, except that production's was MISSING, so
-  // the complete implementation was the one no request ever ran. One exported pure function with
-  // the signature table as a parameter removes more duplication than the rewrite the first design
-  // proposed, which was to have this harness call `prepareImage` and which could not work:
-  // `checkAbortHonored` hands an already-aborted signal and would become structurally unable to
-  // fail, `checkMetadataStripped` and the EXIF check need the returned `PreparedImage` that
-  // `ImagePrepareOutcome` deliberately withholds on refusal, and `prepareImage` needs
-  // `VisionSettings` this harness does not have. A multi-problem report and a first-refusal gate
-  // are not interchangeable.
-  //
-  // THE TABLE IS THE BUILT-IN ONE, which is why the second pass is a no-op here and the verdict is
-  // unchanged for a conforming preparer: for the harness the host table IS the built-in table.
-  if (
-    compareDeclaredGeometry({
-      bytes,
-      declared: { width: prepared.width, height: prepared.height },
-      signatures: BUILTIN_AI_IMAGE_SIGNATURES,
-    }) === 'mismatch'
-  ) {
-    problems.push(
-      `the ${label} declared ${prepared.width}x${prepared.height} but its header says ` +
-        `otherwise: the declared size is what the request is priced on, so the two disagreeing ` +
-        `is a billing error, not a cosmetic one`
-    )
-  }
-  return problems
+    },
+  })
 }
 
 /**
  * EXIF left in a returned JPEG, which is decidable by looking for the marker.
+ *
  * Worth its own check because the failure is silent and the consequence is not: a
  * document scan routinely carries the coordinates it was taken at, and stripping
  * it is the difference between sending a vendor a document and sending them a
  * document plus where the tenant's customer lives.
+ *
+ * ## IT IS STILL HERE AND K1 SAYS IT IS DELETED, which is a fix-order fact and not a divergence
+ *
+ * This is the ONLY EXIF-detecting code in the satellite: `Exif` or `EXIF` across
+ * `packages/ai/src` returns eight hits of which one line here is the only executable one, so a
+ * host that never calls this helper ships GPS coordinates to a vendor and nothing notices. K3
+ * (D12-I3) is what gives production the verdict, and the fix order puts K1 FIRST so the
+ * three-state verdict is not written twice. Deleting the check in this commit would leave the
+ * package with no metadata detection at all for the length of one commit, so K3 deletes it in the
+ * commit that replaces it.
  */
-function checkMetadataStripped(prepared: PreparedImage): string[] {
-  const bytes = prepared.bytes
+function checkMetadataStripped(bytes: Uint8Array): SeamProblem[] {
   if (!(bytes instanceof Uint8Array)) return []
   if (matchImageSignature(bytes, BUILTIN_AI_IMAGE_SIGNATURES) !== 'image/jpeg') return []
   const marker = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00] // 'Exif\0\0'
@@ -516,8 +664,11 @@ function checkMetadataStripped(prepared: PreparedImage): string[] {
     }
     if (hit) {
       return [
-        'the prepared JPEG still carries an EXIF block: apply the orientation, then strip ' +
-          'the metadata, or the tenant ships location and device data to the model vendor',
+        harnessProblem(
+          '',
+          'the prepared JPEG still carries an EXIF block: apply the orientation, then strip ' +
+            'the metadata, or the tenant ships location and device data to the model vendor'
+        ),
       ]
     }
   }
@@ -529,11 +680,16 @@ function checkMetadataStripped(prepared: PreparedImage): string[] {
  * The signal is the only lever the satellite has over work it did not write, and
  * a preparer that ignores it keeps a decoder running for a request that no longer
  * exists, which is how a box runs out of memory under a retry storm.
+ *
+ * A DIRECT SEAM CALL, for the reason the paginator's twin records: `raceDeadline` rejects
+ * immediately when the composed signal is already aborted and never calls the seam, so
+ * `prepareImage` refuses whether or not the preparer honours anything and this check routed
+ * through it could not fail.
  */
 async function checkAbortHonored(
   preparer: ImagePreparer,
   sample: { readonly bytes: Uint8Array; readonly mediaType: string }
-): Promise<string[]> {
+): Promise<SeamProblem[]> {
   const controller = new AbortController()
   controller.abort()
   try {
@@ -543,16 +699,15 @@ async function checkAbortHonored(
       signal: controller.signal,
     })
     return [
-      'the preparer resolved an image for an already-aborted signal: it must stop work and ' +
-        'reject instead, or a disconnected client leaves a decoder running',
+      harnessProblem(
+        '',
+        'the preparer resolved an image for an already-aborted signal: it must stop work and ' +
+          'reject instead, or a disconnected client leaves a decoder running'
+      ),
     ]
   } catch {
     return []
   }
-}
-
-function isPositive(value: number): boolean {
-  return Number.isInteger(value) && value > 0
 }
 
 /**
@@ -568,25 +723,26 @@ function isPositive(value: number): boolean {
  * can pass everything here and still accept an answer it should have refused.
  */
 export function checkOutputParserConformance(parser: OutputParser): string[] {
-  const problems: string[] = []
+  const problems: SeamProblem[] = []
   if (typeof parser !== 'object' || parser === null) {
     return ['parseOutput must be an object with a parse() method']
   }
   if (typeof parser.parse !== 'function') {
-    problems.push('parseOutput.parse must be a function ({ value, schemaName, signal }) => unknown')
-  }
-  const version = parser.contractVersion
-  if (version !== undefined) {
-    if (!Number.isInteger(version) || version < 0) {
-      problems.push('parseOutput.contractVersion, when declared, must be a non-negative integer')
-    } else if (version > OUTPUT_PARSER_CONTRACT_VERSION) {
-      problems.push(
-        `parseOutput.contractVersion ${version} is newer than this package's ` +
-          `${OUTPUT_PARSER_CONTRACT_VERSION}; upgrade the satellite rather than calling a seam it cannot read`
+    problems.push(
+      harnessProblem(
+        '',
+        'parseOutput.parse must be a function ({ value, schemaName, signal }) => unknown'
       )
-    }
+    )
   }
-  return problems
+  // K1. The same one admission a boot calls. See `checkImagePreparerConformance`.
+  const compat = admitSeamContract({
+    seam: 'parseOutput',
+    declared: parser.contractVersion,
+    implemented: OUTPUT_PARSER_CONTRACT_VERSION,
+  })
+  if (!compat.ok) problems.push(problemOf('', compat))
+  return renderProblems(problems)
 }
 
 /** The answers a behavioral conformance run is given to work with. */
@@ -624,9 +780,10 @@ export interface OutputParserFixtures {
  */
 export async function checkOutputParserBehavior(fixtures: OutputParserFixtures): Promise<string[]> {
   const { parser, schemaName, valid, invalid } = fixtures
-  const problems: string[] = [...checkOutputParserConformance(parser)]
-  if (problems.length > 0) return problems
+  const shape = checkOutputParserConformance(parser)
+  if (shape.length > 0) return shape
 
+  const problems: SeamProblem[] = []
   const before = JSON.stringify(valid)
   try {
     const returned = await parser.parse({
@@ -634,23 +791,30 @@ export async function checkOutputParserBehavior(fixtures: OutputParserFixtures):
       schemaName,
       signal: new AbortController().signal,
     })
-    if (returned !== undefined && returned !== null && typeof returned !== 'object') {
-      problems.push(
-        'the parser answered the valid sample with a non-object: return the validated object, ' +
-          'or nothing at all to accept what it was given'
-      )
-    }
-    if (Array.isArray(returned)) {
-      problems.push('the parser answered the valid sample with an array rather than an object')
-    }
+    // K1. `admitParserReturn` IS THE RULE, and this is the gap-table row whose production side did
+    // not exist: the table reads "`conformance.ts:582` | `admitParserReturn`, which does not
+    // exist", and the consequence it names is that a parser erasing the answer was caught by
+    // NEITHER side. This checker asked whether the return was an object and stopped there, and
+    // `runHostParser` already held the input as `safe` and never compared the two, so a parser
+    // handing back `{}` replaced an extraction with nothing and the only signal was an empty audit
+    // row. The rule is deliberately the weak one: not deep equality, which
+    // `config/output_parser.ts` explicitly permits a parser to break by coercing, restructuring
+    // and adding derived fields.
+    const admission = admitParserReturn({ input: valid, returned })
+    if (!admission.ok) problems.push(problemOf('the valid sample', admission))
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    problems.push(`the parser refused the valid sample: ${message}`)
+    problems.push(
+      harnessProblem('the valid sample', `the parser refused the valid sample: ${message}`)
+    )
   }
   if (JSON.stringify(valid) !== before) {
     problems.push(
-      'the parser mutated the value it was handed: that object is what the audit trail is ' +
-        'about to describe, so rewriting it in place makes the record describe something else'
+      harnessProblem(
+        '',
+        'the parser mutated the value it was handed: that object is what the audit trail is ' +
+          'about to describe, so rewriting it in place makes the record describe something else'
+      )
     )
   }
 
@@ -662,23 +826,31 @@ export async function checkOutputParserBehavior(fixtures: OutputParserFixtures):
   }
   if (!refused) {
     problems.push(
-      'the parser accepted the invalid sample: throwing is how a parser refuses, and one that ' +
-        'never refuses turns the whole validation rail into decoration'
+      harnessProblem(
+        '',
+        'the parser accepted the invalid sample: throwing is how a parser refuses, and one that ' +
+          'never refuses turns the whole validation rail into decoration'
+      )
     )
   }
 
+  // A direct seam call, for the reason the other two abort checks record: production's deadline
+  // wrapper rejects before the seam is reached when the signal is already aborted.
   const controller = new AbortController()
   controller.abort()
   try {
     await parser.parse({ value: valid, schemaName, signal: controller.signal })
     problems.push(
-      'the parser answered on an already-aborted signal: it must stop and reject instead, or a ' +
-        'disconnected client leaves it working for a request that no longer exists'
+      harnessProblem(
+        '',
+        'the parser answered on an already-aborted signal: it must stop and reject instead, or a ' +
+          'disconnected client leaves it working for a request that no longer exists'
+      )
     )
   } catch {
     // Correct: an aborted signal is not a request.
   }
-  return problems
+  return renderProblems(problems)
 }
 
 /**
@@ -693,27 +865,26 @@ export async function checkOutputParserBehavior(fixtures: OutputParserFixtures):
  * can pass everything here and still hand back a catalog the router refuses.
  */
 export function checkModelCatalogConformance(catalog: ModelCatalogResolver): string[] {
-  const problems: string[] = []
+  const problems: SeamProblem[] = []
   if (typeof catalog !== 'object' || catalog === null) {
     return ['catalog must be an object with a resolve() method']
   }
   if (typeof catalog.resolve !== 'function') {
     problems.push(
-      'catalog.resolve must be a function ({ tenant, signal }) => Promise<ModelCatalog>'
+      harnessProblem(
+        '',
+        'catalog.resolve must be a function ({ tenant, signal }) => Promise<ModelCatalog>'
+      )
     )
   }
-  const version = catalog.contractVersion
-  if (version !== undefined) {
-    if (!Number.isInteger(version) || version < 0) {
-      problems.push('catalog.contractVersion, when declared, must be a non-negative integer')
-    } else if (version > MODEL_CATALOG_CONTRACT_VERSION) {
-      problems.push(
-        `catalog.contractVersion ${version} is newer than this package's ` +
-          `${MODEL_CATALOG_CONTRACT_VERSION}; upgrade the satellite rather than calling a seam it cannot read`
-      )
-    }
-  }
-  return problems
+  // K1. The same one admission a boot calls. See `checkImagePreparerConformance`.
+  const compat = admitSeamContract({
+    seam: 'catalog',
+    declared: catalog.contractVersion,
+    implemented: MODEL_CATALOG_CONTRACT_VERSION,
+  })
+  if (!compat.ok) problems.push(problemOf('', compat))
+  return renderProblems(problems)
 }
 
 /** What a behavioral catalog run is given to work with. */
@@ -754,77 +925,103 @@ export interface ModelCatalogFixtures {
  */
 export async function checkModelCatalogBehavior(fixtures: ModelCatalogFixtures): Promise<string[]> {
   const { catalog, tenant, expectModel } = fixtures
-  const problems: string[] = [...checkModelCatalogConformance(catalog)]
-  if (problems.length > 0) return problems
+  const shape = checkModelCatalogConformance(catalog)
+  if (shape.length > 0) return shape
 
-  const first = await resolveOrExplain(catalog, tenant, problems, 'the catalog')
-  if (first === null) return problems
+  const problems: SeamProblem[] = []
+  const first = await resolve(catalog, tenant, problems, 'the catalog')
+  if (first === null) return renderProblems(problems)
 
-  // The real validator, not a paraphrase of it. Whatever the router would refuse
-  // at request time is refused here, on the host's own machine, before a deploy.
-  const admitted = admitModelCatalog(first)
-  if (!admitted.ok) {
-    problems.push(`the catalog would be refused at request time: ${admitted.detail}`)
-    return problems
-  }
-
-  if (!admitted.models.some((entry) => entry.id === expectModel)) {
+  if (!first.models.some((entry) => entry.id === expectModel)) {
     problems.push(
-      `the catalog declares no model "${expectModel}" for this tenant, so either the resolver is ` +
-        `not reading the tenant it was handed or that model cannot be dialed at all`
+      harnessProblem(
+        'the catalog',
+        `the catalog declares no model "${expectModel}" for this tenant, so either the resolver ` +
+          `is not reading the tenant it was handed or that model cannot be dialed at all`
+      )
     )
   }
 
-  const second = await resolveOrExplain(catalog, tenant, problems, 'the catalog, asked again')
+  const second = await resolve(catalog, tenant, problems, 'the catalog, asked again')
   if (second !== null) {
-    const secondAdmitted = admitModelCatalog(second)
-    if (secondAdmitted.ok) {
-      const before = admitted.models.map((entry) => entry.id).sort()
-      const after = secondAdmitted.models.map((entry) => entry.id).sort()
-      if (before.join(' ') !== after.join(' ')) {
-        problems.push(
+    const before = first.models.map((entry) => entry.id).sort()
+    const after = second.models.map((entry) => entry.id).sort()
+    if (before.join(' ') !== after.join(' ')) {
+      problems.push(
+        harnessProblem(
+          '',
           'two consecutive calls returned different models: routing is meant to be reproducible, ' +
             'and an operator asking why a request chose one model has to get the same answer twice'
         )
-      }
+      )
     }
   }
 
   problems.push(...(await checkCatalogAbortHonored(catalog, tenant)))
-  return problems
+  return renderProblems(problems)
 }
 
-async function resolveOrExplain(
+/**
+ * One catalog read, through production, folded.
+ *
+ * K2 (D12-I2), and this is the copy that was wrong. `resolveOrExplain` returned `Promise<unknown>`
+ * and a bare `null` from its catch, so `if (first === null)` could not tell a refusal from a
+ * resolver that ANSWERED `null`, and the two correct siblings pushed their problem before
+ * returning while this one was written from memory. The sentinel is genuinely gone: there is no
+ * `T | null` left for a resolved `null` to collide with, because `resolveModelCatalog` returns a
+ * `ModelCatalogOutcome` and a resolver answering `null` reaches `admitModelCatalog` and is refused
+ * there by the rule the router uses. The panel's mitigation that the seam is TYPED
+ * `Promise<ModelCatalog>` is irrelevant in both directions: this repository's own spec bypasses it
+ * with `as never`, and `row?.catalog ?? null` typechecks whenever a Lucid column is `any`.
+ *
+ * TWO CALLS AND ONE ADMISSION EACH, where the old code called `admitModelCatalog` twice over here:
+ * `resolveModelCatalog` admits what it read, so the harness no longer holds a second copy of the
+ * decision about whether a catalog is usable.
+ */
+async function resolve(
   catalog: ModelCatalogResolver,
   tenant: TenantModelContract,
-  problems: string[],
+  problems: SeamProblem[],
   label: string
-): Promise<unknown> {
-  try {
-    return await catalog.resolve({ tenant, signal: new AbortController().signal })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    problems.push(`${label} threw instead of answering: ${message}`)
-    return null
-  }
+): Promise<{ readonly models: readonly { readonly id: string }[] } | null> {
+  const outcome = await resolveModelCatalog({
+    tenant,
+    models: { catalog },
+    settings: resolveModelCatalogSettings(undefined),
+    signal: new AbortController().signal,
+  })
+  return foldOutcome(label, outcome, {
+    onOk: (ok) => ({ models: ok.models }),
+    onRefused: (problem) => {
+      problems.push(problem)
+      return null
+    },
+  })
 }
 
 /**
  * A resolver handed an already-aborted signal must not answer. The signal is the
  * only lever the satellite has over work it did not write, and one that ignores it
  * keeps a query open for a request that no longer exists.
+ *
+ * A direct seam call, for the reason its two twins record: `raceDeadline` rejects before the seam
+ * is reached when the composed signal is already aborted, so this check routed through
+ * `resolveModelCatalog` could not fail.
  */
 async function checkCatalogAbortHonored(
   catalog: ModelCatalogResolver,
   tenant: TenantModelContract
-): Promise<string[]> {
+): Promise<SeamProblem[]> {
   const controller = new AbortController()
   controller.abort()
   try {
     await catalog.resolve({ tenant, signal: controller.signal })
     return [
-      'the catalog answered on an already-aborted signal: it must stop and reject instead, or a ' +
-        'disconnected client leaves a query running for a request that no longer exists',
+      harnessProblem(
+        '',
+        'the catalog answered on an already-aborted signal: it must stop and reject instead, or ' +
+          'a disconnected client leaves a query running for a request that no longer exists'
+      ),
     ]
   } catch {
     return []

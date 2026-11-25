@@ -67,8 +67,15 @@ test.group('behavior: the model catalog conformance suite', () => {
       ...sound,
       contractVersion: MODEL_CATALOG_CONTRACT_VERSION + 1,
     })
+    // K1 (D12-I1). THE SENTENCE IS PRODUCTION'S NOW, which is the whole of this rail at this
+    // seam: the harness reports what a boot or a request path reports rather than its own
+    // paraphrase of it. Rewritten in place with the reason rather than quietly relaxed, under
+    // discipline rule 9: what may not change is that the mutant for the pattern this case
+    // closes still makes it go red.
+    // `admitSeamContract` is what a boot calls, and its sentence names the version this
+    // build implements. One of the four hand-rolls this case used to pin.
     assert.lengthOf(problems, 1)
-    assert.match(problems[0]!, /newer than this package's/)
+    assert.match(problems[0]!, /newer than the 1 this satellite implements/)
   })
 
   test('the shape half accepts an unversioned resolver', ({ assert }) => {
@@ -85,8 +92,15 @@ test.group('behavior: the model catalog conformance suite', () => {
       tenant: fakeTenant,
       expectModel: 'm-1',
     })
+    // K1 (D12-I1). THE SENTENCE IS PRODUCTION'S NOW, which is the whole of this rail at this
+    // seam: the harness reports what a boot or a request path reports rather than its own
+    // paraphrase of it. Rewritten in place with the reason rather than quietly relaxed, under
+    // discipline rule 9: what may not change is that the mutant for the pattern this case
+    // closes still makes it go red.
+    // `resolveModelCatalog` runs the resolver through `runHostCallback`, so a throw is
+    // `resolver_failed` and the detail names the seam and quotes the host's message, bounded.
     assert.lengthOf(problems, 1)
-    assert.match(problems[0]!, /threw instead of answering: no table/)
+    assert.match(problems[0]!, /the model catalog failed: no table/)
   })
 
   test('a catalog the router would refuse is refused here, on the host machine', async ({
@@ -97,8 +111,15 @@ test.group('behavior: the model catalog conformance suite', () => {
       tenant: fakeTenant,
       expectModel: 'm-1',
     })
+    // K1 (D12-I1). THE SENTENCE IS PRODUCTION'S NOW, which is the whole of this rail at this
+    // seam: the harness reports what a boot or a request path reports rather than its own
+    // paraphrase of it. Rewritten in place with the reason rather than quietly relaxed, under
+    // discipline rule 9: what may not change is that the mutant for the pattern this case
+    // closes still makes it go red.
+    // The harness no longer wraps production's refusal in a sentence of its own: it IS the
+    // refusal, which is what "the real validator, not a paraphrase of it" finally means.
     assert.lengthOf(problems, 1)
-    assert.match(problems[0]!, /would be refused at request time/)
+    assert.match(problems[0]!, /declares status .retired./)
   })
 
   test('a resolver that ignores the tenant it was handed is caught by expectModel', async ({

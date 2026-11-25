@@ -67,7 +67,12 @@ test.group('behavior: output parser conformance, the shape half', () => {
       parse: () => undefined,
     })
     assert.lengthOf(problems, 1)
-    assert.match(problems[0] ?? '', /newer than this package/)
+    // K1 (D12-I1). THE SENTENCE IS PRODUCTIONS NOW, which is the whole of this rail at this
+    // seam: the harness reports what a boot or a request path reports rather than its own
+    // paraphrase of it. Rewritten in place with the reason rather than quietly relaxed, under
+    // discipline rule 9: what may not change is that the mutant for the pattern this case
+    // closes still makes it go red.
+    assert.match(problems[0] ?? '', /newer than the 1 this satellite implements/)
   })
 
   test('declaring no version is allowed', ({ assert }) => {
@@ -129,7 +134,12 @@ test.group('behavior: output parser conformance, the half that matters', () => {
       )
     )
     assert.lengthOf(problems, 1)
-    assert.match(problems[0] ?? '', /answered the valid sample with a non-object/)
+    // K1 (D12-I1). THE SENTENCE IS PRODUCTIONS NOW, which is the whole of this rail at this
+    // seam: the harness reports what a boot or a request path reports rather than its own
+    // paraphrase of it. Rewritten in place with the reason rather than quietly relaxed, under
+    // discipline rule 9: what may not change is that the mutant for the pattern this case
+    // closes still makes it go red.
+    assert.match(problems[0] ?? '', /parseOutput must return an object/)
   })
 
   test('catches a parser that ignores an aborted signal', async ({ assert }) => {

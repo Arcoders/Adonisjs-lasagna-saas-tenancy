@@ -127,6 +127,7 @@ import {
 import { compileExtractSchema } from '../extraction/extract_schema.js'
 import { extractSchemaLeaves } from '../extraction/extract_audit.js'
 import { traceWorstCaseChars } from '../extraction/derivation_trace.js'
+import { admitSeamContract } from './seam_contract.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './image_preparer.js'
 import { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './document_paginator.js'
 import {
@@ -1007,17 +1008,19 @@ function assertVisionConfig(vision: AIVisionConfig | undefined): void {
     // the same answer the capability manifest gives: better not to start than to
     // start reading half of a seam. Declaring none is allowed and means the
     // pre-versioning shape, exactly as an unversioned provider registers.
-    const declaredVersion = vision.preparer.contractVersion
-    if (declaredVersion !== undefined) {
-      assertContractVersion('config.ai.vision.preparer', declaredVersion)
-      if (declaredVersion > IMAGE_PREPARER_CONTRACT_VERSION) {
-        fail(
-          `[ai] config.ai.vision.preparer declares contract version ${declaredVersion}, ` +
-            `newer than the ${IMAGE_PREPARER_CONTRACT_VERSION} this satellite implements; ` +
-            `upgrade the satellite rather than booting against a seam it cannot read`
-        )
-      }
-    }
+    // K1 (D12-I1). ONE RULE, AND THE CONFORMANCE HARNESS CALLS THE SAME FUNCTION. This was one
+    // of TEN hand-rolled comparisons of a declared contract version, six here and four in
+    // `testing/conformance.ts`, and they did not agree: `assertContractVersion` refused a
+    // version that is not a POSITIVE integer while the harness refused one that is not
+    // NON-NEGATIVE, so `contractVersion: 0` passed every conformance suite this package
+    // publishes and failed the deploy. `admitSeamContract` carries the boot rule, because a
+    // deployment is held to the boot rule.
+    const compat = admitSeamContract({
+      seam: 'config.ai.vision.preparer',
+      declared: vision.preparer.contractVersion,
+      implemented: IMAGE_PREPARER_CONTRACT_VERSION,
+    })
+    if (!compat.ok) fail(`[ai] ${compat.detail}`)
   }
   assertBoundedInteger(
     'vision.prepareTimeoutMs',
@@ -1201,17 +1204,12 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
     // A declared version NEWER than this satellite understands aborts the boot,
     // the same answer the image preparer and the capability manifest give: better
     // not to start than to start reading half of a seam.
-    const declaredVersion = extract.parseOutput.contractVersion
-    if (declaredVersion !== undefined) {
-      assertContractVersion('config.ai.extract.parseOutput', declaredVersion)
-      if (declaredVersion > OUTPUT_PARSER_CONTRACT_VERSION) {
-        fail(
-          `[ai] config.ai.extract.parseOutput declares contract version ${declaredVersion}, ` +
-            `newer than the ${OUTPUT_PARSER_CONTRACT_VERSION} this satellite implements; ` +
-            `upgrade the satellite rather than booting against a seam it cannot read`
-        )
-      }
-    }
+    const compat = admitSeamContract({
+      seam: 'config.ai.extract.parseOutput',
+      declared: extract.parseOutput.contractVersion,
+      implemented: OUTPUT_PARSER_CONTRACT_VERSION,
+    })
+    if (!compat.ok) fail(`[ai] ${compat.detail}`)
   }
 
   // A resolver is the one option here whose absence is meaningful rather than a
@@ -1229,17 +1227,12 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
     // only place a bare-function seam has to carry it. Declaring none is the
     // pre-versioning shape and stays allowed; declaring one this satellite does not
     // implement aborts the boot rather than running half a seam.
-    const declaredVersion = extract.resolveReference.contractVersion
-    if (declaredVersion !== undefined) {
-      assertContractVersion('config.ai.extract.resolveReference', declaredVersion)
-      if (declaredVersion > REFERENCE_RESOLVER_CONTRACT_VERSION) {
-        fail(
-          `[ai] config.ai.extract.resolveReference declares contract version ${declaredVersion}, ` +
-            `newer than the ${REFERENCE_RESOLVER_CONTRACT_VERSION} this satellite implements; ` +
-            `upgrade the satellite rather than booting against a seam it cannot read`
-        )
-      }
-    }
+    const compat = admitSeamContract({
+      seam: 'config.ai.extract.resolveReference',
+      declared: extract.resolveReference.contractVersion,
+      implemented: REFERENCE_RESOLVER_CONTRACT_VERSION,
+    })
+    if (!compat.ok) fail(`[ai] ${compat.detail}`)
   }
 
   assertBoundedInteger(
@@ -1613,17 +1606,12 @@ function assertFieldPredicates(
       }
     }
 
-    const declaredVersion = predicate.contractVersion
-    if (declaredVersion !== undefined) {
-      assertContractVersion(at, declaredVersion)
-      if (declaredVersion > FIELD_PREDICATE_CONTRACT_VERSION) {
-        fail(
-          `[ai] ${at} declares contract version ${declaredVersion}, newer than the ` +
-            `${FIELD_PREDICATE_CONTRACT_VERSION} this satellite implements; upgrade the ` +
-            `satellite rather than booting against a seam it cannot read`
-        )
-      }
-    }
+    const compat = admitSeamContract({
+      seam: at,
+      declared: predicate.contractVersion,
+      implemented: FIELD_PREDICATE_CONTRACT_VERSION,
+    })
+    if (!compat.ok) fail(`[ai] ${compat.detail}`)
   })
 }
 
@@ -1718,17 +1706,12 @@ function assertExtractReviewRules(
       }
     }
 
-    const declaredVersion = rule.contractVersion
-    if (declaredVersion !== undefined) {
-      assertContractVersion(at, declaredVersion)
-      if (declaredVersion > EXTRACT_REVIEW_CONTRACT_VERSION) {
-        fail(
-          `[ai] ${at} declares contract version ${declaredVersion}, newer than the ` +
-            `${EXTRACT_REVIEW_CONTRACT_VERSION} this satellite implements; upgrade the ` +
-            `satellite rather than booting against a seam it cannot read`
-        )
-      }
-    }
+    const compat = admitSeamContract({
+      seam: at,
+      declared: rule.contractVersion,
+      implemented: EXTRACT_REVIEW_CONTRACT_VERSION,
+    })
+    if (!compat.ok) fail(`[ai] ${compat.detail}`)
   })
 }
 
@@ -1820,17 +1803,12 @@ function assertModelsConfig(models: AIModelsConfig | undefined): void {
   // same answer the capability manifest and the image preparer give: better not to
   // start than to start reading half of a seam. Declaring none is allowed and means
   // the pre-versioning shape, exactly as an unversioned provider registers.
-  const declaredVersion = models.catalog.contractVersion
-  if (declaredVersion !== undefined) {
-    assertContractVersion('config.ai.models.catalog', declaredVersion)
-    if (declaredVersion > MODEL_CATALOG_CONTRACT_VERSION) {
-      fail(
-        `[ai] config.ai.models.catalog declares contract version ${declaredVersion}, ` +
-          `newer than the ${MODEL_CATALOG_CONTRACT_VERSION} this satellite implements; ` +
-          `upgrade the satellite rather than booting against a seam it cannot read`
-      )
-    }
-  }
+  const compat = admitSeamContract({
+    seam: 'config.ai.models.catalog',
+    declared: models.catalog.contractVersion,
+    implemented: MODEL_CATALOG_CONTRACT_VERSION,
+  })
+  if (!compat.ok) fail(`[ai] ${compat.detail}`)
 
   assertBoundedInteger(
     'models.resolverTimeoutMs',
@@ -3042,31 +3020,6 @@ function assertBoundedList(label: string, value: unknown, max: number): void {
   }
   if (value.length > max) {
     fail(`[ai] config.ai.${label} declares ${value.length} entries, past the ${max} ceiling`)
-  }
-}
-
-/**
- * The declared contract version of a host seam, which six call sites checked identically.
- *
- * Six copies of `if (!Number.isInteger(declaredVersion) || declaredVersion < 1)` were the largest
- * legitimate inline population of `Number.isInteger` in this file, which is why collapsing them is
- * what lets `check-ai-config-bounds.mjs` ask for no exemption list at all: the census of inline
- * sites goes to zero rather than to six. `13-config-boot.md` says SEVEN and names seven lines; the
- * tree has six, and the seventh address it gives holds the capability manifest check, which is a
- * different rule with a different ceiling and stays where it is.
- *
- * `at` is the FULL dotted path and not a suffix, unlike the numeric helpers, because two of the six
- * sites are inside an indexed walk and already hold one: `config.ai.extract.predicates[0]` is
- * built by its caller and there is nothing to be gained by taking it apart to re-add a prefix.
- *
- * The version-TOO-NEW arm stays at each site. It is a different refusal with a different remedy,
- * "upgrade the satellite", it names the version this build implements, and each of the six names a
- * different one; folding them would have replaced six accurate messages with one vague one.
- */
-function assertContractVersion(at: string, declaredVersion: unknown): void {
-  if (declaredVersion === undefined) return
-  if (!Number.isInteger(declaredVersion) || (declaredVersion as number) < 1) {
-    fail(`[ai] ${at}.contractVersion, when set, must be a positive integer`)
   }
 }
 

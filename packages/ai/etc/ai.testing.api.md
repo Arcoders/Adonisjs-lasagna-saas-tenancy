@@ -74,6 +74,19 @@ export interface AIImagePart {
 }
 
 // @public
+export interface AIImageSignature {
+    readonly match: readonly AIImageSignatureClause[];
+    readonly mediaType: string;
+}
+
+// @public
+export interface AIImageSignatureClause {
+    readonly hex: string;
+    // (undocumented)
+    readonly offset: number;
+}
+
+// @public
 export interface AIMessage {
     // (undocumented)
     readonly content: string;
@@ -182,6 +195,20 @@ export interface AIToolDefinition {
     readonly mode?: 'read' | 'action';
     // (undocumented)
     readonly name: string;
+}
+
+// @public (undocumented)
+export interface AIVisionConfig {
+    maxImageBytes?: number;
+    maxImageBytesPerRequest?: number;
+    maxImagePixels?: number;
+    maxImagePixelsPerRequest?: number;
+    maxImagesPerRequest?: number;
+    minImageLongEdgePx?: number;
+    models?: readonly string[];
+    preparer?: ImagePreparer;
+    prepareTimeoutMs?: number;
+    signatures?: readonly AIImageSignature[];
 }
 
 // @public
@@ -355,6 +382,7 @@ export interface ImagePrepareRequest {
 
 // @public
 export interface ImagePreparerFixtures {
+    readonly config: AIVisionConfig;
     // (undocumented)
     readonly preparer: ImagePreparer;
     readonly rotated?: {

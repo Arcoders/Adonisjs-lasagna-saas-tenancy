@@ -1,0 +1,112 @@
+{
+  "_": [
+    "Every host seam that declares a contract version, and what the conformance harness does",
+    "about it. Read by `scripts/check-ai-conformance-mints-problems.mjs`, which DERIVES the seam",
+    "set from the `*_CONTRACT_VERSION` exports under `packages/ai/src/config` rather than from",
+    "this file and holds the two against each other in both directions, so a seam added with no",
+    "row here is red and a row naming no export is red too.",
+    "",
+    "K1 (D12-I1) of `design/ai-rebuild/12-conformance-and-guards.md`. The rail's governing",
+    "sentence is that every behavioural checker imports the production admission gate, and the",
+    "`entries` list is what a checker has to import: a row's seam is covered when its conformance",
+    "function exists AND the harness imports every production entry point named here. Deleting an",
+    "import is then a red check rather than a harness that has quietly gone back to judging by a",
+    "paraphrase of its own.",
+    "",
+    "THE THREE DEFERRED ROWS ARE THE POINT OF THE FILE EXISTING, by the user's decision taken as",
+    "the invariant's second open question recommends: a guard that is HONESTLY AND LOUDLY",
+    "incomplete on the day it ships beats an allowlist that is quietly complete.",
+    "`FIELD_PREDICATE_CONTRACT_VERSION`, `REFERENCE_RESOLVER_CONTRACT_VERSION` and",
+    "`EXTRACT_REVIEW_CONTRACT_VERSION` have no conformance suite at all, which is three seams a",
+    "host can implement with nothing to run against them, and each row says so with a ticket",
+    "rather than being absent. `11-host-seams.md` carries the same decision as its fifth, so it is",
+    "answered once.",
+    "",
+    "`DOCUMENT_PAGINATOR_CONTRACT_VERSION` is the row worth reading twice. It is covered, and the",
+    "rail it belongs to has NO production caller at all: `06-extraction.md`'s X7 refused",
+    "`config.ai.documents` at boot because nothing on a request path imports",
+    "`extraction/document_paginate.ts`. So after K1 the conformance harness is that module's only",
+    "caller, which is why `check-ai-config-rail-reachable.mjs` gained a third status rather than",
+    "this file gaining an exemption."
+  ],
+  "derivedFrom": "packages/ai/src/config/*.ts exports matching *_CONTRACT_VERSION",
+  "seams": [
+    {
+      "contractVersion": "IMAGE_PREPARER_CONTRACT_VERSION",
+      "module": "packages/ai/src/config/image_preparer.ts",
+      "conformance": "checkImagePreparerConformance",
+      "behavior": "checkImagePreparerBehavior",
+      "entries": ["prepareImage", "admitPreparedPart", "resolveVisionSettings"]
+    },
+    {
+      "contractVersion": "DOCUMENT_PAGINATOR_CONTRACT_VERSION",
+      "module": "packages/ai/src/config/document_paginator.ts",
+      "conformance": "checkDocumentPaginatorConformance",
+      "behavior": "checkDocumentPaginatorBehavior",
+      "entries": ["paginateDocument", "resolveDocumentSettings"]
+    },
+    {
+      "contractVersion": "OUTPUT_PARSER_CONTRACT_VERSION",
+      "module": "packages/ai/src/config/output_parser.ts",
+      "conformance": "checkOutputParserConformance",
+      "behavior": "checkOutputParserBehavior",
+      "entries": ["admitParserReturn"]
+    },
+    {
+      "contractVersion": "MODEL_CATALOG_CONTRACT_VERSION",
+      "module": "packages/ai/src/config/model_catalog.ts",
+      "conformance": "checkModelCatalogConformance",
+      "behavior": "checkModelCatalogBehavior",
+      "entries": ["resolveModelCatalog", "resolveModelCatalogSettings"]
+    },
+    {
+      "contractVersion": "FIELD_PREDICATE_CONTRACT_VERSION",
+      "module": "packages/ai/src/config/field_predicate.ts",
+      "deferred": "No conformance suite. A host writes a cross-field predicate against a contract this package versions and has nothing to run it against, so the only thing judging it is `validate_config.ts`'s shape and version check at boot. Writing the suite is outside this pack's scope and is not costed; the row is here rather than absent so the gap is loud on the day the scan ships."
+    },
+    {
+      "contractVersion": "REFERENCE_RESOLVER_CONTRACT_VERSION",
+      "module": "packages/ai/src/config/reference_resolver.ts",
+      "deferred": "No conformance suite, and this is the deferral that costs the most: the resolver is what turns `x-ref` marks from annotation into a check, so a resolver that answers `true` for everything is a deployment that believes it verifies references and verifies nothing. `extraction/reference_gate.ts` is the production admission a suite would call."
+    },
+    {
+      "contractVersion": "EXTRACT_REVIEW_CONTRACT_VERSION",
+      "module": "packages/ai/src/config/review_rule.ts",
+      "deferred": "No conformance suite. A review rule decides whether an answer needs a person, and a rule that throws sends every extraction to a human or none of them depending on which arm the caller wrote; boot checks its shape and its version and nothing checks its behaviour."
+    }
+  ],
+  "harnessProblemSites": {
+    "_": [
+      "The pinned list rule 2 holds: which functions of `testing/conformance.ts` may mint a problem",
+      "the harness decided on its own, and how many each may mint.",
+      "",
+      "PER FUNCTION AND NOT A TOTAL, because D4 measured the difference here: a counter is not a",
+      "locator, and `check-ai-invariant-18.mjs` rule 2 counted `slice(0, MAX_TOOL_DEFS)` sites",
+      "without locating them, so a plant reproducing the shipped defect kept the count at one and",
+      "the gate stayed green. A new paraphrase of a production rule appears INSIDE a checker, which",
+      "is the granularity this rule cares about, so the function is the location and the number is",
+      "the ratchet within it.",
+      "",
+      "What makes an edit here answerable is that it is a diff a reviewer reads beside the code that",
+      "moved, which is the same footing `invariant-bodies.hash.json` and `check-isthmus-pillar.mjs`",
+      "state about themselves. The legitimate population is real and small: a seam object with no",
+      "method on it, a fixture that cannot exhibit the failure its check names, a declared geometry",
+      "that disagrees with the fixture's own expectation, and the three abort checks, which cannot",
+      "route through production at all because `raceDeadline` rejects before calling the seam when",
+      "the signal is already aborted."
+    ],
+    "checkAIProviderConformance": 4,
+    "checkAIEmbeddingProviderConformance": 4,
+    "checkImagePreparerConformance": 1,
+    "checkDocumentPaginatorConformance": 1,
+    "checkOutputParserConformance": 1,
+    "checkModelCatalogConformance": 1,
+    "checkDocumentPaginatorBehavior": 3,
+    "checkImagePreparerBehavior": 1,
+    "checkOutputParserBehavior": 4,
+    "checkModelCatalogBehavior": 2,
+    "checkMetadataStripped": 1,
+    "checkAbortHonored": 1,
+    "checkCatalogAbortHonored": 1
+  }
+}

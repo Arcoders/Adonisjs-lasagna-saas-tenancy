@@ -161,8 +161,15 @@ test.group('behavior: the document-paginator behavioural suite', () => {
       },
       sample: { ...SAMPLE, expectPages: 3 },
     })
+    // K1 (D12-I1). THE SENTENCE IS PRODUCTION'S NOW, which is the whole of this rail at this
+    // seam: the harness reports what a boot or a request path reports rather than its own
+    // paraphrase of it. Rewritten in place with the reason rather than quietly relaxed, under
+    // discipline rule 9: what may not change is that the mutant for the pattern this case
+    // closes still makes it go red.
+    // `admitReturnedPages` refuses it, so what arrives is `paginator_exceeded_bound`'s own
+    // detail. The harness's version of this check never existed in production's words.
     assert.lengthOf(problems, 1)
-    assert.include(problems[0]!, 'maxPages=1 returned 3 pages')
+    assert.include(problems[0]!, 'returned 3 pages, past the 1 it was asked for')
   })
 
   test('a paginator that answers an aborted signal with pages is caught', async ({ assert }) => {

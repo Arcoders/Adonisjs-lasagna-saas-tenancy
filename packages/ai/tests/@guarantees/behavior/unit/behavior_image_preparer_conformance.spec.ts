@@ -42,6 +42,18 @@ function jpeg(width: number, height: number, options: { exif?: boolean } = {}): 
 
 const SAMPLE = { bytes: png(1024, 768), mediaType: 'image/png' }
 
+/**
+ * The deployment's own vision block, REQUIRED on every fixture since K1 (D12-I1).
+ *
+ * `{}` rather than an omission, and the difference is the whole of K1(b): the three production
+ * entry points this suite now calls admit against resolved `VisionSettings`, and
+ * `resolveVisionSettings(undefined)` reads an absent block as the vision rail being OFF, which is
+ * not the same deployment as one running the defaults. A host that tuned anything writes it here
+ * and gets judged by its own numbers, which is what "anything it accepts here is accepted there"
+ * needs in order to be true.
+ */
+const VISION = {}
+
 /** A preparer that does everything right: honest size, honest label, honest signal. */
 function goodPreparer(): ImagePreparer {
   return {
@@ -95,7 +107,11 @@ test.group('behavior: the image-preparer shape check', () => {
 test.group('behavior: the image-preparer behavioral suite', () => {
   test('a preparer that does everything right reports nothing', async ({ assert }) => {
     assert.deepEqual(
-      await checkImagePreparerBehavior({ preparer: goodPreparer(), sample: SAMPLE }),
+      await checkImagePreparerBehavior({
+        preparer: goodPreparer(),
+        config: VISION,
+        sample: SAMPLE,
+      }),
       []
     )
   })
@@ -113,6 +129,7 @@ test.group('behavior: the image-preparer behavioral suite', () => {
         width: 512,
         height: 384,
       }),
+      config: VISION,
       sample: SAMPLE,
     })
     assert.lengthOf(problems, 1)
@@ -127,6 +144,7 @@ test.group('behavior: the image-preparer behavioral suite', () => {
         width: 1024,
         height: 768,
       }),
+      config: VISION,
       sample: SAMPLE,
     })
     assert.lengthOf(problems, 1)
@@ -144,6 +162,7 @@ test.group('behavior: the image-preparer behavioral suite', () => {
           width: 1024,
           height: 768,
         }),
+        config: VISION,
         sample: SAMPLE,
       }),
       []
@@ -156,6 +175,7 @@ test.group('behavior: the image-preparer behavioral suite', () => {
         { bytes: png(1024, 768), mediaType: 'image/png', width: 1024, height: 768 },
         { honorsAbort: false }
       ),
+      config: VISION,
       sample: SAMPLE,
     })
     assert.lengthOf(problems, 1)
@@ -175,6 +195,7 @@ test.group('behavior: the image-preparer behavioral suite', () => {
         width: 4032,
         height: 3024,
       }),
+      config: VISION,
       sample: SAMPLE,
       rotated: {
         bytes: jpeg(4032, 3024, { exif: true }),
@@ -200,6 +221,7 @@ test.group('behavior: the image-preparer behavioral suite', () => {
             : { bytes: png(1024, 768), mediaType: 'image/png', width: 1024, height: 768 }
         },
       },
+      config: VISION,
       sample: SAMPLE,
       rotated: {
         bytes: jpeg(4032, 3024, { exif: true }),
@@ -220,6 +242,7 @@ test.group('behavior: the image-preparer behavioral suite', () => {
           throw new Error('sharp is not installed')
         },
       },
+      config: VISION,
       sample: SAMPLE,
     })
     assert.isAbove(problems.length, 0)
@@ -231,6 +254,7 @@ test.group('behavior: the image-preparer behavioral suite', () => {
   }) => {
     const problems = await checkImagePreparerBehavior({
       preparer: {} as ImagePreparer,
+      config: VISION,
       sample: SAMPLE,
     })
     assert.lengthOf(problems, 1)

@@ -200,8 +200,34 @@ export function checkValidatorsConsultAList(sources) {
 /** The three numeric admission helpers B1 leaves, plus the two shape helpers beside them. */
 export const ADMISSION_HELPERS = ['assertBoundedInteger', 'assertRange', 'assertFraction']
 
-/** The helpers whose bodies are the only place a numeric predicate may be written. */
-export const PREDICATE_HOMES = [...ADMISSION_HELPERS, 'assertBoundedList', 'assertContractVersion']
+/**
+ * Where a numeric predicate may be written, per module.
+ *
+ * ## IT WENT RED OVER K1 AND IT WAS RIGHT, which is worth the paragraph
+ *
+ * `assertContractVersion` was one of these homes, and K1 (D12-I1) of
+ * `12-conformance-and-guards.md` deleted it: that function's `Number.isInteger` was one of TEN
+ * hand-rolled readings of a seam's declared contract version, and the conformance harness held the
+ * four weakest. So rule 3 found four of its five exempted bodies and reported exactly what its own
+ * message says it reports, "a missing helper means the admission moved, and a scan that cannot
+ * find its exemptions is about to report the whole file". Only the register's run can see that:
+ * no typecheck and no spec in the suite reads this list.
+ *
+ * ## THE SUBJECT WIDENS RATHER THAN THE LIST SHRINKING, and that is the correction
+ *
+ * Dropping the row alone would have cost the rule its reach: the predicate did not go away, it
+ * moved into `config/seam_contract.ts`, which this rule did not read, so the one admission every
+ * host seam's version passes through would have been the one place an inline bound was invisible.
+ * The map carries the module as well as the name, and both directions are held: a declared home
+ * that is not in the file is red, and a `Number.is*` outside one is red.
+ */
+export const PREDICATE_HOMES_BY_MODULE = Object.freeze({
+  [VALIDATOR_MODULE]: [...ADMISSION_HELPERS, 'assertBoundedList'],
+  'packages/ai/src/config/seam_contract.ts': ['admitSeamContract'],
+})
+
+/** Every declared home, flattened, for the messages and for rule 3's own arithmetic. */
+export const PREDICATE_HOMES = Object.values(PREDICATE_HOMES_BY_MODULE).flat()
 
 /** The peers B1 deleted. A re-introduced one is the free choice coming back. */
 export const DELETED_PEERS = [
@@ -257,32 +283,38 @@ function bodySpans(file, text, names) {
  * form is a red build rather than a review question, and what the helper collapse buys is that it
  * needs NO EXEMPTION LIST: the six identical contract-version copies were the largest legitimate
  * inline population, and each became one call.
+ *
+ * TWO MODULES SINCE K1, per {@link PREDICATE_HOMES_BY_MODULE}, because the seam-version predicate
+ * left this file for `config/seam_contract.ts` rather than disappearing.
  */
 export function checkNoInlineNumericPredicate(sources) {
   const problems = []
-  const text = sources.get(VALIDATOR_MODULE)
-  if (text === undefined) {
-    return [`${VALIDATOR_MODULE} is not in the scanned set, so rule 3 would examine nothing.`]
-  }
-  const file = ts.createSourceFile(VALIDATOR_MODULE, text, ts.ScriptTarget.Latest, true)
-  const spans = bodySpans(file, text, PREDICATE_HOMES)
-  if (spans.length !== PREDICATE_HOMES.length) {
-    problems.push(
-      `${VALIDATOR_MODULE}: rule 3 found ${spans.length} of the ${PREDICATE_HOMES.length} helper ` +
-        `bodies it exempts (${PREDICATE_HOMES.join(', ')}). A missing helper means the admission ` +
-        'moved, and a scan that cannot find its exemptions is about to report the whole file.'
-    )
-    return problems
-  }
-  const bare = stripForScan(text)
-  for (const hit of bare.matchAll(/Number\.is(?:Integer|Finite)\(/g)) {
-    if (spans.some(([from, to]) => hit.index >= from && hit.index < to)) continue
-    problems.push(
-      `${VALIDATOR_MODULE}:${lineAt(bare, hit.index)}: \`${hit[0]}\` is written outside the ` +
-        'admission helpers. A number admitted inline is a number with whatever bound its author ' +
-        `reached for; route it through ${ADMISSION_HELPERS.join(', ')} or, for a seam version, ` +
-        'assertContractVersion.'
-    )
+  for (const [module, homes] of Object.entries(PREDICATE_HOMES_BY_MODULE)) {
+    const text = sources.get(module)
+    if (text === undefined) {
+      problems.push(`${module} is not in the scanned set, so rule 3 would examine nothing there.`)
+      continue
+    }
+    const file = ts.createSourceFile(module, text, ts.ScriptTarget.Latest, true)
+    const spans = bodySpans(file, text, homes)
+    if (spans.length !== homes.length) {
+      problems.push(
+        `${module}: rule 3 found ${spans.length} of the ${homes.length} helper ` +
+          `bodies it exempts (${homes.join(', ')}). A missing helper means the admission ` +
+          'moved, and a scan that cannot find its exemptions is about to report the whole file.'
+      )
+      continue
+    }
+    const bare = stripForScan(text)
+    for (const hit of bare.matchAll(/Number\.is(?:Integer|Finite)\(/g)) {
+      if (spans.some(([from, to]) => hit.index >= from && hit.index < to)) continue
+      problems.push(
+        `${module}:${lineAt(bare, hit.index)}: \`${hit[0]}\` is written outside the ` +
+          'admission helpers. A number admitted inline is a number with whatever bound its author ' +
+          `reached for; route it through ${ADMISSION_HELPERS.join(', ')} or, for a seam version, ` +
+          'admitSeamContract.'
+      )
+    }
   }
   return problems
 }

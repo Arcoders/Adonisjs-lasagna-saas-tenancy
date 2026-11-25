@@ -409,11 +409,25 @@ async function runHostParser(
   })
   if (!call.ok) return PARSER_ARMS[call.cause](call, schema, tenantId)
 
-  const returned: unknown = call.value
-  if (returned === undefined || returned === null) return { ok: true, value: safe }
-  if (typeof returned !== 'object' || Array.isArray(returned)) {
-    return invalid(schema, tenantId, ['parseOutput must return an object'])
+  // K1 (D12-I1). ONE ADMISSION, CALLED FROM HERE AND FROM THE HARNESS. `conformance.ts:582`
+  // checked that a parser's return is an object and stopped there, and nothing on either side
+  // noticed a parser that ERASES the answer: `runHostParser` already held the input as `safe` and
+  // never compared the two. `admitParserReturn` is where the comparison lives, so the harness
+  // reports what a request path refuses rather than a paraphrase of a third of it.
+  const admission = admitParserReturn({ input: safe, returned: call.value })
+  if (!admission.ok) {
+    // THE TWO REFUSALS HAVE DIFFERENT DESTINATIONS AND THAT IS A DECISION, not a shape. The
+    // not-an-object arm keeps `invalid`, which is where it already went and is a re-askable
+    // verdict. `answer_erased` goes to `unusable`, whose docblock says why in words that fit it
+    // exactly: "the bug is a deployment's declaration, the operator who reads it is whoever edits
+    // that file". A parser that erases the answer erases it again on the next attempt, so routing
+    // it to the re-askable arm would buy a paid re-ask per configured repair and blame the model
+    // for the host's parser, which is the correction `CHECK_FAILURE_ARMS` records one screen up.
+    return admission.reason === 'returned_not_object'
+      ? invalid(schema, tenantId, [admission.detail])
+      : unusable(schema, tenantId, admission.detail)
   }
+  if (admission.kind === 'kept') return { ok: true, value: safe }
   // Deep, not shallow: a host validator may build a nested object, and the
   // whole return becomes the answer, so drop any dangerous key at EVERY level
   // (symmetric with the sanitize applied on the way in).
@@ -422,10 +436,88 @@ async function runHostParser(
   // refuse now: a host that returns something nested past the ceiling would
   // otherwise leave here uncaught.
   try {
-    return { ok: true, value: deepSanitize(returned, WALK_ROOT) as Record<string, unknown> }
+    return { ok: true, value: deepSanitize(admission.value, WALK_ROOT) as Record<string, unknown> }
   } catch (error) {
     return CHECK_FAILURE_ARMS[classifyCheckFailure(error)](error, schema, tenantId)
   }
+}
+
+/** Why {@link admitParserReturn} refuses what a host parser handed back. */
+export type ParserReturnRefusal = 'returned_not_object' | 'answer_erased'
+
+/**
+ * What came of a host parser's return value. `kept` is the parser accepting what it was given.
+ *
+ * THREE ARMS AND NOT A `Record<string, unknown> | null`, which is K2's subject one module over: a
+ * `null` standing for "accept the input" is a sentinel doubling as a value, and the next reader
+ * writing `if (value === null)` cannot tell it from a parser that answered `null` on purpose.
+ */
+export type ParserReturnAdmission =
+  | { readonly ok: true; readonly kind: 'kept' }
+  | { readonly ok: true; readonly kind: 'replaced'; readonly value: Record<string, unknown> }
+  | { readonly ok: false; readonly reason: ParserReturnRefusal; readonly detail: string }
+
+/**
+ * Admit what a host's `parseOutput` handed back, which nothing admitted before.
+ *
+ * K1's fourth gap row, and the only one whose production side DID NOT EXIST: the table reads
+ * "`conformance.ts:582` | `admitParserReturn`, which does not exist", and the consequence it names
+ * is that "a parser that erases the answer is caught by neither side". The harness checked that
+ * the return was an object; `runHostParser` checked the same thing and then sanitised; and the
+ * whole return becomes the answer, so a parser that hands back `{}` replaces an extraction with
+ * nothing and the only signal is an empty audit row.
+ *
+ * ## THE RULE IS DELIBERATELY THE WEAK ONE, AND IT IS WEAKER THAN K1 WROTE IT
+ *
+ * Not deep equality. `config/output_parser.ts` explicitly permits a parser to coerce, restructure
+ * and add derived fields, so any predicate strong enough to call a transform wrong would refuse
+ * the documented use of the seam. What is left is the one case no legitimate transform produces:
+ * the answer going away, which is an object with zero own keys where the input carried some.
+ *
+ * **K1 NAMES A SECOND CLAUSE AND THE TREE REFUTES IT.** The invariant reads "a returned object
+ * with zero own keys where `input` carried keys, OR ONE DROPPING EVERY TOP-LEVEL KEY of `input`,
+ * is `answer_erased`", and the second half refuses exactly the restructure the seam documents. The
+ * witness shipped before this rail: `behavior_structured_output.spec.ts`'s "what it returns is
+ * sanitized on the way back too" hands the parser `{"number":"A-1","total":"1.00"}` and accepts
+ * `{"ok":true,"nested":{...}}`, which shares no top-level key with its input and is a parser doing
+ * its job. Implemented as written, that case went red. So there is one clause, and the second is
+ * recorded here rather than softened in silence.
+ *
+ * ## WHAT IS NOT CLOSED, and K1 says so in its own residues
+ *
+ * A parser that MISTRANSLATES the answer, key-preserving and type-correct and semantically wrong,
+ * is caught by nothing here and by nothing in production, because no predicate over an input and
+ * an output pair separates a legitimate transform from a wrong one. And a brand forces a shape,
+ * never a behaviour: this being the rule on BOTH sides means that where it is weak, both halves
+ * are weak in the same way.
+ */
+export function admitParserReturn(options: {
+  readonly input: Record<string, unknown>
+  readonly returned: unknown
+}): ParserReturnAdmission {
+  const { input, returned } = options
+  // Nothing back is the documented way to accept the value as given, and it is an ADMISSION with
+  // its own member rather than a value that happens to be falsy.
+  if (returned === undefined || returned === null) return { ok: true, kind: 'kept' }
+  if (typeof returned !== 'object' || Array.isArray(returned)) {
+    return {
+      ok: false,
+      reason: 'returned_not_object',
+      detail: 'parseOutput must return an object',
+    }
+  }
+  const expected = Object.keys(input).length
+  if (expected > 0 && Object.keys(returned as Record<string, unknown>).length === 0) {
+    return {
+      ok: false,
+      reason: 'answer_erased',
+      detail:
+        `parseOutput returned an object with no keys at all for an answer that carried ` +
+        `${expected}; the return REPLACES the answer, so this erases the extraction rather ` +
+        `than validating it`,
+    }
+  }
+  return { ok: true, kind: 'replaced', value: returned as Record<string, unknown> }
 }
 
 /**
