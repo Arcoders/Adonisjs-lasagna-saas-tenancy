@@ -180,9 +180,10 @@ export interface DocumentPaginatorFixtures {
  *    read one page of. It is checked by asking for ONE page of a document known
  *    to have more, which is the only version of this check that can fail.
  *  - Pages that do not come back the same way twice make "page 3" meaningless
- *    downstream. Order cannot be verified from here without knowing the content,
- *    so what IS checked is that the same bytes paginate the same way: a paginator
- *    whose order is nondeterministic can never be trusted about it.
+ *    downstream. What is checked is that the same bytes paginate the same way, by
+ *    comparing the ANSWER and not its type tag: knowing the correct order is
+ *    impossible from here, and detecting that two runs DISAGREE about it is
+ *    trivial from the values already in hand.
  *  - A signal ignored means a disconnected client's document keeps rendering.
  *
  * Async, because none of that can be established by looking at the object.
@@ -216,7 +217,7 @@ export async function checkDocumentPaginatorBehavior(
     // Determinism. Two runs of the same bytes must agree, or nothing downstream
     // can rely on "page 3" meaning the same thing twice.
     const again = await paginateOrExplain(paginator, sample, sample.expectPages, problems, 'repeat')
-    if (again !== null && !samePageShapes(full.pages, again.pages)) {
+    if (again !== null && !samePages(full.pages, again.pages)) {
       problems.push(
         'paginating the same document twice produced different pages; order and count must be ' +
           'deterministic or "page 3" means nothing'
@@ -275,10 +276,49 @@ function checkPageShape(page: DocumentPage, index: number): string[] {
   return [`page ${index} declares kind ${JSON.stringify(kind)}; only text and image exist`]
 }
 
-/** Two runs agree on structure. Content is the host's business; shape is the contract's. */
-function samePageShapes(left: readonly DocumentPage[], right: readonly DocumentPage[]): boolean {
+/**
+ * Two runs agree on the pages they returned, in sequence.
+ *
+ * K4 (D12-I4). `samePageShapes` compared `page.kind` and the length and nothing else, which for a
+ * homogeneous document, the normal case for a text-extracted or a rasterised PDF, degrades to a
+ * page COUNT comparison: five text pages in a different order every run reported nothing. The
+ * values were already in hand at the call site, so comparing them is not a new capability.
+ *
+ * THE SWITCH HAS NO `default:` ARM AND THE CALLBACK CARRIES A RETURN ANNOTATION, and the second
+ * half is part of the mechanism rather than a formatting choice. Written the natural way,
+ * `left.every((page, index) => …)`, the callback's return type is INFERRED, a third `DocumentPage`
+ * kind falls out of the switch as `undefined`, and the outer `: boolean` annotation does not reach
+ * in to stop it; `12-conformance-and-guards.md` section 4 records the probe that separates the two
+ * cases, compiled with this repository's own `tsc`. Written as below the same third kind is
+ * `TS2366`. A default arm would absorb a new member and compare it as silently equal, which is the
+ * trap this is the opposite of.
+ *
+ * IMAGE BYTES ARE DELIBERATELY NOT COMPARED. A rasteriser is not bit-reproducible under encoder
+ * timestamps and antialiasing, so byte identity would false-fail an honest paginator whose pages
+ * are the same pages. The length, the media type and the position are what a second run can be
+ * held to.
+ *
+ * What this does NOT make impossible, in the invariant's own words: a future author writing a
+ * shallower comparison. No construct in the catalogue can decide "this comparison is strong
+ * enough", and this rail ships no scan that pretends to. What it buys is that the predicate reads
+ * the fields the contract declares.
+ */
+function samePages(left: readonly DocumentPage[], right: readonly DocumentPage[]): boolean {
   if (left.length !== right.length) return false
-  return left.every((page, index) => page.kind === right[index]?.kind)
+  return left.every((page, index): boolean => {
+    const other = right[index]
+    if (other === undefined) return false
+    switch (page.kind) {
+      case 'text':
+        return other.kind === 'text' && other.text === page.text
+      case 'image':
+        return (
+          other.kind === 'image' &&
+          other.mediaType === page.mediaType &&
+          other.bytes.length === page.bytes.length
+        )
+    }
+  })
 }
 
 async function paginateOrExplain(
