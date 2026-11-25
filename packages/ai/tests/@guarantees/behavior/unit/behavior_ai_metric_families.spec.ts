@@ -405,3 +405,98 @@ test.group('AI Prometheus families', (group) => {
     ])
   })
 })
+
+/**
+ * K6 (D12-I6). This group did not exist, and that absence is the finding rather than an inert
+ * guard: the control the invariant publishes is `grep -c "replication"` over this file returning
+ * 0 against 20 `test(` hits, and `replication` was the one `AiMetricSources` member with no spec
+ * anywhere. So the reader that folded four facts onto one `undefined` was held by nothing, and the
+ * family's help text asserting that absence meant "no replication destination is wired" was a
+ * sentence about three states it could not see.
+ */
+test.group('behavior: the replication reading has three states and absence is decidable', () => {
+  test('a destination that has never answered is reported as unmeasured, not as unwired', ({
+    assert,
+  }) => {
+    // THE POSITIVE CASE. A wired destination this box could not read: the lag family is ABSENT,
+    // which is what preserves its own meaning, and the sibling gauge says which of the two wired
+    // states holds. Before this both of those were the same silence.
+    const families = aiMetricFamilies({
+      replication: () => {
+        throw new Error('the replication marks are unreadable')
+      },
+    })
+    assert.isUndefined(familyNamed(families, 'ai_audit_replication_lag_seq'))
+    assert.deepEqual(familyNamed(families, 'ai_audit_replication_measured')!.samples, [
+      { labels: { state: 'read_failed' }, value: 0 },
+    ])
+  })
+
+  test('a process that has not read yet is a different state from one whose read failed', ({
+    assert,
+  }) => {
+    const families = aiMetricFamilies({
+      replication: () => ({ state: 'unmeasured', reason: 'never_read' }),
+    })
+    assert.deepEqual(familyNamed(families, 'ai_audit_replication_measured')!.samples, [
+      { labels: { state: 'never_read' }, value: 0 },
+    ])
+  })
+
+  test('a deployment with no destination wired emits NEITHER family', ({ assert }) => {
+    // THE ANTI-INERT HALF. Without it the case above passes against a gauge that is always
+    // emitted, and "absence means nothing is wired" would stop being true of anything.
+    countAiMetric(AI_REQUESTS_METRIC, 1)
+    for (const families of [
+      aiMetricFamilies({ replication: () => ({ state: 'not_configured' }) }),
+      // And an omitted reader, which is the CLI and the spec: also nothing wired.
+      aiMetricFamilies({}),
+    ]) {
+      assert.isDefined(familyNamed(families, 'ai_requests_total'))
+      assert.isUndefined(familyNamed(families, 'ai_audit_replication_lag_seq'))
+      assert.isUndefined(familyNamed(families, 'ai_audit_replication_measured'))
+    }
+  })
+
+  test('a measured reading carries all three figures and says it is measured', ({ assert }) => {
+    const families = aiMetricFamilies({
+      replication: () => ({
+        state: 'measured',
+        worstLag: 42,
+        laggingTenants: 3,
+        tenantsAboveHead: 1,
+      }),
+    })
+    assert.deepEqual(familyNamed(families, 'ai_audit_replication_measured')!.samples, [
+      { labels: { state: 'measured' }, value: 1 },
+    ])
+    assert.deepEqual(
+      Object.fromEntries(
+        familyNamed(families, 'ai_audit_replication_lag_seq')!.samples.map((s) => [
+          s.labels.kind,
+          s.value,
+        ])
+      ),
+      { worst: 42, tenants_behind: 3, tenants_above_head: 1 }
+    )
+  })
+
+  test('a measured reading carrying a non-number is a failed read and not a figure', ({
+    assert,
+  }) => {
+    // The fourth of the four facts the `undefined` carried, and the only one that keeps its old
+    // destination: a read that did not produce a number is the same fact a throw reports.
+    const families = aiMetricFamilies({
+      replication: () => ({
+        state: 'measured',
+        worstLag: Number.NaN,
+        laggingTenants: 0,
+        tenantsAboveHead: 0,
+      }),
+    })
+    assert.isUndefined(familyNamed(families, 'ai_audit_replication_lag_seq'))
+    assert.deepEqual(familyNamed(families, 'ai_audit_replication_measured')!.samples, [
+      { labels: { state: 'read_failed' }, value: 0 },
+    ])
+  })
+})

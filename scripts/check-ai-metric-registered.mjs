@@ -120,19 +120,48 @@ export function boundFamilies(source) {
   return bound
 }
 
-/** Every family name the help table carries a non-empty sentence for. */
+/**
+ * Every family name the help table carries a non-empty sentence for.
+ *
+ * TWO SHAPES, AND THE SECOND ONE BROKE THIS READER THE DAY IT ARRIVED. K6 (D12-I6) of
+ * `12-conformance-and-guards.md` gives each entry a required `absence` member, so the table went
+ * from `name: '<sentence>'` to `name: { help: '<sentence>', absence: '<meaning>' }` and every
+ * initializer stopped being a string literal. This reader found NO helped family, rule 2 reported
+ * every bound family as unhelped and rule 4's floor fired on top: the right failure for the wrong
+ * reason, a parse that had stopped matching rather than a package that lost its help text. It is
+ * the fourth time in this bundle that a reader of a shape rather than of a rule has reported on a
+ * table it could no longer read.
+ *
+ * BOTH SHAPES ARE ACCEPTED AND THE SHAPE IS NOT THIS GUARD'S BUSINESS, which is the correction and
+ * not laziness. `MetricFamilyDoc` makes `absence` required, so a family reverting to a bare string
+ * does not COMPILE; a scan pinning the object form here would be a second, weaker copy of a rule
+ * the compiler already enforces, which is exactly what K1 of the same document exists to delete.
+ * What this reader is for is the one question no type answers: does the family a BINDING names
+ * have a sentence at all.
+ */
 export function helpedFamilies(source) {
   const file = ts.createSourceFile(COUNTERS, source, ts.ScriptTarget.Latest, true)
   const helped = new Set()
+  const sentence = (node) =>
+    (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) &&
+    node.getText(file).length > 8
+  const helpOf = (node) => {
+    if (!ts.isObjectLiteralExpression(node)) return undefined
+    return node.properties.find(
+      (property) =>
+        ts.isPropertyAssignment(property) &&
+        (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name)) &&
+        property.name.text === 'help'
+    )?.initializer
+  }
   const visit = (node) => {
     if (
       ts.isPropertyAssignment(node) &&
       (ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name)) &&
-      /^ai_[a-z0-9_]+$/.test(node.name.text) &&
-      (ts.isStringLiteralLike(node.initializer) || ts.isTemplateExpression(node.initializer)) &&
-      node.initializer.getText(file).length > 8
+      /^ai_[a-z0-9_]+$/.test(node.name.text)
     ) {
-      helped.add(node.name.text)
+      const help = helpOf(node.initializer) ?? node.initializer
+      if (sentence(help)) helped.add(node.name.text)
     }
     ts.forEachChild(node, visit)
   }
@@ -334,8 +363,14 @@ function selfTest() {
       "  [AI_B_METRIC]: { family: 'ai_b_total', labels: {} },\n" +
       '}\n' +
       'const FAMILY_HELP = {\n' +
-      "  ai_a_total: 'what a counts, at length enough to be a sentence',\n" +
-      "  ai_b_total: 'what b counts, at length enough to be a sentence',\n" +
+      '  ai_a_total: {\n' +
+      "    help: 'what a counts, at length enough to be a sentence',\n" +
+      "    absence: 'no_meaning',\n" +
+      '  },\n' +
+      '  ai_b_total: {\n' +
+      "    help: 'what b counts, at length enough to be a sentence',\n" +
+      "    absence: 'not_applicable',\n" +
+      '  },\n' +
       '}\n'
   )
   const emitter = (body) => f('packages/ai/src/cost/cost_gate.ts', body)
@@ -444,6 +479,22 @@ function selfTest() {
   check(
     'the help reader refuses a one-character sentence',
     helpedFamilies("const H = { ai_a_total: 'x' }\n").has('ai_a_total') === false
+  )
+  // K6's shape, held in both directions: the sentence is found inside the entry, and an entry
+  // whose `help` is a one-character string is refused there too. Without the second of these the
+  // widening would accept any object-valued `ai_*` property as helped, which is the floor arm
+  // satisfied for the wrong reason.
+  check(
+    'the help reader reads the sentence out of a { help, absence } entry',
+    helpedFamilies(
+      "const H = { ai_a_total: { help: 'what a counts, at length', absence: 'no_meaning' } }\n"
+    ).has('ai_a_total')
+  )
+  check(
+    'and refuses a one-character sentence inside one',
+    helpedFamilies("const H = { ai_a_total: { help: 'x', absence: 'no_meaning' } }\n").has(
+      'ai_a_total'
+    ) === false
   )
 
   console.log(`check-ai-metric-registered self-test: ${pass}/${pass + fail} cases passed`)

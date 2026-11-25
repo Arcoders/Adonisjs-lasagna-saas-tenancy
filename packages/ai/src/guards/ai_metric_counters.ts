@@ -9,6 +9,7 @@ import {
   AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC,
   AI_MEMORY_DEK_UNAVAILABLE_METRIC,
   AI_AUDIT_REPLICATION_LAG_METRIC,
+  AI_AUDIT_REPLICATION_MEASURED_METRIC,
   AI_COMPANION_BUS_OUTCOMES,
   AI_COMPANION_PAYLOAD_OUTCOMES,
   AI_COMPANION_SESSION_OUTCOMES,
@@ -366,54 +367,187 @@ const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
   },
 }
 
-/** Help text per family. A family with no help renders a bare HELP line, which reads as a bug. */
-const FAMILY_HELP: Readonly<Record<string, string>> = {
-  ai_requests_total: 'AI chat requests that reached the streaming spine.',
-  ai_tokens_total: 'Model tokens settled against a reservation.',
-  ai_errors_total: 'AI streams that ended abnormally, for any reason.',
-  ai_stream_disconnects_total:
-    'AI streams the client hung up on. A subset of ai_errors_total, not a separate error.',
-  ai_cost_micros_total: 'Currency cost settled, in micros.',
-  ai_cost_events_total: 'Cost governor events (clamped estimate, orphaned hold, soft threshold).',
-  ai_token_events_total:
-    'Token rail events. Today one: event="clamped", a settle the engine clamped because the reservation was sized under what the model actually used. The excess was not overspent, it stopped being RECORDED, so a rate of these means a budget that reads healthier than it is.',
-  ai_semantic_cache_total:
-    'Shared-answer cache outcomes over the requests that were ELIGIBLE to be shared. outcome="hit" served a different caller an answer to this exact ask; outcome="near_hit" served one written for a question the distance ceiling judged close enough. Exactly one of the three is incremented per request, so the sum is the population and each ratio is a real rate. With the similarity tier on, a request refused between the two lookups (rate limit, provider selection, the concurrency cap) increments none of them: it was never going to be answered, so it is not a miss.',
-  ai_response_uncacheable_total:
-    'Streamed responses whose recorded bytes passed `AI_IDEMPOTENCY_MAX_BYTES` (256 KiB). The cap dropped FOUR things with no signal of any kind: the idempotency save, the shared cache copy, the semantic-index append and the memory turn. Each drop is deliberate, because reconstructing a partial answer into a session history would fabricate an assistant turn, so this counts the degradation rather than reporting an error. A non-zero rate is the datum for deciding whether 256 KiB is the right number; it is not a failure.',
-  ai_tool_calls_total:
-    'Tool calls by outcome. outcome="attempted" is every call the model asked for; denied, error and budget_exhausted are subsets of it.',
-  ai_output_guarded_total: 'Output and injection guard actions by kind.',
-  ai_output_dlp_total:
-    'Built-in output detector matches, by detector. Counts matches, not streams: one answer can carry several. The configured onMatch decides whether a match masked, blocked or only counted, so this family is the same number under all three and the block rate is read from ai_guard_rejections_total{guard="guard.ai_output_dlp_blocked"}.',
-  ai_model_lifecycle_total:
-    'Lifecycle events of the models a host declares in its catalog, by event. `sunset_announced` counts routed requests that landed on a model whose end is announced for a date that has NOT arrived yet, which is the state `effectiveStatus` reports as `active` and which no other signal can see: the window is the point of announcing one, and before this nothing read it. The arrived case is a guard, `guard.ai_model_deprecated`.',
-  ai_provider_auth_rejected_total:
-    'Provider credential rejections (401 or 403) that real traffic met, as opposed to the probe.',
-  ai_provider_circuit_events_total: 'Provider circuit refusals and re-routes.',
-  ai_ingestion_total:
-    'Async ingestion offload jobs by outcome. submitted counts enqueued ingests; completed and failed count finished jobs, so submitted minus the other two is the in-flight backlog, not a discrepancy. The batch_ series is the same shape one level up: batch_submitted, batch_completed and batch_failed count BATCHES, while batch_item_completed, batch_item_failed and batch_item_skipped count DOCUMENTS and partition a finished batch exactly. batch_failed means the run stopped early on a shared failure, not that every document failed; the item series says which.',
-  ai_anomaly_total: 'Guard-trip velocity anomalies detected.',
-  ai_audit_chain_broken_total:
-    'Chain breaks a scheduled or alerting verify found in the append-only AI audit trail. NOT a rate to watch for trends: one is an integrity finding, and the verify job names which sequence. A non-zero value with no operator action is the state the whole WORM rail exists to prevent.',
-  ai_memory_dek_unavailable_total:
-    'Conversation-memory reads whose per-tenant DEK could not be resolved, which is a KMS or KeyProvider outage or a shredded DEK. Deliberately a separate series from the undecryptable blob, so a key-management outage is not read as a botched rotation. The read degrades to empty memory rather than failing, which is the same posture a store outage has, so this counter is the only signal that a tenant is being served without their history.',
-  ai_embedding_content_undecryptable_total:
-    'Vector-search rows whose sealed content or metadata would not open, because the tenant corpus was shredded or one row is corrupt. The row is dropped from the result set rather than failing the search, consistent with the memory read, so a retrieval that quietly returns fewer matches than it found is visible here and nowhere else.',
-  ai_companion_sessions_total:
-    'Companion desktop attaches that STARTED a stream: opened counts a new session, resumed an existing one. refused counts EVERY attach this controller turned away, which since the refusal exits were unified is all eight of its refusal conditions and not only the per-principal live-stream cap: a missing principal, a handle that did not verify, an expired or unreadable session, an owner mismatch, a malformed handle, the stream cap and an absent APP_KEY. Before that it counted the cap alone, so a deployment refusing one hundred per cent of its attaches read as zero traffic here. The guards still fire where they fired, so ai_guard_rejections_total remains the place to read WHY for the three refusals that trip one. Sums to attaches that started plus attaches refused, which is attaches attempted minus the ones the membership gate turned away before this controller saw them.',
-  ai_companion_session_endings_total:
-    'How companion streams that DID open ended. Deliberately a second family rather than more outcomes on ai_companion_sessions_total, because one stream contributes to both and a single family would report twice the session count. expired means a desktop waited out its session and no phone ever posted.',
-  ai_companion_payloads_total:
-    'Phone handoffs by outcome. accepted and refused partition the handoffs, and that became true rather than nearly true when the refusal exits were unified: refused now also counts a rate-limited handoff and one refused because APP_KEY is absent, both of which used to answer the caller and fall into neither bucket. Neither of those writes an audit row, deliberately, so refused climbing with no matching rows is a bounded or misconfigured deployment and not a lost write. Two refusals are still counted nowhere, both raised before a tenant exists and so having no per-tenant counter to move: a malformed header pair, and a request whose tenant does not resolve. unreadable and tombstoned are subsets of refused that name WHY, so do not add the four together. tombstoned means the write arrived after an erasure had already swept its session, which is the mechanism working rather than a fault. unreadable also fires on the desktop read path, where it means a rolling deploy wrote a record this build cannot open.',
-  ai_companion_bus_total:
-    'What the pub/sub bus reported about itself on THIS pod. lost and reconciled climbing together is a pod whose subscriber detached and is now serving companion sessions by polling, which no doctor check can see: tenant:doctor runs in a CLI process whose bus never subscribed to anything.',
-  ai_guard_rejections_total: 'AI guard trips by guard id and severity.',
-  ai_provider_circuits: 'Tracked provider circuits by state (process-local).',
-  ai_provider_observations:
-    'Calls retained in each provider circuit window, by kind (process-local).',
-  ai_audit_replication_lag_seq:
-    'Audit rows committed but not yet confirmed off-site. kind="worst" is the highest lag of any tenant, kind="tenants_behind" is how many have anything unconfirmed. The family is ABSENT when no replication destination is wired, because a zero there would read as "nothing is behind" when nothing is replicated at all.',
+/**
+ * What a family's ABSENCE from a scrape means, declared per family.
+ *
+ * K6 (D12-I6). The metric arm of cluster 9's root: the question "is the audit trail replicated
+ * off-site?" was never given a carrier, so every reader signalled it by the ABSENCE of a lag
+ * number, and absence also meant the read failed. The general half of that is this field, because
+ * a help sentence four hundred lines from a reader is not a mechanism: a family added without
+ * saying what its absence means does not compile, and NO PHRASE IS PARSED ANYWHERE. The first
+ * draft of this invariant keyed on the literal phrase `"ABSENT when"` inside the help text, which
+ * a family whose help says "omitted when" or "not emitted if" escapes in silence, and
+ * section 4 records it as one of the four mechanisms a rename defeated.
+ *
+ * FOUR MEMBERS, AND THE FOURTH IS WHAT THE INVARIANT'S THREE COULD NOT SAY about the one family it
+ * is about. `12-conformance-and-guards.md` writes
+ * `'unwired_only' | 'no_meaning' | 'not_applicable'` and then asks that
+ * `ai_audit_replication_lag_seq` be emitted for `'measured'` alone "preserving the documented
+ * meaning of its absence". Those two do not fit together: emitted for one of three wired states,
+ * the family is absent when nothing is wired AND when a wired destination has no measurement, so
+ * its absence is not single-caused and `unwired_only` would be false of it. What makes it decidable
+ * is the SIBLING gauge, so that is a member rather than a sentence.
+ */
+export type MetricAbsenceMeaning =
+  /**
+   * Absent if and only if the thing reported on is not wired. A reader may alert on absence, and
+   * every applicable state emits something.
+   */
+  | 'unwired_only'
+  /**
+   * Absence tells a reader nothing. A counter on a path every deployment has starts absent and
+   * appears on its first increment, so "no rows" and "nothing has happened yet" are one
+   * observation and always were.
+   */
+  | 'no_meaning'
+  /**
+   * Absence conflates "the optional block this reports on is not configured" with "configured and
+   * idle". Declaring it is what says a reader must read absence as NEITHER.
+   */
+  | 'not_applicable'
+  /**
+   * Absence has more than one cause and a sibling family in this same table distinguishes them.
+   * The reader is told which sibling in the help text, and nothing parses that: what the member
+   * buys is that the author had to choose it over `unwired_only`, which is the claim that would
+   * have been false.
+   */
+  | 'sibling_decides'
+
+/** One family's documentation: the sentence a scrape carries, and what its absence means. */
+interface MetricFamilyDoc {
+  readonly help: string
+  readonly absence: MetricAbsenceMeaning
+}
+
+/**
+ * Help text and absence meaning per family. A family with no help renders a bare HELP line, which
+ * reads as a bug; a family with no `absence` does not compile, which is K6's mechanism.
+ *
+ * WHAT THIS DOES NOT CLOSE, in the invariant's own words: honest weak mechanism for the general
+ * half. The field forces a future family author to WRITE the meaning and does not force their
+ * reader's return type to match what they wrote. What it buys is that the two facts are adjacent
+ * and typed, so a reviewer compares two declarations rather than a declaration against a prose
+ * sentence four hundred lines away. What would close it is a mapped type over this table
+ * constraining each family's reader signature by its `absence` member, which is buildable and is
+ * not costed here.
+ */
+const FAMILY_HELP: Readonly<Record<string, MetricFamilyDoc>> = {
+  ai_requests_total: {
+    help: 'AI chat requests that reached the streaming spine.',
+    absence: 'no_meaning',
+  },
+  ai_tokens_total: {
+    help: 'Model tokens settled against a reservation.',
+    absence: 'no_meaning',
+  },
+  ai_errors_total: {
+    help: 'AI streams that ended abnormally, for any reason.',
+    absence: 'no_meaning',
+  },
+  ai_stream_disconnects_total: {
+    help: 'AI streams the client hung up on. A subset of ai_errors_total, not a separate error.',
+    absence: 'no_meaning',
+  },
+  ai_cost_micros_total: {
+    help: 'Currency cost settled, in micros.',
+    absence: 'not_applicable',
+  },
+  ai_cost_events_total: {
+    help: 'Cost governor events (clamped estimate, orphaned hold, soft threshold).',
+    absence: 'not_applicable',
+  },
+  ai_token_events_total: {
+    help: 'Token rail events. Today one: event="clamped", a settle the engine clamped because the reservation was sized under what the model actually used. The excess was not overspent, it stopped being RECORDED, so a rate of these means a budget that reads healthier than it is.',
+    absence: 'no_meaning',
+  },
+  ai_semantic_cache_total: {
+    help: 'Shared-answer cache outcomes over the requests that were ELIGIBLE to be shared. outcome="hit" served a different caller an answer to this exact ask; outcome="near_hit" served one written for a question the distance ceiling judged close enough. Exactly one of the three is incremented per request, so the sum is the population and each ratio is a real rate. With the similarity tier on, a request refused between the two lookups (rate limit, provider selection, the concurrency cap) increments none of them: it was never going to be answered, so it is not a miss.',
+    absence: 'not_applicable',
+  },
+  ai_response_uncacheable_total: {
+    help: 'Streamed responses whose recorded bytes passed `AI_IDEMPOTENCY_MAX_BYTES` (256 KiB). The cap dropped FOUR things with no signal of any kind: the idempotency save, the shared cache copy, the semantic-index append and the memory turn. Each drop is deliberate, because reconstructing a partial answer into a session history would fabricate an assistant turn, so this counts the degradation rather than reporting an error. A non-zero rate is the datum for deciding whether 256 KiB is the right number; it is not a failure.',
+    absence: 'no_meaning',
+  },
+  ai_tool_calls_total: {
+    help: 'Tool calls by outcome. outcome="attempted" is every call the model asked for; denied, error and budget_exhausted are subsets of it.',
+    absence: 'not_applicable',
+  },
+  ai_output_guarded_total: {
+    help: 'Output and injection guard actions by kind.',
+    absence: 'not_applicable',
+  },
+  ai_output_dlp_total: {
+    help: 'Built-in output detector matches, by detector. Counts matches, not streams: one answer can carry several. The configured onMatch decides whether a match masked, blocked or only counted, so this family is the same number under all three and the block rate is read from ai_guard_rejections_total{guard="guard.ai_output_dlp_blocked"}.',
+    absence: 'not_applicable',
+  },
+  ai_model_lifecycle_total: {
+    help: 'Lifecycle events of the models a host declares in its catalog, by event. `sunset_announced` counts routed requests that landed on a model whose end is announced for a date that has NOT arrived yet, which is the state `effectiveStatus` reports as `active` and which no other signal can see: the window is the point of announcing one, and before this nothing read it. The arrived case is a guard, `guard.ai_model_deprecated`.',
+    absence: 'not_applicable',
+  },
+  ai_provider_auth_rejected_total: {
+    help: 'Provider credential rejections (401 or 403) that real traffic met, as opposed to the probe.',
+    absence: 'no_meaning',
+  },
+  ai_provider_circuit_events_total: {
+    help: 'Provider circuit refusals and re-routes.',
+    absence: 'no_meaning',
+  },
+  ai_ingestion_total: {
+    help: 'Async ingestion offload jobs by outcome. submitted counts enqueued ingests; completed and failed count finished jobs, so submitted minus the other two is the in-flight backlog, not a discrepancy. The batch_ series is the same shape one level up: batch_submitted, batch_completed and batch_failed count BATCHES, while batch_item_completed, batch_item_failed and batch_item_skipped count DOCUMENTS and partition a finished batch exactly. batch_failed means the run stopped early on a shared failure, not that every document failed; the item series says which.',
+    absence: 'not_applicable',
+  },
+  ai_anomaly_total: {
+    help: 'Guard-trip velocity anomalies detected.',
+    absence: 'no_meaning',
+  },
+  ai_audit_chain_broken_total: {
+    help: 'Chain breaks a scheduled or alerting verify found in the append-only AI audit trail. NOT a rate to watch for trends: one is an integrity finding, and the verify job names which sequence. A non-zero value with no operator action is the state the whole WORM rail exists to prevent.',
+    absence: 'not_applicable',
+  },
+  ai_memory_dek_unavailable_total: {
+    help: 'Conversation-memory reads whose per-tenant DEK could not be resolved, which is a KMS or KeyProvider outage or a shredded DEK. Deliberately a separate series from the undecryptable blob, so a key-management outage is not read as a botched rotation. The read degrades to empty memory rather than failing, which is the same posture a store outage has, so this counter is the only signal that a tenant is being served without their history.',
+    absence: 'not_applicable',
+  },
+  ai_embedding_content_undecryptable_total: {
+    help: 'Vector-search rows whose sealed content or metadata would not open, because the tenant corpus was shredded or one row is corrupt. The row is dropped from the result set rather than failing the search, consistent with the memory read, so a retrieval that quietly returns fewer matches than it found is visible here and nowhere else.',
+    absence: 'not_applicable',
+  },
+  ai_companion_sessions_total: {
+    help: 'Companion desktop attaches that STARTED a stream: opened counts a new session, resumed an existing one. refused counts EVERY attach this controller turned away, which since the refusal exits were unified is all eight of its refusal conditions and not only the per-principal live-stream cap: a missing principal, a handle that did not verify, an expired or unreadable session, an owner mismatch, a malformed handle, the stream cap and an absent APP_KEY. Before that it counted the cap alone, so a deployment refusing one hundred per cent of its attaches read as zero traffic here. The guards still fire where they fired, so ai_guard_rejections_total remains the place to read WHY for the three refusals that trip one. Sums to attaches that started plus attaches refused, which is attaches attempted minus the ones the membership gate turned away before this controller saw them.',
+    absence: 'not_applicable',
+  },
+  ai_companion_session_endings_total: {
+    help: 'How companion streams that DID open ended. Deliberately a second family rather than more outcomes on ai_companion_sessions_total, because one stream contributes to both and a single family would report twice the session count. expired means a desktop waited out its session and no phone ever posted.',
+    absence: 'not_applicable',
+  },
+  ai_companion_payloads_total: {
+    help: 'Phone handoffs by outcome. accepted and refused partition the handoffs, and that became true rather than nearly true when the refusal exits were unified: refused now also counts a rate-limited handoff and one refused because APP_KEY is absent, both of which used to answer the caller and fall into neither bucket. Neither of those writes an audit row, deliberately, so refused climbing with no matching rows is a bounded or misconfigured deployment and not a lost write. Two refusals are still counted nowhere, both raised before a tenant exists and so having no per-tenant counter to move: a malformed header pair, and a request whose tenant does not resolve. unreadable and tombstoned are subsets of refused that name WHY, so do not add the four together. tombstoned means the write arrived after an erasure had already swept its session, which is the mechanism working rather than a fault. unreadable also fires on the desktop read path, where it means a rolling deploy wrote a record this build cannot open.',
+    absence: 'not_applicable',
+  },
+  ai_companion_bus_total: {
+    help: 'What the pub/sub bus reported about itself on THIS pod. lost and reconciled climbing together is a pod whose subscriber detached and is now serving companion sessions by polling, which no doctor check can see: tenant:doctor runs in a CLI process whose bus never subscribed to anything.',
+    absence: 'not_applicable',
+  },
+  ai_guard_rejections_total: {
+    help: 'AI guard trips by guard id and severity.',
+    absence: 'no_meaning',
+  },
+  ai_provider_circuits: {
+    help: 'Tracked provider circuits by state (process-local).',
+    absence: 'no_meaning',
+  },
+  ai_provider_observations: {
+    help: 'Calls retained in each provider circuit window, by kind (process-local).',
+    absence: 'no_meaning',
+  },
+  ai_audit_replication_measured: {
+    help: 'Whether a wired off-site replication destination has a measurement behind it on this box. 1 means ai_audit_replication_lag_seq carries real figures; 0 means a destination is wired and this box could not produce one, with state="never_read" for a process that has not read yet and state="read_failed" for a read that threw or answered with something that is not a number. The family is ABSENT when no destination is wired at all, which is the one absence here that has a single cause.',
+    absence: 'unwired_only',
+  },
+  ai_audit_replication_lag_seq: {
+    help: 'Audit rows committed but not yet confirmed off-site, emitted ONLY when a figure was actually measured. kind="worst" is the highest lag of any tenant, kind="tenants_behind" is how many have anything unconfirmed, kind="tenants_above_head" is how many have rows a receipt claims are off-site and that are gone from this database. Absence has more than one cause and ai_audit_replication_measured decides between them: that gauge absent means no destination is wired, 0 means one is wired and this box has no measurement, 1 means the figures below are real. The sentence this replaces said absence meant "no replication destination is wired", which was one of four causes the reader folded onto one undefined.',
+    absence: 'sibling_decides',
+  },
 }
 
 /** Counter values keyed by `family` plus its serialized label set. */
@@ -525,41 +659,67 @@ export interface AiMetricSources {
   /** The provider circuit's credential-free snapshot. Omitted leaves those families empty. */
   circuits?: () => readonly ProviderCircuitSample[]
   /**
-   * The off-site audit replication lag, already reduced to fleet numbers by the caller.
-   * Omitted leaves the family absent, which is the right reading for a deployment that
-   * wired no destination: a gauge reading 0 would say "nothing is behind" when the
-   * truth is "nothing is replicated at all".
+   * Where off-site audit replication STANDS on this box, as a reading rather than as numbers or
+   * their absence.
    *
-   * A SYNCHRONOUS reader on purpose, even though the underlying fact is a database
-   * query. A scrape must not wait on Postgres — a collector that did would make the
-   * metrics endpoint fail whenever the thing it is meant to report on is unhealthy — so
-   * the provider hands over a cached value refreshed off the scrape path.
+   * K6 (D12-I6). It was `() => AiReplicationLagSample | undefined`, and the `undefined` carried
+   * four different facts: no reader was wired, the reader answered nothing, it answered something
+   * that was not a number, and it threw. The family's help text assigned absence ONE meaning, so
+   * three of the four were reported as the fourth.
+   *
+   * An omitted reader is `not_configured` and that is deliberate rather than a fallback: the only
+   * processes that wire no reader are a CLI and a spec, where nothing is replicating.
+   *
+   * A SYNCHRONOUS reader on purpose, even though the underlying fact is a database query. A scrape
+   * must not wait on Postgres, because a collector that did would make the metrics endpoint fail
+   * whenever the thing it reports on is unhealthy, so the provider hands over a cached reading
+   * refreshed off the scrape path.
    */
-  replication?: () => AiReplicationLagSample | undefined
+  replication?: () => AiReplicationReading
 }
 
 /**
- * The fleet-level replication position, with the tenant dimension already discarded.
+ * Why a WIRED replication destination has no measurement on this box.
  *
- * IT CARRIES THREE NUMBERS NOW AND NOT TWO, which is A8 reaching the one consumer that has to be
- * numbers. A gauge cannot carry a union, so the honest shape is one number per FACT rather than one
- * number that tried to carry two: `worstLag` counts committed rows not yet confirmed off-site, which
- * is the ordinary state of any deployment between cron runs, and `tenantsAboveHead` counts tenants
- * whose replication mark is above their surviving chain head, which is either a tamper or an
- * undeclared retention path. Folding the second into the first is what `Math.max(0, ...)` did, and
- * it reported the worse fact as zero.
+ * Two members and not four. `never_read` is a process that has not got round to it, which every
+ * process is at its first scrape; `read_failed` is a read that threw or answered with something
+ * that is not a number, which are two causes and one fact, because neither produced a figure and
+ * an operator acts on both the same way. What is no longer folded in is the two states that are
+ * NOT failures: nothing wired, and a figure in hand.
  */
-export interface AiReplicationLagSample {
-  /** Worst BEHIND figure across tenants, in `seq` units. Above-head tenants contribute 0 here. */
-  readonly worstLag: number
-  /** How many tenants have committed rows not confirmed off-site. */
-  readonly laggingTenants: number
-  /**
-   * How many tenants are ABOVE their surviving head: rows a receipt claims are off-site are gone
-   * from this database. Its own series because its own alert is a different alert.
-   */
-  readonly tenantsAboveHead: number
-}
+export type AiReplicationUnmeasured = 'never_read' | 'read_failed'
+
+/**
+ * What this box can say about off-site audit replication, as three states.
+ *
+ * NOT named after the compliance rail's carrier and not merged with it, which narrows what K6
+ * asked for and the reason is in that carrier's own docblock. `ReplicationReading` in
+ * `src/compliance/readings.ts` already exists, is already minted rather than written, and already
+ * says that folding "no sink is configured" together with "the read failed" onto its `unlooked`
+ * member is D7-I2's row at `ai_compliance_controls.ts:149`, which is still OPEN. So "one carrier
+ * read by three readers" is not available to this rail: taking it would be closing another rail's
+ * filed location from inside this one. What the two DO share is the source and the arithmetic,
+ * `worstReplicationStanding`, `tenantsByStanding` and `unprotectedRows`, which is where the
+ * duplication would have been.
+ */
+export type AiReplicationReading =
+  /** No destination is wired, so there is nothing to measure and nothing to report. */
+  | { readonly state: 'not_configured' }
+  /** A destination is wired and this box has no figure for it. */
+  | { readonly state: 'unmeasured'; readonly reason: AiReplicationUnmeasured }
+  /** A destination is wired and these are the figures. */
+  | {
+      readonly state: 'measured'
+      /** Worst BEHIND figure across tenants, in `seq` units. Above-head tenants contribute 0. */
+      readonly worstLag: number
+      /** How many tenants have committed rows not confirmed off-site. */
+      readonly laggingTenants: number
+      /**
+       * How many tenants are ABOVE their surviving head: rows a receipt claims are off-site are
+       * gone from this database. Its own series because its own alert is a different alert.
+       */
+      readonly tenantsAboveHead: number
+    }
 
 /**
  * Build the AI satellite's families for one scrape. Called by the collector core
@@ -590,33 +750,78 @@ export function aiMetricFamilies(sources: AiMetricSources = {}): SatelliteMetric
     families.set('ai_provider_observations', { type: 'gauge', samples: circuits.observations })
   }
 
-  const replication = readReplication(sources.replication)
-  if (replication) {
-    // No tenant label, by the same rule as everything else here: a scrape must never fan
-    // out per tenant. The alert an operator wants is "is anything falling behind", which
-    // the worst lag answers exactly; the per-tenant breakdown is a `tenant:doctor`
-    // question and the ai_audit check answers it there.
-    families.set(AI_AUDIT_REPLICATION_LAG_METRIC, {
-      type: 'gauge',
-      samples: [
-        { labels: { kind: 'worst' }, value: replication.worstLag },
-        { labels: { kind: 'tenants_behind' }, value: replication.laggingTenants },
-        // A SEPARATE SERIES AND NOT A WIDER MEANING FOR `worst`. An operator alerting on
-        // `kind="worst"` is asking "how much is unprotected"; this one answers "how much that WAS
-        // protected is gone", and an alert on the second is the one that pages somebody.
-        { labels: { kind: 'tenants_above_head' }, value: replication.tenantsAboveHead },
-      ],
-    })
-  }
-
-  return [...families]
-    .map(([name, bucket]) => ({
+  return [
+    ...[...families].map(([name, bucket]) => ({
       name,
       type: bucket.type,
-      help: FAMILY_HELP[name] ?? '',
+      help: aiMetricFamilyHelp(name),
       samples: bucket.samples,
-    }))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    })),
+    // SPREAD RATHER THAN SET, which is what moves the switch out of statement position and is the
+    // load-bearing half of this change rather than a tidy-up. See `replicationFamilies`.
+    ...replicationFamilies(readReplication(sources.replication)),
+  ].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+}
+
+/**
+ * The replication families for one reading, total over its three states.
+ *
+ * ## WHY THIS IS A HELPER WITH AN ANNOTATED RETURN AND NOT A SWITCH WHERE THE EMISSION WAS
+ *
+ * K6's first draft claimed a fourth `AiReplicationReading` member "fails to typecheck" and rated
+ * the mechanism exactly as K4's, which imported K4's rating while leaving K4's CONDITION behind.
+ * A switch with no `default:` arm forces only while the enclosing declared return type leaves the
+ * new arm no fall-through, and at the site this replaces there was no such type: the replication
+ * handling was a side-effecting `families.set(...)` statement inside a function that returns
+ * later, where the same switch absorbs a fourth member in silence. Five probe files compiled with
+ * this repository's own `tsc` separate the cases and section 4 of
+ * `12-conformance-and-guards.md` records them: the statement-position switch is clean with no
+ * diagnostic, this form is `TS2366`, and `const exhaustive: never = reading` in a fall-through is
+ * `TS2322`. The helper is preferred over that third form only because it needs nothing remembered
+ * at the call site.
+ *
+ * `ai_audit_replication_lag_seq` is emitted for `'measured'` alone, which is what gives its
+ * absence a sibling to be decided by. No tenant label on anything, by the same rule as every other
+ * family here: a scrape must never fan out per tenant, and the per-tenant breakdown is a
+ * `tenant:doctor` question the ai_audit check answers there.
+ */
+function replicationFamilies(reading: AiReplicationReading): readonly SatelliteMetricFamily[] {
+  switch (reading.state) {
+    case 'not_configured':
+      return []
+    case 'unmeasured':
+      return [measuredGauge(reading.reason, 0)]
+    case 'measured':
+      return [
+        measuredGauge('measured', 1),
+        {
+          name: AI_AUDIT_REPLICATION_LAG_METRIC,
+          type: 'gauge',
+          help: aiMetricFamilyHelp(AI_AUDIT_REPLICATION_LAG_METRIC),
+          samples: [
+            { labels: { kind: 'worst' }, value: reading.worstLag },
+            { labels: { kind: 'tenants_behind' }, value: reading.laggingTenants },
+            // A SEPARATE SERIES AND NOT A WIDER MEANING FOR `worst`. An operator alerting on
+            // `kind="worst"` is asking "how much is unprotected"; this one answers "how much that
+            // WAS protected is gone", and an alert on the second is the one that pages somebody.
+            { labels: { kind: 'tenants_above_head' }, value: reading.tenantsAboveHead },
+          ],
+        },
+      ]
+  }
+}
+
+/** The sibling gauge, one sample, labelled with the reading's own word. */
+function measuredGauge(
+  state: AiReplicationUnmeasured | 'measured',
+  value: number
+): SatelliteMetricFamily {
+  return {
+    name: AI_AUDIT_REPLICATION_MEASURED_METRIC,
+    type: 'gauge',
+    help: aiMetricFamilyHelp(AI_AUDIT_REPLICATION_MEASURED_METRIC),
+    samples: [{ labels: { state }, value }],
+  }
 }
 
 /** One family's sample list, in the shape core's registry validates. */
@@ -666,23 +871,36 @@ function guardRejectionSamples(): SatelliteMetricSample[] {
  * of the trade.
  */
 /**
- * The replication position, defended the same way every other source here is: a reader
- * that throws costs its family, never the scrape. A metrics endpoint that fails because
- * one gauge could not be computed takes down the operator's view of everything else at
- * exactly the moment they need it.
+ * The replication reading, defended the same way every other source here is, and the one line K6
+ * is filed against.
+ *
+ * `if (!sample) return undefined` was the whole defect: this function collapsed FOUR facts onto
+ * one `undefined`, a reader that was never wired, a reader that answered nothing, one that
+ * answered a non-finite number and one that threw, while the family's help text said absence meant
+ * a destination was not wired. Each of them is a named state now, chosen at one switch.
+ *
+ * THE FAIL-OPEN POSTURE IS UNCHANGED AND DELIBERATE, already pinned by
+ * `behavior_ai_metric_families.spec.ts`: a throwing reader costs only its own families and never
+ * the endpoint, because a metrics endpoint that fails when one gauge could not be computed takes
+ * down the operator's view of everything else at the moment they need it. What changes is that the
+ * failure has a NAME on the wire instead of being silence.
+ *
+ * A non-finite figure answers `read_failed` rather than a fourth reason: it is a read that did not
+ * produce a number, which is the same fact a throw reports and the same thing an operator does
+ * about it.
  */
-function readReplication(read: AiMetricSources['replication']): AiReplicationLagSample | undefined {
-  if (!read) return undefined
+function readReplication(read: AiMetricSources['replication']): AiReplicationReading {
+  if (!read) return { state: 'not_configured' }
   try {
-    const sample = read()
-    if (!sample) return undefined
-    return Number.isFinite(sample.worstLag) &&
-      Number.isFinite(sample.laggingTenants) &&
-      Number.isFinite(sample.tenantsAboveHead)
-      ? sample
-      : undefined
+    const reading = read()
+    if (reading.state !== 'measured') return reading
+    return Number.isFinite(reading.worstLag) &&
+      Number.isFinite(reading.laggingTenants) &&
+      Number.isFinite(reading.tenantsAboveHead)
+      ? reading
+      : { state: 'unmeasured', reason: 'read_failed' }
   } catch {
-    return undefined
+    return { state: 'unmeasured', reason: 'read_failed' }
   }
 }
 
@@ -751,9 +969,10 @@ export function aiMetricFamilyNames(): string[] {
  * and only the bindings can see it. That family is exported on the next scrape with a
  * bare HELP line and is missing from every list the docs and the specs consult.
  *
- * Derived families (guard rejections, provider circuits, replication lag) are not in
+ * Derived families (guard rejections, provider circuits, and the two replication ones) are not in
  * the binding table at all, so they are not here either. They are declared directly in
- * `aiMetricFamilies`, and the help table is where they get their text.
+ * `aiMetricFamilies` and in `replicationFamilies`, and the help table is where they get their
+ * text.
  */
 export function aiBoundFamilyNames(): string[] {
   return [...new Set(Object.values(FAMILY_BINDINGS).map((binding) => binding.family))].sort()
@@ -768,5 +987,5 @@ export function aiBoundFamilyNames(): string[] {
  * HELP line in the scrape and no test ever meets it.
  */
 export function aiMetricFamilyHelp(name: string): string {
-  return FAMILY_HELP[name] ?? ''
+  return FAMILY_HELP[name]?.help ?? ''
 }

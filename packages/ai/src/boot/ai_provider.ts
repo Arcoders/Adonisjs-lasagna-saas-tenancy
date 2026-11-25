@@ -177,7 +177,7 @@ import {
   AI_METRICS_SATELLITE,
   aiMetricFamilies,
   bridgeAiMetrics,
-  type AiReplicationLagSample,
+  type AiReplicationReading,
 } from '../guards/ai_metric_counters.js'
 import ClaudeProvider from '../egress/providers/claude_provider.js'
 import { aiProviderDeps, type AIProviderDeps } from '../egress/providers/base_provider.js'
@@ -997,11 +997,22 @@ export default definePlugin({
     // The replication lag gauge reads a DATABASE fact, and a scrape must never wait on
     // Postgres: a collector that did would make /metrics fail exactly when the thing it
     // reports on is unhealthy, taking the operator's view of everything else with it.
-    // So the scrape reads a cached value and schedules the refresh for next time. The
+    // So the scrape reads a cached READING and schedules the refresh for next time. The
     // staleness is bounded by one scrape interval, which is already this gauge's
-    // resolution, and it costs no timer and no shutdown hook. The first scrape after
-    // boot reports nothing, which is honest: nothing has been measured yet.
-    let replicationSample: AiReplicationLagSample | undefined
+    // resolution, and it costs no timer and no shutdown hook.
+    //
+    // K6 (D12-I6). THIS IS THE MINT, because this is the only place that holds both facts: whether
+    // a destination is wired at all, which is `replicator.configured`, and whether a read
+    // produced figures, which is this promise settling. The metric module had neither and
+    // therefore could not tell them apart: it received numbers or `undefined`, and `undefined`
+    // carried four different things while the family's help text named one.
+    //
+    // THE INITIAL READING IS `never_read` AND NOT `not_configured`, which is the honest answer and
+    // the one the invariant calls a bonus rather than the goal: at the first scrape this process
+    // genuinely has not read, and it does not yet know whether a sink is wired, because knowing
+    // that means resolving the replicator. The cold-start empty scrape used to report the same
+    // nothing an unwired deployment reports.
+    let replication: AiReplicationReading = { state: 'unmeasured', reason: 'never_read' }
     let refreshing = false
     const refreshReplicationLag = () => {
       if (refreshing) return
@@ -1010,20 +1021,29 @@ export default definePlugin({
         .make(AiAuditReplicator)
         .then((replicator) => (replicator.configured ? replicator.positions() : null))
         .then((positions) => {
-          replicationSample =
-            positions === null
-              ? undefined
-              : {
-                  worstLag: unprotectedRows(worstReplicationStanding(positions)),
-                  laggingTenants: tenantsByStanding(positions).behind,
-                  tenantsAboveHead: tenantsByStanding(positions).above_head,
-                }
+          if (positions === null) {
+            replication = { state: 'not_configured' }
+            return
+          }
+          const byStanding = tenantsByStanding(positions)
+          replication = {
+            state: 'measured',
+            worstLag: unprotectedRows(worstReplicationStanding(positions)),
+            laggingTenants: byStanding.behind,
+            tenantsAboveHead: byStanding.above_head,
+          }
         })
         .catch(() => {
-          // A failed refresh leaves the LAST value standing rather than zeroing it. A
-          // gauge that drops to 0 on a database blip would read as "everything is
-          // replicated" at the moment least is known, which is the one reading that
-          // could talk an operator out of investigating.
+          // A FAILED REFRESH NOW REPLACES THE LAST READING RATHER THAN LEAVING IT STANDING, which
+          // reverses the comment that used to sit here, and the reason the old posture existed is
+          // the reason the new one is better. The fear was zeroing: a gauge dropping to 0 on a
+          // database blip reads as "everything is replicated" at the moment least is known. The
+          // third state is neither zero nor a stale number. The lag family goes ABSENT and the
+          // sibling gauge says `state="read_failed"`, so what an operator sees is the failure
+          // rather than a figure from before it, and a figure presented as current when the read
+          // that would confirm it failed is the same conflation one level over. What is given up
+          // is a stale-but-real number, and that is the trade taken.
+          replication = { state: 'unmeasured', reason: 'read_failed' }
         })
         .finally(() => {
           refreshing = false
@@ -1033,7 +1053,7 @@ export default definePlugin({
       refreshReplicationLag()
       return aiMetricFamilies({
         circuits: () => providerCircuit.snapshot(),
-        replication: () => replicationSample,
+        replication: () => replication,
       })
     })
     // Keep the purge posture visible (read-only): Redis reachability for
