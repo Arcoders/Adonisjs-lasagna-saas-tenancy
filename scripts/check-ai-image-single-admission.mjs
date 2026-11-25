@@ -78,11 +78,28 @@ export const COMPARATOR = 'compareDeclaredGeometry'
 /** The only modules that may read a header. A third is a third place the comparison re-derives. */
 export const HEADER_READERS = [MINT_MODULE, 'packages/ai/src/images/image_prepare.ts']
 
-/** Both callers the comparator must keep: the production refusal and the conformance harness. */
-export const COMPARATOR_CALLERS = [
-  'packages/ai/src/images/image_prepare.ts',
-  'packages/ai/src/testing/conformance.ts',
-]
+/**
+ * The caller the comparator must keep: the production refusal.
+ *
+ * ## IT WAS TWO AND K1 SUPERSEDED THE SECOND, which is why this list shrank rather than widened
+ *
+ * M2's defect was TWO IMPLEMENTATIONS of the declared-versus-measured comparison, one in
+ * `checkPreparedShape` and one missing from `admitReturnedImage`, with the complete one being the
+ * one production never ran. M2's repair extracted the comparator and had both call it, and this
+ * row held that pair. `12-conformance-and-guards.md`'s K1 (D12-I1) deletes `checkPreparedShape`
+ * outright: the harness has no implementation of image admission at all now, it calls
+ * `prepareImage`, and `prepareImage` calls the comparator. So the duplication M2 was closing is
+ * gone rather than relocated, and the comparator having one caller is the END STATE and not the
+ * regression this row was watching for.
+ *
+ * What was lost is the half that said the HARNESS reaches it, and that half moved rather than
+ * disappearing: `check-ai-conformance-mints-problems.mjs` rule 1 derives its seam set from the
+ * `*_CONTRACT_VERSION` exports and requires `conformance.ts` to IMPORT `prepareImage` by name, so
+ * a harness that stops reaching production is red there. Each guard holds one property, which is
+ * the arrangement this bundle asks for: two guards holding one property is the redundant device it
+ * punishes, and watched, both fire on the plant that removes the import.
+ */
+export const COMPARATOR_CALLERS = ['packages/ai/src/images/image_prepare.ts']
 
 /**
  * Strip comments AND string contents.
@@ -274,9 +291,10 @@ export function checkMechanismIsReached(files, dependedSource) {
  * drift that produced the defect. When this landed the rule reported exactly the one call pair
  * that had to move, `conformance.ts`'s import and its call.
  *
- * Both directions, and the second is the one that matters: `compareDeclaredGeometry` must be
- * reached by BOTH the production refusal and the harness, because a shared comparator with one
- * caller is two implementations again with extra ceremony.
+ * The second direction is that `compareDeclaredGeometry` must be reached by the production
+ * refusal, because a comparator production stops calling is a mis-declaring preparer silently
+ * admitted. It used to require the HARNESS to reach it too, and K1 (D12-I1) superseded that half:
+ * see {@link COMPARATOR_CALLERS} for what moved and where it went.
  */
 export function checkOneComparator(files) {
   const problems = []
@@ -312,10 +330,10 @@ export function checkOneComparator(files) {
     if (!files.some((file) => file.path === path)) continue
     if (comparators.includes(path)) continue
     problems.push(
-      `${path} does not call \`${COMPARATOR}\`. A shared comparator with one caller is two ` +
-        'implementations again with extra ceremony, and which of the two stopped calling decides ' +
-        'what broke: production silently stops refusing a mis-declaring preparer, and the harness ' +
-        'silently starts certifying one.'
+      `${path} does not call \`${COMPARATOR}\`. That is the production refusal, so a declared ` +
+        'geometry that contradicts its own bytes stops being refused and the request is priced on ' +
+        'a number nothing checked. The harness reaching the comparator is held one guard over, by ' +
+        "check-ai-conformance-mints-problems.mjs rule 1's derived import of `prepareImage`."
     )
   }
   return problems
@@ -351,7 +369,7 @@ function run() {
     `check-ai-image-single-admission: OK (${files.length} file(s); the brand is cast only in ` +
       `${MINT_MODULE}, narrowed only in ${PREDICATE_MODULE}, no \`sofar\` is reset by a literal, ` +
       `${CONSTRUCTOR} is reached, ${DEPENDED_GUARD} still holds the rule this one leans on, and ` +
-      `${COMPARATOR} has ${HEADER_READERS.length} header reader(s) and both of its callers).`
+      `${COMPARATOR} has ${HEADER_READERS.length} header reader(s) and its production caller).`
   )
 }
 
@@ -528,11 +546,13 @@ function selfTest() {
 
   // Rule 5.
   const prepareModule = (body) => ({ path: HEADER_READERS[1], source: body })
-  const harness = (body) => ({ path: COMPARATOR_CALLERS[1], source: body })
+  // The harness is still a FIXTURE here, and no longer a declared comparator caller: K1 deleted
+  // its implementation, so what rule 5 has to say about it is only that it may not read a header.
+  const harness = (body) => ({ path: 'packages/ai/src/testing/conformance.ts', source: body })
   const readers = () => [
     mint('  return readImageDimensions(bytes, mediaType)\n'),
     prepareModule('  compareDeclaredGeometry({ bytes, declared, signatures })\n'),
-    harness('  compareDeclaredGeometry({ bytes, declared, signatures })\n'),
+    harness('  const outcome = await prepareImage({ bytes, mediaType, settings })\n'),
   ]
 
   check('the clean comparator corpus passes rule 5', checkOneComparator(readers()).length === 0)
@@ -551,12 +571,12 @@ function selfTest() {
     ]).some((p) => p.includes('image_prepare.ts does not call'))
   )
   check(
-    'and the HARNESS dropping it fails too, which is the half that silently certifies a liar',
+    'and the HARNESS is NOT required to call it, which is what K1 moved one guard over',
     checkOneComparator([
       mint('  return readImageDimensions(bytes, mediaType)\n'),
       prepareModule('  compareDeclaredGeometry({})\n'),
       harness('  problems.push(label)\n'),
-    ]).some((p) => p.includes('conformance.ts does not call'))
+    ]).length === 0
   )
   check(
     'ANTI-INERT: a header reader missing from the set fails rather than passing over nothing',

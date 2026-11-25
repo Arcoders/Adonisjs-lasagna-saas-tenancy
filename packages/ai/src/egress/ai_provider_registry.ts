@@ -1,4 +1,4 @@
-import { checkContractCompat } from '@adonisjs-lasagna/sol/sdk'
+import { assertContractCompat, checkContractCompat } from '@adonisjs-lasagna/sol/sdk'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { AIProviderContract } from '../config/ai_provider_contract.js'
 import type { AiConfig } from '../config/define_config.js'
@@ -22,7 +22,6 @@ export type AIProviderRefusal = 'contract_newer' | 'streaming_absent' | 'tools_b
  */
 export type AIProviderAdmission =
   | { readonly level: 'ok' }
-  | { readonly level: 'warn'; readonly message: string }
   | { readonly level: 'fail'; readonly reason: AIProviderRefusal; readonly message: string }
 
 /**
@@ -42,14 +41,28 @@ export type AIProviderAdmission =
  * through a total `Record`, so registration is behaviour-identical and the predicate is not
  * re-read.
  *
- * ## ONE BEHAVIOUR CHANGE, DISCLOSED RATHER THAN ABSORBED
+ * ## TWO LEVELS AND NOT THREE, WHICH IS WHERE THIS NARROWS K1 AND WHY
  *
- * A provider that is REFUSED no longer also gets the version courtesy-warning that used to be
- * printed before the refusal. `register` warned from `assertContractCompat` and then threw from
- * the streaming gate, so a provider with an absent version and no streaming produced a warning
- * nobody could act on about a provider that was not registered. Three levels cannot carry a warn
- * and a fail at once, and the fail is the one that matters. Every refusal's message, order and
- * guard emission is unchanged.
+ * K1 asks for `{ level: 'ok' } | { level: 'warn'; message } | { level: 'fail'; reason; message }`,
+ * "three-level because that is the shape of the kernel's own `ContractCompatLevel`". That is an
+ * argument about a shape, and the `warn` arm would have had NO READER in either consumer. The
+ * conformance harness must not report a courtesy warning, which this repository's own spec already
+ * pins by asserting that an unversioned provider reports an empty list; and `register` gets the
+ * warning from the kernel, for the reason below. An arm nobody reads is the R4 shape this bundle is
+ * named after, so there are two.
+ *
+ * ## AND THE WARNING STAYS THE KERNEL'S, WHICH A GUARD IS WHAT TAUGHT US
+ *
+ * The first version of this change printed the warning here with `console.warn`, which is what the
+ * kernel's own default does, and `check-ai-no-prompt-logging-for-training` went red at that line:
+ * rule 1 forbids `console.*` ANYWHERE in this package, with no exemption list, because logging goes
+ * through the injected metadata-only logger. `register` is synchronous and has no injected logger,
+ * which is exactly why the kernel carried the console default in the first place, on the other side
+ * of a package boundary where the rule does not apply. So `register` keeps calling
+ * `assertContractCompat`, and the version predicate being read twice is NOT an eleventh
+ * implementation of the rule: it is the kernel's one function called twice with the same inputs,
+ * once for the verdict this harness needs and once for the printing this package may not do.
+ * Registration stays behaviour-identical to what shipped, warning order included.
  */
 export function admitAIProvider(provider: AIProviderContract): AIProviderAdmission {
   const compat = checkContractCompat(
@@ -94,7 +107,6 @@ export function admitAIProvider(provider: AIProviderContract): AIProviderAdmissi
     }
   }
 
-  if (compat.level === 'warn') return { level: 'warn', message: compat.message ?? '' }
   return { level: 'ok' }
 }
 
@@ -128,15 +140,23 @@ export default class AIProviderRegistry {
   #activeName: string | undefined
 
   register(provider: AIProviderContract, opts: { activate?: boolean } = {}): this {
-    // K1. ONE PREDICATE, READ ONCE, and this method keeps every effect: the guard emission before
-    // the throw, the warning for a version this build is lenient about, and the throw itself. What
-    // moved out is the DECISION, so the conformance harness judges a provider by the rule that
-    // refuses a deploy instead of by a paraphrase of two thirds of it.
+    // THE KERNEL'S WARNER FIRST, exactly where it was and for a reason that is not ordering: this
+    // package may not call `console.*` and the kernel's default may, so the courtesy warning for a
+    // version this build is lenient about stays on the kernel's side of the boundary. It THROWS on
+    // a newer version, which is `admitAIProvider`'s `contract_newer` arm reached from the kernel
+    // rather than from here and carrying the same message value, because `admitAIProvider` reads
+    // it out of `checkContractCompat`. Registration is therefore byte-identical to what shipped.
+    assertContractCompat(
+      provider.contractVersion,
+      AI_CONTRACT_VERSION,
+      `ai provider "${provider.name}"`
+    )
+
+    // K1. ONE PREDICATE FOR THE REFUSALS, and this method keeps every effect: the guard emission
+    // before the throw and the throw itself. What moved out is the DECISION, so the conformance
+    // harness judges a provider by the rule that refuses a deploy instead of by a paraphrase of
+    // two thirds of it.
     const admission = admitAIProvider(provider)
-    // The kernel's `assertContractCompat` took an `onWarn` and this registry never passed one, so
-    // the console fallback was always what ran: it is written out here rather than becoming a new
-    // published option, because an option nothing reads is the shape this bundle is named after.
-    if (admission.level === 'warn') console.warn(`[lasagna] ${admission.message}`)
     if (admission.level === 'fail') {
       const guard = GUARD_BY_PROVIDER_REFUSAL[admission.reason]
       if (guard !== null) {

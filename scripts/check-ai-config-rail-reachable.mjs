@@ -55,6 +55,29 @@ const VALIDATOR = `${SRC}/config/validate_config.ts`
  * believe it works. A row is how the table forces the choice `06-extraction.md` section 8 put to
  * the user rather than making it.
  *
+ * ## THE THIRD STATUS, AND K1 IS WHY IT EXISTS
+ *
+ * `conformance-only` is a rail reached from the published `./testing` entry and from NO other
+ * root, with the block still refused at boot. That is a real state and this gate could not say it.
+ * `12-conformance-and-guards.md`'s K1 repoints the conformance harness at `paginateDocument`,
+ * because the harness held a weaker copy of `admitReturnedPages`'s rules: it checked page shapes
+ * and had no opinion at all about characters, so a paginator returning one page of four megabytes
+ * of text passed conformance. `./testing` IS a declared entry point, so the walk reached the rail
+ * and rule 2 fired with the right message for the wrong conclusion, "the rail is wired, so change
+ * the row to `wired` and take the refusal out of the validator". Taking the refusal out would let
+ * a host configure document bounds that nothing on a request path enforces, which is the defect
+ * X7 closed.
+ *
+ * K1's own fix order anticipated the collision and named two ways out, "either the wire-or-refuse
+ * decision lands first, or the scan must carve `src/testing/index.ts` out of its entry-point set",
+ * and it judged the first cheaper because it needs no carve-out. **The decision landed as REFUSE,
+ * and in that branch the carve-out is not avoidable, it is mandatory**: a refused block whose rail
+ * the harness calls is exactly the state neither of the two statuses could express. So the row is
+ * a third status rather than a carve-out, which is the difference between declaring the fact and
+ * hiding it, and it is held in BOTH directions: the rail must be reached from the full root set
+ * and must NOT be reached without the testing entry, so a wire added on a request path is red and
+ * a harness that stops calling production is red too.
+ *
  * The table is small on purpose. It is not an inventory of the forty-odd config keys; it is the
  * blocks whose whole behaviour lives behind one module, which is the shape that can go orphaned
  * without anything noticing.
@@ -63,7 +86,12 @@ export const CONFIG_RAILS = Object.freeze([
   Object.freeze({
     block: 'config.ai.documents',
     rail: `${SRC}/extraction/document_paginate.ts`,
-    status: 'refused-at-boot',
+    // `conformance-only` since K1 (D12-I1): the conformance harness is this rail's ONLY caller, so
+    // the module is reached from `./testing` and from nothing else, and the boot refusal stays.
+    status: 'conformance-only',
+    // The entry whose reach is admitted. Named rather than inferred, so the day a second entry
+    // reaches the rail this row is red rather than widened by accident.
+    reachedOnlyFrom: `${SRC}/testing/index.ts`,
     // The refusal's own words, held so that softening it to a warning is red here.
     refusalNames: 'config.ai.documents is declared and this satellite consumes it NOWHERE',
   }),
@@ -161,6 +189,20 @@ export function reachableFrom(roots, files) {
   return seen
 }
 
+/**
+ * What the roots reach with ONE root left out. The second direction of `conformance-only`.
+ *
+ * It re-walks rather than subtracting, because reachability is not subtractive: a module the
+ * testing entry reaches may also be reached from three other entries, and removing the entry from
+ * a finished set would report every one of them as conformance-only.
+ */
+export function reachedWithout(excluded, roots, files, tracked) {
+  return reachableFrom(
+    roots.filter((root) => root !== excluded && tracked.includes(root)),
+    files
+  )
+}
+
 /** The roots: the published entries, and every module an ace command row points at. */
 export function rootsOf(exportsMap, manifest) {
   const problems = []
@@ -244,7 +286,30 @@ export function auditConfigRails(input) {
       }
       continue
     }
-    if (reached.has(rail.rail)) {
+    if (rail.status === 'conformance-only') {
+      // BOTH DIRECTIONS, and the second is the one that keeps this from being a carve-out. The
+      // rail has to be reached, because a harness that stopped calling production is K1's defect
+      // coming back; and it has to be unreachable WITHOUT the conformance entry, because reaching
+      // it from a request path means the block is enforced somewhere and the boot refusal is now
+      // refusing something that works.
+      if (!reached.has(rail.rail)) {
+        problems.push(
+          `rule 2, \`${rail.block}\` is declared CONFORMANCE-ONLY and no root reaches ` +
+            `\`${rail.rail}\` at all. The conformance harness is this rail's one caller, so the ` +
+            'harness has stopped calling production and is judging a host seam by a copy of its ' +
+            'own, which is what K1 (D12-I1) deleted.'
+        )
+      } else if (reachedWithout(rail.reachedOnlyFrom, roots, files, tracked).has(rail.rail)) {
+        problems.push(
+          `rule 2, \`${rail.block}\` is declared CONFORMANCE-ONLY and a root other than ` +
+            `\`${rail.reachedOnlyFrom}\` reaches \`${rail.rail}\`. That is good news and a red ` +
+            'run on purpose: the rail is wired on a request path, so change the row to `wired` ' +
+            "and take the refusal out of the validator, or the host's boot refuses a block that " +
+            'now works.'
+        )
+      }
+      // And the refusal half, which a conformance-only rail keeps in full: falls through.
+    } else if (reached.has(rail.rail)) {
       problems.push(
         `rule 2, \`${rail.block}\` is declared REFUSED AT BOOT and a root now reaches ` +
           `\`${rail.rail}\`. That is good news and a red run on purpose: the rail is wired, so ` +
@@ -278,7 +343,8 @@ export function auditConfigRails(input) {
     }
   }
 
-  // Rule 3: nothing is unreached without a reason.
+  // Rule 3: nothing is unreached without a reason. A `conformance-only` rail IS reached, so it
+  // needs no row here and gets none: the exemption is for the rails the walk cannot see.
   const railModules = new Set(
     rails.filter((r) => r.status === 'refused-at-boot').map((r) => r.rail)
   )
@@ -318,6 +384,16 @@ export function auditConfigRails(input) {
       'rule 4, no rail in the table is declared WIRED, so rule 2 only ever checks refusals and ' +
         'the direction that catches a rail going dark is unexercised.'
     )
+  }
+  for (const rail of rails) {
+    if (rail.status !== 'conformance-only') continue
+    if (typeof rail.reachedOnlyFrom !== 'string' || !tracked.includes(rail.reachedOnlyFrom)) {
+      problems.push(
+        `rule 4, \`${rail.block}\` is declared CONFORMANCE-ONLY and its ` +
+          '`reachedOnlyFrom` names no tracked file, so the second direction of that status walked ' +
+          'from the whole root set and could never fire.'
+      )
+    }
   }
   return problems
 }
