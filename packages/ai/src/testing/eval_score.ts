@@ -97,6 +97,15 @@ export interface EvalFieldScore {
   readonly outcome: EvalOutcome
   /** True when the schema marks this path `x-exact`. */
   readonly exact: boolean
+  /**
+   * The comparison actually APPLIED at this occurrence.
+   *
+   * K7 (D12-I7). Recorded rather than left re-derivable, because the resolution it comes out of is
+   * now the only reader of `expected.comparisons`, and this is the bucket a reader could not see:
+   * a key that landed on a declared leaf and was applied. The other two are
+   * {@link EvalDocumentScore.foreignComparisons} and a refusal.
+   */
+  readonly comparison: EvalComparison
 }
 
 /** One document, scored. */
@@ -107,6 +116,20 @@ export interface EvalDocumentScore {
   readonly schema: string
   readonly fields: readonly EvalFieldScore[]
   readonly counts: EvalCounts
+  /**
+   * Comparison overrides addressed at a root this schema does not declare at all.
+   *
+   * K7 (D12-I7), and this is the half the review forced. `EvalExpectation` is per document and
+   * carries its own `schema` NAME, so a host holding one shared `comparisons` map across sibling
+   * schemas is benign today and scores correctly today: throwing on that population would be a
+   * required rewrite of the host's harness rather than an escape hatch. A key inside this schema's
+   * own root namespace that matches no declared leaf is the one that is wrong, and that refuses. A
+   * key from another namespace is merely unused HERE, so it is traced rather than refused.
+   *
+   * Empty for the ordinary case and never `undefined`: an absent field and a field carrying an
+   * empty list would be one representation for two different facts.
+   */
+  readonly foreignComparisons: readonly string[]
 }
 
 /** Counts rolled up by family and by field, plus the documents that produced them. */
@@ -161,6 +184,96 @@ export function evalF1(counts: EvalCounts): number | null {
 }
 
 /**
+ * Every comparison override, resolved once, with each key in exactly one of three buckets.
+ *
+ * K7 (D12-I7). `scoreExtraction` read `comparisons[leaf.path] ?? 'exact'` inside the leaf loop,
+ * and the `??` is what made a mis-addressed override indistinguishable from an absent one: an
+ * override aimed at `lines[0].amount` where the declared leaf is the index-free `lines[].amount`
+ * was dropped in silence and the field scored `exact`, which on an amount is the comparison that
+ * reports a changed figure as a match. The validation pass one loop above already walked every
+ * entry and already held `schema.exactFields`, while the leaf set it needed was built one line
+ * below it: two ends of one loop, and filing them as two patches would have produced a validation
+ * pass that checks two of the three ways an override can be wrong.
+ */
+interface ResolvedComparisons {
+  /** Keys naming a declared leaf of THIS schema, with the comparison to apply there. */
+  readonly byLeaf: ReadonlyMap<string, EvalComparison>
+  /**
+   * Keys inside this schema's root namespace naming no declared leaf: a typo, or an index written
+   * into a path the schema declares index-free. Refused, because the host meant this schema and
+   * missed.
+   */
+  readonly misKeyed: readonly string[]
+  /** Keys from another schema's namespace. Reported, being unused here rather than wrong. */
+  readonly foreign: readonly string[]
+  /**
+   * Keys that DO name a declared leaf and contradict its `x-exact` mark.
+   *
+   * A second axis rather than a fourth bucket: these keys are addressed correctly and what is
+   * wrong with them is the comparison. They are kept out of `byLeaf` all the same, so a caller
+   * that forgot to refuse cannot apply one.
+   */
+  readonly contradictory: readonly string[]
+}
+
+/** The first path segment, up to the first `.` or `[`: the namespace a key is addressed into. */
+function rootSegment(path: string): string {
+  const at = path.search(/[.[]/)
+  return at === -1 ? path : path.slice(0, at)
+}
+
+/**
+ * Resolve the overrides against the schema in one pass, and be the only reader of them.
+ *
+ * A total function over a decidable three-way split, honestly rated and NOT a construct from the
+ * foundation's catalogue: a key is `byLeaf` when it equals a declared leaf path, `misKeyed` when
+ * its root segment equals the root segment of some declared leaf while the whole key matches none,
+ * and `foreign` otherwise. The premise it rests on is that `extractSchemaLeaves` pushes exactly
+ * the leaves and `compileExtractSchema` throws past `MAX_AI_EXTRACT_SCHEMA_DEPTH` rather than
+ * truncating, so `exactFields` is a subset of the leaves rather than a set that may name something
+ * the walk never reached.
+ *
+ * What this does not make impossible, in the invariant's own words: a future author can still
+ * write `const { byLeaf } = resolveComparisons(...)` and drop the other two. What makes that
+ * harder is that it is a destructure a reviewer can SEE, where the `??` it replaces was an absence
+ * nobody could see.
+ *
+ * NOT EXPORTED, which narrows what K7 predicted ("additive to the module's exports") with the
+ * reason the invariant itself gives. An exported resolver is a SECOND reader of
+ * `expected.comparisons` carrying this package's blessing, and "one reader" is the whole
+ * mechanism; a host wanting its corpus pre-flighted calls `scoreExtraction`, which refuses a
+ * mis-key by throwing. The only names that move on the published surface are the two fields.
+ */
+function resolveComparisons(
+  schema: CompiledExtractSchema,
+  comparisons: Readonly<Record<string, EvalComparison>>
+): ResolvedComparisons {
+  const leaves = new Set(extractSchemaLeaves(schema).map((leaf) => leaf.path))
+  const roots = new Set([...leaves].map(rootSegment))
+  const exactPaths = new Set(schema.exactFields)
+
+  const byLeaf = new Map<string, EvalComparison>()
+  const misKeyed: string[] = []
+  const foreign: string[] = []
+  const contradictory: string[] = []
+
+  for (const [path, comparison] of Object.entries(comparisons)) {
+    if (!leaves.has(path)) {
+      if (roots.has(rootSegment(path))) misKeyed.push(path)
+      else foreign.push(path)
+      continue
+    }
+    if (comparison === 'normalized' && exactPaths.has(path)) {
+      contradictory.push(path)
+      continue
+    }
+    byLeaf.set(path, comparison)
+  }
+
+  return { byLeaf, misKeyed, foreign, contradictory }
+}
+
+/**
  * Score one extraction against its expectation.
  *
  * The leaf paths come from `extractSchemaLeaves`, the same walk the audit row
@@ -177,28 +290,43 @@ export function scoreExtraction(input: {
   readonly actual: unknown
 }): EvalDocumentScore {
   const exactPaths = new Set(input.schema.exactFields)
-  const comparisons = input.expected.comparisons ?? {}
+  const resolved = resolveComparisons(input.schema, input.expected.comparisons ?? {})
 
-  for (const [path, comparison] of Object.entries(comparisons)) {
-    if (comparison === 'normalized' && exactPaths.has(path)) {
-      throw new TypeError(
-        `scoreExtraction: ${input.document} asks to compare ${path} as 'normalized', but the ` +
-          `schema marks it x-exact. That mark says a digit matters here, so folding case and ` +
-          `whitespace would score a changed amount as a match. Remove the override or the mark.`
-      )
-    }
+  // The mark wins over the override, and this refusal already shipped: the type and the sentence
+  // are unchanged, so a corpus that hits it reads what it read before.
+  const [contradiction] = resolved.contradictory
+  if (contradiction !== undefined) {
+    throw new TypeError(
+      `scoreExtraction: ${input.document} asks to compare ${contradiction} as 'normalized', but ` +
+        `the schema marks it x-exact. That mark says a digit matters here, so folding case and ` +
+        `whitespace would score a changed amount as a match. Remove the override or the mark.`
+    )
+  }
+
+  // And the refusal it did not have, fail-closed for the same reason: an override the host wrote
+  // and this scorer dropped produces a NUMBER, and a number nobody can tell is wrong is worse
+  // than a refusal naming the key.
+  if (resolved.misKeyed.length > 0) {
+    throw new TypeError(
+      `scoreExtraction: ${input.document} addresses ${resolved.misKeyed.join(', ')} at no ` +
+        `declared leaf of the ${input.schema.name} schema while naming a root it does declare. ` +
+        `An index written into a path the schema declares index-free (lines[0].x for lines[].x) ` +
+        `and a typo in a leaf name both land here, and either was dropped in silence before, ` +
+        `which scored the field 'exact' and reported a changed value as a match.`
+    )
   }
 
   const fields: EvalFieldScore[] = []
   for (const leaf of extractSchemaLeaves(input.schema)) {
     const exact = exactPaths.has(leaf.path)
-    const comparison: EvalComparison = exact ? 'exact' : (comparisons[leaf.path] ?? 'exact')
+    const comparison: EvalComparison = exact ? 'exact' : (resolved.byLeaf.get(leaf.path) ?? 'exact')
     const found = occurrences(input.expected.value, input.actual, leaf.steps, '')
     for (const occurrence of found) {
       fields.push({
         path: leaf.path,
         at: occurrence.at,
         exact,
+        comparison,
         outcome: compare(occurrence.expected, occurrence.actual, comparison),
       })
     }
@@ -210,6 +338,7 @@ export function scoreExtraction(input: {
     schema: input.expected.schema,
     fields,
     counts: countFields(fields),
+    foreignComparisons: resolved.foreign,
   }
 }
 

@@ -287,6 +287,7 @@ export interface EvalDocumentScore {
     readonly family: string;
     // (undocumented)
     readonly fields: readonly EvalFieldScore[];
+    readonly foreignComparisons: readonly string[];
     // (undocumented)
     readonly schema: string;
 }
@@ -305,6 +306,7 @@ export function evalF1(counts: EvalCounts): number | null;
 // @public
 export interface EvalFieldScore {
     readonly at: string;
+    readonly comparison: EvalComparison;
     readonly exact: boolean;
     // (undocumented)
     readonly outcome: EvalOutcome;

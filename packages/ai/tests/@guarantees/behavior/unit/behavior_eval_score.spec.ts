@@ -229,6 +229,61 @@ test.group('eval scoring: numeric fidelity is its own axis', () => {
       score({ expected: PERFECT, actual: PERFECT, comparisons: { 'lines[].amount': 'normalized' } })
     )
   })
+
+  test('an override addressed at no declared leaf of this schema is refused, exactly as one contradicting an x-exact mark is', ({
+    assert,
+  }) => {
+    // K7 (D12-I7). The index is the shape that bites: the declared leaf is the index-free
+    // `lines[].amount`, the host wrote the occurrence, and `comparisons[leaf.path] ?? 'exact'`
+    // dropped it and scored the amount `exact`. Both cases below were SILENT before, and the two
+    // tests above stayed green with the defect planted, which is why it shipped.
+    const indexed = caught(() =>
+      score({
+        expected: PERFECT,
+        actual: PERFECT,
+        comparisons: { 'lines[0].amount': 'normalized' },
+      })
+    )
+    assert.include(indexed.message, 'lines[0].amount')
+    assert.include(indexed.message, 'no declared leaf')
+
+    const typo = caught(() =>
+      score({ expected: PERFECT, actual: PERFECT, comparisons: { 'lines[].amont': 'normalized' } })
+    )
+    assert.include(typo.message, 'lines[].amont')
+  })
+
+  test('an override from a sibling schema s namespace does not throw, scores identically and is traced', ({
+    assert,
+  }) => {
+    // THE ANTI-INERT HALF, and it is the review's population rather than a contrived one.
+    // `EvalExpectation` is per document and carries its own schema NAME, so a host holding one
+    // shared `comparisons` map across sibling schemas is benign today and scores correctly today.
+    // Refusing it would be a required rewrite of the host's harness; the namespace split refuses
+    // exactly what is wrong and traces what is merely unused.
+    const traced = score({
+      expected: PERFECT,
+      actual: PERFECT,
+      comparisons: { 'customer.name': 'normalized' },
+    })
+    assert.deepEqual(traced.foreignComparisons, ['customer.name'])
+    assert.deepEqual(traced.counts, score({ expected: PERFECT, actual: PERFECT }).counts)
+    assert.deepEqual(score({ expected: PERFECT, actual: PERFECT }).foreignComparisons, [])
+  })
+
+  test('the comparison each occurrence was scored under is recorded, so the applied bucket is readable too', ({
+    assert,
+  }) => {
+    const result = score({
+      expected: PERFECT,
+      actual: PERFECT,
+      comparisons: { supplier: 'normalized' },
+    })
+    assert.equal(result.fields.find((f) => f.path === 'supplier')?.comparison, 'normalized')
+    // An x-exact leaf is `exact` whatever the overrides say, which is the mark winning rather
+    // than an override being absent.
+    assert.equal(result.fields.find((f) => f.path === 'total')?.comparison, 'exact')
+  })
 })
 
 test.group('eval scoring: comparison modes', () => {
