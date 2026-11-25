@@ -161,6 +161,7 @@ import {
 } from '../images/image_gate.js'
 import { prepareImage } from '../images/image_prepare.js'
 import { throwImageRefusal } from './image_refusal.js'
+import { aiImageMetadataMetric } from '../config/constants.js'
 import { buildExtractTurns } from './extract_turns.js'
 import { mintExtractionHandle, type ExtractionResolution } from './extraction_handle.js'
 import { boundedFragmentGate, composeOutputGate } from './output_gate.js'
@@ -1476,6 +1477,17 @@ export default class AiExtractController {
       // bug: fault was decided here, four codes away from the vocabulary that owns it, so it could
       // only ever be as complete as whoever last read the list.
       if (!prepared.ok) throwImageRefusal({ refusal: prepared, tenantId })
+
+      // K3 (D12-I3). THE COUNT IS HERE AND NOT IN A DOCTOR CHECK, which is the correction to that
+      // invariant worth keeping: it specifies a `DoctorCheck` reporting how many images shipped
+      // unverified, and `tenant:doctor` runs in a CLI process whose counters are fresh, so such a
+      // check reads zero on every deployment forever. `ai_companion_bus_total`'s own help text
+      // already records the same fact about the bus one family over. The count lives where a
+      // scrape can read it, in the serving process; the doctor check reports the POSTURE instead.
+      //
+      // Every state is counted, including `stripped`, because the family has to partition the
+      // images this package admits for `state="present"` over it to be a rate and not a number.
+      this.deps.emitMetric?.(tenantId, aiImageMetadataMetric(prepared.metadata.state), 1)
 
       // M1. The object literal that used to be pushed here does not compile any more: the brand's
       // key is a symbol `image_gate.ts` does not export, so `parts.push({ kind: 'image', ... })`

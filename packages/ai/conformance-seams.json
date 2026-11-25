@@ -105,7 +105,6 @@
     "checkImagePreparerBehavior": 1,
     "checkOutputParserBehavior": 4,
     "checkModelCatalogBehavior": 2,
-    "checkMetadataStripped": 1,
     "checkAbortHonored": 1,
     "checkCatalogAbortHonored": 1
   }

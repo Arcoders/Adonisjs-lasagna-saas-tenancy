@@ -28,6 +28,9 @@ import type { AIVisionConfig, AIImageSignature } from '../config/define_config.j
 // make the manifest declare every annotation.
 import type { AIErrorCode } from '../runtime/ai_exception.js'
 import {
+  AI_IMAGE_METADATA_MAX_CHUNKS,
+  AI_IMAGE_METADATA_SCAN_MAX_BYTES,
+  type BUILTIN_AI_IMAGE_MEDIA_TYPES,
   DEFAULT_AI_IMAGE_PREPARE_TIMEOUT_MS,
   DEFAULT_AI_MAX_IMAGES_PER_REQUEST,
   DEFAULT_AI_MAX_IMAGE_BYTES,
@@ -108,6 +111,10 @@ export const AI_IMAGE_REJECT_CODES = [
   'preparer_exceeded_bound',
   'preparer_geometry_mismatch',
   'preparer_declared_no_dimensions',
+  // K3 (D12-I3). A host preparer that returned an image still carrying its metadata, which is a
+  // preparer violating its own contract: `ImagePreparer`'s whole reason for existing is
+  // orientation and stripping, so one that strips nothing has claimed something it did not do.
+  'preparer_returned_metadata',
 ] as const
 
 /** One member of {@link AI_IMAGE_REJECT_CODES}. The key of the fault map, and never the open union. */
@@ -170,6 +177,7 @@ export const IMAGE_FAULT: Record<AIImageRejectCode, ImageFault> = {
   preparer_exceeded_bound: 'host_seam',
   preparer_geometry_mismatch: 'host_seam',
   preparer_declared_no_dimensions: 'host_seam',
+  preparer_returned_metadata: 'host_seam',
 }
 
 /**
@@ -208,6 +216,125 @@ export interface AIImageRefusal {
 export type AIImageAdmission =
   | { readonly ok: true; readonly mediaType: string }
   | ({ readonly ok: false } & AIImageRefusal)
+
+/**
+ * What this package can say about an image's embedded metadata.
+ *
+ * THREE STATES AND NOT A BOOLEAN, which is `conformance.ts:451` stated exactly: the shipped check
+ * returned an empty problem list both for an image it had verified as clean and for one whose
+ * format it could not read, so "I did not look" and "I looked and it was clean" were one value.
+ * `'undecidable'` is the member that separates them.
+ */
+export type MetadataState = 'stripped' | 'present' | 'undecidable'
+
+/**
+ * A metadata verdict, which only {@link readImageMetadataVerdict} can produce.
+ *
+ * NOMINAL BY A PRIVATE FIELD rather than by a `declare const` symbol, which is what the rest of
+ * this file uses for `ADMITTED_IMAGE` and is the wrong answer here. A symbol brand needs a CAST at
+ * the mint, and a mint that writes the key instead throws `ReferenceError` behind a clean
+ * typecheck, which has happened twice in this package. A class with a `#private` field gets the
+ * same nominality with no cast at all, which is the conclusion `token_ledger.ts` reached for R1.
+ *
+ * The point of it is the arrangement one module over: `metadata: { state: 'stripped' }` written by
+ * hand at the extract controller does not typecheck, so an image cannot arrive at the admission
+ * carrying a verdict nobody took.
+ */
+class MintedMetadataVerdict {
+  readonly #state: MetadataState
+
+  constructor(state: MetadataState) {
+    this.#state = state
+  }
+
+  /** What the reader found. */
+  get state(): MetadataState {
+    return this.#state
+  }
+}
+
+/** A metadata verdict. See {@link readImageMetadataVerdict}, which is the sole mint. */
+export type MetadataVerdict = MintedMetadataVerdict
+
+/** One format's metadata reader. Total over {@link BUILTIN_AI_IMAGE_MEDIA_TYPES}. */
+type MetadataReader = (bytes: Uint8Array) => MetadataState
+
+/**
+ * Per format, and a format added to the closed array above with no reader does not compile.
+ *
+ * GIF IS `'undecidable'` ON PURPOSE AND NOT BY OMISSION. Its comment extensions can carry whatever
+ * an encoder wrote, there is no standard block to look for, and a reader that answered
+ * `'stripped'` because it recognised the signature would be the worst of the three answers: a
+ * claim this package cannot support about an upload it is about to send to a vendor.
+ */
+const METADATA_READERS: Record<(typeof BUILTIN_AI_IMAGE_MEDIA_TYPES)[number], MetadataReader> = {
+  'image/jpeg': jpegMetadata,
+  'image/png': pngMetadata,
+  'image/webp': webpMetadata,
+  'image/gif': () => 'undecidable',
+}
+
+/**
+ * Read what metadata an image carries, bounded twice.
+ *
+ * The media type is the one the SIGNATURE proved, never the one a client or a preparer declared,
+ * because the declaration is checked against the leading bytes two functions up and a reader
+ * dispatched on a declared string would read a PNG as a JPEG for anybody who asked it to.
+ *
+ * TWO BOUNDS AND NOT ONE, which is the half worth stating: a chunk walk over hostile bytes needs a
+ * COUNT ceiling as well as an offset ceiling, because a file of ten thousand zero-length chunks
+ * spins happily under the byte ceiling alone. Both are named constants.
+ */
+export function readImageMetadataVerdict(bytes: Uint8Array, mediaType: string): MetadataVerdict {
+  const key = mediaType.toLowerCase()
+  const reader = Object.hasOwn(METADATA_READERS, key)
+    ? METADATA_READERS[key as (typeof BUILTIN_AI_IMAGE_MEDIA_TYPES)[number]]
+    : undefined
+  return new MintedMetadataVerdict(reader === undefined ? 'undecidable' : reader(bytes))
+}
+
+/**
+ * What to do about an image carrying what it carries.
+ *
+ * TWO MEMBERS WHERE K3 IMPLIES THREE, and the third would have had no reader. The invariant
+ * describes "refused", "counted and shipped" and "ships", and the counting turned out to be
+ * unconditional: `ai_image_metadata_total` has to PARTITION the images this package admits for its
+ * ratios to mean anything, so every state is counted and the caller drives the counter off the
+ * STATE rather than off this. A `count_and_ship` member distinct from `ship` would be a
+ * distinction nothing reads, which is the shape this bundle is named after.
+ */
+export type MetadataDecision = 'admit' | 'refuse'
+
+/**
+ * The posture, total over {@link MetadataState}, and ASYMMETRIC by the user's decision.
+ *
+ * FAIL-CLOSED ONLY WHERE A CLAIM WAS MADE. A host-prepared image carrying metadata is a preparer
+ * violating its own contract and is refused. A no-preparer image is recorded and shipped, because
+ * the deployment made no stripping claim and this package cannot strip for it: refusing there would
+ * fail every EXIF-bearing phone JPEG, which is the exact upload `image_prepare.ts` documents the
+ * no-preparer path as existing to serve. That break was in K3's first draft mechanism and not in
+ * its open decisions, and the material to avoid it was already in the tree: `preparedByHost` exists
+ * precisely to record that an image was sent unrotated and unstripped.
+ *
+ * `'undecidable'` is counted and shipped in BOTH populations, because a format this package cannot
+ * read is not a preparer's fault.
+ */
+const METADATA_POSTURE: Record<MetadataState, (preparedByHost: boolean) => MetadataDecision> = {
+  stripped: () => 'admit',
+  present: (preparedByHost) => (preparedByHost ? 'refuse' : 'admit'),
+  undecidable: () => 'admit',
+}
+
+/**
+ * Apply the posture. The verdict is CONSUMED here rather than merely carried, which matters
+ * because a brand forces a shape and never a behaviour.
+ */
+export function decideMetadata(
+  verdict: MetadataVerdict,
+  preparedByHost: boolean
+): MetadataDecision {
+  return METADATA_POSTURE[verdict.state](preparedByHost)
+}
 
 /** The resolved, clamped vision bounds. See {@link resolveVisionSettings}. */
 export interface VisionSettings {
@@ -831,6 +958,107 @@ function webpDimensions(bytes: Uint8Array): ImageDimensions | null {
     default:
       return null
   }
+}
+
+/**
+ * JPEG: walk the segment chain to an APP1 segment carrying the `Exif\0\0` identifier.
+ *
+ * THE MARKER-CHAIN WALK IS REUSED FROM {@link jpegDimensions} RATHER THAN RAW-SCANNING 64 KiB,
+ * which is both stronger and cheaper than the shipped check: a raw scan for the six marker bytes
+ * finds them inside compressed scan data by coincidence, and it misses an EXIF block written past
+ * whatever offset the scan stopped at. The walk reads a length and jumps, so it is bounded by the
+ * number of segments rather than by the file.
+ *
+ * XMP RIDES IN AN APP1 SEGMENT TOO, under a different identifier, and is read as metadata for the
+ * same reason: a preparer that stripped EXIF and left an XMP packet holding the GPS tags has
+ * stripped nothing that matters.
+ */
+function jpegMetadata(bytes: Uint8Array): MetadataState {
+  let offset = 2
+  let chunks = 0
+  const limit = Math.min(bytes.length, AI_IMAGE_METADATA_SCAN_MAX_BYTES)
+  while (offset + 3 < limit) {
+    if (chunks++ > AI_IMAGE_METADATA_MAX_CHUNKS) return 'undecidable'
+    if (bytes[offset] !== 0xff) return 'undecidable'
+    let marker = bytes[offset + 1]
+    while (marker === 0xff && offset + 2 < limit) {
+      offset += 1
+      marker = bytes[offset + 1]
+    }
+    if (marker === undefined) return 'undecidable'
+    if ((marker >= 0xd0 && marker <= 0xd9) || marker === 0x01) {
+      offset += 2
+      continue
+    }
+    // The scan starts the entropy-coded data. Everything a camera writes about the picture is
+    // ahead of it, so reaching this is the one place this reader can say `stripped`.
+    if (marker === 0xda) return 'stripped'
+    const length = readU16BE(bytes, offset + 2)
+    if (length === null || length < 2) return 'undecidable'
+    // APP1 is where both EXIF and XMP live. APP13 carries Photoshop IRB, which holds IPTC.
+    if (marker === 0xe1 || marker === 0xed) return 'present'
+    offset += 2 + length
+  }
+  // Ran out of admitted bytes before the scan header: nothing was found and nothing is proved.
+  return 'undecidable'
+}
+
+/**
+ * PNG: walk the chunk list for the four chunks that carry metadata.
+ *
+ * NEW CODE, AND K3 SAYS SO RATHER THAN CLAIMING A REUSE: `pngDimensions` reads IHDR at a fixed
+ * offset and `webpDimensions` reads one fourcc at offset 12, so there was no walker here to build
+ * on. `eXIf` is the EXIF chunk; `tEXt`, `zTXt` and `iTXt` are the textual ones, and `iTXt` is where
+ * a converter writes an XMP packet.
+ */
+function pngMetadata(bytes: Uint8Array): MetadataState {
+  let offset = 8
+  let chunks = 0
+  const limit = Math.min(bytes.length, AI_IMAGE_METADATA_SCAN_MAX_BYTES)
+  while (offset + 8 <= limit) {
+    if (chunks++ > AI_IMAGE_METADATA_MAX_CHUNKS) return 'undecidable'
+    const length = readU32BE(bytes, offset)
+    const type = readAscii(bytes, offset + 4, 4)
+    if (length === null || type === null) return 'undecidable'
+    if (type === 'eXIf' || type === 'tEXt' || type === 'zTXt' || type === 'iTXt') return 'present'
+    if (type === 'IEND') return 'stripped'
+    // length + the 4-byte type + the 4-byte length field + the 4-byte CRC.
+    offset += length + 12
+  }
+  return 'undecidable'
+}
+
+/**
+ * WEBP: walk the RIFF chunk list for the EXIF and XMP chunks.
+ *
+ * ALSO NEW CODE. The extended form, `VP8X`, is the one a phone writes when the picture has EXIF,
+ * and it is the only form that can carry either chunk.
+ *
+ * `'stripped'` IS ONLY ANSWERED ON A WALK THAT LANDED EXACTLY ON THE RIFF SIZE, which is the
+ * correction the test fixtures forced: the chunk list of a truncated or hand-built file wanders
+ * through whatever bytes are there and ends when it runs out, and answering `'stripped'` because
+ * the loop finished would be a claim about an image this reader did not actually parse. The RIFF
+ * header carries the payload size at offset 4, so landing on `8 + size` is what says the list was
+ * well formed and that every chunk in it was read.
+ */
+function webpMetadata(bytes: Uint8Array): MetadataState {
+  const riffSize = readU32LE(bytes, 4)
+  if (riffSize === null) return 'undecidable'
+  const end = 8 + riffSize
+  let offset = 12
+  let chunks = 0
+  const limit = Math.min(bytes.length, AI_IMAGE_METADATA_SCAN_MAX_BYTES)
+  while (offset + 8 <= limit) {
+    if (chunks++ > AI_IMAGE_METADATA_MAX_CHUNKS) return 'undecidable'
+    const type = readAscii(bytes, offset, 4)
+    const length = readU32LE(bytes, offset + 4)
+    if (type === null || length === null) return 'undecidable'
+    if (type === 'EXIF' || type === 'XMP ') return 'present'
+    // RIFF pads every odd-length chunk to an even boundary.
+    offset += 8 + length + (length % 2)
+    if (offset === end) return 'stripped'
+  }
+  return 'undecidable'
 }
 
 function dimensionsOf(width: number | null, height: number | null): ImageDimensions | null {

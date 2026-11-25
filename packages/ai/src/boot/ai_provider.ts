@@ -171,6 +171,7 @@ import { aiMemoryCheck } from '../diagnostics/ai_memory_check.js'
 import { aiModelSunsetCheck } from '../diagnostics/ai_model_sunset_check.js'
 import { aiProviderCircuitCheck } from '../diagnostics/ai_provider_circuit_check.js'
 import { aiSemanticCacheCheck } from '../diagnostics/ai_semantic_cache_check.js'
+import { aiImageMetadataCheck } from '../diagnostics/ai_image_metadata_check.js'
 import { aiToolsCheck, aiToolsPosture } from '../diagnostics/ai_tools_check.js'
 import { setAiGuardMetricSink } from '../guards/ai_guard_audit.js'
 import {
@@ -985,6 +986,16 @@ export default definePlugin({
     // block was present could not tell an operator the cache is off.
     doctor.register(
       aiSemanticCacheCheck({
+        getAiConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
+      })
+    )
+    // K3 (D12-I3). What happens to the EXIF, XMP and IPTC on an uploaded image before it reaches a
+    // model vendor, which until this rail was reported by nothing anywhere: the only
+    // EXIF-detecting code in the satellite lived inside a conformance checker a host had to choose
+    // to run. It reports the POSTURE and not a count, for the reason its own docblock measures: the
+    // count is process-local and this check runs in a CLI process.
+    doctor.register(
+      aiImageMetadataCheck({
         getAiConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
       })
     )

@@ -25,12 +25,19 @@
  * required to state a geometry, in that order.
  */
 import type { ImagePreparer, PreparedImage } from '../config/image_preparer.js'
-import type { AIImageRefusal, AIImageRejectCode, VisionSettings } from './image_gate.js'
+import type {
+  AIImageRefusal,
+  AIImageRejectCode,
+  MetadataVerdict,
+  VisionSettings,
+} from './image_gate.js'
 import {
   compareDeclaredGeometry,
+  decideMetadata,
   IMAGE_FAULT,
   matchImageSignature,
   readImageDimensions,
+  readImageMetadataVerdict,
 } from './image_gate.js'
 import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 
@@ -50,6 +57,24 @@ export type ImagePrepareOutcome =
        * between a bad reading being a mystery and being an explanation.
        */
       readonly preparedByHost: boolean
+      /**
+       * What this image carried, as a verdict only the reader can mint.
+       *
+       * K3 (D12-I3), and the field is REQUIRED because the mechanism is the carrier. The first
+       * draft of that invariant put the verdict inside `admitReturnedImage` and wrote, in its own
+       * inexpressibility field, that the check "is inside the one admission every prepared image
+       * passes through, including the no-preparer path". It is not: the no-preparer branch returns
+       * before that function is reached, which is the review's fatal finding and the whole reason
+       * the requirement moved onto the thing that TRAVELS. Both return sites of
+       * {@link prepareImage} have to produce one or the function does not compile, including the
+       * branch `admitReturnedImage` never crosses, and no call site can forge one because the
+       * minting class is not exported.
+       *
+       * It is CONSUMED and not merely carried, which matters because a brand forces a shape and
+       * never a behaviour: {@link admitMetadata} is what both branches route through, and the
+       * caller reports the state on a counter.
+       */
+      readonly metadata: MetadataVerdict
     }
   | ({ readonly ok: false } & AIImageRefusal)
 
@@ -83,7 +108,18 @@ export async function prepareImage(options: {
           `configured to declare one, so this image cannot be priced by area`
       )
     }
-    return { ok: true, image: { bytes, mediaType, ...measured }, preparedByHost: false }
+    // K3. THE RETURN SITE THE FIRST DRAFT'S MECHANISM NEVER REACHED. It goes through the same
+    // gate the prepared branch does, with `preparedByHost: false`, which is where the asymmetry
+    // lives: the posture record answers `admit` for every state on this path, because the
+    // deployment made no stripping claim and this package cannot strip for it.
+    const admitted = admitMetadata(bytes, mediaType, false)
+    if (!admitted.ok) return admitted
+    return {
+      ok: true,
+      image: { bytes, mediaType, ...measured },
+      preparedByHost: false,
+      metadata: admitted.metadata,
+    }
   }
 
   const call = await runHostCallback({
@@ -187,6 +223,10 @@ function admitReturnedImage(returned: unknown, settings: VisionSettings): ImageP
     }
   }
 
+  // K3. The same gate, with the claim made. See {@link admitMetadata}.
+  const admitted = admitMetadata(bytes, actual, true)
+  if (!admitted.ok) return admitted
+
   const { width, height } = candidate
   if (!isPositiveInteger(width) || !isPositiveInteger(height)) {
     // M3. `preparer_declared_no_dimensions` AND NOT `dimensions_missing`, which is the one place
@@ -200,7 +240,62 @@ function admitReturnedImage(returned: unknown, settings: VisionSettings): ImageP
         'because an image with no area cannot be priced'
     )
   }
-  return { ok: true, image: { bytes, mediaType: actual, width, height }, preparedByHost: true }
+  return {
+    ok: true,
+    image: { bytes, mediaType: actual, width, height },
+    preparedByHost: true,
+    metadata: admitted.metadata,
+  }
+}
+
+/** The metadata verdict, and the posture applied to it. */
+type MetadataAdmission =
+  | { readonly ok: true; readonly metadata: MetadataVerdict }
+  | ({ readonly ok: false } & AIImageRefusal)
+
+/**
+ * Read what an image carries and apply the posture, for BOTH of {@link prepareImage}'s return
+ * sites.
+ *
+ * ## WHY IT IS ONE FUNCTION AND NOT A CHECK AT EACH SITE
+ *
+ * K3's first draft put this at `admitReturnedImage` and said so in its own inexpressibility field,
+ * and the no-preparer branch returns at a line that function never reaches. Writing the check
+ * twice would be the second copy of an admission rule, which is K1's subject one directory over.
+ * Writing it once and calling it twice means each site either produces a verdict or returns a
+ * refusal, and neither can forget: the ok arm of `ImagePrepareOutcome` requires the field.
+ *
+ * ## AND THE REFUSING ARM IS NOT WRITTEN TWICE EITHER, which is the shape that matters
+ *
+ * The no-preparer call can never take the refusing path, because the posture refuses only
+ * `'present'` on a host-prepared image. That site handles the union TOTALLY rather than carrying a
+ * refusal of its own with a message nothing can produce: an arm written for a state its caller
+ * cannot reach is the unreachable-arm-inside-the-repair this bundle keeps measuring, and
+ * `if (!admitted.ok) return admitted` is the ordinary total handling of a union instead.
+ *
+ * ## THE DECISION HAS TWO MEMBERS WHERE K3 IMPLIES THREE
+ *
+ * The invariant describes three outcomes, refused, "counted and shipped", and ships. The counting
+ * turned out to be unconditional: the metric family has to PARTITION the images this package
+ * admits for its ratios to mean anything, so every state is counted and the caller drives the
+ * counter off the STATE. That leaves the decision with exactly two members, and a third would have
+ * been a distinction with no reader.
+ */
+function admitMetadata(
+  bytes: Uint8Array,
+  mediaType: string,
+  preparedByHost: boolean
+): MetadataAdmission {
+  const metadata = readImageMetadataVerdict(bytes, mediaType)
+  if (decideMetadata(metadata, preparedByHost) === 'refuse') {
+    return refuse(
+      'preparer_returned_metadata',
+      `the image preparer returned a ${mediaType} still carrying its embedded metadata; apply ` +
+        'the orientation, then strip it, or the tenant ships location and device data to the ' +
+        'model vendor on every upload'
+    )
+  }
+  return { ok: true, metadata }
 }
 
 function isPositiveInteger(value: number | undefined): value is number {

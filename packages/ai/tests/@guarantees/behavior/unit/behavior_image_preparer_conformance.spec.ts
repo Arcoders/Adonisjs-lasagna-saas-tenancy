@@ -40,6 +40,14 @@ function jpeg(width: number, height: number, options: { exif?: boolean } = {}): 
   return Uint8Array.from(out)
 }
 
+/** The same PNG with an `eXIf` chunk between IHDR and IEND, which is where a camera writes one. */
+function pngWithExif(width: number, height: number): Uint8Array {
+  const head = png(width, height).slice(0, 33)
+  const exif = [0, 0, 0, 2, 0x65, 0x58, 0x49, 0x66, 0x4d, 0x4d, 0, 0, 0, 0]
+  const iend = [0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0]
+  return Uint8Array.from([...head, ...exif, ...iend])
+}
+
 const SAMPLE = { bytes: png(1024, 768), mediaType: 'image/png' }
 
 /**
@@ -136,7 +144,12 @@ test.group('behavior: the image-preparer behavioral suite', () => {
     assert.include(problems[0]!, 'billing error')
   })
 
-  test('EXIF left in a returned JPEG is caught', async ({ assert }) => {
+  test('EXIF left in a returned JPEG is caught, by production rather than by this harness', async ({
+    assert,
+  }) => {
+    // K3 (D12-I3). `checkMetadataStripped` was the ONLY EXIF-detecting code in the satellite, so a
+    // host that never ran this suite shipped GPS coordinates to a vendor and nothing noticed.
+    // `prepareImage` reads the metadata now and refuses, so the sentence is the refusal's.
     const problems = await checkImagePreparerBehavior({
       preparer: preparerReturning({
         bytes: jpeg(1024, 768, { exif: true }),
@@ -148,7 +161,26 @@ test.group('behavior: the image-preparer behavioral suite', () => {
       sample: SAMPLE,
     })
     assert.lengthOf(problems, 1)
-    assert.include(problems[0]!, 'still carries an EXIF block')
+    assert.include(problems[0]!, 'still carrying its embedded metadata')
+  })
+
+  test('a PNG that kept its metadata is caught, not passed', async ({ assert }) => {
+    // THE CASE THE DELETED HELPER COULD NOT HAVE WRITTEN. It read `prepared.bytes` and returned
+    // early for anything whose signature was not JPEG, so a preparer returning a PNG with an
+    // `eXIf` chunk, which is what a converter writes when it transcodes a phone photograph,
+    // passed every assertion in this file.
+    const problems = await checkImagePreparerBehavior({
+      preparer: preparerReturning({
+        bytes: pngWithExif(1024, 768),
+        mediaType: 'image/png',
+        width: 1024,
+        height: 768,
+      }),
+      config: VISION,
+      sample: SAMPLE,
+    })
+    assert.lengthOf(problems, 1)
+    assert.include(problems[0]!, 'still carrying its embedded metadata')
   })
 
   test('a stripped JPEG passes, so the check is not just "JPEG is suspicious"', async ({
@@ -206,6 +238,45 @@ test.group('behavior: the image-preparer behavioral suite', () => {
     })
     assert.lengthOf(problems, 1)
     assert.include(problems[0]!, 'EXIF orientation was not applied')
+  })
+
+  test('a preparer that strips the sample and keeps EXIF on the rotated output is caught', async ({
+    assert,
+  }) => {
+    // THE SHAPE OF THE FILED DEFECT, which K3 names as its second positive mutant and which the
+    // deleted helper could only have seen by accident: it read the SAMPLE result and the rotated
+    // one through the same check, so a preparer whose stripping worked on the easy path and not on
+    // the one that rotates passed whenever the sample came back clean first.
+    const problems = await checkImagePreparerBehavior({
+      preparer: {
+        contractVersion: 1,
+        // DISCRIMINATED ON THE MEDIA TYPE AND NOT ON THE BYTE LENGTH, which the sibling case
+        // above gets away with and this one cannot: SAMPLE is a 64-byte PNG stub and the rotated
+        // JPEG is shorter still, so `bytes.length < 100` is true of both and the first version of
+        // this case refused twice and asserted one.
+        prepare: async ({ mediaType, signal }) => {
+          if (signal.aborted) throw new Error('aborted')
+          return mediaType === 'image/jpeg'
+            ? {
+                bytes: jpeg(3024, 4032, { exif: true }),
+                mediaType: 'image/jpeg',
+                width: 3024,
+                height: 4032,
+              }
+            : { bytes: png(1024, 768), mediaType: 'image/png', width: 1024, height: 768 }
+        },
+      },
+      config: VISION,
+      sample: SAMPLE,
+      rotated: {
+        bytes: jpeg(4032, 3024, { exif: true }),
+        mediaType: 'image/jpeg',
+        expectWidth: 3024,
+        expectHeight: 4032,
+      },
+    })
+    assert.lengthOf(problems, 1)
+    assert.include(problems[0]!, 'still carrying its embedded metadata')
   })
 
   test('a preparer that applies the orientation passes the rotated check', async ({ assert }) => {

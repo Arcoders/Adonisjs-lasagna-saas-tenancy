@@ -10,6 +10,8 @@ import {
   AI_MEMORY_DEK_UNAVAILABLE_METRIC,
   AI_AUDIT_REPLICATION_LAG_METRIC,
   AI_AUDIT_REPLICATION_MEASURED_METRIC,
+  AI_IMAGE_METADATA_STATES,
+  aiImageMetadataMetric,
   AI_COMPANION_BUS_OUTCOMES,
   AI_COMPANION_PAYLOAD_OUTCOMES,
   AI_COMPANION_SESSION_OUTCOMES,
@@ -179,9 +181,26 @@ const COMPANION_BINDINGS: Readonly<Record<string, FamilyBinding>> = Object.fromE
   ]),
 ])
 
+/**
+ * One binding per metadata state, all on one family.
+ *
+ * K3 (D12-I3). ONE FAMILY WITH THREE LABELS, which is the opposite of the decision R8 took for its
+ * three degradation counters and for the same stated reason: a family sum has to be a POPULATION
+ * for its ratios to mean anything. These three partition every image this package admits, so
+ * `ai_image_metadata_total` sums to the images admitted and `state="present"` over it is a real
+ * rate; R8s three shared nothing but a word, which is why they were split.
+ */
+const METADATA_BINDINGS: Readonly<Record<string, FamilyBinding>> = Object.fromEntries(
+  AI_IMAGE_METADATA_STATES.map((state) => [
+    aiImageMetadataMetric(state),
+    { family: 'ai_image_metadata_total', labels: { state } },
+  ])
+)
+
 const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
   ...DLP_BINDINGS,
   ...COMPANION_BINDINGS,
+  ...METADATA_BINDINGS,
   [AI_REQUESTS_METRIC]: { family: 'ai_requests_total', labels: {} },
   [AI_TOKENS_TOTAL_METRIC]: { family: 'ai_tokens_total', labels: {} },
   [AI_ERRORS_METRIC]: { family: 'ai_errors_total', labels: {} },
@@ -539,6 +558,10 @@ const FAMILY_HELP: Readonly<Record<string, MetricFamilyDoc>> = {
   ai_provider_observations: {
     help: 'Calls retained in each provider circuit window, by kind (process-local).',
     absence: 'no_meaning',
+  },
+  ai_image_metadata_total: {
+    help: 'What an image carried when this package admitted it, by state. The three states PARTITION the images admitted, so the sum is that population and each ratio is a real rate. state="stripped" is an image a reader confirmed carries no EXIF, XMP or IPTC block; state="present" is one that does, which on a deployment with no config.ai.vision.preparer is every phone photograph and is shipped rather than refused, because the deployment made no stripping claim and this package cannot strip for it; state="undecidable" is a format this build has no metadata reader for, which includes every media type a host added to config.ai.vision.signatures itself. A host-PREPARED image carrying metadata never reaches this family at all: it is refused as preparer_returned_metadata and counted on ai_guard_rejections_total.',
+    absence: 'not_applicable',
   },
   ai_audit_replication_measured: {
     help: 'Whether a wired off-site replication destination has a measurement behind it on this box. 1 means ai_audit_replication_lag_seq carries real figures; 0 means a destination is wired and this box could not produce one, with state="never_read" for a process that has not read yet and state="read_failed" for a read that threw or answered with something that is not a number. The family is ABSENT when no destination is wired at all, which is the one absence here that has a single cause.',

@@ -282,6 +282,10 @@ export const DOCTOR_CODES = Object.freeze([
   'ai_audit_replication_unreadable',
   'ai_audit_table_missing',
   'ai_audit_unanchored',
+  // K3 (D12-I3)'s posture check. Three codes and one of them is `info`, which is the anti-inert
+  // half rather than noise: a check that returns an empty list on a healthy deployment reports "I
+  // looked and found nothing wrong" in exactly the shape W8 is about, so a deployment whose
+  // preparer strips says so out loud.
   'ai_budget_dynamic_plans',
   'ai_budget_no_operator_ceiling',
   'ai_budget_unbudgeted',
@@ -320,6 +324,9 @@ export const DOCTOR_CODES = Object.freeze([
   'ai_endpoint_unauthorized',
   'ai_endpoint_unprobed',
   'ai_endpoint_unreachable',
+  'ai_image_metadata_stripped_by_preparer',
+  'ai_image_metadata_unstripped',
+  'ai_image_metadata_unverifiable_format',
   'ai_idempotency_no_shared_tier',
   'ai_idempotency_shared_tier_unreadable',
   'ai_idempotency_single_pod_acknowledged',

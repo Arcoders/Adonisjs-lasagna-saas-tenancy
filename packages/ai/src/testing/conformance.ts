@@ -29,11 +29,7 @@ import {
 import { paginateDocument, resolveDocumentSettings } from '../extraction/document_paginate.js'
 import { resolveModelCatalog, resolveModelCatalogSettings } from '../egress/model_catalog.js'
 import { admitParserReturn } from '../extraction/structured_output.js'
-import {
-  BUILTIN_AI_IMAGE_SIGNATURES,
-  imageDigest,
-  matchImageSignature,
-} from '../images/image_gate.js'
+import { imageDigest } from '../images/image_gate.js'
 import {
   foldOutcome,
   harnessProblem,
@@ -528,6 +524,16 @@ export interface ImagePreparerFixtures {
  * all" against `admitPreparedPart`: a preparer downsampling below `minImageLongEdgePx` passed
  * conformance and was refused at request time.
  *
+ * `checkMetadataStripped` IS DELETED HERE BY K3 (D12-I3), which is the deletion K1 named and the
+ * fix order deferred. That helper was the ONLY EXIF-detecting code in the whole satellite: a host
+ * that never called it shipped GPS coordinates to a vendor and nothing noticed, which is the
+ * second half of this location's defect and the reason K1 left it standing for one commit rather
+ * than deleting it into a gap. Production reads the metadata now, on both of `prepareImage`'s
+ * return sites, so a preparer that kept it is refused as `preparer_returned_metadata` and arrives
+ * here as that refusal's own sentence. The reader is also strictly better than the one deleted: it
+ * walks the JPEG segment chain instead of raw-scanning 64 KiB for six bytes that occur inside
+ * compressed scan data by coincidence, and it reads PNG and WebP, which the old one could not.
+ *
  * `sofar` IS THE ACCUMULATOR AND NOT A LITERAL, mirroring `#prepareImages`'s loop one for one.
  * That is not deference to `check-ai-image-single-admission.mjs`'s rule 3, which forbids
  * `sofar: []` in `packages/ai/src`: it is what makes the running totals real here too, so a
@@ -548,8 +554,7 @@ export async function checkImagePreparerBehavior(
   const problems: SeamProblem[] = []
   const admitted: AdmittedImagePart[] = []
 
-  const prepared = await prepare(preparer, sample, settings, admitted, problems, 'the sample')
-  if (prepared !== null) problems.push(...checkMetadataStripped(prepared.bytes))
+  await prepare(preparer, sample, settings, admitted, problems, 'the sample')
 
   if (rotated !== undefined) {
     const turned = await prepare(preparer, rotated, settings, admitted, problems, 'the rotated')
@@ -629,50 +634,6 @@ async function prepare(
       return null
     },
   })
-}
-
-/**
- * EXIF left in a returned JPEG, which is decidable by looking for the marker.
- *
- * Worth its own check because the failure is silent and the consequence is not: a
- * document scan routinely carries the coordinates it was taken at, and stripping
- * it is the difference between sending a vendor a document and sending them a
- * document plus where the tenant's customer lives.
- *
- * ## IT IS STILL HERE AND K1 SAYS IT IS DELETED, which is a fix-order fact and not a divergence
- *
- * This is the ONLY EXIF-detecting code in the satellite: `Exif` or `EXIF` across
- * `packages/ai/src` returns eight hits of which one line here is the only executable one, so a
- * host that never calls this helper ships GPS coordinates to a vendor and nothing notices. K3
- * (D12-I3) is what gives production the verdict, and the fix order puts K1 FIRST so the
- * three-state verdict is not written twice. Deleting the check in this commit would leave the
- * package with no metadata detection at all for the length of one commit, so K3 deletes it in the
- * commit that replaces it.
- */
-function checkMetadataStripped(bytes: Uint8Array): SeamProblem[] {
-  if (!(bytes instanceof Uint8Array)) return []
-  if (matchImageSignature(bytes, BUILTIN_AI_IMAGE_SIGNATURES) !== 'image/jpeg') return []
-  const marker = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00] // 'Exif\0\0'
-  const limit = Math.min(bytes.length, 65_536)
-  for (let i = 0; i + marker.length <= limit; i++) {
-    let hit = true
-    for (const [j, element] of marker.entries()) {
-      if (bytes[i + j] !== element) {
-        hit = false
-        break
-      }
-    }
-    if (hit) {
-      return [
-        harnessProblem(
-          '',
-          'the prepared JPEG still carries an EXIF block: apply the orientation, then strip ' +
-            'the metadata, or the tenant ships location and device data to the model vendor'
-        ),
-      ]
-    }
-  }
-  return []
 }
 
 /**

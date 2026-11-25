@@ -66,6 +66,20 @@ function png(width: number, height: number): Uint8Array {
   return bytes
 }
 
+/**
+ * The same PNG with an `eXIf` chunk between IHDR and IEND, which is where a camera writes one.
+ *
+ * Hand-built rather than fixtured, because the only thing the reader looks at is the chunk TYPE:
+ * four ASCII bytes behind a big-endian length, which is what makes a chunk walk cheap enough to run
+ * on the request path at all.
+ */
+function pngWithExif(width: number, height: number): Uint8Array {
+  const head = png(width, height).slice(0, 33)
+  const exif = [0, 0, 0, 2, 0x65, 0x58, 0x49, 0x66, 0x4d, 0x4d, 0, 0, 0, 0]
+  const iend = [0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0]
+  return Uint8Array.from([...head, ...exif, ...iend])
+}
+
 const settings = resolveVisionSettings({})
 const fast = resolveVisionSettings({ prepareTimeoutMs: 25 })
 
@@ -338,6 +352,35 @@ const CASES: Record<AIImageRejectCode, Case> = {
         preparer: preparerOf(
           async () => ({ bytes: png(512, 384), mediaType: 'image/png' }) as never
         ),
+        signal: new AbortController().signal,
+      })) as { reason: string },
+  },
+  preparer_returned_metadata: {
+    // K3 (D12-I3)'s code, and the forcing function worked: adding it to
+    // `AI_IMAGE_REJECT_CODES` turned this `Record` into a compile error until this row existed,
+    // which is the whole reason the array is the key and the published open union is not.
+    //
+    // `host_seam` AND NOT `caller`, which is the distinction M3 landed this vocabulary for. A
+    // preparer that returns an image still carrying its EXIF has violated the contract it exists
+    // to satisfy, and the client who uploaded a perfectly ordinary phone photograph could not have
+    // caused it. Billing them a 400 is the shape M3 deleted four codes away.
+    fault: 'host_seam',
+    status: 503,
+    retryable: true,
+    unproduced: '',
+    produce: async () =>
+      (await prepareImage({
+        bytes: png(1024, 768),
+        mediaType: 'image/png',
+        settings,
+        // A preparer that returns a PNG with an `eXIf` chunk still in it: the shape of the filed
+        // defect, except that nothing in production could see it before this rail.
+        preparer: preparerOf(async () => ({
+          bytes: pngWithExif(1024, 768),
+          mediaType: 'image/png',
+          width: 1024,
+          height: 768,
+        })),
         signal: new AbortController().signal,
       })) as { reason: string },
   },
