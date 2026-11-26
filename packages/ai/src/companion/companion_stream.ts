@@ -296,9 +296,22 @@ export default class CompanionStreamRunner {
     // then writes to it after the finally has ended it, which surfaces as an
     // unhandled rejection inside an interval callback and takes the pod down.
     let inFlight: Promise<void> | undefined
-    // Set the moment a fresh revision is seen anywhere, so the pub/sub listener and
-    // the reconcile read cannot both decide to flush the same one.
-    let pending = false
+    /**
+     * The highest revision the CHANNEL has announced, which is C7 (D2-I8).
+     *
+     * It was `pending: boolean`, and that one flag carried two meanings. The tick read it as
+     * "the bus announced something since the last tick", and `reconcile` read it as "a fresh
+     * announcement arrived while this read was in flight", which is what suppressed the
+     * detached-subscriber counter. Two readers, two questions, one bit.
+     *
+     * A REVISION rather than a flag is also strictly better at the job the second reader had.
+     * The counter asks whether the read found something the channel never announced, and a flag
+     * answers that by racing: cleared at the top of the tick, set again by any announcement,
+     * so a publish landing mid-read suppressed a count that was legitimate. Comparing the
+     * highest announcement to the revision the read actually found answers the question the
+     * counter is asking.
+     */
+    let announcedRev: number | undefined
 
     /** Flush the payload if the session now holds one this stream has not written. */
     const flush = async (record: CompanionSessionRecord): Promise<void> => {
@@ -321,7 +334,7 @@ export default class CompanionStreamRunner {
     }
 
     /** One reconcile read. Returns false when the read itself failed. */
-    const reconcile = async (fromBus: boolean): Promise<boolean> => {
+    const reconcile = async (): Promise<boolean> => {
       let record: CompanionSessionRecord | null | undefined
       try {
         // BOUNDED, which is C4's second half. The tick skips while one of these is
@@ -362,14 +375,64 @@ export default class CompanionStreamRunner {
         deadline.abort()
         return true
       }
-      if (record.rev > state.deliveredRev && record.payload !== null && !fromBus) {
-        // The read found something the channel never announced, which is the signal
-        // that this pod's subscriber has quietly detached. Delivery still happens;
-        // the counter is how an operator learns it is happening on latency alone.
-        if (!pending) this.#deps.bus.reconciled(tenantId)
+      if (record.rev > state.deliveredRev && record.payload !== null) {
+        // The read found something the channel never announced, which is the signal that this
+        // pod's subscriber has quietly detached. Delivery still happens; the counter is how an
+        // operator learns it is happening on latency alone.
+        //
+        // The question is asked of the REVISION now and not of a flag, and `fromBus` is gone
+        // with it: a reconcile the channel triggered has an announcement at or above what it
+        // finds, by construction, so it cannot count itself. That is one parameter and one
+        // boolean fewer for the same decision, made on the two numbers it is actually about.
+        if (announcedRev === undefined || announcedRev < record.rev) {
+          this.#deps.bus.reconciled(tenantId)
+        }
       }
       await flush(record)
       return true
+    }
+
+    /**
+     * Run one piece of store work, at most one at a time: THE WHOLE INTERLOCK, IN ONE PLACE.
+     *
+     * It exists because C7 gave this runner a second caller. The guard was written inside the
+     * heartbeat's interval callback, and `wake()` needs exactly the same rule, so the first
+     * version of C7 spelled the condition twice: two copies of an interlock whose entire job is
+     * that there is only ever one outstanding command. Folding it here is the house answer to
+     * three copies meaning one implementation, arriving at two.
+     *
+     * Skip while something is outstanding. Without this, a stalled Redis makes every live
+     * stream enqueue a fresh read every heartbeat forever, and none of them ever settles; with
+     * `wake` beside it, a burst of announcements would do the same thing faster.
+     *
+     * The `.catch` is the other half, and it is not caution. `inFlight` only gets a handler
+     * attached in the `finally` that runs when the REQUEST ends, and a stream waiting on a phone
+     * lives for minutes: between a throw in here and that `finally` the rejection is unhandled,
+     * and Node's default takes the whole process down for one dead client. Work that rejected
+     * has already lost the socket or the store, and the disconnect signal and the deadline are
+     * what end the stream, so there is nothing to decide in it.
+     */
+    const runExclusive = (work: () => Promise<void>): void => {
+      if (inFlight !== undefined || closed) return
+      inFlight = work()
+        .catch(() => {})
+        .finally(() => {
+          inFlight = undefined
+        })
+    }
+
+    /**
+     * Reconcile NOW, because the channel said something, which is C7's load-bearing line.
+     *
+     * Fire and forget, because the listener is synchronous: the bus hands it a string and has
+     * nowhere to put a promise. It takes the interlock above, so an announcement arriving while
+     * a tick is in flight costs nothing rather than queueing a second read against one response
+     * object.
+     */
+    const wake = (): void => {
+      runExclusive(async () => {
+        await reconcile()
+      })
     }
 
     try {
@@ -390,8 +453,33 @@ export default class CompanionStreamRunner {
       attachment = await this.#deps.bus.attach({
         channel,
         tenantId,
-        listener: () => {
-          pending = true
+        // THE LISTENER DOES WORK NOW, which is the whole of C7. It set a flag that nothing read
+        // until the next heartbeat tick, so the channel shortened the wait by exactly nothing:
+        // on the default interval a scan announced the instant a phone posted still took up to
+        // fifteen seconds to reach the desktop, and three docblocks in this feature called the
+        // bus a latency optimisation.
+        //
+        // What the split buys, and the invariant's own phrase for it is "visibility rather
+        // than impossibility": `wake` has exactly one caller and `announcedRev` exactly one
+        // reader, so a listener that stops waking is a function with no caller instead of an
+        // assignment that looks consumed.
+        //
+        // THAT VISIBILITY IS A READER'S AND NOT THE BUILD'S, measured rather than assumed.
+        // D2-I8 words it as "a listener that stops waking is a DEAD FUNCTION", which reads as
+        // a compile failure, and it is not one: deleting this `void wake()` leaves `tsc
+        // --noEmit` and `eslint` both SILENT, because `noUnusedLocals` is not set anywhere in
+        // this repository's tsconfig and no lint rule covers an unused function-scoped `const`
+        // arrow. Planted on 2026-11-26. So the dead function is obvious to somebody looking at
+        // this file and invisible to every gate, which is exactly the strength this invariant
+        // claims for itself and no more.
+        //
+        // The load-bearing control is therefore the latency spec named in the guard line, and
+        // the gap that spec cannot see is `14-companion.md`'s: it runs through a double one
+        // layer above the real Redis seam.
+        listener: (message) => {
+          const rev = Number.parseInt(message, 10)
+          if (Number.isInteger(rev)) announcedRev = rev
+          void wake()
         },
       })
 
@@ -403,11 +491,7 @@ export default class CompanionStreamRunner {
       await flush(options.record)
 
       heartbeat = setInterval(() => {
-        // Skip while a tick is outstanding. Without this, a stalled Redis makes every
-        // live stream enqueue a fresh read every heartbeat forever, and none of them
-        // ever settles.
-        if (inFlight !== undefined || closed) return
-        const tick = (async () => {
+        runExclusive(async () => {
           try {
             writer.writeHeartbeat()
           } catch {
@@ -415,9 +499,7 @@ export default class CompanionStreamRunner {
             // heartbeat that cannot be written is the symptom, not the decision.
             return
           }
-          const sawBus = pending
-          pending = false
-          const ok = await reconcile(sawBus)
+          const ok = await reconcile()
           if (ok) {
             readFailures = 0
           } else if (++readFailures >= AI_COMPANION_MAX_READ_FAILURES) {
@@ -440,24 +522,7 @@ export default class CompanionStreamRunner {
             // user's slot back a little early. Ending a live stream over it would be
             // the worse trade, and that is as true of a slow refresh as of a failed one.
           }
-        })()
-          .catch(() => {
-            // A tick that rejected has already lost the socket or the store: the only
-            // work in it that is not guarded by its own catch is the reconcile read and
-            // the frame it writes, and both fail for the same reason. The disconnect
-            // signal and the deadline are what end the stream, so there is nothing to
-            // decide here.
-            //
-            // What there IS to prevent is the rejection escaping. `inFlight` only gets a
-            // handler attached in the finally below, which runs when the REQUEST ends,
-            // and a stream waiting on a phone lives for minutes. Between the throw and
-            // that finally the rejection is unhandled, and Node's default takes the
-            // whole process down for one dead client.
-          })
-          .finally(() => {
-            inFlight = undefined
-          })
-        inFlight = tick
+        })
       }, heartbeatMs)
       if (typeof heartbeat.unref === 'function') heartbeat.unref()
 

@@ -16,6 +16,7 @@ import {
   deriveAiCompanionMacKey,
   mintCompanionStreamId,
 } from '../../src/companion/companion_token.js'
+import { aiCompanionBusMetric } from '../../src/config/constants.js'
 import type { CompanionLease } from '../../src/companion/companion_lease.js'
 import { fakeHttpContext } from './fake_http_context.js'
 
@@ -462,7 +463,16 @@ export function companionHarness(
 
   const store = new AiCompanionSessionStore({ redis: connect, now: () => redis.now })
   const limiter = new AiCompanionLimiter({ redis: connect, now: () => redis.now })
-  const bus = new AiCompanionBus({ redis: busConnect })
+  // WIRED THE WAY PRODUCTION WIRES IT, which it was not: the bus was built with no
+  // `emitMetric` at all, so every bus outcome this feature counts (`subscribed`, `lost`,
+  // `reconciled`) went nowhere in the unit tier and no spec could assert one. C7 (D2-I8) needed
+  // the `reconciled` counter, and a harness whose collaborator is deaf is a harness no case about
+  // that counter can be written against. The name is built here exactly as `AiProvider.register`
+  // builds it, so the spec reads the series an operator would.
+  const bus = new AiCompanionBus({
+    redis: busConnect,
+    emitMetric: (tenantId, outcome) => emitMetric(tenantId, aiCompanionBusMetric(outcome), 1),
+  })
   const audit = new RecordingCompanionAudit()
 
   const controller = new AiCompanionController({
