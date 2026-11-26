@@ -2647,6 +2647,30 @@ export const REGISTER = [
     why: "B6's scan half, and the invariant's own \"enforced by the type system alone\" claim is withdrawn in its text, so this is what stands in its place: `options` is the function parameter and stays in scope for the whole of `multitenancyAiRoutes`, and the `as any` the router's typings require is exactly the construct that makes `(group as any).use(options.middleware)` compile. RULE 1 READS THE SINK RATHER THAN THE SOURCE, inverted from the invariant's wording for the reason above: every `.use(` call in `boot/routes.ts` must be handed an identifier that a gate's destructuring bound to `chain`, and the allowed set is DERIVED from those destructurings rather than listed, so renaming the local is free (it is one of B6's own null mutants) and handing the sink a re-widened value, a locally assembled array or nothing at all is red. RULE 2 refuses a read of `middleware` or `handoffMiddleware` anywhere but inside a gate's argument list, off the AST rather than the text, because this file legitimately discusses `options.middleware` in two comments and a text rule would need an exemption, which is a door. RULE 3 IS THE ANTI-INERT ARM AND IT IS A RULE: both gates called, both chains bound, at least two sinks, because the two chains are the guarded group and the anonymous handoff. Without it a renamed gate or a moved mount makes rule 1 vacuous and silent, which is the failure mode this script was written around rather than one it inherited. WATCHED RED AGAINST THE REAL FILE, not only the fixture: restoring `;(group as any).use(options.middleware)` at `boot/routes.ts` turned rules 1 and 2 red together, both naming line 245, and the inverse edit restored it. WHAT IT CANNOT DO, in those words: one file deep, so a chain assembled inside a helper module is outside its jurisdiction; member expressions rather than value tracking, so a destructured alias of `options` taken before the gate call is a spelling it does not see; and the router's own handling of a falsy entry stays unverified, deliberately, the parse being designed not to depend on it. 16 self-test cases, four of them the null mutants B6 names and five of them rule 3's arms, with the real module judged last",
   },
   {
+    file: 'check-ai-stream-timeout-mint.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 04-carrier.md, C4 (D2-I4)",
+    // RULE 3 IS NOT REDUNDANT WITH THE COMPILER AND THAT IS THE ROW'S REASON. Making
+    // `StreamExtensionOptions.timeoutMs` required and branded is what found every call site: `tsc`
+    // named two production ones and fifteen spec files. But now that every site PASSES a value,
+    // restoring the `?` leaves `tsc` clean everywhere, so the compiler would say nothing at all
+    // about the field going optional again and the conditional spread becoming writable. The
+    // guard is red the moment the `?` comes back, and red on the spread itself.
+    //
+    // AND RULE 1 IS LOAD-BEARING FOR A REASON D12 MEASURED IN ONE OF MY OWN CLAIMS. A brand does
+    // not survive a cast: `as` asks only for sufficient overlap and a brand on a primitive gives
+    // it. I wrote in D12 that a private field makes `{...} as SeamProblem` incompilable and a
+    // plant refuted it. So this header does not claim the type closes the class; the scan closes
+    // the one spelling, and the string-and-comment strip is there because the mutant corpus writes
+    // a forbidden spelling out as TEXT and a guard red over its own proof is the D9-I8 shape.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: replacing the chat
+    // controller's `resolveStreamTimeoutMs(ai?.timeoutMs)` with `(ai?.timeoutMs ?? 0) as
+    // StreamTimeoutMs` turns rule 1 red naming that file.
+    why: "C4's scannable half, three rules over `packages/ai/src` and `packages/ai/tests` with comments AND string literals blanked. RULE 1 keeps `as StreamTimeoutMs`, the brand symbol and the `<StreamTimeoutMs>` assertion inside the minting module, since a cast is the one route back to a deadline of `0` and core's `if (!timeoutMs)` takes the identical untimed path for `0` and `NaN`: that is what requiredness alone could not buy and what the whole brand exists for. RULE 2 is anti-inert in three directions: the mint exists with its declared return type, it is the SOLE function declaring that return (a second producer is the shape that let the config validator and the conformance harness disagree about a version number), and it applies both a `Math.max` floor and a `Math.min` ceiling, because a mint that stopped clamping satisfies rule 1 vacuously while handing back whatever a host wrote. RULE 3 holds the spine's option required, forbids the conditional spread that WAS the defect, and requires the kernel call to forward it, that last arm being the R4 check: a required field the spine never passes on is a deadline resolved, validated, branded and read by nobody. WHAT IT CANNOT DO, in its own header: it reads text, so a deadline assembled through a helper that casts inside the minting module is invisible, which is why that module is one function long; and it says nothing about whether the default is a good number, ten minutes being this package's own figure for \"a leaked connection whatever it is waiting for\" and no scan being able to judge that. 16 self-test cases, two of them pinning that a cast inside a string literal and a cast inside a comment are not casts",
+  },
+  {
     file: 'check-ai-companion-ending-reachable.mjs',
     state: ACTIVE,
     selfTest: true,

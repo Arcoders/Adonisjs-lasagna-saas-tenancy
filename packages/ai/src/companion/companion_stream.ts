@@ -1,6 +1,7 @@
 import { composeSignals } from '@adonisjs-lasagna/sol/egress'
 import {
   AI_COMPANION_MAX_READ_FAILURES,
+  AI_COMPANION_READ_TIMEOUT_MS,
   AI_COMPANION_TEARDOWN_GRACE_MS,
   DEFAULT_HEARTBEAT_MS,
   aiCompanionPayloadMetric,
@@ -323,8 +324,21 @@ export default class CompanionStreamRunner {
     const reconcile = async (fromBus: boolean): Promise<boolean> => {
       let record: CompanionSessionRecord | null | undefined
       try {
-        record = await this.#deps.sessions.read({ tenantId, sessionId })
+        // BOUNDED, which is C4's second half. The tick skips while one of these is
+        // outstanding and `writer.writeHeartbeat()` lives inside the tick, so a read
+        // that never settled meant no heartbeat was written for as long as it hung and
+        // an upstream proxy reaped a stream that was still live. ioredis ships no
+        // default command timeout and queues while offline, so the store cannot be
+        // trusted to answer or to refuse.
+        record = await withDeadline(
+          this.#deps.sessions.read({ tenantId, sessionId }),
+          AI_COMPANION_READ_TIMEOUT_MS
+        )
       } catch {
+        // A command over the bound arrives here as a read FAILURE, which is deliberate
+        // and is the existing three-strike arm rather than a new posture: a store that
+        // is too slow to answer is as useless to this stream as a store that threw, and
+        // three of them in a row say so in band instead of holding a silent socket.
         return false
       }
       if (closed) return true
@@ -417,11 +431,14 @@ export default class CompanionStreamRunner {
             return
           }
           try {
-            await options.lease.refresh()
+            // Bounded for the same reason the read above is, and it is the second of
+            // the tick's two store commands: a refresh that queues offline holds
+            // `inFlight` and therefore the next heartbeat with it.
+            await withDeadline(options.lease.refresh(), AI_COMPANION_READ_TIMEOUT_MS)
           } catch {
             // The lease expires by score on its own, so a failed refresh costs the
             // user's slot back a little early. Ending a live stream over it would be
-            // the worse trade.
+            // the worse trade, and that is as true of a slow refresh as of a failed one.
           }
         })()
           .catch(() => {
@@ -544,6 +561,33 @@ function deadlineAfter(ms: number): { reached: Promise<void>; cancel: () => void
     cancel: () => {
       if (timer !== undefined) clearTimeout(timer)
     },
+  }
+}
+
+/**
+ * Race a store command against a deadline, and call the loser off.
+ *
+ * Built on {@link deadlineAfter} rather than on a bare `setTimeout`, which is the half
+ * worth stating: a race that leaves its timer armed arms one pending timer per command,
+ * and the tick issues two per heartbeat for the life of the stream. That is the leak the
+ * expiry timer above was fixed for, arriving once per tick instead of once per stream.
+ *
+ * It REJECTS rather than resolving a sentinel, so both callers keep the shape they
+ * already had: the read's `catch` turns it into the read failure it is, and the lease
+ * refresh's `catch` swallows it exactly as it swallows a refusal. A third state would
+ * have meant two new branches for a condition both callers already handle.
+ */
+async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  const deadline = deadlineAfter(ms)
+  try {
+    return await Promise.race([
+      work,
+      deadline.reached.then<never>(() => {
+        throw new Error(`the companion store did not answer within ${ms}ms`)
+      }),
+    ])
+  } finally {
+    deadline.cancel()
   }
 }
 

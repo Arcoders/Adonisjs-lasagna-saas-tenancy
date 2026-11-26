@@ -32,6 +32,7 @@ import {
   isFakeTimeout,
   testCircuit,
   testCircuitKey,
+  testStreamTimeout,
 } from '../../../helpers/stream_doubles.js'
 
 /**
@@ -177,6 +178,7 @@ async function streamOptions(
     tenant,
     quota: AI_TOKENS_QUOTA,
     worstCase: 1_000,
+    timeoutMs: testStreamTimeout(),
     circuitKey: testCircuitKey,
     // AND A SECOND DRIFT THE SAME CAST WAS HIDING, found by annotating the return type above
     // rather than by looking for it: X1 changed `FragmentGate` to take a `MeasuredFragment`,
@@ -432,6 +434,7 @@ test.group('security: the currency and token reservations are ordered and never 
       tenant,
       quota: AI_TOKENS_QUOTA,
       worstCase: 1_000,
+      timeoutMs: testStreamTimeout(),
       circuitKey: testCircuitKey,
       validateFragment: (f: StreamFragment) => f,
     } as never)
@@ -532,6 +535,7 @@ test.group('security: a model priced at zero is served, not refused forever', ()
         tenant,
         quota: AI_TOKENS_QUOTA,
         worstCase: 1_000,
+        timeoutMs: testStreamTimeout(),
         circuitKey: testCircuitKey,
         validateFragment: (f: StreamFragment) => f,
         cost: { plan: plan! },

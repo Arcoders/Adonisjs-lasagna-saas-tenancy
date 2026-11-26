@@ -19,6 +19,7 @@ import {
   fragmentsProducer,
   isFakeTimeout,
   testCircuitKey,
+  testStreamTimeout,
 } from '../../../helpers/stream_doubles.js'
 
 /**
@@ -74,6 +75,7 @@ async function run(fragments: StreamFragment[]) {
     tenant: fakeTenant,
     quota: 'aiTokens',
     worstCase: 100,
+    timeoutMs: testStreamTimeout(),
     circuitKey: testCircuitKey,
     validateFragment: (measured) => {
       gated.push(measured.fragment)

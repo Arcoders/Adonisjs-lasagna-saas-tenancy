@@ -119,6 +119,7 @@ import {
   makeService,
   testCircuit,
   testCircuitKey,
+  testStreamTimeout,
 } from '../../../helpers/stream_doubles.js'
 import {
   NOT_AN_IMAGE_BASE64,
@@ -545,6 +546,7 @@ async function spineStop(fragments: StreamFragment[]): Promise<unknown> {
     tenant,
     quota: 'aiTokens',
     worstCase: 100,
+    timeoutMs: testStreamTimeout(),
     circuitKey: testCircuitKey,
     validateFragment: (fragment) => fragment,
   })

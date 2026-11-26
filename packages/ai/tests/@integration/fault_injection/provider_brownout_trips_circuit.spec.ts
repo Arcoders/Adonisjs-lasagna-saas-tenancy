@@ -12,7 +12,7 @@ import ProviderCircuit, {
   type ProviderCircuitKey,
 } from '../../../src/egress/provider_circuit.js'
 import AIException from '../../../src/runtime/ai_exception.js'
-import { FakeQuota, FakeStreamTarget } from '../../helpers/stream_doubles.js'
+import { FakeQuota, FakeStreamTarget, testStreamTimeout } from '../../helpers/stream_doubles.js'
 import type { StreamFragment } from '../../../src/config/ai_provider_contract.js'
 
 /**
@@ -74,7 +74,7 @@ function options(circuitKey: ProviderCircuitKey = KEY): StreamExtensionOptions {
     quota: 'aiTokens',
     worstCase: 100,
     circuitKey,
-    timeoutMs: DEADLINE_MS,
+    timeoutMs: testStreamTimeout(DEADLINE_MS),
     validateFragment: (fragment) => fragment,
   }
 }

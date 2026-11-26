@@ -30,6 +30,7 @@ import type { AI_TOKENS_QUOTA } from '../config/constants.js'
 import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
 import { classifyThrownEgressFailure } from '../egress/egress_outcome.js'
 import type { StreamFragment } from '../config/ai_provider_contract.js'
+import type { StreamTimeoutMs } from '../config/stream_timeout.js'
 import { providerHealthCode } from '../egress/provider_circuit.js'
 import type {
   ProviderAdmission,
@@ -194,8 +195,21 @@ export interface StreamExtensionOptions {
    * written that bypasses the breaker without the compiler saying so.
    */
   circuitKey: ProviderCircuitKey
-  /** Response deadline in ms. The composed abort fires at the deadline (executeExtension's timer). */
-  timeoutMs?: number | undefined
+  /**
+   * Response deadline in ms. The composed abort fires at the deadline (executeExtension's timer).
+   *
+   * C4 (D2-I4). REQUIRED, and a {@link StreamTimeoutMs} rather than a `number`, which is the
+   * difference between a field a caller has to answer and one it could leave out. It was
+   * `number | undefined` spread in conditionally below, so a host configuring nothing got a
+   * streamed provider call with no deadline at all and the only thing that could end it was the
+   * client hanging up: a provider that accepted a socket and said nothing held a token
+   * reservation and a currency hold until their TTLs expired.
+   *
+   * Requiredness alone would not have closed it. Core reads `if (!timeoutMs)`, so `0` and `NaN`
+   * are both a required field meaning "no deadline"; the brand is what makes neither
+   * obtainable. See {@link resolveStreamTimeoutMs}, the one mint.
+   */
+  timeoutMs: StreamTimeoutMs
   /**
    * The output-bound fragment guard; returning null aborts without writing the leaking bytes.
    *
@@ -573,7 +587,9 @@ export default class StreamExtensionService {
         async (extension) => extension.complete(await this.#pump(run, produce, extension.signal)),
         {
           label: options.label,
-          ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+          // UNCONDITIONAL, which is this location. The spread used to ask whether a deadline
+          // existed, and on every deployment that had not configured one the answer was no.
+          timeoutMs: options.timeoutMs,
           ...(run.composed !== undefined ? { signal: run.composed } : {}),
         }
       )

@@ -19,6 +19,7 @@ import {
   isFakeTimeout,
   FakeTimeoutError,
   testCircuitKey,
+  testStreamTimeout,
 } from '../../../helpers/stream_doubles.js'
 import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 
@@ -85,6 +86,7 @@ function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionO
     tenant: fakeTenant,
     quota: 'aiTokens',
     worstCase: 100,
+    timeoutMs: testStreamTimeout(),
     circuitKey: testCircuitKey,
     validateFragment: (m: MeasuredFragment) => m,
     ...overrides,

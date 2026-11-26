@@ -19,6 +19,7 @@ import {
   fragmentsProducer,
   makeService as service,
   testCircuitKey,
+  testStreamTimeout,
 } from '../../../helpers/stream_doubles.js'
 
 function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionOptions {
@@ -27,6 +28,7 @@ function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionO
     tenant: fakeTenant,
     quota: 'aiTokens',
     worstCase: 100,
+    timeoutMs: testStreamTimeout(),
     circuitKey: testCircuitKey,
     validateFragment: (m: MeasuredFragment) => m,
     ...overrides,

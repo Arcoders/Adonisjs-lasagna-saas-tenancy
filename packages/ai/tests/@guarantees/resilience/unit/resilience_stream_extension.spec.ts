@@ -11,6 +11,7 @@ import {
   makeService as service,
   sleep,
   testCircuitKey,
+  testStreamTimeout,
 } from '../../../helpers/stream_doubles.js'
 import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 
@@ -20,6 +21,7 @@ function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionO
     tenant: fakeTenant,
     quota: 'aiTokens',
     worstCase: 100,
+    timeoutMs: testStreamTimeout(),
     circuitKey: testCircuitKey,
     validateFragment: (f) => f,
     ...overrides,
@@ -189,9 +191,45 @@ test.group('StreamExtensionService: mid-stream aborts', () => {
       await sleep(50) // exceeds timeoutMs below
       yield { data: 'never', tokens: 1 } as StreamFragment
     }
-    const result = await svc.stream(new FakeStreamTarget(), producer, opts({ timeoutMs: 5 }))
+    const result = await svc.stream(
+      new FakeStreamTarget(),
+      producer,
+      opts({ timeoutMs: testStreamTimeout(5) })
+    )
     assert.equal(result.outcome, 'aborted')
     if (result.outcome === 'aborted') assert.equal(result.reason, 'timeout')
+  })
+
+  test('a producer that never yields is a DIALED failure, not an abort', async ({ assert }) => {
+    const { svc, quota } = service()
+    // The provider accepted the socket and said nothing. Before C4 this call had no
+    // deadline at all on a deployment that had not configured one, so it hung until the
+    // client went away and held both reservations for as long as it hung.
+    const producer = (): AsyncIterable<StreamFragment> => ({
+      async *[Symbol.asyncIterator]() {
+        await sleep(10_000)
+        yield { data: 'never', tokens: 1 } as StreamFragment
+      },
+    })
+    const result = await svc.stream(
+      new FakeStreamTarget(),
+      producer,
+      opts({ timeoutMs: testStreamTimeout(5) })
+    )
+
+    // `failed_preflight` AND NOT `aborted / timeout`, which is the half worth pinning:
+    // nothing committed, so `#classifyCaught` takes the `!run.committed` branch and the
+    // caller can still set a real status instead of being handed a 200 with no body.
+    assert.equal(result.outcome, 'failed_preflight')
+    if (result.outcome === 'failed_preflight') {
+      assert.equal(result.error, 'provider_unavailable')
+      // And D2-I3's discriminator says this one counts: it is the single commonest
+      // provider outage there is, and it was reported as zero errors.
+      assert.isTrue(result.dialed)
+    }
+    // The hold is handed back rather than left to its TTL, which is the other half of
+    // what the missing deadline cost.
+    assert.equal(quota.releases, 1)
   })
 
   test('a socket write error -> aborted client_disconnect', async ({ assert }) => {

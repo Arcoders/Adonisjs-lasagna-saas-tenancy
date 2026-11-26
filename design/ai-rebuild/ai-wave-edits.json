@@ -1476,6 +1476,11 @@
       "node": "04-carrier.md's C8 (D2-I3)",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
       "why": "C8. The unreadable-record case CAPTURES its result, which is the first of the invariant's four positive mutants and the reason that ending had no witness: the case asserted the in-band frame and discarded `runner.run`'s answer, so the socket said `companion_payload_unreadable` while the audit row and the session metric both said `expired`.\n\nTwo cases added. A tenant revoked mid-wait must resolve `revoked` and never `expired`, which is the ending the composed-but-unread liveness signal made unreachable. And a stream that broke BEFORE it waited must emit `ai_companion_sessions_unavailable`, which is the fourth arm of the attribution: `waitFor` only resolves on an abort, so the one route to the resolver with nothing observed and no source fired is a throw during setup, and the old initialiser answered that with `expired`. It is driven through `writeError` on the ready frame rather than a new fake capability, because the ready frame is the first write `run` makes.\n\nBoth were watched: deleting the liveness arm of `attributeEnding` and returning `'expired'` from its fallback reddens exactly these two and nothing else in the file, and the inverse edit restored it."
+    },
+    "tests/@guarantees/behavior/unit/behavior_tool_loop.spec.ts": {
+      "node": "04-carrier.md's C4 (D2-I4)",
+      "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",
+      "why": "C4. `StreamExtensionOptions.timeoutMs` became required and branded, so the spine options this file builds carry `timeoutMs: testStreamTimeout()`. One line, and the compiler is what asked: making the field required named every call site in the package, two in production and fifteen spec files, which is how a field nobody had to answer for became one that is answered everywhere."
     }
   }
 }

@@ -5,8 +5,11 @@ import {
   AI_IDEMPOTENCY_MAX_BYTES,
   AI_HOLD_ENVELOPE_HEADROOM_BYTES,
   AI_HOLD_ENVELOPE_BYTES_PER_CHAR,
+  DEFAULT_AI_STREAM_TIMEOUT_MS,
   MAX_AI_MAX_EXTRACT_CHARS,
+  MAX_AI_TIMEOUT_MS,
 } from '../../../../src/config/constants.js'
+import { resolveStreamTimeoutMs } from '../../../../src/config/stream_timeout.js'
 import { defineAiConfig, type AiConfig } from '../../../../src/config/define_config.js'
 
 /** A minimal, valid config: only claude allow-listed with its block present. */
@@ -1583,5 +1586,55 @@ test.group('behavior: the derived bound relations, on resolved values', () => {
     // The arm that says the relation reads RESOLVED values rather than written ones: with no
     // block at all there are still two numbers, and they still have to be ordered.
     assert.doesNotThrow(() => assertAiConfig(config({})))
+  })
+})
+
+test.group('C4: the streamed deadline is a minted positive number', () => {
+  test('an unset deadline resolves to the package default rather than to nothing', ({ assert }) => {
+    // The defect this closes is not an arithmetic one. `ai.timeoutMs` was relayed
+    // straight into `StreamExtensionOptions`, which spread it in only when it was
+    // defined, so a host that configured nothing streamed with NO deadline: a provider
+    // that opened a socket and said nothing held a token reservation and a currency
+    // hold until their TTLs expired, on every request it did it to.
+    assert.equal(resolveStreamTimeoutMs(undefined), DEFAULT_AI_STREAM_TIMEOUT_MS)
+  })
+
+  test('0 and NaN resolve to the default, which is what requiredness alone cannot buy', ({
+    assert,
+  }) => {
+    // THE WHOLE REASON THE TYPE IS BRANDED AND NOT MERELY REQUIRED. Core's
+    // `execute_extension.ts` reads `if (!timeoutMs)` and takes the IDENTICAL untimed
+    // path for both of these, so a required `number` leaves the defect reachable with
+    // two values: a host writing `timeoutMs: 0`, and any arithmetic over a missing
+    // figure. Neither is obtainable from the mint.
+    assert.equal(resolveStreamTimeoutMs(0), DEFAULT_AI_STREAM_TIMEOUT_MS)
+    assert.equal(resolveStreamTimeoutMs(Number.NaN), DEFAULT_AI_STREAM_TIMEOUT_MS)
+    assert.equal(resolveStreamTimeoutMs(-1), DEFAULT_AI_STREAM_TIMEOUT_MS)
+    assert.equal(resolveStreamTimeoutMs(1.5), DEFAULT_AI_STREAM_TIMEOUT_MS)
+  })
+
+  test('a configured deadline is kept, and one over the ceiling is clamped to it', ({ assert }) => {
+    assert.equal(resolveStreamTimeoutMs(30_000), 30_000)
+    assert.equal(resolveStreamTimeoutMs(MAX_AI_TIMEOUT_MS + 1), MAX_AI_TIMEOUT_MS)
+    // The floor is ONE, so the admitted configuration range and the mint's range are
+    // the same set: `assertBoundedInteger` already refuses `<= 0` at boot, and the
+    // clamp can only ever matter for a value boot never saw. A larger floor would
+    // silently raise a number a host wrote, which is the leniency direction every
+    // other clamp in this package refuses.
+    assert.equal(resolveStreamTimeoutMs(1), 1)
+  })
+
+  test('boot still refuses a deadline outside the admitted range', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig({ ...validClaudeOnly(), timeoutMs: 0 }),
+      /timeoutMs must be a positive integer/
+    )
+    assert.throws(
+      () => assertAiConfig({ ...validClaudeOnly(), timeoutMs: MAX_AI_TIMEOUT_MS + 1 }),
+      /timeoutMs must be a positive integer/
+    )
+    // And the default is reachable by saying nothing, which is the configuration every
+    // deployment that has never thought about this field is running.
+    assert.doesNotThrow(() => assertAiConfig(validClaudeOnly()))
   })
 })

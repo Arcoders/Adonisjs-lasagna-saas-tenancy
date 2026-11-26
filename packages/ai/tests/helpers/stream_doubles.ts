@@ -1,3 +1,4 @@
+import { resolveStreamTimeoutMs, type StreamTimeoutMs } from '../../src/config/stream_timeout.js'
 import { settledLike } from './quota_holds.js'
 import { reservationId } from '@adonisjs-lasagna/sol/metering'
 import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
@@ -143,6 +144,24 @@ export const fakeRunExtension: RunExtension = async (fn, options) => {
   } finally {
     if (timer) clearTimeout(timer)
   }
+}
+
+/**
+ * The deadline a spec streams under, minted through the one mint.
+ *
+ * C4 (D2-I4) made `StreamExtensionOptions.timeoutMs` required and branded, so no spec can
+ * supply a bare number and none can leave it out. The default here is the package ceiling,
+ * which is what a host that configures nothing now gets; a spec that wants the deadline to
+ * actually fire passes a small one, and the floor of `MIN_AI_STREAM_TIMEOUT_MS` being ONE is
+ * what keeps that reachable from a unit tier.
+ *
+ * It goes through `resolveStreamTimeoutMs` rather than a cast on purpose. A cast here would be
+ * the forged brand `check-ai-stream-timeout-mint.mjs` exists to refuse, and a helper that
+ * forges what production mints is a harness agreeing with a paraphrase of the thing under
+ * test, which is the shape K1 measured in the conformance suite.
+ */
+export function testStreamTimeout(ms?: number): StreamTimeoutMs {
+  return resolveStreamTimeoutMs(ms)
 }
 
 /** The circuit key every spec streams under unless it is specifically testing key scoping. */

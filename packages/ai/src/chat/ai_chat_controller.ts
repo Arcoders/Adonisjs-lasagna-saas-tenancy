@@ -159,6 +159,7 @@ import {
   AI_COST_SOFT_THRESHOLD_METRIC,
   AI_RESPONSE_UNCACHEABLE_METRIC,
 } from '../config/constants.js'
+import { resolveStreamTimeoutMs } from '../config/stream_timeout.js'
 import { callerModelRejection } from '../audit/caller_bounds.js'
 
 /**
@@ -1162,7 +1163,9 @@ export default class AiChatController {
             }
           : undefined,
         circuitKey,
-        timeoutMs: ai?.timeoutMs,
+        // C4. Minted, not relayed. `ai?.timeoutMs` was passed straight through, so a host
+        // that configured nothing streamed with no deadline at all.
+        timeoutMs: resolveStreamTimeoutMs(ai?.timeoutMs),
         heartbeatMs: ai?.heartbeatMs,
         lastEventId: ctx.request.header('last-event-id'),
         livenessSignal: liveness.signal,

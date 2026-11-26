@@ -131,6 +131,7 @@ import {
 } from './derivation_trace.js'
 import type { PredicateOutcome } from './field_predicates.js'
 import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../config/constants.js'
+import { resolveStreamTimeoutMs } from '../config/stream_timeout.js'
 import { AI_MODEL_SUNSET_ANNOUNCED_METRIC } from '../config/constants.js'
 import type { EmitMetric } from '../stream/stream_extension.js'
 import { httpStatusForAiCode } from '../runtime/ai_exception.js'
@@ -1144,7 +1145,9 @@ export default class AiExtractController {
               provider: selection.provider.name,
               keyFingerprint: selection.provider.keyFingerprint ?? selection.provider.name,
             },
-            ...(ai?.timeoutMs !== undefined ? { timeoutMs: ai.timeoutMs } : {}),
+            // C4. The conditional spread is gone: it asked whether a deadline existed, and
+            // on every deployment that had not configured one the answer was no.
+            timeoutMs: resolveStreamTimeoutMs(ai?.timeoutMs),
             livenessSignal: signal,
             validateFragment: gate,
           },

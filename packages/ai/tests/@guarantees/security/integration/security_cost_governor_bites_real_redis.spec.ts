@@ -21,6 +21,7 @@ import {
   fragmentsProducer,
   testCircuit,
   testCircuitKey,
+  testStreamTimeout,
 } from '../../../helpers/stream_doubles.js'
 
 /**
@@ -101,6 +102,7 @@ test.group('AI cost governor bites on real Redis (integration)', (group) => {
       tenant,
       quota: AI_TOKENS_QUOTA,
       worstCase: 200,
+      timeoutMs: testStreamTimeout(),
       circuitKey: testCircuitKey,
       validateFragment: (f) => f,
     })
@@ -128,6 +130,7 @@ test.group('AI cost governor bites on real Redis (integration)', (group) => {
         tenant,
         quota: AI_TOKENS_QUOTA,
         worstCase: 50,
+        timeoutMs: testStreamTimeout(),
         circuitKey: testCircuitKey,
         validateFragment: (f) => f,
       }
@@ -149,6 +152,7 @@ test.group('AI cost governor bites on real Redis (integration)', (group) => {
       tenant,
       quota: AI_TOKENS_QUOTA,
       worstCase: 150,
+      timeoutMs: testStreamTimeout(),
       circuitKey: testCircuitKey,
       validateFragment: (f) => f,
     })
@@ -254,6 +258,7 @@ test.group('AI currency governor bites on real Redis (integration)', (group) => 
       quota: AI_TOKENS_QUOTA,
       worstCase: 1_000,
       cost: { plan: plan!, hold: nextCallHold(plan!, 1) },
+      timeoutMs: testStreamTimeout(),
       circuitKey: testCircuitKey,
       validateFragment: (f) => f,
     })
@@ -284,6 +289,7 @@ test.group('AI currency governor bites on real Redis (integration)', (group) => 
       quota: AI_TOKENS_QUOTA,
       worstCase: 1_000, // over the 10-token plan limit, so the SECOND reserve refuses
       cost: { plan: plan!, hold: nextCallHold(plan!, 1) },
+      timeoutMs: testStreamTimeout(),
       circuitKey: testCircuitKey,
       validateFragment: (f) => f,
     })
@@ -314,6 +320,7 @@ test.group('AI currency governor bites on real Redis (integration)', (group) => 
         quota: AI_TOKENS_QUOTA,
         worstCase: 1_000,
         cost: { plan: plan!, hold: nextCallHold(plan!, 1) },
+        timeoutMs: testStreamTimeout(),
         circuitKey: testCircuitKey,
         validateFragment: (f) => f,
       }

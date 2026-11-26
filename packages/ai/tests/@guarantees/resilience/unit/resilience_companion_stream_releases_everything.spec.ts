@@ -8,8 +8,10 @@ import type { CompanionSessionRecord } from '../../../../src/companion/companion
 import type { StreamTarget } from '../../../../src/stream/stream_extension.js'
 import {
   AI_COMPANION_MAX_READ_FAILURES,
+  AI_COMPANION_READ_TIMEOUT_MS,
   AI_COMPANION_TEARDOWN_GRACE_MS,
 } from '../../../../src/config/constants.js'
+import { HEARTBEAT_FRAME } from '../../../../src/runtime/sse_constants.js'
 import { FakeIncomingMessage, FakeServerResponse } from '../../../helpers/fake_http_context.js'
 import { sseFrames } from '../../../helpers/companion_doubles.js'
 
@@ -552,6 +554,65 @@ test.group('resilience: a companion stream survives a blip and names an outage',
     // bury it inside the Redis alert.
     assert.notInclude(io.res.output, 'companion_unavailable')
   })
+
+  test('a store that never answers does not take the heartbeat down with it', async ({
+    assert,
+  }) => {
+    const bus = countingBus()
+    const lease = countingLease()
+    const io = target()
+    let reads = 0
+    const runner = new CompanionStreamRunner({
+      // Every read hangs for ever. ioredis ships no default command timeout and queues
+      // while offline, so this is what a sick Redis actually looks like from here: not
+      // a rejection, silence.
+      sessions: {
+        read: () => {
+          reads += 1
+          return new Promise(() => {})
+        },
+      },
+      bus,
+      now: () => 1_000_000,
+    })
+
+    const running = runner.run({
+      tenantId: TENANT,
+      sessionId: SESSION,
+      target: io.target,
+      record: record(),
+      ready,
+      channel: CHANNEL,
+      lease,
+      heartbeatMs: 1,
+    })
+    // Past one read bound, so the first tick has given up and a later one has run.
+    await settle(AI_COMPANION_READ_TIMEOUT_MS + 250)
+    io.raw.emitClose()
+    await running
+
+    // C4's second half, and the location's own subject. The tick SKIPS while one is
+    // outstanding and `writer.writeHeartbeat()` is inside the tick, so an unbounded
+    // read meant exactly one heartbeat ever reached the socket and then silence for as
+    // long as the store stayed sick: an upstream proxy reaps that, and the stream dies
+    // looking healthy.
+    const heartbeats = io.res.output.split(HEARTBEAT_FRAME).length - 1
+    assert.isAbove(heartbeats, 1, 'the socket kept breathing while the store did not answer')
+    assert.isAbove(reads, 1, 'and a later tick really did issue another read')
+
+    // THE THREE-STRIKE ARM IS NOT WRITTEN HERE AND THAT IS A COST RATHER THAN AN
+    // OVERSIGHT. Reaching `companion_unavailable` through TIMEOUTS costs
+    // AI_COMPANION_MAX_READ_FAILURES whole bounds of wall clock, and the property it
+    // would show (three failures in a row end the stream in band) is already pinned by
+    // the throwing-read case above. What this case is for is the CONVERSION: a hang now
+    // counts as a read failure where before it counted as nothing at all.
+    assert.equal(lease.released, 1)
+    assert.equal(bus.live(), 0)
+    // One read bound of real wall clock, which is the price of driving this through the
+    // SHIPPED constant rather than through an injected one. A `readTimeoutMs` option
+    // would make it instant and would be a knob whose only reader is this spec, which
+    // is the pattern this package spends its waves deleting.
+  }).timeout(AI_COMPANION_READ_TIMEOUT_MS + 4_000)
 
   test('a tenant revoked mid-wait is `revoked` and never `expired`', async ({ assert }) => {
     const bus = countingBus()
