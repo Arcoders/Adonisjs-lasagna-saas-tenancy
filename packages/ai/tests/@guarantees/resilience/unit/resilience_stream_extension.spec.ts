@@ -29,7 +29,7 @@ function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionO
 }
 
 test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
-  test('open breaker -> failed_preflight provider_unavailable, headers not flushed', async ({
+  test('open breaker -> failed_preflight tenant_circuit_open, headers not flushed', async ({
     assert,
   }) => {
     const { svc, breaker } = service()
@@ -42,11 +42,38 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
       // This is the half `ai_errors` must not count, and the three cases below it are
       // the half it must.
       dialed: false,
-      error: 'provider_unavailable',
+      // C5 (D2-I6). It was `provider_unavailable`, written by a bare
+      // `catch { return { failed: <literal> } }`, so a tenant plane sick enough to open
+      // sol's breaker was filed against the vendor. `classifyBreakerError` reads the
+      // open rejection and names the right organ.
+      error: 'tenant_circuit_open',
       spentMicros: undefined,
     })
     assert.isFalse(target.flushed)
     assert.equal(target.output, '')
+  })
+
+  test('a breaker that THREW something else fails closed, naming the gate', async ({ assert }) => {
+    const { svc, breaker } = service()
+    // Not an open rejection: the breaker itself could not decide, which on a real host is
+    // its marker read failing or its library failing to load.
+    breaker.failWith = new Error('the breaker could not read its markers')
+    const result = await svc.stream(
+      new FakeStreamTarget(),
+      fragmentsProducer([{ data: 'x', tokens: 1 }]),
+      opts()
+    )
+
+    // The other arm of the classifier, and it is a different fact about the request: a
+    // pre-flight gate that cannot answer has not admitted anything, so the request is
+    // refused under the code this package already uses for a gate dependency that did
+    // not reply. The old bare literal answered `provider_unavailable` for this too, so
+    // the two situations were indistinguishable from outside.
+    assert.equal(result.outcome, 'failed_preflight')
+    if (result.outcome === 'failed_preflight') {
+      assert.equal(result.error, 'rate_limit_unavailable')
+      assert.isFalse(result.dialed, 'nothing was dialed, so `ai_errors` does not count it')
+    }
   })
 
   test('reserve over-budget -> failed_preflight over_budget', async ({ assert }) => {

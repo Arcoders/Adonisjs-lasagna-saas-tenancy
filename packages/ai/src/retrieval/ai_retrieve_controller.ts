@@ -159,34 +159,31 @@ export default class AiRetrieveController {
   }
 
   /**
-   * Best-effort failure attribution. The SUCCESS audit above is strict fail-closed
-   * (it runs before the 200, so a write outage becomes a 503, never a silent 200).
-   * A failed retrieval has no completed action to attribute, so a failing audit
-   * here must not mask the real error status; and when the audit ITSELF is what
-   * failed, re-auditing only fails again and double-trips the guard, so it is
-   * skipped. The writer already tripped `guard.ai_audit_write_failed`.
+   * Failure attribution. The SUCCESS audit above is strict fail-closed (it runs before the
+   * 200, so a write outage becomes a 503, never a silent 200).
+   *
+   * C5 (D2-I6) TOOK THE POSTURE OFF THIS METHOD. It used to carry its own `try/catch` and its
+   * own `audit_write_failed` short-circuit, as did embed's and extract's, and the composer
+   * that publishes the guarantee carried neither. Three copies of a posture means one
+   * implementation, and the one that was missing was the one that decided whether a refusal
+   * survived an audit outage at all. `runAiGateChain`'s `attributeFailure` owns both clauses
+   * now, so this writes the row and says nothing about what a failure to write it means.
    */
   async #auditFailure(
     base: { tenantId: string; actorHash: PrincipalMac | null },
     model: string | null,
     error: unknown
   ): Promise<void> {
-    const code = error instanceof AIException ? error.aiCode : null
-    if (code === 'audit_write_failed') return
-    try {
-      await this.#audit().append({
-        ...base,
-        model,
-        matchCount: 0,
-        tokens: 0,
-        outcome: 'failed_preflight',
-        reason: code ?? 'error',
-        occurredAt: new Date().toISOString(),
-        latencyMs: null,
-      })
-    } catch {
-      /* best-effort: never let a failed failure-audit mask the original error */
-    }
+    await this.#audit().append({
+      ...base,
+      model,
+      matchCount: 0,
+      tokens: 0,
+      outcome: 'failed_preflight',
+      reason: error instanceof AIException ? error.aiCode : 'error',
+      occurredAt: new Date().toISOString(),
+      latencyMs: null,
+    })
   }
 }
 

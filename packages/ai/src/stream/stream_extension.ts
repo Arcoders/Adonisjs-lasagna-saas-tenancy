@@ -682,8 +682,15 @@ export default class StreamExtensionService {
     if (this.#breaker) {
       try {
         await this.#breaker.run(options.tenant.id)
-      } catch {
-        return { failed: 'provider_unavailable' }
+      } catch (error) {
+        // C5 (D2-I6). A NAMED CLASSIFIER AND NOT A LITERAL, which is location `:553`. This
+        // arm read `catch { return { failed: 'provider_unavailable' } }`, so a TENANT plane
+        // that had been failing long enough to open sol's breaker was reported as the
+        // PROVIDER being unavailable: an operator chasing a 503 spike opened the vendor's
+        // status page, found it green, and had nothing left to look at. The two situations
+        // have the same remedy for a client and different remedies for an operator, and the
+        // code is the only thing that carries the difference.
+        return { failed: classifyBreakerError(error) }
       }
     }
 
@@ -1122,6 +1129,34 @@ export default class StreamExtensionService {
     run.writer.dispose()
     run.disconnect.dispose()
   }
+}
+
+/**
+ * Map a breaker rejection onto a pre-flight error, which is C5's half of `#preflight`.
+ *
+ * Two arms, and they are two different facts about the same request. An OPEN breaker means
+ * sol decided this tenant's plane has been failing and refused before touching it, which is
+ * the mechanism working. Anything else means the breaker ITSELF could not answer, and since
+ * a pre-flight gate that cannot answer must fail closed, the request is refused under the
+ * code this package already uses for a gate dependency that did not reply.
+ *
+ * ## IT MATCHES A LITERAL AND THAT IS SOL'S GAP, recorded rather than repaired here
+ *
+ * The open rejection carries `code: 'EOPENBREAKER'`, set in
+ * `adapters/breaker_opossum.ts`'s `openRejection`, and that spelling is NOT a member of
+ * `SOL_ERROR_CODES`: every other code sol raises is `E_SOMETHING`, so there is no declared
+ * name to import and `classifyReserveError` next door can read `SOL_ERROR.*` while this one
+ * cannot. `check-error-codes.mjs`'s stray rule is keyed on `/^E_/`, so the literal is
+ * invisible to it, which is why this compiles rather than being refused. Changing the thrown
+ * code is a behaviour change for every sol consumer and is not this rail's, so the literal
+ * is pinned here with the reason beside it.
+ */
+function classifyBreakerError(error: unknown): StreamPreflightError {
+  // sol's breaker open rejection. See the docblock: the spelling predates SOL_ERROR_CODES.
+  if ((error as { code?: string } | null)?.code === 'EOPENBREAKER') return 'tenant_circuit_open'
+  // The breaker could not decide. Fail closed, because a gate that cannot answer is a gate
+  // that has not admitted anything, and name the gate rather than the provider.
+  return 'rate_limit_unavailable'
 }
 
 /** Map a reserve failure onto a pre-flight error by its stable exception code. */

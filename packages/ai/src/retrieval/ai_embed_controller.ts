@@ -496,36 +496,29 @@ export default class AiEmbedController {
   }
 
   /**
-   * Best-effort failure attribution. The SUCCESS audit above is strict fail-closed
-   * (it runs before the 200, so a write outage becomes a 503, never a silent 200).
-   * A failure has no completed action to attribute, so a failing audit here must
-   * not mask the real error status; and when the audit ITSELF is what failed (the
-   * success append threw `audit_write_failed`), re-auditing only fails again and
-   * double-trips the guard, so it is skipped. The writer already tripped
-   * `guard.ai_audit_write_failed` on the outage.
+   * Failure attribution. The SUCCESS audit above is strict fail-closed (it runs before the
+   * 200, so a write outage becomes a 503, never a silent 200).
+   *
+   * C5 (D2-I6) took the POSTURE off this method, as it did off retrieve's and extract's: the
+   * `try/catch` and the `audit_write_failed` short-circuit are `runAiGateChain`'s, which is
+   * where the guarantee they protect is published. See `attributeFailure`.
    */
   async #auditFailure(
     base: { tenantId: string; actorHash: PrincipalMac | null; sourceHash: SourceMac | null },
     model: string | null,
     error: unknown
   ): Promise<void> {
-    const code = error instanceof AIException ? error.aiCode : null
-    if (code === 'audit_write_failed') return
-    try {
-      await this.#audit().append({
-        ...base,
-        model,
-        dimension: 0,
-        embeddingsCount: 0,
-        tokens: 0,
-        outcome: 'failed_preflight',
-        reason: code ?? 'error',
-        occurredAt: new Date().toISOString(),
-        latencyMs: null,
-      })
-    } catch {
-      /* best-effort: never let a failed failure-audit mask the original error */
-    }
+    await this.#audit().append({
+      ...base,
+      model,
+      dimension: 0,
+      embeddingsCount: 0,
+      tokens: 0,
+      outcome: 'failed_preflight',
+      reason: error instanceof AIException ? error.aiCode : 'error',
+      occurredAt: new Date().toISOString(),
+      latencyMs: null,
+    })
   }
 }
 

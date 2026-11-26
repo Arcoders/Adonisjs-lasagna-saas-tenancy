@@ -70,6 +70,15 @@ function recordingChain(
      * not.
      */
     intentSkipsMintAt?: number
+    /**
+     * C5 (D2-I6): what the operation's failure-audit seam throws.
+     *
+     * The harness's `auditFailureFor` could never throw, which is why the composer's missing
+     * wrapper had no witness: three of the four shipped implementations wrapped THEMSELVES, so
+     * whether a refusal survived an audit outage was a property of which controller you were
+     * calling rather than of the chain that publishes the guarantee.
+     */
+    auditFailureThrows?: unknown
   } = {}
 ) {
   const { ctx, responseFacade } = fakeHttpContext({
@@ -147,6 +156,7 @@ function recordingChain(
       auditFailureFor: async (_run, opened, error) => {
         failures.push(error)
         openedAtFailure.push(opened === null ? null : opened.source)
+        if (overrides.auditFailureThrows) throw overrides.auditFailureThrows
       },
     })
 
@@ -332,5 +342,69 @@ test.group('the AI gate chain runs the order it publishes', () => {
     assert.equal(responseFacade.sentStatus, 400)
     assert.notInclude(trace, 'liveness')
     assert.equal(liveness.watchedTenantCount(), 0)
+  })
+})
+
+test.group('C5: the composer owns the fail posture of the seam it calls', () => {
+  test('a throwing failure-audit still answers the refusal the request earned', async ({
+    assert,
+  }) => {
+    const trace: string[] = []
+    const { run, responseFacade, failures } = recordingChain(trace, {
+      performThrows: new AIException('companion_too_many_streams', 'the principal is at its cap'),
+      auditFailureThrows: new AIException('audit_write_failed', 'the chain could not append'),
+    })
+    await run()
+
+    // D2-I6. `renderAiRefusal`'s own docblock says the attribution callback "is expected to
+    // swallow its own failures: an attribution that throws here would replace the client's
+    // refusal with a 500 about the audit sink". The callback did not swallow anything, so this
+    // answered 500 and the tenant never learned it had hit its cap. Three of the four
+    // implementations wrapped themselves; the composer that publishes the guarantee wrapped
+    // nothing.
+    assert.equal(responseFacade.sentStatus, 429)
+    assert.deepEqual(responseFacade.sentBody, { error: 'companion_too_many_streams' })
+    assert.lengthOf(failures, 1, 'the seam was still called once')
+
+    // NO `Retry-After` ASSERTION, and its absence is deliberate rather than an omission. The
+    // first analysis asked for one; `companion_too_many_streams` is thrown with no
+    // `retryAfterSeconds`, and the only producer of that option in this package is the
+    // provider circuit, so the header is never set for this code and the clause would have
+    // been red AFTER the fix.
+    assert.isUndefined(responseFacade.sentHeaders['retry-after'])
+  })
+
+  test('an audit_write_failed refusal is not re-audited, so the alarm trips once', async ({
+    assert,
+  }) => {
+    const trace: string[] = []
+    const { run, responseFacade, failures } = recordingChain(trace, {
+      performThrows: new AIException('audit_write_failed', 'the success append died'),
+    })
+    await run()
+
+    // The short-circuit all three copies carried, now carried once. The writer has already
+    // tripped `guard.ai_audit_write_failed`, which is the deployment's audit-outage alarm;
+    // re-auditing fails again and trips it a second time for one request, so the rate an
+    // operator alerts on would track the retry rather than the outage.
+    assert.equal(responseFacade.sentStatus, 503)
+    assert.deepEqual(responseFacade.sentBody, { error: 'audit_write_failed' })
+    assert.lengthOf(failures, 0, 'the seam is not called for the outage it would re-report')
+  })
+
+  test('a BUG is still recorded and still reaches the caller untouched', async ({ assert }) => {
+    const trace: string[] = []
+    const bug = new TypeError('cannot read properties of undefined')
+    const { run, failures } = recordingChain(trace, {
+      performThrows: bug,
+      auditFailureThrows: new AIException('audit_write_failed', 'and the audit died too'),
+    })
+
+    // Both halves at once, which is the pair the wrapper must not disturb: a non-AIException
+    // is re-thrown untouched, because a bug dressed as a tidy JSON error is how a 500 gets
+    // mistaken for a policy decision, AND it is attributed first, because `#failChatPreflight`
+    // returning false for a bug is the hole R6 closed one rail ago.
+    await assert.rejects(() => run())
+    assert.deepEqual(failures, [bug])
   })
 })

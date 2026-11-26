@@ -99,8 +99,18 @@ export class FakeQuota implements StreamQuota {
 /** A breaker seam double. */
 export class FakeBreaker implements StreamBreaker {
   open = false
+  /**
+   * Something OTHER than an open rejection, for C5 (D2-I6)'s second classifier arm.
+   *
+   * A breaker that cannot decide is a different fact from a breaker that decided no, and
+   * until the classifier existed the two were indistinguishable from outside: a bare
+   * `catch { return { failed: 'provider_unavailable' } }` answered for both. A double that
+   * can only be open is a double no case for the other arm can be written against.
+   */
+  failWith: unknown
 
   async run(): Promise<void> {
+    if (this.failWith !== undefined) throw this.failWith
     if (this.open) {
       throw Object.assign(new Error('breaker open'), { code: 'EOPENBREAKER' })
     }

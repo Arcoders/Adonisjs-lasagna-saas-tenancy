@@ -2647,6 +2647,28 @@ export const REGISTER = [
     why: "B6's scan half, and the invariant's own \"enforced by the type system alone\" claim is withdrawn in its text, so this is what stands in its place: `options` is the function parameter and stays in scope for the whole of `multitenancyAiRoutes`, and the `as any` the router's typings require is exactly the construct that makes `(group as any).use(options.middleware)` compile. RULE 1 READS THE SINK RATHER THAN THE SOURCE, inverted from the invariant's wording for the reason above: every `.use(` call in `boot/routes.ts` must be handed an identifier that a gate's destructuring bound to `chain`, and the allowed set is DERIVED from those destructurings rather than listed, so renaming the local is free (it is one of B6's own null mutants) and handing the sink a re-widened value, a locally assembled array or nothing at all is red. RULE 2 refuses a read of `middleware` or `handoffMiddleware` anywhere but inside a gate's argument list, off the AST rather than the text, because this file legitimately discusses `options.middleware` in two comments and a text rule would need an exemption, which is a door. RULE 3 IS THE ANTI-INERT ARM AND IT IS A RULE: both gates called, both chains bound, at least two sinks, because the two chains are the guarded group and the anonymous handoff. Without it a renamed gate or a moved mount makes rule 1 vacuous and silent, which is the failure mode this script was written around rather than one it inherited. WATCHED RED AGAINST THE REAL FILE, not only the fixture: restoring `;(group as any).use(options.middleware)` at `boot/routes.ts` turned rules 1 and 2 red together, both naming line 245, and the inverse edit restored it. WHAT IT CANNOT DO, in those words: one file deep, so a chain assembled inside a helper module is outside its jurisdiction; member expressions rather than value tracking, so a destructured alias of `options` taken before the gate call is a spelling it does not see; and the router's own handling of a falsy entry stays unverified, deliberately, the parse being designed not to depend on it. 16 self-test cases, four of them the null mutants B6 names and five of them rule 3's arms, with the real module judged last",
   },
   {
+    file: 'check-ai-preflight-arms-classify.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 04-carrier.md, C5 (D2-I6)",
+    // A CODE IS A DIAGNOSIS, which is why this is a guard and not a style note. The arm it
+    // refuses read `catch { return { failed: 'provider_unavailable' } }` around the TENANT
+    // breaker's call, and that breaker is sol's, over the tenant's own plane. So a tenant
+    // database sick enough to open it was reported as the VENDOR being unavailable: the 503 spike
+    // sent an operator to a status page that was green, and there was nothing left to look at. A
+    // literal at a catch is a diagnosis nobody made.
+    //
+    // THE SUBJECT IS ONE METHOD'S BODY AND THAT IS THE RULE'S REACH, not a shortcut.
+    // `{ failed: <literal> }` is the shape of the pre-flight result union, `#runStream` spells
+    // `outcome: 'failed_preflight'` with a relayed value a few lines down, and every controller
+    // has its own refusal literals. A rule over the file or the package would need an exemption
+    // list, which is a door; one method needs none.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: putting the bare
+    // literal back turns rule 1 red naming the operand.
+    why: "C5's scannable half, three rules over `#preflight`'s body alone with comments stripped. RULE 1 refuses any `failed:` verdict whose operand is a bare string literal, which is the shipped defect: the tenant breaker arm answered `provider_unavailable`, conflating a sick tenant plane with a sick vendor, and the two have the same remedy for a client and different ones for an operator. RULE 2 is anti-inert and it is a rule rather than a remark, because rule 1 is satisfied by a body that refuses NOTHING: the shipped gate refuses at least three ways (the provider circuit, the tenant breaker, the two reservations), so the count is what stops the guard passing over a gate somebody disarmed. RULE 3 resolves every classifier a verdict names to a `function <name>(error: unknown): StreamPreflightError {` in the same module and requires the error to be handed over, because the return type is what stops a code being invented at the refusal and the parameter is what lets two situations of one dependency be told apart; the circuit arm's inline ternary over the error is deliberately NOT judged as a missing classifier, since it is a classifier spelled in place. WHAT IT CANNOT DO, in its own header: it reads text, so a classifier whose body answers one code for every input satisfies every rule here and decides nothing, which is why the behavioural half is two cases in `resilience_stream_extension.spec.ts` driving the two arms a breaker can actually be in. 11 self-test cases, one of them pinning that a literal inside a comment is not a verdict and one pinning that a pre-flight refusing nothing is caught by rule 2 where rule 1 passes it",
+  },
+  {
     file: 'check-ai-round-admission-mint.mjs',
     state: ACTIVE,
     selfTest: true,

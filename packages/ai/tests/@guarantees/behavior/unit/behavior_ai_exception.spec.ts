@@ -62,6 +62,7 @@ test.group('AIException', () => {
       // Our own breaker refused. It closes itself once the provider recovers and the
       // refusal says roughly when, so retrying is exactly the right move.
       provider_circuit_open: true,
+      tenant_circuit_open: true,
       over_budget: false,
       // Neither cost refusal changes on a retry of the identical request: the price book
       // will not have grown a price, and the same estimate lands on the same side of the

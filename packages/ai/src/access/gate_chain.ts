@@ -359,6 +359,60 @@ export interface AiGateChain<TAuth, TBody, TSel, TCost> {
  * The liveness handle is disposed in a `finally` covering everything after it, so a
  * throw between the acquire and the work cannot leak the handle.
  */
+/**
+ * Write one failure row, best effort, which is C5 (D2-I6) and location `gate_chain.ts:334`.
+ *
+ * ## THE DEFECT WAS A POSTURE THE COMPOSER DID NOT OWN
+ *
+ * `renderAiRefusal` says its attribution callback "is expected to swallow its own failures: an
+ * attribution that throws here would replace the client's refusal with a 500 about the audit
+ * sink". The callback above did not swallow anything: it called the operation's seam directly, so
+ * a seam that threw escaped the renderer, the refusal was never written, and a tenant hitting its
+ * stream cap during an audit outage got a 500 about the audit sink instead of the 429 it had
+ * earned.
+ *
+ * Three of the four implementations wrapped THEMSELVES. So the guarantee the composer publishes,
+ * that every refusal past the membership gate is attributed and answered with its own pinned
+ * status, held for three operations and not for the fourth, and which one you got was a property
+ * of which controller you were calling. That is the same shape `gate_chain.ts`'s own prose
+ * describes one level up: coverage stopping being a property of where a `try` happens to start.
+ *
+ * ## THE SHORT-CIRCUIT COMES WITH IT, AND IT IS NOT AN OPTIMISATION
+ *
+ * When the error IS `audit_write_failed`, the writer has already tripped
+ * `guard.ai_audit_write_failed`, which is the deployment's audit-outage alarm. Re-auditing fails
+ * again and trips it a second time for one request, so the rate an operator alerts on tracks the
+ * retry rather than the outage. All three copies carried this clause, each with its own wording;
+ * it is one clause now.
+ *
+ * ## ORDER, WHICH THE FIX ORDER PUTS FIRST
+ *
+ * This lands BEFORE the three copies are deleted, in the same change but in that order. Deleting
+ * them first leaves a window in which no site guards the seam at all, and that window is an audit
+ * outage answering 500s.
+ *
+ * ## WHAT IT CANNOT DO
+ *
+ * Nothing in the type system requires a future operation's seam to be reached through here, and
+ * `ai_audit_failure_is_wrapped.spec.ts` is what holds it: `chain.auditFailureFor` is referenced
+ * exactly twice in this file, both inside this function. A fifth operation that called the seam
+ * from its own `catch` would be outside both the wrapper and the spec's subject, which is the
+ * boundary of a composer rather than a hole in it.
+ */
+async function attributeFailure<TAuth, TBody, TSel, TCost>(
+  chain: AiGateChain<TAuth, TBody, TSel, TCost>,
+  base: AiGateBase,
+  opened: OpenedIntent | null,
+  error: unknown
+): Promise<void> {
+  if (error instanceof AIException && error.aiCode === 'audit_write_failed') return
+  try {
+    await chain.auditFailureFor(base, opened, error)
+  } catch {
+    /* best-effort: a failed failure-audit must never replace the refusal it attributes */
+  }
+}
+
 export async function runAiGateChain<TAuth, TBody, TSel, TCost>(
   chain: AiGateChain<TAuth, TBody, TSel, TCost>
 ): Promise<void> {
@@ -438,8 +492,16 @@ export async function runAiGateChain<TAuth, TBody, TSel, TCost>(
       // stage threw and wherever inside a loop it threw, which is what a data variable like
       // `batchSources` could never say: a batch refused before the intent stage wrote N failure
       // rows closing zero intent rows.
-      if (opened.length === 0) await chain.auditFailureFor(base, null, error)
-      else for (const intent of opened) await chain.auditFailureFor(base, intent, error)
+      //
+      // C5 (D2-I6). THROUGH `attributeFailure`, which is the composer's posture rather than four
+      // operations' each. `renderAiRefusal`'s docblock says this callback "is expected to swallow
+      // its own failures: an attribution that throws here would replace the client's refusal with
+      // a 500 about the audit sink" -- and the callback did not. Three of the four implementations
+      // wrapped themselves and the composer that publishes the guarantee wrapped nothing, so
+      // whether a refusal survived an audit outage was a property of which operation you were
+      // using.
+      if (opened.length === 0) await attributeFailure(chain, base, null, error)
+      else for (const intent of opened) await attributeFailure(chain, base, intent, error)
     })
     return
   } finally {

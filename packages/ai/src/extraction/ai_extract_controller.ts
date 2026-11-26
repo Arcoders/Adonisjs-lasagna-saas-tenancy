@@ -735,34 +735,32 @@ export default class AiExtractController {
       },
       // R7. One row, as before. See `gate_chain.ts`: the rename is what made the compiler name
       // all four implementations so each was rewritten against the new shape in one change.
+      // C5 (D2-I6). The `try/catch` and the `audit_write_failed` short-circuit that used to
+      // wrap this body are `runAiGateChain`'s now, which is where the guarantee they protect is
+      // published: three copies of a posture means one implementation, and the one that was
+      // missing decided whether a refusal survived an audit outage at all. See
+      // `attributeFailure`.
       auditFailureFor: async ({ tenant }, _opened, error) => {
         const code = error instanceof AIException ? error.aiCode : null
-        // The writer already tripped its own guard on an audit outage, and
-        // re-auditing only fails again and double-trips it.
-        if (code === 'audit_write_failed') return
-        try {
-          await this.#audit().append(
-            auditEvent({
-              tenantId: tenant.id,
-              outcome: 'failed_preflight',
-              reason: code ?? 'error',
-              tokens: spend.tokens,
-              fieldsAnswered: 0,
-              idempotentReplay: false,
-              // What was really spent, which is zero for the refusals that happen before
-              // the model is dialed and is NOT zero for the ones that judge the answer.
-              // Zero rather than null when the governor is configured, because null
-              // would read as "never metered" rather than "metered at nothing".
-              //
-              // The rule lives in `actualSpentMicros`, with the reason it is keyed on
-              // ATTEMPTS rather than tokens. In short: `meter(0)` is not zero, so the
-              // sentence above was claiming a property nothing implemented.
-              actualCostMicros: unreportedCostMicros(costPlan, spend),
-            })
-          )
-        } catch {
-          /* best-effort: never let a failed failure-audit mask the original error */
-        }
+        await this.#audit().append(
+          auditEvent({
+            tenantId: tenant.id,
+            outcome: 'failed_preflight',
+            reason: code ?? 'error',
+            tokens: spend.tokens,
+            fieldsAnswered: 0,
+            idempotentReplay: false,
+            // What was really spent, which is zero for the refusals that happen before
+            // the model is dialed and is NOT zero for the ones that judge the answer.
+            // Zero rather than null when the governor is configured, because null
+            // would read as "never metered" rather than "metered at nothing".
+            //
+            // The rule lives in `actualSpentMicros`, with the reason it is keyed on
+            // ATTEMPTS rather than tokens. In short: `meter(0)` is not zero, so the
+            // sentence above was claiming a property nothing implemented.
+            actualCostMicros: unreportedCostMicros(costPlan, spend),
+          })
+        )
       },
     })
   }

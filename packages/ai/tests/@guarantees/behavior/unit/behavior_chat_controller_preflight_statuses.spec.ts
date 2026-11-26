@@ -227,7 +227,7 @@ test.group('chat controller pre-flight statuses', () => {
     assert.isFalse(res.flushed)
   })
 
-  test('an open breaker answers 503, not 500 (provider outage is a dependency outage)', async ({
+  test('an open TENANT breaker answers 503 and names the tenant, not the provider', async ({
     assert,
   }) => {
     const breaker = new FakeBreaker()
@@ -238,7 +238,13 @@ test.group('chat controller pre-flight statuses', () => {
     await controller.chat(ctx)
 
     assert.equal(responseFacade.sentStatus, 503)
-    assert.deepEqual(responseFacade.sentBody, { error: 'provider_unavailable' })
+    // C5 (D2-I6). It said `provider_unavailable`, and the title of this case said
+    // "provider outage is a dependency outage" as if the two were the same thing. This
+    // breaker is sol's, over the TENANT's plane: the vendor is fine. An operator chasing
+    // the 503 spike opened the vendor's status page, found it green, and had nothing left
+    // to look at. The status does not move, because what a client does about either is
+    // identical; the code moves, because what an operator does is not.
+    assert.deepEqual(responseFacade.sentBody, { error: 'tenant_circuit_open' })
     assert.isFalse(res.flushed)
   })
 

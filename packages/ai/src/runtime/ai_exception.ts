@@ -12,6 +12,12 @@ export const AI_ERROR_CODES = [
   // provider health: this satellite's own breaker over LLM / embedding egress is
   // open, so we refused rather than dialing a provider we already know is sick
   'provider_circuit_open',
+  // C5 (D2-I6). The TENANT's breaker, sol's, which fails fast on a tenant plane that has
+  // been failing. Same shape as the code above it and a different subject, and that is
+  // the whole reason it exists: the spine's pre-flight reported this refusal as
+  // `provider_unavailable`, so a sick tenant database sent an operator to the vendor's
+  // status page. A code is a diagnosis, and that one was the wrong organ.
+  'tenant_circuit_open',
   'over_budget',
   // cost governance: the host price book had no price for the selected model, and an
   // estimate over the per-request cap
@@ -189,6 +195,10 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   cost_cap_exceeded: 402,
   rate_limited: 429,
   rate_limit_unavailable: 503,
+  // The same 503 as its provider-side sibling, because what a client does about either is
+  // identical: come back. What differs is who an operator calls, and the code is the only
+  // thing that says so.
+  tenant_circuit_open: 503,
   config_missing: 500,
   byok_endpoint_blocked: 400,
   // Same 400 as its sibling and for the same reason: an operator config fault the
@@ -460,6 +470,9 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // a Retry-After saying roughly when. Retrying is the right move; retrying too soon
   // is simply refused again at zero cost, which is the point of a breaker.
   provider_circuit_open: 'retryable',
+  // Retryable for the same reason: a breaker closes on its own, so a client that comes back
+  // is a client that will eventually be served.
+  tenant_circuit_open: 'retryable',
   over_budget: 'fatal',
   // Neither cost refusal becomes correct on a retry of the identical request: the price
   // book will not have grown a price by the next attempt, and the estimate will land on
