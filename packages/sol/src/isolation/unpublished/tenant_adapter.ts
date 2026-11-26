@@ -5,7 +5,7 @@ import { getConfig } from '../../config.js'
 import IsolationConfigException from '../../exceptions/unpublished/isolation_config_exception.js'
 import ScopedTransactionMismatchException from '../../exceptions/scoped_transaction_mismatch_exception.js'
 import type { ClientScopeRefusal } from '../../exceptions/scoped_transaction_mismatch_exception.js'
-import { pluginScope } from '../../plugin/unpublished/plugin_execution_scope.js'
+import { activePluginCapabilities } from '../../plugin/unpublished/plugin_capabilities.js'
 import { assertPlatformSessionOpen } from '../../scope/platform_session.js'
 import { scopeOfClient } from '../../scope/scoped_transaction.js'
 import { tokenizeTenantId } from '../../sdk/tenant_token.js'
@@ -214,23 +214,34 @@ export default class TenantAdapter extends DefaultLucidAdapter {
     driver.markUsed?.(tenantId)
     driver.assertConnected?.(tenantId, this.db)
 
-    // Untrusted-plugin read-only routing (the Postgres-enforced firewall): when
-    // UNTRUSTED plugin code is on the stack and a read-only role is configured, route
+    // Read-only routing for an invocation whose capability denies the tenant plane (the
+    // Postgres-enforced firewall): when the active plugin invocation holds `tenantPlane:
+    // 'read-only'` and a read-only role is configured, route
     // this query to the tenant's SELECT-only clone so a write is denied by Postgres,
     // not a JS proxy. The DRIVER owns that clone (it builds, pools, and releases it);
-    // the adapter only asks for it, synchronously, and fails CLOSED: untrusted code
+    // the adapter only asks for it, synchronously, and fails CLOSED: contained code
     // MUST route to the SELECT-only clone or be denied, never fall through to the
     // writable primary. A driver with no per-tenant PG pool (rowscope-pg,
     // sqlite-memory) offers no firewall, so the query is denied rather than routed to
     // a shared/writable connection.
+    //
+    // PLT-01 CHANGED WHAT THIS ASKS AND NOT WHERE IT ASKS IT. The frozen branch read
+    // `pluginScope.untrustedActive()`, a boolean the adapter had to interpret, whose scope nothing
+    // in any `src/` ever entered and whose absence meant "allow the write". It now reads a posture
+    // the invocation carries, derived from what the plugin declared, and the adapter interprets
+    // nothing. THIS IS THE ONE AMBIENT READ PLT-01 ASKED TO DELETE AND IT SURVIVES ON PURPOSE:
+    // Lucid's `query(modelConstructor, options)` has no parameter a capability could travel in, so a
+    // plugin that imports a host model reaches this line and nothing else, and deleting the read
+    // would delete the firewall for the path every query takes. The divergence and its three halves
+    // are in PLT-01's block and in `plugin/unpublished/plugin_capabilities.ts`.
     const readOnly = getConfig().plugins?.readOnly
-    if (readOnly && pluginScope.untrustedActive()) {
+    if (readOnly && activePluginCapabilities()?.tenantPlane === 'read-only') {
       const roClient = driver.ensureReadOnlyClient?.(tenantId, this.db, readOnly)
       if (!roClient) {
         throw new IsolationConfigException(
-          `Untrusted plugin code requires the read-only connection firewall for tenant ` +
+          `Contained plugin code requires the read-only connection firewall for tenant ` +
             `${tenantId}, but the active isolation driver "${driver.name}" does not provide one. ` +
-            `Refusing to route untrusted code to a writable connection (fail-closed).`
+            `Refusing to route contained code to a writable connection (fail-closed).`
         )
       }
       driver.enforce?.(roClient, tenantId)

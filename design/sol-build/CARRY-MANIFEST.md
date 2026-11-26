@@ -182,7 +182,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/exceptions/tenant_not_ready_exception.ts` | `.`, `./exceptions` | `packages/sol/src/exceptions/tenant_not_ready_exception.ts` | `/exceptions` | carried |  |  |
 | `src/exceptions/tenant_suspended_exception.ts` | `.`, `./exceptions` | `packages/sol/src/exceptions/tenant_suspended_exception.ts` | `/exceptions` | carried |  |  |
 | `src/exceptions/too_many_requests_exception.ts` | `.`, `./exceptions` | `packages/sol/src/exceptions/unpublished/too_many_requests_exception.ts` | unpublished | carried |  |  |
-| `src/exceptions/unauthorized_core_access_exception.ts` | internal, 9 entries import it | `packages/sol/src/plugin/unauthorized_core_access_exception.ts` | `/plugin` | carried |  |  |
+| `src/exceptions/unauthorized_core_access_exception.ts` | internal, 9 entries import it | `packages/sol/src/plugin/unauthorized_core_access_exception.ts` | `/plugin` | carried |  | wave 5 |
 | `src/extensions/request.ts` | `.`, `./plugin` | `packages/sol/src/http/request_macros.ts` | unpublished | rewritten | split | wave 3 |
 | `src/extensions/router.ts` | `.` | `packages/sol/src/http/router_macros.ts` | unpublished | rewritten | split |  |
 | `src/freshness.ts` | `.`, `./services` | `packages/sol/src/sdk/freshness.ts` | `/sdk` | rewritten | doc-comment |  |
@@ -201,7 +201,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/internal.ts` | `./internal` |  | unpublished | dropped |  |  |
 | `src/isthmus/audit.ts` | `./internal` | `packages/sol/src/isthmus/audit.ts` | unpublished | carried |  |  |
 | `src/isthmus/guarded_identifier.ts` | `.`, `./internal`, `./sdk`, `./services` | `packages/sol/src/sdk/guarded_identifier.ts` | `/sdk` | carried |  |  |
-| `src/isthmus/no_silent_guard_allowlist.ts` | `./internal` | `packages/sol/src/isthmus/no_silent_guard_allowlist.ts` | unpublished | rewritten | string-paths |  |
+| `src/isthmus/no_silent_guard_allowlist.ts` | `./internal` | `packages/sol/src/isthmus/no_silent_guard_allowlist.ts` | unpublished | rewritten | string-paths | wave 5 |
 | `src/isthmus/registry.ts` | `./internal` | `packages/sol/src/isthmus/registry.ts` | unpublished | rewritten | string-paths | wave 3 |
 | `src/jobs/index.ts` | `./jobs` |  | unpublished | dropped |  |  |
 | `src/jobs/install_tenant.ts` | `./jobs` | `packages/sol/src/jobs/install_tenant.ts` | `/jobs` | rewritten | forced-export | wave 3 |
@@ -274,7 +274,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/sdk/configure_kit.ts` | `./sdk` | `packages/sol/src/sdk/configure_kit.ts` | `/sdk` | rewritten | old-name, abi-rigor, exports-shape |  |
 | `src/sdk/contract.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/contract.ts` | `/sdk` | rewritten | doc-comment, published-up |  |
 | `src/sdk/contract_version.ts` | `./sdk` | `packages/sol/src/sdk/contract_version.ts` | `/sdk` | rewritten | doc-comment, abi-rigor |  |
-| `src/sdk/define_plugin.ts` | `./plugin` | `packages/sol/src/plugin/define_plugin.ts` | `/plugin` | rewritten | facade-type |  |
+| `src/sdk/define_plugin.ts` | `./plugin` | `packages/sol/src/plugin/define_plugin.ts` | `/plugin` | rewritten | facade-type | wave 5 |
 | `src/sdk/dependencies.ts` | `./sdk` | `packages/sol/src/sdk/unpublished/dependencies.ts` | unpublished | rewritten | abi-rigor |  |
 | `src/sdk/guard_audit.ts` | `./sdk` | `packages/sol/src/sdk/guard_audit.ts` | `/sdk` | carried |  |  |
 | `src/sdk/index.ts` | `./sdk` |  | unpublished | dropped |  |  |
@@ -296,7 +296,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/bootstrappers/session_bootstrapper.ts` | `.`, `./services` | `packages/sol/src/scope/session_bootstrapper.ts` | unpublished | carried |  |  |
 | `src/services/bootstrappers/transmit_bootstrapper.ts` | `.`, `./services` | `packages/sol/src/scope/transmit_bootstrapper.ts` | unpublished | carried |  |  |
 | `src/services/branding_service.ts` | `.`, `./services` | `@adonisjs-lasagna/branding` | unpublished | departs |  |  |
-| `src/services/capability_registry.ts` | `.`, `./plugin`, `./services` | `packages/sol/src/plugin/unpublished/capability_registry.ts` | unpublished | rewritten | seam-types |  |
+| `src/services/capability_registry.ts` | `.`, `./plugin`, `./services` | `packages/sol/src/plugin/unpublished/capability_registry.ts` | unpublished | rewritten | seam-types | wave 5 |
 | `src/services/circuit_breaker_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/circuit_breaker_service.ts` | unpublished | carried |  | wave 6, deleted |
 | `src/services/compliance/compliance_report_service.ts` | `.`, `./services` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |  |
 | `src/services/compliance/controls/access_authorization_control.ts` | `.`, `./services` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |  |
@@ -370,10 +370,10 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/metrics_validation.ts` | internal, 4 entries import it | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
 | `src/services/observability/names.ts` | internal, 7 entries import it | `packages/sol/src/observability/unpublished/names.ts` | unpublished | carried |  | wave 4 |
 | `src/services/observability/plugin_names.ts` | internal, 1 entry import it | `packages/sol/src/observability/unpublished/plugin_names.ts` | unpublished | carried |  |  |
-| `src/services/plugin_core_access.ts` | `.`, `./services` | `packages/sol/src/plugin/unpublished/plugin_core_access.ts` | unpublished | carried |  |  |
+| `src/services/plugin_core_access.ts` | `.`, `./services` | `packages/sol/src/plugin/unpublished/plugin_core_access.ts` | unpublished | carried |  | wave 5 |
 | `src/services/plugin_data_change.ts` | internal, 1 entry import it | `packages/sol/src/plugin/unpublished/plugin_data_change.ts` | unpublished | rewritten | imports-departing | wave 3 |
 | `src/services/plugin_doctor_service.ts` | chained, only through 1 named file, one of them `src/commands/plugin_doctor.ts` | `packages/sol/src/plugin/unpublished/plugin_doctor_service.ts` | unpublished | carried |  |  |
-| `src/services/plugin_execution_scope.ts` | internal, 9 entries import it | `packages/sol/src/plugin/unpublished/plugin_execution_scope.ts` | unpublished | carried |  |  |
+| `src/services/plugin_execution_scope.ts` | internal, 9 entries import it | `packages/sol/src/plugin/unpublished/plugin_execution_scope.ts` | unpublished | carried |  | wave 5, deleted |
 | `src/services/plugin_read_only_connection.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/plugin_read_only_connection.ts` | unpublished | carried |  |  |
 | `src/services/quota/keys.ts` | internal, 5 entries import it | `@adonisjs-lasagna/quotas` | unpublished | departs |  |  |
 | `src/services/quota/plan_storage.ts` | `.`, `./services` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |  |

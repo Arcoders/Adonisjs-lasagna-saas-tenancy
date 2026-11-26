@@ -1,6 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import ExtensionRegistry from '../../sdk/extension_registry.js'
-import type { AuthorizerName } from '../../sdk/brands.js'
+import type { AuthorizerName, PluginName } from '../../sdk/brands.js'
 import type { TenantModelContract } from '../../types/contracts.js'
 import {
   AUTHORIZER_CONTRACT_VERSION,
@@ -37,8 +37,26 @@ export const AUTHORIZER_DEADLINE_MS = 1000
  * signal (the boot warning + doctor check stay bound to the config callback), so
  * a plugin can never silently mask a missing IDOR gate.
  */
+/**
+ * One registered authorizer and the plugin that supplied it.
+ *
+ * PLT-01 NEEDS THE NAME AT REGISTRATION AND THE FROZEN REGISTRY DID NOT TAKE IT. The identity used
+ * to arrive through the `AsyncLocalStorage` store at `plugin_execution_scope.ts:27-32`, which PLT-01
+ * deletes, so without this pair nothing at the invocation site below knows whom to mint for.
+ * `define_plugin.ts` already threaded the name into `CapabilityRegistry.register` and not into this
+ * one, which is the asymmetry PLT-01's mechanism names and this type closes. Storing a PAIR rather
+ * than widening the entry is the base registry's own sanctioned shape for exactly this: `TStored`
+ * differs from `TEntry` when a surface stores a derived value, which is what the capability registry
+ * already does.
+ */
+interface RegisteredAuthorizer {
+  readonly entry: TenantAuthorizerEntry
+  readonly plugin: PluginName | undefined
+}
+
 export default class AuthorizerRegistry extends ExtensionRegistry<
   AuthorizerName,
+  RegisteredAuthorizer,
   TenantAuthorizerEntry
 > {
   protected readonly surfaceLabel = 'authorizer'
@@ -53,9 +71,15 @@ export default class AuthorizerRegistry extends ExtensionRegistry<
     })
   }
 
-  register(entry: TenantAuthorizerEntry): this {
+  /**
+   * Register an authorizer. `pluginName` is the registering plugin's `definePlugin({ name })`; the
+   * facade threads it in. Its ABSENCE is not a hole: an unnamed registration mints the contained
+   * capability at invocation time, which is PLT-01's fail posture, so a hand-registration that
+   * cannot be attributed runs with nothing rather than with everything.
+   */
+  register(entry: TenantAuthorizerEntry, pluginName?: PluginName): this {
     const name = this.assertRegistrable(entry)
-    this.entries.set(name, entry)
+    this.entries.set(name, { entry, plugin: pluginName })
     return this
   }
 
@@ -101,7 +125,7 @@ export default class AuthorizerRegistry extends ExtensionRegistry<
       if (!allowed) return { allow: false, reason: 'authorizeTenantAccess returned false' }
     }
 
-    for (const entry of this.#ordered()) {
+    for (const { entry, plugin } of this.#ordered()) {
       let decision: AuthorizerDecision
       try {
         // Deadline-to-deny: wrap the untrusted authorizer so a hang denies rather
@@ -112,11 +136,21 @@ export default class AuthorizerRegistry extends ExtensionRegistry<
         // CTR-05: the body takes the run and completes through it. Both of sol's own
         // call sites ignored the signal entirely before this, which is the habit the
         // seam type cannot fix and which `run.signal` at least makes visible here.
+        //
+        // PLT-01: THIS IS THE STATEMENT THE WHOLE INVARIANT IS ABOUT. `10-platform.md` section 2
+        // measured that `pluginScope.run` had zero call sites and that "the place it belongs is
+        // visible: `authorizer_registry.ts:147` invokes `entry.authorize(ctx, tenant)` through
+        // `executeExtension`, and enters no scope". Adding the missing call is what PLT-01 declines
+        // to do, because it fixes today's gap and leaves the same shape for the next callback type.
+        // What is here instead cannot be forgotten: `authorize` takes a third parameter, so dropping
+        // `run.caps` is TS2554 rather than a silent loss of containment, and `plugin` on the options
+        // is what the capability is derived from.
         decision = await executeExtension(
-          async (run) => run.complete(await entry.authorize(ctx, tenant)),
+          async (run) => run.complete(await entry.authorize(ctx, tenant, run.caps)),
           {
             label: `authorizer:${entry.name}`,
             timeoutMs: deadlineMs,
+            ...(plugin !== undefined ? { plugin } : {}),
           }
         )
       } catch (error) {
@@ -139,7 +173,7 @@ export default class AuthorizerRegistry extends ExtensionRegistry<
 
   /** Entries sorted by ascending `order` (default 0); Map preserves registration
    *  order, and Array#sort is stable, so equal `order` keeps registration order. */
-  #ordered(): TenantAuthorizerEntry[] {
-    return [...this.entries.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+  #ordered(): RegisteredAuthorizer[] {
+    return [...this.entries.values()].sort((a, b) => (a.entry.order ?? 0) - (b.entry.order ?? 0))
   }
 }

@@ -18,11 +18,25 @@ import type { ExtensionRun, ExtensionResult } from '@adonisjs-lasagna/sol/sdk'
  * again. `complete` is the identity function, which is what it has to be for the double's caller to
  * get its value back out.
  *
+ * IT CARRIES `caps` SINCE WAVE 5, and the value is the CONTAINED posture rather than a convenient
+ * one. PLT-01 put a capability object on every run, and every seam this package fills passes no
+ * plugin name to sol's invoker, so what the real `executeExtension` hands these bodies is the
+ * contained object under `12-contracts.md` section 8's fourth decision. A fake that left the member
+ * `undefined` would have typechecked, because the cast below admits anything, and the first AI body
+ * to read `run.caps` would have read `undefined` against a type that says it cannot be. This is the
+ * "day the seam moves again" the paragraph above was written for.
+ *
  * It is a TEST helper and it never ships: `tsconfig.build.json` builds `src/` and `providers/`.
  */
 export function fakeExtensionRun(signal: AbortSignal): ExtensionRun {
   return {
     signal,
+    caps: {
+      plugin: undefined,
+      tenantPlane: 'read-only',
+      hostSingletons: 'denied',
+      sensitiveCapabilities: 'denied',
+    },
     complete: <T>(value: T) => value,
   } as unknown as ExtensionRun
 }

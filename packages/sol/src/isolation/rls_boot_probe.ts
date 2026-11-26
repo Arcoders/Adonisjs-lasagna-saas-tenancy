@@ -622,7 +622,9 @@ function assertPolicyGucAgrees(relation: ProtectedRelation, row: RlsCatalogRow, 
  * discriminates. The production path that enters the branch is a satellite's migration and it is a
  * named one, Conto's two deliberately role-restricted policies. Stating it the other way, as though
  * sol alone exercised it, is the eleventh form of the inert guard and is the claim core made about
- * `pluginScope.run`.
+ * `pluginScope.run`, the member wave 5 deleted with the scope it entered: that predicate was read by
+ * three live controls and written by nobody, which is the shape this paragraph exists to avoid
+ * repeating here.
  */
 export function assertRowScopeRlsPresent(
   report: RlsCatalogReport,

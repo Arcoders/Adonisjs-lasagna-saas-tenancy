@@ -1,6 +1,6 @@
 import ExtensionRegistry from '../../sdk/extension_registry.js'
 import { isTrustedSatellite } from './plugin_env.js'
-import { pluginScope } from './plugin_execution_scope.js'
+import { activePluginCapabilities } from './plugin_capabilities.js'
 import { emitIsthmusEvent } from '../../isthmus/audit.js'
 import type { CapabilityKey, PluginName } from '../../sdk/brands.js'
 import { CAPABILITY_CONTRACT_VERSION, type CapabilityProvision } from '../capability_provision.js'
@@ -79,23 +79,31 @@ export default class CapabilityRegistry extends ExtensionRegistry<
    * `EmailApi | undefined` in a compilation that augmented it; a branded/opaque
    * key falls to `unknown`.
    *
-   * A SENSITIVE capability consumed from inside an UNTRUSTED plugin execution scope
+   * A SENSITIVE capability consumed by an invocation whose capability DENIES sensitive capabilities
    * throws {@link CapabilityTrustException} (fail-closed) rather than degrading:
    * an untrusted plugin reaching a sensitive api is an attack, not an absence.
+   *
+   * PLT-01 REPLACED THE PREDICATE WITH THE OBJECT, and the asymmetry with `register` above is worth
+   * the sentence. `register` runs at BOOT, where no invocation is on the stack, so it reads the
+   * allowlist directly through the name the facade threads it; `consume` runs at RUNTIME inside
+   * whichever invocation is executing, so it reads what that invocation was granted. Those are the
+   * two halves `10-platform.md` section 2's link two tabulates as one control, and they were always
+   * two: the frozen `register` never touched the scope either.
    */
   consume<K extends keyof LasagnaCapabilities & string>(name: K): LasagnaCapabilities[K] | undefined
   consume(name: CapabilityKey): unknown
   consume(name: string): unknown {
     const record = this.entries.get(name)
     if (record === undefined) return undefined
-    if (record.sensitive && pluginScope.untrustedActive()) {
-      const attributed = pluginScope.current()?.plugin ?? '(unknown)'
+    const caps = activePluginCapabilities()
+    if (record.sensitive && caps !== undefined && caps.sensitiveCapabilities === 'denied') {
+      const attributed = caps.plugin ?? '(unnamed)'
       emitIsthmusEvent('guard.plugin_capability_trust', {
         metadata: { plugin: attributed, capability: name, direction: 'consume' },
       })
       throw new CapabilityTrustException(
         `refusing to let untrusted plugin "${attributed}" consume sensitive capability "${name}"`,
-        { plugin: pluginScope.current()?.plugin }
+        { plugin: caps.plugin }
       )
     }
     return record.api

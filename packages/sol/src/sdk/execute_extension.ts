@@ -6,6 +6,9 @@ import TooManyRequestsException from '../exceptions/unpublished/too_many_request
 import RateLimitUnavailableException from '../exceptions/unpublished/rate_limit_unavailable_exception.js'
 import { tracer } from '../observability/tracer.js'
 import { OBS_SPAN, OBS_ATTR, EXTENSION_OUTCOME } from '../observability/unpublished/names.js'
+import { enterPluginInvocation } from '../plugin/unpublished/plugin_capabilities.js'
+import type { PluginName } from './brands.js'
+import type { PluginCapabilities } from '../types/plugin_capabilities.js'
 
 const lazyRedis = () => import('@adonisjs/redis/services/main').then((m) => m.default)
 
@@ -70,8 +73,19 @@ declare const EXTENSION_RESULT: unique symbol
  * invoker has to unwrap it, and that is the whole surface: a result is a receipt that the body ran
  * under a run sol minted, and not a container anyone should build.
  */
-export interface ExtensionResult<T> {
+export interface ExtensionResultSurface<T> {
   readonly value: T
+}
+
+/**
+ * The branded result: {@link ExtensionResultSurface} plus a key only `run.complete` can write.
+ *
+ * This is the type a seam field is written with. The split is what makes the mint's annotation
+ * load bearing, which the block above the brands measures; the prose about what a result MEANS is on
+ * the surface interface, because that is where the members are.
+ */
+export interface ExtensionResult<T> extends ExtensionResultSurface<T> {
+  /** The brand. Unwritable outside `run.complete`, which is what makes a result a receipt. */
   readonly [EXTENSION_RESULT]: 'ExtensionResult'
 }
 
@@ -83,9 +97,31 @@ export interface ExtensionResult<T> {
  * narrower body, and it is an ordinary method rather than a free function so that a body cannot
  * reach it without holding a run.
  */
-export interface ExtensionRun {
+export interface ExtensionRunSurface {
   readonly signal: AbortSignal
+  /**
+   * PLT-01's capability object for this invocation, under `12-contracts.md` section 8's fifth
+   * decision taken as ONE OBJECT: the run carries the capability as well as the deadline, because
+   * both are minted per invocation by the same invoker and two handles mean two things a body can
+   * drop. It is present on every run, so a body never has to ask whether it has one; what it GRANTS
+   * is derived from the plugin the caller named, and an unnamed invocation carries the contained
+   * posture under decision 4. A host or satellite seam that is no plugin seam at all, such as the
+   * audit fan-out, holds it and reads nothing from it, which is the same position `signal` is in
+   * for a body that does not thread it.
+   */
+  readonly caps: PluginCapabilities
   complete<T>(value: T): ExtensionResult<T>
+}
+
+/**
+ * The branded run: {@link ExtensionRunSurface} plus a key only sol's mint can write.
+ *
+ * This is the type {@link RunExtension} hands a body, and the one a satellite annotates its own
+ * parameter with. The prose about what each member is for is on the surface interface beside the
+ * members themselves.
+ */
+export interface ExtensionRun extends ExtensionRunSurface {
+  /** The brand. Unwritable outside `mintRun`, so no caller can forge a run and hand it to a body. */
   readonly [EXTENSION_RUN]: 'ExtensionRun'
 }
 
@@ -112,19 +148,31 @@ export type RunExtension = <T>(
  * asserted, which is the rule SCP-04's record established after a required field added to an
  * interface left this package typechecking clean: an assertion does not check the shape it asserts,
  * so the annotation is what makes a field added to either interface a compile error here.
+ *
+ * THAT LAST SENTENCE WAS FALSE FROM WAVE 6 UNTIL WAVE 5 PLANTED IT, which is worth more than the
+ * repair. The annotations were HAND-WRITTEN structural types, `{ readonly value: T }` and a
+ * three-member literal type, so adding a required member to `ExtensionResult` or `ExtensionRun` left
+ * this package typechecking CLEAN: a source missing a member the branded target requires makes the
+ * target assignable to the source, and `as` admits either direction. Measured by planting
+ * `readonly plantedMember: string` on `ExtensionResult` and watching `tsc --noEmit` say nothing. The
+ * fix is the one PLT-01's own brand uses: each interface now NAMES its unbranded half, and each mint
+ * is annotated with that exact name, so a member added beside the brand is a missing-property error
+ * at the mint. A compile claim nobody plants is prose, which is what this one was.
  */
 class SolExtensionRun {
-  constructor(readonly signal: AbortSignal) {}
+  constructor(
+    readonly signal: AbortSignal,
+    readonly caps: PluginCapabilities
+  ) {}
 
   complete<T>(value: T): ExtensionResult<T> {
-    const result: { readonly value: T } = { value }
+    const result: ExtensionResultSurface<T> = { value }
     return result as ExtensionResult<T>
   }
 }
 
-function mintRun(signal: AbortSignal): ExtensionRun {
-  const run: { readonly signal: AbortSignal; complete: SolExtensionRun['complete'] } =
-    new SolExtensionRun(signal)
+function mintRun(signal: AbortSignal, caps: PluginCapabilities): ExtensionRun {
+  const run: ExtensionRunSurface = new SolExtensionRun(signal, caps)
   return run as ExtensionRun
 }
 
@@ -159,6 +207,18 @@ export interface ExecuteExtensionOptions {
    * previous behavior for callers that pass no signal.
    */
   signal?: AbortSignal
+  /**
+   * The plugin whose code this invocation runs, for PLT-01's capability derivation.
+   *
+   * OPTIONAL, which is `12-contracts.md` section 8's fourth decision taken on 2026-09-15 and the
+   * reason PLT-01 is additive on this signature rather than a second break at every seam fill.
+   * Absence mints the CONTAINED capability, so no invocation runs unminted, and it installs no
+   * ambient pin: `plugin/unpublished/plugin_capabilities.ts` measures why those two are different
+   * acts, on the audit fan-out two files away, which passes no name and must still be able to write.
+   * A plugin seam that omits this is the one failure this arrangement can have, which is what
+   * `scripts/check-plugin-capability-mint.mjs` rule 3 refuses.
+   */
+  plugin?: PluginName
 }
 
 /**
@@ -212,12 +272,22 @@ export async function executeExtension<T>(
         // Compose the caller's signal with the internal timeout controller BEFORE the
         // fast-path branch, so an external abort reaches `fn` even when there is no
         // timeout. controller.signal is always present, so the result is never undefined.
-        signal = composeSignals([controller.signal, options.signal]) as AbortSignal
+        // Bound to a `const` as well as to the outer `let`, because the outer one is what the catch
+        // arm classifies against and a closure capture of it loses the narrowing the cast gives.
+        const composed = composeSignals([controller.signal, options.signal]) as AbortSignal
+        signal = composed
         // CTR-05: the body receives a RUN rather than a bare signal, and has to hand back a result
         // only `run.complete` can make. The signal inside it is the same composed signal the
         // parameter used to be, so nothing about cancellation changed; what changed is that a seam
         // field whose body returns `Promise<T>` can no longer be filled with this function.
-        const body = fn(mintRun(signal))
+        //
+        // PLT-01: the capability is derived and installed HERE, around the call, so the mint and the
+        // entry are one act and there is no scope for a seam to forget to enter. `fn` is invoked
+        // inside the store, so every async continuation it starts sees the pin, and the invoker's own
+        // `await` below is outside it because the invoker needs no capability of its own. The
+        // deadline is unchanged and still belongs to this function: `enterPluginInvocation` derives a
+        // posture and runs a callback, and knows nothing about timers.
+        const body = enterPluginInvocation(options.plugin, (caps) => fn(mintRun(composed, caps)))
         if (!timeoutMs) {
           const out = await body
           trace.set(OBS_ATTR.outcome, EXTENSION_OUTCOME.completed)

@@ -1,0 +1,45 @@
+{
+  "_": [
+    "The seams of the `definePlugin` builder surface that do NOT yet invoke their callback through",
+    "sol's invoker, so PLT-01 mints no capability for them. Read by",
+    "`scripts/check-plugin-capability-mint.mjs` rule 2, which holds this file against the dispatcher's",
+    "own `switch (entry.kind)` in BOTH directions: a seam with no row and no routing is red, a row for",
+    "a seam that has since been routed is red, and a row for a seam the dispatcher does not have is red.",
+    "",
+    "WHY THIS FILE EXISTS AT ALL, which is a conflict inside the design rather than a shortcut.",
+    "`10-platform.md`'s PLT-01 asks for a scan that the mint is called from exactly the set of",
+    "invocation sites DERIVED from the builder surface, and its own correction of 2026-09-15 then says",
+    "that scan \"cannot go green before\" middleware and the data-change subscriber are routed too.",
+    "`20-execution.md`'s wave 5 says those two are NOT routed in this wave and \"stay named as",
+    "residue\". So the predicate as written is unsatisfiable in the wave that lands it. Writing the scan",
+    "to pass anyway would be the inert guard this bundle is named after; leaving it unwritten would",
+    "leave a new callback type able to arrive with no mint and nothing to notice. A ledger is the third",
+    "answer and it is the shape this repository already uses for exactly this, in",
+    "`raw-transaction.debt.json` and `entry-directories.debt.json`: the residue is declared with its",
+    "reason and the document that closes it, the list only shrinks, and the property PLT-01 actually",
+    "wants is enforced from today, because a seam that is neither routed nor declared is red on its",
+    "first run.",
+    "",
+    "A ROW LEAVES IN THE COMMIT THAT ROUTES ITS SEAM. That is the same ordering the AI bundle's mutant",
+    "corpus already has and the same one `module_graph.ts`'s TARGET_RULES has: a rail deletes its row",
+    "in the commit that repairs it, so the ledger cannot drift from the tree in the quiet direction."
+  ],
+  "unrouted": {
+    "requestMacro": {
+      "closedBy": "10-platform.md's PLT-01, later in wave 5",
+      "why": "ROUTED LATER IN THIS WAVE, and the row exists so that PLT-01's own commit is green rather than carrying a red it intends to fix two commits on. `20-execution.md`'s wave 5 routes the macro through the invoker and memoises the in-flight PROMISE before the `await` instead of the value after it, which closes the bounded-execution half of F81 and, in the same function, its double-execution half. This row LEAVES in that commit, which is the ordering the ledger's own header states."
+    },
+    "middleware": {
+      "closedBy": "10-platform.md's PLT-01 residue",
+      "why": "Route middleware is adapted bare into the plain-function form the framework's route executor invokes, so the invocation is the framework's and not sol's: there is no statement in `tenant_middleware_registry.ts` where sol calls the plugin's handle, and routing it means sol wrapping every plugin middleware before handing it to the router. `10-platform.md` section 1 names this as one of the two residue seams in those words, and `20-execution.md`'s wave 5 says middleware is not routed here. What it costs is written in the F81 row of `design/core-readiness/FINDINGS.md`: of the four request-path seams only the authorizer was bounded, and after this wave it is the authorizer, the macro and the lifecycle hooks, so middleware runs with no deadline, no signal, no attribution and no capability."
+    },
+    "capability": {
+      "closedBy": "10-platform.md's PLT-01 residue",
+      "why": "A capability provision registers an `api` OBJECT and sol never invokes it: a consumer calls a method on it directly, inside whatever invocation the consumer is already in. So there is no sol-side invocation site to route, and the seam's containment is the trust gate on `provide` and `consume` rather than a mint. That gate reads the capability object as of PLT-01, which is link two's second reader, so the seam is not unprotected; what it lacks is the deadline and the signal, which is why `10-platform.md` section 1 lists capability callbacks beside middleware as residue. Closing it means deciding whether sol wraps a consumer's method call at all, which is a question about the composition contract and not about this wave."
+    },
+    "schedule": {
+      "closedBy": "17-background.md, phase B",
+      "why": "The scheduled tick is invoked by `TenantSchedulerService`, which is phase B's surface, and `define_plugin.ts`'s own docblock says `PluginSpec` grows additively per phase with the scheduler arriving in B. Routing it here would mean editing a seam whose own invariants have not landed, and the capability a tick should hold is a question the scheduler's document owns: a tick runs with no request, so there is no tenant scope for a read-only connection to be cloned from at the moment the capability would be minted. Declared rather than routed so that a NEW seam added to the dispatcher is still red."
+    }
+  }
+}

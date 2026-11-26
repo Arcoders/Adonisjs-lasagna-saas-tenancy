@@ -118,6 +118,38 @@ const BRANDS = [
     declares: 'types/platform_session.ts',
     mint: 'isolation/unpublished/platform_transaction.ts',
   },
+  // PLT-01's, and the arrangement is the one every row above has: declared in `src/types/`, which an
+  // entry publishes because a plugin author's callback is typed by it, and minted in
+  // `src/plugin/unpublished/`, which no entry publishes because the function that manufactures the
+  // value must not be reachable from outside.
+  {
+    type: 'PluginCapabilities',
+    symbol: 'PLUGIN_CAPABILITIES',
+    declares: 'types/plugin_capabilities.ts',
+    mint: 'plugin/unpublished/plugin_capabilities.ts',
+  },
+  // CTR-05'S TWO JOIN THE TABLE IN WAVE 5 AND THEY ARE WAVE 6's DEBT, not this wave's subject. They
+  // shipped with two casts and no row here, so a second cast to either in any source file was green,
+  // which is the exact hole every row above exists to close. They are added in the wave that noticed
+  // because the alternative is a brand with no scan, which SCP-04's own mechanism calls the
+  // fabrication being a CI failure rather than a compile error.
+  //
+  // THEIR DECLARER AND THEIR MINT ARE ONE FILE, which is new in this table and is why the symbol rule
+  // below filters on `f !== brand.declares`: both brands are `declare const unique symbol`s inside
+  // `sdk/execute_extension.ts` rather than in a `types/` module, because the invoker and the types it
+  // mints are published from the same entry and the brand keys never leave that file either way.
+  {
+    type: 'ExtensionRun',
+    symbol: 'EXTENSION_RUN',
+    declares: 'sdk/execute_extension.ts',
+    mint: 'sdk/execute_extension.ts',
+  },
+  {
+    type: 'ExtensionResult',
+    symbol: 'EXTENSION_RESULT',
+    declares: 'sdk/execute_extension.ts',
+    mint: 'sdk/execute_extension.ts',
+  },
 ] as const
 
 const MINT = BRANDS[0].mint

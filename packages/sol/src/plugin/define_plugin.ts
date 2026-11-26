@@ -219,7 +219,10 @@ export function definePlugin(spec: PluginSpec): PluginProviderConstructor {
         case 'authorizer': {
           const { default: AuthorizerRegistry } =
             await import('./unpublished/authorizer_registry.js')
-          ;(await this.app.container.make(AuthorizerRegistry)).register(entry)
+          // Thread the plugin's own name so PLT-01's mint at invocation time knows whom it is
+          // minting for. This was the one seam of the five that registered without a name, and the
+          // identity used to arrive through the execution scope PLT-01 deletes.
+          ;(await this.app.container.make(AuthorizerRegistry)).register(entry, name)
           return
         }
         case 'middleware': {

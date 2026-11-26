@@ -78,6 +78,7 @@
 | `./plugin` | `SatelliteProviderContract` | `src/sdk/contract.ts` | `./sdk` | signature |
 | `./plugin` | `TenantModelContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./plugin` | `TenantStatus` | `src/types/contracts.ts` | `./types` | signature |
+| `./plugin` | `PluginCapabilities` | `src/types/plugin_capabilities.ts` | `./types` | signature |
 | `./sdk` | `BackupMetadata` | `src/types/backup.ts` | `./types` | signature |
 | `./sdk` | `CloneResult` | `src/types/backup.ts` | `./types` | signature |
 | `./sdk` | `TenantMetadata` | `src/types/contracts.ts` | `./types` | signature |
@@ -88,6 +89,7 @@
 | `./sdk` | `IsthmusGuardTrippedPayload` | `src/types/isthmus.ts` | `./types` | signature |
 | `./sdk` | `IsthmusPillar` | `src/types/isthmus.ts` | `./types` | signature |
 | `./sdk` | `IsthmusSeverity` | `src/types/isthmus.ts` | `./types` | signature |
+| `./sdk` | `PluginCapabilities` | `src/types/plugin_capabilities.ts` | `./types` | signature |
 | `./sdk` | `ScopeAdmissionSet` | `src/types/scope.ts` | `./types` | signature |
 | `./sdk` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |
 | `./testing` | `EachOptions` | `src/types/contracts.ts` | `./types` | signature |
@@ -99,6 +101,7 @@
 | `./testing` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |
 | `./types` | `FailurePolicy` | `src/contracts/failure_policy.ts` | `./observability` | signature |
 | `./types` | `IsolationDriverName` | `src/isolation/driver.ts` | `./isolation` | signature |
+| `./types` | `PluginName` | `src/sdk/brands.ts` | `./sdk` | signature |
 | `./types` | `TenantBackupHookContext` | `src/sdk/hook_registry.ts` | `./sdk` | signature |
 | `./types` | `TenantCloneHookContext` | `src/sdk/hook_registry.ts` | `./sdk` | signature |
 | `./types` | `TenantHookContext` | `src/sdk/hook_registry.ts` | `./sdk` | signature |

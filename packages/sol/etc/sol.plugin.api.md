@@ -306,7 +306,7 @@ export function serializePluginPermissions(permissions: readonly PluginPermissio
 export const TENANT_MIDDLEWARE_CONTRACT_VERSION = 1;
 
 // @public
-export type TenantAuthorizer = (ctx: HttpContext, tenant: TenantModelContract) => AuthorizerDecision | Promise<AuthorizerDecision>;
+export type TenantAuthorizer = (ctx: HttpContext, tenant: TenantModelContract, caps: PluginCapabilities) => AuthorizerDecision | Promise<AuthorizerDecision>;
 
 // @public
 export interface TenantAuthorizerEntry {

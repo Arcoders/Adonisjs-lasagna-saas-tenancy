@@ -107,6 +107,7 @@ export interface ExecuteExtensionOptions {
     failOpen?: boolean;
     getRedis?: () => Promise<RateLimitRedis>;
     label: string;
+    plugin?: PluginName;
     // (undocumented)
     rateLimit?: {
         limit: number;
@@ -141,17 +142,24 @@ export abstract class ExtensionRegistry<TName extends string, TStored, TEntry = 
 }
 
 // @public
-export interface ExtensionResult<T> {
-    // (undocumented)
+export interface ExtensionResult<T> extends ExtensionResultSurface<T> {
     readonly [EXTENSION_RESULT]: 'ExtensionResult';
+}
+
+// @public
+export interface ExtensionResultSurface<T> {
     // (undocumented)
     readonly value: T;
 }
 
 // @public
-export interface ExtensionRun {
-    // (undocumented)
+export interface ExtensionRun extends ExtensionRunSurface {
     readonly [EXTENSION_RUN]: 'ExtensionRun';
+}
+
+// @public
+export interface ExtensionRunSurface {
+    readonly caps: PluginCapabilities;
     // (undocumented)
     complete<T>(value: T): ExtensionResult<T>;
     // (undocumented)

@@ -1,6 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { AuthorizerName } from '../sdk/brands.js'
 import type { TenantModelContract } from '../types/contracts.js'
+import type { PluginCapabilities } from '../types/plugin_capabilities.js'
 
 /**
  * The tenant-access authorizer chain, as a plugin author writes one.
@@ -29,10 +30,23 @@ export type AuthorizerDecision =
   | { readonly allow: true }
   | { readonly allow: false; readonly reason?: string }
 
-/** The decision function a plugin author registers. */
+/**
+ * The decision function a plugin author registers.
+ *
+ * PLT-01'S THIRD PARAMETER IS WHAT FORCES THE INVOKER, AND IT DOES NOT FORCE THE AUTHOR. Calling a
+ * two-parameter entry with three arguments is TS2554, so the closure in `authorizer_registry.ts`
+ * cannot invoke without minting; a two-parameter body `(_ctx, _tenant) => ({ allow: true })` stays
+ * assignable to this type under TypeScript's arity rule and builds a real entry through the
+ * `authorizer()` builder. That asymmetry was compiled by step 0c of the audit on 2026-09-15 and is
+ * recorded in PLT-01's mechanism: an author who ignores `caps` compiles and holds an object that can
+ * do nothing, which is the fail posture rather than a compile error. The one spelling that would
+ * bind the author too, a verdict brand only `caps.allow()` and `caps.deny()` can mint, is
+ * `10-platform.md` section 7 decision 4's option not taken.
+ */
 export type TenantAuthorizer = (
   ctx: HttpContext,
-  tenant: TenantModelContract
+  tenant: TenantModelContract,
+  caps: PluginCapabilities
 ) => AuthorizerDecision | Promise<AuthorizerDecision>
 
 /**

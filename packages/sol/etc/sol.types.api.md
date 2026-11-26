@@ -108,6 +108,9 @@ export interface EachOptions {
 }
 
 // @public
+export type FunnelAccess = 'granted' | 'denied';
+
+// @public
 export function isKnownTenantStatus(s: string): s is TenantStatus;
 
 // @public
@@ -437,6 +440,19 @@ export type PlatformSource = {
 };
 
 // @public
+export interface PluginCapabilities extends PluginGrants {
+    readonly [PLUGIN_CAPABILITIES]: 'PluginCapabilities';
+}
+
+// @public
+export interface PluginGrants {
+    readonly hostSingletons: FunnelAccess;
+    readonly plugin: PluginName | undefined;
+    readonly sensitiveCapabilities: FunnelAccess;
+    readonly tenantPlane: TenantPlaneAccess;
+}
+
+// @public
 export interface PluginLimitsConfig {
     authorizerDeadlineMs?: number;
     maxAuthorizers?: number;
@@ -716,6 +732,9 @@ export interface TenantModelContract<TMeta extends object = TenantMetadata> {
 
 // @public
 export type TenantNullMeaning = (typeof TENANT_NULL_MEANINGS)[number];
+
+// @public
+export type TenantPlaneAccess = 'read-write' | 'read-only';
 
 // @public (undocumented)
 export type TenantRefusalReason = (typeof TENANT_REFUSAL_REASONS)[number];

@@ -499,6 +499,35 @@ export const REGISTER = [
     // debt rather than implied: no gate runs a campaign to completion, and none is scheduled to.
     why: "runs every mutant campaign's --dry-run and holds the thirteen against a floor, so a campaign that has stopped measuring what it names is a red run rather than a line somebody reads. 32 self-test cases, and the three campaigns of 2026-10-31 gained the flag in the same commit",
   },
+  {
+    file: 'check-plugin-capability-mint.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // PLT-01'S GUARD FIELD IS UNSATISFIABLE AS WRITTEN IN THE WAVE THAT LANDS IT, which is why this
+    // row exists rather than a scan with a shorter docblock. The field asks that the mint be called
+    // from exactly the set of invocation sites derived from the builder surface, and its own
+    // correction of 2026-09-15 then says the scan "cannot go green before" middleware and the
+    // data-change subscriber are routed through the invoker too. `20-execution.md`'s wave 5 leaves
+    // both "named as residue". A scan written to pass over that is the inert guard this bundle is
+    // named after; a ledger is the third answer and it is the shape `raw-transaction.debt.json`
+    // already has.
+    //
+    // THE SEAM SET IS DERIVED FROM THE DISPATCHER AND NOT LISTED HERE, which is the half that makes
+    // the invariant's real property enforceable from today: a new callback type added to
+    // `definePlugin` is neither routed nor declared, so it is red on its first run. A table in the
+    // gate would be a second declaration of the builder surface, and the day the two disagreed the
+    // gate would be measuring itself.
+    //
+    // ITS OWN SELF-TEST CAUGHT TWO DEFECTS IN IT AND THE SECOND IS THE ONE TO READ. The arm reader
+    // matched `(case|default)` as TEXT, and every arm of the real dispatcher opens with
+    // `const { default: Registry } = await import(...)`, so the destructuring was read as an arm,
+    // the first seam lost its module to it and the seam kinds came back as one label and two nulls.
+    // A switch arm is a statement at depth one; a binding pattern is not. The reader tracks brace
+    // depth now and a case pins that. The first version also parsed `process.version` for a minor
+    // number and refused Node 24.15.0 as too old, where every other guard here tests the PROPERTY
+    // that makes the floor matter, `import.meta.main === undefined`.
+    why: "PLT-01's scan, six rules over `packages/sol/src` with comments and string literals blanked, because every docblock in wave 5 names `pluginScope` in order to explain why it is gone and a text scan would report its own explanation. Rule 1 derives the seam set AND each seam's invoking module from `define_plugin.ts`'s `switch (entry.kind)`, by reading the stripped copy for structure and the raw copy for the string literals, which works because the blanker preserves offsets one for one; an unreadable dispatcher or an empty seam set is a violation rather than a quiet pass, which is `check-isthmus-pillar.mjs`'s failure mode and one this repository has paid for. Rule 2 holds every seam against `plugin-capability-mint.debt.json` in BOTH directions: routed-and-declared is red, unrouted-and-undeclared is red, and a row for a seam the dispatcher does not have is red. Rule 3 holds `enterPluginInvocation` to MINT_CALLERS both ways, because the mint and the entry are one act so a second caller is a second way to install a capability and a stale entry widens the allowed set for free. Rule 4 is `10-platform.md` section 5's acceptance by absence: `pluginScope` names nothing in code. Rule 5 is its other bullet, held literally: every `new AsyncLocalStorage<T>` has its `T` resolved to the interface it names and a `trusted` member on that interface is a violation. Rule 6 is the one failure the arrangement can still have: a routed module whose SECOND invoker call passes no `plugin` runs unattributed and installs no pin, which rule 2's once-per-module question cannot see. WHAT IT CANNOT DO: rule 5 cannot judge whether a differently spelled member is a trust flag in disguise, and PLT-01's block says in those words that the tenant-plane posture is one bit however it is spelled; what the rule holds is that the bit is derived from a declaration rather than decided once at scope entry. 47 self-test cases, and the six rules were watched going red against the REAL package six ways, each restored by the inverse edit. RULE 5 SURVIVED THE FIRST OF THOSE SIX and the repair is in the gate: its member reader read ONE interface body and stopped, so a `trusted` member planted on `PluginGrants` was invisible, `PluginCapabilities` being `extends PluginGrants` plus the brand. The split PLT-01 introduced to make the mint's annotation load bearing is exactly what hid the flag one `extends` away from the only place the rule looked, which is a gate reporting green over its whole subject. The reader walks the base list now, cycle-safe, and five cases pin it",
+  },
 
   // Runs here and in the per-wave line. It is NOT a lighter obligation: it passes or the run fails,
   // which is what closes the demotion route a closing round found, where moving a row out of
