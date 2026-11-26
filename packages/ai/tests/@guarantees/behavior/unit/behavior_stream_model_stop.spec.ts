@@ -9,6 +9,11 @@ import type {
   ProviderOutcome,
 } from '../../../../src/egress/provider_circuit.js'
 import { STOP_EVENT } from '../../../../src/egress/wire/stop_reason.js'
+import {
+  __resetAiGuardCounters,
+  __resetAiGuardRateLimit,
+  __setAiGuardDispatcherForTests,
+} from '../../../../src/guards/ai_guard_audit.js'
 import type { AiStopDisposition } from '../../../../src/egress/wire/stop_reason.js'
 import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 import {
@@ -178,5 +183,88 @@ test.group('the model stop reason | it costs a client nothing', () => {
     // emits one anyway must not turn a good answer into an abort.
     const { result } = await run([text('done'), stop('normal', 'end_turn')])
     assert.equal(result.outcome, 'completed')
+  })
+})
+
+test.group('C3: a provider-supplied disposition is checked before it is used as a key', (group) => {
+  const tripped: { id: string; metadata: Record<string, unknown> }[] = []
+
+  group.each.setup(() => {
+    tripped.length = 0
+    __resetAiGuardCounters()
+    __resetAiGuardRateLimit()
+    __setAiGuardDispatcherForTests(async (payload) => {
+      tripped.push({
+        id: payload.id,
+        metadata: (payload.metadata ?? {}) as Record<string, unknown>,
+      })
+    })
+  })
+  group.each.teardown(() => {
+    __setAiGuardDispatcherForTests(undefined)
+    __resetAiGuardCounters()
+    __resetAiGuardRateLimit()
+  })
+
+  /** A host provider's stop frame, with a word the contract TYPE admits and the union does not. */
+  const hostStop = (word: string, raw: string): StreamFragment => ({
+    data: raw,
+    tokens: 0,
+    event: STOP_EVENT,
+    stopReason: word as AiStopDisposition,
+  })
+
+  test('a word outside the union is `unknown`, not a clean end', async ({ assert }) => {
+    // `content_filter` is a WIRE key in `OPENAI_FINISH_REASONS` and not a member of
+    // `AiStopDisposition`, which is a vocabulary this seam never consulted. The spine indexed
+    // `ABORT_REASON_BY_STOP`, an object literal, with whatever arrived: a word outside the
+    // union answered `undefined`, the frame read as a clean end, and the chat controller wrote
+    // `outcome: 'completed', reason: null` for a request the model had REFUSED.
+    const { result } = await run([text('partial'), hostStop('content_filter', 'content_filter')])
+
+    assert.equal(result.outcome, 'aborted')
+    if (result.outcome === 'aborted') assert.equal(result.reason, 'model_stop_unknown')
+  })
+
+  test('a hostile key puts no Function on the run', async ({ assert }) => {
+    // The other half of trusting an annotation on a host-supplied value. An object literal
+    // answers `'constructor'` with a function, so the spine would have taken a `Function` as
+    // its abort reason and written it to an audit row. `classifyStopReason` took the
+    // hostile-key posture ten lines away, on wire text from the same providers, for exactly
+    // this reason.
+    for (const key of ['constructor', '__proto__', 'toString']) {
+      const { result } = await run([text('x'), hostStop(key, key)])
+      assert.equal(result.outcome, 'aborted', key)
+      if (result.outcome === 'aborted') {
+        assert.equal(result.reason, 'model_stop_unknown', key)
+        assert.isString(result.reason, key)
+      }
+    }
+  })
+
+  test('a stop frame’s own word is stripped before it reaches guard metadata', async ({
+    assert,
+  }) => {
+    // Location `:850`. `sanitizeStopReason` existed and had NO production caller outside the
+    // module declaring it: the two shipped SSE parsers bound their own word, and every provider
+    // those two do not cover, which is any host contract implementation, did not. So the
+    // vendor's raw text reached guard metadata unbounded and unstripped.
+    await run([text('a'), hostStop('refused', 'I will not help with that.\nSorry.')])
+
+    const trip = tripped.find((entry) => entry.id === 'guard.ai_model_stop_unexpected')
+    assert.isDefined(trip, 'a refusal trips the guard')
+    const word = String(trip?.metadata.stopReason ?? '')
+    assert.match(word, /^[a-z0-9_-]*$/, 'the prose, the capitals and the newline are all gone')
+    assert.notInclude(word, 'Sorry')
+    assert.notInclude(word, '\n')
+  })
+
+  test('a declared disposition still means what the map says', async ({ assert }) => {
+    // The anti-inert half. Every rule above REFUSES, so a seam that mapped every word to
+    // `unknown` would pass all three and lose the four reasons the operator's next move
+    // differs for. `ABORT_REASON_BY_STOP` is kept exactly as it was, which is why.
+    const { result } = await run([text('a'), stop('truncated', 'max_tokens')])
+    assert.equal(result.outcome, 'aborted')
+    if (result.outcome === 'aborted') assert.equal(result.reason, 'model_truncated')
   })
 })

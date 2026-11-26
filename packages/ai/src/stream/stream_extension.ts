@@ -38,7 +38,13 @@ import type {
   ProviderCircuitSeam,
 } from '../egress/provider_circuit.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
-import { STOP_EVENT, isFatalStop, sanitizeModelVersion } from '../egress/wire/stop_reason.js'
+import {
+  STOP_EVENT,
+  isFatalStop,
+  isStopDisposition,
+  sanitizeModelVersion,
+  sanitizeStopReason,
+} from '../egress/wire/stop_reason.js'
 import type { AiStopDisposition } from '../egress/wire/stop_reason.js'
 import { reserveCostPlan, type CallHold } from '../cost/cost_gate.js'
 import type { CostPlan, CostProgress } from '../cost/cost_gate.js'
@@ -285,6 +291,70 @@ export type StreamAbortReason =
  * quietly reads as a clean end, which is precisely the failure this whole item
  * exists to remove. `normal` maps to `undefined`: nothing to report.
  */
+/**
+ * The brand key, NOT exported, so a {@link NormalizedFragment} cannot be produced outside this
+ * module except through an `as` cast. The cast is the one route back and is what
+ * `check-ai-normalized-fragment-mint.mjs` reads, on the footing every brand in this package has.
+ */
+declare const NORMALIZED: unique symbol
+
+/**
+ * A fragment whose host-supplied fields have been checked, which is C3 (D2-I5).
+ *
+ * ## THE DEFECT: A TRUSTED DECLARATION USED AS A KEY
+ *
+ * `StreamFragment.stopReason` is typed `AiStopDisposition` and a HOST provider fills it in. The
+ * annotation is a claim the compiler believes and nothing verifies, so the spine indexed
+ * {@link ABORT_REASON_BY_STOP} -- an object literal -- with whatever word arrived: a word outside
+ * the union answered `undefined` and the frame read as a CLEAN END, and `'constructor'` answered
+ * with a function. A host provider yielding `stopReason: 'content_filter'` resolved `completed`
+ * and the chat controller wrote `outcome: 'completed', reason: null` for a request the model had
+ * refused.
+ *
+ * The map is kept exactly as it was, which is the other half of the fix: it is an exhaustive
+ * `Record<AiStopDisposition, ...>`, so what a disposition MEANS stays a compile-forced decision,
+ * and only the adoption of the word is new.
+ *
+ * ## IT ALSO BOUNDS THE STOP FRAME'S `data`, which is location `:850`
+ *
+ * `sanitizeStopReason` existed and had no production caller outside the module that declares it:
+ * the two shipped SSE parsers sanitize, and every provider those two do not cover -- a host's own
+ * contract implementation -- did not, so the vendor's raw word reached guard metadata unbounded
+ * and unstripped. That is the same sentence `sanitizeModelVersion`'s docblock already makes about
+ * the 128-character bound existing twice inside two parsers and nowhere on the seam, and the
+ * answer is the same: apply it where a fragment is ADOPTED.
+ *
+ * `data` is sanitized ONLY on a stop frame. On every other frame it is the answer, and
+ * stripping it to `[a-z0-9_-]` would be the output gate's job done wrongly by the wrong file.
+ */
+export type NormalizedFragment = StreamFragment & { readonly [NORMALIZED]: 'adopted' }
+
+/**
+ * THE SOLE CONSTRUCTOR. Adopt one raw fragment from a provider.
+ *
+ * Three host-supplied fields are checked here and nowhere else: `stopReason` against the
+ * disposition vocabulary, `modelVersion` against its column bound, and a stop frame's `data`
+ * against the character set a guard metadata value may carry. Everything downstream takes a
+ * `NormalizedFragment`, so the one site that uses a disposition as a KEY cannot be reached
+ * without the membership check having run.
+ */
+function adoptFragment(raw: StreamFragment): NormalizedFragment {
+  const stopReason = isStopDisposition(raw.stopReason) ? raw.stopReason : undefined
+  const isStop = raw.event === STOP_EVENT
+  return {
+    ...raw,
+    // A word that is NOT a disposition becomes `unknown` rather than disappearing, because a
+    // control frame this package cannot read is exactly the case that must not resolve as a
+    // clean end. A provider that reports NOTHING keeps the absence, which is the only honest
+    // reading: it has told us nothing to act on, and it never emits the frame either.
+    ...(raw.stopReason === undefined ? {} : { stopReason: stopReason ?? 'unknown' }),
+    ...(isStop ? { data: sanitizeStopReason(raw.data) } : {}),
+    ...(raw.modelVersion === undefined
+      ? {}
+      : { modelVersion: sanitizeModelVersion(raw.modelVersion) ?? '' }),
+  } as NormalizedFragment
+}
+
 const ABORT_REASON_BY_STOP: Record<AiStopDisposition, StreamAbortReason | undefined> = {
   normal: undefined,
   truncated: 'model_truncated',
@@ -985,15 +1055,20 @@ export default class StreamExtensionService {
    * fragments) still commits, so an empty stream resolves completed.
    */
   async #pump(run: StreamRun, produce: StreamProducer, signal: AbortSignal): Promise<void> {
-    for await (const fragment of produce(signal)) {
+    for await (const raw of produce(signal)) {
       if (signal.aborted) break
-      // Read the reported model off the RAW fragment, before the output gate, so a
+      // C3 (D2-I5). ADOPTED FIRST, and nothing below this line sees the provider's own object.
+      // Three fields a host fills in are checked in `adoptFragment` and nowhere else, which is
+      // what stops the one site that uses a disposition as a KEY from being reachable with a
+      // word nobody checked.
+      const fragment = adoptFragment(raw)
+      // Read the reported model off the ADOPTED fragment, before the output gate, so a
       // host redactor that rewrites or drops a fragment cannot erase the record of
       // which model answered. It is provider metadata, never content.
-      // Bounded HERE rather than once per adapter: the two shipped SSE parsers had
+      // Bounded at ADOPTION rather than once per adapter: the two shipped SSE parsers had
       // the bound and every other provider -- a host's own contract implementation --
       // did not, and the audit column it lands in is a varchar(255).
-      run.modelVersion ??= sanitizeModelVersion(fragment.modelVersion)
+      run.modelVersion ??= fragment.modelVersion === '' ? undefined : fragment.modelVersion
       // Time to first fragment, measured on the RAW fragment before the output gate, for
       // the same reason the model version is: a host redactor that drops a fragment must
       // not be able to make a healthy provider look like it never answered.
@@ -1092,8 +1167,11 @@ export default class StreamExtensionService {
    */
   async #onStopFragment(
     run: StreamRun,
-    fragment: StreamFragment
+    fragment: NormalizedFragment
   ): Promise<'continue' | 'abort' | 'refuse'> {
+    // A `NormalizedFragment` AND NOT A `StreamFragment`, which is what makes the membership
+    // check unskippable: this method is where a host-supplied word is used as a KEY, and a raw
+    // fragment is not assignable to the parameter.
     const disposition = fragment.stopReason ?? 'unknown'
     const reason = ABORT_REASON_BY_STOP[disposition]
     if (reason === undefined) return 'continue' // a clean end, reported for no reason
@@ -1104,6 +1182,10 @@ export default class StreamExtensionService {
         // The vendor's own word, sanitized and bounded by the classifier. It is the
         // whole value of the `unknown` arm: "a reason we do not know" is useless to
         // whoever has to classify it, and `pause_turn_v2` is an afternoon's work.
+        // SANITIZED AT ADOPTION, which is location `:850`. `sanitizeStopReason` had no
+        // production caller outside the module declaring it: the two shipped parsers bound
+        // their own word and every host contract implementation did not, so the vendor's raw
+        // text reached guard metadata unbounded and unstripped.
         metadata: { disposition, stopReason: fragment.data },
       })
       if (!run.committed) {

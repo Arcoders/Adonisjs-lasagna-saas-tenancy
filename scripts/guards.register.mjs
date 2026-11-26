@@ -2647,6 +2647,36 @@ export const REGISTER = [
     why: "B6's scan half, and the invariant's own \"enforced by the type system alone\" claim is withdrawn in its text, so this is what stands in its place: `options` is the function parameter and stays in scope for the whole of `multitenancyAiRoutes`, and the `as any` the router's typings require is exactly the construct that makes `(group as any).use(options.middleware)` compile. RULE 1 READS THE SINK RATHER THAN THE SOURCE, inverted from the invariant's wording for the reason above: every `.use(` call in `boot/routes.ts` must be handed an identifier that a gate's destructuring bound to `chain`, and the allowed set is DERIVED from those destructurings rather than listed, so renaming the local is free (it is one of B6's own null mutants) and handing the sink a re-widened value, a locally assembled array or nothing at all is red. RULE 2 refuses a read of `middleware` or `handoffMiddleware` anywhere but inside a gate's argument list, off the AST rather than the text, because this file legitimately discusses `options.middleware` in two comments and a text rule would need an exemption, which is a door. RULE 3 IS THE ANTI-INERT ARM AND IT IS A RULE: both gates called, both chains bound, at least two sinks, because the two chains are the guarded group and the anonymous handoff. Without it a renamed gate or a moved mount makes rule 1 vacuous and silent, which is the failure mode this script was written around rather than one it inherited. WATCHED RED AGAINST THE REAL FILE, not only the fixture: restoring `;(group as any).use(options.middleware)` at `boot/routes.ts` turned rules 1 and 2 red together, both naming line 245, and the inverse edit restored it. WHAT IT CANNOT DO, in those words: one file deep, so a chain assembled inside a helper module is outside its jurisdiction; member expressions rather than value tracking, so a destructured alias of `options` taken before the gate call is a spelling it does not see; and the router's own handling of a falsy entry stays unverified, deliberately, the parse being designed not to depend on it. 16 self-test cases, four of them the null mutants B6 names and five of them rule 3's arms, with the real module judged last",
   },
   {
+    file: 'check-ai-normalized-fragment-mint.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 04-carrier.md, C3 (D2-I5)",
+    // THE DEFECT WAS A TRUSTED ANNOTATION, which is worth stating because no scan would have
+    // found it. `StreamFragment.stopReason` is typed `AiStopDisposition` and a HOST provider
+    // fills it in, so the compiler believes a declaration nothing verifies; the spine then
+    // indexed `ABORT_REASON_BY_STOP`, an object literal, with whatever arrived. A word outside
+    // the union answered `undefined` and the frame read as a CLEAN END, so the chat controller
+    // wrote `outcome: 'completed', reason: null` for a request the model had refused, and
+    // `'constructor'` answered with a function. Ten lines from that index `classifyStopReason`
+    // already took the hostile-key posture with a `Map`, on wire text from the same providers.
+    //
+    // RULE 2 IS THE ONE THE TYPES CANNOT HAVE. `#onStopFragment` takes a `NormalizedFragment`, so
+    // the one site that uses a disposition as a key is unreachable without the adoption; what no
+    // type says is whether the adoption still CHECKS. A mint that stopped calling
+    // `isStopDisposition` satisfies every type and every call site, and three behavioural cases
+    // would be the only thing left to notice.
+    //
+    // AND RULE 2 ALSO HOLDS A FUNCTION THAT HAD NO PRODUCTION CALLER AT ALL. `sanitizeStopReason`
+    // was exported from the module that declares it and called only inside it: the two shipped
+    // SSE parsers bound their own word, and every provider those two do not cover, which is any
+    // host contract implementation, did not. So the vendor's raw text reached guard metadata
+    // unbounded and unstripped, which is location `:850` and is an R4 the invariant repairs by
+    // giving the function the seam it was written for.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit.
+    why: "C3's scannable half, three rules over `packages/ai/src` and `packages/ai/tests` with comments AND string literals blanked. RULE 1 holds `as NormalizedFragment` at exactly ONE cast, inside `adoptFragment`, and bans the brand symbol elsewhere, in both directions: zero casts means nothing is adopted and the brand is a label, two means a second route to an adopted fragment and the trusted annotation is back. RULE 2 reads the mint's BODY for all three host-supplied fields, the membership predicate, the stop word's strip and the model version's bound, each of which a type would let go silently. RULE 3 holds that `#pump` adopts exactly once at the top of its loop and binds the provider's object as `raw`: zero adoptions typechecks everywhere except the stop-frame call, two would re-strip an already-stripped word, and a loop that calls the raw fragment `fragment` invites the next reader to use it where the brand only refuses the one call site that takes the branded type. `ABORT_REASON_BY_STOP` is kept exactly as it was and is deliberately NOT a subject here: it is an exhaustive `Record<AiStopDisposition, ...>`, so what a disposition MEANS is still the compiler's, and only the adoption of the word is new. WHAT IT CANNOT DO: it reads text over one module, and it says nothing about whether `sanitizeStopReason` strips the right characters, which is held by a behavioural case asserting the guard metadata value against `[a-z0-9_-]`. 14 self-test cases, one pinning that a cast inside a string literal is not a cast",
+  },
+  {
     file: 'check-ai-pump-single-exit.mjs',
     state: ACTIVE,
     selfTest: true,

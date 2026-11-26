@@ -113,6 +113,55 @@ const TOOL_CALL_STOP_REASONS: Record<AiWireDialect, ReadonlySet<string>> = {
   openai: new Set(['tool_calls', 'function_call']),
 }
 
+/**
+ * Which words ARE dispositions, as a total `Record` over the union, which is C3 (D2-I5)'s half
+ * of this file.
+ *
+ * ## THE DEFECT: A TRUSTED DECLARATION USED AS A KEY
+ *
+ * `StreamFragment.stopReason` is typed `AiStopDisposition`, and a HOST provider supplies it: a
+ * contract implementation this package does not see can put any string there and the compiler
+ * believes the annotation. The spine then used that value to index `ABORT_REASON_BY_STOP`, an
+ * object literal, so a word outside the union answered `undefined` and the frame read as a clean
+ * end -- and `'constructor'` answered with a FUNCTION. Ten lines from that index,
+ * `classifyStopReason` already takes the hostile-key posture with a `Map`, for exactly this
+ * reason, on wire text from the same providers.
+ *
+ * ## A `Record` AND NOT AN `as const` ARRAY, which diverges from the analysis
+ *
+ * C3 asks for a new `AI_STOP_DISPOSITIONS` array with `AiStopDisposition` derived from it. That
+ * publishes a second name for a vocabulary the union already is, and `AiStopDisposition` is
+ * exported from two entries, so the type's printed form moves in both goldens to buy a name
+ * nothing else needs.
+ *
+ * A total `Record` keyed on the union holds the drift in BOTH directions with no new surface: a
+ * member added to the union is a compile error here, and a key that is not a member is a compile
+ * error too. The array form holds only the second, because `Exclude`-style checks cannot hold the
+ * first without an unused type alias. It is also the device this file already uses twice, at
+ * `STOP_FATALITY` and `TOOL_CALL_STOP_REASONS`.
+ */
+const STOP_DISPOSITION_MEMBERS: Record<AiStopDisposition, true> = {
+  normal: true,
+  truncated: true,
+  paused: true,
+  refused: true,
+  unknown: true,
+  tool_calls_empty: true,
+}
+
+const STOP_DISPOSITIONS: ReadonlySet<string> = new Set(Object.keys(STOP_DISPOSITION_MEMBERS))
+
+/**
+ * Whether a host-supplied word is a disposition this package knows.
+ *
+ * A `ReadonlySet` and not an `in` test or an object lookup, which is the whole point: the two
+ * vocabularies above it take the same posture and say so, because `'constructor'` and
+ * `'__proto__'` answer on an object literal and answer with values that are not dispositions.
+ */
+export function isStopDisposition(raw: unknown): raw is AiStopDisposition {
+  return typeof raw === 'string' && STOP_DISPOSITIONS.has(raw)
+}
+
 /** Classify one dialect's stop reason. Total: anything unlisted is `'unknown'`. */
 export function classifyStopReason(dialect: AiWireDialect, raw: string): AiStopDisposition {
   const table = dialect === 'anthropic' ? ANTHROPIC_STOP_REASONS : OPENAI_FINISH_REASONS
