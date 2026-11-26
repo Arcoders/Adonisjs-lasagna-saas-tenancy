@@ -407,7 +407,7 @@ export function httpStreamTarget(ctx: HttpContext): StreamTarget {
  * (`committed`, `heartbeat`, `reason`, `preflightError`) are the only writable ones,
  * so the state machine is easy to follow: exactly those four move.
  */
-interface StreamRun {
+class StreamRun {
   readonly tenantId: string
   readonly target: StreamTarget
   readonly writer: SseWriter
@@ -427,7 +427,6 @@ interface StreamRun {
   preamblePending: boolean
   committed: boolean
   heartbeat: ReturnType<typeof setInterval> | undefined
-  reason: StreamAbortReason | undefined
   preflightError: StreamPreflightError | undefined
   /** First non-empty `modelVersion` a fragment reported; providers repeat it, we keep the first. */
   modelVersion: string | undefined
@@ -435,6 +434,100 @@ interface StreamRun {
   ttfbMs: number | undefined
   /** Set when the failure is attributable to the provider, so the circuit hears about it. */
   failureCode: AIErrorCode | undefined
+
+  /**
+   * Why this stream stopped, or `undefined` for a clean end.
+   *
+   * ## A GETTER, WHICH IS C6 (D2-I7)
+   *
+   * It was a plain mutable field and EIGHT lines assigned it. Four of those are exits from the
+   * pump, and two of the four were correct only by accident: a terminal stop frame, where the
+   * provider was about to end anyway, and a socket write failure, where the disconnect signal
+   * fires for the same reason the write failed. The other two, a rejected fragment and a failed
+   * preamble write, were simply wrong: the pump `break`s, the producer's own signal never fires,
+   * and the provider call it is still inside keeps running.
+   *
+   * The getter is what makes all eight stop compiling, so there is no way to set a reason that
+   * is not one of the two mutators below, and leaving the pump cancels the call because the one
+   * mutator the pump may use does it.
+   */
+  #reason: StreamAbortReason | undefined
+
+  get reason(): StreamAbortReason | undefined {
+    return this.#reason
+  }
+
+  constructor(fields: StreamRunFields) {
+    this.tenantId = fields.tenantId
+    this.target = fields.target
+    this.writer = fields.writer
+    this.pipeline = fields.pipeline
+    this.disconnect = fields.disconnect
+    this.budget = fields.budget
+    this.composed = fields.composed
+    this.reservation = fields.reservation
+    this.cost = fields.cost
+    this.heartbeatMs = fields.heartbeatMs
+    this.dialedAt = fields.dialedAt
+    this.preamble = fields.preamble
+    this.preamblePending = fields.preamble !== undefined
+    this.committed = false
+    this.heartbeat = undefined
+    this.preflightError = undefined
+    this.modelVersion = undefined
+    this.ttfbMs = undefined
+    this.failureCode = undefined
+  }
+
+  /**
+   * THE PUMP'S ONE WAY OUT: record why, and cancel the provider call.
+   *
+   * The abort is the half the pump never had. `run.budget` is the controller composed into the
+   * signal the producer is iterating, so aborting it is what tells the provider adapter to stop
+   * reading; `break`ing out of a `for await` only stops consuming, and an HTTP stream nobody is
+   * consuming is an HTTP stream still arriving. One exit did abort, the budget one, and it was
+   * the only one.
+   *
+   * It is idempotent on purpose. `#pump` ends by calling `#commit` and writing the preamble on
+   * every path including the broken ones, so a second exit reached on the way out must not
+   * overwrite the first reason with a consequence of it.
+   */
+  endPump(reason: StreamAbortReason): void {
+    if (this.#reason !== undefined) return
+    this.#reason = reason
+    this.budget.abort()
+  }
+
+  /**
+   * Record a reason WITHOUT cancelling, for the three sites outside the pump.
+   *
+   * They are outside it because by the time they run the pump has already returned: the
+   * post-`runExtension` attribution, and the two arms of `#classifyCaught`. There is no provider
+   * call left to cancel, and aborting the budget there would be a signal fired at nobody.
+   *
+   * `check-ai-pump-single-exit.mjs` is what holds that this never appears inside `#pump`, because
+   * no type can say where a method is called from.
+   */
+  noteReason(reason: StreamAbortReason): void {
+    if (this.#reason !== undefined) return
+    this.#reason = reason
+  }
+}
+
+/** What a fresh {@link StreamRun} is built from. The collaborators, and nothing it decides itself. */
+interface StreamRunFields {
+  readonly tenantId: string
+  readonly target: StreamTarget
+  readonly writer: SseWriter
+  readonly pipeline: FragmentPipeline
+  readonly disconnect: { signal: AbortSignal; dispose: () => void }
+  readonly budget: AbortController
+  readonly composed: AbortSignal | undefined
+  readonly reservation: QuotaReservation
+  readonly cost: HeldCost | undefined
+  readonly heartbeatMs: number
+  readonly dialedAt: number
+  readonly preamble: StreamFragment | undefined
 }
 
 /** A placed currency hold: what was reserved, the plan it was reserved from, and what settled. */
@@ -594,10 +687,10 @@ export default class StreamExtensionService {
         }
       )
       if (run.reason === undefined && run.composed?.aborted) {
-        run.reason = attributeAbort(
-          options.livenessSignal,
-          run.disconnect.signal,
-          run.budget.signal
+        // OUTSIDE the pump: by the time this runs the pump has returned, so there is no
+        // provider call left to cancel and `noteReason` is what fits.
+        run.noteReason(
+          attributeAbort(options.livenessSignal, run.disconnect.signal, run.budget.signal)
         )
       }
     } catch (error) {
@@ -806,7 +899,11 @@ export default class StreamExtensionService {
   ): StreamRun {
     const disconnect = target.disconnect()
     const budget = new AbortController()
-    return {
+    // A CONSTRUCTOR AND NOT A LITERAL, which is C6: a `StreamRun` carries `#reason` privately, so
+    // there is no object literal shape that satisfies it and the eight assignments the pump and
+    // the catch used to make have nowhere to land. The fields it does not take are the ones it
+    // decides for itself, which is every one that used to be written as `undefined` here.
+    return new StreamRun({
       tenantId: options.tenant.id,
       target,
       writer: new SseWriter(target.sink, { lastEventId: options.lastEventId }),
@@ -819,15 +916,7 @@ export default class StreamExtensionService {
       heartbeatMs: options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
       dialedAt: Date.now(),
       preamble: options.preamble,
-      preamblePending: options.preamble !== undefined,
-      committed: false,
-      heartbeat: undefined,
-      reason: undefined,
-      preflightError: undefined,
-      modelVersion: undefined,
-      ttfbMs: undefined,
-      failureCode: undefined,
-    }
+    })
   }
 
   /**
@@ -921,18 +1010,27 @@ export default class StreamExtensionService {
       const admitted = run.pipeline.admit(fragment)
       if (admitted === null) {
         this.#commit(run)
-        run.reason = 'fragment_rejected'
+        // THE EXIT THIS LOCATION IS ABOUT. It set the reason and `break`d, so the producer's
+        // own signal never fired: `break` stops CONSUMING a `for await`, and an HTTP stream
+        // nobody is consuming is an HTTP stream still arriving. The output gate had refused
+        // these bytes as a leak and the provider went on sending them, metered, to a socket
+        // that would never see them.
+        run.endPump('fragment_rejected')
         break
       }
       this.#commit(run)
       if (!(await this.#writePreamble(run))) {
-        run.reason = 'client_disconnect'
+        run.endPump('client_disconnect')
         break
       }
       try {
         await run.writer.writeFragment(admitted)
       } catch {
-        run.reason = 'client_disconnect' // a broken socket write is a disconnect
+        // CORRECT ONLY BY ACCIDENT before this, which is the half C6 names: a broken socket
+        // write means the disconnect signal is about to fire for the same reason, so the
+        // provider call was cancelled by something else a moment later. The accident is
+        // removed rather than reasoned about.
+        run.endPump('client_disconnect') // a broken socket write is a disconnect
         break
       }
       run.pipeline.account(admitted)
@@ -954,8 +1052,8 @@ export default class StreamExtensionService {
       // anyone read them.
       await this.#settleCost(run)
       if (run.pipeline.budgetExhausted) {
-        run.budget.abort()
-        run.reason = 'budget'
+        // The one exit that already aborted, which is where `endPump`'s shape came from.
+        run.endPump('budget')
         break
       }
     }
@@ -1019,7 +1117,14 @@ export default class StreamExtensionService {
       }
     }
 
-    run.reason = reason
+    // `endPump` AND NOT `noteReason`, which is a DIVERGENCE from the analysis and the reason
+    // is the invariant's own sentence. C6 counts four sites outside the pump and this is one of
+    // them; there are three, because a stop frame that aborts IS an exit from the pump and
+    // "leaving it cancels the provider call" is what the invariant says. The analysis also calls
+    // this exit one of the two that are correct only by accident, and the accident is exactly
+    // that a provider which has just sent its stop frame was about to end anyway. Removing the
+    // accident means cancelling here like every other exit.
+    run.endPump(reason)
     return 'abort'
   }
 
@@ -1063,12 +1168,14 @@ export default class StreamExtensionService {
         : classifyProducerError(error)
       run.failureCode = providerHealthCode(run.preflightError)
     } else if (this.#isTimeoutError(error)) {
-      run.reason = 'timeout'
+      // OUTSIDE the pump: `#classifyCaught` runs from `#runStream`'s `catch`, after the pump
+      // has already thrown out. There is no call left to cancel.
+      run.noteReason('timeout')
       // Deliberately no `failureCode` here. A deadline that fires AFTER fragments were
       // flowing usually means the answer was long, not that the provider is sick, and
       // #observe reads the pre-first-fragment case off `reason` instead.
     } else {
-      run.reason = 'provider_error'
+      run.noteReason('provider_error')
       const code = error instanceof AIException ? error.aiCode : 'provider_error'
       // An untyped throw mid-stream goes to the one classifier. It used to map to a provider
       // outage by a literal written here, which is right for an ECONNRESET and wrong for the two

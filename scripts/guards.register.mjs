@@ -2647,6 +2647,28 @@ export const REGISTER = [
     why: "B6's scan half, and the invariant's own \"enforced by the type system alone\" claim is withdrawn in its text, so this is what stands in its place: `options` is the function parameter and stays in scope for the whole of `multitenancyAiRoutes`, and the `as any` the router's typings require is exactly the construct that makes `(group as any).use(options.middleware)` compile. RULE 1 READS THE SINK RATHER THAN THE SOURCE, inverted from the invariant's wording for the reason above: every `.use(` call in `boot/routes.ts` must be handed an identifier that a gate's destructuring bound to `chain`, and the allowed set is DERIVED from those destructurings rather than listed, so renaming the local is free (it is one of B6's own null mutants) and handing the sink a re-widened value, a locally assembled array or nothing at all is red. RULE 2 refuses a read of `middleware` or `handoffMiddleware` anywhere but inside a gate's argument list, off the AST rather than the text, because this file legitimately discusses `options.middleware` in two comments and a text rule would need an exemption, which is a door. RULE 3 IS THE ANTI-INERT ARM AND IT IS A RULE: both gates called, both chains bound, at least two sinks, because the two chains are the guarded group and the anonymous handoff. Without it a renamed gate or a moved mount makes rule 1 vacuous and silent, which is the failure mode this script was written around rather than one it inherited. WATCHED RED AGAINST THE REAL FILE, not only the fixture: restoring `;(group as any).use(options.middleware)` at `boot/routes.ts` turned rules 1 and 2 red together, both naming line 245, and the inverse edit restored it. WHAT IT CANNOT DO, in those words: one file deep, so a chain assembled inside a helper module is outside its jurisdiction; member expressions rather than value tracking, so a destructured alias of `options` taken before the gate call is a spelling it does not see; and the router's own handling of a falsy entry stays unverified, deliberately, the parse being designed not to depend on it. 16 self-test cases, four of them the null mutants B6 names and five of them rule 3's arms, with the real module judged last",
   },
   {
+    file: 'check-ai-pump-single-exit.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 04-carrier.md, C6 (D2-I7)",
+    // MOST OF C6 IS THE COMPILER'S: `reason` is a getter over `#reason`, so all eight shipped
+    // assignments stop compiling and `tsc` is what named every site. What no type can say is
+    // WHERE a method is called from, and `noteReason` records without cancelling: right for the
+    // three sites outside the pump, wrong inside it, where `break` stops CONSUMING a `for await`
+    // and an HTTP stream nobody is consuming is an HTTP stream still arriving.
+    //
+    // THE MUTANT IS CAUGHT TWICE AND C6 ASKS FOR THAT. Restoring `noteReason` at the
+    // rejected-fragment exit turns rules 1 and 2 red together AND reddens the behavioural case.
+    // Worth having both, because that spec's FIRST version was INERT: it recorded the producer's
+    // signal after a loop a breaking pump never reaches and fell back with `??` onto a value that
+    // was true either way, so the plant SURVIVED it. The observation is in the generator's
+    // `finally` now, which both exits reach, and the fallback is gone. A guard that is red in one
+    // line is what makes that class of mistake cheap to find.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit.
+    why: "C6's scannable half, three rules over `#pump`'s body and the two mutators. RULE 1 is the invariant: no `noteReason(` inside `#pump`, because recording a reason there without aborting `run.budget` leaves the provider call running, and the output gate had already refused those bytes as a leak while the provider went on sending them, metered, to a socket that would never see them. RULE 2 is anti-inert and it is a rule rather than a remark, because rule 1 only FORBIDS: a pump that records nothing at all satisfies it and is a stream that ends with no reason and reads as a clean answer, so the four shipped exits are counted and both mutators are required to exist (with only `noteReason` nothing cancels; with only `endPump` the three sites outside the pump would fire a signal at a call that has already ended). RULE 3 holds the thing that makes `endPump` worth having, `this.budget.abort()`, since `run.budget` is the controller composed into the signal the producer is iterating and without that line the mutator is `noteReason` with a longer name; and it holds `reason` as a GETTER, since the getter is what makes the eight shipped assignments stop compiling and without it the split is a convention any line in the class can ignore. WHAT IT CANNOT DO: it reads text over one method, so a helper called from the pump that itself notes a reason is outside its reach. `#onStopFragment` is deliberately not such a case: it calls `endPump`, because a stop frame that aborts IS an exit from the pump, which is a divergence from the analysis's count of four sites outside it and is written where the call is. 11 self-test cases, one pinning that a `noteReason` inside a comment is not a call and one pinning that a pump recording nothing is caught by rule 2 where rule 1 passes it",
+  },
+  {
     file: 'check-ai-preflight-arms-classify.mjs',
     state: ACTIVE,
     selfTest: true,

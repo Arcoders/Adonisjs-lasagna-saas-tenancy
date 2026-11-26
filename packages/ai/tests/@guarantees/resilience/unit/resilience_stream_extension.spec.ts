@@ -302,3 +302,95 @@ test.group('StreamExtensionService: fail-open finally', () => {
     assert.equal(quota.releases, 1)
   })
 })
+
+test.group('C6: the pump has one way out, and leaving it cancels the provider call', () => {
+  test('a rejected fragment aborts the producer, not just the loop over it', async ({ assert }) => {
+    const { svc, quota } = service()
+    const target = new FakeStreamTarget()
+    let signalAbortedWhileProducing: boolean | undefined
+    let fragmentsPulled = 0
+
+    // A producer that RECORDS whether its own signal fired, which is the only way to see this
+    // from outside: the spine's result says `aborted / fragment_rejected` either way.
+    //
+    // THE OBSERVATION IS IN A `finally` AND THE FIRST VERSION'S WAS NOT, which is what made
+    // that version INERT. It recorded after the loop, which a pump that `break`s never reaches,
+    // so the value stayed `undefined` and a `??` fallback onto `disposedDisconnect` made the
+    // assertion true whatever the exit did: the plant restoring the shipped `noteReason`
+    // SURVIVED. Breaking a `for await` calls the generator's `return()`, which runs its
+    // `finally`, so this is the one point inside the producer that both exits reach and the
+    // fallback is gone.
+    const producer = (signal: AbortSignal): AsyncIterable<StreamFragment> => ({
+      async *[Symbol.asyncIterator]() {
+        try {
+          for (let i = 1; i <= 5; i++) {
+            fragmentsPulled += 1
+            yield { data: i === 3 ? 'LEAK' : `chunk-${i}`, tokens: 1 } as StreamFragment
+          }
+        } finally {
+          signalAbortedWhileProducing = signal.aborted
+        }
+      },
+    })
+
+    const result = await svc.stream(
+      target,
+      producer,
+      opts({
+        timeoutMs: testStreamTimeout(),
+        validateFragment: (m) => (m.payload.includes('LEAK') ? null : m),
+      })
+    )
+
+    assert.equal(result.outcome, 'aborted')
+    if (result.outcome === 'aborted') assert.equal(result.reason, 'fragment_rejected')
+
+    // C6 (D2-I7). THE ASSERTION THE SPINE'S RESULT CANNOT MAKE. The exit set the reason and
+    // `break`d, and `break` stops CONSUMING a `for await`: an HTTP stream nobody is consuming
+    // is an HTTP stream still arriving. The output gate had refused these bytes as a leak and
+    // the provider went on sending them, metered, to a socket that would never see them. The
+    // signal is the controller composed into what the producer is iterating, so this is the
+    // cancellation reaching the adapter.
+    assert.isTrue(
+      signalAbortedWhileProducing,
+      'the producer must have been CANCELLED, not merely stopped being read'
+    )
+    assert.isBelow(fragmentsPulled, 5, 'and the pump stopped pulling at the refusal')
+    assert.notMatch(target.output, /LEAK/)
+    assert.equal(quota.releases, 1)
+  })
+
+  test('the FIRST reason wins, so a consequence never overwrites its cause', async ({ assert }) => {
+    const { svc } = service()
+    const target = new FakeStreamTarget()
+    // `#pump` ends by committing and writing the preamble on every path, including the broken
+    // ones, so a second exit reached on the way out must not relabel the stream. `endPump` and
+    // `noteReason` are both idempotent for that reason, which is also what keeps the
+    // post-`runExtension` attribution from overwriting a reason the pump already recorded: the
+    // budget abort it fires makes `run.composed.aborted` true, so without the guard every
+    // budget stop would be re-attributed as a `budget` abort by a second writer.
+    const producer = (): AsyncIterable<StreamFragment> => ({
+      async *[Symbol.asyncIterator]() {
+        yield { data: 'first', tokens: 1 } as StreamFragment
+        yield { data: 'LEAK', tokens: 1 } as StreamFragment
+      },
+    })
+    const result = await svc.stream(
+      target,
+      producer,
+      opts({
+        timeoutMs: testStreamTimeout(),
+        validateFragment: (m) => (m.payload.includes('LEAK') ? null : m),
+      })
+    )
+
+    assert.equal(result.outcome, 'aborted')
+    if (result.outcome === 'aborted') {
+      assert.equal(
+        result.reason,
+        'fragment_rejected',
+        'the refusal, and not the abort the refusal itself fired'
+      )
+    }
+  })
+})
