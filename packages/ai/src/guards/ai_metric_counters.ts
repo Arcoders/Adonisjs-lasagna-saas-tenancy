@@ -148,6 +148,13 @@ const SESSION_FAMILY = {
   expired: 'ai_companion_session_endings_total',
   disconnected: 'ai_companion_session_endings_total',
   unavailable: 'ai_companion_session_endings_total',
+  // D2-I3's two, and the compiler is what asked. Both are ENDINGS, so both go on the
+  // endings family and the partition the docblock above argues for is preserved: a
+  // stream that opened still ends exactly one way, now in six words rather than four.
+  // This `satisfies` going red is the whole value of the split being a total `Record`
+  // instead of two arrays, and it is the first time it has been collected on.
+  revoked: 'ai_companion_session_endings_total',
+  unreadable: 'ai_companion_session_endings_total',
 } as const satisfies Record<AiCompanionSessionOutcome, string>
 
 /**

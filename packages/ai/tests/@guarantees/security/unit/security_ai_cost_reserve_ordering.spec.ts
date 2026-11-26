@@ -244,7 +244,12 @@ test.group('security: the currency and token reservations are ordered and never 
       (await streamOptions(quota, costConfig())) as never
     )
 
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget', spentMicros: 0 })
+    assert.deepEqual(result, {
+      outcome: 'failed_preflight',
+      dialed: false,
+      error: 'over_budget',
+      spentMicros: 0,
+    })
     assert.notInclude(quota.calls.join(','), `reserve:${AI_TOKENS_QUOTA}`)
   })
 
@@ -297,7 +302,12 @@ test.group('security: the currency and token reservations are ordered and never 
       (await streamOptions(quota, costConfig())) as never
     )
 
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget', spentMicros: 0 })
+    assert.deepEqual(result, {
+      outcome: 'failed_preflight',
+      dialed: false,
+      error: 'over_budget',
+      spentMicros: 0,
+    })
   })
 
   test('the same refusal WITHOUT a governor says undefined, not zero', async ({ assert }) => {
@@ -326,6 +336,7 @@ test.group('security: the currency and token reservations are ordered and never 
 
     assert.deepEqual(result, {
       outcome: 'failed_preflight',
+      dialed: false,
       error: 'over_budget',
       spentMicros: undefined,
     })

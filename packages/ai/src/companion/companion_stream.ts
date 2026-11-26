@@ -107,16 +107,101 @@ export interface CompanionStreamOptions {
  * A subset of the shared vocabulary rather than a second list: `opened`, `resumed`
  * and `refused` describe how a stream STARTED or why it never did, and only a
  * controller can say those.
+ *
+ * `revoked` and `unreadable` are D2-I3's two new members, and the type gained them
+ * from the vocabulary rather than from a literal here, which is the half the fix
+ * order insists on: reclassifying first would have forced a revocation into one of
+ * the four words that already existed, which is the same defect wearing a new label.
  */
-export type CompanionStreamOutcome = Extract<
+export type CompanionStreamEnding = Extract<
   AiCompanionSessionOutcome,
-  'delivered' | 'expired' | 'disconnected' | 'unavailable'
+  'delivered' | 'expired' | 'disconnected' | 'unavailable' | 'revoked' | 'unreadable'
 >
 
 export interface CompanionStreamResult {
-  readonly outcome: CompanionStreamOutcome
+  readonly outcome: CompanionStreamEnding
   /** The highest payload revision this stream actually flushed, or 0 if none. */
   readonly deliveredRev: number
+}
+
+/**
+ * The signals composed into this runner's wait, as a vocabulary.
+ *
+ * It exists so that {@link ATTRIBUTION_BY_SOURCE} can be total over it: a fourth
+ * source handed to `composeSignals` without a decision about what its firing MEANS
+ * is a compile error, which is what the single `disconnect.signal.aborted` check
+ * this replaces could never be. That check was the whole attribution, so the
+ * liveness signal, the one source that says the tenancy stopped existing, was
+ * composed into the wait and read by nothing.
+ */
+export const AI_COMPANION_ABORT_SOURCES = ['liveness', 'deadline', 'disconnect'] as const
+
+export type AiCompanionAbortSource = (typeof AI_COMPANION_ABORT_SOURCES)[number]
+
+/**
+ * What each source's firing means, which is an ENDING and not a guess.
+ *
+ * `deadline` is `expired` and that is the one row worth reading twice, because the
+ * deadline is also aborted deliberately by `flush` and by the two in-band refusals.
+ * Those three are OBSERVATIONS and win over attribution, so this row only ever
+ * answers for a deadline nothing else explained: the session's absolute expiry
+ * arriving with no phone, which is what `expired` has always meant.
+ */
+const ATTRIBUTION_BY_SOURCE: Record<AiCompanionAbortSource, CompanionStreamEnding> = {
+  liveness: 'revoked',
+  deadline: 'expired',
+  disconnect: 'disconnected',
+}
+
+/**
+ * What one ending emits, in one table instead of two sites 190 lines apart.
+ *
+ * (d) of D2-I3 asks for a `Record<CompanionStreamEnding, MetricDecision>` and the
+ * decision it holds is this one rather than an identity. A table mapping each
+ * ending to `aiCompanionSessionMetric(ending)` would restate `CompanionStreamEnding`
+ * being an `Extract` over the metric vocabulary, which is the redundant device this
+ * invariant's own honest limit names in those words: "a total `Record` over the
+ * vocabulary merely restates the compiler". What is NOT a restatement is that one of
+ * the six endings reports to a second family. An unreadable session record is a fact
+ * about the PAYLOAD as well as about the session, and the payload emission used to
+ * sit at the branch that discovered it while the session emission sat after the
+ * `finally`, so nothing related them and either could move without the other.
+ */
+const EMISSION_BY_ENDING: Record<CompanionStreamEnding, readonly string[]> = {
+  delivered: [aiCompanionSessionMetric('delivered')],
+  expired: [aiCompanionSessionMetric('expired')],
+  disconnected: [aiCompanionSessionMetric('disconnected')],
+  unavailable: [aiCompanionSessionMetric('unavailable')],
+  revoked: [aiCompanionSessionMetric('revoked')],
+  unreadable: [aiCompanionSessionMetric('unreadable'), aiCompanionPayloadMetric('unreadable')],
+}
+
+/**
+ * Which ending a stream that observed none had.
+ *
+ * Priority order, and it is `attributeAbort`'s at `stream_extension.ts` rather than a
+ * second opinion: a revocation outranks a disconnect because the tenancy ending is a
+ * larger fact than one desktop closing a tab, and a disconnect outranks the deadline
+ * because a socket that went away explains the wait ending whatever the clock was
+ * doing.
+ *
+ * The fourth arm is NOT an abort source and is deliberately outside the `Record`.
+ * `waitFor` only resolves on an abort, so the one way to reach the resolver with
+ * nothing fired is a throw during setup: the header flush, the ready frame or the
+ * subscribe. That is a stream that broke rather than a stream that expired, and
+ * `unavailable` is the word this vocabulary already uses for it at the read-failure
+ * arm. The old state initialiser answered `expired` here, which reported a delivery
+ * failure as a QR code nobody scanned.
+ */
+function attributeEnding(
+  liveness: AbortSignal | undefined,
+  deadline: AbortSignal,
+  disconnect: AbortSignal
+): CompanionStreamEnding {
+  if (liveness?.aborted) return ATTRIBUTION_BY_SOURCE.liveness
+  if (disconnect.aborted) return ATTRIBUTION_BY_SOURCE.disconnect
+  if (deadline.aborted) return ATTRIBUTION_BY_SOURCE.deadline
+  return 'unavailable'
 }
 
 export interface CompanionStreamDeps {
@@ -168,10 +253,40 @@ export default class CompanionStreamRunner {
     // The two values the closures below move, held on one object rather than in two
     // `let`s. They are written from inside a listener and an interval callback, and a
     // plain local would read here as the literal it was initialised with.
-    const state: { outcome: CompanionStreamOutcome; deliveredRev: number } = {
-      outcome: 'expired',
+    //
+    // `observed` IS `| undefined`, which is D2-I3(a) and the whole of this location.
+    // It used to be a `CompanionStreamOutcome` initialised to `'expired'`, so "nothing
+    // has observed how this stream ended" and "the session's absolute expiry arrived
+    // with no phone" were the same value: the one state a reporter must not be able to
+    // confuse with a real answer was spelled as the most common real answer. Four
+    // separate repairs were needed for the four branches that reached the end without
+    // correcting it, and the type is what makes all four one.
+    const state: { observed: CompanionStreamEnding | undefined; deliveredRev: number } = {
+      observed: undefined,
       deliveredRev: 0,
     }
+    /**
+     * Record an ending something actually SAW, which outranks attribution.
+     *
+     * Last writer wins, and that is the honest order rather than first: the three
+     * callers are a delivery, an unreadable record and a read outage, each of which
+     * aborts the deadline and returns, so a second observation in one run is a state
+     * this runner cannot reach. Writing it as last-wins rather than guarding it keeps
+     * the function one line, and a guard over an unreachable case is the arm this
+     * bundle keeps measuring.
+     */
+    const observe = (seen: CompanionStreamEnding): void => {
+      state.observed = seen
+    }
+    /**
+     * The resolved ending, written exactly once by the `finally` and read twice.
+     *
+     * Deliberately uninitialised. An initialiser here would be the defect this
+     * location IS, one level out: the compiler is what holds that every path through
+     * the block assigns it, and a value written down to satisfy the declaration would
+     * be the answer every path that forgot to resolve would report.
+     */
+    let ending: CompanionStreamEnding
     let readFailures = 0
     let heartbeat: ReturnType<typeof setInterval> | undefined
     let attachment: CompanionBusAttachment | undefined
@@ -200,7 +315,7 @@ export default class CompanionStreamRunner {
         }),
       })
       state.deliveredRev = record.rev
-      state.outcome = 'delivered'
+      observe('delivered')
       deadline.abort()
     }
 
@@ -224,7 +339,12 @@ export default class CompanionStreamRunner {
       // and ends rather than delivering a partial frame.
       if (record === null) {
         await this.#say(writer, 'companion_payload_unreadable')
-        this.#emit(tenantId, aiCompanionPayloadMetric('unreadable'))
+        // The ENDING, and the payload counter rides on it through
+        // `EMISSION_BY_ENDING`. The emission used to be made here and the session
+        // ending left at the initialiser, so a rolling deploy counted one payload as
+        // unreadable and one session as expired: the two halves of one event, filed
+        // under two different stories.
+        observe('unreadable')
         deadline.abort()
         return true
       }
@@ -291,7 +411,7 @@ export default class CompanionStreamRunner {
             // failures only count. Three in a row is an outage, and the honest answer
             // is a typed retryable error the client can act on rather than a socket
             // that stays open saying nothing.
-            state.outcome = 'unavailable'
+            observe('unavailable')
             await this.#say(writer, 'companion_unavailable')
             deadline.abort()
             return
@@ -325,10 +445,16 @@ export default class CompanionStreamRunner {
       if (typeof heartbeat.unref === 'function') heartbeat.unref()
 
       await waitFor(signal)
-      if (disconnect.signal.aborted && state.outcome !== 'delivered') {
-        state.outcome = 'disconnected'
-      }
     } finally {
+      // THE ENDING IS RESOLVED ONCE, HERE, and the single `disconnect.signal.aborted`
+      // check this replaces is D2-I3's third location. That check asked about one of
+      // the three sources composed eleven lines above it, so a tenant suspend or
+      // delete aborted the wait and the stream reported whatever the initialiser said.
+      // `ATTRIBUTION_BY_SOURCE` is total over the sources, so the fourth one somebody
+      // composes does not compile until its meaning is written down.
+      ending =
+        state.observed ??
+        attributeEnding(options.livenessSignal, deadline.signal, disconnect.signal)
       closed = true
       clearTimeout(expiry)
       if (heartbeat !== undefined) clearInterval(heartbeat)
@@ -357,10 +483,21 @@ export default class CompanionStreamRunner {
       await options.lease.release().catch(() => {})
       writer.dispose()
       disconnect.dispose()
+      // D2-I3(c1). INSIDE the `finally`, which is the second half of this location.
+      // It used to sit after the block, so every way out of `run` that was not a clean
+      // return emitted nothing at all: a throw from the header flush, the ready frame
+      // or the subscribe is exactly the outage an operator would chase, and it was the
+      // one case the session counter could not see.
+      //
+      // Nothing that can throw is added here, which is a condition of the move rather
+      // than a remark: `#emit` is fire-and-forget behind its own `.catch`, and the
+      // resolution above reads three `.aborted` getters. A metric sink that throws
+      // inside this `finally` would replace an in-flight exception with its own, which
+      // is R12 arriving in a new file, and it is why the AUDIT row does not move here.
+      for (const metric of EMISSION_BY_ENDING[ending]) this.#emit(tenantId, metric)
     }
 
-    this.#emit(tenantId, aiCompanionSessionMetric(state.outcome))
-    return { outcome: state.outcome, deliveredRev: state.deliveredRev }
+    return { outcome: ending, deliveredRev: state.deliveredRev }
   }
 
   /** Write an in-band error frame. Post-headers, a throw is no longer an option. */

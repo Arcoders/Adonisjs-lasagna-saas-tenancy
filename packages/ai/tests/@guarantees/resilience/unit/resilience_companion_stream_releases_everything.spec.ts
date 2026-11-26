@@ -527,7 +527,7 @@ test.group('resilience: a companion stream survives a blip and names an outage',
       now: () => 1_000_000,
     })
 
-    await runner.run({
+    const result = await runner.run({
       tenantId: TENANT,
       sessionId: SESSION,
       target: io.target,
@@ -538,12 +538,98 @@ test.group('resilience: a companion stream survives a blip and names an outage',
       heartbeatMs: 1,
     })
 
+    // D2-I3. THE RESULT WAS DISCARDED HERE, which is why this ending had no witness: the
+    // frame was asserted and the word the audit row and the session metric both read was
+    // not. It said `expired`, the state initialiser's value, so a rolling deploy was
+    // filed as a QR code nobody scanned on both the trail and the dashboard while the
+    // socket said the right thing.
+    assert.equal(result.outcome, 'unreadable')
+
     const frames = sseFrames(io.res.output)
     assert.deepInclude(frames.at(-1), { event: 'error', data: 'companion_payload_unreadable' })
     // Kept apart from the outage code on purpose: both say come back, but only this
     // one stops by itself as the rollout finishes, and folding the two together would
     // bury it inside the Redis alert.
     assert.notInclude(io.res.output, 'companion_unavailable')
+  })
+
+  test('a tenant revoked mid-wait is `revoked` and never `expired`', async ({ assert }) => {
+    const bus = countingBus()
+    const lease = countingLease()
+    const io = target()
+    const liveness = new AbortController()
+    const runner = new CompanionStreamRunner({
+      sessions: { read: async () => record() },
+      bus,
+      now: () => 1_000_000,
+    })
+
+    const running = runner.run({
+      tenantId: TENANT,
+      sessionId: SESSION,
+      target: io.target,
+      record: record(),
+      ready,
+      channel: CHANNEL,
+      lease,
+      livenessSignal: liveness.signal,
+    })
+    await settle(5)
+    liveness.abort()
+    const result = await running
+
+    // D2-I3. The liveness signal was COMPOSED into the wait and read by nothing: the
+    // only attribution was a single `disconnect.signal.aborted` check, so a tenant
+    // suspend or delete woke the runner and it reported the state initialiser's word.
+    // An operator chasing "scans stopped arriving" could not tell a tenancy that ended
+    // from a QR code nobody scanned, which are different incidents with different
+    // owners.
+    assert.equal(result.outcome, 'revoked')
+    assert.notEqual(result.outcome, 'expired')
+    // The ending is what the controller writes as the row's `reason` and what the
+    // session metric's label becomes, so this one word is both halves of the mutant.
+    assert.equal(result.deliveredRev, 0)
+    assert.equal(bus.live(), 0)
+    assert.equal(lease.released, 1)
+  })
+
+  test('a stream that broke before it waited is `unavailable`, not `expired`', async ({
+    assert,
+  }) => {
+    const bus = countingBus()
+    const lease = countingLease()
+    const io = target()
+    // The ready frame is the first write `run` makes, before the subscribe and before
+    // the wait. A throw there is the only way out of the block with nothing observed
+    // and no abort source fired, which is the fourth arm of the attribution and the
+    // one the old initialiser answered `expired` for.
+    io.res.writeError = new Error('socket gone')
+    const emitted: string[] = []
+    const runner = new CompanionStreamRunner({
+      sessions: { read: async () => record() },
+      bus,
+      now: () => 1_000_000,
+      emitMetric: (_tenantId, name) => {
+        emitted.push(name)
+      },
+    })
+
+    await assert.rejects(() =>
+      runner.run({
+        tenantId: TENANT,
+        sessionId: SESSION,
+        target: io.target,
+        record: record(),
+        ready,
+        channel: CHANNEL,
+        lease,
+      })
+    )
+    // D2-I3(c1). The terminal metric sat AFTER the `finally`, so every way out of this
+    // method that was not a clean return emitted nothing at all: the one case an
+    // operator would chase was the one case the session counter could not see.
+    assert.include(emitted, 'ai_companion_sessions_unavailable')
+    assert.notInclude(emitted, 'ai_companion_sessions_expired')
   })
 })
 

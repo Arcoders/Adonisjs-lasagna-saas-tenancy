@@ -74,6 +74,17 @@ export class FakeServerResponse {
    */
   headersSent = false
   writeError: Error | undefined
+  /**
+   * How many writes succeed before `writeError` starts throwing, for D2-I3(c2).
+   *
+   * `writeError` alone kills the FIRST write, and a companion stream's first write is
+   * its ready frame, so a spec about "a resume FLUSH whose sink rejects" could only be
+   * written about the frame before the one it meant. The two are different paths: one
+   * throws before the subscribe and one after, and the widened audit arm has to cover
+   * both. Added for the same reason `headersSent` was: a fake that cannot express the
+   * state is a fake no witness for it can be written against.
+   */
+  writeFailsAfter = 0
 
   setHeader(name: string, value: string): void {
     this.headers[name.toLowerCase()] = String(value)
@@ -85,7 +96,7 @@ export class FakeServerResponse {
   }
 
   write(chunk: string): boolean {
-    if (this.writeError) throw this.writeError
+    if (this.writeError && this.chunks.length >= this.writeFailsAfter) throw this.writeError
     this.headersSent = true
     this.chunks.push(chunk)
     return true

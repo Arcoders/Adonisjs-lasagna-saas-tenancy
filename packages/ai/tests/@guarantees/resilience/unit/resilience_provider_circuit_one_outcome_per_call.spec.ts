@@ -184,6 +184,11 @@ test.group('resilience: exactly one circuit observation per logical call', () =>
 
     assert.deepEqual(result, {
       outcome: 'failed_preflight',
+      // `dialed: true` and the circuit records NOTHING, which is the pair worth reading
+      // together: the two judgements are separate. The producer was pulled, so this is
+      // an error in the metric family; the refusal is the HOST's declaration and not the
+      // vendor's health, so it is not an observation on a key other tenants share.
+      dialed: true,
       error: 'provider_not_allowed',
       spentMicros: undefined,
     })

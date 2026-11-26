@@ -319,6 +319,28 @@ export type StreamResult =
       outcome: 'failed_preflight'
       error: StreamPreflightError
       /**
+       * Whether the provider was DIALED before this refusal, which is D2-I3's half of
+       * this tag and the reason `ai_errors` can count it.
+       *
+       * The tag names two situations and the paragraph below this one has said so since
+       * Q2, but it said it to a reader rather than to the metrics arm.
+       * `#emitOutcomeMetrics` bumped `AI_ERRORS_METRIC` only inside the `aborted` arm, so
+       * a provider that hung or threw before its first fragment resolved
+       * `failed_preflight` and counted as ZERO errors, on the one outcome class the
+       * runbook's `ai_errors_total - ai_stream_disconnects_total` recipe exists to read.
+       * The deliberate pre-commit refusals are the other half and stay uncounted on
+       * purpose: an open circuit, a tripped breaker and a reserve that said no are the
+       * mechanism working, and counting them would make a budget wall look like an
+       * outage.
+       *
+       * A `boolean` on the existing tag rather than a new tag, which is the additive
+       * form of the two section 8 offered: a host switching on `outcome` keeps compiling
+       * and every reader that ignores this field behaves exactly as it did. It is also
+       * the fact `spentMicros` could only hint at, since a dial that threw before the
+       * first byte spends nothing a host without a governor can see.
+       */
+      dialed: boolean
+      /**
        * What this call actually cost, in micros, or undefined when no governor was
        * configured. Reported rather than inferred, because `failed_preflight` names
        * TWO situations and only the spine can tell them apart.
@@ -499,6 +521,16 @@ export default class StreamExtensionService {
         this.#metric(tenantId, AI_STREAM_DISCONNECTS_METRIC, 1)
       }
     }
+    // D2-I3's spine half. A dial that failed before its first fragment is an error and
+    // was counted as none, because this arm asked only about `aborted` and the dialed
+    // failure resolves `failed_preflight`. With C4's defaulted deadline landing next,
+    // leaving it would be strictly worse than before: a hanging provider becomes a
+    // timed-out `failed_preflight`, so the commonest provider outage there is would be
+    // SILENT in the exact family the runbook reads. That is why the discriminator lands
+    // first, and it is the one fix-order row of this rail the review added.
+    if (result.outcome === 'failed_preflight' && result.dialed) {
+      this.#metric(tenantId, AI_ERRORS_METRIC, 1)
+    }
   }
 
   async #runStream(
@@ -523,6 +555,10 @@ export default class StreamExtensionService {
       // third caller trusts the type.
       return {
         outcome: 'failed_preflight',
+        // Step 1. Nothing was dialed: the circuit, the breaker or a reservation refused
+        // before a socket was opened, which is this package deciding and not a provider
+        // failing. It is the arm `ai_errors` must NOT count.
+        dialed: false,
         error: pre.failed,
         spentMicros: options.cost === undefined ? undefined : 0,
       }
@@ -568,6 +604,12 @@ export default class StreamExtensionService {
       // is spent, and `settledMicros` is that figure rather than an inference from it.
       return {
         outcome: 'failed_preflight',
+        // Step 3. The producer WAS iterated and the provider was reached, so this is a
+        // provider failure wearing the pre-flight tag, and `#emitOutcomeMetrics` counts
+        // it. `run.committed` being false is exactly "dialed and no first fragment",
+        // which is why the flag is derived here rather than tracked separately: a second
+        // boolean saying what `committed` already says is how the two come to disagree.
+        dialed: true,
         error: run.preflightError ?? 'provider_unavailable',
         spentMicros: run.cost?.settledMicros,
       }

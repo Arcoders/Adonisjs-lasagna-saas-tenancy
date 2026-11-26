@@ -81,6 +81,9 @@ test.group('security: an open provider circuit refuses without a fallback', () =
 
     assert.deepEqual(result, {
       outcome: 'failed_preflight',
+      // `dialed: false` and the assertion below is why: an open circuit refuses before
+      // the producer is pulled, so there is no provider failure to report.
+      dialed: false,
       error: 'provider_circuit_open',
       spentMicros: undefined,
     })

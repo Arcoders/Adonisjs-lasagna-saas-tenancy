@@ -232,6 +232,45 @@ test.group('behavior: a companion session opens, is resumed, and delivers', () =
     assert.deepInclude(rows[0]!, { outcome: 'aborted', reason: 'disconnected', rev: 0 })
     assert.isString(rows[0]!.principalHash)
   })
+
+  test('a resume whose payload flush rejects still writes exactly one delivery row', async ({
+    assert,
+  }) => {
+    const harness = companionHarness()
+    const opened = await openCompanionSession(harness)
+    const phone = handoffContext({
+      token: opened.token,
+      sessionId: opened.sessionId,
+      data: PNG_BASE64,
+    })
+    await harness.controller.handoff(phone.ctx)
+
+    const before = harness.audit.rows.filter((row) => row.stage === 'delivery').length
+    const resumed = attachContext({ handle: opened.handle })
+    // The ready frame lands and the PAYLOAD flush is what dies, which is the case the
+    // invariant names: the throw escapes `CompanionStreamRunner.run` after the
+    // subscribe rather than before it, and nothing in the runner turns it into a
+    // refusal because a dead socket is not an `AIException`.
+    resumed.res.writeFailsAfter = 1
+    resumed.res.writeError = new Error('EPIPE')
+
+    // D2-I3(c2). The error still reaches the caller: the chain re-throws a non-refusal
+    // and that is deliberate, because a bug dressed as a tidy JSON error is how a 500
+    // gets mistaken for a policy decision. What changed is that it no longer leaves
+    // NOTHING behind.
+    await assert.rejects(() => harness.controller.attach(resumed.ctx as never))
+
+    const rows = harness.audit.rows.filter((row) => row.stage === 'delivery')
+    assert.lengthOf(
+      rows.slice(before),
+      1,
+      '`#exitAttach` used to return on a non-AIException and write nothing at all, so the one ' +
+        'failure a companion row exists for was the one it never recorded: the whole feature ' +
+        'lives in Redis under a TTL of minutes, and once that passes there is no session, no ' +
+        'payload and no attribution either'
+    )
+    assert.deepInclude(rows.at(-1)!, { outcome: 'aborted', reason: 'error', rev: 0 })
+  })
 })
 
 test.group('behavior: the cap on live companion streams', () => {

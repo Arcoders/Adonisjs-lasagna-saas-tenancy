@@ -1053,15 +1053,53 @@ export default class AiCompanionController {
    * 113. Which sites count and which write a row is `COMPANION_REFUSAL_DISPOSITION`'s
    * answer rather than this method's.
    *
-   * A non-AIException returns early and writes nothing. The chain calls this for every
-   * error, including the bugs it re-throws, and a bug has no refusal code to file.
+   * ## D2-I3(c2): A NON-AIException NO LONGER WRITES NOTHING
+   *
+   * It used to return here, and the sentence this replaces said why: "a bug has no
+   * refusal code to file". The code was never the point. An exception escaping
+   * `CompanionStreamRunner.run` leaves this route with NO row at all, and that is the
+   * one failure a companion row exists for: the whole feature lives in Redis under a
+   * TTL of minutes, so once it passes there is no session, no payload and now no
+   * attribution either, and "my scan never arrived" has no answer. The three sibling
+   * operations have written this row for a wave, through `reason: code ?? 'error'`.
+   *
+   * THE INVARIANT ASKS FOR A REASON THAT "NAMES THE SOCKET FAILURE" AND THAT IS NOT
+   * WRITABLE HONESTLY, so it is not written. What escapes `run` is any throw: a dead
+   * socket on the header flush or the ready frame, and equally a bug in the runner or
+   * in a collaborator it calls. Nothing at this seam can tell those apart, and a row
+   * claiming the socket on a `TypeError` would be a trail stating something untrue,
+   * which is the shape this bundle exists to remove rather than to add. What IS true is
+   * carried by three fields that were already there: `stage: 'delivery'` says where,
+   * `outcome: 'aborted'` says the stream ended with nothing delivered, and `'error'`
+   * says the refusal had no code, exactly as it does on retrieve, embed and extract.
+   *
+   * The audit write stays the CONTROLLER's and does not move into the runner's
+   * `finally`, which is the other half of (c2). A write there would replace the
+   * in-flight exception with its own and reintroduce R12 in a new file; the
+   * fire-and-forget metric is what moved instead.
    */
   async #exitAttach(
     tenantId: string,
     identity: AttachIdentity | null,
     error: unknown
   ): Promise<void> {
-    if (!(error instanceof AIException)) return
+    if (!(error instanceof AIException)) {
+      await this.#audit().append({
+        tenantId,
+        principalHash: identity?.principalHash ?? null,
+        // No refusal to read a subject off, so the row belongs to no session, which is
+        // the same digest the coded path writes when its refusal named none.
+        sessionHash: companionSourceHash(''),
+        stage: 'delivery',
+        outcome: 'aborted',
+        reason: 'error',
+        mediaType: null,
+        rev: 0,
+        occurredAt: new Date().toISOString(),
+        latencyMs: null,
+      })
+      return
+    }
     const disposition = companionRefusalDisposition(error.aiCode)
     switch (disposition) {
       case 'render':

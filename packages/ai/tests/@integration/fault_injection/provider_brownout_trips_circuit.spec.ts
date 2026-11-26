@@ -200,6 +200,11 @@ test.group('AI provider brownout: the circuit opens and stops the spend', (group
     // from "priced at zero".
     const expected: StreamResult = {
       outcome: 'failed_preflight',
+      // D2-I3, and this is the gate the comment above promised: a field added to
+      // `StreamResult` fails `tsc --noEmit` HERE, which is how this annotation earned
+      // its keep on the first field anybody added since it was written. An open circuit
+      // never dialed, so this refusal is not an error in the metric family.
+      dialed: false,
       error: 'provider_circuit_open',
       spentMicros: undefined,
     }

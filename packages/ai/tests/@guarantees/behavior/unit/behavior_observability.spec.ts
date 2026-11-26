@@ -1,7 +1,10 @@
 import { test } from '@japa/runner'
 import { AI_SPAN } from '../../../../src/config/constants.js'
 import type { StreamExtensionOptions } from '../../../../src/stream/stream_extension.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 import {
+  codedError,
+  FakeQuota,
   FakeStreamTarget,
   fakeTenant,
   fragmentsProducer,
@@ -71,6 +74,66 @@ test.group('StreamExtensionService: observability', () => {
     const names = capture.metrics.map((m) => m.name)
     assert.include(names, 'ai_errors')
     assert.include(names, 'ai_stream_disconnects')
+  })
+
+  test('a producer that throws before the first fragment emits ai_errors exactly once', async ({
+    assert,
+  }) => {
+    const { svc, capture } = makeObservableService()
+    const producer = (): AsyncIterable<StreamFragment> => ({
+      async *[Symbol.asyncIterator]() {
+        throw new Error('the socket died before the first chunk')
+      },
+    })
+    const result = await svc.stream(new FakeStreamTarget(), producer, opts())
+
+    // D2-I3's spine half. This resolves `failed_preflight`, because nothing committed,
+    // and `#emitOutcomeMetrics` bumped `ai_errors` only inside the `aborted` arm: a
+    // provider that hung or threw before its first fragment counted as ZERO errors, on
+    // the one outcome class the runbook's `ai_errors_total - ai_stream_disconnects_total`
+    // recipe exists to read. It is the commonest provider outage there is.
+    assert.equal(result.outcome, 'failed_preflight')
+    assert.isTrue(result.outcome === 'failed_preflight' && result.dialed)
+    assert.lengthOf(
+      capture.metrics.filter((metric) => metric.name === 'ai_errors'),
+      1
+    )
+    // NOT a disconnect. The two are kept apart so the recipe above subtracts one
+    // population from another rather than from part of itself.
+    assert.notInclude(
+      capture.metrics.map((metric) => metric.name),
+      'ai_stream_disconnects'
+    )
+  })
+
+  test('a pre-flight refusal that never dialed emits no ai_errors, which is deliberate', async ({
+    assert,
+  }) => {
+    const quota = new FakeQuota()
+    quota.reserveError = codedError('E_TENANT_QUOTA_EXCEEDED')
+    const { svc, capture } = makeObservableService(quota)
+    const result = await svc.stream(
+      new FakeStreamTarget(),
+      fragmentsProducer([{ data: 'never reached', tokens: 1 }]),
+      opts()
+    )
+
+    // The other half of the discriminator, and the reason it is a boolean rather than a
+    // new tag: an open circuit, a tripped breaker and a reserve that said no are this
+    // package REFUSING, which is the mechanism working. Counting them would make a
+    // budget wall look like an outage and would make the error rate of a healthy
+    // deployment track its traffic.
+    assert.equal(result.outcome, 'failed_preflight')
+    assert.isTrue(result.outcome === 'failed_preflight' && !result.dialed)
+    assert.notInclude(
+      capture.metrics.map((metric) => metric.name),
+      'ai_errors'
+    )
+    assert.equal(
+      capture.metrics.filter((metric) => metric.name === 'ai_requests').length,
+      1,
+      'a refusal is still a request'
+    )
   })
 
   test('never records content in a metric value or a span attribute', async ({ assert }) => {

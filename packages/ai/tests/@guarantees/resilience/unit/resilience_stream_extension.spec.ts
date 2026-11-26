@@ -36,6 +36,10 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     const result = await svc.stream(target, fragmentsProducer([{ data: 'x', tokens: 1 }]), opts())
     assert.deepEqual(result, {
       outcome: 'failed_preflight',
+      // D2-I3. `dialed: false`: the tenant breaker refused and no socket was opened.
+      // This is the half `ai_errors` must not count, and the three cases below it are
+      // the half it must.
+      dialed: false,
       error: 'provider_unavailable',
       spentMicros: undefined,
     })
@@ -50,6 +54,7 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     const result = await svc.stream(new FakeStreamTarget(), fragmentsProducer([]), opts())
     assert.deepEqual(result, {
       outcome: 'failed_preflight',
+      dialed: false,
       error: 'over_budget',
       spentMicros: undefined,
     })
@@ -64,6 +69,7 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     const result = await svc.stream(new FakeStreamTarget(), fragmentsProducer([]), opts())
     assert.deepEqual(result, {
       outcome: 'failed_preflight',
+      dialed: false,
       error: 'rate_limit_unavailable',
       spentMicros: undefined,
     })
@@ -84,6 +90,11 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     // where a cost hold exists and has already been settled.
     assert.deepEqual(result, {
       outcome: 'failed_preflight',
+      // D2-I3. `dialed: true` is now the fact this paragraph could only hint at: the
+      // provider WAS reached and failed, so `ai_errors` counts it. It had to, because
+      // `spentMicros` reads `undefined` here and on the pre-dial refusals alike
+      // whenever no governor is wired, which is most deployments.
+      dialed: true,
       error: 'rate_limited',
       spentMicros: undefined,
     })
@@ -100,6 +111,7 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     const result = await svc.stream(new FakeStreamTarget(), producer, opts())
     assert.deepEqual(result, {
       outcome: 'failed_preflight',
+      dialed: true,
       error: 'provider_unavailable',
       spentMicros: undefined,
     })
@@ -118,7 +130,12 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
       }
       const target = new FakeStreamTarget()
       const result = await svc.stream(target, producer, opts())
-      assert.deepEqual(result, { outcome: 'failed_preflight', error: code, spentMicros: undefined })
+      assert.deepEqual(result, {
+        outcome: 'failed_preflight',
+        dialed: true,
+        error: code,
+        spentMicros: undefined,
+      })
       assert.isFalse(target.flushed, 'a pre-commit refusal leaves headers unsent')
     }
   })
