@@ -76,6 +76,7 @@
 | `./plugin` | `ModelName` | `src/sdk/brands.ts` | `./sdk` | signature |
 | `./plugin` | `ScheduleName` | `src/sdk/brands.ts` | `./sdk` | signature |
 | `./plugin` | `SatelliteProviderContract` | `src/sdk/contract.ts` | `./sdk` | signature |
+| `./plugin` | `ExtensionRun` | `src/sdk/execute_extension.ts` | `./sdk` | signature |
 | `./plugin` | `TenantModelContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./plugin` | `TenantStatus` | `src/types/contracts.ts` | `./types` | signature |
 | `./plugin` | `PluginCapabilities` | `src/types/plugin_capabilities.ts` | `./types` | signature |

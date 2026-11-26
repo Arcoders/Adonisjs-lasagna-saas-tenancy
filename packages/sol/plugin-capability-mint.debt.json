@@ -25,10 +25,6 @@
     "in the commit that repairs it, so the ledger cannot drift from the tree in the quiet direction."
   ],
   "unrouted": {
-    "requestMacro": {
-      "closedBy": "10-platform.md's PLT-01, later in wave 5",
-      "why": "ROUTED LATER IN THIS WAVE, and the row exists so that PLT-01's own commit is green rather than carrying a red it intends to fix two commits on. `20-execution.md`'s wave 5 routes the macro through the invoker and memoises the in-flight PROMISE before the `await` instead of the value after it, which closes the bounded-execution half of F81 and, in the same function, its double-execution half. This row LEAVES in that commit, which is the ordering the ledger's own header states."
-    },
     "middleware": {
       "closedBy": "10-platform.md's PLT-01 residue",
       "why": "Route middleware is adapted bare into the plain-function form the framework's route executor invokes, so the invocation is the framework's and not sol's: there is no statement in `tenant_middleware_registry.ts` where sol calls the plugin's handle, and routing it means sol wrapping every plugin middleware before handing it to the router. `10-platform.md` section 1 names this as one of the two residue seams in those words, and `20-execution.md`'s wave 5 says middleware is not routed here. What it costs is written in the F81 row of `design/core-readiness/FINDINGS.md`: of the four request-path seams only the authorizer was bounded, and after this wave it is the authorizer, the macro and the lifecycle hooks, so middleware runs with no deadline, no signal, no attribution and no capability."

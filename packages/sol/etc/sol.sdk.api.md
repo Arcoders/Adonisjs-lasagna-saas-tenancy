@@ -274,15 +274,14 @@ export interface HookContextByEvent {
 // @public (undocumented)
 export class HookRegistry {
     // (undocumented)
-    after<E extends TenantLifecycleEvent>(event: E, hook: TenantLifecycleHook<HookContextByEvent[E]>): this;
+    after<E extends TenantLifecycleEvent>(event: E, hook: TenantLifecycleHook<HookContextByEvent[E]>, plugin?: PluginName): this;
     // (undocumented)
-    before<E extends TenantLifecycleEvent>(event: E, hook: TenantLifecycleHook<HookContextByEvent[E]>): this;
+    before<E extends TenantLifecycleEvent>(event: E, hook: TenantLifecycleHook<HookContextByEvent[E]>, plugin?: PluginName): this;
     // (undocumented)
     clear(): this;
     // (undocumented)
     loadDeclarative(hooks: DeclarativeHooks | undefined): this;
-    // (undocumented)
-    run<E extends TenantLifecycleEvent>(phase: TenantLifecyclePhase, event: E, ctx: HookContextByEvent[E]): Promise<void>;
+    run<E extends TenantLifecycleEvent>(phase: TenantLifecyclePhase, event: E, ctx: HookContextByEvent[E], deadlineMs?: number): Promise<void>;
 }
 
 // @public
@@ -557,6 +556,9 @@ export function staleDays(asOf: string | null, now: string): number | null;
 export function stubMigrationName(stubFile: string): string;
 
 // @public
+export const TENANT_HOOK_DEADLINE_MS = 600000;
+
+// @public
 export const TENANT_TOKEN_PREFIX = "ttok_";
 
 // @public (undocumented)
@@ -584,8 +586,8 @@ export interface TenantHookContext {
 // @public (undocumented)
 export type TenantLifecycleEvent = 'provision' | 'destroy' | 'backup' | 'restore' | 'clone' | 'migrate';
 
-// @public (undocumented)
-export type TenantLifecycleHook<C = TenantHookContext> = (ctx: C) => void | Promise<void>;
+// @public
+export type TenantLifecycleHook<C = TenantHookContext> = (ctx: C, run: ExtensionRun) => void | Promise<void>;
 
 // @public (undocumented)
 export type TenantLifecyclePhase = 'before' | 'after';

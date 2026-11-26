@@ -22,6 +22,7 @@ import {
 } from './middleware.js'
 import { CAPABILITY_CONTRACT_VERSION, type CapabilityProvision } from './capability_provision.js'
 import type { TenantRequestMacroSpec } from './request_macro.js'
+import type { ExtensionRun } from '../sdk/execute_extension.js'
 
 /**
  * Typed section builders. Each one is the ergonomic way to author a seam
@@ -109,7 +110,7 @@ export function schedule(spec: {
  *  through so `request.<name>()` is typed at the augmentation site. */
 export function requestMacro<T>(spec: {
   readonly name: string
-  readonly resolve: (request: HttpRequest) => T | Promise<T>
+  readonly resolve: (request: HttpRequest, run: ExtensionRun) => T | Promise<T>
   /** Fail closed (throw) if no tenant is resolved when the macro is read. */
   readonly requireTenant?: boolean
 }): TenantRequestMacroSpec<T> {

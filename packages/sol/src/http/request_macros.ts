@@ -12,6 +12,8 @@ import MissingTenantHeaderException from '../exceptions/missing_tenant_header_ex
 import TenantNotFoundException from '../exceptions/tenant_not_found_exception.js'
 import RequestMacroCollisionException from '../plugin/request_macro_collision_exception.js'
 import { macroName } from '../sdk/brands.js'
+import type { PluginName } from '../sdk/brands.js'
+import { executeExtension } from '../sdk/execute_extension.js'
 import type { TenantRequestMacroSpec } from '../plugin/request_macro.js'
 import TenantSuspendedException from '../exceptions/tenant_suspended_exception.js'
 import { tenantLifecycleDisposition } from '../middleware/unpublished/tenant_lifecycle_disposition.js'
@@ -434,6 +436,20 @@ function assertTenantActive(
 const registeredRequestMacros = new Map<string, symbol>()
 
 /**
+ * The deadline one `request.<name>()` macro gets, and it is a request-path number.
+ *
+ * A macro resolves during a request, so unlike a lifecycle hook it shares the caller's own latency
+ * budget, and the number is the authorizer's for the same reason: `AUTHORIZER_DEADLINE_MS` is 1000
+ * because a hung plugin callback must not hang the request, and a macro is the same seam one method
+ * over. It is a parameter on the registration rather than a field on the spec, which is the same
+ * choice `TENANT_HOOK_DEADLINE_MS` makes and for a sharper reason here: a field on
+ * `TenantRequestMacroSpec` is published, so a plugin author would be declaring their own budget,
+ * and an author who may set their own limit has no limit. The facade threads it, exactly as it
+ * threads the plugin name.
+ */
+export const REQUEST_MACRO_DEADLINE_MS = 1000
+
+/**
  * Install a `request.<name>()` macro that mirrors the built-in `tenant()` macro:
  * memoized per-request under a private `Symbol` (so repeated reads don't
  * recompute), fail-closed when `requireTenant` and no tenant resolves, and
@@ -442,7 +458,11 @@ const registeredRequestMacros = new Map<string, symbol>()
  * rather than silently shadowing. Called by the `definePlugin` facade for each
  * `requestMacros` entry; also usable directly.
  */
-export function registerTenantRequestMacro(spec: TenantRequestMacroSpec): void {
+export function registerTenantRequestMacro(
+  spec: TenantRequestMacroSpec,
+  pluginName?: PluginName,
+  deadlineMs: number = REQUEST_MACRO_DEADLINE_MS
+): void {
   // Re-validate the slug (idempotent, since a definePlugin entry already minted it
   // while a direct caller may not have): it becomes a prototype property and a Symbol tag.
   const name = macroName(spec.name)
@@ -460,11 +480,44 @@ export function registerTenantRequestMacro(spec: TenantRequestMacroSpec): void {
     const self = this as unknown as Record<symbol, unknown>
     // Presence check (not truthiness) so a macro legitimately resolving to a
     // falsy/undefined value memoizes once instead of recomputing every read.
+    //
+    // WHAT IS MEMOISED IS THE PROMISE AND NOT THE VALUE, which is F81 and is the whole of this
+    // function's repair. The frozen body stored the value AFTER the await, and the comment above it
+    // explained with care why the check is for presence rather than truthiness: correct, and
+    // correct about the wrong dimension. Two CONCURRENT reads of `request.foo()` both passed the
+    // presence check, because nothing was stored yet, and the plugin's resolver ran TWICE. A
+    // resolver that is not idempotent, which is the only kind worth memoising, then did its work
+    // twice per request. That is this repository's R4 shape at its sharpest: a control resolved,
+    // documented and wrong in the one direction that mattered.
+    //
+    // Storing the in-flight promise closes it by construction rather than by a lock: the second
+    // read finds the promise the first read put there and awaits the same settlement, so the
+    // resolver runs once however many readers there are and however they interleave. Both reads
+    // still see the value, because awaiting a settled promise is what `return self[memoKey]`
+    // already did for the sequential case.
     if (memoKey in self) return self[memoKey]
     if (spec.requireTenant) await this.tenant()
-    const value = await spec.resolve(this)
-    self[memoKey] = value
-    return value
+    // F81's other half, from the same ledger row: `spec.resolve` was "called raw", so a plugin
+    // macro got no deadline, no signal and no attribution while the authorizer chain beside it had
+    // all three. It goes through sol's invoker now, which is `20-execution.md`'s wave 5 item, and
+    // the capability PLT-01 mints rides the same run.
+    const inFlight = executeExtension(async (run) => run.complete(await spec.resolve(this, run)), {
+      label: `requestMacro:${name}`,
+      timeoutMs: deadlineMs,
+      ...(pluginName !== undefined ? { plugin: pluginName } : {}),
+    })
+    self[memoKey] = inFlight
+    // A REJECTION MUST NOT BE MEMOISED, and this is the one way the promise form is weaker than the
+    // value form if written without it. A stored rejected promise makes every later read in the
+    // same request fail with the first read's error, including a read that would now succeed, and
+    // on an unawaited slot it is an unhandled rejection. Clearing the slot on failure restores the
+    // frozen behaviour for the error path exactly: the next read tries again.
+    try {
+      return await inFlight
+    } catch (error) {
+      delete self[memoKey]
+      throw error
+    }
   })
 }
 

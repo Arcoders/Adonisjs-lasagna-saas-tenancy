@@ -269,7 +269,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/sdk/api_version.ts` | `./sdk` | `packages/sol/src/sdk/api_version.ts` | `/sdk` | rewritten | old-name |  |
 | `src/sdk/assert_never.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/assert_never.ts` | `/sdk` | carried |  |  |
 | `src/sdk/brands.ts` | `./plugin` | `packages/sol/src/sdk/brands.ts` | `/sdk` | rewritten | forced-export, published-up |  |
-| `src/sdk/builders.ts` | `./plugin` | `packages/sol/src/plugin/builders.ts` | `/plugin` | rewritten | seam-types |  |
+| `src/sdk/builders.ts` | `./plugin` | `packages/sol/src/plugin/builders.ts` | `/plugin` | rewritten | seam-types | wave 5 |
 | `src/sdk/capabilities.ts` | `./plugin` | `packages/sol/src/plugin/capabilities.ts` | `/plugin` | carried |  | wave 7 |
 | `src/sdk/configure_kit.ts` | `./sdk` | `packages/sol/src/sdk/configure_kit.ts` | `/sdk` | rewritten | old-name, abi-rigor, exports-shape |  |
 | `src/sdk/contract.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/contract.ts` | `/sdk` | rewritten | doc-comment, published-up |  |
@@ -336,7 +336,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/extension_registry.ts` | internal, 10 entries import it | `packages/sol/src/sdk/extension_registry.ts` | `/sdk` | rewritten | doc-comment |  |
 | `src/services/extensions/execute_extension.ts` | `.`, `./services` | `packages/sol/src/sdk/execute_extension.ts` | `/sdk` | rewritten | doc-comment, abi-rigor | wave 6 |
 | `src/services/feature_flag_service.ts` | `.`, `./services` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |  |
-| `src/services/hook_registry.ts` | `.`, `./services` | `packages/sol/src/sdk/hook_registry.ts` | `/sdk` | rewritten | split, abi-rigor |  |
+| `src/services/hook_registry.ts` | `.`, `./services` | `packages/sol/src/sdk/hook_registry.ts` | `/sdk` | rewritten | split, abi-rigor | wave 5 |
 | `src/services/impersonation_service.ts` | `.`, `./services` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |  |
 | `src/services/index.ts` | `.`, `./services` |  | unpublished | dropped |  |  |
 | `src/services/isolation/active_driver.ts` | `.`, `./internal`, `./services` | `packages/sol/src/isolation/active_driver.ts` | `/isolation` | rewritten | seam |  |

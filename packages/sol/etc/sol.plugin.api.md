@@ -244,7 +244,7 @@ export interface PluginSpec {
 // @public
 export function requestMacro<T>(spec: {
     readonly name: string;
-    readonly resolve: (request: HttpRequest) => T | Promise<T>;
+    readonly resolve: (request: HttpRequest, run: ExtensionRun) => T | Promise<T>;
     readonly requireTenant?: boolean;
 }): TenantRequestMacroSpec<T>;
 
@@ -352,8 +352,7 @@ export interface TenantRequestMacroSpec<T = unknown> {
     readonly name: MacroName;
     // (undocumented)
     readonly requireTenant?: boolean;
-    // (undocumented)
-    readonly resolve: (request: HttpRequest) => T | Promise<T>;
+    readonly resolve: (request: HttpRequest, run: ExtensionRun) => T | Promise<T>;
 }
 
 // @public

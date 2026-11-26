@@ -218,6 +218,14 @@ export function seamTable(raw) {
       kind: label === null ? null : label[1],
       module: spec === null ? null : spec[1],
       arm: arms[k].keyword,
+      // The STRIPPED case body, for rule 7, and the first version of this field was the raw one.
+      // That cost a run and it cost it in the rule written to catch a surviving plant: every arm
+      // of the real dispatcher carries a comment EXPLAINING that it threads the plugin's name, so
+      // a rule reading raw text found the word `name` in the prose and passed over a case body
+      // that had stopped passing it. Four times in one wave a text matcher has read this
+      // repository's own explanations as its subject. Structure comes from the stripped copy;
+      // only the string literals, which strip blanks, are read from the raw one.
+      body: strip(slice),
     })
   }
   return out
@@ -290,17 +298,54 @@ export function invokerCalls(stripped) {
   return out
 }
 
+/**
+ * Rule 7: a routed seam's dispatcher case hands its registrar the plugin's name.
+ *
+ * A PLANT SURVIVED AND THAT IS WHY THIS RULE EXISTS. Dropping `name` from
+ * `registerTenantRequestMacro(entry, name)` in `define_plugin.ts` left the whole suite green and
+ * every other rule here green: the witness for macro attribution calls the installer directly, so
+ * it never exercised the facade, and rules 2 and 6 read the seam's own module and never the
+ * dispatcher that feeds it. So the identity could be lost at the one place every plugin's
+ * registration passes through, and the only thing that would have noticed is a plugin author
+ * reading a log line that said `host`.
+ *
+ * It is ONE-DIRECTIONAL on purpose. Routed implies the name must be in the case body; the converse
+ * is false, because `capability` is declared unrouted and still threads its name for the
+ * register-time trust gate `capability_registry.ts` runs at boot. A rule that demanded the converse
+ * would refuse that, and it is the one seam where the identity matters without an invocation.
+ *
+ * WHAT IT CANNOT DO: it reads for the identifier the dispatcher binds `spec.name` to, so a case
+ * that passes a DIFFERENT branded name is admitted. That is a weaker claim than "the right plugin",
+ * and the honest version of it is that the dispatcher has one such binding in scope.
+ */
+export function checkDispatcherIdentity(table, routedKinds, identifier = 'name') {
+  const v = []
+  for (const row of table) {
+    if (row.kind === null || !routedKinds.has(row.kind)) continue
+    if (!new RegExp(`\\b${identifier}\\b`).test(row.body ?? '')) {
+      v.push(
+        `${row.kind}: the dispatcher's case routes this seam through sol's invoker and passes no ` +
+          `\`${identifier}\` to its registrar, so every invocation of it mints for nobody. The ` +
+          'identity has to arrive at registration: at invocation time there is nothing left to ask'
+      )
+    }
+  }
+  return v
+}
+
 /** Rules 2 and 6. */
 export function checkRouting(table, ledger, read) {
   const v = []
   const declared = new Set(Object.keys(ledger))
   const seen = new Set()
+  const routedKinds = new Set()
   for (const row of table) {
     if (row.kind === null || row.module === null) continue
     seen.add(row.kind)
     const path = resolveSpecifier(row.module)
     const source = read(path)
     const routed = source === null ? false : routesWithIdentity(strip(source))
+    if (routed) routedKinds.add(row.kind)
     const isDeclared = declared.has(row.kind)
     if (routed && isDeclared) {
       v.push(
@@ -334,7 +379,7 @@ export function checkRouting(table, ledger, read) {
       )
     }
   }
-  return v
+  return { violations: v, routedKinds }
 }
 
 /** Rule 3. */
@@ -485,7 +530,9 @@ function main(argv) {
 
   const table = seamTable(raw)
   const r1 = checkSeamSet(table)
-  const r2 = table === null ? [] : checkRouting(table, ledger, readSol)
+  const routing = table === null ? { violations: [], routedKinds: new Set() } : checkRouting(table, ledger, readSol)
+  const r2 = routing.violations
+  const r7 = table === null ? [] : checkDispatcherIdentity(table, routing.routedKinds)
 
   const sources = solSources()
   const callers = []
@@ -503,11 +550,11 @@ function main(argv) {
 
   console.log(
     `check-plugin-capability-mint: ${table === null ? 0 : table.length} seam(s) from the dispatcher, ` +
-      `${Object.keys(ledger).length} declared unrouted, ${callers.length} mint caller(s), ` +
+      `${routing.routedKinds.size} routed, ${Object.keys(ledger).length} declared unrouted, ${callers.length} mint caller(s), ` +
       `${stores.length} AsyncLocalStorage store(s) over ${sources.length} source(s)`
   )
 
-  const failures = [...r1, ...r2, ...r3, ...r4, ...r5]
+  const failures = [...r1, ...r2, ...r3, ...r4, ...r5, ...r7]
   if (failures.length > 0) {
     console.error(`check-plugin-capability-mint: ${failures.length} violation(s)`)
     for (const failure of failures) console.error(`  - ${failure}`)
@@ -629,40 +676,40 @@ function selfTest() {
   const reader = (map) => (path) => map[path] ?? null
   ok(
     'rule 2 admits a routed seam with no row',
-    checkRouting(seam, {}, reader({ 'src/plugin/a.ts': routed })).length === 0
+    checkRouting(seam, {}, reader({ 'src/plugin/a.ts': routed })).violations.length === 0
   )
   ok(
     'rule 2 admits an unrouted seam WITH a row',
-    checkRouting(seam, { authorizer: { wave: 9, why: 'x' } }, reader({ 'src/plugin/a.ts': bare })).length === 0
+    checkRouting(seam, { authorizer: { wave: 9, why: 'x' } }, reader({ 'src/plugin/a.ts': bare })).violations.length === 0
   )
   red(
     'rule 2 refuses an unrouted seam with no row',
-    checkRouting(seam, {}, reader({ 'src/plugin/a.ts': bare })),
+    checkRouting(seam, {}, reader({ 'src/plugin/a.ts': bare })).violations,
     'has no row for it'
   )
   red(
     'rule 2 refuses a routed seam that is ALSO declared, which is the other direction',
-    checkRouting(seam, { authorizer: { wave: 9, why: 'x' } }, reader({ 'src/plugin/a.ts': routed })),
+    checkRouting(seam, { authorizer: { wave: 9, why: 'x' } }, reader({ 'src/plugin/a.ts': routed })).violations,
     'AND the ledger declares'
   )
   red(
     'rule 2 refuses a row for a seam the dispatcher does not have',
-    checkRouting(seam, { authorizer: { wave: 9, why: 'x' }, ghost: { wave: 9, why: 'x' } }, reader({ 'src/plugin/a.ts': bare })),
+    checkRouting(seam, { authorizer: { wave: 9, why: 'x' }, ghost: { wave: 9, why: 'x' } }, reader({ 'src/plugin/a.ts': bare })).violations,
     'has no such seam'
   )
   red(
     'rule 2 refuses a seam whose module is missing from disk',
-    checkRouting(seam, {}, reader({})),
+    checkRouting(seam, {}, reader({})).violations,
     'does not call'
   )
   red(
     'rule 6 refuses a routed module whose SECOND invoker call passes no identity',
-    checkRouting(seam, {}, reader({ 'src/plugin/a.ts': routed + bare })),
+    checkRouting(seam, {}, reader({ 'src/plugin/a.ts': routed + bare })).violations,
     'pass no `plugin`'
   )
   ok(
     'rule 6 is quiet when every call carries the identity',
-    checkRouting(seam, {}, reader({ 'src/plugin/a.ts': routed + routed })).length === 0
+    checkRouting(seam, {}, reader({ 'src/plugin/a.ts': routed + routed })).violations.length === 0
   )
   ok(
     'the invoker-call reader counts nested parentheses as one call',
@@ -671,6 +718,58 @@ function selfTest() {
   ok(
     'the invoker-call reader finds both calls',
     invokerCalls('executeExtension(a, b)\nexecuteExtension(c, d)\n').length === 2
+  )
+
+  // --- rule 7 --------------------------------------------------------------------------------
+  // The rule a surviving plant put here: dropping `name` from the dispatcher's
+  // `registerTenantRequestMacro(entry, name)` left the suite and every other rule green.
+  const withName = [{ kind: 'authorizer', module: './a.js', arm: 'case', body: "case 'authorizer': { r.register(entry, name) }" }]
+  const withoutName = [{ kind: 'authorizer', module: './a.js', arm: 'case', body: "case 'authorizer': { r.register(entry) }" }]
+  ok(
+    'rule 7 admits a routed seam whose case passes the name',
+    checkDispatcherIdentity(withName, new Set(['authorizer'])).length === 0
+  )
+  red(
+    'rule 7 refuses a routed seam whose case drops the name',
+    checkDispatcherIdentity(withoutName, new Set(['authorizer'])),
+    'mints for nobody'
+  )
+  ok(
+    'rule 7 says nothing about an UNROUTED seam, which is the direction `capability` needs',
+    checkDispatcherIdentity(withoutName, new Set()).length === 0
+  )
+  ok(
+    'rule 7 skips the default arm, which has no seam and no registrar',
+    checkDispatcherIdentity([{ kind: null, module: null, arm: 'default', body: 'default: return assertNever(entry)' }], new Set()).length === 0
+  )
+  red(
+    'rule 7 matches the identifier on a word boundary, so `nameOf(x)` is not passing `name`',
+    checkDispatcherIdentity(
+      [
+        {
+          kind: 'authorizer',
+          module: './a.js',
+          arm: 'case',
+          body: "case 'authorizer': { r.register(entry, nameOf(x)) }",
+        },
+      ],
+      new Set(['authorizer'])
+    ),
+    'mints for nobody'
+  )
+  ok(
+    'rule 7 admits the name reached through a property, which is how a dispatcher may spell it',
+    checkDispatcherIdentity(
+      [
+        {
+          kind: 'authorizer',
+          module: './a.js',
+          arm: 'case',
+          body: "case 'authorizer': { r.register(entry, spec.name) }",
+        },
+      ],
+      new Set(['authorizer'])
+    ).length === 0
   )
 
   // --- rule 3 --------------------------------------------------------------------------------

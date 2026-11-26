@@ -242,7 +242,10 @@ export function definePlugin(spec: PluginSpec): PluginProviderConstructor {
         }
         case 'requestMacro': {
           const { registerTenantRequestMacro } = await import('../http/request_macros.js')
-          registerTenantRequestMacro(entry)
+          // F81: the name reaches the macro installer so the invocation PLT-01 mints for is
+          // attributed, and so a macro's deadline and signal come from sol rather than from the
+          // author. This seam was `registerTenantRequestMacro(entry)` with no identity anywhere.
+          registerTenantRequestMacro(entry, name)
           return
         }
         case 'schedule': {
@@ -278,17 +281,26 @@ export function definePlugin(spec: PluginSpec): PluginProviderConstructor {
         const { provisionExtension } = await import('../isolation/vector_provisioning.js')
         const { default: HookRegistry } = await import('../sdk/hook_registry.js')
         const hooks = await this.app.container.make(HookRegistry)
-        hooks.after('provision', async (ctx) => {
-          for (const ext of specs) {
-            const summary = await provisionExtension(ext, { tenantIds: [ctx.tenant.id] })
-            if (summary.failed > 0) {
-              throw new Error(
-                `plugin "${name}": extension "${ext.name}" failed to provision for tenant ` +
-                  `${ctx.tenant.id}`
-              )
+        // F26: the plugin's own name reaches the registry, so the deadline, the signal and the
+        // attribution the invoker now gives every hook are attributed to THIS plugin rather than to
+        // the host. This is the one hook sol registers on a plugin's behalf, and before wave 5 an
+        // `after('provision')` failure here was logged with the phase and the event and nothing
+        // that said which plugin's extension had failed to install.
+        hooks.after(
+          'provision',
+          async (ctx) => {
+            for (const ext of specs) {
+              const summary = await provisionExtension(ext, { tenantIds: [ctx.tenant.id] })
+              if (summary.failed > 0) {
+                throw new Error(
+                  `plugin "${name}": extension "${ext.name}" failed to provision for tenant ` +
+                    `${ctx.tenant.id}`
+                )
+              }
             }
-          }
-        })
+          },
+          name
+        )
       } catch (error) {
         throw new PluginBootException(`plugin "${name}" failed to register provisionExtensions`, {
           plugin: name,
