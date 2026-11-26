@@ -111,6 +111,12 @@ import { checkNoForeignSeries } from './check-ai-semantic-cache-report.mjs'
 import { checkChatRendersNothing } from './check-ai-chat-refusal-terminus.mjs'
 import { checkNoForeignRead } from './check-ai-retrieval-limits.mjs'
 import { checkConsumersDecideThere } from './check-ai-erasure-boundary.mjs'
+import { checkTheCallGateTakesTheToken } from './check-ai-round-admission-mint.mjs'
+import { checkEveryEndingIsProduced } from './check-ai-companion-ending-reachable.mjs'
+import { checkTheSpineOptionIsRequired } from './check-ai-stream-timeout-mint.mjs'
+import { checkTheAdoptionStillChecks } from './check-ai-normalized-fragment-mint.mjs'
+import { checkNoLiteralVerdicts } from './check-ai-preflight-arms-classify.mjs'
+import { checkThePumpNeverNotes } from './check-ai-pump-single-exit.mjs'
 import {
   auditCallerVaryingHooks,
   CACHE as HOOKS_CACHE,
@@ -752,6 +758,32 @@ export const AUDITOR_ADAPTERS = {
       : [...files, { path: HOOKS_CACHE, source: cache }]
     return auditCallerVaryingHooks(overlaid)
   },
+  // C2 (D2-I2). Identity, because the whole rule reads ONE file and that file is the plant: its
+  // anti-inert arm is what fires here, over the run loop, and the arm that holds the call gate's
+  // token parameter is untouched by this mutant. `checkTheTokenHasOneMint` and
+  // `checkTheGateStillGates` are deliberately not here, for the reason the rows above give: no
+  // mutant drives them, and an adapter nothing drives makes the sweep look wider than it is while
+  // the `none` arm quietly gets harder to satisfy.
+  'check-ai-round-admission-mint.mjs:checkTheCallGateTakesTheToken': (files) =>
+    checkTheCallGateTakesTheToken(files),
+  // C8 (D2-I3). IT OVERLAYS, and it has to: the rule needs the session vocabulary in the set to
+  // derive the ending list at all, so handed one file it reports "examined nothing" naming the
+  // runner, which rule 5's `includes(target)` filter would NOT drop. The positive control would
+  // then read as caught for the floor's reason rather than the rule's, which is the shape the R4
+  // row above records.
+  'check-ai-companion-ending-reachable.mjs:checkEveryEndingIsProduced': (files) =>
+    checkEveryEndingIsProduced(overlayAiSrc(files)),
+  // C4 (D2-I4). Identity: rule 3's whole subject is the spine module, which is the plant.
+  'check-ai-stream-timeout-mint.mjs:checkTheSpineOptionIsRequired': (files) =>
+    checkTheSpineOptionIsRequired(files),
+  // C3 (D2-I5). Identity, same reason: the rule reads the mint's body in the spine module.
+  'check-ai-normalized-fragment-mint.mjs:checkTheAdoptionStillChecks': (files) =>
+    checkTheAdoptionStillChecks(files),
+  // C5 (D2-I6) and C6 (D2-I7). Both identity and both single-file: one parses `#preflight`'s body
+  // and one `#pump`'s, and both of those are the planted module.
+  'check-ai-preflight-arms-classify.mjs:checkNoLiteralVerdicts': (files) =>
+    checkNoLiteralVerdicts(files),
+  'check-ai-pump-single-exit.mjs:checkThePumpNeverNotes': (files) => checkThePumpNeverNotes(files),
 }
 
 /**

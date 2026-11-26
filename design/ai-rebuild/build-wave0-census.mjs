@@ -89,8 +89,8 @@ export const GUARD_REGISTRY_MODULE = 'packages/ai/src/guards/ai_guard_registry.t
  */
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
-  takenAt: '2026-11-25',
-  atSpecFiles: 368,
+  takenAt: '2026-11-26',
+  atSpecFiles: 370,
   sol: { tests: 809, passed: 804, failedByDeclaredFloor: 5 },
   // 2548 after T10, and `atSpecFiles` did NOT move with it, because T10's seven cases
   // landed in a spec file that already existed. So the staleness check this field exists
@@ -582,7 +582,7 @@ export const HARVEST = {
   // SURVIVED on a suite that had no witness for the mutant the document names, and the two
   // erasure cases exist on BOTH sides of the parser seam because the gap table's row says the
   // defect was "caught by neither side".
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3159 },
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 3201 },
 }
 
 /**

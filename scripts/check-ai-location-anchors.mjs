@@ -547,8 +547,23 @@ const TOTAL = 183
  * TEXT that moved into `resolveComparisons`, so rule 2 forbids closing it while what is false
  * about the location is now its claim rather than its line. Only the row's reason tells it apart
  * from a row nobody touched, which is why `REPAIRED_FLOOR` exists.
+ *
+ * 113 AFTER D2, WHICH IS THE LARGEST SINGLE MOVE THIS COUNT HAS MADE, and the arithmetic is the
+ * rail's shape rather than its virtue. Twelve of its nineteen locations closed. Round 1 anchored
+ * almost every one of them on the DEFECTIVE LINE itself: `outcome: 'expired',`, `pending = true`,
+ * `deps.usage.calls += 1`, the conditional `timeoutMs` spread, the bare
+ * `catch { return { failed: 'provider_unavailable' } }`. Deleting the defect therefore deleted the
+ * anchor, which is the same property D13 measured at eight of twelve and D10 at zero of seven: it
+ * is a fact about how the round wrote its rows and not about how much a rail repaired.
+ *
+ * TWO OF THE TWELVE WERE ALREADY HAND ROWS THAT EARLIER RAILS LEFT OPEN ON PURPOSE, and both
+ * reasons were right. R7 re-anchored `gate_chain.ts:334` when it renamed `auditFailure`, saying a
+ * rename moves a line without touching a defect; X1 re-anchored `one_shot.ts:89` and wrote that an
+ * inline predicate is not the carrier map D2-I1 asks for, and that closing somebody else's row for
+ * having moved its line is how a work list comes to understate what is left. Both are closed here
+ * by the rail that owned them, which is what those reasons were waiting for.
  */
-const CLOSED_FLOOR = 101
+const CLOSED_FLOOR = 113
 
 /**
  * How many OPEN rows name the commit that repaired their defect in place. A RATCHET upward, like
@@ -802,8 +817,24 @@ const CLOSED_FLOOR = 101
  * matches exactly once. The same commit, the same repair, the same function, and one row closes
  * while the other cannot. The reader who trusts the closed count here learns that half of K7
  * landed; the reader who reads the rows learns that all of it did.
+ *
+ * 48 AFTER D2, AND THE NET IS SEVEN NEW MINUS ONE THAT LEFT, which is worth the sentence because
+ * the subtraction looks like a regression and is the opposite. `gate_chain.ts:334` was counted here
+ * with `repairedBy: ed1b074`, R7's rename; D2's C5 closed it, so it moves out of this count and
+ * into `CLOSED_FLOOR`. A row leaving this set upward is the only direction that is not a loss.
+ *
+ * The seven it adds are the other half of D2's shape, and each is a different reason a line
+ * survived its own repair. `tool_loop.ts:217` is a push that gained a guard, and adding a guard
+ * around a line does not move it. `stream_extension.ts:772` is three lines of `break` / `}` /
+ * `this.#commit(run)` whose defect was the statement BETWEEN them. `:841` is the trusted lookup
+ * KEPT EXACTLY AS IT WAS, because the repair is upstream: the word it indexes with has passed a
+ * membership check before the line is reachable. `:850` reads the same text and means something
+ * else, since the value in it is sanitized now. `:437` is a correct `if` whose missing arm was the
+ * defect. `companion_stream.ts:269` is an unchanged flush whose two halves, the metric and the
+ * audit row, both moved. And `:275` is the interlock itself, bounded rather than relocated, with
+ * its own declared residual still standing.
  */
-const REPAIRED_FLOOR = 42
+const REPAIRED_FLOOR = 48
 
 /** The floor `18-verification.md` puts on a mutant's `why`, applied to a hand row's reason. */
 const REASON_FLOOR = 60

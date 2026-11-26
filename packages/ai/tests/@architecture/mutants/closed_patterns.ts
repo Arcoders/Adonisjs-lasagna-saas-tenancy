@@ -138,6 +138,7 @@ import { D10_MUTANTS } from './corpus/d10.mutants.js'
 import { D11_MUTANTS } from './corpus/d11.mutants.js'
 import { D12_MUTANTS } from './corpus/d12.mutants.js'
 import { D13_MUTANTS } from './corpus/d13.mutants.js'
+import { D2_MUTANTS } from './corpus/d2.mutants.js'
 import { D9_MUTANTS } from './corpus/d9.mutants.js'
 import { AI_NULL_MUTANTS } from './corpus/nulls.js'
 
@@ -153,6 +154,7 @@ import { AI_NULL_MUTANTS } from './corpus/nulls.js'
  */
 export const MUTANTS = {
   ...D1_MUTANTS,
+  ...D2_MUTANTS,
   ...D3_MUTANTS,
   ...D4_MUTANTS,
   ...D4_I1_MUTANTS,

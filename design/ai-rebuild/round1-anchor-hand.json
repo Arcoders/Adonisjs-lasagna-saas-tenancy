@@ -763,9 +763,9 @@
     },
     "packages/ai/src/gateway/one_shot.ts:89": {
       "derivation": "absent",
-      "status": "open",
-      "anchor": "if (!isAnswer) return admitted",
-      "reason": "D2-I1's location rather than this rail's, RE-ANCHORED by X1 and deliberately still OPEN. The old anchor was `if ((admitted.event ?? DEFAULT_EVENT) !== DEFAULT_EVENT) return admitted`, the collector's event allow-list, and X1 rewrote it: `tool_call` joins the allowed set, because that is the carrier an extraction answer travels on, and the bound is charged against `admitted.payload` for both.\n\nIT IS NOT CLOSED AND THAT IS THE POINT OF RE-ANCHORING RATHER THAN CLAIMING IT. D2-I1 wants the accounting event-classified through an `ANSWER_PAYLOAD_BY_EVENT` map, which is the carrier rail's mechanism and not this one; X1 used an inline predicate, which is enough for the extract path and is not that map. Whether the carrier invariant is satisfied is D2's judgement, and closing somebody else's row on the strength of having moved its line is exactly how a work list comes to understate what is left. The ALLOW direction is kept from the shipped version and for its own stated reason: a deny-list would make every event added later part of the answer until somebody remembered otherwise."
+      "status": "closed",
+      "closedBy": "f27ecf6",
+      "reason": "C1 (D2-I1), AND THIS ROW WAS ALREADY A HAND ROW TOO: X1 re-anchored it to `if (!isAnswer) return admitted` and deliberately left it open, saying in its own reason that an inline predicate is not the `ANSWER_PAYLOAD_BY_EVENT` map the carrier rail asks for and that closing somebody else's row on the strength of having moved its line is how a work list comes to understate what is left. The map exists now, total over `AI_RESERVED_SSE_EVENTS`, and the collector reads it through `carriesAnswer`, so the predicate is gone and a reserved event added without a decision does not compile. The ALLOW direction X1 kept is kept again, for the reason it gave."
     },
     "packages/ai/src/gateway/ai_extract_controller.ts:896": {
       "derivation": "absent",
@@ -942,10 +942,111 @@
 ,
     "packages/ai/src/gateway/gate_chain.ts:334": {
       "derivation": "absent",
+      "status": "closed",
+      "closedBy": "bc2977c",
+      "reason": "C5 (D2-I6), AND THIS ROW WAS ALREADY A HAND ROW: D13's R7 re-anchored it from `chain.auditFailure` to `chain.auditFailureFor` and left it OPEN with the reason recorded, because a rename moves a line without touching a defect. The defect was that the composer called the operation's seam RAW while `renderAiRefusal`'s own docblock says the callback is expected to swallow its failures, so a throwing seam turned a 429 into a 500 about the audit sink. `attributeFailure` owns the catch and the `audit_write_failed` short-circuit now and the three controller copies are deleted, so the anchored call no longer exists at that site. R7's own prediction about this row, that a HANGING seam would still be open, is answered by C4's defaulted deadline landing in the same rail: there is no unbounded wait left for a seam to hang in."
+    },
+    "packages/ai/src/gateway/companion_stream.ts:172": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "5be2cd4",
+      "reason": "C8 (D2-I3). The anchor IS the defect: `outcome: 'expired',` initialising a state object typed `CompanionStreamOutcome`, so \"nothing has observed how this stream ended\" and \"the session's absolute expiry arrived with no phone\" were the same value. The field is `observed: CompanionStreamEnding | undefined` now and the ending is resolved once in the `finally`, which is why the line is gone rather than corrected: four separate branches reached the end of `run` without fixing the initialiser, and the type is what makes all four one repair."
+    },
+    "packages/ai/src/gateway/companion_stream.ts:260": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "8f42864",
+      "reason": "C7 (D2-I8). `pending = true` was the whole of the bus listener, and nothing read the flag until the next heartbeat tick, so the channel shortened the wait by exactly nothing: on the shipped fifteen-second default a scan announced the instant a phone posted still took up to fifteen seconds to reach the desktop, while three docblocks called the bus a latency optimisation. The listener parses the announced revision and calls `wake()` now, so the line is gone and the flag's two meanings are two values with one reader each."
+    },
+    "packages/ai/src/gateway/companion_stream.ts:328": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "5be2cd4",
+      "reason": "C8 (D2-I3). The anchored line was the entire attribution: one `disconnect.signal.aborted && state.outcome !== 'delivered'` check, eleven lines below a `composeSignals` call taking THREE sources. So a tenant suspend or delete woke the runner and the stream reported whatever the initialiser said. `ATTRIBUTION_BY_SOURCE` is total over `AI_COMPANION_ABORT_SOURCES` and the resolution happens once in the `finally`, so the check is gone and a source composed without a decision is a red guard run."
+    },
+    "packages/ai/src/gateway/stream_extension.ts:477": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "3534bae",
+      "reason": "C4 (D2-I4). The anchor is the conditional spread, `...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {})`, which asked whether a deadline existed and on every deployment that had not configured one answered no: the call had no stop but a client hanging up, and it held a token reservation and a currency hold for as long as it ran. `timeoutMs` is a required `StreamTimeoutMs` and is forwarded unconditionally, so the spread has nothing to be."
+    },
+    "packages/ai/src/gateway/stream_extension.ts:553": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "bc2977c",
+      "reason": "C5 (D2-I6). The anchor is the two-line bare catch, `} catch { return { failed: 'provider_unavailable' } }`, around the TENANT breaker's call. That breaker is sol's, over the tenant's own plane, so a tenant database sick enough to open it was reported as the vendor being unavailable and the 503 spike sent an operator to a status page that was green. `classifyBreakerError` reads the error and answers `tenant_circuit_open` for the open rejection and `rate_limit_unavailable` for a breaker that could not decide, so the catch binds its error and the literal is gone."
+    },
+    "packages/ai/src/gateway/tool_loop.ts:190": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "38847cc",
+      "reason": "C2 (D2-I2). `if (deps.usage) {` opened the three lines that advanced the dial at the TOP of the round, above the rate limiter. `ToolLoopUsage` no longer exists: `deps.dial` is a `ToolLoopDial` whose one mutator takes a `RoundAdmission` the gate alone produces, so the guard, the type and the block are all gone and recording before the gate has no value to pass."
+    },
+    "packages/ai/src/gateway/tool_loop.ts:191": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "38847cc",
+      "reason": "C2 (D2-I2). `deps.usage.calls += 1` is the over-recording half of this invariant, and it ran above the limiter: a round the limiter DENIED never reached a provider at all and the wallet was charged for it anyway, so on a tenant being rate limited every refused round billed a call that did not happen. The property is a getter with no setter now, the type is gone, and `record` demands the gate's token, which is three reasons the line cannot be written and all three are needed because each alone has a way round it."
+    },
+    "packages/ai/src/gateway/tool_loop.ts:192": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "38847cc",
+      "reason": "C2 (D2-I2). `deps.usage.extraPromptChars += appendedChars` carried the same ordering defect as the line above it, and the figure it added was wrong as well: `appendedChars` was grown with `assistantTurn.content.length`, which omits the tool calls the turn re-sends. Both are gone: the dial records after the gate, and `appendedTurnChars` prices `content` and `toolCalls` through a table total over `keyof AIMessage`."
+    },
+    "packages/ai/src/gateway/tool_loop.ts:286": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "38847cc",
+      "reason": "C2 (D2-I2). `appendedChars += assistantTurn.content.length` is the under-recording half: a re-sent assistant turn carries its tool calls, the vendor serializes every one of them into the prompt, and this line charged for the text beside them and not for them, so a round whose tool call carried four thousand argument characters settled as a round that carried none. It reads `appendedTurnChars(assistantTurn)` now, and the reservation's carry was widened in the same change because the settle would otherwise run past the hold and CLAMP, which is the excess stopping being recorded rather than being refused."
+    },
+    "packages/ai/src/gateway/tool_loop.ts:291": {
+      "derivation": "absent",
+      "status": "closed",
+      "closedBy": "38847cc",
+      "reason": "C2 (D2-I2). `if (totalToolCalls > maxToolCallsPerRequest) {` sat INSIDE the execute loop, per call, after earlier calls of the same round had already run their effects: a round whose second call crossed the total ran the first and threw on the second, half-applied, which is exactly what the whole-round scan three steps above it exists to prevent and documents. The decision moved into `admitRoundCalls`, above that scan, which takes the round's admission token so a call admission for an unadmitted round has nothing to pass."
+    },
+    "packages/ai/src/gateway/companion_stream.ts:269": {
+      "derivation": "unique",
       "status": "open",
-      "repairedBy": "ed1b074",
-      "anchor": "await chain.auditFailureFor(base, null, error)",
-      "reason": "D2-I6's LOCATION, RE-ANCHORED BY R7 AND NOT CLOSED, which is the foreign-row class this census has met twice before. R7 renamed `auditFailure` to `auditFailureFor` so every one of the four in-package implementations was rewritten against the new shape in one change, and the rename moved this row's anchored line without touching its defect.\n\nD2-I6's own coverage row says what it is about and it is not R7's: \"fully covered for a throwing seam, by the wrapper plus the architectural spec pinning `chain.auditFailure`'s single reference. NOT covered: a seam that hangs rather than throws.\" The wrapper is still the wrapper and the hanging seam is still open, so the row stays open under `04-carrier.md` and the anchor moves to the line the rename produced. `D2` has not started.\n\nThe new anchor is the `null` arm rather than the loop, because that is the one of the two calls that matches exactly once: the loop's call is the same text inside a `for`."
+      "repairedBy": "5be2cd4",
+      "reason": "C8 (D2-I3), REPAIRED IN PLACE. The anchor is `await flush(options.record)`, the attach's re-emit, and it is correct and unchanged: what the row is about is the two halves its coverage names, the session metric and the audit row. (c1) moved the terminal `#emit` INSIDE the `finally`, so a throw from the header flush, the ready frame or the subscribe now counts where it used to emit nothing at all; (c2) widened `#exitAttach`'s early return so a non-`AIException` escape still writes a `stage: 'delivery'` row. Neither edit touches this line, and rule 2 forbids closing a row whose anchor still matches."
+    },
+    "packages/ai/src/gateway/companion_stream.ts:275": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "3534bae",
+      "reason": "C4 (D2-I4), REPAIRED IN PLACE, and the anchor is the interlock itself: `if (inFlight !== undefined || closed) return`. The row's subject is that the tick SKIPS while a store command is outstanding while `writer.writeHeartbeat()` lives inside the tick, so a read that never settled meant no heartbeat for as long as it hung and a proxy reaped a live stream. `withDeadline` bounds both of the tick's commands now, so at most one heartbeat is skipped per stalled command. ITS DECLARED RESIDUAL STANDS: hoisting `writeHeartbeat` out of the tick entirely is not done, so a heartbeat is still not written DURING a command, only between them. The guard line moved into `runExclusive` when C7 gave it a second caller, and it is still exactly one occurrence, which is what keeps this anchor matching once."
+    },
+    "packages/ai/src/gateway/stream_extension.ts:437": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "5be2cd4",
+      "reason": "C8 (D2-I3), REPAIRED IN PLACE. The anchor is `if (result.outcome === 'aborted') {` in `#emitOutcomeMetrics`, and it is still correct: an aborted stream IS an error. What was missing is the arm beside it, which is why the line did not move. `ai_errors` is now also bumped for a `failed_preflight` whose `dialed` discriminator is true, so a provider that threw or hung before its first fragment stops counting as zero errors in the one family the runbook's `ai_errors_total - ai_stream_disconnects_total` recipe reads."
+    },
+    "packages/ai/src/gateway/stream_extension.ts:772": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "470ddc0",
+      "reason": "C6 (D2-I7), REPAIRED IN PLACE, and the anchor is why: it is the three lines `break` / `}` / `this.#commit(run)` around the rejected-fragment exit, which is UNCHANGED TEXT. The defect was the line between them, `run.reason = 'fragment_rejected'`, which recorded a reason and did not cancel the provider call: `break` stops CONSUMING a `for await`, and an HTTP stream nobody is consuming is an HTTP stream still arriving, so the gate refused those bytes as a leak and the provider went on sending them, metered. `run.endPump('fragment_rejected')` aborts the budget the producer's signal is composed from. The anchored lines are exactly as they were, so rule 2 forbids closing this."
+    },
+    "packages/ai/src/gateway/stream_extension.ts:841": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "e4a6771",
+      "reason": "C3 (D2-I5), REPAIRED IN PLACE, and this is the row the invariant is named for: the anchor `const reason = ABORT_REASON_BY_STOP[disposition]` is the trusted lookup, and it is KEPT EXACTLY AS IT WAS on purpose. The map is an exhaustive `Record<AiStopDisposition, ...>`, so what a disposition MEANS stays a compile-forced decision; what was wrong is that `disposition` came from a host-supplied field the compiler believed. `adoptFragment` checks membership first and `#onStopFragment` takes a `NormalizedFragment`, so the line is unreachable with a word nobody checked. Repairing the input rather than the lookup is what leaves the anchor matching once."
+    },
+    "packages/ai/src/gateway/stream_extension.ts:850": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "e4a6771",
+      "reason": "C3 (D2-I5), REPAIRED IN PLACE. The anchor is `metadata: { disposition, stopReason: fragment.data },`, which is unchanged text whose VALUE changed: `fragment` is a `NormalizedFragment` now, so a stop frame's `data` has passed `sanitizeStopReason` before it reaches guard metadata. That function had no production caller outside the module declaring it: the two shipped SSE parsers bound their own word and every host contract implementation did not, so the vendor's raw text arrived unbounded and unstripped. The repair is upstream of this line by construction, which is why it reads the same and means something else."
+    },
+    "packages/ai/src/gateway/tool_loop.ts:217": {
+      "derivation": "unique",
+      "status": "open",
+      "repairedBy": "f27ecf6",
+      "reason": "C1 (D2-I1), REPAIRED IN PLACE. The anchor is `calls.push(fragment.toolCall)`, and the push is still there because the defect was the ABSENCE of a ceiling around it: `calls` grew with no per-round bound of any kind, so a provider yielding ten thousand tool-call frames had ten thousand argument strings resident, and the only thing that ever looked at the count was the trim AFTER they were all in memory. The push is guarded by `calls.length < maxToolsPerRound` now, with `requestedThisRound` counted separately so the drop log still reports what the model asked for, and the retained payload is totalled through `fragmentPayloadChars`. Adding a guard around a line does not move it."
     }
   }
 }
