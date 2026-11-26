@@ -1,6 +1,6 @@
 import AIException from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
-import { aiMessage } from '../runtime/content_parts.js'
+import { aiMessage, appendedTurnChars } from '../runtime/content_parts.js'
 import type { StreamProducer, EmitMetric } from '../stream/stream_extension.js'
 import type {
   AIMessage,
@@ -29,6 +29,7 @@ import {
 } from '../config/constants.js'
 import { TOOL_CONFIRMATION_EVENT } from '../runtime/sse_constants.js'
 import type { PreviousAttempt } from './tool_gate.js'
+import { resolveMaxRounds, resolveMaxToolsPerRound } from '../config/tool_bounds.js'
 
 /**
  * A human-in-the-loop confirmation challenge for one proposed action call.
@@ -102,6 +103,23 @@ export interface ToolLoopExecutor {
 export type OnBeforeRound = (round: number) => Promise<void>
 
 /**
+ * The brand key, NOT exported, so a {@link RoundAdmission} cannot be produced outside
+ * this module except through an `as` cast. The cast is the one route back and is what
+ * `check-ai-round-admission-mint.mjs` reads, on the footing every brand here has.
+ */
+declare const ROUND_ADMITTED: unique symbol
+
+/**
+ * Proof that a round passed the gate that could have prevented it.
+ *
+ * It carries no data and that is the point: it is a TOKEN, obtainable only from
+ * {@link admitRound}, and the dial's one mutator demands one. So "record what this
+ * round cost" has no value to pass until the limiter has answered, and
+ * `deps.usage.calls += 1` above the gate is not a line anybody can write.
+ */
+export type RoundAdmission = { readonly [ROUND_ADMITTED]: 'round' }
+
+/**
  * Where the loop records what it actually sent, so the currency settle can price it.
  *
  * Mutable and owned by the caller, because the two things that need it live on
@@ -111,24 +129,91 @@ export type OnBeforeRound = (round: number) => Promise<void>
  *
  * Neither number is derivable from the fragments. The spine counts output tokens and
  * sees nothing else, so without this a five-round answer settles as a one-round one.
+ *
+ * ## C2 (D2-I2): A CLASS, AND THE RENAME IS HALF THE MECHANISM
+ *
+ * It was `interface ToolLoopUsage { calls: number; extraPromptChars: number }`, and the
+ * loop advanced it with `deps.usage.calls += 1` at the TOP of the round, above the
+ * rate limiter. So a round the limiter denied was still billed as a dial: the wallet
+ * was charged for a provider call that never happened, which is the over-recording half
+ * of the defect, and a re-sent turn's tool-call characters were not charged at all,
+ * which is the other.
+ *
+ * `deps.usage.calls += 1` now fails on three counts at once, and all three are needed
+ * because each alone has a way round it. The TYPE is gone, so the name does not
+ * resolve. The property is a getter with no setter, so `+=` has nothing to assign to.
+ * And `record` demands a {@link RoundAdmission} that does not exist until the gate has
+ * returned, so recording ahead of the gate has no value to pass.
+ *
+ * A structurally identical `{ calls: 0, extraPromptChars: 0 }` is not assignable to a
+ * class with `#` private fields, so no caller can forge a dial that skips the interlock.
+ * What a cast still does is the hole every nominal type here has, and the scan is what
+ * reads for it rather than a claim that the type closes it.
  */
-export interface ToolLoopUsage {
+export class ToolLoopDial {
+  #calls = 0
+  #chars = 0
+
   /**
-   * Provider calls DIALED. Incremented before each round's `stream()`, because the
-   * vendor's request fee and input charge are committed by the dial rather than by
-   * what comes back.
+   * Provider calls DIALED. Read once, in the spine's settle.
+   *
+   * A getter with no setter, which is the second of the three counts: the shipped
+   * `+=` has nothing to assign to, whatever it is spelled.
    */
-  calls: number
+  get calls(): number {
+    return this.#calls
+  }
+
   /**
    * Characters this request has re-sent beyond its first round's prompt, summed over
    * the rounds that re-sent them.
    *
    * Round two carries the model's own answer and the tool results, round three carries
-   * both rounds' worth, and the vendor charges input on every one of them. Counted the
-   * same way the cost gate counted the original prompt, as `content` characters, so
-   * the two halves of the input side are measured by the same ruler.
+   * both rounds' worth, and the vendor charges input on every one of them. Measured by
+   * `appendedTurnChars`, which prices `content` AND `toolCalls` and excludes `parts`
+   * with its reason, so the two halves of the input side are measured by one ruler.
    */
-  extraPromptChars: number
+  get extraPromptChars(): number {
+    return this.#chars
+  }
+
+  /**
+   * Record one admitted round's dial and what it re-sent.
+   *
+   * The admission is a parameter it does nothing with, which is deliberate and is the
+   * third count: the token's only job is to be unobtainable before the gate has run.
+   */
+  record(admission: RoundAdmission, appendedChars: number): void {
+    void admission
+    this.#calls += 1
+    this.#chars += appendedChars
+  }
+
+  /**
+   * The two numbers as a plain object, for the one reader that spreads them.
+   *
+   * ## A GETTER-ONLY CLASS IS NOT SPREADABLE, AND THE SETTLE SPREADS
+   *
+   * This method exists because of a defect the class introduced and the invariant does
+   * not mention. `StreamExtensionService.#settleCost` prices a call with
+   * `cost.plan.meter({ outputTokens, ...(cost.callProgress?.() ?? {}) })`, and a spread
+   * copies OWN ENUMERABLE properties: `calls` and `extraPromptChars` are accessors on
+   * the PROTOTYPE, so `{ ...dial }` is `{}`. Handing the dial itself to `callProgress`
+   * typechecks, because the structural `Pick<CostProgress, ...>` the seam declares is
+   * satisfied by the getters, and then every round's re-sent prompt priced at zero.
+   *
+   * It was measured rather than reasoned about: the billing spec's three-round case
+   * settled 51,100 micros against 76,872, with the growth term missing entirely while
+   * `dial.extraPromptChars` read 18,096 correctly one line away. A nominal type bought
+   * the interlock and cost the readability of its own numbers, and the honest answer is
+   * a projection rather than a looser type.
+   *
+   * Both readers call this, the chat controller and the billing spec, so the harness
+   * cannot read the dial by a route production does not use.
+   */
+  progress(): { readonly calls: number; readonly extraPromptChars: number } {
+    return { calls: this.#calls, extraPromptChars: this.#chars }
+  }
 }
 
 /** Everything {@link buildToolLoopProducer} needs. Ceilings are resolved values; the loop clamps defensively. */
@@ -164,7 +249,7 @@ export interface ToolLoopDeps {
   /** Per-tenant integer metrics; used for `ai_tool_budget_exhausted`. Optional; default no-op. */
   readonly emitMetric?: EmitMetric | undefined
   /** Where the loop records the calls and the prompt growth it is billed for. */
-  readonly usage?: ToolLoopUsage | undefined
+  readonly dial?: ToolLoopDial | undefined
 }
 
 /**
@@ -191,9 +276,11 @@ export interface ToolLoopDeps {
 export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
   const maxRounds = resolveMaxRounds(deps.maxRounds)
   const maxToolsPerRound = resolveMaxToolsPerRound(deps.maxToolsPerRound)
-  const maxToolCallsPerRequest = resolveCeiling(
-    deps.maxToolCallsPerRequest,
-    MAX_TOOL_CALLS_PER_REQUEST,
+  // The default and the hard cap are the same number, so this is a clamp with one
+  // admitted value above the default: it exists so a host writing 20 gets 16 rather
+  // than 20, and `assertToolCallBoundary` refuses the triple at boot anyway.
+  const maxToolCallsPerRequest = Math.min(
+    deps.maxToolCallsPerRequest ?? MAX_TOOL_CALLS_PER_REQUEST,
     MAX_TOOL_CALLS_PER_REQUEST
   )
 
@@ -208,20 +295,24 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
 
     for (let round = 1; round <= maxRounds; round++) {
       if (signal.aborted) return
+      // (1) THE GATE FIRST, AND THEN THE DIAL, which is C2 and is this location group.
+      //     Rounds >= 2 consult the limiter so the denial-of-wallet rail counts every
+      //     upstream call; a denial throws an AIException that the spine renders in-band
+      //     (headers already flushed).
+      //
+      //     It used to be the other way round. The dial was advanced at the TOP of the
+      //     round, above this gate, with a comment arguing that the vendor commits its
+      //     charges at the dial, which is true and is an argument about WHERE the
+      //     increment goes relative to the provider call, not relative to the limiter.
+      //     A round the limiter DENIED never reached a provider at all, and the wallet
+      //     was charged for it anyway: on a tenant being rate limited, every refused
+      //     round billed a call that did not happen.
+      const admission = await admitRound(round, deps)
       // Billed at the dial, before anything can go wrong with the round: the vendor
-      // charges a request fee and the whole input side for a call it accepted,
-      // whatever it then answers.
-      if (deps.usage) {
-        deps.usage.calls += 1
-        deps.usage.extraPromptChars += appendedChars
-      }
-
-      // (1) Per-round rate limit: rounds >= 2 consult the limiter so
-      //     the denial-of-wallet rail counts every upstream call. A denial throws
-      //     an AIException that the spine renders in-band (headers already flushed).
-      if (round >= 2 && deps.onBeforeRound) {
-        await deps.onBeforeRound(round)
-      }
+      // charges a request fee and the whole input side for a call it accepted, whatever
+      // it then answers. `admission` is proof the gate let this round through, and it
+      // is the reason this line cannot move back above it: there is no token to pass.
+      deps.dial?.record(admission, appendedChars)
 
       // (2) Pump this round. Text/usage stream through; tool_call fragments are
       //     intercepted and replaced by a redacted notice.
@@ -331,7 +422,6 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
       // logged (no silent cap). The `slice` is gone because the cap moved to the push
       // above, where it belongs: a trim here bounded nothing that mattered, since every
       // argument string was already resident by the time this line ran.
-      const toExecute = calls
       if (requestedThisRound > maxToolsPerRound) {
         deps.log?.(
           `ai tool loop: round ${round} requested ${requestedThisRound} tools ` +
@@ -339,6 +429,24 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
             `executing the first ${maxToolsPerRound} and dropping the rest`
         )
       }
+
+      // (3b) THE TOTAL CEILING, HOISTED, which is C2 and is location `:291`. It was
+      //      checked inside the execute loop below, per call, AFTER earlier calls in
+      //      the same round had already run their effects: a round whose second call
+      //      crossed the total ran the first and threw on the second, half-applied,
+      //      which is exactly what the whole-round scan three steps down exists to
+      //      prevent and documents. Deciding it here, before anything runs, is what
+      //      leaves nothing in the run loop that can half-apply a round.
+      //
+      //      It takes the `admission`, so a call admission for a round the limiter
+      //      never let through has no token to pass.
+      const toExecute = admitRoundCalls(admission, {
+        deps,
+        calls,
+        totalSoFar: totalToolCalls,
+        maxToolCallsPerRequest,
+      })
+      totalToolCalls += toExecute.length
 
       // (4) Plan the WHOLE round before running anything. Each `plan` classifies a
       //     call with no side effect; a fatal refusal throws HERE, during the scan,
@@ -372,29 +480,100 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
         toolCalls: toExecute,
       })
       messages.push(assistantTurn)
-      appendedChars += assistantTurn.content.length
+      // `appendedTurnChars` AND NOT `content.length`, which is location `:286`. A
+      // re-sent assistant turn carries its tool calls, the vendor serializes every one
+      // of them into the prompt, and this line charged for the text beside them and not
+      // for them: a round whose tool call carried four thousand characters of arguments
+      // settled as a round that carried none.
+      appendedChars += appendedTurnChars(assistantTurn)
       for (const plan of planned) {
         if (signal.aborted) return
         if (plan.kind !== 'run') continue // unreachable: challenges returned above
-        totalToolCalls += 1
-        if (totalToolCalls > maxToolCallsPerRequest) {
-          emitAiGuardEvent('guard.ai_tool_budget_exhausted', {
-            tenantId: deps.tenantId,
-            metadata: { reason: 'max_calls' },
-          })
-          bumpBudgetMetric(deps)
-          throw new AIException(
-            'tool_budget_exhausted',
-            'the request reached its maximum total number of tool calls'
-          )
-        }
+        // NO CEILING CHECK HERE ANY MORE. It moved to `admitRoundCalls`, above the
+        // whole-round scan, because this is the line that made a round half-appliable:
+        // by the time it threw, every earlier `plan.run()` of the same round had
+        // already run its effect.
         const result = await plan.run()
         messages.push(result)
-        appendedChars += result.content.length
+        appendedChars += appendedTurnChars(result)
       }
       // Loop to round + 1 with the extended message history.
     }
   }
+}
+
+/**
+ * The gate that could prevent a round, and the only producer of a {@link RoundAdmission}.
+ *
+ * Rounds two and later consult the host's per-round limiter; a denial throws and the
+ * round never happens. Round one is admitted without asking, which is the shipped
+ * posture and is deliberate: the request-level rate limit has already run by the time
+ * this producer is built, and asking twice for the first call would make every chat
+ * request pay two limiter round trips.
+ *
+ * THE SPLIT FROM {@link admitRoundCalls} IS A CORRECTION TO THE ANALYSIS, and it is
+ * forced rather than chosen. C2 describes ONE function that "consults the before-round
+ * hook for rounds two and later and applies the total-call ceiling, returning the
+ * trimmed `toExecute` or throwing". Those two decisions sit on opposite sides of the
+ * pump: the limiter has to answer BEFORE the provider is dialed, and the call count
+ * does not exist until the round has finished streaming. One function cannot be called
+ * at both points, and a function called twice with half its body skipped each time is
+ * the arm-nobody-can-reach shape this bundle keeps deleting.
+ *
+ * What the split buys back is more than the fold would have: `admitRoundCalls` takes
+ * the token too, so a call admission for a round the limiter never let through has no
+ * value to pass either.
+ */
+async function admitRound(round: number, deps: ToolLoopDeps): Promise<RoundAdmission> {
+  if (round >= 2 && deps.onBeforeRound) {
+    await deps.onBeforeRound(round)
+  }
+  // The one mint. A cast, like every brand in this package, and the scan is what holds
+  // that there is not a second one.
+  return {} as RoundAdmission
+}
+
+/**
+ * How many of this round's calls may run, decided before any of them does.
+ *
+ * It returns the trimmed list or throws, and both are the same decision seen from two
+ * sides: a round that cannot run ENTIRELY is not run at all. The ceiling is the
+ * request's total, so the trim is to what the total has left, and when the total has
+ * nothing left the round is refused in band with the code and the guard trip the
+ * shipped per-call check used.
+ *
+ * THE TRIM IS TO A WHOLE ROUND AND NOT TO A PREFIX, which is the part worth reading.
+ * Running two of a round's three calls is a half-applied round whether the stop came
+ * from the ceiling or from a throw, so a round that does not fit whole is refused.
+ * That is also what makes the boot relation in `validate_config.ts` worth having: a
+ * triple whose total is not a multiple of the per-round cap has a last round that can
+ * never run, and refusing it at boot is cheaper than discovering it on the request
+ * that reaches it.
+ */
+function admitRoundCalls(
+  admission: RoundAdmission,
+  options: {
+    readonly deps: ToolLoopDeps
+    readonly calls: readonly AIToolCall[]
+    readonly totalSoFar: number
+    readonly maxToolCallsPerRequest: number
+  }
+): AIToolCall[] {
+  void admission
+  const { deps, calls, totalSoFar, maxToolCallsPerRequest } = options
+  const remaining = maxToolCallsPerRequest - totalSoFar
+  if (remaining < calls.length) {
+    emitAiGuardEvent('guard.ai_tool_budget_exhausted', {
+      tenantId: deps.tenantId,
+      metadata: { reason: 'max_calls' },
+    })
+    bumpBudgetMetric(deps)
+    throw new AIException(
+      'tool_budget_exhausted',
+      'the request reached its maximum total number of tool calls'
+    )
+  }
+  return [...calls]
 }
 
 /**
@@ -428,40 +607,6 @@ function isChallenge(
  */
 function confirmationFrame(challenge: ToolConfirmationChallenge): StreamFragment {
   return { data: JSON.stringify(challenge), tokens: 0, event: TOOL_CONFIRMATION_EVENT }
-}
-
-/** Resolve a ceiling: default when unset/malformed, clamped to the hard cap. */
-function resolveCeiling(value: number | undefined, fallback: number, ceiling: number): number {
-  const v = value ?? fallback
-  if (!Number.isInteger(v) || v < 1) return Math.min(fallback, ceiling)
-  return Math.min(v, ceiling)
-}
-
-/**
- * The effective max-rounds ceiling: the config value clamped to the hard cap.
- * Exported so the controller sizes the aggregate quota reservation
- * (`perRound × maxRounds`) with the EXACT clamp the loop enforces internally,
- * keeping the reservation and the loop's own round ceiling from ever drifting.
- */
-export function resolveMaxRounds(value: number | undefined): number {
-  return resolveCeiling(value, DEFAULT_AI_MAX_TOOL_ROUNDS, MAX_AI_TOOL_ROUNDS)
-}
-
-/**
- * The per-result truncation ceiling, resolved once for everyone who needs it.
- *
- * Two callers, and they have to agree: the executor truncates a tool's answer to it,
- * and the cost gate reserves for a round that carries the most a round may carry. Two
- * clamps of the same config field would let a raised ceiling reach the prompt without
- * reaching the reservation, which under-reserves precisely the requests that grow.
- */
-export function resolveMaxToolResultChars(value: number | undefined): number {
-  return resolveCeiling(value, DEFAULT_MAX_TOOL_RESULT_CHARS, MAX_TOOL_RESULT_CHARS)
-}
-
-/** Max tools executed in one round, resolved. The other half of a round's prompt growth. */
-export function resolveMaxToolsPerRound(value: number | undefined): number {
-  return resolveCeiling(value, DEFAULT_MAX_TOOLS_PER_ROUND, MAX_TOOLS_PER_ROUND)
 }
 
 /** Best-effort `ai_tool_budget_exhausted` metric beside the guard trip; never breaks the throw. */

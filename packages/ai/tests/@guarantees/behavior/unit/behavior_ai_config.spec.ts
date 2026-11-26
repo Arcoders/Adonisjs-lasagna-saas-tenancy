@@ -1638,3 +1638,56 @@ test.group('C4: the streamed deadline is a minted positive number', () => {
     assert.doesNotThrow(() => assertAiConfig(validClaudeOnly()))
   })
 })
+
+test.group('C2: the tool-call triple has to be coherent', () => {
+  const tools = (block: Record<string, unknown>): AiConfig =>
+    ({ ...validClaudeOnly(), tools: { registry: [], ...block } }) as unknown as AiConfig
+
+  test('a declared total above what the rounds can reach is refused', ({ assert }) => {
+    // The direction the document's clause does not look at. A host writing 16 against
+    // three rounds of four can never get past 12, and a number validated, clamped,
+    // stored and reachable by nothing is this corpus's commonest defect shape.
+    assert.throws(
+      () =>
+        assertAiConfig(tools({ maxRounds: 3, maxToolsPerRound: 4, maxToolCallsPerRequest: 16 })),
+      /can only reach 12/
+    )
+  })
+
+  test('a declared total that is not a whole number of rounds is refused', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(tools({ maxRounds: 4, maxToolsPerRound: 4, maxToolCallsPerRequest: 6 })),
+      /not a multiple of maxToolsPerRound \(4\)/
+    )
+  })
+
+  test('ONE ROUND’S WORTH BOOTS, which the document’s own clause would have refused', ({
+    assert,
+  }) => {
+    // `04-carrier.md` asks for a multiple of `maxRounds x maxToolsPerRound`, which is 16
+    // here, so it would refuse this. Four is exactly one full round and is a perfectly
+    // coherent thing for a host to say: rounds are spent one at a time, so what must
+    // divide the total is the PER-ROUND cap and not the product.
+    assert.doesNotThrow(() =>
+      assertAiConfig(tools({ maxRounds: 4, maxToolsPerRound: 4, maxToolCallsPerRequest: 4 }))
+    )
+  })
+
+  test('a host that declares no total boots whatever the other two say', ({ assert }) => {
+    // The scope correction. `maxToolCallsPerRequest` defaults to the package hard cap, so
+    // judging the RESOLVED value would refuse every host that set `maxRounds: 3` and
+    // never thought about the total: 16 is a multiple of nothing three fours produce. A
+    // relation is between two things somebody said.
+    assert.doesNotThrow(() => assertAiConfig(tools({ maxRounds: 3, maxToolsPerRound: 4 })))
+    assert.doesNotThrow(() => assertAiConfig(tools({ maxToolsPerRound: 3 })))
+    assert.doesNotThrow(() => assertAiConfig(tools({})))
+  })
+
+  test('the shipped defaults boot, which is the floor any relation here has to clear', ({
+    assert,
+  }) => {
+    assert.doesNotThrow(() =>
+      assertAiConfig(tools({ maxRounds: 4, maxToolsPerRound: 4, maxToolCallsPerRequest: 16 }))
+    )
+  })
+})

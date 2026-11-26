@@ -7,14 +7,13 @@ import {
   type EmitMetric,
   type WithSpan,
 } from '../stream/stream_extension.js'
+import { buildToolLoopProducer, ToolLoopDial, type ToolLoopExecutor } from '../tools/tool_loop.js'
 import {
-  buildToolLoopProducer,
   resolveMaxRounds,
   resolveMaxToolResultChars,
   resolveMaxToolsPerRound,
-  type ToolLoopExecutor,
-  type ToolLoopUsage,
-} from '../tools/tool_loop.js'
+  roundCarryChars,
+} from '../config/tool_bounds.js'
 import { advertisedTools, resolveToolRegistry } from '../tools/tool_gate.js'
 import type { ToolRegistry } from '../tools/tool_gate.js'
 import { parseToolConfirmationHeader } from '../tools/tool_confirmation.js'
@@ -1040,9 +1039,27 @@ export default class AiChatController {
                     calls: resolveMaxRounds(toolPlan.toolsConfig.maxRounds),
                     carryPerCall: {
                       outputTokens: dialWorstCase,
-                      chars:
-                        resolveMaxToolsPerRound(toolPlan.toolsConfig.maxToolsPerRound) *
-                        resolveMaxToolResultChars(toolPlan.toolsConfig.maxToolResultChars),
+                      // C2 (D2-I2), AND THIS SIDE LANDS SECOND. The carry covered the
+                      // tool RESULTS a round collects and not the tool CALLS it
+                      // re-sends, matching a settle that measured `content` only. Now
+                      // that `appendedTurnChars` prices `name + arguments`, a hold that
+                      // kept the old shape is a hold the settle runs past, and
+                      // `QuotaService.settle` CLAMPS: the excess stops being recorded
+                      // rather than being refused, so the budget reads healthy while
+                      // real spend goes by. The billing spec's equality case caught it
+                      // at 111,544 against a hold of 111,400.
+                      //
+                      // The fix order insists on this direction and not the other. Widen
+                      // the hold while the settle still measures `content` and the tenant
+                      // is held for more than can ever be settled, so the hold refuses
+                      // requests that were affordable. Fix what is MEASURED first, then
+                      // what is HELD.
+                      chars: roundCarryChars({
+                        tools: toolPlan.advertised,
+                        maxToolsPerRound: toolPlan.toolsConfig.maxToolsPerRound,
+                        maxToolResultChars: toolPlan.toolsConfig.maxToolResultChars,
+                        maxToolArgsChars: toolPlan.toolsConfig.maxToolArgsChars,
+                      }),
                     },
                   }
                 : {}),
@@ -1105,13 +1122,17 @@ export default class AiChatController {
       let reservationWorstCase = dialWorstCase
       // What the loop actually did, filled in as it runs and read once at settle. A
       // plain chat leaves it null and is metered as the single call it is.
-      let toolUsage: ToolLoopUsage | null = null
+      let toolDial: ToolLoopDial | null = null
       if (toolPlan) {
         const maxRounds = resolveMaxRounds(toolPlan.toolsConfig.maxRounds)
         reservationWorstCase = dialWorstCase * maxRounds
-        toolUsage = { calls: 0, extraPromptChars: 0 }
+        // C2. A CLASS AND NOT A LITERAL, which is what makes the interlock real: a
+        // structurally identical `{ calls: 0, extraPromptChars: 0 }` is not assignable to a
+        // class with `#` private fields, so no caller can forge a dial that skips the
+        // round admission the loop's one mutator demands.
+        toolDial = new ToolLoopDial()
         produce = buildToolLoopProducer({
-          usage: toolUsage,
+          dial: toolDial,
           tenantId: tenant.id,
           provider,
           baseRequest: request,
@@ -1143,6 +1164,14 @@ export default class AiChatController {
         tenant,
         quota: AI_TOKENS_QUOTA,
         worstCase: reservationWorstCase,
+        // THE BOUND SITS BESIDE THE THING IT BOUNDS, and that is not only taste.
+        // `check-ai-invariant-8.mjs` reads a thirty-line window after a spine call for
+        // this option, which is its declared reach, and C2's and C4's comments pushed
+        // this line to the thirty-fifth: the guard went red naming a path whose bound
+        // was wired four lines further down than it could see. An options object whose
+        // members a reader cannot take in at once is also one a guard cannot, so the
+        // answer is the order rather than a wider window or shorter prose.
+        validateFragment: fragmentGate,
         // The currency hold rides beside the token hold. The spine reserves this one
         // FIRST and gives it back if the token reserve then fails.
         cost: costPlan
@@ -1159,7 +1188,11 @@ export default class AiChatController {
               hold: nextCallHold(costPlan, 1),
               // Read once, in the settle. `toolUsage` is captured rather than copied
               // because the loop is still filling it in while the stream runs.
-              ...(toolUsage === null ? {} : { callProgress: () => toolUsage as ToolLoopUsage }),
+              // `.progress()` and not the dial: the settle SPREADS this and a class's
+              // accessors live on the prototype. See `ToolLoopDial.progress`.
+              ...(toolDial === null
+                ? {}
+                : { callProgress: () => (toolDial as ToolLoopDial).progress() }),
             }
           : undefined,
         circuitKey,
@@ -1169,7 +1202,6 @@ export default class AiChatController {
         heartbeatMs: ai?.heartbeatMs,
         lastEventId: ctx.request.header('last-event-id'),
         livenessSignal: liveness.signal,
-        validateFragment: fragmentGate,
         // Retrieval provenance, written once before the model's first token. The
         // library reports what it retrieved; judging whether the answer used it is
         // the host's call, and it now has the inputs to make it.

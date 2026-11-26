@@ -87,7 +87,7 @@ export type FragmentChars = number & { readonly [FRAGMENT_CHARS]: 'chars' }
  * carries nothing" instead of "this frame's generation was metered elsewhere".
  */
 export type CarrierRule =
-  | { readonly kind: 'payload'; readonly measure: (fragment: StreamFragment) => string }
+  | { readonly kind: 'payload'; readonly chars: (fragment: StreamFragment) => number }
   | { readonly kind: 'metadata'; readonly reason: string }
 
 /**
@@ -100,8 +100,18 @@ export type CarrierRule =
  * and every bound in the package kept measuring `data`.
  */
 export const FRAGMENT_CARRIERS: Record<keyof StreamFragment, CarrierRule> = {
-  data: { kind: 'payload', measure: (fragment) => fragment.data },
-  toolCall: { kind: 'payload', measure: (fragment) => fragment.toolCall?.arguments ?? '' },
+  data: { kind: 'payload', chars: (fragment) => fragment.data.length },
+  /**
+   * A COUNT AND NOT THE STRING, which is D3-I1's guard and not a style choice.
+   *
+   * `check-ai-answer-minted.mjs` holds the three modules allowed to read `.toolCall`,
+   * because an extraction's answer travels on that carrier and a module that can hold
+   * the string is a module that can capture the answer BESIDE the gate. This one went
+   * red on its first register run, and the answer is not a fourth exemption written as
+   * widely as the other three: a rule returning a LENGTH cannot capture anything, so
+   * no answer string ever leaves this module and the declared row says exactly that.
+   */
+  toolCall: { kind: 'payload', chars: (fragment) => fragment.toolCall?.arguments.length ?? 0 },
   tokens: {
     kind: 'metadata',
     reason:
@@ -207,7 +217,7 @@ export function fragmentPayloadChars(fragment: StreamFragment): FragmentChars {
     // than asserted away: the alternative is a cast, and a cast is the one thing the
     // brand cannot survive. A table row that named a metadata field would contribute
     // zero here instead of measuring a token count as answer text.
-    if (rule.kind === 'payload') total += rule.measure(fragment).length
+    if (rule.kind === 'payload') total += rule.chars(fragment)
   }
   return total as FragmentChars
 }

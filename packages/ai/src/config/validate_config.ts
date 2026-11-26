@@ -7,6 +7,7 @@ import { checkToolDefinition } from './tool_definition_shape.js'
 import { isWholeByteHexClause } from './image_signature_shape.js'
 import { resolveCompanionSettings } from './companion_settings.js'
 import { AI_AUDIT_ANCHOR_MODES } from './constants.js'
+import { resolveMaxRounds, resolveMaxToolsPerRound } from './tool_bounds.js'
 import { FAILURE_POLICIES } from '@adonisjs-lasagna/sol/observability'
 import { isInternalAddressLiteral, validateExternalHttpsUrl } from '@adonisjs-lasagna/sol/egress'
 import type {
@@ -2204,6 +2205,7 @@ function assertToolsConfig(tools: AIToolsConfig | undefined): void {
     tools.maxToolCallsPerRequest,
     MAX_TOOL_CALLS_PER_REQUEST
   )
+  assertToolCallBoundary(tools.maxToolCallsPerRequest, tools.maxRounds, tools.maxToolsPerRound)
   assertBoundedInteger('tools.toolTimeoutMs', tools.toolTimeoutMs, MAX_TOOL_TIMEOUT_MS)
   assertBoundedInteger('tools.maxToolResultChars', tools.maxToolResultChars, MAX_TOOL_RESULT_CHARS)
   assertBoundedInteger('tools.maxToolArgsChars', tools.maxToolArgsChars, MAX_TOOL_ARGS_CHARS)
@@ -2225,6 +2227,78 @@ function assertToolsConfig(tools: AIToolsConfig | undefined): void {
  * a non-function `summarizeArgs`, which nothing looked at, and, through the shared
  * checker, every field the gate's copy had omitted.
  */
+/**
+ * The tool-call triple has to be coherent, which is C2 (D2-I2)'s boot half.
+ *
+ * `maxToolCallsPerRequest` was asserted entirely independently of
+ * `maxRounds x maxToolsPerRound`, so boot accepted a triple whose call boundary falls
+ * mid-round. The runtime half of this invariant now refuses to run a round it cannot
+ * run WHOLE, so the configuration no longer half-applies anything; what it still does
+ * is pay for a provider dial whose every call is then refused, on the one request that
+ * reaches the boundary. Refusing it here is cheaper, and the pair cannot both be true
+ * at once, which is the test this bundle applies to whether something should be
+ * configurable at all.
+ *
+ * ## THE DOCUMENT'S CLAUSE IS "A MULTIPLE OF `maxRounds x maxToolsPerRound`" AND IT IS
+ * ## WRONG IN BOTH DIRECTIONS, MEASURED
+ *
+ * Too strict: with the shipped defaults of four rounds and four tools per round the
+ * product is 16, so a host declaring `maxToolCallsPerRequest: 4` would be refused
+ * although four is exactly one full round's worth, which is a perfectly coherent thing
+ * for a host to say. Rounds are consumed one at a time, so what must divide the total is
+ * the PER-ROUND cap, not the product.
+ *
+ * Too loose, in the direction the clause does not look at all: a total ABOVE the product
+ * is unreachable. A host writing 16 against three rounds of four can never get past 12,
+ * and a number validated, clamped, stored and reachable by nothing is this corpus's
+ * single commonest defect shape.
+ *
+ * ## IT ONLY JUDGES WHAT THE HOST DECLARED, which is the other correction
+ *
+ * `maxToolCallsPerRequest` defaults to the package hard cap, so judging the resolved
+ * value would refuse the boot of every host that set `maxRounds: 3` and never thought
+ * about the total: 16 is not a multiple of anything three times four produces. A
+ * relation is between two things somebody SAID, and `embedding-token-hold` in
+ * `bound_relations.ts` already takes exactly this shape, letting `declared` fall back to
+ * `implied` when nothing was written.
+ *
+ * ## IT TAKES THREE NUMBERS AND NOT THE BLOCK, AND ANOTHER RAIL'S GUARD IS WHY
+ *
+ * The first version took `tools: AIToolsConfig`, and D10-I3's architectural spec went
+ * red on it: any function in this file typed by a config block must walk that block's
+ * generated key list, because a block with no walk accepts a typo silently and leaves
+ * the option it was meant to set at its default with nothing to say so. The guard is
+ * right in form and the shape it pushes to is the better one. This is not a block
+ * VALIDATOR, it is a relation between three resolved numbers, and `assertToolsConfig`
+ * has already walked the keys before it calls this. Naming the numbers says so.
+ */
+function assertToolCallBoundary(
+  declared: number | undefined,
+  maxRounds: number | undefined,
+  maxToolsPerRound: number | undefined
+): void {
+  if (declared === undefined) return
+  const perRound = resolveMaxToolsPerRound(maxToolsPerRound)
+  const rounds = resolveMaxRounds(maxRounds)
+  const reachable = rounds * perRound
+  if (declared > reachable) {
+    fail(
+      `[ai] config.ai.tools.maxToolCallsPerRequest is ${declared} and ` +
+        `maxRounds (${rounds}) over maxToolsPerRound (${perRound}) can only reach ` +
+        `${reachable}: the difference is a ceiling no request can ever touch, which reads as a ` +
+        'budget and is not one'
+    )
+  }
+  if (declared % perRound !== 0) {
+    fail(
+      `[ai] config.ai.tools.maxToolCallsPerRequest is ${declared} and is not a multiple of ` +
+        `maxToolsPerRound (${perRound}): the loop spends the total a ROUND at a time and refuses ` +
+        'to run a round it cannot run whole, so the remainder is a round that pays for its ' +
+        'provider dial and then runs none of its calls'
+    )
+  }
+}
+
 function assertToolDefinition(tool: unknown, index: number): void {
   const verdict = checkToolDefinition(tool)
   if (verdict.kind === 'ok') return

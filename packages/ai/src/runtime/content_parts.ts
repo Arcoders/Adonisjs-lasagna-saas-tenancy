@@ -181,3 +181,96 @@ export function requestImageParts(messages: readonly AIMessage[]): readonly Admi
   for (const message of messages) images.push(...messageImageParts(message))
   return images
 }
+
+/**
+ * What one field of a re-sent {@link AIMessage} costs, which is C2 (D2-I2)'s ruler.
+ *
+ * ## The defect it measures, and what it deliberately does not
+ *
+ * The tool loop re-sends every turn it appended on every later round, and the vendor
+ * charges input on each one. It counted `assistantTurn.content.length` and omitted the
+ * `toolCalls` it re-sends on the SAME turn, so a round whose tool call carried four
+ * thousand characters of arguments settled as a round that carried none. That is the
+ * under-recording half of this invariant's fail posture.
+ *
+ * ## WHY THIS IS A FIELD-BY-FIELD TABLE AND NOT ONE RULER OVER THE MESSAGE
+ *
+ * The first design of this invariant proposed `promptCharsOf` as "one ruler" folding
+ * every field in, and it walked straight into INVARIANT I14. `content` IS the textual
+ * projection of `parts`, so a total that counted both would double-count every text
+ * part, and an image part contributes no text DELIBERATELY, so folding `parts` in would
+ * price a base64 payload as prompt characters and change the cost reservation for every
+ * vision request by orders of magnitude. The proposal was withdrawn whole.
+ *
+ * The instructive part is which argument walked into the wall: it was TOTALITY. The
+ * first design demanded the meter account for every field, and the one field it must
+ * deliberately skip was the one a shipped invariant had already decided. So the table
+ * is total and the exclusions carry their reasons, which is the only form in which
+ * "account for every field" and I14 are both true.
+ */
+export type TurnCharRule =
+  | { readonly kind: 'priced'; readonly measure: (message: AIMessage) => number }
+  | { readonly kind: 'excluded'; readonly reason: string }
+
+/**
+ * Every field of a message, priced or excluded, with a reason on every exclusion.
+ *
+ * Keyed on `keyof AIMessage`, so a field added to the interface is a compile error here
+ * until somebody decides whether it is priced. The decision is a discriminated entry
+ * the fold consumes, so an entry nobody reads is not a state this can be in.
+ */
+export const TURN_CHAR_RULES: Record<keyof AIMessage, TurnCharRule> = {
+  content: { kind: 'priced', measure: (message) => message.content.length },
+  /**
+   * The omitted term, and the whole of location `tool_loop.ts:286`. A re-sent assistant
+   * turn carries its tool calls, the vendor serializes every one of them into the
+   * prompt, and the loop charged for the text beside them and not for them.
+   *
+   * `name` and `arguments` and not `id`: the id is a short server-authored correlation
+   * token, and counting it would be counting our own bookkeeping as the model's output.
+   */
+  toolCalls: {
+    kind: 'priced',
+    measure: (message) =>
+      (message.toolCalls ?? []).reduce(
+        (total, call) => total + call.name.length + call.arguments.length,
+        0
+      ),
+  },
+  parts: {
+    kind: 'excluded',
+    reason: 'INVARIANT I14: content is the textual projection of parts',
+  },
+  role: {
+    kind: 'excluded',
+    reason:
+      'a fixed label from a four-member union, not content. It is serialized to the ' +
+      'vendor and costs a handful of tokens per turn, which the per-request fee and ' +
+      'the worst-case reservation already absorb; pricing it would mean this ruler ' +
+      'disagreed with every other character count in the package, all of which measure ' +
+      'the text a caller wrote',
+  },
+  toolCallId: {
+    kind: 'excluded',
+    reason:
+      'a server-authored correlation id, the same value already counted inside the ' +
+      'assistant turn it answers. Pricing it here would charge one identifier twice, ' +
+      'which is the mirror of the omission this table repairs',
+  },
+}
+
+/**
+ * What re-sending this turn costs, in characters.
+ *
+ * HONEST LIMIT, and it is the invariant's own: this measures CHARACTERS as an estimate
+ * of tokens. Totality over the message's fields does not make it exact against a
+ * vendor tokenizer, and nothing in this package can.
+ */
+export function appendedTurnChars(message: AIMessage): number {
+  let total = 0
+  for (const field of Object.keys(TURN_CHAR_RULES) as (keyof AIMessage)[]) {
+    const rule = TURN_CHAR_RULES[field]
+    if (rule.kind === 'priced') total += rule.measure(message)
+  }
+  return total
+}

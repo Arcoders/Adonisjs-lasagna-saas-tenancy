@@ -2647,6 +2647,29 @@ export const REGISTER = [
     why: "B6's scan half, and the invariant's own \"enforced by the type system alone\" claim is withdrawn in its text, so this is what stands in its place: `options` is the function parameter and stays in scope for the whole of `multitenancyAiRoutes`, and the `as any` the router's typings require is exactly the construct that makes `(group as any).use(options.middleware)` compile. RULE 1 READS THE SINK RATHER THAN THE SOURCE, inverted from the invariant's wording for the reason above: every `.use(` call in `boot/routes.ts` must be handed an identifier that a gate's destructuring bound to `chain`, and the allowed set is DERIVED from those destructurings rather than listed, so renaming the local is free (it is one of B6's own null mutants) and handing the sink a re-widened value, a locally assembled array or nothing at all is red. RULE 2 refuses a read of `middleware` or `handoffMiddleware` anywhere but inside a gate's argument list, off the AST rather than the text, because this file legitimately discusses `options.middleware` in two comments and a text rule would need an exemption, which is a door. RULE 3 IS THE ANTI-INERT ARM AND IT IS A RULE: both gates called, both chains bound, at least two sinks, because the two chains are the guarded group and the anonymous handoff. Without it a renamed gate or a moved mount makes rule 1 vacuous and silent, which is the failure mode this script was written around rather than one it inherited. WATCHED RED AGAINST THE REAL FILE, not only the fixture: restoring `;(group as any).use(options.middleware)` at `boot/routes.ts` turned rules 1 and 2 red together, both naming line 245, and the inverse edit restored it. WHAT IT CANNOT DO, in those words: one file deep, so a chain assembled inside a helper module is outside its jurisdiction; member expressions rather than value tracking, so a destructured alias of `options` taken before the gate call is a spelling it does not see; and the router's own handling of a falsy entry stays unverified, deliberately, the parse being designed not to depend on it. 16 self-test cases, four of them the null mutants B6 names and five of them rule 3's arms, with the real module judged last",
   },
   {
+    file: 'check-ai-round-admission-mint.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 04-carrier.md, C2 (D2-I2)",
+    // MOST OF C2 IS THE COMPILER'S AND THIS ROW DOES NOT CLAIM OTHERWISE. `deps.usage.calls += 1`
+    // above the gate fails three ways at once: the type is gone, the property is a getter with no
+    // setter, and `record` demands a token that does not exist until the gate has returned. A
+    // structurally identical literal is not assignable to a class with `#` fields either.
+    //
+    // WHAT THE COMPILER CANNOT SEE IS WHETHER THE GATE IS STILL A GATE, which is rule 2 and is the
+    // reason this file exists. An `admitRound` that stopped consulting `deps.onBeforeRound` mints
+    // a token over nothing: every call site still typechecks, every reader still reads as
+    // interlocked, and the denial-of-wallet rail simply stops counting upstream calls. Watched red
+    // against the real tree by disarming that condition, and restored by the inverse edit.
+    //
+    // AND RULE 3 IS A TIE THE ANALYSIS FOLDED AWAY. C2 describes ONE function doing the limiter and
+    // the total ceiling; the two sit on opposite sides of the pump, because the limiter has to
+    // answer before the provider is dialed and the call count does not exist until the round has
+    // streamed, so one function cannot be called at both points. The split buys back more than the
+    // fold would have: `admitRoundCalls` takes the token too.
+    why: "C2's scannable half, three rules over `packages/ai/src` and `packages/ai/tests` with comments AND string literals blanked. RULE 1 holds the token at exactly ONE cast, inside `admitRound`, and bans the cast and the brand symbol everywhere else: held in both directions, because zero mints means the gate stopped minting and every recording site is dead code while two means there is a second route to a token. RULE 2 reads `admitRound`'s BODY for `deps.onBeforeRound` and for the `round >= 2` condition, and holds the dial's mutator signature: round one is admitted without asking on purpose, since the request-level limit has already run by the time the producer is built, so a body asking for every round costs every chat two limiter round trips and a body asking for none passes the behavioural spec, which is driven by a round-two denial. RULE 3 requires `admitRoundCalls` to take the admission first and is ANTI-INERT in a second direction that is a rule rather than a remark: the total ceiling must be GONE from the run loop, because that was the line that half-applied a round, with every earlier `plan.run()` of the same round already run by the time it threw. WHAT IT CANNOT DO: it reads text, so a gate whose limiter call is one helper away is invisible, and it says nothing about the boot relation on the triple, which is `behavior_ai_config.spec.ts`'s five cases. 14 self-test cases, one pinning that a cast inside a string literal is not a cast and one pinning that a ceiling mentioned outside the run loop is not a finding",
+  },
+  {
     file: 'check-ai-fragment-chars-mint.mjs',
     state: ACTIVE,
     selfTest: true,

@@ -2,13 +2,11 @@ import { test } from '@japa/runner'
 import { settledLike, heldReservation } from '../../../helpers/quota_holds.js'
 import { enforceCostGate } from '../../../../src/cost/cost_gate.js'
 import StreamExtensionService from '../../../../src/stream/stream_extension.js'
-import { buildToolLoopProducer } from '../../../../src/tools/tool_loop.js'
-import type {
-  ToolCallPlan,
-  ToolLoopExecutor,
-  ToolLoopUsage,
-} from '../../../../src/tools/tool_loop.js'
+import { buildToolLoopProducer, ToolLoopDial } from '../../../../src/tools/tool_loop.js'
+import { roundCarryChars } from '../../../../src/config/tool_bounds.js'
+import type { ToolCallPlan, ToolLoopExecutor } from '../../../../src/tools/tool_loop.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
+import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,
   AI_TOKENS_QUOTA,
@@ -120,20 +118,26 @@ const TOOLS: AIToolDefinition[] = [
 const TOOL_RESULT = 'x'.repeat(1_000)
 
 class FixedExecutor implements ToolLoopExecutor {
+  /** Which calls actually RAN their effect, so a half-applied round is a number. */
+  readonly ran: string[] = []
+
   async plan(call: AIToolCall): Promise<ToolCallPlan> {
     return {
       kind: 'run',
-      run: async () => ({ role: 'tool' as const, content: TOOL_RESULT, toolCallId: call.id }),
+      run: async () => {
+        this.ran.push(call.id)
+        return { role: 'tool' as const, content: TOOL_RESULT, toolCallId: call.id }
+      },
     }
   }
 }
 
-function toolCall(id: string): StreamFragment {
+function toolCall(id: string, args = '{}'): StreamFragment {
   return {
     data: '',
     tokens: 0,
     event: 'tool_call',
-    toolCall: { id, name: 'count_bookings', arguments: '{}' },
+    toolCall: { id, name: 'count_bookings', arguments: args },
   }
 }
 
@@ -150,12 +154,42 @@ const NEVER = new AbortController().signal
 const PROMPT = 'z'.repeat(8_000)
 /** Output tokens each round reports: its whole allowance, so the loop runs at its ceiling. */
 const ROUND_TOKENS = PER_ROUND_MAX_TOKENS
-/** What one round leaves for the next: its answer plus every tool result it may collect. */
-const CARRY_PER_ROUND = ANSWER.length + MAX_TOOLS_PER_ROUND * MAX_TOOL_RESULT_CHARS
+/**
+ * What one round leaves for the next: its answer, every tool result it may collect, AND
+ * every tool call it re-sends.
+ *
+ * THE THIRD TERM IS C2 (D2-I2) AND IT WAS MISSING FROM BOTH SIDES. The loop charged
+ * `assistantTurn.content.length`, so a re-sent assistant turn's `toolCalls` cost nothing,
+ * and this constant agreed with it. The vendor serializes every one of those calls into
+ * the prompt. `appendedTurnChars` prices `name + arguments` per call, which is sixteen
+ * characters of tool name plus two of `'{}'` here, so the figure moves by 32 for a
+ * two-tool round: small with these fixtures BY CONSTRUCTION, since the fixture uses
+ * `'{}'` throughout, and that is exactly why the case below feeds 4,000 argument
+ * characters instead.
+ */
+const TOOL_CALL_CHARS = MAX_TOOLS_PER_ROUND * ('count_bookings'.length + '{}'.length)
+/**
+ * The per-call argument ceiling this run reserves against.
+ *
+ * It is tiny on purpose, and the equality case is why. The reservation holds for the
+ * WORST case a round can carry, which is every advertised tool called at the argument
+ * ceiling; the fixture's calls carry `'{}'`. With the package default of 8,000 the hold
+ * would be two orders of magnitude above what this run settles, and the case that says
+ * "exactly the hold, neither over nor under" would be unwritable. Setting it to what
+ * the fixture actually sends keeps the run sitting on every bound the estimate was built
+ * from, which is the one run that can tell a hold covering the worst case from one
+ * covering a cheap one.
+ */
+const MAX_TOOL_ARGS_CHARS_HERE = '{}'.length
+const CARRY_PER_ROUND =
+  ANSWER.length + MAX_TOOLS_PER_ROUND * MAX_TOOL_RESULT_CHARS + TOOL_CALL_CHARS
 
-async function runToolChat(rounds: number): Promise<{
+async function runToolChat(
+  rounds: number,
+  args = '{}'
+): Promise<{
   quota: RecordingQuota
-  usage: ToolLoopUsage
+  dial: ToolLoopDial
   metrics: string[]
   reserved: number
 }> {
@@ -177,7 +211,7 @@ async function runToolChat(rounds: number): Promise<{
     script.push([
       { data: ANSWER, tokens: 0 },
       ...Array.from({ length: MAX_TOOLS_PER_ROUND }, (_unused, index) =>
-        toolCall(`c${round}-${index}`)
+        toolCall(`c${round}-${index}`, args)
       ),
       { data: '', tokens: ROUND_TOKENS, event: 'usage' },
     ])
@@ -199,16 +233,27 @@ async function runToolChat(rounds: number): Promise<{
       calls: MAX_ROUNDS,
       carryPerCall: {
         outputTokens: PER_ROUND_MAX_TOKENS,
-        chars: MAX_TOOLS_PER_ROUND * MAX_TOOL_RESULT_CHARS,
+        // C2. THE PRODUCTION ARITHMETIC AND NOT A COPY OF IT, which is what this case
+        // caught: the hold was hand-computed here as results-only while the settle
+        // started charging the tool CALLS a round re-sends, so the settle ran 144 micros
+        // past a hold of 111,400 and `QuotaService.settle` clamped. A clamp is the excess
+        // stopping being RECORDED rather than being refused, so the equality below was
+        // the only thing that could see it.
+        chars: roundCarryChars({
+          tools: TOOLS,
+          maxToolsPerRound: MAX_TOOLS_PER_ROUND,
+          maxToolResultChars: MAX_TOOL_RESULT_CHARS,
+          maxToolArgsChars: MAX_TOOL_ARGS_CHARS_HERE,
+        }),
       },
     },
     costConfig()
   )
   if (plan === null) throw new Error('the governor must be configured for this case')
 
-  const usage: ToolLoopUsage = { calls: 0, extraPromptChars: 0 }
+  const dial = new ToolLoopDial()
   const producer = buildToolLoopProducer({
-    usage,
+    dial,
     tenantId: 't1',
     provider,
     baseRequest: {
@@ -233,11 +278,11 @@ async function runToolChat(rounds: number): Promise<{
       // Q2: carried whole. The loop's own account of what it dialled is still a thunk, because the
       // number is not known when the hold is placed.
       plan,
-      callProgress: () => usage,
+      callProgress: () => dial.progress(),
     },
   } as never)
 
-  return { quota, usage, metrics, reserved: plan.worstCaseMicros }
+  return { quota, dial, metrics, reserved: plan.worstCaseMicros }
 }
 
 /** Micros for `tokens` at a per-1000 rate, the same rounding the gate uses. */
@@ -251,12 +296,12 @@ const PER_ROUND_FIXED =
 
 test.group('security: a tool loop is billed for every round it dialed', () => {
   test('the settle carries one request fee and one input charge PER ROUND', async ({ assert }) => {
-    const { quota, usage } = await runToolChat(3)
+    const { quota, dial } = await runToolChat(3)
 
-    assert.equal(usage.calls, 3, 'three rounds means three provider calls')
+    assert.equal(dial.calls, 3, 'three rounds means three provider calls')
 
     const growthCharge = perThousand(
-      Math.ceil(usage.extraPromptChars / CHARS_PER_TOKEN),
+      Math.ceil(dial.extraPromptChars / CHARS_PER_TOKEN),
       PRICE.inputMicrosPerKToken
     )
     const outputCharge = perThousand(ROUND_TOKENS * 3, PRICE.outputMicrosPerKToken)
@@ -287,8 +332,8 @@ test.group('security: a tool loop is billed for every round it dialed', () => {
 
     // Round 2 carries round 1's answer and its tool result. Round 3 carries both
     // rounds' worth again, which is why the total is not linear in the round count.
-    assert.equal(two.usage.extraPromptChars, CARRY_PER_ROUND)
-    assert.equal(three.usage.extraPromptChars, CARRY_PER_ROUND + CARRY_PER_ROUND * 2)
+    assert.equal(two.dial.extraPromptChars, CARRY_PER_ROUND)
+    assert.equal(three.dial.extraPromptChars, CARRY_PER_ROUND + CARRY_PER_ROUND * 2)
 
     const growth =
       (three.quota.settledFor('aiCostMicros') ?? 0) - (two.quota.settledFor('aiCostMicros') ?? 0)
@@ -385,6 +430,96 @@ test.group('security: a tool loop is billed for every round it dialed', () => {
       plan.worstCaseMicros,
       0,
       'the HOLD still covers a request that may make every one of its calls'
+    )
+  })
+})
+
+test.group('C2: the dial cannot turn before the round is admitted', () => {
+  test('a tool call with 4,000 argument characters settles strictly higher than `{}`', async ({
+    assert,
+  }) => {
+    // THE CASE THE INVARIANT NAMES, and it was unwritable against this file's fixtures:
+    // every tool call here carries `'{}'`, so the omitted term was worth 32 characters
+    // and no case could tell a ruler that charged it from one that did not.
+    const cheap = await runToolChat(2)
+    const expensive = await runToolChat(2, 'x'.repeat(4_000))
+
+    assert.isAbove(
+      expensive.dial.extraPromptChars,
+      cheap.dial.extraPromptChars,
+      'a re-sent assistant turn carries its tool calls and the vendor charges for them'
+    )
+    assert.equal(
+      expensive.dial.extraPromptChars - cheap.dial.extraPromptChars,
+      MAX_TOOLS_PER_ROUND * (4_000 - '{}'.length),
+      'exactly the arguments, per call, and nothing else'
+    )
+  })
+
+  test('a round the limiter denies is not billed as a dial', async ({ assert }) => {
+    // The over-recording half. The dial was advanced at the TOP of the round, above the
+    // limiter, so a tenant being rate limited had every refused round billed as a
+    // provider call that never happened. `record` takes a `RoundAdmission` now and the
+    // only producer is the gate, so the line cannot move back above it.
+    const dial = new ToolLoopDial()
+    const provider = new MockAIProvider({
+      rounds: [[toolCall('c1')], [{ data: 'done', tokens: 0 }]],
+    })
+    const producer = buildToolLoopProducer({
+      dial,
+      tenantId: 't1',
+      provider,
+      baseRequest: { messages: [{ role: 'user', content: 'hi' }], maxTokens: 10 },
+      tools: TOOLS,
+      executor: new FixedExecutor(),
+      perRoundMaxTokens: 10,
+      maxRounds: 4,
+      maxToolsPerRound: MAX_TOOLS_PER_ROUND,
+      onBeforeRound: async () => {
+        throw new AIException('rate_limited', 'denied')
+      },
+    })
+
+    await assert.rejects(async () => {
+      for await (const _fragment of producer(NEVER)) void _fragment
+    })
+    assert.equal(dial.calls, 1, 'round one dialed; round two was refused and is not a dial')
+  })
+
+  test('a round that cannot run whole runs none of it', async ({ assert }) => {
+    // Mutant 3. With a total of 3 and two tools per round, round two's second call would
+    // cross the total: the shipped check was INSIDE the execute loop, so the first call
+    // of that round ran its effect and the second threw, half-applying a round that the
+    // whole-round scan three steps above exists to keep whole.
+    const dial = new ToolLoopDial()
+    const executor = new FixedExecutor()
+    const provider = new MockAIProvider({
+      rounds: [
+        [toolCall('r1-a'), toolCall('r1-b')],
+        [toolCall('r2-a'), toolCall('r2-b')],
+        [{ data: 'done', tokens: 0 }],
+      ],
+    })
+    const producer = buildToolLoopProducer({
+      dial,
+      tenantId: 't1',
+      provider,
+      baseRequest: { messages: [{ role: 'user', content: 'hi' }], maxTokens: 10 },
+      tools: TOOLS,
+      executor,
+      perRoundMaxTokens: 10,
+      maxRounds: 4,
+      maxToolsPerRound: 2,
+      maxToolCallsPerRequest: 3,
+    })
+
+    await assert.rejects(async () => {
+      for await (const _fragment of producer(NEVER)) void _fragment
+    })
+    assert.equal(
+      executor.ran.length,
+      2,
+      'round one ran whole and round two ran NOTHING; the shipped code ran three'
     )
   })
 })

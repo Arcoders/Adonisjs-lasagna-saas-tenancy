@@ -87,6 +87,10 @@ export const TOOL_CALL_READERS = [
     path: 'packages/ai/src/tools/tool_loop.ts',
     why: "THE HONESTY BOUND, recorded as known-uncaught rather than covered, in the invariant's own words. The chat and tool path captures calls beside the gate exactly as the extract path did, because `buildToolLoopProducer` consumes them INSIDE the producer to drive the next round and there is no collector to mint from. Its exit condition is a per-round gate whose output the loop reads, which is `07-tools-hitl.md`'s boundary and not this rail's. The exemption is named here so the next reader finds the bound rather than concluding the rule is leaky.",
   },
+  {
+    path: 'packages/ai/src/config/fragment_chars.ts',
+    why: "D2-I1's carrier table, and it is the NARROWEST row here rather than another as-wide-as-the-others exemption. This rule's subject is a module that can CAPTURE the answer beside the gate, and `FRAGMENT_CARRIERS.toolCall` is typed `chars: (fragment) => number`: it reads the carrier to measure it and returns a count, so no answer string ever leaves this module and there is nothing here for a producer to capture. It went red on its first register run with the rule returning the arguments STRING, which is what made the type the fix rather than this row. What it earns in exchange is the direction `measure` alone could not have: the decision is total over `keyof StreamFragment` and over the reserved frame vocabulary, so the eighth carrier added the way `toolCall` was added does not compile until somebody says whether it holds the answer.",
+  },
 ]
 
 /** The one reader that legitimately pushes a captured call. See its row above. */

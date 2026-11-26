@@ -3,7 +3,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../config/define_config.js'
 import type { AIMessage, AIToolCall } from '../config/ai_provider_contract.js'
 import type { ToolCallPlan, ToolConfirmationChallenge, ToolLoopExecutor } from './tool_loop.js'
-import { resolveMaxToolResultChars } from './tool_loop.js'
+import { resolveMaxToolResultChars } from '../config/tool_bounds.js'
 import type { EmitMetric } from '../stream/stream_extension.js'
 import {
   noopToolAuditSink,
