@@ -1,3 +1,17 @@
+import type { AiReservedSseEvent } from '../config/constants.js'
+
+/**
+ * Every name below is held against `AI_RESERVED_SSE_EVENTS` by `satisfies`, which is
+ * C1 (D2-I1)'s half of this file. The names were the vocabulary and there was no array,
+ * so nothing could be total over them and the one decision each needs, whether the
+ * frame carries part of the ANSWER, was made by a predicate at each reader instead.
+ *
+ * `satisfies` rather than a type annotation on purpose: an annotation widens each
+ * constant from its literal type to the union and breaks every `===` narrowing that
+ * reads it. This way a name declared here and absent from the array does not compile,
+ * and the constants keep meaning exactly what they say.
+ */
+
 /**
  * SSE wire constants for the gateway. Named so no frame string is inlined at a
  * call site. The heartbeat interval default lives in the package `constants.ts`
@@ -6,7 +20,7 @@
  */
 
 /** The SSE event name used when a fragment does not set its own. */
-export const DEFAULT_EVENT = 'token'
+export const DEFAULT_EVENT = 'token' satisfies AiReservedSseEvent
 
 /** An SSE comment frame, written as the heartbeat to hold the connection open. */
 export const HEARTBEAT_FRAME = ':\n\n'
@@ -20,7 +34,7 @@ export const HEARTBEAT_FRAME = ':\n\n'
  * only the default event) never folds a live capability token into the persisted
  * assistant turn.
  */
-export const TOOL_CONFIRMATION_EVENT = 'tool_confirmation_required'
+export const TOOL_CONFIRMATION_EVENT = 'tool_confirmation_required' satisfies AiReservedSseEvent
 
 /**
  * There is a fourth reserved event name, `STOP_EVENT`, and it is deliberately
@@ -40,7 +54,7 @@ export const TOOL_CONFIRMATION_EVENT = 'tool_confirmation_required'
  * {@link DEFAULT_EVENT}, so `reconstructAssistantText` skips it and a
  * bibliography never becomes part of the persisted assistant turn.
  */
-export const SOURCES_EVENT = 'sources'
+export const SOURCES_EVENT = 'sources' satisfies AiReservedSseEvent
 
 /**
  * The first frame of a companion stream: `{ sessionId, token, handle, expiresAt }`.
@@ -51,7 +65,7 @@ export const SOURCES_EVENT = 'sources'
  * a stream that withheld it until something arrived would be a blank screen for the
  * whole pairing wait, on a socket idle long enough for a proxy to reap it.
  */
-export const COMPANION_READY_EVENT = 'ready'
+export const COMPANION_READY_EVENT = 'ready' satisfies AiReservedSseEvent
 
 /**
  * A companion payload landing on the desktop: `{ rev, mediaType, byteLength, data }`.
@@ -66,4 +80,4 @@ export const COMPANION_READY_EVENT = 'ready'
  * companion stream carries no model output at all, and a base64 document folded into
  * a persisted assistant turn would be the worst possible reading of these bytes.
  */
-export const COMPANION_PAYLOAD_EVENT = 'payload'
+export const COMPANION_PAYLOAD_EVENT = 'payload' satisfies AiReservedSseEvent

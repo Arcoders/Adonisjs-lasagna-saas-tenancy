@@ -2,7 +2,12 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { AI_FRAGMENT_MAX_CHARS, DEFAULT_AI_OUTPUT_OVERLAP_CHARS } from '../config/constants.js'
 import type { AIOutputDlpConfig, RedactOutput } from '../config/define_config.js'
-import type { FragmentGate, MeasuredFragment } from '../stream/fragment_pipeline.js'
+import {
+  applyPayload,
+  type FragmentGate,
+  type MeasuredFragment,
+} from '../stream/fragment_pipeline.js'
+import { fragmentPayloadChars, type FragmentChars } from '../config/fragment_chars.js'
 import { outputDlpEngaged, resolveDlpAction } from '../runtime/dlp_action.js'
 import { createDlpInspector, type DlpStats } from './output_dlp.js'
 import {
@@ -39,9 +44,61 @@ import {
  * It read `fragment.data`, which on a `tool_call` frame is the empty string, so this
  * bound admitted an extraction answer of any size at all. The payload is the
  * measured string now, whichever carrier it travels on.
+ *
+ * ## C1 (D2-I1): THE NUMBER IS MINTED AND THE COMPARISON IS NOT MINE
+ *
+ * The size comes from `fragmentPayloadChars`, which is the only producer of a
+ * `FragmentChars`, so this bound cannot compute an answer size any other way: a
+ * `number` is not assignable to the parameter of `exceedsAnswerBound`, which means
+ * neither `measured.payload.length` nor the destructured `data.length` spelling
+ * compiles there. What that buys is not this line, which was already right after X1.
+ * It is that the NEXT bound somebody writes reads the same number, classified by
+ * carrier and by frame name, rather than reaching for whichever field was in scope.
+ *
+ * ## WHAT IS DELIBERATELY NOT DONE HERE, and it diverges from the invariant
+ *
+ * C1 prescribes `createBoundedFragmentGate({ maxToolArgsChars })`, bounding
+ * `toolCall.arguments` against the resolved tool-argument ceiling instead of against
+ * `AI_FRAGMENT_MAX_CHARS`. Measured against the tree, that is the wrong ceiling on the
+ * only call site where it would ever apply.
+ *
+ * The gate measures `toolCall.arguments` in exactly one place, the EXTRACT path, where
+ * the forced tool call is the answer; on the chat path the tool loop intercepts
+ * tool-call frames and yields a notice, so the carrier never reaches a gate at all.
+ * `tools.maxToolArgsChars` bounds a tool's INPUT, on the other rail, and its default is
+ * 8,000 against this constant's 16,384. Wiring it here would silently tighten every
+ * extraction by more than half, under a knob named for something else, while the
+ * ceilings that genuinely own an extraction answer are this one per fragment and
+ * `extract.maxOutputChars` in total.
+ *
+ * And a factory whose single parameter both call sites would fill with the same
+ * constant is a knob with no reader, which is the shape this bundle spends its waves
+ * deleting. So the signature does not move. What the tool-argument ceiling got instead
+ * is a refusal EARLIER, at the loop's retention, where the string is resident and no
+ * gate runs: see `tool_loop.ts`.
  */
 export function boundedFragmentGate(measured: MeasuredFragment): MeasuredFragment | null {
-  return measured.payload.length > AI_FRAGMENT_MAX_CHARS ? null : measured
+  // `applyPayload` FIRST, and a shipped spec is what said so. The first version of this
+  // line read `measured.fragment`, which is the payload as the provider sent it, so the
+  // composer's re-apply after inspection measured the ORIGINAL bytes and an inspector
+  // that expanded a chunk past the cap walked straight through: "the mandatory bound
+  // applies first AND LAST" is the composer's whole design and this broke the second
+  // half. `security_output_dlp_split_fragment.spec.ts` caught it, which is the class
+  // this bundle keeps measuring, a repair creating the defect it repairs.
+  //
+  // `applyPayload` is the identity when nothing rewrote, so the ordinary path allocates
+  // nothing, and what the bound holds is what ships.
+  return exceedsAnswerBound(fragmentPayloadChars(applyPayload(measured))) ? null : measured
+}
+
+/**
+ * Whether a minted answer size crosses the per-fragment ceiling.
+ *
+ * Its parameter is the brand, which is the whole of C1 at this file: there is no way to
+ * call it with a length somebody read off a field.
+ */
+function exceedsAnswerBound(chars: FragmentChars): boolean {
+  return chars > AI_FRAGMENT_MAX_CHARS
 }
 
 /** A mutable per-stream redaction counter the host stage bumps; read once to emit the metric. */

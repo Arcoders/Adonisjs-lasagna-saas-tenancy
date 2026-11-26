@@ -20,6 +20,7 @@
  * answer that a reader would have no way to question.
  */
 import type { StreamFragment } from '../../config/ai_provider_contract.js'
+import type { AiReservedSseEvent } from '../../config/constants.js'
 
 /**
  * The reserved fragment event a parser uses to report why the model stopped:
@@ -34,7 +35,7 @@ import type { StreamFragment } from '../../config/ai_provider_contract.js'
  * terminal frame it already reads, now carrying the truth rather than
  * `completed`.
  */
-export const STOP_EVENT = 'stop'
+export const STOP_EVENT = 'stop' satisfies AiReservedSseEvent
 
 /** A wire dialect that reports why generation stopped. */
 export type AiWireDialect = 'anthropic' | 'openai'

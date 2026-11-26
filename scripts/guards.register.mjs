@@ -2647,6 +2647,35 @@ export const REGISTER = [
     why: "B6's scan half, and the invariant's own \"enforced by the type system alone\" claim is withdrawn in its text, so this is what stands in its place: `options` is the function parameter and stays in scope for the whole of `multitenancyAiRoutes`, and the `as any` the router's typings require is exactly the construct that makes `(group as any).use(options.middleware)` compile. RULE 1 READS THE SINK RATHER THAN THE SOURCE, inverted from the invariant's wording for the reason above: every `.use(` call in `boot/routes.ts` must be handed an identifier that a gate's destructuring bound to `chain`, and the allowed set is DERIVED from those destructurings rather than listed, so renaming the local is free (it is one of B6's own null mutants) and handing the sink a re-widened value, a locally assembled array or nothing at all is red. RULE 2 refuses a read of `middleware` or `handoffMiddleware` anywhere but inside a gate's argument list, off the AST rather than the text, because this file legitimately discusses `options.middleware` in two comments and a text rule would need an exemption, which is a door. RULE 3 IS THE ANTI-INERT ARM AND IT IS A RULE: both gates called, both chains bound, at least two sinks, because the two chains are the guarded group and the anonymous handoff. Without it a renamed gate or a moved mount makes rule 1 vacuous and silent, which is the failure mode this script was written around rather than one it inherited. WATCHED RED AGAINST THE REAL FILE, not only the fixture: restoring `;(group as any).use(options.middleware)` at `boot/routes.ts` turned rules 1 and 2 red together, both naming line 245, and the inverse edit restored it. WHAT IT CANNOT DO, in those words: one file deep, so a chain assembled inside a helper module is outside its jurisdiction; member expressions rather than value tracking, so a destructured alias of `options` taken before the gate call is a spelling it does not see; and the router's own handling of a falsy entry stays unverified, deliberately, the parse being designed not to depend on it. 16 self-test cases, four of them the null mutants B6 names and five of them rule 3's arms, with the real module judged last",
   },
   {
+    file: 'check-ai-fragment-chars-mint.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 04-carrier.md, C1 (D2-I1)",
+    // RULE 2 EXISTS BECAUSE THE COMPILER CANNOT ASK FOR ITS OWN ANNOTATION, and that is the whole
+    // of this row. The two tables are total because they are declared `Record<keyof
+    // StreamFragment, CarrierRule>` and `Record<AiReservedSseEvent, ...>`; delete either
+    // annotation and the object literal still compiles, still has its keys, and is now total over
+    // nothing, so the next field or event added is simply absent and every reader silently stops
+    // asking. That is the same hole C8's `ATTRIBUTION_BY_SOURCE` needed the same rule for.
+    //
+    // THE FIRST VERSION OF RULE 2 WENT RED OVER THE HELPER THE RULE ITSELF FORCED. It counted
+    // every function declaring `: FragmentChars`, which caught `addFragmentChars`, the sum the
+    // scan's own rule 1 required once it refused `(total + chars) as FragmentChars` at two call
+    // sites. A sum of two minted values is closed under the brand and cannot invent a size from a
+    // field, so it is not a ruler; what is a ruler is a function taking a FRAGMENT. Pinning the
+    // return type rather than the rule is what D4 measured in two of my guards, and this is the
+    // third.
+    //
+    // AND IT WAS RED FOR THE WRONG REASON ONCE: rule 2 matches a multi-line annotation and this
+    // working tree is CRLF, so it reported the real table as unannotated. The strip normalises
+    // line endings first.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and restored by the inverse edit: replacing the output
+    // gate's `fragmentPayloadChars(applyPayload(measured))` with `applyPayload(measured).data.length
+    // as FragmentChars` turns rule 1 red naming that file.
+    why: "C1's scannable half, three rules over `packages/ai/src` and `packages/ai/tests` with comments AND string literals blanked and CRLF normalised. RULE 1 keeps `as FragmentChars`, the brand symbol and the angle-bracket assertion inside the minting module: a cast is the one route past the mint and the brand cannot refuse one, which is the same hole `AdmittedPayload` and `StreamTimeoutMs` have and which a claim of mine about a private field got wrong in D12. RULE 2 holds the mint SOLE as a ruler (one function measuring a `StreamFragment` into a size) and holds both decision tables' `Record<...>` annotations, which is the half no compiler can ask for. RULE 3 is the hostile-key half: `StreamFragment.event` is a `string` a host provider controls, so a raw `ANSWER_PAYLOAD_BY_EVENT[event]` answers for `constructor`, and the index is admitted only inside the minting module and only beside an `isReservedSseEvent` predicate backed by a `Set` built from the vocabulary. That is the posture `classifyStopReason` already takes ten lines from where the sibling invariant D2-I5 found a trusted object-literal lookup on a host-supplied key. WHAT IT DELIBERATELY DOES NOT DO: the `.data.length` ban the first analysis proposed is NOT shipped, and the analysis's own ledger row says why. `data.length` is legitimate on every non-answer path, the spine reads it for the preamble bound, and a text rule over it would need an exemption list, which is a door; what makes the pattern inexpressible where it matters is the TYPE, since a bound whose parameter is `FragmentChars` cannot be fed a length however it is spelled. 16 self-test cases, two of them pinning that a cast inside a string literal and inside a comment are not casts, and one pinning that arithmetic over minted sizes is not a second ruler",
+  },
+  {
     file: 'check-ai-stream-timeout-mint.mjs',
     state: ACTIVE,
     selfTest: true,

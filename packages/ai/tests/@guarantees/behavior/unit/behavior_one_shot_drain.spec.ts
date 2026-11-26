@@ -21,6 +21,11 @@ import {
   testCircuitKey,
   testStreamTimeout,
 } from '../../../helpers/stream_doubles.js'
+import {
+  carriesAnswer,
+  FRAGMENT_CARRIERS,
+  fragmentPayloadChars,
+} from '../../../../src/config/fragment_chars.js'
 
 function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionOptions {
   return {
@@ -183,6 +188,93 @@ test.group('one shot: the total bound', () => {
     })
     assert.equal(result.outcome, 'completed')
     if (result.outcome === 'completed') assert.equal(result.text, 'short')
+  })
+
+  test('a forced tool call over the total is refused whole, never trimmed', async ({ assert }) => {
+    const { svc } = service()
+    const fragments: StreamFragment[] = [
+      {
+        data: '',
+        tokens: 0,
+        event: 'tool_call',
+        toolCall: { id: 'c1', name: 'extract', arguments: 'x'.repeat(9) },
+      },
+    ]
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer(fragments),
+      stream: opts(),
+      maxResponseChars: 8,
+      target: oneShotStreamTarget({ from: 'nothing', reason: 'a unit spec with no request' }),
+    })
+
+    // C1 (D2-I1). A `tool_call` frame carries `data: ''`, so a total that measured
+    // `data` charged an extraction's whole answer as ZERO characters and this ceiling
+    // bounded nothing on the one path where the tool call IS the answer. The refusal is
+    // whole rather than a trim, which is the collector's shipped posture and the reason
+    // for it is the extract path: a trimmed extraction is a silently wrong object
+    // rather than a visible failure.
+    assert.equal(result.outcome, 'aborted')
+    if (result.outcome === 'aborted') {
+      assert.equal(result.reason, 'fragment_rejected')
+      assert.isTrue(result.overBound, 'and the caller can tell its OWN bound from the gate')
+    }
+  })
+
+  test('the answer-carrier decision is a table, so an unlisted host event is a miss', ({
+    assert,
+  }) => {
+    // The direction the predicate this replaces could not express. `carriesAnswer` and
+    // `fragmentPayloadChars` read ONE table over the reserved vocabulary, so the
+    // question "is this part of the answer" and the question "how much of it is there"
+    // cannot disagree, which they could while one was an inline disjunction at a reader
+    // and the other was a field read at the same line.
+    assert.isTrue(carriesAnswer({ data: 'hi', tokens: 1 }))
+    assert.isTrue(carriesAnswer({ data: 'hi', tokens: 1, event: 'token' }))
+    assert.isTrue(
+      carriesAnswer({
+        data: '',
+        tokens: 0,
+        event: 'tool_call',
+        toolCall: { id: 'c', name: 'n', arguments: '{}' },
+      })
+    )
+    for (const event of ['sources', 'tool_confirmation_required', 'usage', 'stop', 'error']) {
+      assert.isFalse(carriesAnswer({ data: 'x'.repeat(50), tokens: 0, event }), event)
+    }
+    // A host's own event name is not in the vocabulary at all, and the ALLOW-list
+    // posture makes that a miss rather than a refusal: a deny-list would make every
+    // event added later part of the answer until somebody remembered otherwise.
+    assert.isFalse(carriesAnswer({ data: 'x'.repeat(50), tokens: 0, event: 'host_thing' }))
+    // And the hostile key, which is why the lookup goes through a `Set` rather than
+    // through the object literal: `event` is a `string` a host provider controls.
+    assert.isFalse(carriesAnswer({ data: 'x', tokens: 0, event: 'constructor' }))
+    assert.isFalse(carriesAnswer({ data: 'x', tokens: 0, event: '__proto__' }))
+  })
+
+  test('the payload size is measured per carrier, and metadata is never answer text', ({
+    assert,
+  }) => {
+    assert.equal(fragmentPayloadChars({ data: 'hello', tokens: 3 }), 5)
+    assert.equal(
+      fragmentPayloadChars({
+        data: '',
+        tokens: 0,
+        event: 'tool_call',
+        toolCall: { id: 'c', name: 'n', arguments: '{"a":1}' },
+      }),
+      7
+    )
+    // The one that was read as "this frame carries nothing": `tokens: 0` on a tool-call
+    // frame is the generation COST, metered by the usage fragment, and the interface's
+    // own docblock gave that zero as the reason the second carrier did not count.
+    assert.equal(FRAGMENT_CARRIERS.tokens.kind, 'metadata')
+    assert.equal(FRAGMENT_CARRIERS.data.kind, 'payload')
+    assert.equal(FRAGMENT_CARRIERS.toolCall.kind, 'payload')
+    // A `tool_call` frame with no carrier is unreachable through `measure` and is
+    // handled rather than asserted away, because the alternative is a cast and a cast
+    // is the one thing the brand cannot survive.
+    assert.equal(fragmentPayloadChars({ data: '', tokens: 0, event: 'tool_call' }), 0)
   })
 
   test('resolveOneShotChars falls back and clamps toward strictness', ({ assert }) => {

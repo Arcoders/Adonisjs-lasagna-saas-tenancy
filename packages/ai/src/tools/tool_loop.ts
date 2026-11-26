@@ -12,6 +12,11 @@ import type {
 } from '../config/ai_provider_contract.js'
 import { wireAccumulator } from '../runtime/wire_accumulator.js'
 import {
+  addFragmentChars,
+  fragmentPayloadChars,
+  NO_ANSWER_CHARS,
+} from '../config/fragment_chars.js'
+import {
   AI_ROUND_ANSWER_MAX_CHARS,
   AI_TOOL_BUDGET_EXHAUSTED_METRIC,
   DEFAULT_AI_MAX_TOOL_ROUNDS,
@@ -228,6 +233,30 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
         toolChoice: deps.baseRequest.toolChoice ?? 'auto',
       }
       const calls: AIToolCall[] = []
+      // C1 (D2-I1). WHAT THE MODEL ASKED FOR, counted before anything is discarded.
+      //
+      // It is a separate counter from `calls.length` and that ORDER is a fix-order row
+      // of its own: the drop log below interpolates what was requested, and
+      // `behavior_tool_loop.spec.ts` asserts the message fires exactly once. Capping
+      // the array at admission while the log still read `calls.length` would make
+      // `calls.length > maxToolsPerRound` permanently false, so the log would never
+      // fire and a shipped spec would go red for a fix that is otherwise correct.
+      // Count first, then discard.
+      let requestedThisRound = 0
+      // The round's retained answer size, MINTED. One number for what a round is
+      // holding, read by the drop log below so an operator can see a model asking for
+      // more than a round can carry in characters as well as in count.
+      //
+      // IT IS MEASURED AND REPORTED RATHER THAN ENFORCED, and that is the honest
+      // statement. The retained total is already bounded by construction: at most
+      // `maxToolsPerRound` entries survive the cap and each one's arguments were capped
+      // at `MAX_TOOL_ARGS_CHARS` by the wire accumulators, which is D1-I1's doing and
+      // not this rail's. A second ceiling here would be a redundant device, and a
+      // refusal here would be strictly weaker than the shipped one: an over-bound call
+      // is refused by `validateToolInput` at plan time with a typed, guarded
+      // `tool_input_invalid` that names the bound, and dropping it quietly instead is
+      // the silent cap this file's own drop log exists to refuse.
+      let retainedAnswerChars = NO_ANSWER_CHARS
       // The round's answer text, bounded. It was `let assistantText = ''` grown with
       // `+=` on every fragment, which is the fourth of W1's five accumulators and the
       // one furthest from the socket: the provider's `maxTokens` is the product bound
@@ -247,7 +276,27 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
         if (signal.aborted) return
         if (fragment.event === 'tool_call') {
           if (fragment.toolCall) {
-            calls.push(fragment.toolCall)
+            requestedThisRound += 1
+            // THE RETENTION CAP, which is this location. `calls` grew with no per-round
+            // ceiling of any kind, so a provider yielding ten thousand tool-call frames
+            // in one round had ten thousand argument strings resident while the round
+            // ran, and the only thing that ever looked at the count was the trim BELOW,
+            // after they were all in memory. The cap is the count rather than the
+            // characters because the product is what bounds the heap: at most
+            // `maxToolsPerRound` survive and each one's arguments were already capped by
+            // the wire accumulators.
+            if (calls.length < maxToolsPerRound) {
+              calls.push(fragment.toolCall)
+              retainedAnswerChars = addFragmentChars(
+                retainedAnswerChars,
+                fragmentPayloadChars(fragment)
+              )
+            }
+            // The notice is still emitted for every call the model made, including the
+            // ones past the cap. That is deliberate and it is what the drop log is
+            // about: the client is told what was proposed, and the log says what was
+            // run. Suppressing the notices would make a capped round indistinguishable
+            // from a smaller one from the outside.
             yield toolCallNotice(fragment.toolCall, deps.surfaceToolArgs)
           }
           continue
@@ -259,7 +308,11 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
       }
 
       // (3) The model answered without calling a tool: the loop is done.
-      if (calls.length === 0) return
+      //
+      // `requestedThisRound` and not `calls.length`, which are equal here and would not
+      // be if the cap were ever zero. Reading the requested count keeps this test about
+      // what the MODEL did, which is what the sentence above says it is about.
+      if (requestedThisRound === 0) return
 
       // (5) At the round ceiling but still calling: stop in-band, last text stands.
       if (round === maxRounds) {
@@ -274,14 +327,17 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
         )
       }
 
-      // Enforce maxToolsPerRound: plan/run the first N and log the drop (no silent cap).
-      let toExecute = calls
-      if (calls.length > maxToolsPerRound) {
+      // Report maxToolsPerRound: the first N are all that was RETAINED, and the drop is
+      // logged (no silent cap). The `slice` is gone because the cap moved to the push
+      // above, where it belongs: a trim here bounded nothing that mattered, since every
+      // argument string was already resident by the time this line ran.
+      const toExecute = calls
+      if (requestedThisRound > maxToolsPerRound) {
         deps.log?.(
-          `ai tool loop: round ${round} requested ${calls.length} tools; ` +
+          `ai tool loop: round ${round} requested ${requestedThisRound} tools ` +
+            `(${retainedAnswerChars} retained answer characters); ` +
             `executing the first ${maxToolsPerRound} and dropping the rest`
         )
-        toExecute = calls.slice(0, maxToolsPerRound)
       }
 
       // (4) Plan the WHOLE round before running anything. Each `plan` classifies a

@@ -41,6 +41,12 @@ import {
   type FragmentGate,
   type MeasuredFragment,
 } from './fragment_pipeline.js'
+import {
+  addFragmentChars,
+  carriesAnswer,
+  fragmentPayloadChars,
+  NO_ANSWER_CHARS,
+} from '../config/fragment_chars.js'
 import type { SseSink } from './sse_writer.js'
 import type { StreamFragment } from '../config/ai_provider_contract.js'
 
@@ -118,7 +124,7 @@ export function createOneShotCollector(options: {
   const { validateFragment, maxChars } = options
   const chunks: string[] = []
   const admittedCalls: AdmittedToolCall[] = []
-  let total = 0
+  let total = NO_ANSWER_CHARS
   let exceeded = false
 
   return {
@@ -130,20 +136,33 @@ export function createOneShotCollector(options: {
       // carries `data: ''`, so measuring `data` charged an extraction's entire
       // answer as zero characters and the total bound bounded nothing on this path.
       const event = admitted.fragment.event ?? DEFAULT_EVENT
-      const isAnswer = event === DEFAULT_EVENT || event === 'tool_call'
+      // C1 (D2-I1). THE DECISION IS A TABLE NOW AND NOT A PREDICATE HERE. X1 widened
+      // this line to `event === DEFAULT_EVENT || event === 'tool_call'`, which is
+      // enough for the extract path and is not the thing the carrier rail asks for:
+      // an inline disjunction is invisible to a reserved event added later, and this
+      // was one of three readers each making the same decision for itself.
+      // `carriesAnswer` reads `ANSWER_PAYLOAD_BY_EVENT`, which is total over the
+      // vocabulary, so a new event does not compile until it is classified.
+      //
       // A control frame that is neither prose nor a forced call (retrieval
       // provenance, a confirmation challenge carrying a live capability token)
       // passes through untouched and contributes nothing to the answer or its bound.
       // The ALLOW-list direction is kept from the shipped version and for the same
       // reason: a deny-list would make every event added later part of the answer
-      // until somebody remembered otherwise.
-      if (!isAnswer) return admitted
+      // until somebody remembered otherwise, and an unlisted HOST event is a miss.
+      if (!carriesAnswer(admitted.fragment)) return admitted
 
-      if (total + admitted.payload.length > maxChars) {
+      // The running total is a `FragmentChars` and the size is minted, so this
+      // comparison cannot be written against a field read. Note it is measured off
+      // the ADMITTED fragment rather than the raw one: a stage that rewrote the
+      // payload has rewritten the answer, and what the bound has to hold is what
+      // ships.
+      const chars = fragmentPayloadChars(applyPayload(admitted))
+      if (total + chars > maxChars) {
         exceeded = true
         return null
       }
-      total += admitted.payload.length
+      total = addFragmentChars(total, chars)
 
       if (event === 'tool_call') {
         const call = admitted.fragment.toolCall
