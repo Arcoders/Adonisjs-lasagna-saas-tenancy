@@ -73,6 +73,11 @@
    "id": "CTR-09",
    "hash": "3df702e04c929f19",
    "reason": "two sentences that reported the state of the world rather than a requirement, corrected on 2026-11-20 when the mode landed with its entrant. The guard field said the read-back at idempotency.ts:1096 \"is not a current entrant at all, because AI's IDN-01 deletes it\", and it IS the entrant now, because with the mode in hand that read was repaired rather than deleted, which is the outcome this block's own altitude field claims for itself. And it said demand 48 \"is routed partial rather than closed\" on the contingency, which is discharged, so the row is closed and keeps its note in the ledger's closed-rows-with-a-note section. NOTHING THE BLOCK REQUIRES MOVED: the statement, the mechanism, the fail posture, the mutants and the rule that a mode no consumer enters is deleted rather than tagged are untouched, which is why this is editorial and owes no round. It is the same class as this block's own earlier row and as ISO-06's, a block whose citation of another document's state went stale while what it demands stood still"
+  },
+  {
+   "id": "PLT-03",
+   "hash": "402159a0e9aa9d49",
+   "reason": "a reference to the block own mutant was spelled `M36`, which `check-invariant-ids.mjs` reads as the shape of an invariant ID under the scheme `23-invariant-anchors.md` replaced, where one or two letters plus a digit were assigned per document and six IDs meant two things each. It now reads \"the thirty-sixth mutant of\" the campaign it names. Nothing about what this block requires moved, and the edit is here rather than citing a second record because the record that made this block, WAVE-5-2026-12-01-the-plugin-platform.md, is the one the ledger had already accounted for: a rename to satisfy a sibling gate is not a second provenance"
   }
  ],
  "hashes": {
@@ -293,16 +298,16 @@
    "provenance": null
   },
   "PLT-01": {
-   "hash": "437cc10c935ed40e",
-   "provenance": null
+   "hash": "a94c7766a10de81d",
+   "provenance": "2026-12-01"
   },
   "PLT-02": {
-   "hash": "253f310df0aa5f10",
-   "provenance": null
+   "hash": "d6e8d0267d030c76",
+   "provenance": "2026-12-01"
   },
   "PLT-03": {
-   "hash": "e00d37b910d43a32",
-   "provenance": null
+   "hash": "402159a0e9aa9d49",
+   "provenance": "2026-12-01"
   },
   "PLT-04": {
    "hash": "af76e2b5ff8d2c19",

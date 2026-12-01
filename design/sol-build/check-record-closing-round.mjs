@@ -134,6 +134,21 @@ export const PROVENANCE_WINDOW = 400
  */
 export const NO_CLOSING_ROUND = [
   {
+    record: 'WAVE-5-2026-12-01-the-plugin-platform.md',
+    reason:
+      'THE FIRST ROW HERE FOR A REASON OTHER THAN PREDATING THE RULE, which changes what this list ' +
+      'means and is why the record says so in its own section F rather than leaving it to this field. ' +
+      'The user ended the round-and-record loop on 2026-11-07 in these words, "arreglamos todas y nos ' +
+      'movemos, no mas rondas", so wave 5 had no lens and this record can cite no round. The two ' +
+      'alternatives were weighed: sitting a round against the standing decision, or writing the ' +
+      'declaration anyway and naming a date nobody sat, which is exactly the fabrication this gate ' +
+      "says in its own docblock it is powerless to detect. What the wave carries instead is a witness " +
+      'per repair and a dead mutant per pattern, 38 of them in ' +
+      'design/sol-build/_evidence/round-2026-11-26/kill-plt-mutants.mjs, which is the strongest ' +
+      'substitute available and is not the same thing as a reader. A later wave that sits a round over ' +
+      'wave 5 deletes this row',
+  },
+  {
     record: 'AUDIT-2026-09-14.md',
     reason:
       'two adversarial rounds sat over it and neither was behaviour-only; the rule did not exist on the day, ' +

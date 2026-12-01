@@ -191,6 +191,16 @@ data-change subscriber as the residue section 1 names, so this scan cannot go gr
 are routed as well. The design ends with one minting shape, on the run, and not with two, beside it at
 three sites and on the run at one.
 
+*Anchors.*
+- `brand` `packages/sol/src/types/plugin_capabilities.ts` must contain `PLUGIN_CAPABILITIES`
+- `choke` `packages/sol/src/plugin/unpublished/plugin_capabilities.ts` must contain `enterPluginInvocation`
+- `scan` `scripts/check-plugin-capability-mint.mjs` must contain `MINT_CALLERS`
+- `spec` `packages/sol/tests/@guarantees/security/unit/plugin_capabilities.spec.ts` must contain `activePluginCapabilities`
+
+**Added 2026-12-01** by `WAVE-5-2026-12-01-the-plugin-platform.md`, with the code rather than before
+it. This block carried no anchors for the five days between `eff71b8` and the wave's close, which is the state `23-invariant-anchors.md`'s ANC-07
+exists to refuse: the mechanism was built and nothing held the document to it.
+
 *Additive or breaking.* Breaking for every plugin callback signature. **Corrected 2026-09-15**, by the
 panel over the audit's step 0b, to match section 1: breaking for the authorizer callback and the
 registry surface now, and for hooks and macros once `20-execution.md`'s wave 5 routes them through the
@@ -231,6 +241,20 @@ own call site.
 *Guard.* The compiler, plus `check-plugin-permissions.mjs` rewritten to assert the derivation rather
 than the disclosure.
 
+*Anchors.*
+- `record` `packages/sol/src/plugin/unpublished/plugin_permission_enforcement.ts` must contain `PLUGIN_PERMISSION_ENFORCEMENT`
+- `exhaustive` `packages/sol/src/plugin/plugin_permissions.ts` must contain `_everyPermissionKindIsListed`
+- `choke` `packages/sol/src/plugin/define_plugin.ts` must contain `#assertSeamPermitted`
+- `scan` `scripts/check-plugin-permissions.mjs` must contain `UNMEDIATED_CEILING`
+- `spec` `packages/sol/tests/@guarantees/behavior/unit/plugin_permission_registration.spec.ts` must contain `permission.scheduler()`
+
+**Added 2026-12-01** by `WAVE-5-2026-12-01-the-plugin-platform.md`, with the code. The `exhaustive`
+anchor is the one that was not in the plan: the
+array this invariant's `Record` is keyed on is held against the union by a completeness assertion,
+because `satisfies ReadonlyArray<PluginPermission['kind']>` is a subset check and the only thing that
+refused a fifth union member with four in the array was the argument type of `Array.prototype.includes`
+inside the choke.
+
 *Additive or breaking.* Breaking. `plugin_permissions.ts`'s docblock is deleted rather than corrected,
 per discipline rule 10.
 
@@ -255,6 +279,29 @@ because the check does not read one.
 red where today it goes green.
 
 *Guard.* The check is itself the guard, and it gets a mutant in the corpus per discipline rule 8.
+
+*Anchors.*
+- `derivation` `packages/sol/src/isolation/unpublished/tenant_plane_routing.ts` must contain `routeTenantPlane`
+- `choke` `packages/sol/src/plugin/unpublished/plugin_firewall_probe.ts` must contain `probeTenantPlaneFirewall`
+- `spec` `packages/sol/tests/@guarantees/security/unit/plugin_firewall_reachability.spec.ts` must contain `plugin_firewall_mint_broken`
+
+**Added 2026-12-01** by `WAVE-5-2026-12-01-the-plugin-platform.md`, with the code. The `derivation`
+is the one worth reading, because PLT-03 turned
+out to be less a new check than the routing DECISION leaving the adapter: the thing the doctor asks and
+the thing every query obeys are one function now, and a doctor that reimplemented those four
+conditions would have been reporting on itself.
+
+**AND THE `mutant` ANCHOR THIS BLOCK WANTED CANNOT EXIST, which is a fact about the two instruments
+and not about this invariant.** PLT-03's Guard field says the check "gets a mutant in the corpus per
+discipline rule 8", and it has one, the thirty-sixth mutant of
+`design/sol-build/_evidence/round-2026-11-26/kill-plt-mutants.mjs`. An anchor cannot name it:
+`check-anchors.mjs`'s walk skips any directory whose name starts with `_evidence`, so every path under
+one is outside the only file set that gate reads, and the anchor was reported as a path the scan did
+not reach. There are two homes for a mutant in this repository and only one of them is anchorable,
+which is why CFG-05's corpus sits at `packages/sol/tests/@architecture/mutants/`. What holds this
+campaign instead is `check-mutant-campaigns.mjs` rule 1, whose `CAMPAIGN_FLOOR` is a count held in
+BOTH directions, so the file cannot be deleted quietly; what no instrument holds is the link between
+this invariant and that mutant, and this paragraph is it.
 
 *Additive or breaking.* Additive as a check, breaking in the sense that it will report red on a
 configuration the current doctor reports green.

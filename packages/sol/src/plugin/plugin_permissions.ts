@@ -50,6 +50,7 @@ export const PLUGIN_PERMISSION_KINDS = [
  * optimising that loop would write, takes the error away without touching a line of the invariant. A
  * compile claim resting on the argument type of `Array.prototype.includes` is not a mechanism.
  */
+// @sol-invariant PLT-02 exhaustive
 type UnlistedPermissionKind = Exclude<
   PluginPermission['kind'],
   (typeof PLUGIN_PERMISSION_KINDS)[number]
@@ -64,6 +65,7 @@ const _everyPermissionKindIsListed: UnlistedPermissionKind extends never
   ? true
   : UnlistedPermissionKind = true
 void _everyPermissionKindIsListed
+// @sol-invariant-end PLT-02
 
 const DATA_CHANGE_PREFIX = 'data_change:'
 

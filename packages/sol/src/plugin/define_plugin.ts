@@ -356,6 +356,7 @@ export function definePlugin(spec: PluginSpec): PluginProviderConstructor {
      * what failed is the declaration and not the seam: the seam is well formed and the plugin never
      * said it would register one.
      */
+    // @sol-invariant PLT-02 choke
     #assertSeamPermitted(seam: PermissionGatedSeam, scope?: readonly string[] | undefined): void {
       try {
         assertSeamPermitted(seam, name, permissions, scope)
@@ -366,6 +367,7 @@ export function definePlugin(spec: PluginSpec): PluginProviderConstructor {
         )
       }
     }
+    // @sol-invariant-end PLT-02
 
     /** Run a declarative section's factory, wrapping any throw as a boot failure. */
     async #resolveSection<T>(phase: string, section: PluginSection<T>): Promise<T> {

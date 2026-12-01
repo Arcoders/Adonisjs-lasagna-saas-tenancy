@@ -65,6 +65,7 @@ export interface FirewallProbeInput {
  * question the query path asks. Taking the object the callback is handed would test the derivation
  * and skip the pin, and the pin is half of what PLT-01 landed.
  */
+// @sol-invariant PLT-03 choke
 export function probeTenantPlaneFirewall(input: FirewallProbeInput): FirewallProbeResult {
   if (isTrustedSatellite(FIREWALL_PROBE_PLUGIN)) {
     return { kind: 'trustedProbeName', name: FIREWALL_PROBE_PLUGIN }
@@ -79,3 +80,4 @@ export function probeTenantPlaneFirewall(input: FirewallProbeInput): FirewallPro
     }),
   }))
 }
+// @sol-invariant-end PLT-03

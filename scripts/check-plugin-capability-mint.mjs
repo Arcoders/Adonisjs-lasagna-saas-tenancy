@@ -73,6 +73,7 @@ const DISPATCHER = 'src/plugin/define_plugin.ts'
 const LEDGER = 'plugin-capability-mint.debt.json'
 
 /** The mint, and the files allowed to call it. */
+// @sol-invariant PLT-01 scan
 export const MINT = 'enterPluginInvocation'
 export const MINT_CALLERS = [
   'src/sdk/execute_extension.ts',
@@ -84,6 +85,7 @@ export const MINT_CALLERS = [
   // so it is listed rather than exempted and the list is held in both directions.
   'src/plugin/unpublished/plugin_firewall_probe.ts',
 ]
+// @sol-invariant-end PLT-01
 
 /** The predicate PLT-01 removes, held by absence. */
 export const FORBIDDEN = 'pluginScope'

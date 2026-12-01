@@ -104,6 +104,7 @@ function subscribingPlugin(
   })
 }
 
+// @sol-invariant PLT-02 spec
 test.group('PLT-02 a seam the plugin never declared fails the boot', (group) => {
   // The declaration registry is keyed on the name and lives for the process, and every plugin here
   // is called `reporting` on purpose, because reusing the slug is what proves the refusal in
@@ -205,3 +206,4 @@ test.group('PLT-02 a seam the plugin never declared fails the boot', (group) => 
     assert.equal(phase, 'no error')
   })
 })
+// @sol-invariant-end PLT-02

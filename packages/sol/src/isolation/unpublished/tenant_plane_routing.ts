@@ -57,6 +57,7 @@ export interface TenantPlaneRoutingInput {
  * which is the half `10-platform.md` section 2's second defect got wrong when `untrustedActive()`
  * answered one boolean for three different states.
  */
+// @sol-invariant PLT-03 derivation
 export function routeTenantPlane(input: TenantPlaneRoutingInput): TenantPlaneRouting {
   if (input.activePlane === undefined) return 'writable'
   switch (input.activePlane) {
@@ -69,3 +70,4 @@ export function routeTenantPlane(input: TenantPlaneRoutingInput): TenantPlaneRou
       return assertNever(input.activePlane, 'tenant plane access')
   }
 }
+// @sol-invariant-end PLT-03

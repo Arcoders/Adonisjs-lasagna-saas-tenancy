@@ -83,6 +83,7 @@ export const DERIVATION = 'grantOf'
  * runs in this process and holds its sockets, so nothing in this package stands between it and a host
  * outside the cluster. Lowering this is part of the diff that mediates one, and that is the point.
  */
+// @sol-invariant PLT-02 scan
 export const UNMEDIATED_CEILING = 1
 
 /**
@@ -93,6 +94,7 @@ export const UNMEDIATED_CEILING = 1
  * every satellite manifest, so this is a ratchet and not a debt row with a date.
  */
 export const UNDECLARED_GRANT_CEILING = 2
+// @sol-invariant-end PLT-02
 
 /**
  * The `permission.*` builder each wire string comes from, which is how a spec and a manifest compare.

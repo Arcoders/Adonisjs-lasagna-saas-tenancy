@@ -735,15 +735,26 @@ export const REGISTER = [
   },
   {
     file: 'check-plugin-keys.mjs',
-    state: AWAITED,
-    wave: 5,
-    why: 'every scheduler identifier that must stay coherent; the plugin platform is wave 5',
+    state: ACTIVE,
+    selfTest: true,
+    // THE MODULE IT POLICES NAMED IT IN THE PRESENT TENSE, which is why this row was worth closing
+    // rather than re-measuring. `jobs/unpublished/plugin_keys.ts` opens with "Both are
+    // `lasagna.`-namespaced, so the `check-plugin-keys` guard fails the build if either literal is
+    // constructed anywhere else", and no such guard existed: a load-bearing docblock claim naming a
+    // control by filename with nothing behind it. No document in this bundle names the guard at all,
+    // so what it holds was decided by measuring the tree rather than by reading a block.
+    why: "the plugin platform's scheduler identifiers, in five rules. 34 self-test cases. Rule 1 holds each namespaced literal to one home with COMMENTS stripped and STRINGS kept, which is the opposite of every other scan here and is forced by the subject: the home module's own docblock names both literals in prose, so a raw read finds two of each at home and a strip that blanked strings would find none anywhere. Rule 2 is the half rule 1 cannot see, since a tick job named `lasagna.TenantSchedulerTick2` passes rule 1 cleanly and leaves the schedule pointing at a job no worker registered. Rule 3 holds the brand on each builder's parameter, which is the whole of the module's claim that a raw string cannot reach an id. Rule 5 partitions the module's exports into policed and declared-unpoliced, so a NEW builder is red until somebody decides",
   },
   {
     file: 'check-no-silent-catch.mjs',
-    state: AWAITED,
-    wave: 5,
-    why: 'bans a silently swallowed catch on the plugin-platform seam files, which arrive in wave 5',
+    state: ACTIVE,
+    selfTest: true,
+    // THE AWAITED ROW ASKED FOR A BAN AND A BAN WOULD HAVE BEEN REVERTED IN A WEEK. Measured over the
+    // derived subject: seven of the catches on these seams do not answer and all seven are the
+    // correct posture, three of them load bearing. So the rule is not "no empty catch": it is that a
+    // catch either answers or is a row with its reason, which is the shape
+    // `isthmus/no_silent_guard_allowlist.ts` already has one directory over.
+    why: "a catch on the plugin-platform seams answers or declares why it does not. 33 self-test cases. THE SUBJECT IS DERIVED FROM THE DISPATCHER by importing `seamTable` and `resolveSpecifier` from check-plugin-capability-mint.mjs rather than parsing the same switch twice, so a NEW seam's module joins the subject with no edit. An answer is a throw, a named reporter, or a RETURNED value carrying its reason, which is the third shape a callee vocabulary cannot see: `capability_requirement.ts` returns `{ kind: 'absent', because: ... }`, an absence that carries its reason, which is the opposite of the R6 habit and would have been punished by a cruder rule. Four of the seven admitted rows are not plugin code at all, because the subject is the MODULE the dispatcher imports and `request_macros.ts` brings its tenant-resolution helpers with it",
   },
   {
     file: 'check-extension-contracts.mjs',

@@ -25,7 +25,7 @@ keys on document names noticing.
 | `LIF` | Tenant states, dispositions, and erasure | `07-lifecycle.md` | 8 | 6 | 0 |
 | `SCP` | The ambient scope, its horizon and its bootstrapper | `08-scope.md` | 5 | 5 | 2 |
 | `GRD` | The Isthmus guard registry and its mutant corpus | `09-isthmus.md` | 6 | 3 | 1 |
-| `PLT` | Plugins, capabilities and declared permissions | `10-platform.md` | 4 | 2 | 0 |
+| `PLT` | Plugins, capabilities and declared permissions | `10-platform.md` | 4 | 2 | 3 |
 | `CFG` | Configuration shape, bounds and boot phases | `11-config-boot.md` | 5 | 3 | 1 |
 | `CTR` | Library seams, failure vocabularies and the cache contract | `12-contracts.md` | 10 | 7 | 4 |
 | `WRM` | The audit chain, its sinks and its immutability triggers | `13-audit-worm.md` | 11 | 7 | 2 |
@@ -98,9 +98,9 @@ keys on document names noticing.
 | `GRD-05` | `09-isthmus.md:329` | A row names its plane once, in its id, and both `pillar` and `event` are derived from it. | breaking | other | yes |
 | `GRD-06` | `09-isthmus.md:473` | A guard row declares what its silence means, and only the meaning that reassures costs a witness. | breaking | other | yes |
 | `PLT-01` | `10-platform.md:127` | Plugin code receives its capabilities as a value, and there is no ambient trust predicate. | breaking | closed | yes |
-| `PLT-02` | `10-platform.md:209` | Declared permissions are enforced, and the enforcement is the same object. | breaking | other | yes |
-| `PLT-03` | `10-platform.md:237` | The doctor reports reachability, not configuration. | additive | other | yes |
-| `PLT-04` | `10-platform.md:262` | The capability registry gets its first first-party provider. | additive | other | deferred |
+| `PLT-02` | `10-platform.md:219` | Declared permissions are enforced, and the enforcement is the same object. | breaking | other | yes |
+| `PLT-03` | `10-platform.md:261` | The doctor reports reachability, not configuration. | additive | other | yes |
+| `PLT-04` | `10-platform.md:309` | The capability registry gets its first first-party provider. | additive | other | deferred |
 | `CFG-01` | `11-config-boot.md:175` | Every numeric config field has a declared bound, and the set is derived. | additive | other | **no: guard** |
 | `CFG-02` | `11-config-boot.md:198` | Configuration that expresses one thing has one field. | breaking | other | **no: guard** |
 | `CFG-03` | `11-config-boot.md:217` | A satellite's config block cannot be a field of sol's type. | breaking | other | **no: guard** |
@@ -217,7 +217,7 @@ keys on document names noticing.
 - `GRD-05` (`09-isthmus.md:329`): A row names its plane once, in its id, and both `pillar` and `event` are derived from it.
 - `GRD-06` (`09-isthmus.md:473`): A guard row declares what its silence means, and only the meaning that reassures costs a witness.
 - `PLT-01` (`10-platform.md:127`): Plugin code receives its capabilities as a value, and there is no ambient trust predicate.
-- `PLT-02` (`10-platform.md:209`): Declared permissions are enforced, and the enforcement is the same object.
+- `PLT-02` (`10-platform.md:219`): Declared permissions are enforced, and the enforcement is the same object.
 - `CFG-02` (`11-config-boot.md:198`): Configuration that expresses one thing has one field.
 - `CFG-03` (`11-config-boot.md:217`): A satellite's config block cannot be a field of sol's type.
 - `CFG-05` (`11-config-boot.md:259`): A client-trust resolver without a membership hook and without the acknowledgement flag does not boot.
@@ -268,5 +268,5 @@ since been filled fails the run too, so this list can only shrink.
 | mutant | **4**: `GRD-04`, `CTR-03`, `HLT-04`, `VRF-03` |
 | guard | **45**: `BND-01`, `BND-02`, `BND-03`, `ABI-01`, `ABI-02`, `ABI-03`, `ABI-04`, `ABI-05`, `ABI-06`, `ABI-07`, `XWK-01`, `XWK-02`, `XWK-03`, `IDN-02`, `IDN-03`, `SCP-03`, `GRD-01`, `GRD-02`, `GRD-03`, `GRD-04`, `CFG-01`, `CFG-02`, `CFG-03`, `CFG-04`, `CTR-03`, `CTR-04`, `WRM-01`, `EGR-02`, `EGR-03`, `EGR-04`, `HLT-03`, `HLT-04`, `BGD-01`, `BGD-03`, `TST-02`, `TST-03`, `TST-04`, `TST-05`, `TST-06`, `TST-07`, `VRF-01`, `VRF-02`, `VRF-03`, `VRF-04`, `VRF-05` |
 
-Anchors declared: **31** of 140, against a floor of 31 that never falls.
+Anchors declared: **34** of 140, against a floor of 34 that never falls.
 `23-invariant-anchors.md` owns what an anchor is and when an invariant must carry one.

@@ -27,6 +27,7 @@ import type { PluginName } from '../sdk/brands.js'
  * at the moment it is cheapest to avoid, which is why there is no connection handle here: see
  * PLT-01's own block for the measurement that removed it.
  */
+// @sol-invariant PLT-01 brand
 declare const PLUGIN_CAPABILITIES: unique symbol
 
 /**
@@ -95,3 +96,4 @@ export interface PluginCapabilities extends PluginGrants {
    */
   readonly [PLUGIN_CAPABILITIES]: 'PluginCapabilities'
 }
+// @sol-invariant-end PLT-01

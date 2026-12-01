@@ -112,6 +112,7 @@ function recordUnnamed(label: string): void {
  * declaration decides what comes through, which {@link grantOf} carries with the measurement of what
  * each of the three grants actually derives from, since only one of them has a permission at all.
  */
+// @sol-invariant PLT-01 choke
 export function enterPluginInvocation<T>(
   plugin: PluginName | undefined,
   label: string,
@@ -135,6 +136,7 @@ export function enterPluginInvocation<T>(
   }
   return als.run(caps, () => fn(caps))
 }
+// @sol-invariant-end PLT-01
 
 /**
  * The capability of the invocation currently executing, or `undefined` outside one.

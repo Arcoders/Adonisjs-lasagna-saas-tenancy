@@ -78,6 +78,7 @@ export type PermissionEnforcement =
  * caller of {@link assertSeamPermitted} cannot name a seam no permission covers, and a seam that
  * needs a gate gets its name by acquiring a row here.
  */
+// @sol-invariant PLT-02 record
 export const PLUGIN_PERMISSION_ENFORCEMENT = {
   scheduler: { at: 'registration', seam: 'schedule' },
   data_change: { at: 'registration', seam: 'dataChange' },
@@ -91,6 +92,7 @@ export const PLUGIN_PERMISSION_ENFORCEMENT = {
   },
   db_write: { at: 'invocation', grant: 'tenantPlane' },
 } as const satisfies Record<PluginPermissionKind, PermissionEnforcement>
+// @sol-invariant-end PLT-02
 
 type EnforcementRow = (typeof PLUGIN_PERMISSION_ENFORCEMENT)[PluginPermissionKind]
 

@@ -177,3 +177,87 @@ test.group('F26 a lifecycle hook is invoked through sol invoker', () => {
     await assert.rejects(() => hooks.run('before', 'destroy', { tenant }), /refusing/)
   })
 })
+
+test.group('F26 the after-hook failure LOG carries the plugin', () => {
+  /**
+   * Capture what the registry writes when it reports an after-hook failure.
+   *
+   * It writes to `console.error`, and in this tier that is the path actually taken rather than a
+   * fallback nobody reaches: `#logAfterFailure` resolves the logger with
+   * `await import('@adonisjs/core/services/logger')`, which THROWS in a process that has not booted
+   * an app, and this tier has no app. That is the same property `jobs/uninstall_tenant.ts` has and
+   * which EGR-06 is about, used here on purpose.
+   */
+  function captureStderr<T>(fn: () => Promise<T>): Promise<{ result: T; lines: string[] }> {
+    const lines: string[] = []
+    const original = console.error
+    console.error = (...args: unknown[]) => {
+      lines.push(args.map((a) => String(a)).join(' '))
+    }
+    return fn()
+      .then((result) => ({ result, lines }))
+      .finally(() => {
+        console.error = original
+      })
+  }
+
+  test('THE ROW COMPLAINT IS ABOUT THE LOG LINE AND THIS IS THE CASE THAT READS IT', async ({
+    assert,
+  }) => {
+    // WRITTEN BECAUSE A MUTANT SURVIVED THE WHOLE SUITE, which is the second time in this wave that
+    // the explanation was the witness and not the guard. F26's row says an `after` failure "is
+    // logged with `phase` and `event` and never the plugin that registered it", and the wave's
+    // first witnesses asserted the plugin reaches the hook's CAPABILITY, which is the invocation
+    // side. Nothing read the log line. So passing `undefined` where `#logAfterFailure` takes
+    // `plugin` left all 893 tests green while the exact column the ledger row is about went missing
+    // again, and the campaign's fifteenth mutant is what said so.
+    const plugin = pluginName('reporting')
+    const hooks = new HookRegistry()
+    hooks.after(
+      'provision',
+      () => {
+        throw new Error('extension install failed')
+      },
+      plugin
+    )
+    const { lines } = await captureStderr(() => hooks.run('after', 'provision', { tenant }))
+    assert.lengthOf(lines, 1, 'one failure, one report')
+    assert.include(
+      lines[0] ?? '',
+      'plugin reporting',
+      'the plugin that registered the hook is what an operator needs and what the row says was absent'
+    )
+    assert.include(
+      lines[0] ?? '',
+      'after:provision',
+      'beside the phase and the event it always had'
+    )
+    assert.include(lines[0] ?? '', 'extension install failed', 'and the reason')
+  })
+
+  test("a host's own hook is reported as `host` rather than with the field missing", async ({
+    assert,
+  }) => {
+    // The other half of the attribution, and the reason `undefined` is not simply omitted: an
+    // absent field reads as a field nobody filled in, so the host's own declarative hook is named.
+    const hooks = new HookRegistry()
+    hooks.after('provision', () => {
+      throw new Error('host hook failed')
+    })
+    const { lines } = await captureStderr(() => hooks.run('after', 'provision', { tenant }))
+    assert.include(lines[0] ?? '', 'plugin host')
+  })
+
+  test('the reason survives a thrown non-Error, which the frozen body lost', async ({ assert }) => {
+    // `#logAfterFailure` reads `error instanceof Error ? error.message : String(error)`. The frozen
+    // body read `error?.message` off an `any`, which is `undefined` for everything a hook can throw
+    // that is not an Error, so a thrown string logged a failure with no reason in it at all. A throw
+    // is not required to be an Error and this corpus has code that throws strings.
+    const hooks = new HookRegistry()
+    hooks.after('provision', () => {
+      throw 'a bare string'
+    })
+    const { lines } = await captureStderr(() => hooks.run('after', 'provision', { tenant }))
+    assert.include(lines[0] ?? '', 'a bare string')
+  })
+})

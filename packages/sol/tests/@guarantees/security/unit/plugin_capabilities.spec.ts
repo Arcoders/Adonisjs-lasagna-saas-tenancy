@@ -148,6 +148,7 @@ async function capsSeenBy(plugin: ReturnType<typeof pluginName> | undefined): Pr
   return { caps, pinned }
 }
 
+// @sol-invariant PLT-01 spec
 test.group('PLT-01 a plugin callback receives its capabilities as a value', () => {
   test('an untrusted plugin is handed the contained posture', async ({ assert }) => {
     const { caps } = await withAllowlist('', () => capsSeenBy(UNTRUSTED))
@@ -281,6 +282,7 @@ test.group('PLT-01 the mint and the entry are one act', () => {
     assert.deepEqual(seen, ['read-write', 'read-only', 'read-write'])
   })
 })
+// @sol-invariant-end PLT-01
 
 test.group('PLT-02 declaring a permission is what grants it', () => {
   test('every permission kind has an enforcement row, and the array is the whole union', ({

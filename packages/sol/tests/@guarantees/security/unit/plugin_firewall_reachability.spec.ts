@@ -192,6 +192,7 @@ test.group('PLT-03 the probe mints rather than reading a key', (group) => {
   })
 })
 
+// @sol-invariant PLT-03 spec
 test.group('PLT-03 the doctor line is the probe answer and not a config key', () => {
   test('a reachable firewall is reported as reachable, with what it does not verify', ({
     assert,
@@ -305,3 +306,4 @@ test.group('PLT-03 the doctor line is the probe answer and not a config key', ()
     assert.notInclude(codes(doctorInput()), 'plugin_unnamed_invocations')
   })
 })
+// @sol-invariant-end PLT-03

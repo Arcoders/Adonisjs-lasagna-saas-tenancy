@@ -69,14 +69,40 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**THE STATE OF THE BUILD, 2026-11-21. HEAD is `3b1f4c2`, nothing is pushed and this repository has no
-remote.** The AI rebuild's Fase C is most of the way through its thirteen rails, and what follows is
-the only paragraph in this file that is current; everything below it is history kept for its
-arguments.
+**THE STATE OF THE BUILD, 2026-12-01. SOL'S WAVE 5 IS CLOSED AND THE AI SATELLITE IS FINISHED.**
+Nothing is pushed and this repository has no remote. Read
+`design/sol-build/WAVE-5-2026-12-01-the-plugin-platform.md` first; it is the state of the build.
+`eff71b8` landed PLT-01 and `08bc66d` landed F26 with F81 on 2026-11-26, and the close on 2026-12-01
+lands PLT-02, PLT-03, one campaign of 38 mutants, thirteen anchors, the three guards the register had
+AWAITED with `wave: 5`, and the record. **PLT-04 is not in this wave and is not deferred by it**:
+`14-metering.md` owns it.
 
-**SIX OF THE THIRTEEN RAILS ARE CLOSED OR ALL BUT CLOSED**, and the authority is the mutant ledger
-rather than this list, because `packages/ai/mutant-coverage.debt.json` names every pattern still
-owing a mutant and only shrinks:
+**CADENCE AT THE WAVE 5 CLOSE**: `build:all` and `typecheck` clean over five packages, `lint`,
+`knip:deps`, **32 goldens**, `gate -- sol` and `gate -- ai`, both carry gates against the frozen
+monorepo, the AI anchor generator, all **19** design gates, `npm run check` at **124 guards** with the
+one red by declared debt, sol at its declared floor of five over **896** tests with the five printed
+by name, and `npm run test:satellites` at **11 + 14 + 37 + 3201**. The anchor floor is **34** and
+`CAMPAIGN_FLOOR` is **22**. `wave-edits.json` carries **109** rows and `ai-wave-edits.json` **322**.
+
+**WHAT IS NEXT IS SOL'S OWN WAVES 8, 9 AND 10**, since the AI satellite has no rail left and waves 11
+and 12 cannot be done in this tree. Nothing should be pushed without the user's word.
+
+**AND A RULE THE WAVE 5 CLOSE PAID FOR: A PLANTING GATE AND A TREE EDIT MUST NOT OVERLAP.**
+`check-ai-mutants.mjs` plants and reverts mutants in `packages/ai` while it runs, so a `npm run check`
+that overlaps an edit can come back red over a collision rather than a defect, which is exactly what
+happened and cost a diagnosis. It is the sibling of the rule about never putting a campaign behind a
+`timeout`, nothing enforces it and nothing can, and the practice is to re-run a red from a gate that
+was running during an edit before believing it.
+
+**EVERYTHING BELOW THIS LINE IS HISTORY KEPT FOR ITS ARGUMENTS, and the paragraphs about the AI rails
+are the ones most worth reading and least worth trusting as counts.**
+
+**SIX OF THE THIRTEEN RAILS ARE CLOSED OR ALL BUT CLOSED** was true on 2026-11-21 and is false now:
+all FOURTEEN of Fase C's rails over thirteen documents are closed, D2 last, on 2026-11-26. The
+authority was never this list anyway, and still is not: `packages/ai/mutant-coverage.debt.json` names
+every pattern still owing a mutant and only shrinks, and `node scripts/check-ai-mutants.mjs` printed
+173 mutants over 95 patterns with three still owing one on 2026-12-01. The table below is the
+2026-11-21 reading:
 
 | Rail | Document | State |
 |---|---|---|
@@ -891,9 +917,11 @@ them, so a module a scanner imports from outside `_evidence/` is tested or the f
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
 2026-09-27 no register ran it.
 
-**THE ENUMERATION BELOW NAMES 25 OF THE 86 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
-Measured on 2026-11-21: `ls scripts/check-*.mjs` gives 86, this file names 25 of them, and the gap is
-the AI rebuild's rails, which land a scan or two each. `scripts/guards.register.mjs` is the authority
+**THE ENUMERATION BELOW NAMES 28 OF THE 124 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
+Measured on 2026-12-01: `ls scripts/check-*.mjs` gives 124 and `npm run check` runs 124, where this
+line said 86 on 2026-11-21 and 25 named, which is the gap widening by exactly the amount the file's
+opening section predicts. Three of the new ones are wave 5's and are named below; the rest is the AI
+rebuild's rails, which land a scan or two each. `scripts/guards.register.mjs` is the authority
 and always was, because a guard cannot leave it without a row naming its wave and `npm run check`
 refuses a file in `scripts/` that has no row at all, which is how a guard parked there mid-rail gets
 noticed within one run. Read the register for the inventory; read what follows for the LESSONS, which
@@ -931,6 +959,25 @@ answer, that `boot/` imports every doctor check, because that is the ABSENCE of 
 the AI rebuild's 183-location work list against the tree by CODE TEXT with comments stripped and makes
 the closed count a ratchet in its own source, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
+
+**WAVE 5'S THREE ARE NAMED FOR ONE LESSON EACH, and all three lessons are about what a rule's SUBJECT
+is rather than about its predicate.** `check-plugin-permissions.mjs` **51** is PLT-02's, and its rule 4
+is the one the compiler cannot help with: the capability mint's literal is annotated, so a MISSING
+grant is a compile error, while a grant written as the literal `'read-write'` has the same property
+count and the same compile result and is exactly the posture PLT-02 deleted. Its two ratchets are held
+in BOTH directions, so mediating a permission sol does not mediate has to lower a ceiling in the same
+diff. `check-plugin-keys.mjs` **34** strips COMMENTS and keeps STRINGS, which is the opposite of every
+other scan here and is forced by the subject, because the literals it counts ARE strings while the
+home module's docblock names both of them in prose; its rule 2 is the half rule 1 cannot see, since a
+tick job named `lasagna.TenantSchedulerTick2` passes rule 1 cleanly and leaves the schedule pointing
+at a job no worker registered. And **`check-no-silent-catch.mjs` **33** DERIVES its subject by importing
+`seamTable` from `check-plugin-capability-mint.mjs`** rather than parsing the same dispatcher twice, so
+a new seam's module joins its subject with no edit; its awaited row asked for a BAN and a ban would
+have been reverted in a week, because seven catches on those seams do not answer and all seven are the
+correct posture, so a catch either answers or carries a row with its reason. Its third shape of an
+answer is the one a vocabulary of callee names cannot see: `capability_requirement.ts` returns
+`{ kind: 'absent', because: ... }`, an absence that CARRIES its reason, which is the opposite of the R6
+habit and which a cruder rule would have punished.
 
 **TWO OF D9's GUARDS ARE NAMED HERE FOR ONE LESSON EACH, and both lessons are about the guard rather
 than its subject.** `check-ai-no-count-cast.mjs` **13** holds `as ReportedCount` to its one mint, and
