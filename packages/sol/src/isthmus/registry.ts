@@ -31,12 +31,27 @@ import type {
 type IsoDate = `${number}-${number}-${number}`
 
 /**
- * Event taxonomy: `isthmus:<pillar>:<class>:<outcome>` for every new event.
- * The one grandfathered name is `scope:bypass`: it shipped before the
- * taxonomy (see SCOPE_BYPASS_ACTION in models/scope_bypass_audit.ts) and
- * renaming a public event would break subscribed hosts.
+ * Event taxonomy: `isthmus:<pillar>:<class>:<outcome>` for EVERY event, with no exception.
+ *
+ * THERE IS NO GRANDFATHERED ARM AND REMOVING IT IS WHAT MAKES THE OLD NAME INEXPRESSIBLE. This type
+ * carried `| 'scope:bypass'` until 2026-12-01, on the stated reason that "renaming a public event
+ * would break subscribed hosts". That reason was measured false by GRD-05's own block: no production
+ * file in the frozen tree ever dispatched the legacy spelling, so there was no subscriber to break,
+ * and `09-isthmus.md` section 7's decision 5 took the rename on that measurement.
+ * `HARDENING-2026-09-17-review-debt.md` then WITHDREW the alias table and the dual emission it had
+ * been given, because carrying an alias would have made sol EMIT the legacy name as a new emission
+ * for one release, which is the opposite of what the carry was for. What survives is the rename
+ * alone, and this is the arm whose deletion lands it.
+ *
+ * So `audit.scope_bypass` declares class `scope` and outcome `bypass` like every other row and
+ * derives `isthmus:audit:scope:bypass`. The deletion is the mechanism rather than the edit beside
+ * it: with the arm gone the old spelling does not typecheck in this file at all, so WRM-04's rename
+ * cannot be half-reverted by one row, and the `action` written to `tenant_audit_logs` is read off
+ * this row rather than from a constant of its own. Rows written before the rename keep the old
+ * spelling and are never rewritten, because both chain tables are append-only in the engine and
+ * their triggers reject the `UPDATE` a rewrite would need.
  */
-type IsthmusEventName = `isthmus:${IsthmusPillar}:${string}:${string}` | 'scope:bypass'
+type IsthmusEventName = `isthmus:${IsthmusPillar}:${string}:${string}`
 
 interface IsthmusRegistryEntryShape {
   /** Stable id, `<pillar>.<name>`. This is what call sites pass to emitIsthmusEvent. */
@@ -398,7 +413,7 @@ export const ISTHMUS_REGISTRY = [
     bugClass: 'cross-tenant-escape-hatch',
     failMode: 'open',
     phase: 'runtime',
-    event: 'scope:bypass',
+    event: 'isthmus:audit:scope:bypass',
     severity: 'info',
     evidence: {
       kind: 'invariant',
@@ -407,6 +422,49 @@ export const ISTHMUS_REGISTRY = [
     guardFile: 'src/audit/unpublished/scope_bypass_audit.ts',
     reviewed: '2026-07-02',
     nextReview: '2027-01-02',
+  },
+  {
+    // WRM-04'S SECOND HALF, AND THE ROW TWO DOCUMENTS NAMED BEFORE IT EXISTED. `09-isthmus.md:445`
+    // counts `audit.sink_write_failed` among the seven ids named in prose on the two planes whose
+    // triple nothing wrote, and `13-audit-worm.md`'s acceptance line requires that
+    // `recordScopeBypass` with a broken sink emits it while the `unscoped()` call still succeeds.
+    // Neither had a row here, so the emission the acceptance line asks for could not be written: the
+    // id parameter of `emitIsthmusEvent` is typed off this array, which is exactly the property that
+    // made the absence findable rather than a silent `undefined` at a call site.
+    //
+    // THE FAIL MODE IS `open` AND THAT IS THE INVARIANT RATHER THAN A CONVENIENCE. WRM-04's fail
+    // posture is explicit that a legitimate `unscoped()` must not break because auditing failed, so
+    // the write failure is reported and swallowed. What makes that honest instead of the bare
+    // `catch {}` it replaces is that the report EXISTS: the old catch covered a failed write and an
+    // unbooted container with one arm and emitted nothing, so the registry row's promise that a
+    // cross-tenant escape is "never invisible" was false on any host whose append was refused, and
+    // silently. That is not hypothetical here: `AuditLogService.log()` throws when the append
+    // function returns no row, and under the missing owner-scoped `INSERT` policy this wave opens
+    // with, every append on a default host is refused by row security.
+    //
+    // `high` SEVERITY, NOT `info` LIKE THE BYPASS ROW ABOVE IT, because the subjects differ: a
+    // bypass is a legitimate operation being recorded, and a failure to record one is the audit
+    // floor not holding. The word is WRM-04's own, "the failure to record is a high-severity event",
+    // and it is taken from there rather than chosen: a first draft of this row wrote `'error'`,
+    // which is not a member of `IsthmusSeverity` at all, and the compiler refused it. That is the
+    // closed vocabulary doing its job, and it is also the cheaper lesson of the two, since the
+    // invariant had already written the answer down. `broadcast` rather than `count-only`: this is
+    // reachable only from a bypass that already passed the limiter, so it is bounded by that limiter
+    // and not by unauthenticated request input.
+    id: 'audit.sink_write_failed',
+    pillar: 'audit',
+    bugClass: 'unrecorded-cross-tenant-escape',
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:audit:sink:write_failed',
+    severity: 'high',
+    evidence: {
+      kind: 'invariant',
+      ref: 'a scope-bypass audit write that fails is reported rather than swallowed, so the promise that a cross-tenant escape is never invisible cannot be false in silence',
+    },
+    guardFile: 'src/audit/unpublished/scope_bypass_audit.ts',
+    reviewed: '2026-12-01',
+    nextReview: '2027-06-01',
   },
 ] as const satisfies readonly IsthmusRegistryEntryShape[]
 
