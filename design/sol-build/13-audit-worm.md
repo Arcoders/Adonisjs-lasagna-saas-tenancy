@@ -1241,9 +1241,59 @@ Recorded so no wave proposes it.
 
 ## 5. Fix order
 
+**RE-POINTED 2026-12-01, AT THE OPENING OF WAVE 8, AND FIVE OF THE ORDERINGS BELOW RESTED ON A
+PUBLICATION THAT HAS ALREADY HAPPENED.** Each was written against a tree where sol's writer was
+unexported and `packages/crypto` consumed it, and neither is true here. The carry published the whole
+writer surface and `etc/sol.audit.api.md` is the committed golden that proves it: `wormChecksum` at
+`:252`, `WormVerifyResult` at `:334`, `WormLedgerWriterDeps` with its optional `activeScopeTenantId`
+at `:308`, `canonicalWormFields` at `:109` and `AUDIT_CONTRACT_VERSION` at `:15`. And no package in
+this repository consumes any of it: there is no `packages/crypto`, and a scan of the four satellites
+for the writer, the checksum, the verdict and the relation name finds nothing. So every "two breaks
+where one would do" argument below is one break now, paid inside wave 8 against zero consumers in
+this tree, and the reader that notices is the golden rather than a consumer's build. Each paragraph
+says which half of it survives rather than being rewritten, because the argument was right on the day
+it was written and what moved was the subject.
+
+**THE OWNER-SCOPED `INSERT` POLICY BEFORE EVERY OTHER STEP IN THIS WAVE, and it is a repair of what
+wave 4 shipped rather than an invariant's own step.** WRM-11's statement reads "the table's only
+`INSERT` policy is scoped `TO` the owner", and no renderer in this tree emits one.
+`renderRegisteredRelationPolicies` gives a member of `IMMUTABLE_TABLES` `ENABLE` and `FORCE ROW LEVEL
+SECURITY`, a tenant policy `FOR SELECT`, the owner read `FOR SELECT TO CURRENT_USER USING (true)` and
+ISO-13's platform read `FOR SELECT`, and it skips the platform write branch for a member on purpose.
+`FORCE` binds the owner, inside a `SECURITY DEFINER` function as anywhere else, and the engine admits
+an `INSERT` only under a policy applicable to `INSERT`, so on a default host every append to either
+chain table is refused by row security, the `INSERT` that `sol_audit_append` performs as the owner
+included. That is the audit floor refusing the rows it exists to keep. **It is derived and not yet
+observed**, from the rendered statements and the engine's documented rule, and why nothing here
+noticed is the second half of the finding: the renderer's spec asserts `FOR SELECT`, the owner read
+and no platform write for a member, which pins the absence as correct over rendered text that no
+engine in this repository executes. So the repair goes red first against a real PostgreSQL, before
+any invariant's step, because every engine measurement this wave makes is behind it and because the
+floor is broken while it stands.
+
+**WRM-01's DELETION HALF IS ROUTED TO WAVE 10 BY THE USER'S DECISION OF 2026-12-01, and its
+publication half is already done.** `/audit` publishes the writer, its row and entry types,
+`wormChecksum` and the verdict, all of them in the committed golden, so what wave 8 owes WRM-01 is
+the scan and not the publication. The deletion is re-routed because the evidence its altitude
+argument rested on has reversed. That argument was written when the AI package's fork was the worse
+of the two, and `design/ai-rebuild/09-audit-chain.md`'s rail has since closed eight invariants over
+it: persisted anchors, a paged chain read, a monotonic checkpoint, a keyed principal MAC seam, a bind
+mint, a replication standing reader and a query parser, with five guards of its own. Sol's primitive
+carries none of them, so deleting that fork in wave 8 would delete the better implementation in
+favour of the one this document is still repairing. What lands here is the scan with the AI package's
+chain as a DECLARED row carrying its reason, which is the shape `raw-transaction.debt.json` and
+`mutant-coverage.debt.json` already have: a new fork is red, the existing one is named with its owner
+and its wave, and nothing is quiet. The honest unification is sol's primitive growing what that rail
+proved necessary and the satellite then composing it, which is a wave of its own and is named here so
+it is not lost between the two.
+
 WRM-02 before WRM-01. The published verdict is a breaking type and crypto consumes it, so publishing the
 writer with the old verdict and changing it afterwards is two breaks where one would do. This is one
-of the six decisions the inventory says cannot wait, and it is why.
+of the six decisions the inventory says cannot wait, and it is why. **Satisfied by the carry rather
+than reversed, 2026-12-01**: the writer landed published, verdict included, in its
+`{ ok, checked, break? }` shape, so the first of the two breaks is already in the golden and wave 8
+pays the second one alone. What this ordering buys here is nothing, and what replaces it is WRM-02
+before WRM-03, which stands below on its own reason.
 
 WRM-03 after WRM-02, because it writes through the writer and would otherwise be written twice.
 
@@ -1257,6 +1307,12 @@ which is the one thing nobody needed proved. WRM-08's two breaking halves are th
 WRM-02's wave: the fifth verdict member, because `WormVerifyResult` is a breaking type with a live consumer
 and it should break once, and `seq` moving from a number to a decimal string, because that is a change
 to a type WRM-01 publishes and a break nothing outside sol can see fail is worse than a break it can.
+**The first half of this is stronger here and the second is already paid, 2026-12-01.** WRM-01 does
+not move the module in this tree, because the carry published it, so "a golden checked in after those
+two lands" is a golden checked in after WRM-02 alone, and the canonicaliser whose bytes it pins is
+itself published at `etc/sol.audit.api.md:109`. The golden still goes first and for the reason given:
+it is the only control that sees a serialisation change, and the day it is generated is the only day
+its contents are cheap to get wrong unnoticed.
 
 WRM-06 before WRM-01, for WRM-02's reason exactly. The sink's return type is a MAJOR contract-version bump on a
 shipped surface, and publishing the sink under `/audit` with the void signature and changing it
@@ -1264,11 +1320,21 @@ afterwards is two breaks where one would do. The satellites' two forks are delet
 so the surface is published once in its final shape and the forks disappear at the moment the reason
 for them does. The source scan that forbids a second registry of audit destinations is created in
 WRM-06's wave and gains WRM-01's checksum clause in WRM-01's, rather than the other way round: a wave that lands
-first cannot extend a scan a later wave introduces.
+first cannot extend a scan a later wave introduces. **Re-pointed 2026-12-01 in three places.** The
+contract version is already published at `1`, so the MAJOR bump is one break and not the second of
+two. There are no two satellite forks to delete, because `packages/crypto` and Conto are not in this
+tree and the AI satellite's sinks are a different surface, six per-domain `append(event)` writers
+into its own chain rather than a registry of off-box destinations. And both clauses land in one wave,
+this one, so the ordering between them is internal: the registry clause is written first and the
+checksum clause joins the same scan, with the AI chain's declared row beside them.
 
 WRM-07 after WRM-01 and `03-abi.md`'s ABI-06. `WormLedgerWriterDeps` is unexported today, so making a field
 required is a break no consumer package can see fail until the type is published. Landing it first
-would mean the deployment that breaks is a host's, at runtime, rather than a build.
+would mean the deployment that breaks is a host's, at runtime, rather than a build. **Satisfied
+already, 2026-12-01**: ABI-06 deleted `/internal` in the carry and `/audit` publishes
+`WormLedgerWriterDeps` with `activeScopeTenantId?: () => string | undefined` on it, so the type is
+visible and making its successor required is a break a build and a golden can both see. What survives
+is WRM-07 before WRM-03, since WRM-03's chained rows are the first writer of the platform chain.
 
 WRM-05 in two places, and this is the correction that matters most in this section. The half sol owns, the
 reader with its three closed arrays and the stub generator that derives the triggers from
@@ -1306,7 +1372,15 @@ writer already chains, so its definer tail read and chained append land in wave 
 default policy its own tail read, run outside any claim, would see no row and collide at `seq` 1 on
 every append. The audit log is unchained until WRM-03, so its append function takes the row as the
 unchained writer writes it today, and its tail read lands with WRM-03 in wave 8. Added 2026-09-16 by the
-cross-tenant review, and corrected the same day after its second panel.
+cross-tenant review, and corrected the same day after its second panel. **CORRECTED 2026-12-01, AND
+THE LEDGER'S HALF DID NOT LAND IN WAVE 4.** Wave 4 landed the audit log's half and declared the
+asymmetry rather than smoothing it over: `AUDIT_APPEND_COVERS` is `['tenant_audit_logs']`,
+`chainTablesWithOwnWriter()` answers `worm_ledger`, and the privilege statements name
+`tenant_audit_logs` alone. So `worm_ledger` has no definer function, no definer tail read and no
+privilege revoke today, and `worm_ledger_writer.ts` still reads its tail with a direct `SELECT` and
+appends with a direct `INSERT` as the runtime role. Wave 8 inherits that half, which makes it the one
+step here whose ordering was written for a wave that has already closed, and it lands beside WRM-10
+because the lock, the tail read and the chain key are one change to one function.
 
 None of these five collides with another's guard, and one near-collision is worth recording because
 the previous draft of this document shipped it. WRM-05's choke scan was written over `pg_trigger`,
@@ -1320,8 +1394,20 @@ readers in sol are named in WRM-05's mechanism.
 
 - Red first: `verify()` against a chain longer than any budget, asserting it currently answers
   `{ ok: true }`. That is the gap.
-- `wormChecksum` is importable from `/audit`, and Conto's declared fallback compiles. Verified by
-  compiling the import, which does not compile today.
+- `wormChecksum` is importable from `/audit`, and Conto's declared fallback compiles. **Met by the
+  carry and not by this wave, recorded 2026-12-01**: ABI-06 deleted `/internal`, `/audit` publishes
+  the function, and `etc/sol.audit.api.md` carries it at `:252`, so the clause "which does not
+  compile today" was true of the frozen tree and is false of this one. There is no Conto package here
+  to compile the fallback in, which is the half still owed and which travels with that satellite.
+- Red first for the owner-scoped `INSERT` policy, against a real PostgreSQL whose table owner is
+  neither superuser nor `BYPASSRLS`: under the rendered default install an append to each member of
+  `IMMUTABLE_TABLES` is refused by row security, `sol_audit_append`'s own `INSERT` included. After
+  the repair the three appends of WRM-11's statement succeed, a direct `INSERT`, `UPDATE` or `DELETE`
+  by the runtime role is still refused, and the renderer's spec asserts the policy's presence where
+  it asserted its absence.
+- `worm_ledger` reaches its rows through one definer function and a definer tail read, as
+  `tenant_audit_logs` already does, and the runtime role holds `SELECT` on it and nothing else. That
+  is WRM-11's ledger half, which wave 4 declared rather than landed.
 - No package outside sol declares a chain implementation.
 - A row updated by a superuser, with the trigger dropped, is detected by `verify` as `broken` with the
   sequence named. Fault-injection tier, since it needs a real PostgreSQL and a dropped trigger.
@@ -1402,6 +1488,35 @@ readers in sol are named in WRM-05's mechanism.
   the findings in this bundle exist: the control was one layer away from where I was looking.
 - **The two-implementation count is observed** by scanning for chain field names. A third
   implementation using different names would be missed.
+- **Five of section 5's orderings were satisfied by the carry rather than by a wave, and they read as
+  binding until 2026-12-01.** Each named a publication that had not happened and a consumer,
+  `packages/crypto`, that this repository does not contain. The re-point sits beside each one rather
+  than being collected here, and what it cost is one reading: an ordering that reads as binding and
+  is already met is indistinguishable from one that still binds, and the only way to tell them apart
+  was to open the golden.
+- **WRM-11 is half-landed and the unlanded half is the ledger's.** Wave 4 landed the audit log's
+  append route, so section 5 places in wave 4 a step wave 8 is going to perform. `AUDIT_APPEND_COVERS`
+  declaring the asymmetry is the only reason it was findable, which is the argument for declaring an
+  asymmetry rather than smoothing it over.
+- **The owner-scoped `INSERT` policy is missing and the finding is derived rather than observed.** It
+  is stated in section 5's first ordering with its derivation. What makes it worth a bullet here is
+  the spec: the renderer's case for a member asserts the absence as correct, over rendered text that
+  no engine executes, which is a control that cannot see the thing it is about.
+- **Wave 8's acceptance is mostly engine-shaped and this repository has no tier that can run it.**
+  `guaranteeGlobs` returns `unit` alone, `packages/sol/tests/@integration/` does not exist, and
+  `runIntegrationSuite`, which `real_pg.ts`, `fault_infra.ts` and `required_run.ts` each name in the
+  present tense as the mechanism that makes a self-skipped tier fail rather than pass, exists nowhere
+  in this tree. The AI satellite's four real-PG audit specs are carried, typecheck and are selected
+  by no runner. So WRM-05's and WRM-09's mutant pairs and WRM-10's and WRM-11's specs have no harness
+  to be red in, and building one is wave 8's work by the user's decision of 2026-12-01 rather than a
+  line this document may assume.
+- **WRM-10's and WRM-11's five anchors name files this tree will not have.** They point at
+  `packages/sol/src/audit/chain_table_grants.ts` and at `packages/sol/tests/@integration/`, while
+  wave 4 landed WRM-11's mechanism in `audit/audit_chain_install.ts` and
+  `audit/unpublished/audit_append.ts`. `anchor-debt.json` carries all five as declared debt for this
+  wave, so the gate is green and says nothing about the names being wrong, which is ANC-08's own
+  subject one step in. Re-pointing them moves two invariant bodies and therefore owes a declaration
+  of its own, so it lands in the step that satisfies them rather than here.
 - **`wormChecksum`'s absence from every barrel is observed.** The claim that Conto's fallback does
   not compile follows from that and was not compiled.
 - **WRM-03's failure-posture recommendation is a judgement**, and section 8 puts it to the user because

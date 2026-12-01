@@ -610,6 +610,22 @@ the audit service, are chained from this wave on, and their chain starts at the 
 other, under `13-audit-worm.md` section 8's decision 3; the session ledger itself is not an audit table
 and is not chained.
 
+**RE-POINTED 2026-12-01 AT THE OPENING OF THE WAVE, and `13-audit-worm.md`'s section 5 carries the
+reasoning for each.** Three things here are not what the paragraphs above imply. WRM-01's deletion
+half travels to wave 10 with the satellites, by the user's decision of that day: the AI package's
+chain is no longer the worse of the two implementations, so deleting it in this wave would delete the
+better one, and what lands here is the scan with that chain as a declared row carrying its reason.
+WRM-11's ledger half was placed in wave 4 and did not land there, so the clause above reading "the
+ledger's having landed in wave 4" is false: `worm_ledger` has no definer function, no definer tail
+read and no privilege revoke, and all three are this wave's rather than a closed wave's.
+And the wave's first step is neither of those: the owner-scoped `INSERT` policy WRM-11's statement
+names is rendered nowhere, so under the default install the engine refuses every append to both chain
+tables, including the one sol's own append function performs as the owner, and that repair goes red
+first against a real PostgreSQL before any invariant's step. This wave therefore also builds the
+integration tier that can run it, because `guaranteeGlobs` returns `unit` alone,
+`packages/sol/tests/@integration/` does not exist, and `runIntegrationSuite` is named in the present
+tense by three carried helpers and written in no file.
+
 ### Wave 9: egress, health, background
 
 `15-egress.md`, `16-health-doctor.md`, `17-background.md`. Three documents, one wave, because they
@@ -802,7 +818,7 @@ Every wave ends with the repo green and something a person can look at.
 | 5 | The plugin doctor reporting red on a configuration it reports green on today. |
 | 6 | `dependencies: {}` and a golden containing no third-party identifier. |
 | 7 | `settle` returning a verdict, and the AI package's hand-rolled validator deleted. |
-| 8 | One hash chain with a bounded verdict, consumed by crypto and audit. Extended 2026-09-16 by the cross-tenant review: a platform row and a tenant row each at `seq` 1 of their own chains, where the old constraint admitted two rows at one position. |
+| 8 | One hash chain with a bounded verdict, consumed by crypto and audit. **Corrected 2026-12-01**: there is no `packages/crypto` in this repository, so the consumer is sol's own audit service, and the second half of the artefact is the first integration tier this tree has ever had, with the engine refusing an append before the wave's first commit and admitting it after. Extended 2026-09-16 by the cross-tenant review: a platform row and a tenant row each at `seq` 1 of their own chains, where the old constraint admitted two rows at one position. |
 | 9 | The AI bundle's `05-egress.md` fix compiling for the first time. |
 | 10 | Six satellites, and a `/services` entry point that no longer exists to shrink. |
 | 11 | `abi-demand.mjs` reporting zero legacy imports. Extended 2026-09-16 by the cross-tenant review: every admin read and every report run leaving a platform session row, and no raw `db.connection` to the shared plane left in `reporting`. |
