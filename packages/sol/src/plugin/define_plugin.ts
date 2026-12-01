@@ -9,6 +9,11 @@ import type { TenantDataChangeSubscription } from '../events/tenant_data_changed
 import type { TenantRequestMacroSpec } from './request_macro.js'
 import { pluginName, type PluginName } from '../sdk/brands.js'
 import type { PluginPermission } from './plugin_permissions.js'
+import { declarePluginPermissions } from './unpublished/plugin_declarations.js'
+import {
+  assertSeamPermitted,
+  type PermissionGatedSeam,
+} from './unpublished/plugin_permission_enforcement.js'
 import { assertNever } from '../sdk/assert_never.js'
 import { assertSatelliteApiCompatAtBoot } from '../sdk/api_version.js'
 import { assertPluginApiCompatAtBoot } from './plugin_api_version.js'
@@ -63,8 +68,13 @@ export interface PluginSpec {
    * Sensitive capabilities this plugin declares it needs, populated ONLY through
    * the `permission.*` builders. Surfaced at install for operator consent
    * and cross-checked against `package.json#lasagnaSatellite.permissions` by the
-   * `check-plugin-permissions` guard. Declaration is disclosure, not enforcement
-   * (see {@link PluginPermission}); it must stay coherent with the manifest.
+   * `check-plugin-permissions` guard.
+   *
+   * PLT-02: DECLARING ONE IS WHAT GRANTS IT. `db_write` is what lets a trusted
+   * plugin's queries reach the writable connection, and `scheduler` and
+   * `data_change` are what admit those seams at boot, so an undeclared seam fails
+   * the deploy rather than registering. See {@link PluginPermission} for the table
+   * and for the one kind sol does not mediate.
    */
   readonly permissions?: readonly PluginPermission[]
 
@@ -142,6 +152,12 @@ export function definePlugin(spec: PluginSpec): PluginProviderConstructor {
   // name fails fast at import, not at boot. packageName stays a plain string.
   const name: PluginName = pluginName(spec.name)
   const label = spec.packageName ?? spec.name
+  // PLT-02: the declared set is recorded in the same statement that mints the name, so there is no
+  // window in which a plugin exists with an identity and no declaration for the mint to read. A
+  // conflicting re-declaration under one name throws HERE, at import, for the reason
+  // `plugin_declarations.ts` measures: the name is what the capability mint keys on.
+  const permissions: readonly PluginPermission[] = spec.permissions ?? []
+  declarePluginPermissions(name, permissions)
 
   return class LasagnaPlugin implements SatelliteProviderContract {
     constructor(protected app: ApplicationService) {}
@@ -249,6 +265,10 @@ export function definePlugin(spec: PluginSpec): PluginProviderConstructor {
           return
         }
         case 'schedule': {
+          // PLT-02: `scheduler` is a REGISTRATION permission, so the declaration is checked here
+          // rather than folded into a capability. A tick runs with no request, so there is no
+          // invocation whose posture could carry it, and the act a declaration admits is this one.
+          this.#assertSeamPermitted('schedule')
           const { default: TenantSchedulerService } =
             await import('../jobs/unpublished/tenant_scheduler_service.js')
           ;(await this.app.container.make(TenantSchedulerService)).register(entry)
@@ -319,8 +339,32 @@ export function definePlugin(spec: PluginSpec): PluginProviderConstructor {
     async #subscribeDataChange(): Promise<void> {
       if (!spec.onDataChange) return
       const subs = await this.#resolveSection('onDataChange', spec.onDataChange)
+      // PLT-02: `data_change` is the other REGISTRATION permission, and the only one whose PAYLOAD is
+      // part of what it discloses. `permission.dataChange('users')` consents to writes on one model;
+      // a subscription with `models` omitted observes every model's writes, so each subscription is
+      // held against the declared model set and an unscoped one is refused rather than widened.
+      for (const sub of subs) this.#assertSeamPermitted('dataChange', sub.models)
       const { subscribeDataChange } = await import('./unpublished/plugin_data_change.js')
       await subscribeDataChange(this.app, name, subs)
+    }
+
+    /**
+     * PLT-02's registration choke, wrapped so a refusal is attributed like every other boot failure.
+     *
+     * Discipline rule 5 wants one failure function rather than a bare throw, and the one this class
+     * already has is {@link PluginBootException} with a phase. `permissions` is the phase, because
+     * what failed is the declaration and not the seam: the seam is well formed and the plugin never
+     * said it would register one.
+     */
+    #assertSeamPermitted(seam: PermissionGatedSeam, scope?: readonly string[] | undefined): void {
+      try {
+        assertSeamPermitted(seam, name, permissions, scope)
+      } catch (error) {
+        throw new PluginBootException(
+          `plugin "${name}" registers a "${seam}" seam it did not declare a permission for`,
+          { plugin: name, phase: 'permissions', cause: error }
+        )
+      }
     }
 
     /** Run a declarative section's factory, wrapping any throw as a boot failure. */

@@ -287,7 +287,9 @@ export async function executeExtension<T>(
         // `await` below is outside it because the invoker needs no capability of its own. The
         // deadline is unchanged and still belongs to this function: `enterPluginInvocation` derives a
         // posture and runs a callback, and knows nothing about timers.
-        const body = enterPluginInvocation(options.plugin, (caps) => fn(mintRun(composed, caps)))
+        const body = enterPluginInvocation(options.plugin, label, (caps) =>
+          fn(mintRun(composed, caps))
+        )
         if (!timeoutMs) {
           const out = await body
           trace.set(OBS_ATTR.outcome, EXTENSION_OUTCOME.completed)

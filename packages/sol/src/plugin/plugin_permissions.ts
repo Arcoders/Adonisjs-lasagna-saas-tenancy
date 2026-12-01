@@ -7,12 +7,11 @@ import { isSafeIdentifier } from '../sdk/identifier.js'
  * at install for explicit consent and cross-checked between manifest and spec by
  * the `check-plugin-permissions` guard, so the disclosure and the code cannot drift.
  *
- * Declaration is DISCLOSURE, not enforcement. The actual containment is layered
- * elsewhere and does not trust this list: an untrusted plugin is routed to a
- * read-only DB connection whether or not it declared `db:write` (Postgres-
- * enforced); egress is contained by the worker's network policy; the
- * `scheduler` / `data_change` seams themselves land in phases B and C. The value here
- * is an honest, consented install: the operator sees what a plugin intends to do.
+ * DECLARING ONE IS WHAT GRANTS IT, which is PLT-02, and what each kind grants is in
+ * `unpublished/plugin_permission_enforcement.ts`'s one table: `db_write` is the
+ * `tenantPlane` of the capability an invocation holds, `scheduler` and `data_change`
+ * are what admit their seams at boot, and `network_external` is declared unmediated
+ * with its reason because sol stands between a plugin and the network nowhere.
  *
  * A discriminated union (never a bare `string[]`) so adding a sensitive
  * capability is a typed, exhaustively-handled change. The serializer's
@@ -31,6 +30,40 @@ export const PLUGIN_PERMISSION_KINDS = [
   'network_external',
   'db_write',
 ] as const satisfies ReadonlyArray<PluginPermission['kind']>
+
+/**
+ * A kind the union has and the array above does not, which must be `never`.
+ *
+ * `satisfies ReadonlyArray<PluginPermission['kind']>` is a SUBSET check and says nothing about this
+ * direction, so until the assertion below existed the array could sit at four members while the union
+ * had five, and `PLUGIN_PERMISSION_ENFORCEMENT` is keyed on the ARRAY: discipline rule 12 keeps a
+ * total map there because that is where the vocabulary lives. A fifth kind would therefore have left
+ * the table total, the mint granting nothing for it, and the two `assertNever` switches satisfied by
+ * adding two cases.
+ *
+ * MEASURED RATHER THAN ARGUED, and the measurement is the reason this is here rather than in a
+ * comment. The plant was a fifth union member with both `assertNever` arms handled and the array left
+ * alone, and `tsc` DID refuse it, at `assertSeamPermitted`'s `gating.includes(permission.kind)`:
+ * `gating` is typed from the array and `permission.kind` from the union, so the arity of `includes`
+ * caught it. That is the right refusal from the wrong place. Its message names neither the array nor
+ * the table, and spelling the same predicate as `new Set(gating).has(...)`, which is what anybody
+ * optimising that loop would write, takes the error away without touching a line of the invariant. A
+ * compile claim resting on the argument type of `Array.prototype.includes` is not a mechanism.
+ */
+type UnlistedPermissionKind = Exclude<
+  PluginPermission['kind'],
+  (typeof PLUGIN_PERMISSION_KINDS)[number]
+>
+
+/**
+ * The completeness assertion. `true` when the array is the whole union, and the missing kind's own
+ * name when it is not, so the diagnostic reads `Type 'boolean' is not assignable to type
+ * '"<the kind you forgot>"'` at this line.
+ */
+const _everyPermissionKindIsListed: UnlistedPermissionKind extends never
+  ? true
+  : UnlistedPermissionKind = true
+void _everyPermissionKindIsListed
 
 const DATA_CHANGE_PREFIX = 'data_change:'
 

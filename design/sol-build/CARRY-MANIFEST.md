@@ -97,7 +97,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/list_tenants.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/list_tenants.ts` | unpublished | carried |  |  |
 | `src/commands/main.ts` | `./commands` | `packages/sol/src/commands/main.ts` | `/commands` | carried |  |  |
 | `src/commands/migration_task_error.ts` | chained, only through 5 named files, one of them `src/commands/rollback_tenant_migrations.ts` | `packages/sol/src/commands/migration_task_error.ts` | unpublished | carried |  |  |
-| `src/commands/plugin_doctor.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/plugin_doctor.ts` | unpublished | carried |  |  |
+| `src/commands/plugin_doctor.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/plugin_doctor.ts` | unpublished | carried |  | wave 5 |
 | `src/commands/rollback_tenant_migrations.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/rollback_tenant_migrations.ts` | unpublished | carried |  | wave 3 |
 | `src/commands/run_tenant_migrations.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/run_tenant_migrations.ts` | unpublished | carried |  | wave 3 |
 | `src/commands/setup_backoffice.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/setup_backoffice.ts` | unpublished | carried |  |  |
@@ -283,7 +283,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/sdk/plugin_api_version.ts` | `./plugin` | `packages/sol/src/plugin/plugin_api_version.ts` | `/plugin` | rewritten | doc-comment |  |
 | `src/sdk/plugin_env.ts` | internal, 4 entries import it | `packages/sol/src/plugin/unpublished/plugin_env.ts` | unpublished | carried |  |  |
 | `src/sdk/plugin_keys.ts` | internal, 5 entries import it | `packages/sol/src/jobs/unpublished/plugin_keys.ts` | unpublished | carried |  |  |
-| `src/sdk/plugin_permissions.ts` | `./plugin` | `packages/sol/src/plugin/plugin_permissions.ts` | `/plugin` | rewritten | doc-comment |  |
+| `src/sdk/plugin_permissions.ts` | `./plugin` | `packages/sol/src/plugin/plugin_permissions.ts` | `/plugin` | rewritten | doc-comment | wave 5 |
 | `src/sdk/tenant_token.ts` | `./sdk` | `packages/sol/src/sdk/tenant_token.ts` | `/sdk` | carried |  |  |
 | `src/services/audit_log_destination_registry.ts` | `.`, `./services` | `packages/sol/src/audit/audit_log_destination_registry.ts` | `/audit` | carried |  |  |
 | `src/services/audit_log_service.ts` | `.`, `./services` | `packages/sol/src/audit/audit_log_service.ts` | `/audit` | rewritten | doc-comment | wave 4 |
@@ -372,7 +372,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/observability/plugin_names.ts` | internal, 1 entry import it | `packages/sol/src/observability/unpublished/plugin_names.ts` | unpublished | carried |  |  |
 | `src/services/plugin_core_access.ts` | `.`, `./services` | `packages/sol/src/plugin/unpublished/plugin_core_access.ts` | unpublished | carried |  | wave 5 |
 | `src/services/plugin_data_change.ts` | internal, 1 entry import it | `packages/sol/src/plugin/unpublished/plugin_data_change.ts` | unpublished | rewritten | imports-departing | wave 3 |
-| `src/services/plugin_doctor_service.ts` | chained, only through 1 named file, one of them `src/commands/plugin_doctor.ts` | `packages/sol/src/plugin/unpublished/plugin_doctor_service.ts` | unpublished | carried |  |  |
+| `src/services/plugin_doctor_service.ts` | chained, only through 1 named file, one of them `src/commands/plugin_doctor.ts` | `packages/sol/src/plugin/unpublished/plugin_doctor_service.ts` | unpublished | carried |  | wave 5 |
 | `src/services/plugin_execution_scope.ts` | internal, 9 entries import it | `packages/sol/src/plugin/unpublished/plugin_execution_scope.ts` | unpublished | carried |  | wave 5, deleted |
 | `src/services/plugin_read_only_connection.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/plugin_read_only_connection.ts` | unpublished | carried |  |  |
 | `src/services/quota/keys.ts` | internal, 5 entries import it | `@adonisjs-lasagna/quotas` | unpublished | departs |  |  |

@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { isTrustedSatellite } from './plugin_env.js'
+import { declaredPluginPermissions } from './plugin_declarations.js'
+import { grantOf } from './plugin_permission_enforcement.js'
 import type { PluginName } from '../../sdk/brands.js'
 import type { PluginCapabilities, PluginGrants } from '../../types/plugin_capabilities.js'
 
@@ -49,17 +51,47 @@ import type { PluginCapabilities, PluginGrants } from '../../types/plugin_capabi
 const als = new AsyncLocalStorage<PluginCapabilities>()
 
 /**
- * The most restrictive posture, which is what an unnamed or untrusted invocation gets.
+ * Every invocation that ran with no plugin name, by the label its invoker gave it.
  *
- * A named constant rather than three literals at two sites, so "the fail posture" is one value a
- * reader can find. PLT-02 is what makes the `read-write` arm derive from a declaration instead of
- * from trust alone; until it lands, trust is the whole derivation and this module says so.
+ * PLT-03'S HALF OF DECISION 4'S COST, and the reason this lives here rather than in the doctor. The
+ * fourth decision of `12-contracts.md` section 8 made the invoker's plugin identity optional and
+ * recorded the cost in one line: "a host seam such as the audit fan-out then runs under the untrusted
+ * object and is indistinguishable from an anonymous plugin, and the doctor line PLT-03 owns should
+ * report every invocation that ran unnamed". A count alone would not be worth printing, because sol's
+ * own seams are unnamed by design and the number is therefore never zero. The LABEL is what makes it
+ * actionable: an operator reading `audit-destination` sees sol's fan-out, and an operator reading a
+ * label that looks like a plugin seam has found the one failure this arrangement can still have.
+ *
+ * RECORDED AT THE MINT AND NOT AT THE INVOKER, so a second caller of the mint cannot omit it: the
+ * label is a parameter of the one act that derives a posture, which is the same argument PLT-01 makes
+ * about the capability itself. The set is bounded by {@link MAX_UNNAMED_LABELS} because a label is a
+ * caller-supplied string and an unbounded set keyed on one is a leak with a long fuse; the overflow is
+ * counted rather than dropped silently, so the doctor can say the list is partial.
  */
-const CONTAINED = {
-  tenantPlane: 'read-only',
-  hostSingletons: 'denied',
-  sensitiveCapabilities: 'denied',
-} as const satisfies Omit<PluginGrants, 'plugin'>
+const MAX_UNNAMED_LABELS = 64
+
+const unnamedLabels = new Set<string>()
+let unnamedOverflow = 0
+
+/** What {@link enterPluginInvocation} recorded about unnamed invocations in this process. */
+export function unnamedInvocations(): { labels: readonly string[]; overflowed: number } {
+  return { labels: [...unnamedLabels], overflowed: unnamedOverflow }
+}
+
+/** Forget the unnamed-invocation record. For specs only, and named so that is unmistakable. */
+export function resetUnnamedInvocationsForTest(): void {
+  unnamedLabels.clear()
+  unnamedOverflow = 0
+}
+
+function recordUnnamed(label: string): void {
+  if (unnamedLabels.has(label)) return
+  if (unnamedLabels.size >= MAX_UNNAMED_LABELS) {
+    unnamedOverflow += 1
+    return
+  }
+  unnamedLabels.add(label)
+}
 
 /**
  * Derive the posture for one invocation and run `fn` under it.
@@ -71,28 +103,36 @@ const CONTAINED = {
  * compile error here rather than a silently absent grant.
  *
  * The posture is derived and not passed, so no caller can ask for a capability it was not owed. A
- * caller supplies an identity; what that identity may do is this function's answer and nobody
- * else's.
+ * caller supplies an identity and a label; what that identity may do is this function's answer and
+ * nobody else's.
+ *
+ * PLT-02 PUT THE DECLARATION INTO THE DERIVATION, and the three lines below are written out one per
+ * grant rather than folded, because that is what keeps the annotation load bearing: a fourth member
+ * on {@link PluginGrants} is a missing-property error on this literal. Trust opens the gate and the
+ * declaration decides what comes through, which {@link grantOf} carries with the measurement of what
+ * each of the three grants actually derives from, since only one of them has a permission at all.
  */
 export function enterPluginInvocation<T>(
   plugin: PluginName | undefined,
+  label: string,
   fn: (caps: PluginCapabilities) => T
 ): T {
   const trusted = plugin !== undefined && isTrustedSatellite(plugin)
+  const declared = plugin === undefined ? [] : declaredPluginPermissions(plugin)
   const unbranded: PluginGrants = {
     plugin,
-    ...(trusted
-      ? ({
-          tenantPlane: 'read-write',
-          hostSingletons: 'granted',
-          sensitiveCapabilities: 'granted',
-        } as const)
-      : CONTAINED),
+    tenantPlane: grantOf('tenantPlane', trusted, declared),
+    hostSingletons: grantOf('hostSingletons', trusted, declared),
+    sensitiveCapabilities: grantOf('sensitiveCapabilities', trusted, declared),
   }
   const caps = unbranded as PluginCapabilities
   // An unnamed invocation is one of sol's own seams: it receives the contained object and installs
-  // no pin, for the reason the module docblock measures on the audit fan-out.
-  if (plugin === undefined) return fn(caps)
+  // no pin, for the reason the module docblock measures on the audit fan-out. Its label is recorded
+  // so PLT-03's doctor can report it, which is decision 4's own stated mitigation.
+  if (plugin === undefined) {
+    recordUnnamed(label)
+    return fn(caps)
+  }
   return als.run(caps, () => fn(caps))
 }
 

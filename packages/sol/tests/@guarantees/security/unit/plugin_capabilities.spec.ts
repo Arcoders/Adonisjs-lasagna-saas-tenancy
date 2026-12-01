@@ -6,7 +6,28 @@ import { assertCoreAccessAllowed } from '../../../../src/plugin/unpublished/plug
 import {
   activePluginCapabilities,
   enterPluginInvocation,
+  unnamedInvocations,
+  resetUnnamedInvocationsForTest,
 } from '../../../../src/plugin/unpublished/plugin_capabilities.js'
+import {
+  declarePluginPermissions,
+  declaredPluginPermissions,
+  resetPluginDeclarationsForTest,
+} from '../../../../src/plugin/unpublished/plugin_declarations.js'
+import {
+  PLUGIN_PERMISSION_ENFORCEMENT,
+  grantOf,
+  permissionsGatingSeam,
+  undeclaredGrants,
+  unmediatedPermissions,
+  assertSeamPermitted,
+  declaredScope,
+} from '../../../../src/plugin/unpublished/plugin_permission_enforcement.js'
+import {
+  permission,
+  PLUGIN_PERMISSION_KINDS,
+  type PluginPermission,
+} from '../../../../src/plugin/plugin_permissions.js'
 import { authorizer, defineCapability } from '../../../../src/plugin/builders.js'
 import { capabilityKey, pluginName } from '../../../../src/sdk/brands.js'
 import type { PluginCapabilities } from '../../../../src/types/plugin_capabilities.js'
@@ -42,6 +63,36 @@ import UnauthorizedCoreAccessException from '../../../../src/plugin/unauthorized
 /** An untrusted and a trusted name, the only two postures the allowlist produces. */
 const UNTRUSTED = pluginName('reporting')
 const TRUSTED = pluginName('analytics')
+
+/**
+ * The label every mint in this file passes, which PLT-02 made a required parameter.
+ *
+ * It is what PLT-03's doctor reports for an invocation that ran with no plugin name, so it is on the
+ * mint rather than on the invoker: a second caller of the mint cannot omit it.
+ */
+const SPEC_LABEL = 'plugin-capabilities-spec'
+
+/**
+ * Run `fn` with `plugin` having declared `permissions`, and nothing declared afterwards.
+ *
+ * PLT-02's derivation reads the DECLARED set, and the registry it reads lives for the process, so a
+ * spec that declared and did not clean up would decide the posture of every later test naming the
+ * same slug. `resetPluginDeclarationsForTest` exists for exactly this and is named so it cannot be
+ * mistaken for production machinery.
+ */
+function withDeclaration<T>(
+  plugin: ReturnType<typeof pluginName>,
+  permissions: readonly PluginPermission[],
+  fn: () => T
+): T {
+  resetPluginDeclarationsForTest()
+  declarePluginPermissions(plugin, permissions)
+  try {
+    return fn()
+  } finally {
+    resetPluginDeclarationsForTest()
+  }
+}
 
 /**
  * The two capability keys, minted rather than written as literals.
@@ -113,10 +164,12 @@ test.group('PLT-01 a plugin callback receives its capabilities as a value', () =
     )
   })
 
-  test('a trusted plugin is handed the granting posture, and it is the allowlist that decides', async ({
+  test('a trusted plugin that declared `db_write` is handed the granting posture', async ({
     assert,
   }) => {
-    const { caps } = await withAllowlist('analytics', () => capsSeenBy(TRUSTED))
+    const { caps } = await withDeclaration(TRUSTED, [permission.dbWrite()], () =>
+      withAllowlist('analytics', () => capsSeenBy(TRUSTED))
+    )
     assert.deepEqual(
       { ...caps },
       {
@@ -126,6 +179,35 @@ test.group('PLT-01 a plugin callback receives its capabilities as a value', () =
         sensitiveCapabilities: 'granted',
       }
     )
+  })
+
+  test('PLT-02: a trusted plugin that declared NOTHING keeps the read-only plane', async ({
+    assert,
+  }) => {
+    // THE BEHAVIOUR PLT-02 CHANGES, and the assertion that used to read `read-write` here. Before
+    // this invariant the allowlist alone decided the plane, which is what made
+    // `plugin_permissions.ts`'s "whether or not it declared `db:write`" true. Trust still opens the
+    // gate and the declaration now decides what comes through, so an operator who trusts a plugin
+    // that never asked to write does not hand it a writable connection.
+    const { caps } = await withDeclaration(TRUSTED, [], () =>
+      withAllowlist('analytics', () => capsSeenBy(TRUSTED))
+    )
+    assert.equal(caps?.tenantPlane, 'read-only')
+    assert.equal(
+      caps?.hostSingletons,
+      'granted',
+      'and the two grants no permission declares are unchanged, which `undeclaredGrants` counts'
+    )
+  })
+
+  test('PLT-02: declaring `db_write` does not escalate an UNTRUSTED plugin', async ({ assert }) => {
+    // The two gates are not interchangeable and this is the direction that would matter if they
+    // were: a declaration is a request, never an escalation, so a plugin off the allowlist that
+    // declares every permission in the vocabulary is still contained.
+    const { caps } = await withDeclaration(UNTRUSTED, [permission.dbWrite()], () =>
+      withAllowlist('', () => capsSeenBy(UNTRUSTED))
+    )
+    assert.equal(caps?.tenantPlane, 'read-only')
   })
 
   test('an unnamed registration mints the contained capability rather than nothing', async ({
@@ -185,16 +267,180 @@ test.group('PLT-01 the mint and the entry are one act', () => {
 
   test('the pin nests, and an inner invocation shadows an outer one', ({ assert }) => {
     const seen: Array<string | undefined> = []
-    withAllowlist('analytics', () => {
-      enterPluginInvocation(TRUSTED, () => {
-        seen.push(activePluginCapabilities()?.tenantPlane)
-        enterPluginInvocation(UNTRUSTED, () => {
+    withDeclaration(TRUSTED, [permission.dbWrite()], () => {
+      withAllowlist('analytics', () => {
+        enterPluginInvocation(TRUSTED, SPEC_LABEL, () => {
+          seen.push(activePluginCapabilities()?.tenantPlane)
+          enterPluginInvocation(UNTRUSTED, SPEC_LABEL, () => {
+            seen.push(activePluginCapabilities()?.tenantPlane)
+          })
           seen.push(activePluginCapabilities()?.tenantPlane)
         })
-        seen.push(activePluginCapabilities()?.tenantPlane)
       })
     })
     assert.deepEqual(seen, ['read-write', 'read-only', 'read-write'])
+  })
+})
+
+test.group('PLT-02 declaring a permission is what grants it', () => {
+  test('every permission kind has an enforcement row, and the array is the whole union', ({
+    assert,
+  }) => {
+    // The compiler already holds this: the table `satisfies Record<PluginPermissionKind, ...>` and
+    // `plugin_permissions.ts` carries the completeness assertion for the other direction. The spec
+    // is here because the table is read at RUNTIME by three derivations, so a row whose shape the
+    // compiler accepts and whose `at` nothing matches would leave a permission enforcing nothing.
+    assert.deepEqual(
+      Object.keys(PLUGIN_PERMISSION_ENFORCEMENT).sort(),
+      [...PLUGIN_PERMISSION_KINDS].sort()
+    )
+    for (const kind of PLUGIN_PERMISSION_KINDS) {
+      assert.oneOf(PLUGIN_PERMISSION_ENFORCEMENT[kind].at, [
+        'invocation',
+        'registration',
+        'unmediated',
+      ])
+    }
+  })
+
+  test('the two residues are counted, and `network_external` is the unmediated one', ({
+    assert,
+  }) => {
+    // THE ARM THAT DECIDES WHETHER THE CONSTRUCT IS HONEST. A permission that grants nothing is not
+    // a defect; a permission that grants nothing and says so nowhere is. Both counts are ratcheted
+    // by `check-plugin-permissions.mjs` in both directions, so mediating egress without lowering the
+    // ceiling is as red as adding a fifth unmediated kind.
+    const unmediated = unmediatedPermissions()
+    assert.deepEqual(
+      unmediated.map((row) => row.kind),
+      ['network_external']
+    )
+    assert.isAbove(unmediated[0]!.why.length, 80, 'the row carries its reason, not a flag')
+    assert.deepEqual(
+      [...undeclaredGrants()],
+      ['hostSingletons', 'sensitiveCapabilities'],
+      'and the residue the other way: two of the three grants no permission names, so trust alone ' +
+        'opens them, which PLT-02\'s own "nothing can be granted that was not declared" does not admit'
+    )
+  })
+
+  test('`grantOf` is the derivation: trust opens the gate, the declaration decides', ({
+    assert,
+  }) => {
+    assert.equal(grantOf('tenantPlane', false, [permission.dbWrite()]), 'read-only')
+    assert.equal(grantOf('tenantPlane', true, []), 'read-only')
+    assert.equal(grantOf('tenantPlane', true, [permission.dbWrite()]), 'read-write')
+    assert.equal(grantOf('tenantPlane', true, [permission.scheduler()]), 'read-only')
+    // An undeclared grant opens on trust alone, which is the third branch and the one the ratchet
+    // counts. Requiring a permission here would deny host singletons to every trusted satellite.
+    assert.equal(grantOf('hostSingletons', true, []), 'granted')
+    assert.equal(grantOf('hostSingletons', false, []), 'denied')
+  })
+
+  test('`declaredScope` is total over the union and only `data_change` carries one', ({
+    assert,
+  }) => {
+    assert.deepEqual(declaredScope(permission.dataChange('users', 'orders')), ['users', 'orders'])
+    assert.isNull(declaredScope(permission.scheduler()))
+    assert.isNull(declaredScope(permission.networkExternal()))
+    assert.isNull(declaredScope(permission.dbWrite()))
+  })
+
+  test('the registration choke refuses an undeclared seam, and names what to declare', ({
+    assert,
+  }) => {
+    assert.deepEqual([...permissionsGatingSeam('schedule')], ['scheduler'])
+    assert.deepEqual([...permissionsGatingSeam('dataChange')], ['data_change'])
+    assert.throws(
+      () => assertSeamPermitted('schedule', 'reporting', []),
+      /registers a "schedule" seam without declaring `permission.scheduler`/
+    )
+    assert.doesNotThrow(() =>
+      assertSeamPermitted('schedule', 'reporting', [permission.scheduler()])
+    )
+    assert.throws(
+      () => assertSeamPermitted('schedule', 'reporting', [permission.dbWrite()]),
+      /without declaring `permission.scheduler`/,
+      'a declaration of the wrong kind is not a declaration of this one'
+    )
+  })
+
+  test('a `data_change` payload is enforced, so an unscoped subscription is refused', ({
+    assert,
+  }) => {
+    const declared = [permission.dataChange('users')]
+    assert.doesNotThrow(() => assertSeamPermitted('dataChange', 'reporting', declared, ['users']))
+    assert.throws(
+      () => assertSeamPermitted('dataChange', 'reporting', declared, ['users', 'orders']),
+      /reaching orders, which its `data_change` permission does not declare/
+    )
+    assert.throws(
+      () => assertSeamPermitted('dataChange', 'reporting', declared, undefined),
+      /with no scope while its `data_change` permission declares users/,
+      'an omitted `models` observes every model, which is wider than what the operator consented to'
+    )
+  })
+
+  test('a declaration is recorded by name, and a conflicting one under the same name is refused', ({
+    assert,
+  }) => {
+    resetPluginDeclarationsForTest()
+    try {
+      assert.deepEqual(
+        [...declaredPluginPermissions(UNTRUSTED)],
+        [],
+        'an unrecorded name reads as the empty set, which is the contained posture: this is the ' +
+          'read that must not fold "I have no record" into a grant'
+      )
+      declarePluginPermissions(UNTRUSTED, [permission.dbWrite()])
+      assert.doesNotThrow(
+        () => declarePluginPermissions(UNTRUSTED, [permission.dbWrite()]),
+        'an identical re-declaration is a module evaluated twice, not a conflict anybody wrote'
+      )
+      assert.throws(
+        () => declarePluginPermissions(UNTRUSTED, [permission.scheduler()]),
+        /two plugins are registered as "reporting" with different `permissions` sections/
+      )
+    } finally {
+      resetPluginDeclarationsForTest()
+    }
+  })
+})
+
+test.group('PLT-03 the unnamed invocation record the doctor reports', () => {
+  test('an unnamed invocation is recorded by its label and a named one is not', ({ assert }) => {
+    resetUnnamedInvocationsForTest()
+    try {
+      withAllowlist('', () => {
+        enterPluginInvocation(undefined, 'audit-destination', () => undefined)
+        enterPluginInvocation(UNTRUSTED, 'reporting-authorizer', () => undefined)
+      })
+      const seen = unnamedInvocations()
+      assert.deepEqual([...seen.labels], ['audit-destination'])
+      assert.equal(seen.overflowed, 0)
+    } finally {
+      resetUnnamedInvocationsForTest()
+    }
+  })
+
+  test('the label set is bounded and the overflow is counted rather than dropped', ({ assert }) => {
+    resetUnnamedInvocationsForTest()
+    try {
+      withAllowlist('', () => {
+        for (let n = 0; n < 70; n += 1) {
+          enterPluginInvocation(undefined, `label-${n}`, () => undefined)
+        }
+      })
+      const seen = unnamedInvocations()
+      assert.equal(seen.labels.length, 64, 'a label is caller-supplied, so the set has a ceiling')
+      assert.equal(
+        seen.overflowed,
+        6,
+        'and what the ceiling cost is counted, so a report can say so'
+      )
+    } finally {
+      resetUnnamedInvocationsForTest()
+    }
   })
 })
 
@@ -203,7 +449,7 @@ test.group('PLT-01 the three controls read the object', () => {
     assert,
   }) => {
     withAllowlist('', () => {
-      enterPluginInvocation(UNTRUSTED, () => {
+      enterPluginInvocation(UNTRUSTED, SPEC_LABEL, () => {
         assert.throws(
           () => assertCoreAccessAllowed('tenant-repository'),
           /refusing untrusted plugin "reporting" access to core "tenant-repository"/
@@ -216,7 +462,7 @@ test.group('PLT-01 the three controls read the object', () => {
     assert,
   }) => {
     withAllowlist('analytics', () => {
-      enterPluginInvocation(TRUSTED, () => {
+      enterPluginInvocation(TRUSTED, SPEC_LABEL, () => {
         assert.doesNotThrow(() => assertCoreAccessAllowed('tenant-repository'))
       })
     })
@@ -228,7 +474,7 @@ test.group('PLT-01 the three controls read the object', () => {
 
   test('the funnel throws the typed exception and attributes the plugin', ({ assert }) => {
     withAllowlist('', () => {
-      enterPluginInvocation(UNTRUSTED, () => {
+      enterPluginInvocation(UNTRUSTED, SPEC_LABEL, () => {
         try {
           assertCoreAccessAllowed('tenant-repository')
           assert.fail('expected a refusal')
@@ -248,7 +494,7 @@ test.group('PLT-01 the three controls read the object', () => {
       registry.register(defineCapability({ name: 'keys', api: {}, sensitive: true }), TRUSTED)
     })
     withAllowlist('', () => {
-      enterPluginInvocation(UNTRUSTED, () => {
+      enterPluginInvocation(UNTRUSTED, SPEC_LABEL, () => {
         assert.throws(
           () => registry.consume(KEYS),
           /refusing to let untrusted plugin "reporting" consume sensitive capability "keys"/
@@ -267,7 +513,7 @@ test.group('PLT-01 the three controls read the object', () => {
     const registry = new CapabilityRegistry()
     withAllowlist('analytics', () => {
       registry.register(defineCapability({ name: 'keys', api, sensitive: true }), TRUSTED)
-      enterPluginInvocation(TRUSTED, () => {
+      enterPluginInvocation(TRUSTED, SPEC_LABEL, () => {
         assert.strictEqual(registry.consume(KEYS), api)
       })
     })
@@ -284,7 +530,7 @@ test.group('PLT-01 the three controls read the object', () => {
     const registry = new CapabilityRegistry()
     registry.register(defineCapability({ name: 'pdf', api }))
     withAllowlist('', () => {
-      enterPluginInvocation(UNTRUSTED, () => {
+      enterPluginInvocation(UNTRUSTED, SPEC_LABEL, () => {
         assert.strictEqual(registry.consume(PDF), api)
       })
     })

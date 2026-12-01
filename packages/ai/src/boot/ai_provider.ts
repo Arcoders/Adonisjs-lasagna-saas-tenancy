@@ -1,6 +1,11 @@
 import type { ApplicationService } from '@adonisjs/core/types'
 import { HttpContext } from '@adonisjs/core/http'
-import { definePlugin, schedule, LASAGNA_PLUGIN_API_VERSION } from '@adonisjs-lasagna/sol/plugin'
+import {
+  definePlugin,
+  permission,
+  schedule,
+  LASAGNA_PLUGIN_API_VERSION,
+} from '@adonisjs-lasagna/sol/plugin'
 import { resolveLucidDb } from '@adonisjs-lasagna/sol/sdk'
 import { AuditLogDestinationRegistry, AuditLogService } from '@adonisjs-lasagna/sol/audit'
 import {
@@ -227,6 +232,22 @@ export default definePlugin({
   // automatically, which sounds stronger and is weaker: it is the half that cannot drift, so the
   // manifest drifts alone and nothing compares them. The other three satellites write the integer.
   pluginApiVersion: 1,
+
+  /**
+   * PLT-02 MADE THIS SECTION LOAD BEARING AND THIS SATELLITE HAD NOTHING IN IT.
+   *
+   * `scheduler` is a registration permission as of sol's wave 5: `definePlugin`'s dispatcher refuses
+   * a `schedule` entry from a plugin that never declared it. This package declares a `schedules`
+   * section and declared NO permissions at all, in neither the spec nor
+   * `package.json#lasagnaSatellite.permissions`, so the refusal was armed for the first host to set
+   * `ai.audit.verify.schedule`: the section returns an empty array without that config, which is why
+   * nothing here had noticed. It is the first thing PLT-02 found and it is the measurement that the
+   * invariant is not inert.
+   *
+   * It is mirrored in the manifest, which is what the operator consents to at install and what
+   * `check-plugin-permissions.mjs` holds this list against in both directions.
+   */
+  permissions: [permission.scheduler()],
 
   /**
    * The scheduled chain verify, which is `config.ai.audit.verify.schedule` finally being READ.

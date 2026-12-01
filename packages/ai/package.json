@@ -59,6 +59,9 @@
     "name": "ai",
     "satelliteApi": 1,
     "pluginApiVersion": 1,
+    "permissions": [
+      "scheduler"
+    ],
     "migrations": "stubs/migrations",
     "perTenantMigrations": "build/tenant_migrations",
     "migrationAliases": [

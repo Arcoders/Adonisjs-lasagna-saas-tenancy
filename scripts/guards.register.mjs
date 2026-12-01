@@ -722,9 +722,16 @@ export const REGISTER = [
   },
   {
     file: 'check-plugin-permissions.mjs',
-    state: AWAITED,
-    wave: 5,
-    why: "a satellite's declared plugin permissions stay coherent between the two places they live; the platform is wave 5",
+    state: ACTIVE,
+    selfTest: true,
+    // PLT-02's scan, and the AWAITED row it replaces understated its own subject. That row said "a
+    // satellite's declared plugin permissions stay coherent between the two places they live", which
+    // is rule 1 of five: once declaring a permission is what GRANTS it, coherence between two files
+    // is the cheapest thing to hold. The row also pointed at a file the carry manifest placed at
+    // `src/sdk/plugin_permissions.ts`, while three committed documents and
+    // `plugin_doctor_service.ts` named this guard in the present tense and deferred two whole rules
+    // to it; the guard itself was never carried.
+    why: "PLT-02's scan. 51 self-test cases, and the two that found something on the real tree: rule 2 is RED on the AI satellite before this wave fixes it, because it declares a `schedules` section and declared no permissions in either place, and rule 4 reds a grant written as a literal where the mint's annotation cannot. Rules 3, 4 and 5 were each watched red against a plant on the real tree, and the two ratchets are held in BOTH directions so mediating egress has to lower a ceiling in the same diff",
   },
   {
     file: 'check-plugin-keys.mjs',
