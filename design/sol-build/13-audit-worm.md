@@ -1267,9 +1267,12 @@ included. That is the audit floor refusing the rows it exists to keep. **It is d
 observed**, from the rendered statements and the engine's documented rule, and why nothing here
 noticed is the second half of the finding: the renderer's spec asserts `FOR SELECT`, the owner read
 and no platform write for a member, which pins the absence as correct over rendered text that no
-engine in this repository executes. So the repair goes red first against a real PostgreSQL, before
-any invariant's step, because every engine measurement this wave makes is behind it and because the
-floor is broken while it stands.
+engine in this repository executes. So the repair goes red first against a real PostgreSQL, and what
+it precedes is stated narrowly rather than widely, because the wider claim was written first and the
+very next step refuted it: it precedes every step that writes a row and every engine measurement this
+wave makes, and it does not precede WRM-08's byte golden, whose subject is the canonicaliser alone
+and which this section puts before everything. The floor is broken while the policy is missing, so
+the repair is the first step that can be taken rather than the first step in the list.
 
 **WRM-01's DELETION HALF IS ROUTED TO WAVE 10 BY THE USER'S DECISION OF 2026-12-01, and its
 publication half is already done.** `/audit` publishes the writer, its row and entry types,

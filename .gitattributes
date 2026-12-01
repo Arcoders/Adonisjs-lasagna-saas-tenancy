@@ -2,3 +2,11 @@
 # produce the same blob. Decided at the first commit because deciding it later means
 # one commit that rewrites every file and hides whatever else was in it.
 * text=auto eol=lf
+
+# A BYTE GOLDEN IS NOT TEXT, whatever its extension says. `13-audit-worm.md`'s WRM-08 pins the WORM
+# canonicaliser's output by bytes, and the rule above would have git normalise this file's line
+# endings on the way in and out. That is harmless for prose and fatal here: the spec compares a
+# `Buffer` read from disk against a `Buffer` this build renders, so one translated byte makes a
+# correct build report a serialisation change, which is the false accusation of tampering WRM-08's
+# fail posture calls the worst outcome available. `-text` is what tells git to leave it alone.
+packages/sol/tests/fixtures/worm/canonical-golden.txt -text
