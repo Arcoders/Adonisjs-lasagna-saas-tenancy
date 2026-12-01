@@ -74,7 +74,16 @@ const LEDGER = 'plugin-capability-mint.debt.json'
 
 /** The mint, and the files allowed to call it. */
 export const MINT = 'enterPluginInvocation'
-export const MINT_CALLERS = ['src/sdk/execute_extension.ts']
+export const MINT_CALLERS = [
+  'src/sdk/execute_extension.ts',
+  // PLT-03's probe, added in the commit that landed it, and the reason rule 3's docblock named the
+  // doctor before this entry existed: `12-contracts.md` section 8's fifth decision keeps the minter a
+  // standalone function precisely so the doctor can mint WITHOUT running an extension, which is what
+  // lets it answer whether the firewall would fire without a database. It is a second caller and
+  // therefore a second way to install a capability, which is exactly what rule 3 refuses by default,
+  // so it is listed rather than exempted and the list is held in both directions.
+  'src/plugin/unpublished/plugin_firewall_probe.ts',
+]
 
 /** The predicate PLT-01 removes, held by absence. */
 export const FORBIDDEN = 'pluginScope'

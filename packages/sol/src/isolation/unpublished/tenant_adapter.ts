@@ -11,6 +11,7 @@ import { scopeOfClient } from '../../scope/scoped_transaction.js'
 import { tokenizeTenantId } from '../../sdk/tenant_token.js'
 import { tenancy } from '../../tenancy.js'
 import { platformSessionOfClient } from './platform_transaction.js'
+import { routeTenantPlane } from './tenant_plane_routing.js'
 import TenantContextResolver, {
   assertScopeWithinHorizon,
 } from '../../identity/tenant_context_resolver.js'
@@ -234,14 +235,41 @@ export default class TenantAdapter extends DefaultLucidAdapter {
     // plugin that imports a host model reaches this line and nothing else, and deleting the read
     // would delete the firewall for the path every query takes. The divergence and its three halves
     // are in PLT-01's block and in `plugin/unpublished/plugin_capabilities.ts`.
+    // PLT-03 MOVED THE DECISION OUT AND LEFT THE ROUTING HERE. The four conditions used to be this
+    // one `if`, reachable only by resolving a model against a live tenant connection, so a doctor
+    // that wanted to report whether the firewall would fire had no way to ask and read a config key
+    // instead. `routeTenantPlane` is now the only place the decision is made and
+    // `plugin/unpublished/plugin_firewall_probe.ts` asks it the same question at doctor time, so what
+    // the doctor reports is what this line will do. The fourth outcome, `unconfigured`, is the
+    // fall-through the frozen `if` never named: with no role configured a contained invocation
+    // reaches the writable connection, which the doctor used to warn about by reading the same key.
     const readOnly = getConfig().plugins?.readOnly
-    if (readOnly && activePluginCapabilities()?.tenantPlane === 'read-only') {
-      const roClient = driver.ensureReadOnlyClient?.(tenantId, this.db, readOnly)
+    const routing = routeTenantPlane({
+      readOnlyConfigured: readOnly !== undefined,
+      activePlane: activePluginCapabilities()?.tenantPlane,
+      driverOffersReadOnly: typeof driver.ensureReadOnlyClient === 'function',
+    })
+    if (routing === 'refuse') {
+      throw new IsolationConfigException(
+        `Contained plugin code requires the read-only connection firewall for tenant ` +
+          `${tenantId}, but the active isolation driver "${driver.name}" does not provide one. ` +
+          `Refusing to route contained code to a writable connection (fail-closed).`
+      )
+    }
+    if (routing === 'read-only') {
+      // The driver owns the clone and `routeTenantPlane` already asked whether it offers one, so a
+      // `undefined` here is a driver that answered one way and behaved another, which is still
+      // refused rather than fallen through: the posture of this seam is that contained code routes
+      // to the SELECT-only clone or is denied, never to the writable primary.
+      const roClient =
+        readOnly === undefined
+          ? undefined
+          : driver.ensureReadOnlyClient?.(tenantId, this.db, readOnly)
       if (!roClient) {
         throw new IsolationConfigException(
           `Contained plugin code requires the read-only connection firewall for tenant ` +
-            `${tenantId}, but the active isolation driver "${driver.name}" does not provide one. ` +
-            `Refusing to route contained code to a writable connection (fail-closed).`
+            `${tenantId}, but the active isolation driver "${driver.name}" offered no SELECT-only ` +
+            `client for it. Refusing to route contained code to a writable connection (fail-closed).`
         )
       }
       driver.enforce?.(roClient, tenantId)

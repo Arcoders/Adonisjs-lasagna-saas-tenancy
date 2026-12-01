@@ -1,5 +1,7 @@
 import { checkSatelliteApiCompat, SATELLITE_API_VERSION } from '../../sdk/api_version.js'
+import { assertNever } from '../../sdk/assert_never.js'
 import type { DiagnosisIssue } from '../../health/types.js'
+import type { FirewallProbeResult } from './plugin_firewall_probe.js'
 
 /** A satellite as the plugin doctor sees it, the slice of its manifest that matters. */
 export interface PluginDoctorSatellite {
@@ -17,8 +19,27 @@ export interface PluginDoctorInput {
   readonly satellites: readonly PluginDoctorSatellite[]
   /** The operator's TRUSTED_SATELLITES allowlist (plugin names). */
   readonly trusted: readonly string[]
-  /** Whether `config.plugins.readOnly` is set (the Postgres firewall). */
-  readonly readOnlyConfigured: boolean
+  /**
+   * Where a synthetic untrusted plugin's queries WOULD be routed, from the probe that minted one.
+   *
+   * PLT-03 replaced `readOnlyConfigured: boolean` here, and the field is the invariant. The old one
+   * was `config.plugins?.readOnly !== undefined`, so the operator's answer to "is untrusted plugin
+   * code contained" was produced by setting a config key, which is the defect this invariant is
+   * named after. This is the result of running PLT-01's mint and the adapter's own routing decision,
+   * so a mint that stopped containing moves this field.
+   */
+  readonly firewall: FirewallProbeResult
+  /**
+   * The invocations this process ran with no plugin name, by label, and how many labels overflowed.
+   *
+   * `12-contracts.md` section 8's fourth decision made the invoker's plugin identity optional and
+   * recorded, as the cost, that "a host seam such as the audit fan-out then runs under the untrusted
+   * object and is indistinguishable from an anonymous plugin, and the doctor line PLT-03 owns should
+   * report every invocation that ran unnamed". This is that line's input. A count would never be zero
+   * and would therefore not be worth printing; the LABELS are what let an operator tell sol's own
+   * fan-out from a plugin seam sol forgot to name, which is the one failure the arrangement can have.
+   */
+  readonly unnamed: { readonly labels: readonly string[]; readonly overflowed: number }
   /** Core's Satellite ABI; injectable for tests, defaults to {@link SATELLITE_API_VERSION}. */
   readonly coreSatelliteApi?: number
 }
@@ -38,11 +59,18 @@ export interface PluginDoctorReport {
  *
  * It deliberately does NOT introspect plugin SPECS: those are not available at
  * runtime without loading providers, and the manifest↔spec coherence plus the
- * "declared permissions ⊇ seams used" checks are the CI guard's job
- * (`check-plugin-permissions`). This doctor is about the DEPLOYED posture an operator
- * can see and act on: ABI drift, native-addon sandbox risk, a stale trust allowlist,
- * a missing read-only firewall, and which plugins hold declared (consent-gated)
- * permissions.
+ * "declared permissions ⊇ seams used" checks are the CI guard's job, which exists as of
+ * wave 5 and holds both (`scripts/check-plugin-permissions.mjs`, rules 1 and 2).
+ * This doctor is about the DEPLOYED posture an operator can see and act on: ABI drift,
+ * native-addon sandbox risk, a stale trust allowlist, whether the read-only firewall
+ * would FIRE, which invocations ran unattributed, and which plugins hold declared
+ * (consent-gated) permissions.
+ *
+ * PLT-03 CHANGED ONE INPUT AND THAT INPUT IS THE INVARIANT. `readOnlyConfigured: boolean`
+ * is gone, and {@link PluginDoctorInput.firewall} is the result of minting a capability
+ * for a synthetic untrusted plugin and asking the adapter's own routing decision where
+ * its queries would go. The service stays pure and stateless, which is what makes it
+ * testable: the probe runs in the command, and the four outcomes arrive here as data.
  */
 export default class PluginDoctorService {
   run(input: PluginDoctorInput): PluginDoctorReport {
@@ -50,7 +78,8 @@ export default class PluginDoctorService {
       ...this.#abi(input),
       ...this.#nativeAddons(input),
       ...this.#trustList(input),
-      ...this.#readOnlyPosture(input),
+      ...this.#firewallReachability(input),
+      ...this.#unnamedInvocations(input),
       ...this.#declaredPermissions(input),
     ]
     if (issues.length === 0) {
@@ -129,21 +158,126 @@ export default class PluginDoctorService {
       }))
   }
 
-  /** Untrusted plugins share the app DB role unless the read-only firewall is set. */
-  #readOnlyPosture(input: PluginDoctorInput): DiagnosisIssue[] {
-    if (input.satellites.length === 0 || input.readOnlyConfigured) return []
+  /**
+   * PLT-03: where a synthetic untrusted plugin's queries WOULD go, from a probe that minted one.
+   *
+   * THE FOUR OUTCOMES ARE FOUR DIFFERENT FACTS and the frozen check could tell only two of them
+   * apart. `plugin_read_only_unconfigured` is kept, with its code and its wording, because that
+   * diagnosis was right and only its evidence was wrong: it is now what the probe FOUND rather than
+   * what a config key said. `plugin_firewall_unreachable` is the outcome it could not see, a host
+   * that configured a role on a driver that offers no clone, where contained code is denied every
+   * query rather than contained. And `plugin_firewall_mint_broken` is the one PLT-03's own mutant
+   * asks for: the probe minted for a name the allowlist does not carry and got a writable plane
+   * back, which means PLT-01's mint or PLT-02's derivation stopped containing, and no configuration
+   * can produce that line.
+   *
+   * It reports and never blocks, which is PLT-03's fail posture verbatim.
+   */
+  #firewallReachability(input: PluginDoctorInput): DiagnosisIssue[] {
     const untrusted = input.satellites.filter((s) => !input.trusted.includes(s.name))
-    if (untrusted.length === 0) return []
+    if (input.firewall.kind === 'trustedProbeName') {
+      return [
+        {
+          code: 'plugin_firewall_probe_trusted',
+          severity: 'warn',
+          message:
+            `TRUSTED_SATELLITES lists "${input.firewall.name}", which is the name this doctor mints ` +
+            `its firewall probe for, so the probe would run as TRUSTED and its answer would say ` +
+            `nothing about untrusted code. Remove that entry to get a firewall verdict.`,
+          meta: { name: input.firewall.name },
+        },
+      ]
+    }
+    const routing = input.firewall.routing
+    if (routing === 'writable') {
+      return [
+        {
+          code: 'plugin_firewall_mint_broken',
+          severity: 'error',
+          message:
+            `The capability minted for an untrusted plugin grants the WRITABLE tenant plane. This ` +
+            `is not a configuration problem: sol's own mint or its permission derivation is not ` +
+            `containing untrusted plugin code, and every untrusted satellite installed here runs ` +
+            `with the app's write role regardless of plugins.readOnly.`,
+          meta: { routing },
+        },
+      ]
+    }
+    if (routing === 'unconfigured') {
+      // The diagnosis the frozen check made, kept verbatim apart from its evidence. It is reported
+      // only when something is actually uncontained, which is why it still asks about the installed
+      // set: on a host with no untrusted satellite there is nothing for the firewall to contain.
+      if (untrusted.length === 0) return []
+      return [
+        {
+          code: 'plugin_read_only_unconfigured',
+          severity: 'warn',
+          message:
+            `${untrusted.length} installed satellite(s) are not on TRUSTED_SATELLITES, but ` +
+            `plugins.readOnly is not configured — untrusted plugin code shares the app DB role ` +
+            `(in-process friction only). Configure the read-only role for the Postgres-enforced ` +
+            `firewall (S3).`,
+          meta: { untrusted: untrusted.map((s) => s.name), routing },
+        },
+      ]
+    }
+    if (routing === 'refuse') {
+      return [
+        {
+          code: 'plugin_firewall_unreachable',
+          severity: 'error',
+          message:
+            `plugins.readOnly names a role, but the active isolation driver offers no per-tenant ` +
+            `SELECT-only clone, so a contained plugin's every query is DENIED rather than routed. ` +
+            `That is fail-closed and it is not a working firewall: either run a driver that ` +
+            `provides one, or unset plugins.readOnly and contain plugin code another way.`,
+          meta: { routing },
+        },
+      ]
+    }
+    if (routing === 'read-only') {
+      return [
+        {
+          code: 'plugin_firewall_reachable',
+          severity: 'info',
+          message:
+            `The read-only firewall would fire: a capability minted for an untrusted plugin routes ` +
+            `to the tenant's SELECT-only connection. Verified by minting one and asking the ` +
+            `adapter's own routing decision, not by reading a config key. What this does NOT ` +
+            `verify is Postgres refusing the write, which is the role's half and needs a cluster.`,
+          meta: { routing },
+        },
+      ]
+    }
+    return assertNever(routing, 'tenant plane routing')
+  }
+
+  /**
+   * PLT-03's other line: the invocations that ran with no plugin name, which decision 4 asked for.
+   *
+   * `info` and not `warn`, because sol's own seams are unnamed by design and the audit fan-out is one
+   * of them: a warning that fires on every host is a warning nobody reads. The labels are the point.
+   * An operator who sees a label that belongs to a plugin seam has found the one failure
+   * `12-contracts.md` section 8's fourth decision left open, and `check-plugin-capability-mint.mjs`
+   * rule 6 is the static half of the same question.
+   */
+  #unnamedInvocations(input: PluginDoctorInput): DiagnosisIssue[] {
+    if (input.unnamed.labels.length === 0 && input.unnamed.overflowed === 0) return []
+    const overflow =
+      input.unnamed.overflowed > 0
+        ? ` A further ${input.unnamed.overflowed} distinct label(s) were not recorded, because the ` +
+          `set is bounded.`
+        : ''
     return [
       {
-        code: 'plugin_read_only_unconfigured',
-        severity: 'warn',
+        code: 'plugin_unnamed_invocations',
+        severity: 'info',
         message:
-          `${untrusted.length} installed satellite(s) are not on TRUSTED_SATELLITES, but ` +
-          `plugins.readOnly is not configured — untrusted plugin code shares the app DB role ` +
-          `(in-process friction only). Configure the read-only role for the Postgres-enforced ` +
-          `firewall (S3).`,
-        meta: { untrusted: untrusted.map((s) => s.name) },
+          `${input.unnamed.labels.length} extension label(s) ran with no plugin identity this ` +
+          `process, so each held the contained capability and installed no ambient pin: ` +
+          `${input.unnamed.labels.join(', ')}. Sol's own seams are unnamed by design; a label here ` +
+          `that belongs to a PLUGIN seam is a seam that was never attributed.${overflow}`,
+        meta: { labels: [...input.unnamed.labels], overflowed: input.unnamed.overflowed },
       },
     ]
   }
