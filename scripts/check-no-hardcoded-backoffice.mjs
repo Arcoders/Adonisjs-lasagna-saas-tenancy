@@ -48,9 +48,11 @@
  * spelling. `src/isolation/plane_row_scope.ts`, `src/isolation/row_scope.ts` and
  * `src/boot/isolation_wiring.ts` all carry it legitimately for that reason. A blanket ban on the
  * literal would therefore need an exclusion per plane-key site, which is the exclusion list ISO-10's
- * altitude says it replaces. So the patterns name the three USES the configuration owns: a
- * schema-qualified reference in raw SQL, a connection wired by name, and the name assigned to a
- * schema- or connection-shaped identifier.
+ * altitude says it replaces. So the patterns name the FOUR USES the configuration owns: a
+ * schema-qualified reference in raw SQL, a connection wired by name, the name assigned to a
+ * schema- or connection-shaped identifier, and the name written as a QUOTED identifier, which is the
+ * form sol's own qualifier emits and which was added on 2026-12-01 after a plant measured the other
+ * three blind to it. ISO-12 adds two more over the same subject, so there are six patterns in all.
  *
  * AND THE CONFIGURATION'S OWN FIELDS ARE EXCLUDED BY CONSTRUCTION, WITH NO LIST, which is the one
  * thing in this file worth checking before changing a regex. A test fixture or the host's config
@@ -139,10 +141,13 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 // by hand instead of reached through the published choke, which is what makes `backoffice.table`
 // the one door rather than the preferred one.
 /**
- * The three uses of the shared schema's name that the configuration owns.
+ * The six patterns: ISO-10's four uses of the shared schema's name that the configuration owns, and
+ * ISO-12's two over the builders that reach a shared-plane relation.
  *
- * Each is a line-level regex and each anchors its identifier at a word boundary. The comment above
- * carries why; the self-test's discrimination cases carry that it is true.
+ * Each is a line-level regex, and each of ISO-10's first three anchors its identifier at a word
+ * boundary. `quoted-schema` does not and does not need to, because a quoted identifier carries its
+ * own delimiters. The comments below carry why; the self-test's discrimination cases carry that it
+ * is true, which is the only reason any of it is checkable.
  */
 export const PATTERNS = [
   {
@@ -189,6 +194,52 @@ export const PATTERNS = [
     says: 'the shared schema named as a literal rather than read from `backofficeSchemaName`',
   },
   {
+    id: 'quoted-schema',
+    // THE SIXTH PATTERN, AND IT EXISTS BECAUSE A PLANT FOUND THIS SCAN BLIND TO THE ONE SPELLING
+    // SOL'S OWN QUALIFIER EMITS. `ef8d232` hardcoded `"backoffice"."${WORM_LEDGER_TABLE}"` in
+    // `src/audit/worm_ledger_writer.ts` in place of the `qualifyBackofficeTable` call, and measured
+    // what the five patterns above made of it: ZERO hits. The clean writer has exactly one, from
+    // `raw-qualify`, on the CORRECT line, and `EXCLUSIONS` carries the file precisely to excuse it,
+    // so the plant did not merely go unnoticed, it went red by rule 6's stale-exclusion arm instead,
+    // printing that the entry "carries no literal any more" and must leave. That is true of the text
+    // and the opposite of what happened: a reader who followed it would delete the one entry and
+    // make a host-breaking hardcoded prefix permanently invisible. Red for the wrong reason with a
+    // printed repair that licenses the defect, which is why rule 6's message now names both causes.
+    //
+    // THE GAP IS NARROWER THAN "THE QUOTED FORM", and that was measured rather than assumed. The
+    // `schema` pattern above already ends in `"backoffice"\."?[a-z_]{2,}`, so a quoted schema whose
+    // TABLE part is a bare or quoted lowercase identifier is caught today: `"backoffice"."worm_ledger"`
+    // and `"backoffice".worm_ledger` both fire. What it cannot reach is a table part that is not
+    // `[a-z_]`, which is every spelling a real copy of the qualifier's output takes: an interpolation
+    // `"backoffice"."${WORM_LEDGER_TABLE}"` and a concatenation `'"backoffice"."' + TABLE + '"'`. So
+    // the discriminator is not the quoting of the table, it is the quoting of the SCHEMA, and this
+    // pattern reads that and nothing else.
+    //
+    // WHICH IS WHY THE SCHEMA SIDE IS THE WHOLE RULE AND THE TABLE SIDE IS A BARE `"`. The qualifier
+    // renders `` `"${schema}"."${table}"` `` at `isolation/backoffice_table.ts:32` with BOTH parts
+    // interpolated, and that is the legitimate form: a quoted schema that came from configuration
+    // carries `${` and not a name. So `"backoffice"."` is wrong whatever follows it, and
+    // `"${anything}"."` is right whatever follows it, with no third case to separate. Measured at
+    // zero hits over the derived subject of all five packages, 1183 files, so it adds no red to a
+    // clean tree.
+    //
+    // THE TRAILING `"` IS LOAD-BEARING AND A FALSE POSITIVE PAID FOR IT. The first version was
+    // `/"backoffice"\s*\./`, on the reasoning that a quoted schema followed by a dot is wrong
+    // whatever comes next, and it fired on
+    // `tests/@guarantees/isolation/unit/isolation_protected_set.spec.ts:468`, where the dot is a
+    // REGEX METACHARACTER in `/"backoffice".*derives no relation to protect/s`. Requiring the dot to
+    // be followed by the opening quote of an identifier separates a SQL qualification from a regex
+    // wildcard, because a quoted relation reference always quotes the relation too.
+    re: /"backoffice"\s*\.\s*"/i,
+    // The `i` is unmeasurable on today's tree, both folds scanning to zero, and it is the safer
+    // side rather than a copy of the `schema` pattern's habit: a quoted identifier is CASE-SENSITIVE
+    // to the engine, so `"BackOffice"."x"` is a hardcoded reference to a schema no configuration
+    // owns at all, which is worse than the one this pattern is named for rather than better.
+    says:
+      'the shared schema written as a quoted literal, which is the form sol\'s own qualifier emits, ' +
+      'so a hand-copy of its OUTPUT reaches the relation with the configured name bypassed',
+  },
+  {
     id: 'raw-qualify',
     // ISO-12's first added subject. `qualifyBackofficeTable(` is the spelling the frozen monorepo
     // reached a shared-plane relation with in seven production files, and it is not a hardcoded name
@@ -226,31 +277,56 @@ export const PATTERNS = [
 ]
 
 /**
- * The declared exclusions: a file that carries the literal legitimately, with the reason written out.
+ * The declared exclusions: a file that carries the literal legitimately, naming WHICH PATTERN it is
+ * excused for, with the reason written out.
  *
  * ISO-10 permits exactly this and no more, "every remaining exclusion is a declared entry with a
  * written reason", and the thing it replaces is the carried guard's four substring tests on a path,
  * which exempted `/tests/`, `/stubs/`, `examples/` and the test kit WHOLESALE and let the file the
- * invariant names by line straight through. Two entries, both of them the same published class
- * field, and rule 6 holds the table against what the scan finds in BOTH directions, so an entry
- * whose file has stopped carrying the literal is red: the list can only shrink.
+ * invariant names by line straight through. Seven entries over eight (file, pattern) pairs, and rule
+ * 6 holds the table against what the scan finds in BOTH directions, so a declared pair the scan no
+ * longer produces is red: the list can only shrink.
  *
- * A path and not a pattern, deliberately. A directory here would be the defect again.
+ * A path and not a glob, deliberately. A directory here would be the defect again.
+ *
+ * AND AN ENTRY NAMES A PATTERN BECAUSE A WHOLE-FILE EXCUSE CANNOT BE REPAIRED, which was measured on
+ * 2026-12-01 rather than reasoned about. The value here used to be the reason string alone, and one
+ * entry then excused every pattern's hits in the file it named. `ef8d232` hardcoded
+ * `"backoffice"."${WORM_LEDGER_TABLE}"` into `src/audit/worm_ledger_writer.ts` and found the five
+ * patterns of that day blind to it; adding the sixth made the hit exist, and the whole-file entry
+ * standing over this writer's LEGITIMATE `qualifyBackofficeTable` call swallowed it, so the plant
+ * went from a wrong-reason red to a SILENT GREEN. The sixth pattern could not close the finding it
+ * came from without this change, which is the useful half: the blindness was two defects wearing one
+ * symptom, a pattern that could not see the spelling and a table that could not scope the excuse.
+ * Scoping it costs nothing measured, because not one of the seven entries needs `quoted-schema`, and
+ * what it buys is that a hardcoded prefix is red in all 507 files rather than in 500 of them.
+ *
+ * THE PATTERN SETS BELOW ARE MEASURED AND NOT DECLARED BY HAND. Each is the id set the scan actually
+ * produces for that file on a clean tree, so a reader can re-derive the whole column by running the
+ * scan with the table emptied, and rule 6's ratchet is what keeps it honest afterwards.
  */
 export const EXCLUSIONS = new Map([
   [
     'src/models/backoffice_base_model.ts',
+    {
+      patterns: ['connection'],
+      why:
     'the published base class\'s own field default, which `boot/isolation_wiring.ts` overwrites from ' +
       '`backofficeConnectionName` for every model that registered. It is carried from the frozen ' +
       'guard, whose own allow-list named it for the same reason, and it is stronger here than it was ' +
       'there: the state the default is reachable in is a backoffice model that never registered, ' +
       'which ISO-01\'s choke refuses at compile time and ISO-05\'s derivation refuses at boot, so ' +
       'nothing this literal can reach is a relation sol would query.',
+    },
   ],
   [
     'src/models/tenant_backoffice_model.ts',
+    {
+      patterns: ['connection'],
+      why:
     'the same field default on the per-tenant shared-plane base class, overwritten at boot by the ' +
       'same line, and reachable only in the same unregistered state ISO-01 refuses.',
+    },
   ],
 
   // ISO-12's four, added 2026-11-03 with the two patterns above. The invariant predicted TWO, "the
@@ -260,6 +336,9 @@ export const EXCLUSIONS = new Map([
   // legitimate reach that the pattern cannot distinguish from an illegitimate one.
   [
     'src/isolation/backoffice_table.ts',
+    {
+      patterns: ['raw-qualify', 'raw-sql'],
+      why:
     "THE CHOKE ITSELF, which ISO-12 names as an exclusion and which needs the row for two separate " +
       "reasons. `qualifyBackofficeTable` is DECLARED here and called here, because the choke is what " +
       "turns a relation name into a qualified reference now that nothing else may. And the published " +
@@ -270,9 +349,13 @@ export const EXCLUSIONS = new Map([
       "it. WHAT THE ROW COSTS is that a genuine hardcoded `backoffice.` reference in this one file " +
       "would pass, and what bounds it is that this file has one job: every reference it builds goes " +
       "through `getConfig().backofficeSchemaName` two lines from the call.",
+    },
   ],
   [
     'src/isolation/unpublished/tenant_adapter.ts',
+    {
+      patterns: ['raw-with-schema'],
+      why:
     "sol's OWN plane routing, which is the one `.withSchema(` in this package that is not a caller " +
       "deciding where a relation lives: it reads the model's plane through ISO-01's total `planeOf` " +
       "and points the builder at the configured shared schema for a model declared on that plane. " +
@@ -280,9 +363,13 @@ export const EXCLUSIONS = new Map([
       "which is why the hooks exist; it does not say the adapter should stop qualifying. The tenant " +
       "filter for these same queries is added by `relation_scope_hooks.ts` on the model, so the two " +
       "halves meet on one builder.",
+    },
   ],
   [
     'src/audit/worm_ledger_writer.ts',
+    {
+      patterns: ['raw-qualify'],
+      why:
     "WRM-11's own writer, and ISO-13 is explicit that its appends are WRM-11's and not this " +
       "invariant's: the renderer emits NO platform write policy for a member of `IMMUTABLE_TABLES` " +
       "and gives it a `FOR SELECT` tenant policy, because a second route to the chain would be a " +
@@ -290,9 +377,13 @@ export const EXCLUSIONS = new Map([
       "its schema through injected deps, which is the arrangement `backoffice_table.ts`'s own " +
       "docblock describes, so it calls the qualifier directly rather than reading the config " +
       "singleton.",
+    },
   ],
   [
     'src/audit/unpublished/audit_append.ts',
+    {
+      patterns: ['raw-qualify'],
+      why:
     "WRM-11's OTHER append, on the same footing as the writer above it and added 2026-11-05 with " +
       "the function itself. `13-audit-worm.md`'s WRM-11 names one append function per chain table, " +
       "`sol_audit_append` for `tenant_audit_logs` and the writer's own for `worm_ledger`, and this " +
@@ -305,15 +396,20 @@ export const EXCLUSIONS = new Map([
       "runs before any boot and has no configuration to read. WHAT THE ROW COSTS is bounded the way " +
       "the choke's own is: every reference this module builds is one of the two relation names " +
       "`immutable_tables.ts` declares, read from the model rather than written here.",
+    },
   ],
   [
     'src/testing/factory.ts',
+    {
+      patterns: ['raw-with-schema'],
+      why:
     "the shipped test kit writing the `tenants` relation, which is PLATFORM-scoped: its rows belong " +
       "to the deployment and not to a tenant, so there is no tenant column to filter on and the " +
       "choke would return an unfiltered builder for it anyway. It also cannot reach the choke even " +
       "in principle, because the first overload needs a `ScopedTransaction` and this helper is what " +
       "CREATES the tenant a scope would be opened for. The explicit `.withSchema` is AD-08's, so a " +
       "shipped helper does not depend on the connection's search_path.",
+    },
   ],
 ])
 
@@ -472,7 +568,7 @@ function walkEntry(dir, entry) {
  */
 export function judge(state, exclusions = EXCLUSIONS) {
   const violations = []
-  const excused = new Set()
+  const excused = new Map()
   for (const rel of state.subject) {
     let text
     try {
@@ -481,11 +577,29 @@ export function judge(state, exclusions = EXCLUSIONS) {
       continue
     }
     const hits = scanText(text)
-    if (hits.length > 0 && exclusions.has(rel)) {
-      excused.add(rel)
-      continue
-    }
+    const entry = exclusions.get(rel)
     for (const hit of hits) {
+      // AN EXCLUSION EXCUSES A PATTERN AND NOT A FILE, which is the change `ef8d232`'s plant forced
+      // and the reason the sixth pattern could not close that finding alone. The table used to be
+      // keyed by path with a prose reason, and one entry excused every pattern's hits in the file it
+      // named. So the entry written to excuse this writer's legitimate `qualifyBackofficeTable` call
+      // also excused the hardcoded `"backoffice"."${WORM_LEDGER_TABLE}"` planted on the very same
+      // line: the plant DELETES the `raw-qualify` hit and adds a `quoted-schema` one, a different
+      // pattern for a different defect, and a whole-file entry cannot tell those apart. Adding the
+      // sixth pattern on its own therefore moved that plant from red-for-the-wrong-reason to SILENT
+      // GREEN, measured, which is strictly worse than the state it was meant to repair. Scoping the
+      // entry to the id it was written for is what makes the pattern reach the file it was found in.
+      // Not one of the seven entries needs `quoted-schema`, so a hardcoded prefix is now red in all
+      // 507 files rather than in 500 of them.
+      if (entry !== undefined && entry.patterns.includes(hit.id)) {
+        let ids = excused.get(rel)
+        if (ids === undefined) {
+          ids = new Set()
+          excused.set(rel, ids)
+        }
+        ids.add(hit.id)
+        continue
+      }
       violations.push({ rel, line: hit.line, id: hit.id, says: hit.says })
     }
   }
@@ -495,19 +609,67 @@ export function judge(state, exclusions = EXCLUSIONS) {
   // entry naming a file outside the subject is the same finding with a different cause and gets its
   // own sentence, because "somebody repaired it" and "somebody moved it out of the subject" are two
   // states and the second one means this scan stopped reading the file it excused.
-  for (const [rel, reason] of exclusions) {
-    if (excused.has(rel)) continue
+  //
+  // AND THE STALE ARM NAMES TWO CAUSES FOR THE SAME REASON THE OTHER ARM ALREADY DID, which is the
+  // asymmetry `ef8d232`'s plant turned into a finding. That arm asserted one cause, "the entry is
+  // stale and must leave", and a plant on `src/audit/worm_ledger_writer.ts` reached it by the other:
+  // the hardcoded prefix was a spelling no pattern matched, so the file had zero hits, was not
+  // excused, and this message told the reader to delete the one entry standing over a real defect.
+  // A reader who complied would have made it permanently invisible. The scan was repaired by the
+  // `quoted-schema` pattern, so that particular blindness is closed, but the message is the part
+  // that generalises: every future blind spot arrives here wearing the same clothes as a repair, and
+  // this arm cannot tell them apart any more than the other one can. So it asks rather than
+  // instructs, and the cheap check it names is the one that answers it, since a file that was
+  // genuinely repaired reads as configuration at the line the entry's reason describes.
+  // THE RATCHET IS PER (FILE, PATTERN) NOW, which is the reverse direction of the same change. A
+  // file-keyed ratchet could only say "this file still carries something", so an entry declaring two
+  // patterns stayed green when one of them was repaired and went on excusing an id nothing produced.
+  // Each declared pair is held on its own, so the table shrinks one pattern at a time.
+  const known = new Set(PATTERNS.map((p) => p.id))
+  for (const [rel, entry] of exclusions) {
     const inSubject = state.subject.includes(rel)
-    violations.push({
-      rel,
-      line: 0,
-      id: 'exclusion',
-      says: inSubject
-        ? `is a declared exclusion and carries no literal any more, so the entry is stale and must ` +
-          `leave. Its reason was: ${reason}`
-        : `is a declared exclusion the derived subject does not contain, so this scan is excusing a ` +
+    if (!inSubject) {
+      violations.push({
+        rel,
+        line: 0,
+        id: 'exclusion',
+        says:
+          `is a declared exclusion the derived subject does not contain, so this scan is excusing a ` +
           `file it never reads. Either the file moved or a subject term was lost.`,
-    })
+      })
+      continue
+    }
+    for (const id of entry.patterns) {
+      // AN ID NO PATTERN DECLARES IS ITS OWN VIOLATION rather than a quiet nothing. Without this a
+      // typo in the table excuses no hit at all, which is fail-closed and would be defensible, but
+      // it then arrives at the stale arm below wearing the clothes of a repair, which is the exact
+      // confusion this whole change exists to remove. A renamed pattern is the realistic cause.
+      if (!known.has(id)) {
+        violations.push({
+          rel,
+          line: 0,
+          id: 'exclusion',
+          says:
+            `declares the pattern \`${id}\`, which no pattern in this scan has. It excuses nothing, ` +
+            `so whatever it was written to admit is either red elsewhere or unseen. Known ids are ` +
+            `${[...known].join(', ')}.`,
+        })
+        continue
+      }
+      if (excused.get(rel)?.has(id)) continue
+      violations.push({
+        rel,
+        line: 0,
+        id: 'exclusion',
+        says:
+          `is a declared exclusion for the pattern \`${id}\` and this scan now finds no \`${id}\` ` +
+          `hit in it. EITHER the file was repaired, in which case that pattern must leave the ` +
+          `entry, OR the pattern went blind to the spelling the file carries now, in which case ` +
+          `deleting it hides the defect it was standing over. Read the file at the site this reason ` +
+          `describes before editing the table: configuration there means the first, a hardcoded ` +
+          `name means the second and the repair is a pattern. Its reason was: ${entry.why}`,
+      })
+    }
   }
 
   // Rule 4: COVERAGE, in both halves. ISO-10's guard field asks for exactly this instead of
@@ -551,7 +713,11 @@ export function judge(state, exclusions = EXCLUSIONS) {
       compiled: state.compiled.length,
       assets: state.assets.length,
       subtracted: state.subtracted,
-      excused: excused.size,
+      // A COUNT OF (FILE, PATTERN) PAIRS AND NOT OF FILES, since that is what an entry excuses now.
+      // The run line calls them "excused (file, pattern) pair(s)" rather than exclusions, because a
+      // reader who reads 9 here and counts 7 rows in the table should find the arithmetic and not a
+      // discrepancy: `backoffice_table.ts` declares two patterns and is two pairs.
+      excused: [...excused.values()].reduce((n, ids) => n + ids.size, 0),
     },
   }
 }
@@ -608,7 +774,7 @@ export function main(argv) {
     console.log(
       `${state.label}: ${counts.subject} file(s) in the derived subject, ${counts.compiled} compiled ` +
         `and ${counts.assets} shipped asset(s), with ${counts.subtracted} path(s) subtracted as ` +
-        `build output under \`${state.outDir}\`, and ${counts.excused} declared exclusion(s)`
+        `build output under \`${state.outDir}\`, and ${counts.excused} excused (file, pattern) pair(s)`
     )
   }
   if (judged === 0) {
@@ -713,6 +879,46 @@ export function selfTest() {
         true,
         'a qualified FUNCTION call, which the choke exclusion must not blind the pattern to',
       ],
+
+      // THE SIXTH PATTERN'S SEVEN, and the first of them is the plant `ef8d232` measured at zero
+      // hits over the other five. These are the cases that hold the claim that the discriminator is
+      // the quoting of the SCHEMA rather than of the table, because without them that claim is a
+      // sentence in this file's header and nothing else.
+      [
+        'this.#table = `"backoffice"."${WORM_LEDGER_TABLE}"`',
+        true,
+        "a hand-copy of the qualifier's OUTPUT, the plant the other five patterns scored at zero",
+      ],
+      [
+        `this.#table = '"backoffice"."' + WORM_LEDGER_TABLE + '"'`,
+        true,
+        'the same prefix reached by concatenation rather than interpolation',
+      ],
+      [
+        `this.#table = '"backoffice"."worm_ledger"'`,
+        true,
+        'both parts quoted literals, which the `schema` pattern already caught and must keep catching',
+      ],
+      [
+        `this.#table = '"backoffice".worm_ledger'`,
+        true,
+        'a quoted schema with a BARE table, which is the `schema` pattern\'s half of the subject',
+      ],
+      [
+        'return `"${schema}"."${table}"`',
+        false,
+        "the qualifier's own render, which is the legitimate form and the reason the rule is the schema side",
+      ],
+      [
+        'this.#table = `"${deps.schemaName}"."${WORM_LEDGER_TABLE}"`',
+        false,
+        'a configured schema with an interpolated table, which is what the repaired writer does',
+      ],
+      [
+        '/"backoffice".*derives no relation to protect/s',
+        false,
+        'a REGEX whose dot is a metacharacter, which the first draft of the pattern fired on',
+      ],
     ]
     for (const [line, want, why] of discrimination) {
       const got = scanText(line).length > 0
@@ -800,14 +1006,75 @@ export function selfTest() {
     // the same ratchet every ledger in this repository has: it only shrinks.
     write('src/excused.ts', "const SCHEMA = 'backoffice'\n")
     state = readPackage(pkg)
-    const excuse = new Map([['src/excused.ts', 'a fixture that carries it on purpose']])
-    say('a declared exclusion excuses the file it names', judge(state, excuse).violations.length === 0, JSON.stringify(judge(state, excuse).violations))
+    const excuse = new Map([
+      ['src/excused.ts', { patterns: ['schema'], why: 'a fixture that carries it on purpose' }],
+    ])
+    say('a declared exclusion excuses the pattern it names', judge(state, excuse).violations.length === 0, JSON.stringify(judge(state, excuse).violations))
     say('and the run reports how much it excused rather than hiding it', judge(state, excuse).counts.excused === 1, String(judge(state, excuse).counts.excused))
     say('without the entry the same file is a violation', judge(state, NONE).violations.some((v) => v.rel === 'src/excused.ts'))
 
+    // THE ROOT-FIX CASE, and it is `ef8d232`'s plant reproduced in a fixture. An entry excuses ONE
+    // pattern, so a different pattern's hit in the same file is still a violation. Before this, the
+    // entry written for the legitimate call excused the hardcoded prefix beside it, and adding the
+    // sixth pattern alone turned that plant from a wrong-reason red into a silent green. The
+    // interpolated form is used deliberately: it is the one spelling that matches `quoted-schema`
+    // and NOTHING else, so a green here cannot be another pattern doing the work.
+    write('src/excused.ts', "const SCHEMA = 'backoffice'\nconst t = `\"backoffice\".\"${TABLE}\"`\n")
+    state = readPackage(pkg)
+    say(
+      "an entry for one pattern does NOT excuse another pattern's hit in the same file",
+      judge(state, excuse).violations.some((v) => v.rel === 'src/excused.ts' && v.id === 'quoted-schema'),
+      JSON.stringify(judge(state, excuse).violations)
+    )
+    say(
+      'and the pattern it DOES name is still excused in that same run, so the entry is narrowed rather than voided',
+      !judge(state, excuse).violations.some((v) => v.rel === 'src/excused.ts' && v.id === 'schema'),
+      JSON.stringify(judge(state, excuse).violations.map((v) => v.id))
+    )
+
     write('src/excused.ts', 'const schema = getConfig().backofficeSchemaName\n')
     state = readPackage(pkg)
-    say('a STALE entry, whose file no longer carries the literal, is a violation', judge(state, excuse).violations.some((v) => v.id === 'exclusion' && v.says.includes('stale')), JSON.stringify(judge(state, excuse).violations))
+    say('a STALE entry, whose file no longer carries the pattern it names, is a violation', judge(state, excuse).violations.some((v) => v.id === 'exclusion' && v.says.includes('finds no `schema` hit')), JSON.stringify(judge(state, excuse).violations))
+    // AND IT NAMES THE SECOND CAUSE, which is the half `ef8d232`'s plant reached and the message
+    // used to deny. A zero-hit excused pair is either a repair or a blind pattern, this arm cannot
+    // tell which, and the version that asserted "the entry is stale and must leave" sent a reader to
+    // delete the entry standing over a live hardcoded prefix. Without this case the two-cause
+    // wording is a paragraph in the rule's comment and the next edit can quietly restore the old
+    // instruction, which is this repository's prose-is-not-a-control rule applied to a diagnostic.
+    say(
+      'and the stale message names BLINDNESS as the other cause rather than instructing a deletion',
+      judge(state, excuse).violations.some(
+        (v) => v.id === 'exclusion' && v.says.includes('blind') && v.says.includes('hides the defect')
+      ),
+      JSON.stringify(judge(state, excuse).violations.map((v) => v.says))
+    )
+
+    // AND THE RATCHET IS PER PAIR, which a file-keyed one could not hold: an entry declaring two
+    // patterns where only one still fires used to read as green because the FILE still carried
+    // something.
+    write('src/excused.ts', "const SCHEMA = 'backoffice'\n")
+    state = readPackage(pkg)
+    const twoPatterns = new Map([
+      ['src/excused.ts', { patterns: ['schema', 'quoted-schema'], why: 'two declared, one repaired' }],
+    ])
+    say(
+      'an entry declaring two patterns where only one still fires is a violation for the other',
+      judge(state, twoPatterns).violations.some((v) => v.id === 'exclusion' && v.says.includes('finds no `quoted-schema` hit')),
+      JSON.stringify(judge(state, twoPatterns).violations.map((v) => v.says))
+    )
+
+    // AN ID NO PATTERN DECLARES is its own sentence rather than arriving dressed as a repair.
+    const typo = new Map([['src/excused.ts', { patterns: ['schmea'], why: 'a renamed or mistyped id' }]])
+    say(
+      'an exclusion naming a pattern this scan does not have is its own violation',
+      judge(state, typo).violations.some((v) => v.id === 'exclusion' && v.says.includes('which no pattern in this scan has')),
+      JSON.stringify(judge(state, typo).violations.map((v) => v.says))
+    )
+    say(
+      'and the file it names is judged rather than excused by the bad entry',
+      judge(state, typo).violations.some((v) => v.rel === 'src/excused.ts' && v.id === 'schema'),
+      JSON.stringify(judge(state, typo).violations.map((v) => v.id))
+    )
     rmSync(join(pkg, 'src', 'excused.ts'), { force: true })
     state = readPackage(pkg)
     say('an entry naming a file the subject does not contain is its own violation', judge(state, excuse).violations.some((v) => v.id === 'exclusion' && v.says.includes('never reads')), JSON.stringify(judge(state, excuse).violations))

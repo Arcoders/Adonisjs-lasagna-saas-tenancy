@@ -160,11 +160,11 @@ const MUTANTS = [
   {
     n: 9,
     mustKill: 'self-test',
-    what: 'the exclusion table held in one direction only, so a stale entry survives',
+    what: 'the exclusion ratchet held in one direction only, so a stale (file, pattern) pair survives',
     file: F.gate,
-    from: '  for (const [rel, reason] of exclusions) {\n    if (excused.has(rel)) continue',
-    to: '  for (const [rel, reason] of exclusions) {\n    if (true) continue',
-    why: 'the ratchet removed. Every ledger in this repository is held in both directions for the reason the carry measured once: a list that only grows is a list nobody prunes, and an entry whose file no longer carries the literal is an excuse standing over nothing, which is the state the next file that moves into that path inherits silently',
+    from: '      if (excused.get(rel)?.has(id)) continue',
+    to: '      if (true) continue',
+    why: 'the ratchet removed. Every ledger in this repository is held in both directions for the reason the carry measured once: a list that only grows is a list nobody prunes, and an entry whose file no longer carries the literal is an excuse standing over nothing, which is the state the next file that moves into that path inherits silently. RE-POINTED 2026-12-01, when the table went from file-keyed to (file, pattern)-keyed: the loop this mutant named is gone, and the ratchet it removes now lives one level in, on the pair rather than on the file. It is re-pointed rather than withdrawn because the property it measures is unchanged and is if anything stronger, since a file-keyed ratchet could not see an entry declaring two patterns where only one still fires',
   },
   {
     n: 10,
