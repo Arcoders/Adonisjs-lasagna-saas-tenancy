@@ -1,0 +1,23 @@
+ok   W1-01 the renderer emits FORCE ROW LEVEL SECURITY for a member, which binds the owner too :: got true
+ok   W1-02 a member gets an owner READ policy, because FORCE would otherwise hide the chain tail :: got true
+ok   W1-03 and NO rendered policy for worm_ledger is applicable to an INSERT :: got 0  [this is the finding, measured on the renderer rather than on the engine]
+ok   W1-04 nor for tenant_audit_logs, though it declares `unattributed` and a granted platform read :: got 0  [so the `!immutable` conjunct is the only reason]
+ok   W1-05 while the SAME declaration on a non-member gets TWO insert-applicable policies :: got ["ALL","INSERT"]  [the counterfactual: `!immutable` is load-bearing and the renderer is otherwise willing]
+ok   W1-06 the table owner is neither superuser nor BYPASSRLS, so FORCE actually binds it :: got {"rolsuper":false,"rolbypassrls":false}
+ok   W1-07 the owner CAN read a member with no claim, via the ownerRead policy :: got "ok"
+FAIL W1-08 the OWNER can append to worm_ledger, which WRM-11 says its only insert policy admits :: got "42501", expected "ok"  [new row violates row-level security policy for table "worm_ledger"]
+FAIL W1-09 the OWNER can append to tenant_audit_logs :: got "42501", expected "ok"  [new row violates row-level security policy for table "tenant_audit_logs"]
+FAIL W1-10 sol_audit_append's own INSERT succeeds inside a SECURITY DEFINER function owned by the owner :: got "42501", expected "ok"  [new row violates row-level security policy for table "tenant_audit_logs"]
+ok   W1-11a the rendered tenant policy names a GUC this probe can set :: got "string"
+ok   W1-11 and the owner CAN append a tenant's own row to a NON-member with the same declaration :: got "ok"
+FAIL W1-11b and the same owner, inside that same claim, can append to a MEMBER :: got "42501", expected "ok"  [new row violates row-level security policy for table "worm_ledger"]
+ok   W1-12 ADDING the owner-scoped INSERT policy makes the append go through, so the repair is this one policy :: got "ok"
+ok   W1-13 the runtime role WITH both privileges is still refused BY ROW SECURITY after the repair :: got ["42501",true]  [new row violates row-level security policy for table "worm_ledger"]
+
+w1: 4 claim(s) did not hold:
+  - W1-08 the OWNER can append to worm_ledger, which WRM-11 says its only insert policy admits
+  - W1-09 the OWNER can append to tenant_audit_logs
+  - W1-10 sol_audit_append's own INSERT succeeds inside a SECURITY DEFINER function owned by the owner
+  - W1-11b and the same owner, inside that same claim, can append to a MEMBER
+
+If those are 08, 09 and 10, this is the RED-FIRST observation wave 8 opened on: under the rendered default install no policy admits an INSERT on a member of IMMUTABLE_TABLES, so every append is refused by row security, the one sol_audit_append performs as the owner included. Claim 12 shows the repair is a single owner-scoped policy and claim 13 shows it does not open a second route.
