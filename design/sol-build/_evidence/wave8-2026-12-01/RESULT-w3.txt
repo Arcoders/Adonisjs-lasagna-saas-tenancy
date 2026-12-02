@@ -1,0 +1,18 @@
+ok   W3-01 the install renders all THREE functions, so the ledger has a route at all :: got [true,true,true]
+ok   W3-02 both members of IMMUTABLE_TABLES have a declared append route and none is left over :: got []  [wave 4 declared `worm_ledger` here and this is the declaration closing]
+ok   W3-03 the owner is neither superuser nor BYPASSRLS, so the definer functions mean something :: got {"rolsuper":false,"rolbypassrls":false}
+ok   W3-04 the two ledger functions are owned by the owner and are SECURITY DEFINER :: got [{"proname":"sol_worm_append","prosecdef":true,"owner":"owner_w3"},{"proname":"sol_worm_tail","prosecdef":true,"owner":"owner_w3"}]
+ok   W3-05 each carries the pinned search_path, so a relation planted earlier on a path cannot capture it :: got ["search_path=pg_catalog, pg_temp"]
+ok   W3-06 the runtime role appends tenant A's row through the route, with no claim set :: got "ok"
+ok   W3-07 a second append chains to seq 2 through the definer TAIL READ, which no claim admits either :: got ["ok","2"]
+ok   W3-08 a row about tenant B, written with no claim at all, starts B's own chain at 1 :: got ["ok","1"]
+ok   W3-09 the runtime role CAN read another chain's tail, which is the leak the two-function shape buys :: got ["ok","1"]  [declared in worm_append.ts: what it reports is a length and a link, never a row]
+ok   W3-11 and the tail read returns only seq and checksum, so no row CONTENTS leak with it :: got ["checksum","seq"]
+ok   W3-10 a stale append, whose tail moved, is REFUSED with 40001 rather than written :: got ["40001",true]  [sol_worm_append: the chain tenant:11111111-1111-4111-8111-111111111111 moved under this append. The caller read a tail of seq 1 with link aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa and the chain now holds seq 2 with link bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb. The row is NOT written, because a row whose prev_checksum names something that is no longer its predecessor verifies as a prev_link break for ever and is indistinguishable from tampering.]
+ok   W3-12 a direct INSERT by the runtime role is refused :: got ["42501",true]  [permission denied for table worm_ledger]
+ok   W3-13 a direct UPDATE is refused :: got ["42501",true]  [permission denied for table worm_ledger]
+ok   W3-14 a direct DELETE is refused :: got ["42501",true]  [permission denied for table worm_ledger]
+ok   W3-15 a TRUNCATE is refused :: got ["42501",true]  [permission denied for table worm_ledger]
+ok   W3-16 and it still holds SELECT, which is the one privilege WRM-11 leaves it :: got ["ok",3]
+
+w3: every claim held. The ledger reaches its rows through a definer tail read and a definer append, the runtime role holds SELECT and nothing else, a stale append is refused 40001, and W3-09 is the leak the two-function decision buys, bounded by W3-11.

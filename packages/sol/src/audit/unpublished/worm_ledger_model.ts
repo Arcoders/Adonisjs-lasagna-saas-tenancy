@@ -1,7 +1,7 @@
 import { registerModel } from '../../models/registry.js'
 import { __declareSolOwnedModel } from '../../models/unpublished/model_registry_seam.js'
 import { TenantBackofficeModel } from '../../models/tenant_backoffice_model.js'
-import { WORM_LEDGER_TABLE } from '../worm_ledger_writer.js'
+import { WORM_LEDGER_TABLE } from '../immutable_tables.js'
 
 /**
  * Sol's WORM ledger as a DECLARATION, which is the second relation `13-audit-worm.md`'s WRM-11 owns

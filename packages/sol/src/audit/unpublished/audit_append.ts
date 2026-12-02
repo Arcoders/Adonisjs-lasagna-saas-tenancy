@@ -166,15 +166,29 @@ function quoteRole(role: string): string {
 /**
  * The chain tables this module installs a route for, held against the document's own array.
  *
- * Today WRM-11 names two members and this module writes an append function for ONE of them, because
- * `worm_ledger` already has a writer whose append is its own and which `worm_ledger_writer.ts` owns.
- * That asymmetry is real and is declared rather than smoothed over: the check below is what turns a
- * third member of `IMMUTABLE_TABLES` into a red run here instead of a table with no append route, so
- * the next person to add one meets this sentence.
+ * IT READ `['tenant_audit_logs']` UNTIL 2026-12-02 AND THAT DECLARATION IS WHY THE GAP WAS FINDABLE.
+ * WRM-11 names two members, wave 4 landed an append function for one of them, and this array said so:
+ * `chainTablesWithOwnWriter()` answered `worm_ledger`, which reached its rows with a direct `SELECT`
+ * for the tail and a direct `INSERT` as the RUNTIME role, the exact shape the invariant removes. Wave
+ * 8 landed the ledger's own route in `worm_append.ts`, so both members are covered and
+ * `chainTablesWithOwnWriter()` is EMPTY.
+ *
+ * WHAT THE EMPTY ANSWER NOW MEANS, said plainly because an empty list is the easiest thing in this
+ * file to misread: not "no table needs checking" but "every member of `IMMUTABLE_TABLES` has a
+ * declared append route". The function stays because a THIRD member joining the array would make it
+ * answer that member's name, which is what turns the addition into a red run here instead of a table
+ * with no append route at all, and that is the property the array was declared for in the first place.
  */
-export const AUDIT_APPEND_COVERS = ['tenant_audit_logs'] as const
+export const AUDIT_APPEND_COVERS = ['tenant_audit_logs', 'worm_ledger'] as const
 
-/** The members of `IMMUTABLE_TABLES` whose append route is NOT this module's. */
+/**
+ * The members of `IMMUTABLE_TABLES` whose append route is NOT declared anywhere.
+ *
+ * Empty as of 2026-12-02. The name is kept rather than inverted because what a caller wants to know
+ * is still "which chain table has no route", and a function called
+ * `chainTablesWithoutDeclaredRoute` returning the same empty array would be a rename with no
+ * behaviour behind it.
+ */
 export function chainTablesWithOwnWriter(): readonly string[] {
   return IMMUTABLE_TABLES.filter(
     (table) => !(AUDIT_APPEND_COVERS as readonly string[]).includes(table)

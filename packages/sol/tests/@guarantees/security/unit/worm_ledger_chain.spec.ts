@@ -17,6 +17,20 @@ import {
   snapshotIsthmusCounters,
 } from '../../../../src/isthmus/audit.js'
 import { PG_RETRYABLE_CONSTRAINTS } from '../../../../src/isolation/pg_error.js'
+import {
+  WORM_APPEND_FUNCTION_NAME,
+  WORM_CHAIN_MOVED_SQLSTATE,
+  WORM_TAIL_FUNCTION_NAME,
+  wormAppendFunction,
+  wormTailFunction,
+} from '../../../../src/audit/unpublished/worm_append.js'
+import {
+  auditChainInstallSubject,
+  renderAuditChainInstall,
+} from '../../../../src/audit/audit_chain_install.js'
+import { setConfig } from '../../../../src/config.js'
+import { __resetConfigForTests } from '../../../../src/testing/config_reset.js'
+import type { MultitenancyConfig } from '../../../../src/types/config.js'
 
 /**
  * The WORM writer's behavioural suite, carried from the frozen monorepo's
@@ -99,18 +113,52 @@ class FakeWormLedger {
       async rawQuery(sql: string, bindings: readonly unknown[] = []) {
         self.statements.push(sql)
         if (sql.includes('pg_advisory_xact_lock')) return { rows: [] }
-        if (sql.includes('ORDER BY seq DESC')) {
+        // THE FAKE MODELS WRM-11's TWO DEFINER FUNCTIONS AND NOT A TAIL `SELECT` AND AN `INSERT`,
+        // because that is what the writer issues now: the runtime role holds `SELECT` on the table
+        // and nothing else, so a fake that answered a direct `INSERT` would be modelling a privilege
+        // the production path deliberately does not have.
+        if (sql.includes(WORM_TAIL_FUNCTION_NAME)) {
           const key = bindings[0]
           const tail = self.rows.filter((r) => r.chain_key === key).sort(bySeqDesc)[0]
           return { rows: tail ? [{ seq: tail.seq, checksum: tail.checksum }] : [] }
         }
-        if (sql.includes('INSERT INTO')) {
-          const insertedRow: Record<string, unknown> = {}
-          WORM_LEDGER_COLUMNS.forEach((col, i) => (insertedRow[col] = bindings[i]))
-          if (typeof insertedRow.metadata === 'string')
-            insertedRow.metadata = JSON.parse(insertedRow.metadata as string)
+        if (sql.includes(WORM_APPEND_FUNCTION_NAME)) {
+          // The function's parameters, positionally, which is the order the writer binds them in.
+          const [id, tenantId, chainKey, seq, format, checksum, prevChecksum] = bindings
+          const [, , , , , , , action, subjectHash, category, reason, metadata, occurredAt] =
+            bindings
+          // AND THE RE-READ AND THE REFUSAL ARE MODELLED TOO, which is what makes the `40001` arm
+          // reachable from a unit spec at all. A fake that only inserted would have left the
+          // function's whole reason for existing untested, and the arm it guards is the one that
+          // writes a row whose `prev_checksum` names something that is no longer its predecessor.
+          const tail = self.rows.filter((r) => r.chain_key === chainKey).sort(bySeqDesc)[0]
+          const expectedSeq = BigInt(String(tail?.seq ?? 0)) + 1n
+          const expectedPrev = (tail?.checksum ?? null) as string | null
+          if (BigInt(String(seq)) !== expectedSeq || (prevChecksum ?? null) !== expectedPrev) {
+            throw Object.assign(
+              new Error(
+                `sol_worm_append: the chain ${String(chainKey)} moved under this append. The row is NOT written.`
+              ),
+              { code: WORM_CHAIN_MOVED_SQLSTATE }
+            )
+          }
+          const insertedRow: Record<string, unknown> = {
+            id,
+            tenant_id: tenantId,
+            chain_key: chainKey,
+            seq,
+            format,
+            checksum,
+            prev_checksum: prevChecksum,
+            action,
+            subject_hash: subjectHash,
+            category,
+            reason,
+            metadata: typeof metadata === 'string' ? JSON.parse(metadata) : metadata,
+            occurred_at: occurredAt,
+          }
           self.rows.push(insertedRow)
-          return { rows: [] }
+          return { rows: [insertedRow] }
         }
         if (sql.includes('ORDER BY chain_key')) {
           let rows = self.rows
@@ -143,6 +191,18 @@ function row(overrides: Partial<WormLedgerRow> = {}): WormLedgerRow {
     ...overrides,
   }
 }
+
+/**
+ * The configuration the install tests commit, which is the renamed schema this file uses throughout
+ * rather than the production default, for the reason the schema constant above gives.
+ */
+const CONFIG = {
+  centralConnectionName: 'central_conn',
+  centralSchemaName: 'central_renamed',
+  backofficeConnectionName: SHARED_CONNECTION,
+  backofficeSchemaName: SHARED_SCHEMA,
+  isolation: { driver: 'schema-pg' },
+} as unknown as MultitenancyConfig
 
 /** A budget big enough for every chain this file builds, named once so no test invents one. */
 const BUDGET: WormVerifyBudget = { rows: 1_000, ms: 30_000 }
@@ -475,7 +535,11 @@ class ThrowingLedger extends FakeWormLedger {
         // greens, which is the direction that gets looked at.
         const wrapper: ReturnType<WormDb['connection']> = {
           async rawQuery(sql: string, bindings?: readonly unknown[]) {
-            if (sql.includes('INSERT INTO')) throw self.onInsert
+            // THE SEAM IS THE APPEND FUNCTION AND NOT AN `INSERT`, which it was until WRM-11's ledger
+            // half landed and which is a second reason this file reads the function NAME from the
+            // module rather than matching SQL text: the writer stopped issuing an `INSERT` at all,
+            // and a fake still watching for one intercepts nothing while looking like it does.
+            if (sql.includes(WORM_APPEND_FUNCTION_NAME)) throw self.onInsert
             return client.rawQuery(sql, bindings)
           },
           transaction: async (cb) => cb(wrapper),
@@ -485,6 +549,125 @@ class ThrowingLedger extends FakeWormLedger {
     }
   }
 }
+
+test.group('WRM-11, the ledger reaches its rows through two definer functions', () => {
+  test('neither the tail read nor the append is a direct statement against the table', async ({
+    assert,
+  }) => {
+    // The ledger half wave 4 declared and did not land. `AUDIT_APPEND_COVERS` read
+    // `['tenant_audit_logs']` and `chainTablesWithOwnWriter()` answered `worm_ledger`, which reached
+    // its rows with a direct `SELECT` for the tail and a direct `INSERT` as the RUNTIME role. The
+    // assertion is in both directions, because the interesting half is the ABSENCE: a writer that
+    // called the functions AND kept an `INSERT` somewhere would pass a presence-only check.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row())
+    assert.isTrue(
+      fake.statements.some((sql) => sql.includes(WORM_TAIL_FUNCTION_NAME)),
+      'the tail was not read through the definer function'
+    )
+    assert.isTrue(
+      fake.statements.some((sql) => sql.includes(WORM_APPEND_FUNCTION_NAME)),
+      'the row was not appended through the definer function'
+    )
+    assert.isFalse(
+      fake.statements.some((sql) => /\bINSERT\s+INTO\b/i.test(sql)),
+      'the writer still issues a direct INSERT, which the runtime role has no privilege for'
+    )
+  })
+
+  test('the definer function names carry the configured schema and never a backoffice literal', ({
+    assert,
+  }) => {
+    // The same hazard `backoffice_table.ts` records about the table, applied to the functions: a
+    // writer that hardcoded the prefix would call a function that does not exist on every host that
+    // renamed its shared schema, and the symptom would be every audit write throwing.
+    assert.equal(wormTailFunction(SHARED_SCHEMA), `"${SHARED_SCHEMA}"."${WORM_TAIL_FUNCTION_NAME}"`)
+    assert.equal(
+      wormAppendFunction(SHARED_SCHEMA),
+      `"${SHARED_SCHEMA}"."${WORM_APPEND_FUNCTION_NAME}"`
+    )
+    assert.notInclude(wormTailFunction(SHARED_SCHEMA), 'backoffice')
+  })
+
+  test('the append refuses with 40001 when the chain moved under the caller', async ({
+    assert,
+  }) => {
+    // The arm the two-function shape has and the one-function shape does not, which is the price of
+    // the user's decision of 2026-12-02 and the thing that keeps it from being a hole. The fake
+    // models the re-read, so this is reachable without a database: a row inserted between the tail
+    // read and the append makes the caller's `seq` and `prev_checksum` describe a chain that no
+    // longer exists, and writing it would produce a `prev_link` break indistinguishable from
+    // tampering for ever.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row({ action: 'first' }))
+    // A stale append, assembled by hand because the writer's own lock makes it unreachable: the
+    // caller believes the chain is still empty.
+    const stale = await import('../../../../src/audit/unpublished/worm_append.js')
+    const client = fake.db().connection(SHARED_CONNECTION)
+    let code: unknown
+    try {
+      await client.rawQuery(`SELECT * FROM ${wormAppendFunction(SHARED_SCHEMA)}(?, ?, ?, ?)`, [
+        'id',
+        'tenant-1',
+        'tenant:tenant-1',
+        '1',
+      ])
+    } catch (error) {
+      code = (error as { code?: unknown }).code
+    }
+    assert.equal(code, stale.WORM_CHAIN_MOVED_SQLSTATE)
+  })
+
+  test('the install renders all three functions and grants EXECUTE on each, revoking from PUBLIC', ({
+    assert,
+  }) => {
+    // WRM-11's privilege shape for the ledger, as the migration renders it. The REVOKE from PUBLIC is
+    // not decoration: PostgreSQL grants `EXECUTE` on a new function to PUBLIC with no GRANT anybody
+    // wrote, which the hardening of 2026-09-17 measured as a live bypass in its own right.
+    setConfig(CONFIG)
+    try {
+      const out = renderAuditChainInstall(['app_role'])
+      const text = out.join('\n')
+      for (const fn of ['sol_audit_append', WORM_TAIL_FUNCTION_NAME, WORM_APPEND_FUNCTION_NAME]) {
+        assert.include(text, `CREATE OR REPLACE FUNCTION "${SHARED_SCHEMA}"."${fn}"`)
+        assert.match(
+          text,
+          new RegExp(`REVOKE ALL ON FUNCTION "${SHARED_SCHEMA}"\\."${fn}"\\([^)]*\\) FROM PUBLIC`)
+        )
+        assert.match(
+          text,
+          new RegExp(
+            `GRANT EXECUTE ON FUNCTION "${SHARED_SCHEMA}"\\."${fn}"\\([^)]*\\) TO "app_role"`
+          )
+        )
+      }
+      // And the table itself: SELECT and nothing else, with every write privilege revoked.
+      assert.include(
+        text,
+        `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON "${SHARED_SCHEMA}"."worm_ledger" FROM "app_role"`
+      )
+      assert.include(text, `GRANT SELECT ON "${SHARED_SCHEMA}"."worm_ledger" TO "app_role"`)
+    } finally {
+      __resetConfigForTests()
+    }
+  })
+
+  test('both members of IMMUTABLE_TABLES have a declared append route now', ({ assert }) => {
+    // The declaration that made the gap findable, read in its closed state. The empty answer means
+    // "every member has a route" and not "no table needs checking", which is the easiest thing in
+    // that module to misread: a THIRD member joining the array makes this red again.
+    setConfig(CONFIG)
+    try {
+      const subject = auditChainInstallSubject()
+      assert.deepEqual([...subject.covered].sort(), [...subject.declared].sort())
+      assert.lengthOf(subject.ownWriter, 0)
+    } finally {
+      __resetConfigForTests()
+    }
+  })
+})
 
 test.group('WRM-09, the retry reports the one arm that could regress in silence', (group) => {
   group.each.setup(() => {

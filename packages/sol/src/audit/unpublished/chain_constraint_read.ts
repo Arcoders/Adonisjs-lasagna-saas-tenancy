@@ -4,7 +4,7 @@ import {
   refuseChainConstraintShape,
   type ChainConstraintRow,
 } from '../chain_constraint.js'
-import { WORM_LEDGER_TABLE } from '../worm_ledger_writer.js'
+import { WORM_LEDGER_TABLE } from '../immutable_tables.js'
 import IsolationConfigException from '../../exceptions/unpublished/isolation_config_exception.js'
 
 /**

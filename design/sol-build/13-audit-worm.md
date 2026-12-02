@@ -1396,6 +1396,43 @@ is the writer WRM-01 publishes and for a host or satellite that inserted audit r
 privilege; the tables' grants change on every host; and the migration that creates each table creates
 its function and its policies beside it.
 
+**THE LEDGER HALF LANDED 2026-12-02, AND IT IS TWO FUNCTIONS RATHER THAN ONE BY THE USER'S DECISION OF
+THAT DATE.** Wave 4 landed the audit log's route and DECLARED through `AUDIT_APPEND_COVERS` that it
+had not landed the ledger's, which is the only reason the gap was findable: `worm_ledger` reached its
+rows with a direct `SELECT` for the tail and a direct `INSERT` as the RUNTIME role, the exact shape
+this invariant removes. `audit/unpublished/worm_append.ts` holds `sol_worm_tail` and
+`sol_worm_append`, `AUDIT_APPEND_COVERS` names both tables and `chainTablesWithOwnWriter()` is empty,
+and the migration stub needed NO edit to install the new pair, because every statement it issues comes
+from `renderAuditChainInstall`.
+
+**THE FORK THIS BLOCK DOES NOT SETTLE FOR THE LEDGER, with the two options not taken and their
+prices.** The text above resolves it for `tenant_audit_logs`, which is unchained until WRM-03 and
+whose function therefore "takes the row as the unchained writer writes it today". The ledger is
+chained, and sol computes the checksum in TypeScript over a canonical text whose SECOND field is
+`seq`, so a caller cannot compute a checksum for a `seq` a function has not chosen yet. The shape
+`_evidence/hardening-2026-09-17/engine/e2_chain_owner.mjs` proved, P7 to C3, has the function assign
+`seq` itself, which needs the checksum computed in plpgsql and would put the canonical serialisation
+in the tree TWICE with WRM-08's byte golden pinning one of them, which is the drift that invariant
+exists to prevent. Taking `seq` out of the checksum would mean swapping two rows of one chain is no
+longer a checksum break, leaving the gap check and the `prev_checksum` link as the only controls.
+**So the price of what was taken is a leak, and it is measured rather than argued**: `sol_worm_tail`
+is a definer read the runtime role may call for a chain it NAMES, so it reports that chain's length,
+which is what this block's own sentence worries about. `_evidence/wave8-2026-12-01/RESULT-w3.txt`
+W3-09 is that leak observed, and W3-11 is its bound, that the function returns a `seq` and a checksum
+and never a row's contents, on a relation whose rows the row policy still protects. **And the append
+re-reads the tail and refuses with `40001` if it moved** [W3-10], which is what keeps two round trips
+from being a hole: the advisory lock makes it near-unreachable, and the outcome it refuses is the one
+worth refusing for, since a row whose `prev_checksum` names something that is no longer its
+predecessor verifies as a `prev_link` break for ever and is indistinguishable from tampering.
+
+**AND THE ENGINE FOUND A DEFECT NO UNIT SPEC COULD, which is the clearest instance in this wave of
+what the missing integration tier costs.** The first run of that probe came back `42804`, "structure
+of query does not match function result type", on all three appends: the table's `checksum` and
+`prev_checksum` are `char(64)` and both functions declared their OUT columns `text`, which
+`RETURN QUERY` compares exactly. Five casts fixed it. Every one of those claims was green against the
+unit suite's fake, because a fake has no result-type check, so a route that could not have written a
+single row on any host read as working in 980 tests.
+
 ## 4. What does not change
 
 Recorded so no wave proposes it.
@@ -1611,7 +1648,13 @@ readers in sol are named in WRM-05's mechanism.
   the migration role the chain to rewrite.
 - `worm_ledger` reaches its rows through one definer function and a definer tail read, as
   `tenant_audit_logs` already does, and the runtime role holds `SELECT` on it and nothing else. That
-  is WRM-11's ledger half, which wave 4 declared rather than landed.
+  is WRM-11's ledger half, which wave 4 declared rather than landed. **Met 2026-12-02**, observed in
+  `_evidence/wave8-2026-12-01/RESULT-w3.txt`: sixteen claims, the three appends through the route
+  with no claim set, the chain numbering across two chains, and a direct `INSERT`, `UPDATE`, `DELETE`
+  or `TRUNCATE` by the runtime role each a privilege refusal while `SELECT` still answers. **This line
+  says "one definer function and a definer tail read" and it is two FUNCTIONS**, by the user's
+  decision of that date, because the tail read has to be callable before the checksum exists; the
+  price is W3-09's leak and the `40001` refusal at W3-10, both recorded in WRM-11's own block.
 - No package outside sol declares a chain implementation.
 - A row updated by a superuser, with the trigger dropped, is detected by `verify` as `broken` with the
   sequence named. Fault-injection tier, since it needs a real PostgreSQL and a dropped trigger.

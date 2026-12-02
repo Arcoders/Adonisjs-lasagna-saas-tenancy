@@ -15,6 +15,23 @@ w2_owner_append_repair.mjs, run recorded in RESULT-w2.txt
     neither the runtime role nor the owner can change or remove a chained row with the privileges in
     hand, and W2-12 drops the rendered policy and watches W1-10's refusal come back.
 
+w3_ledger_definer_route.mjs, run recorded in RESULT-w3.txt
+    Taken after WRM-11's ledger half landed. 16 claims, all green. The install renders all three
+    definer functions; the two ledger ones are owned by a non-superuser owner, are SECURITY DEFINER
+    and carry the pinned search_path; the runtime role appends three rows through the route with no
+    claim set at all and the chain numbers 1, 2 and 1 across two chains; a stale append is refused
+    40001; and a direct INSERT, UPDATE, DELETE or TRUNCATE by the runtime role is a privilege refusal
+    while SELECT still works. W3-09 is the LEAK the user's two-function decision of 2026-12-02 buys,
+    measured rather than argued: the runtime role can read another chain's tail. W3-11 is its bound,
+    that the tail read returns a seq and a checksum and never a row's contents.
+
+    IT FOUND A DEFECT NO UNIT SPEC COULD. The first run came back 42804, "structure of query does not
+    match function result type", on all three appends: the table's `checksum` and `prev_checksum` are
+    `char(64)` and the functions declared their OUT columns `text`, which `RETURN QUERY` compares
+    exactly. Five casts fixed it. A unit suite over a fake had every one of those claims green,
+    because a fake has no result-type check, so this is the clearest instance in the wave of what the
+    missing integration tier costs.
+
 W1-03 AND W1-04 INVERT AT THE REPAIR, AND THAT IS WHY BOTH FILES ARE HERE UNEDITED. Those two claims
 assert that NO rendered policy is applicable to an INSERT, which is the hole itself, so the repair
 falsifies them. Re-run on the repaired tree w1 answers 2 red, W1-03 and W1-04, with all four of its

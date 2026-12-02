@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { qualifyBackofficeTable } from '../isolation/backoffice_table.js'
 import { emitIsthmusEvent } from '../isthmus/audit.js'
 import { PG_RETRYABLE_CONSTRAINTS, retryOnConstraint } from '../isolation/pg_error.js'
+import { WORM_LEDGER_TABLE } from './immutable_tables.js'
 import { chainKeyOf, parseChainKey, renderChainKey } from './worm_chain_key.js'
+import { wormAppendFunction, wormTailFunction } from './unpublished/worm_append.js'
 import type { WormChainKey } from './worm_chain_key.js'
 import {
   CURRENT_CANONICAL_FORMAT,
@@ -33,8 +35,6 @@ import {
  * bare unit runner.
  */
 
-/** The bare table name in the shared `backoffice` schema. */
-export const WORM_LEDGER_TABLE = 'worm_ledger'
 const WORM_LEDGER_LOCK_PREFIX = 'worm_ledger:'
 const MAX_APPEND_ATTEMPTS = 3
 
@@ -318,9 +318,15 @@ function canonicalSourceFromDb(
 export default class WormLedgerWriter {
   /** The `"schema"."worm_ledger"` reference, derived once from the configured schema. */
   readonly #table: string
+  /** WRM-11's definer tail read, qualified once from the same schema. */
+  readonly #tail: string
+  /** WRM-11's definer append, qualified once from the same schema. */
+  readonly #append: string
 
   constructor(private readonly deps: WormLedgerWriterDeps) {
     this.#table = qualifyBackofficeTable(deps.schemaName, WORM_LEDGER_TABLE)
+    this.#tail = wormTailFunction(deps.schemaName)
+    this.#append = wormAppendFunction(deps.schemaName)
   }
 
   /**
@@ -505,11 +511,17 @@ export default class WormLedgerWriter {
           await trx.rawQuery('SELECT pg_advisory_xact_lock(hashtext(?))', [
             `${WORM_LEDGER_LOCK_PREFIX}${chainKey}`,
           ])
-          // safe-sql: the schema-qualified table is validated by qualifyBackofficeTable; chain_key is a ? bind.
-          const tailRes = await trx.rawQuery(
-            `SELECT seq, checksum FROM ${this.#table} WHERE chain_key = ? ORDER BY seq DESC LIMIT 1`,
-            [chainKey]
-          )
+          // THE TAIL READ GOES THROUGH WRM-11's DEFINER FUNCTION AND NOT THROUGH A DIRECT `SELECT`,
+          // which is the ledger half wave 4 declared and did not land. A direct read is a read the
+          // ROW POLICY sees, so under the default install it returns the tail only when the writing
+          // transaction already carries that chain's claim: a platform row, a bypass row about
+          // another tenant and every row a job writes outside any claim would each have read NO tail,
+          // computed `seq` 1 and collided at the second append. That is the collision the owner-scoped
+          // read policy exists to prevent one layer down and the reason this call is a function.
+          // safe-sql: the function name is schema-qualified through qualifyBackofficeTable; chain_key is a ? bind.
+          const tailRes = await trx.rawQuery(`SELECT seq, checksum FROM ${this.#tail}(?)`, [
+            chainKey,
+          ])
           const tail = rowsOf(tailRes)[0]
           // `BigInt` OF THE COLUMN'S TEXT AND NEVER `Number`. The column is `bigint` and the driver
           // hands it back as a string, so this is exact where the old `Number(tail?.seq ?? 0) + 1`
@@ -529,14 +541,37 @@ export default class WormLedgerWriter {
             prevChecksum,
           }
 
-          const values = entryColumns(entry)
-          const placeholders = WORM_LEDGER_COLUMNS.map((c) =>
-            c === 'metadata' ? '?::jsonb' : '?'
-          ).join(', ')
-          // safe-sql: column list is a module constant; #table is qualified via qualifyBackofficeTable (validates the schema); every value is a ? bind (metadata cast ::jsonb).
+          // AND THE APPEND GOES THROUGH THE DEFINER FUNCTION TOO, so the runtime role holds `SELECT`
+          // on this table and nothing else. The function re-reads the tail and refuses with
+          // `40001` if it moved between the read above and this call, which the advisory lock makes
+          // near-unreachable and which is a correctness backstop rather than a hot path: a row whose
+          // `prev_checksum` names something that is no longer its predecessor verifies as a
+          // `prev_link` break for ever and is indistinguishable from tampering, so refusing to write
+          // it is strictly better than writing it and reporting the chain broken later.
+          //
+          // The argument ORDER is the function's and not the column list's, because the function
+          // takes its parameters positionally and `WORM_LEDGER_COLUMNS` exists for the readback and
+          // the fake. Writing them out here is the one place in this module that spells the order
+          // twice, and what holds the two together is the engine: a mismatch is a type error at the
+          // call, not a row with its fields swapped.
+          // safe-sql: the function name is schema-qualified through qualifyBackofficeTable; every value is a ? bind (metadata cast ::jsonb).
           await trx.rawQuery(
-            `INSERT INTO ${this.#table} (${WORM_LEDGER_COLUMNS.join(', ')}) VALUES (${placeholders})`,
-            WORM_LEDGER_COLUMNS.map((col) => values[col])
+            `SELECT * FROM ${this.#append}(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)`,
+            [
+              entry.id,
+              entry.tenantId,
+              chainKey,
+              entry.seq,
+              entry.format,
+              entry.checksum,
+              entry.prevChecksum,
+              entry.action,
+              entry.subjectHash,
+              entry.category,
+              entry.reason,
+              JSON.stringify(entry.metadata ?? {}),
+              entry.occurredAt,
+            ]
           )
           return entry
         })

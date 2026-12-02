@@ -380,6 +380,27 @@ export const EXCLUSIONS = new Map([
     },
   ],
   [
+    'src/audit/unpublished/worm_append.ts',
+    {
+      patterns: ['raw-qualify'],
+      why:
+    "WRM-11's LEDGER append, landed 2026-12-02, on exactly the footing its sibling below it has and " +
+      "for the same two reasons. `13-audit-worm.md`'s WRM-11 names one append route per chain table, " +
+      "and this module is `worm_ledger`'s: the two functions' qualified names, their DDL and the " +
+      "privilege statements that make them the only route. It cannot reach the choke for the reason " +
+      "the choke exists, since `qualifyBackofficeTable` returns a reference for a FILTERED read and " +
+      "an append admitted whatever claim the writing transaction carries is the opposite of that by " +
+      "invariant. And it takes the schema as a PARAMETER rather than reading the config singleton, " +
+      "which ISO-10 requires of anything a migration renders: the stub that creates these functions " +
+      "runs before any boot and has no configuration to read. TWO functions rather than one by the " +
+      "user's decision of 2026-12-02, because sol computes the chain checksum in TypeScript over a " +
+      "canonical text whose second field is the row's position, so a caller cannot compute a " +
+      "checksum for a position a function has not chosen yet. WHAT THE ROW COSTS is bounded the same " +
+      "way: every reference this module builds names `WORM_LEDGER_TABLE`, which `immutable_tables.ts` " +
+      "declares, and none is written here.",
+    },
+  ],
+  [
     'src/audit/unpublished/audit_append.ts',
     {
       patterns: ['raw-qualify'],

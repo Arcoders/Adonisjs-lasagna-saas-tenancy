@@ -7,17 +7,27 @@ import { renderAuditChainInstall, dropAuditChainInstall } from '@adonisjs-lasagn
 import { servingConnectionNames, sessionUserOf } from '@adonisjs-lasagna/sol/isolation'
 
 /**
- * WRM-11's append route: the one function a row reaches \`tenant_audit_logs\` through, and the
- * privilege shape that makes it the only route.
+ * WRM-11's append route: the functions a row reaches each chain table through, and the privilege
+ * shape that makes them the only route.
  *
  * \`13-audit-worm.md\`'s WRM-11 states that a row reaches a chain table through one append function the
  * table's owner defines, that the runtime role holds no write privilege on the table, and that the
  * engine admits the append whatever claim the writing transaction carries. This migration is the
- * engine half of that sentence. The function is \`SECURITY DEFINER\` with its \`search_path\` pinned and
+ * engine half of that sentence. Each function is \`SECURITY DEFINER\` with its \`search_path\` pinned and
  * every name in its body qualified, so a relation planted earlier on a caller's path cannot capture
- * it; it returns the row it wrote, because the runtime role can only read the table back through the
- * tenant policy and an unattributed row matches no tenant claim, so the return value is the append's
- * own receipt.
+ * it; each returns the row it wrote, because the runtime role can only read a chain table back
+ * through the tenant policy and an unattributed row matches no tenant claim, so the return value is
+ * the append's own receipt.
+ *
+ * IT INSTALLS THREE FUNCTIONS AS OF 2026-12-02 AND INSTALLED ONE BEFORE, and nothing in this file
+ * changed to do it. \`tenant_audit_logs\` has \`sol_audit_append\`, which wave 4 landed; \`worm_ledger\`
+ * has \`sol_worm_tail\` and \`sol_worm_append\`, which wave 8 landed and wave 4 had DECLARED it did not,
+ * through \`AUDIT_APPEND_COVERS\`. The ledger needs two because sol computes the chain checksum in
+ * TypeScript over a canonical text whose second field is the row's position, so a caller cannot
+ * compute a checksum for a position a function has not chosen yet: it reads the tail through one
+ * definer function, computes, and appends through the other, which re-reads the tail and refuses with
+ * \`40001\` if the chain moved in between. That this file needed no edit for any of it is the point of
+ * the sentence below.
  *
  * THERE IS NOTHING IN THIS FILE TO EDIT. Every statement comes from sol's renderer, which is ISO-10's
  * rule and the reason the sibling migrations read the same way: the boot read compares the catalog

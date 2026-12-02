@@ -86,8 +86,8 @@
   },
   {
    "id": "WRM-11",
-   "hash": "4684f1768560be8d",
-   "reason": "three edits on 2026-12-01 and not one of them changes what this invariant requires. Its anchors were re-pointed: the derivation and the choke named packages/sol/src/audit/chain_table_grants.ts, a file no wave was going to write, while wave 4 had landed the mechanism as audit/audit_chain_install.ts and audit/unpublished/audit_append.ts, so both rows read as ordinary declared debt for eleven weeks over code that was already in the tree, which is ANC-08's subject one step in and which the honesty bound had carried. The statement's sentence about ISO-13's renderer now records that the owner-scoped INSERT policy this block has always required was not emitted between wave 4 and this date, with the refusal observed rather than derived. And the mutant field gains the three plants the repair was watched against. The requirement is the one it was on 2026-09-17; what the edit adds is that it is now enforced and that for eleven weeks it was not. Editorial rather than a record because the loop is closed by the user's decision of 2026-11-07"
+   "hash": "40f088eda563814c",
+   "reason": "three edits on 2026-12-01 and not one of them changes what this invariant requires. Its anchors were re-pointed: the derivation and the choke named packages/sol/src/audit/chain_table_grants.ts, a file no wave was going to write, while wave 4 had landed the mechanism as audit/audit_chain_install.ts and audit/unpublished/audit_append.ts, so both rows read as ordinary declared debt for eleven weeks over code that was already in the tree, which is ANC-08's subject one step in and which the honesty bound had carried. The statement's sentence about ISO-13's renderer now records that the owner-scoped INSERT policy this block has always required was not emitted between wave 4 and this date, with the refusal observed rather than derived. And the mutant field gains the three plants the repair was watched against. The requirement is the one it was on 2026-09-17; what the edit adds is that it is now enforced and that for eleven weeks it was not. Its LEDGER half landed on 2026-12-02 and the block records three things with it, none of them a change to what it requires. It is TWO functions and not one, by the user's decision of that date, because sol computes the checksum in TypeScript over a canonical text whose second field is the row's position, so a caller cannot compute a checksum for a position a function has not chosen yet; the two options not taken are written out with their prices, a plpgsql canonicaliser that would put the serialisation in the tree twice, and taking seq out of the checksum. The price of what was taken is a LEAK, observed rather than argued at W3-09: the runtime role can read any named chain's length, bounded at W3-11 by the function returning no row contents. And the engine found a defect no unit spec could, 42804 on all three appends, because the table's checksum columns are char(64) and both functions declared their OUT columns text, which RETURN QUERY compares exactly: every claim had been green against the suite's fake. Editorial rather than a record because the loop is closed by the user's decision of 2026-11-07"
   },
   {
    "id": "WRM-02",
@@ -444,7 +444,7 @@
    "provenance": "2026-09-18"
   },
   "WRM-11": {
-   "hash": "4684f1768560be8d",
+   "hash": "40f088eda563814c",
    "provenance": "2026-09-17"
   },
   "MTR-01": {

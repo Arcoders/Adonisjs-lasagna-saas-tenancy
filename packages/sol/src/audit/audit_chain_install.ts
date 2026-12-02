@@ -7,6 +7,15 @@ import {
   auditChainPrivilegeStatements,
   chainTablesWithOwnWriter,
 } from './unpublished/audit_append.js'
+import {
+  WORM_APPEND_SIGNATURE,
+  WORM_TAIL_SIGNATURE,
+  wormAppendFunction,
+  wormAppendFunctionDdl,
+  wormChainPrivilegeStatements,
+  wormTailFunction,
+  wormTailFunctionDdl,
+} from './unpublished/worm_append.js'
 
 /**
  * WRM-11's install, as the two statement lists the migration sol publishes renders from.
@@ -52,9 +61,19 @@ import {
  */
 export function renderAuditChainInstall(runtimeRoles: readonly string[] = []): readonly string[] {
   const schema = getConfig().backofficeSchemaName
-  const out: string[] = [auditAppendFunctionDdl(schema)]
+  // THE LEDGER'S TWO FUNCTIONS JOIN THE AUDIT LOG'S ONE, which is WRM-11's ledger half landing in
+  // wave 8 after wave 4 declared it rather than landed it. All three are created before any grant,
+  // because every grant below names a function, and the ledger's tail read is created before its
+  // append for no reason the engine cares about and one a reader does: the append's own body reads
+  // the same tail, so a reader meeting the tail function first meets the simpler of the pair.
+  const out: string[] = [
+    auditAppendFunctionDdl(schema),
+    wormTailFunctionDdl(schema),
+    wormAppendFunctionDdl(schema),
+  ]
   for (const role of [...new Set(runtimeRoles)]) {
     out.push(...auditChainPrivilegeStatements(schema, role))
+    out.push(...wormChainPrivilegeStatements(schema, role))
   }
   return out
 }
@@ -73,6 +92,8 @@ export function dropAuditChainInstall(): readonly string[] {
   const schema = getConfig().backofficeSchemaName
   return [
     `DROP FUNCTION IF EXISTS ${auditAppendFunction(schema)}(uuid, text, text, text, jsonb, text)`,
+    `DROP FUNCTION IF EXISTS ${wormAppendFunction(schema)}(${WORM_APPEND_SIGNATURE})`,
+    `DROP FUNCTION IF EXISTS ${wormTailFunction(schema)}(${WORM_TAIL_SIGNATURE})`,
   ]
 }
 
