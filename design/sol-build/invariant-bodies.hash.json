@@ -88,6 +88,21 @@
    "id": "WRM-11",
    "hash": "4684f1768560be8d",
    "reason": "three edits on 2026-12-01 and not one of them changes what this invariant requires. Its anchors were re-pointed: the derivation and the choke named packages/sol/src/audit/chain_table_grants.ts, a file no wave was going to write, while wave 4 had landed the mechanism as audit/audit_chain_install.ts and audit/unpublished/audit_append.ts, so both rows read as ordinary declared debt for eleven weeks over code that was already in the tree, which is ANC-08's subject one step in and which the honesty bound had carried. The statement's sentence about ISO-13's renderer now records that the owner-scoped INSERT policy this block has always required was not emitted between wave 4 and this date, with the refusal observed rather than derived. And the mutant field gains the three plants the repair was watched against. The requirement is the one it was on 2026-09-17; what the edit adds is that it is now enforced and that for eleven weeks it was not. Editorial rather than a record because the loop is closed by the user's decision of 2026-11-07"
+  },
+  {
+   "id": "WRM-02",
+   "hash": "c66a7e5fa6ff7a81",
+   "reason": "the block records that it landed on 2026-12-02 and names the one field of its own written statement that the code spells differently. The verdict is the five-member union this block declares, and `incomplete`'s anchor is `WormAnchor | null` rather than required: a time budget can expire between the query returning and the first row being checked, so a required anchor would have to be invented, and a resume from a position the walk never reached skips a row. That is the divergence, and the code carries it where a reader meets it. Nothing about what WRM-02 requires moved; what the edit adds is that it is enforced, that a budget admitting nothing is refused rather than answered so the arm stays narrow, and where the four witnesses are. Its guard field also produced an R4 inside the commit that landed it, which the block now records: WORM_VERDICT_KINDS was published, barrelled and golden-printed with no reader, because sol's first consumer of a verdict is WRM-03's doctor line a wave away, and the reader it has now is a total Record over the array held against it in both directions rather than a use invented to clear the finding. Editorial rather than a record because the round-and-record loop is closed by the user's decision of 2026-11-07"
+  },
+  {
+   "id": "WRM-08",
+   "hash": "c2b623d7220b8376",
+   "reason": "the block records that it landed on 2026-12-02 in one commit with WRM-02 and WRM-10, so the canonical format is born with the chain key as its own `Additive or breaking` field asked for, and it carries two MEASUREMENTS that correct it. First, section 7's owed tsc check on the two spellings came back the opposite way from the assumption it was run on: the naked `Exclude<A, B> extends never ? true : never` does NOT invert, because distribution needs a naked type parameter and `Exclude<A, B>` resolves before the outer conditional sees it, so all three states were planted and the wrapped and naked forms behave identically here. Second, the block's own fourth mutant had to be re-cut, because as one swap it reddened the map and the set-equality assertion in the same compilation, which is the inert-guard form four this very field names about the previous draft. Neither correction changes what WRM-08 requires. Editorial rather than a record because the loop is closed by the user's decision of 2026-11-07"
+  },
+  {
+   "id": "WRM-10",
+   "hash": "a9f6d109b6fde63a",
+   "reason": "the block records that its TYPE and CANONICAL halves landed on 2026-12-02 and that its ENGINE half did not, which is the asymmetry this document rewards declaring rather than smoothing over, and it names three divergences the code carries. `parseChainKey` is a reader the block never named and needs for the same reason WRM-08's format parser exists one column over, since `chain_key` is text and comes back as a string that is a member of nothing; its refusal is a fifth reason on WRM-02's unverifiable verdict, `unknown-chain-key`, which WRM-08's list could not have carried because this column did not exist when it was written. The chain is read from the stored column and never re-derived from tenant_id, which is what makes a row whose stored key disagrees with its tenant visible rather than the one thing invisible. And the platform arm is unreachable from the ledger's own writer, because worm_ledger declares a NOT NULL tenant, so a golden record is the only thing pinning that rendering until WRM-03 chains the nullable-tenant table, which is ISO-04's shape named rather than hidden. Editorial rather than a record because the loop is closed by the user's decision of 2026-11-07"
   }
  ],
  "hashes": {
@@ -388,7 +403,7 @@
    "provenance": null
   },
   "WRM-02": {
-   "hash": "dfc355e07bbe1622",
+   "hash": "c66a7e5fa6ff7a81",
    "provenance": null
   },
   "WRM-03": {
@@ -412,7 +427,7 @@
    "provenance": "2026-09-16"
   },
   "WRM-08": {
-   "hash": "4cae7e782030f4f6",
+   "hash": "c2b623d7220b8376",
    "provenance": "2026-09-16"
   },
   "WRM-09": {
@@ -420,7 +435,7 @@
    "provenance": "2026-09-16"
   },
   "WRM-10": {
-   "hash": "86b2d4b507b18cc2",
+   "hash": "a9f6d109b6fde63a",
    "provenance": "2026-09-18"
   },
   "WRM-11": {

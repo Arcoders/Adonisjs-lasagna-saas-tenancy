@@ -106,7 +106,99 @@ export interface AuditStreamOptions extends AuditLogRange {
 }
 
 // @public
-export function canonicalWormFields(row: WormLedgerRow, seq: number): string;
+export const CANONICAL_FORMATS: readonly ["1"];
+
+// @public
+export const CANONICAL_WORM_FIELDS: readonly ["tenantId", "seq", "action", "subjectHash", "category", "reason", "metadata", "occurredAt", "chain"];
+
+// @public
+export type CanonicalFormat = (typeof CANONICAL_FORMATS)[number];
+
+// @public
+export type Canonicaliser = (source: CanonicalWormSource) => string;
+
+// @public
+export function canonicalUnder(format: CanonicalFormat, source: CanonicalWormSource): string;
+
+// @public
+export type CanonicalWormField = (typeof CANONICAL_WORM_FIELDS)[number];
+
+// @public
+export function canonicalWormFields(format: CanonicalFormat, source: CanonicalWormSource): string;
+
+// @public
+export type CanonicalWormSource = Pick<WormLedgerEntry, CanonicalWormField>;
+
+// @public
+export function chainKeyOf(tenantId: string | null | undefined): WormChainKey;
+
+// @public
+export const CHECKSUM_DISPOSITION: {
+    readonly tenantId: {
+        readonly kind: "canonical";
+        readonly render: (e: WormLedgerEntry) => string;
+    };
+    readonly seq: {
+        readonly kind: "canonical";
+        readonly render: (e: WormLedgerEntry) => string;
+    };
+    readonly action: {
+        readonly kind: "canonical";
+        readonly render: (e: WormLedgerEntry) => string;
+    };
+    readonly subjectHash: {
+        readonly kind: "canonical";
+        readonly render: (e: WormLedgerEntry) => string;
+    };
+    readonly category: {
+        readonly kind: "canonical";
+        readonly render: (e: WormLedgerEntry) => string;
+    };
+    readonly reason: {
+        readonly kind: "canonical";
+        readonly render: (e: WormLedgerEntry) => string;
+    };
+    readonly metadata: {
+        readonly kind: "canonical";
+        readonly render: (e: WormLedgerEntry) => string;
+    };
+    readonly occurredAt: {
+        readonly kind: "canonical";
+        readonly render: (e: WormLedgerEntry) => string;
+    };
+    readonly chain: {
+        readonly kind: "canonical";
+        readonly render: (e: WormLedgerEntry) => string;
+    };
+    readonly id: {
+        readonly kind: "excluded";
+        readonly why: "a surrogate the writer mints per row, which carries no fact about the event and would make two otherwise identical rows differ for a reason no auditor can check";
+    };
+    readonly checksum: {
+        readonly kind: "excluded";
+        readonly why: "the output of this very serialisation, so including it is not a choice but a circularity";
+    };
+    readonly prevChecksum: {
+        readonly kind: "excluded";
+        readonly why: "the link is covered by being APPENDED to the canonical text rather than rendered inside it, which is what makes the chain a chain; rendering it here as well would hash the previous checksum twice and say nothing more";
+    };
+    readonly format: {
+        readonly kind: "excluded";
+        readonly why: "a stored id flipped to another member of CANONICAL_FORMATS already reports `broken`, because verification then recomputes the row under a different canonicaliser, and that is the correct answer for an edited stored row";
+    };
+};
+
+// @public
+export type ChecksumDisposition = {
+    readonly kind: 'canonical';
+    readonly render: (entry: WormLedgerEntry) => string;
+} | {
+    readonly kind: 'excluded';
+    readonly why: string;
+};
+
+// @public
+export const CURRENT_CANONICAL_FORMAT: CanonicalFormat;
 
 // @public
 export function dropAuditChainInstall(): readonly string[];
@@ -138,6 +230,24 @@ export interface LogOptions {
     // (undocumented)
     tenantId?: string | null;
 }
+
+// @public
+export function parseCanonicalFormat(raw: unknown): {
+    readonly kind: 'known';
+    readonly value: CanonicalFormat;
+} | {
+    readonly kind: 'unknown';
+    readonly raw: unknown;
+};
+
+// @public
+export function parseChainKey(raw: unknown): {
+    readonly kind: 'known';
+    readonly value: WormChainKey;
+} | {
+    readonly kind: 'unknown';
+    readonly raw: unknown;
+};
 
 // @public
 export const PLATFORM_AUDIT_OUTCOMES: readonly ["opened", "refused", "swept", "tenant-entered", "closed"];
@@ -205,6 +315,9 @@ export type PlatformRefusal = (typeof PLATFORM_REFUSALS)[number];
 export function renderAuditChainInstall(runtimeRoles?: readonly string[]): readonly string[];
 
 // @public
+export function renderChainKey(chain: WormChainKey): string;
+
+// @public
 export function stableStringify(value: unknown): string;
 
 // @public
@@ -243,13 +356,50 @@ export interface TenantAuditLogPage {
 }
 
 // @public
-export const WORM_LEDGER_COLUMNS: readonly ["id", "tenant_id", "seq", "checksum", "prev_checksum", "action", "subject_hash", "category", "reason", "metadata", "occurred_at"];
+export const WORM_CHAIN_KINDS: readonly ["tenant", "platform"];
+
+// @public
+export const WORM_LEDGER_COLUMNS: readonly ["id", "tenant_id", "chain_key", "seq", "format", "checksum", "prev_checksum", "action", "subject_hash", "category", "reason", "metadata", "occurred_at"];
 
 // @public
 export const WORM_LEDGER_TABLE = "worm_ledger";
 
 // @public
-export function wormChecksum(row: WormLedgerRow, seq: number, prevChecksum: string | null): string;
+export const WORM_VERDICT_KINDS: readonly ["intact", "empty", "broken", "incomplete", "unverifiable"];
+
+// @public
+export interface WormAnchor {
+    // (undocumented)
+    readonly chain: WormChainKey;
+    // (undocumented)
+    readonly checksum: string;
+    // (undocumented)
+    readonly seq: string;
+}
+
+// @public
+export interface WormBreak {
+    // (undocumented)
+    readonly chain: WormChainKey;
+    // (undocumented)
+    readonly reason: 'gap' | 'prev_link' | 'checksum';
+    // (undocumented)
+    readonly seq: string;
+}
+
+// @public
+export type WormChainKey = {
+    readonly kind: 'tenant';
+    readonly tenantId: string;
+} | {
+    readonly kind: 'platform';
+};
+
+// @public
+export type WormChainKind = (typeof WORM_CHAIN_KINDS)[number];
+
+// @public
+export function wormChecksum(format: CanonicalFormat, source: CanonicalWormSource, prevChecksum: string | null): string;
 
 // @public (undocumented)
 export interface WormDb {
@@ -259,14 +409,15 @@ export interface WormDb {
 
 // @public
 export interface WormLedgerEntry extends WormLedgerRow {
+    readonly chain: WormChainKey;
     // (undocumented)
     readonly checksum: string;
+    readonly format: CanonicalFormat;
     // (undocumented)
     readonly id: string;
     // (undocumented)
     readonly prevChecksum: string | null;
-    // (undocumented)
-    readonly seq: number;
+    readonly seq: string;
 }
 
 // @public
@@ -301,7 +452,10 @@ export class WormLedgerWriteError extends Error {
 export class WormLedgerWriter {
     constructor(deps: WormLedgerWriterDeps);
     append(row: WormLedgerRow): Promise<WormLedgerEntry>;
-    verify(tenantId?: string): Promise<WormVerifyResult>;
+    verify(options: {
+        readonly budget: WormVerifyBudget;
+        readonly chain?: WormChainKey;
+    }): Promise<WormVerifyResult>;
 }
 
 // @public (undocumented)
@@ -321,24 +475,40 @@ export interface WormQueryClient {
 }
 
 // @public
-export interface WormVerifyBreak {
-    // (undocumented)
-    readonly reason: 'gap' | 'prev_link' | 'checksum';
-    // (undocumented)
-    readonly seq: number;
-    // (undocumented)
-    readonly tenantId: string;
+export type WormVerdictKind = (typeof WORM_VERDICT_KINDS)[number];
+
+// @public
+export interface WormVerifyBudget {
+    readonly ms: number;
+    readonly rows: number;
 }
 
-// @public (undocumented)
-export interface WormVerifyResult {
-    // (undocumented)
-    readonly break?: WormVerifyBreak;
-    // (undocumented)
+// @public
+export type WormVerifyResult = {
+    readonly kind: 'intact';
     readonly checked: number;
-    // (undocumented)
-    readonly ok: boolean;
-}
+    readonly through: WormAnchor;
+} | {
+    readonly kind: 'empty';
+} | {
+    readonly kind: 'broken';
+    readonly checked: number;
+    readonly at: WormBreak;
+} | {
+    readonly kind: 'incomplete';
+    readonly checked: number;
+    readonly through: WormAnchor | null;
+    readonly reason: 'row-budget' | 'time-budget';
+} | {
+    readonly kind: 'unverifiable';
+    readonly checked: number;
+    readonly at: {
+        readonly chainKey: string;
+        readonly seq: string;
+    };
+    readonly reason: 'unknown-canonical-format' | 'unknown-chain-key';
+    readonly stored: unknown;
+};
 
 // (No @packageDocumentation comment for this package)
 

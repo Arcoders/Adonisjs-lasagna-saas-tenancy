@@ -13,12 +13,30 @@ export default class extends BaseSchema {
       table.uuid('id').primary().defaultTo(this.db.rawQuery('gen_random_uuid()').knexQuery)
       table.uuid('tenant_id').notNullable()
 
-      // Per-tenant monotonic sequence + hash chain. \`checksum\` is
-      // sha256(canonical(row, seq) + '\\n' + prev_checksum) computed in the writer,
+      // WRM-10's CHAIN KEY, which is what the uniqueness is keyed on rather than the tenant.
+      // \`tenant_id\` above stays, because it is what the row policy reads and what a tenant's own
+      // query filters on; this column is what says which CHAIN a row belongs to, rendered from the
+      // tenant by one function as \`tenant:<id>\` or \`platform\`. The two answer different questions,
+      // and the reason the chain needs its own column is the table WRM-03 chains next: its tenant is
+      // nullable, and under \`UNIQUE(tenant_id, seq)\` two rows with no tenant both take seq 1 and the
+      // engine admits both, because a null is distinct from a null in a unique index. The null leaves
+      // the key and becomes a declared value instead.
+      table.string('chain_key').notNullable()
+
+      // Per-chain monotonic sequence + hash chain. \`checksum\` is
+      // sha256(canonical(entry) + '\\n' + prev_checksum) computed in the writer,
       // so a deletion, reorder, or in-place rewrite that slips past the triggers (a
       // superuser who disabled them) breaks the chain and verify() reports it.
-      // \`UNIQUE(tenant_id, seq)\` backs the advisory-locked writer.
+      // \`UNIQUE(chain_key, seq)\` backs the advisory-locked writer.
       table.bigInteger('seq').notNullable()
+
+      // WRM-08's FORMAT ID: which canonicaliser this row's checksum was computed under. It exists so
+      // that a build which cannot render a stored row answers "I cannot verify this" instead of
+      // "this row was tampered with", which is a false accusation of tampering and the worst answer
+      // available here. The default is the only format that exists, so a row written by an older
+      // build of sol, before this column, reads as format 1 and verifies.
+      table.string('format').notNullable().defaultTo('1')
+
       table.specificType('checksum', 'char(64)').notNullable()
       table.specificType('prev_checksum', 'char(64)').nullable()
 
@@ -36,10 +54,13 @@ export default class extends BaseSchema {
       table.timestamp('occurred_at', { useTz: true }).notNullable()
       table.timestamp('created_at', { useTz: true }).notNullable().defaultTo(this.now())
 
-      // The chain is per tenant, so the tail read (ORDER BY seq DESC LIMIT 1) and
-      // the verify sweep both filter by tenant_id; the unique index serves the
-      // lookup AND guarantees no two rows share a (tenant_id, seq).
-      table.unique(['tenant_id', 'seq'], 'worm_ledger_tenant_seq_uq')
+      // The chain is per CHAIN KEY, so the tail read (ORDER BY seq DESC LIMIT 1) and
+      // the verify sweep both filter by chain_key; the unique index serves the
+      // lookup AND guarantees no two rows share a (chain_key, seq). WRM-09's boot
+      // check finds this constraint by its COLUMNS and its type read from
+      // pg_constraint, never by this name, because a host's table may carry the old
+      // (tenant_id, seq) constraint under whatever name its stub shipped.
+      table.unique(['chain_key', 'seq'], 'worm_ledger_chain_seq_uq')
       table.index(['tenant_id', 'created_at'], 'worm_ledger_tenant_created_idx')
     })
 

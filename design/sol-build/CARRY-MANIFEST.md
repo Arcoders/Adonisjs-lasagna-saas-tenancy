@@ -401,7 +401,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/webhook_service.ts` | `.`, `./services` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/services/webhook_transformer_registry.ts` | `.`, `./services` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/services/worker_sandbox.ts` | internal, 1 entry import it | `packages/sol/src/plugin/unpublished/worker_sandbox.ts` | unpublished | carried |  |  |
-| `src/services/worm_ledger_writer.ts` | `./internal` | `packages/sol/src/audit/worm_ledger_writer.ts` | `/audit` | rewritten | doc-comment |  |
+| `src/services/worm_ledger_writer.ts` | `./internal` | `packages/sol/src/audit/worm_ledger_writer.ts` | `/audit` | rewritten | doc-comment | wave 8 |
 | `src/tenancy.ts` | `.` | `packages/sol/src/tenancy.ts` | `.` | rewritten | forced-export, seam | wave 3 |
 | `src/testing/authz_context.ts` | `./testing` | `packages/sol/src/testing/authz_context.ts` | `/testing` | rewritten | doc-comment |  |
 | `src/testing/builders.ts` | `./internal`, `./testing` | `packages/sol/src/testing/builders.ts` | `/testing` | carried |  |  |

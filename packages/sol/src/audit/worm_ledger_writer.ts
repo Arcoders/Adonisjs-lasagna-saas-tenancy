@@ -1,5 +1,14 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { qualifyBackofficeTable } from '../isolation/backoffice_table.js'
+import { chainKeyOf, parseChainKey, renderChainKey } from './worm_chain_key.js'
+import type { WormChainKey } from './worm_chain_key.js'
+import {
+  CURRENT_CANONICAL_FORMAT,
+  parseCanonicalFormat,
+  wormChecksum,
+  type CanonicalFormat,
+  type CanonicalWormSource,
+} from './worm_canonical.js'
 
 /**
  * The shared append-only WORM ledger writer. A per-tenant sha256 hash chain in the
@@ -31,11 +40,20 @@ const MAX_APPEND_ATTEMPTS = 3
  * The persisted column order (single source of truth for the INSERT binding order
  * and a fake's readback). `created_at` is omitted: it defaults to `now()` at the
  * database and is not part of the chain.
+ *
+ * `chain_key` and `format` joined it with WRM-10 and WRM-08. `chain_key` is the column the chain's
+ * uniqueness is now keyed on, `UNIQUE (chain_key, seq)` replacing `UNIQUE (tenant_id, seq)`, and
+ * `tenant_id` stays because it is what the row policy reads and what a tenant's own query filters on:
+ * the two columns answer different questions and the chain key is derived from the tenant rather than
+ * replacing it. `format` is the id of the canonicaliser the row's checksum was computed under, which
+ * is what lets a build say "I cannot recompute this" instead of "this row was tampered with".
  */
 export const WORM_LEDGER_COLUMNS = [
   'id',
   'tenant_id',
+  'chain_key',
   'seq',
+  'format',
   'checksum',
   'prev_checksum',
   'action',
@@ -73,26 +91,126 @@ export interface WormLedgerRow {
   readonly occurredAt: string
 }
 
-/** A persisted ledger row: the input plus the chain fields the writer computed. */
+/**
+ * A persisted ledger row: the input plus the chain fields the writer computed.
+ *
+ * `seq` IS A DECIMAL STRING AND NOT A NUMBER, which is WRM-08's second breaking half and is not
+ * fastidiousness. The column is `bigint`, the driver hands it back as a string, and the old code
+ * called `Number(seq)` on the way into the checksum and `Number(dbRow.seq)` on the way out, so two
+ * positions of a chain past `Number.MAX_SAFE_INTEGER` collapsed onto one value and therefore onto
+ * one checksum. `tests/fixtures/worm/canonical-golden.txt` carried that collision as two records
+ * rendering identical bytes; they differ now, which is the null arm of WRM-08's second mutant.
+ */
 export interface WormLedgerEntry extends WormLedgerRow {
   readonly id: string
-  readonly seq: number
+  /** The chain this row joins, derived from {@link WormLedgerRow.tenantId} and nothing else. */
+  readonly chain: WormChainKey
+  /** The row's position in its chain, as exact decimal text. */
+  readonly seq: string
+  /** The canonicaliser this row's checksum was computed under. */
+  readonly format: CanonicalFormat
   readonly checksum: string
   readonly prevChecksum: string | null
 }
 
 /** Where a chain first fails a verification walk. */
-export interface WormVerifyBreak {
-  readonly tenantId: string
-  readonly seq: number
+export interface WormBreak {
+  readonly chain: WormChainKey
+  readonly seq: string
   readonly reason: 'gap' | 'prev_link' | 'checksum'
 }
 
-export interface WormVerifyResult {
-  readonly ok: boolean
-  readonly checked: number
-  readonly break?: WormVerifyBreak
+/**
+ * The position a verification walk reached, so the next run can resume from it.
+ *
+ * It exists because WRM-02's `incomplete` would otherwise be a verdict an operator can do nothing
+ * with: "I stopped" is only actionable beside "and here is where".
+ */
+export interface WormAnchor {
+  readonly chain: WormChainKey
+  readonly seq: string
+  readonly checksum: string
 }
+
+/** What a verification walk may spend. Both members are required and neither has a default. */
+export interface WormVerifyBudget {
+  /** The most rows the walk may read. */
+  readonly rows: number
+  /** The most wall-clock milliseconds the walk may spend. */
+  readonly ms: number
+}
+
+/**
+ * WRM-02's verdict, with a member for "I did not finish" and one for "I cannot recompute this".
+ *
+ * WHAT THIS REPLACES IS `{ ok: boolean; checked: number; break?: WormVerifyBreak }`, and with it
+ * three situations collapsed into one reassuring answer. `ok: true` was returned by a walk that found
+ * nothing wrong, by a walk over an empty table, and, once a budget existed, by a walk that stopped
+ * early: the return type had no room for "I could not measure", so the value that means "intact"
+ * stood in for it. That is `01-diagnosis.md`'s condition two on the audit surface, and the audit
+ * surface is where it costs the most, because the reader of a green tick is an auditor.
+ *
+ * `unverifiable` IS WRM-08's FIFTH MEMBER and is not a failure either. A row whose stored `format` is
+ * not a member of `CANONICAL_FORMATS` cannot be recomputed by this build at all, and reporting it
+ * `broken` would be a false accusation of tampering, which is the failure an operator is least
+ * equipped to unpick and the worst outcome this invariant has available.
+ */
+export type WormVerifyResult =
+  | { readonly kind: 'intact'; readonly checked: number; readonly through: WormAnchor }
+  | { readonly kind: 'empty' }
+  | { readonly kind: 'broken'; readonly checked: number; readonly at: WormBreak }
+  | {
+      readonly kind: 'incomplete'
+      readonly checked: number
+      /**
+       * Where to resume, or `null` when the budget was spent before the first row was verified.
+       *
+       * DIVERGENCE FROM WRM-02's WRITTEN SHAPE, which declares this required, named here because the
+       * block says a divergence belongs where a reader meets it. A time budget can expire between
+       * the query returning and the first row being checked, and a required anchor would then have
+       * to be INVENTED: the walk would report a position it never reached, which a resume would
+       * start after and would therefore skip. `null` is the explicit representation of "no position
+       * reached", which is the opposite of folding it into one, and `checked: 0` says the same thing
+       * from the other side. A budget that can verify nothing BY CONSTRUCTION is refused at the
+       * boundary instead, so this arm is reachable only by a walk that ran out of time.
+       */
+      readonly through: WormAnchor | null
+      readonly reason: 'row-budget' | 'time-budget'
+    }
+  | {
+      readonly kind: 'unverifiable'
+      readonly checked: number
+      /**
+       * The row's position as the COLUMNS carry it, which is text in both columns.
+       *
+       * DIVERGENCE FROM WRM-08's WRITTEN SHAPE, which declares a {@link WormBreak} here. A
+       * `WormBreak` carries a parsed {@link WormChainKey}, and one of the two reasons below is that
+       * the chain key is the thing this build cannot read, so constructing one would mean inventing
+       * the very value the verdict exists to report as unreadable.
+       */
+      readonly at: { readonly chainKey: string; readonly seq: string }
+      /**
+       * `unknown-chain-key` is not in WRM-08's list and could not have been: WRM-10's `chain_key` is
+       * a `text` column read back as a `string` exactly as `format` is, so it has the same
+       * unreadable state and the same correct answer, and that column did not exist when WRM-08 was
+       * written.
+       */
+      readonly reason: 'unknown-canonical-format' | 'unknown-chain-key'
+      /** The value that could not be read, so an operator can see what is in the column. */
+      readonly stored: unknown
+    }
+
+/** The members of {@link WormVerifyResult}, so a consumer can build a `Record` over them. */
+export const WORM_VERDICT_KINDS = [
+  'intact',
+  'empty',
+  'broken',
+  'incomplete',
+  'unverifiable',
+] as const
+
+/** One of {@link WORM_VERDICT_KINDS}. */
+export type WormVerdictKind = (typeof WORM_VERDICT_KINDS)[number]
 
 /** A fail-closed write failure: the append could not land, so the caller must not proceed. */
 export class WormLedgerWriteError extends Error {
@@ -133,40 +251,12 @@ export interface WormLedgerWriterDeps {
   activeScopeTenantId?: () => string | undefined
 }
 
-/** A stable JSON serialization with sorted keys, so jsonb key-reordering can't change the checksum. */
-export function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
-  if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']'
-  const obj = value as Record<string, unknown>
-  const keys = Object.keys(obj).sort()
-  return '{' + keys.map((k) => JSON.stringify(k) + ':' + stableStringify(obj[k])).join(',') + '}'
-}
-
-/**
- * The canonical serialization the checksum covers. An array (not an object) so
- * there is no key-order ambiguity, with every value coerced to a stable type so the
- * string is byte-identical whether built from an in-memory row (write) or a row read
- * back through timestamptz/jsonb columns (verify).
- */
-export function canonicalWormFields(row: WormLedgerRow, seq: number): string {
-  return JSON.stringify([
-    row.tenantId,
-    Number(seq),
-    row.action,
-    row.subjectHash ?? null,
-    row.category ?? null,
-    row.reason ?? null,
-    stableStringify(row.metadata ?? {}),
-    new Date(row.occurredAt).toISOString(),
-  ])
-}
-
-/** The chain checksum: sha256 over the canonical fields linked to the previous checksum. */
-export function wormChecksum(row: WormLedgerRow, seq: number, prevChecksum: string | null): string {
-  return createHash('sha256')
-    .update(canonicalWormFields(row, seq) + '\n' + (prevChecksum ?? ''), 'utf8')
-    .digest('hex')
-}
+// `stableStringify`, `canonicalWormFields` and `wormChecksum` moved to `worm_canonical.ts` with
+// WRM-08. They were here, and the canonicaliser's BODY was the field list: the set of columns inside
+// the checksum was eight arguments to `JSON.stringify` and nothing held it against the columns the
+// table has, so a column could reach the writer, the table and the verifier while falling outside the
+// checksum with every behavioural test green. They are still published from `/audit`, through the same
+// barrel, because the entry owns the whole directory.
 
 function rowsOf(res: unknown): Array<Record<string, unknown>> {
   if (Array.isArray(res)) return res as Array<Record<string, unknown>>
@@ -178,8 +268,25 @@ function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === '23505'
 }
 
-/** Map a database row (snake_case, driver-typed) back to a {@link WormLedgerRow}. */
-function rowFromDb(db: Record<string, unknown>): WormLedgerRow {
+/**
+ * Map a database row (snake_case, driver-typed) back to the fields a canonicaliser reads.
+ *
+ * `seq` IS TAKEN AS TEXT AND NEVER THROUGH `Number`. The column is `bigint` and the driver hands it
+ * back as a string, so `String(db.seq)` is exact where `Number(db.seq)` was lossy past 2^53, and that
+ * lossiness was on BOTH sides of the comparison this function feeds: the write coerced and the verify
+ * coerced identically, so the chain verified and two different positions shared a checksum.
+ *
+ * THE CHAIN IS TAKEN FROM `chain_key` AND NOT RE-DERIVED FROM `tenant_id`, which is the half that
+ * makes verification mean anything. Re-deriving it would recompute the key the writer SHOULD have
+ * written and hash that, so a row whose stored `chain_key` says `platform` while its `tenant_id`
+ * names a tenant would verify clean: the one disagreement the column exists to make visible. The
+ * caller gets the parse's refusal and decides, because a chain key this build cannot read is the
+ * same class of answer as a format it cannot render.
+ */
+function canonicalSourceFromDb(
+  db: Record<string, unknown>,
+  chain: WormChainKey
+): CanonicalWormSource {
   const rawMeta = db.metadata
   const metadata =
     rawMeta && typeof rawMeta === 'object'
@@ -189,6 +296,8 @@ function rowFromDb(db: Record<string, unknown>): WormLedgerRow {
         : {}
   return {
     tenantId: String(db.tenant_id),
+    chain,
+    seq: String(db.seq),
     action: String(db.action),
     subjectHash: (db.subject_hash ?? null) as string | null,
     category: (db.category ?? null) as string | null,
@@ -236,46 +345,138 @@ export default class WormLedgerWriter {
    * contiguous and the prev-link is intact. Returns the first break, if any. This
    * catches tampering that disabled the triggers, rewrote a row, and re-enabled them.
    */
-  async verify(tenantId?: string): Promise<WormVerifyResult> {
+  async verify(options: {
+    readonly budget: WormVerifyBudget
+    readonly chain?: WormChainKey
+  }): Promise<WormVerifyResult> {
+    const { budget, chain } = options
+    // A BUDGET THAT CAN VERIFY NOTHING IS A CALLER'S BUG AND NOT A STATE OF THE CHAIN, so it is a
+    // throw and not a verdict. Admitted, it would make `incomplete` with `checked: 0` mean two
+    // different things, "the walk ran out of time" and "the walk was never allowed to start", which
+    // is the collapse this verdict exists to undo one level up.
+    if (!Number.isFinite(budget.rows) || budget.rows < 1) {
+      throw new RangeError(
+        `WRM-02: verify() needs a row budget of at least 1 and was given ${budget.rows}. A budget ` +
+          `that admits no row cannot report a position it reached, so there is no honest verdict ` +
+          `for it.`
+      )
+    }
+    if (!Number.isFinite(budget.ms) || budget.ms < 1) {
+      throw new RangeError(
+        `WRM-02: verify() needs a time budget of at least 1ms and was given ${budget.ms}. See the ` +
+          `row budget's refusal above it for why this is a throw rather than a verdict.`
+      )
+    }
     const db = await this.deps.getDb()
     const client = db.connection(this.deps.connectionName)
-    const where = tenantId ? 'WHERE tenant_id = ?' : ''
-    const bindings = tenantId ? [tenantId] : []
-    // safe-sql: column list is a module constant; #table is qualified via qualifyBackofficeTable (validates the schema); tenant filter is a ? bind.
+    const where = chain ? 'WHERE chain_key = ?' : ''
+    const bindings = chain ? [renderChainKey(chain)] : []
+    // safe-sql: column list is a module constant; #table is qualified via qualifyBackofficeTable (validates the schema); the chain filter is a ? bind.
     const res = await client.rawQuery(
-      `SELECT ${WORM_LEDGER_COLUMNS.join(', ')} FROM ${this.#table} ${where} ORDER BY tenant_id ASC, seq ASC`,
+      `SELECT ${WORM_LEDGER_COLUMNS.join(', ')} FROM ${this.#table} ${where} ORDER BY chain_key ASC, seq ASC`,
       bindings
     )
     const rows = rowsOf(res)
+    if (rows.length === 0) return { kind: 'empty' }
 
-    let prevTenant: string | undefined
-    let prevSeq = 0
+    const startedAt = Date.now()
+    let prevChainKey: string | undefined
+    let prevSeq = 0n
     let prevChecksum: string | null = null
     let checked = 0
+    let through: WormAnchor | null = null
     for (const dbRow of rows) {
-      const tid = String(dbRow.tenant_id)
-      const seq = Number(dbRow.seq)
-      if (tid !== prevTenant) {
-        prevTenant = tid
-        prevSeq = 0
+      // THE BUDGET IS CHECKED BEFORE THE ROW AND NOT AFTER IT, so `through` is a position the walk
+      // actually verified. Checked after, the anchor would name a row the budget stopped it from
+      // reading, and a resume from it would skip one.
+      if (checked >= budget.rows) {
+        return { kind: 'incomplete', checked, through, reason: 'row-budget' }
+      }
+      if (Date.now() - startedAt >= budget.ms) {
+        return { kind: 'incomplete', checked, through, reason: 'time-budget' }
+      }
+
+      const storedChainKey = String(dbRow.chain_key)
+      const seqText = String(dbRow.seq)
+      const position = { chainKey: storedChainKey, seq: seqText }
+      if (storedChainKey !== prevChainKey) {
+        prevChainKey = storedChainKey
+        prevSeq = 0n
         prevChecksum = null
       }
-      if (seq !== prevSeq + 1) {
-        return { ok: false, checked, break: { tenantId: tid, seq, reason: 'gap' } }
+      // A chain key this build cannot read is the same CLASS of answer as a format it cannot render,
+      // so it gets the same verdict rather than `broken`: the row may be perfectly intact and what is
+      // wrong is that nothing here can say so.
+      const parsedChain = parseChainKey(dbRow.chain_key)
+      if (parsedChain.kind === 'unknown') {
+        return {
+          kind: 'unverifiable',
+          checked,
+          at: position,
+          reason: 'unknown-chain-key',
+          stored: parsedChain.raw,
+        }
+      }
+
+      if (BigInt(seqText) !== prevSeq + 1n) {
+        return {
+          kind: 'broken',
+          checked,
+          at: { chain: parsedChain.value, seq: seqText, reason: 'gap' },
+        }
       }
       const storedPrev = (dbRow.prev_checksum ?? null) as string | null
       if (storedPrev !== prevChecksum) {
-        return { ok: false, checked, break: { tenantId: tid, seq, reason: 'prev_link' } }
+        return {
+          kind: 'broken',
+          checked,
+          at: { chain: parsedChain.value, seq: seqText, reason: 'prev_link' },
+        }
       }
-      const recomputed = wormChecksum(rowFromDb(dbRow), seq, storedPrev)
+
+      const parsedFormat = parseCanonicalFormat(dbRow.format)
+      if (parsedFormat.kind === 'unknown') {
+        return {
+          kind: 'unverifiable',
+          checked,
+          at: position,
+          reason: 'unknown-canonical-format',
+          stored: parsedFormat.raw,
+        }
+      }
+      const recomputed = wormChecksum(
+        parsedFormat.value,
+        canonicalSourceFromDb(dbRow, parsedChain.value),
+        storedPrev
+      )
       if (recomputed !== String(dbRow.checksum)) {
-        return { ok: false, checked, break: { tenantId: tid, seq, reason: 'checksum' } }
+        return {
+          kind: 'broken',
+          checked,
+          at: { chain: parsedChain.value, seq: seqText, reason: 'checksum' },
+        }
       }
-      prevSeq = seq
+
+      prevSeq = BigInt(seqText)
       prevChecksum = String(dbRow.checksum)
+      through = { chain: parsedChain.value, seq: seqText, checksum: prevChecksum }
       checked++
     }
-    return { ok: true, checked }
+    // `intact` IS ONLY CONSTRUCTIBLE HERE, which is WRM-02's own sentence: it carries the anchor the
+    // walk reached, and the walk only reaches the end of the rows by not having returned above. The
+    // refusal rather than a `!` is the house rule about a cast standing in front of a check the
+    // compiler is willing to make: the invariant is that a non-empty row set which returned no
+    // verdict verified at least one row, and if that is ever false this says so instead of handing
+    // an auditor an `intact` whose anchor is missing.
+    if (through === null) {
+      throw new Error(
+        `WRM-02: the verification walk read ${rows.length} row(s), returned no verdict and ` +
+          `verified none of them, so there is no anchor to report \`intact\` through. The empty ` +
+          `table answers \`empty\` before the loop and every other path returns inside it, so ` +
+          `reaching this means one of those paths stopped setting the anchor.`
+      )
+    }
+    return { kind: 'intact', checked, through }
   }
 
   /** The advisory-locked, hash-chained INSERT, with a bounded retry on a seq unique-violation. */
@@ -284,20 +485,42 @@ export default class WormLedgerWriter {
     for (let attempt = 1; attempt <= MAX_APPEND_ATTEMPTS; attempt++) {
       try {
         return await client.transaction(async (trx) => {
-          // Serialize only this tenant's tail-read + insert; released at commit.
+          // THE LOCK IS KEYED ON THE CHAIN AND NOT ON THE TENANT, which is WRM-10's own sentence and
+          // is what makes the serialisation match the uniqueness: `UNIQUE (chain_key, seq)` is what
+          // the engine refuses on, so a lock keyed on anything else serialises the wrong set. Keyed
+          // on the tenant, as it was, every platform row in the deployment carried the SAME key, the
+          // empty one, which happened to serialise them correctly by accident and would have stopped
+          // doing so the moment a tenant's id was the empty string. The single-key spelling is the
+          // old writer's own, kept until `15-egress.md`'s EGR-07 allocator lands in wave 9, which is
+          // where every advisory lock in this package goes through one derivation.
+          const chain = chainKeyOf(row.tenantId)
+          const chainKey = renderChainKey(chain)
           await trx.rawQuery('SELECT pg_advisory_xact_lock(hashtext(?))', [
-            `${WORM_LEDGER_LOCK_PREFIX}${row.tenantId}`,
+            `${WORM_LEDGER_LOCK_PREFIX}${chainKey}`,
           ])
-          // safe-sql: the schema-qualified table is validated by qualifyBackofficeTable; tenant_id is a ? bind.
+          // safe-sql: the schema-qualified table is validated by qualifyBackofficeTable; chain_key is a ? bind.
           const tailRes = await trx.rawQuery(
-            `SELECT seq, checksum FROM ${this.#table} WHERE tenant_id = ? ORDER BY seq DESC LIMIT 1`,
-            [row.tenantId]
+            `SELECT seq, checksum FROM ${this.#table} WHERE chain_key = ? ORDER BY seq DESC LIMIT 1`,
+            [chainKey]
           )
           const tail = rowsOf(tailRes)[0]
-          const seq = Number(tail?.seq ?? 0) + 1
+          // `BigInt` OF THE COLUMN'S TEXT AND NEVER `Number`. The column is `bigint` and the driver
+          // hands it back as a string, so this is exact where the old `Number(tail?.seq ?? 0) + 1`
+          // stopped being exact at 2^53 and silently stopped advancing the chain at all.
+          const seq = String(BigInt((tail?.seq as string | number | undefined) ?? 0) + 1n)
           const prevChecksum = (tail?.checksum ?? null) as string | null
-          const checksum = wormChecksum(row, seq, prevChecksum)
-          const entry: WormLedgerEntry = { ...row, id: randomUUID(), seq, checksum, prevChecksum }
+          const format = CURRENT_CANONICAL_FORMAT
+          const source: CanonicalWormSource = { ...row, chain, seq }
+          const checksum = wormChecksum(format, source, prevChecksum)
+          const entry: WormLedgerEntry = {
+            ...row,
+            id: randomUUID(),
+            chain,
+            seq,
+            format,
+            checksum,
+            prevChecksum,
+          }
 
           const values = entryColumns(entry)
           const placeholders = WORM_LEDGER_COLUMNS.map((c) =>
@@ -330,7 +553,9 @@ function entryColumns(
   return {
     id: entry.id,
     tenant_id: entry.tenantId,
+    chain_key: renderChainKey(entry.chain),
     seq: entry.seq,
+    format: entry.format,
     checksum: entry.checksum,
     prev_checksum: entry.prevChecksum,
     action: entry.action,

@@ -3,11 +3,14 @@ import WormLedgerWriter, {
   WORM_LEDGER_COLUMNS,
   WormLedgerScopeError,
   WormLedgerWriteError,
-  wormChecksum,
   type WormDb,
   type WormLedgerRow,
   type WormQueryClient,
+  type WormVerifyBudget,
+  type WormVerifyResult,
 } from '../../../../src/audit/worm_ledger_writer.js'
+import { CURRENT_CANONICAL_FORMAT, wormChecksum } from '../../../../src/audit/worm_canonical.js'
+import type { WormChainKey } from '../../../../src/audit/worm_chain_key.js'
 
 /**
  * The WORM writer's behavioural suite, carried from the frozen monorepo's
@@ -61,6 +64,20 @@ const SHARED_CONNECTION = 'renamed_shared_conn'
  * returns `metadata` as a parsed object, so it models jsonb readback, where key order is NOT
  * preserved and which the `stableStringify` checksum has to survive.
  */
+/**
+ * Order two stored rows by `seq`, descending, THROUGH `BigInt` and never through `Number`.
+ *
+ * The column is `bigint` and the writer now binds its decimal text, so a fake that sorted through
+ * `Number` would order `9007199254740993` and `9007199254740992` arbitrarily and would therefore
+ * hand the writer the wrong tail in exactly the range WRM-08's string `seq` exists for. The fake has
+ * to model the column's type, not JavaScript's.
+ */
+const bySeqDesc = (a: Record<string, unknown>, b: Record<string, unknown>): number => {
+  const left = BigInt(String(a.seq))
+  const right = BigInt(String(b.seq))
+  return left === right ? 0 : left < right ? 1 : -1
+}
+
 class FakeWormLedger {
   rows: Array<Record<string, unknown>> = []
   /** Every statement the writer issued, so a test can assert what it qualified them with. */
@@ -77,10 +94,8 @@ class FakeWormLedger {
         self.statements.push(sql)
         if (sql.includes('pg_advisory_xact_lock')) return { rows: [] }
         if (sql.includes('ORDER BY seq DESC')) {
-          const tid = bindings[0]
-          const tail = self.rows
-            .filter((r) => r.tenant_id === tid)
-            .sort((a, b) => Number(b.seq) - Number(a.seq))[0]
+          const key = bindings[0]
+          const tail = self.rows.filter((r) => r.chain_key === key).sort(bySeqDesc)[0]
           return { rows: tail ? [{ seq: tail.seq, checksum: tail.checksum }] : [] }
         }
         if (sql.includes('INSERT INTO')) {
@@ -91,14 +106,12 @@ class FakeWormLedger {
           self.rows.push(insertedRow)
           return { rows: [] }
         }
-        if (sql.includes('ORDER BY tenant_id')) {
+        if (sql.includes('ORDER BY chain_key')) {
           let rows = self.rows
-          if (sql.includes('WHERE tenant_id'))
-            rows = rows.filter((r) => r.tenant_id === bindings[0])
+          if (sql.includes('WHERE chain_key'))
+            rows = rows.filter((r) => r.chain_key === bindings[0])
           rows = [...rows].sort(
-            (a, b) =>
-              String(a.tenant_id).localeCompare(String(b.tenant_id)) ||
-              Number(a.seq) - Number(b.seq)
+            (a, b) => String(a.chain_key).localeCompare(String(b.chain_key)) || -bySeqDesc(a, b)
           )
           return { rows }
         }
@@ -125,6 +138,44 @@ function row(overrides: Partial<WormLedgerRow> = {}): WormLedgerRow {
   }
 }
 
+/** A budget big enough for every chain this file builds, named once so no test invents one. */
+const BUDGET: WormVerifyBudget = { rows: 1_000, ms: 30_000 }
+
+const TENANT_1: WormChainKey = { kind: 'tenant', tenantId: 'tenant-1' }
+const PLATFORM: WormChainKey = { kind: 'platform' }
+
+/**
+ * Narrow a verdict, failing loudly rather than through an `as`.
+ *
+ * WRM-02's verdict is a union whose arms carry different fields, so reading `result.checked` after
+ * asserting the kind needs a narrowing, and the cheap way to get one is a cast. A cast is what makes
+ * an assertion inert here: `(result as { checked: number }).checked` on a `broken` verdict reads
+ * `undefined` and `assert.equal(undefined, undefined)` passes. These two throw instead, so the test
+ * that asserted the wrong kind says so.
+ */
+function intact(result: WormVerifyResult): Extract<WormVerifyResult, { kind: 'intact' }> {
+  if (result.kind !== 'intact') throw new Error(`expected an intact verdict, got ${result.kind}`)
+  return result
+}
+function broken(result: WormVerifyResult): Extract<WormVerifyResult, { kind: 'broken' }> {
+  if (result.kind !== 'broken') throw new Error(`expected a broken verdict, got ${result.kind}`)
+  return result
+}
+function incomplete(result: WormVerifyResult): Extract<WormVerifyResult, { kind: 'incomplete' }> {
+  if (result.kind !== 'incomplete') {
+    throw new Error(`expected an incomplete verdict, got ${result.kind}`)
+  }
+  return result
+}
+function unverifiable(
+  result: WormVerifyResult
+): Extract<WormVerifyResult, { kind: 'unverifiable' }> {
+  if (result.kind !== 'unverifiable') {
+    throw new Error(`expected an unverifiable verdict, got ${result.kind}`)
+  }
+  return result
+}
+
 function writer(fake: FakeWormLedger, activeScopeTenantId?: () => string | undefined) {
   return new WormLedgerWriter({
     getDb: async () => fake.db(),
@@ -144,24 +195,47 @@ test.group('WORM ledger, the append-only hash chain', () => {
     const e2 = await w.append(row({ action: 'a2' }))
     const e3 = await w.append(row({ action: 'a3' }))
 
-    assert.deepEqual([e1.seq, e2.seq, e3.seq], [1, 2, 3])
+    assert.deepEqual([e1.seq, e2.seq, e3.seq], ['1', '2', '3'])
     assert.isNull(e1.prevChecksum)
     assert.equal(e2.prevChecksum, e1.checksum)
     assert.equal(e3.prevChecksum, e2.checksum)
-    assert.equal(e2.checksum, wormChecksum(row({ action: 'a2' }), 2, e1.checksum))
+    assert.equal(
+      e2.checksum,
+      wormChecksum(
+        CURRENT_CANONICAL_FORMAT,
+        { ...row({ action: 'a2' }), chain: TENANT_1, seq: '2' },
+        e1.checksum
+      )
+    )
 
-    const result = await w.verify('tenant-1')
-    assert.isTrue(result.ok)
-    assert.equal(result.checked, 3)
+    const result = await w.verify({ budget: BUDGET, chain: TENANT_1 })
+    assert.equal(result.kind, 'intact')
+    assert.equal(intact(result).checked, 3)
+    // The anchor is where the walk GOT TO, which is the whole reason `intact` carries one: an
+    // operator resuming from it starts after the tail rather than at the beginning.
+    assert.deepEqual(intact(result).through, {
+      chain: TENANT_1,
+      seq: '3',
+      checksum: e3.checksum,
+    })
   })
 
-  test('each tenant has its own chain starting at seq 1', async ({ assert }) => {
+  test('each tenant has its own chain starting at seq 1, and so does the platform', async ({
+    assert,
+  }) => {
     const fake = new FakeWormLedger()
     const w = writer(fake)
     const a = await w.append(row({ tenantId: 'A' }))
     const b = await w.append(row({ tenantId: 'B' }))
-    assert.deepEqual([a.seq, b.seq], [1, 1])
-    assert.isTrue((await w.verify()).ok)
+    assert.deepEqual([a.seq, b.seq], ['1', '1'])
+    assert.deepEqual(
+      [a.chain, b.chain],
+      [
+        { kind: 'tenant', tenantId: 'A' },
+        { kind: 'tenant', tenantId: 'B' },
+      ]
+    )
+    assert.equal((await w.verify({ budget: BUDGET })).kind, 'intact')
   })
 
   test('metadata key order does not change the checksum (jsonb reordering survives)', async ({
@@ -172,7 +246,7 @@ test.group('WORM ledger, the append-only hash chain', () => {
     await w.append(row({ metadata: { alpha: 1, beta: 2 } }))
     // Simulate jsonb readback reordering the keys.
     fake.rows[0]!.metadata = { beta: 2, alpha: 1 }
-    assert.isTrue((await w.verify('tenant-1')).ok)
+    assert.equal((await w.verify({ budget: BUDGET, chain: TENANT_1 })).kind, 'intact')
   })
 
   test('a rewritten row is caught as a checksum break', async ({ assert }) => {
@@ -181,10 +255,11 @@ test.group('WORM ledger, the append-only hash chain', () => {
     await w.append(row({ action: 'a1' }))
     await w.append(row({ action: 'a2' }))
     fake.rows[1]!.action = 'tampered' // rewrite past the (disabled) triggers
-    const result = await w.verify('tenant-1')
-    assert.isFalse(result.ok)
-    assert.equal(result.break?.reason, 'checksum')
-    assert.equal(result.break?.seq, 2)
+    const result = await w.verify({ budget: BUDGET, chain: TENANT_1 })
+    assert.equal(result.kind, 'broken')
+    assert.equal(broken(result).at.reason, 'checksum')
+    assert.equal(broken(result).at.seq, '2')
+    assert.deepEqual(broken(result).at.chain, TENANT_1)
   })
 
   test('a deleted row is caught as a gap', async ({ assert }) => {
@@ -194,9 +269,9 @@ test.group('WORM ledger, the append-only hash chain', () => {
     await w.append(row())
     await w.append(row())
     fake.rows.splice(1, 1) // delete seq 2
-    const result = await w.verify('tenant-1')
-    assert.isFalse(result.ok)
-    assert.equal(result.break?.reason, 'gap')
+    const result = await w.verify({ budget: BUDGET, chain: TENANT_1 })
+    assert.equal(result.kind, 'broken')
+    assert.equal(broken(result).at.reason, 'gap')
   })
 
   test('a broken prev-link is caught', async ({ assert }) => {
@@ -205,9 +280,9 @@ test.group('WORM ledger, the append-only hash chain', () => {
     await w.append(row())
     await w.append(row())
     fake.rows[1]!.prev_checksum = 'b'.repeat(64)
-    const result = await w.verify('tenant-1')
-    assert.isFalse(result.ok)
-    assert.equal(result.break?.reason, 'prev_link')
+    const result = await w.verify({ budget: BUDGET, chain: TENANT_1 })
+    assert.equal(result.kind, 'broken')
+    assert.equal(broken(result).at.reason, 'prev_link')
   })
 
   test('every statement is qualified with the configured schema and never a backoffice literal', async ({
@@ -216,7 +291,7 @@ test.group('WORM ledger, the append-only hash chain', () => {
     const fake = new FakeWormLedger()
     const w = writer(fake)
     await w.append(row())
-    await w.verify('tenant-1')
+    await w.verify({ budget: BUDGET, chain: TENANT_1 })
 
     // The tail read, the insert and the verify sweep all name the relation; the advisory lock does
     // not, so the assertion is over the statements that reach the table rather than over all four.
@@ -230,6 +305,134 @@ test.group('WORM ledger, the append-only hash chain', () => {
         'the writer qualified a statement with the production default rather than the configured schema'
       )
     }
+  })
+})
+
+test.group('WRM-02, the verdict has a member for "I did not finish"', () => {
+  test('an empty table answers `empty` and not an intact chain of length zero', async ({
+    assert,
+  }) => {
+    // The first of the three situations `{ ok: true }` collapsed. An empty ledger is not a verified
+    // one, and on the audit surface the difference is the whole point: an operator who has never
+    // seen `intact` should learn that from the report rather than from a green tick.
+    const w = writer(new FakeWormLedger())
+    assert.equal((await w.verify({ budget: BUDGET })).kind, 'empty')
+  })
+
+  test('a chain longer than the row budget answers `incomplete`, not `intact`', async ({
+    assert,
+  }) => {
+    // WRM-02's own mutant, in its own words. This is the situation the old return type could not
+    // express at all, because it had no budget: the fold was unbounded, so "I stopped early" was not
+    // a state the writer could be in and `{ ok: true }` was the only success it had.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row())
+    await w.append(row())
+    await w.append(row())
+    const result = await w.verify({ budget: { rows: 2, ms: 30_000 }, chain: TENANT_1 })
+    assert.equal(result.kind, 'incomplete')
+    const stopped = incomplete(result)
+    assert.equal(stopped.reason, 'row-budget')
+    assert.equal(stopped.checked, 2)
+    // The anchor names a row the walk VERIFIED, so a resume starts after it rather than skipping one.
+    assert.equal(stopped.through?.seq, '2')
+  })
+
+  test('a budget that admits nothing is refused rather than answered', async ({ assert }) => {
+    // Admitted, it would make `incomplete` with `checked: 0` mean two different things, "the walk ran
+    // out of time" and "the walk was never allowed to start", which is the collapse this verdict
+    // exists one level up to undo. So it is a caller's bug and it throws.
+    const w = writer(new FakeWormLedger())
+    await assert.rejects(() => w.verify({ budget: { rows: 0, ms: 1 } }), /at least 1/)
+    await assert.rejects(() => w.verify({ budget: { rows: 1, ms: 0 } }), /at least 1ms/)
+  })
+
+  test('`intact` carries an anchor and `empty` carries nothing to resume from', async ({
+    assert,
+  }) => {
+    // The arms differ in what they can say, which is what makes the union worth having over a
+    // boolean and a bag of optional fields: `empty` has no position, so it has no field for one, and
+    // a consumer cannot read an anchor off it by accident.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row())
+    const full = await w.verify({ budget: BUDGET, chain: TENANT_1 })
+    assert.equal(full.kind, 'intact')
+    assert.equal(intact(full).through.seq, '1')
+    assert.notProperty(await w.verify({ budget: BUDGET, chain: PLATFORM }), 'through')
+  })
+})
+
+test.group('WRM-08, a row this build cannot render is unverifiable and not broken', () => {
+  test('a stored format outside CANONICAL_FORMATS answers `unverifiable`, never `broken`', async ({
+    assert,
+  }) => {
+    // WRM-08's sixth mutant: write the row, then put a format id in the column that this build has
+    // never heard of, which is what a hand-edited row, a corrupted column or a restore from a build
+    // with a second format reaches. Reporting it `broken` would be a false accusation of tampering,
+    // which is the worst answer available here and the one an operator is least equipped to unpick.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row())
+    fake.rows[0]!.format = '99'
+    const result = await w.verify({ budget: BUDGET, chain: TENANT_1 })
+    assert.equal(result.kind, 'unverifiable')
+    const cannot = unverifiable(result)
+    assert.equal(cannot.reason, 'unknown-canonical-format')
+    assert.equal(cannot.stored, '99')
+    assert.deepEqual(cannot.at, { chainKey: 'tenant:tenant-1', seq: '1' })
+  })
+
+  test('a format column holding a non-string answers the same way rather than coercing it', async ({
+    assert,
+  }) => {
+    // The parser takes `unknown` and not `string`, because what comes out of a `text` column through
+    // a driver is whatever the driver decided: a `null`, a number, a Buffer. `String(raw)` would turn
+    // a null into the four characters `null` and then fail to find them in the vocabulary, which is
+    // the right verdict reached by a coercion that could just as easily have found `'1'`.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row())
+    fake.rows[0]!.format = null
+    assert.equal(
+      unverifiable(await w.verify({ budget: BUDGET, chain: TENANT_1 })).reason,
+      'unknown-canonical-format'
+    )
+  })
+
+  test('a chain_key this build cannot read answers `unverifiable` with its own reason', async ({
+    assert,
+  }) => {
+    // Not in WRM-08's list of reasons and could not have been: WRM-10's `chain_key` is a `text`
+    // column read back as a string exactly as `format` is, so it has the same unreadable state. The
+    // position reported is the RAW columns, because the one thing that cannot be constructed here is
+    // the parsed chain key the verdict exists to report as unreadable.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row())
+    fake.rows[0]!.chain_key = 'cohort:7'
+    const result = await w.verify({ budget: BUDGET })
+    assert.equal(unverifiable(result).reason, 'unknown-chain-key')
+    assert.equal(unverifiable(result).stored, 'cohort:7')
+    assert.deepEqual(unverifiable(result).at, { chainKey: 'cohort:7', seq: '1' })
+  })
+
+  test('the chain is verified from the STORED chain_key and not re-derived from tenant_id', async ({
+    assert,
+  }) => {
+    // The half that makes verification mean anything. Re-deriving the key would recompute the one the
+    // writer SHOULD have written and hash that, so a row whose stored `chain_key` says `platform`
+    // while its `tenant_id` names a tenant would verify clean: the single disagreement the column
+    // exists to make visible would be the one thing invisible.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row())
+    fake.rows[0]!.chain_key = 'platform'
+    const result = await w.verify({ budget: BUDGET })
+    assert.equal(result.kind, 'broken')
+    assert.equal(broken(result).at.reason, 'checksum')
+    assert.deepEqual(broken(result).at.chain, PLATFORM)
   })
 })
 

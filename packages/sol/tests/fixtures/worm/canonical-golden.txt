@@ -6,68 +6,107 @@
 #
 # Every byte here is the specification, the header included. A record whose `canonical` line
 # moves is a serialisation change, and every chain written before it stops verifying.
+#
+# The `format` line is the id these bytes belong to. A serialisation change that is INTENDED is
+# a new format id with a second golden and the old canonicaliser retained, which is why the id
+# is printed per record rather than once at the top: a fixture that mixes formats is the state
+# this file has to be able to express before it is ever in it.
 
 [genesis-minimal]
 why: the three declared nulls rendering as JSON null, an empty metadata rendering as the string "{}", and a genesis row whose prev-link is the empty string
+format: 1
 seq: 1
+chain: tenant tenant-1
 prev: (none)
-canonical: ["tenant-1",1,"audit:genesis",null,null,null,"{}","2026-07-04T10:00:00.000Z"]
-checksum: d56fc0347c112dd14107daef4563f546c439d73f3d43beb2d852ade1b57d2087
+canonical: ["tenant-1","1","audit:genesis","null","null","null","{}","2026-07-04T10:00:00.000Z","tenant:tenant-1"]
+checksum: 5d4cf183c2e62e9dbfd659263ff6c782bc48f9e6d05a7122a9b40d402b9a52ab
 
 [every-field]
-why: the eight field positions with every optional field present, and the newline that separates the canonical string from the prev checksum
+why: the nine field positions with every optional field present, and the newline that separates the canonical string from the prev checksum
+format: 1
 seq: 2
-prev: genesis-minimal = d56fc0347c112dd14107daef4563f546c439d73f3d43beb2d852ade1b57d2087
-canonical: ["tenant-1",2,"audit:every-field","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","marketing","consent","{}","2026-07-04T10:00:00.000Z"]
-checksum: 4a2f1cd4547f9e619d0d188b2a93b5d7aa3b43c9af57702dd0dfa11bfd47091a
+chain: tenant tenant-1
+prev: genesis-minimal = 5d4cf183c2e62e9dbfd659263ff6c782bc48f9e6d05a7122a9b40d402b9a52ab
+canonical: ["tenant-1","2","audit:every-field","\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","\"marketing\"","\"consent\"","{}","2026-07-04T10:00:00.000Z","tenant:tenant-1"]
+checksum: 256a32e77029d069317da1e4f7ef9c56151d481e6cbf921217edf61c8b698c84
 
 [metadata-key-order]
 why: `stableStringify`'s `Object.keys().sort()`, written here in reverse so the fixture shows the sorted output and not the authored order
+format: 1
 seq: 3
-prev: every-field = 4a2f1cd4547f9e619d0d188b2a93b5d7aa3b43c9af57702dd0dfa11bfd47091a
-canonical: ["tenant-1",3,"audit:every-field","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","marketing","consent","{\"alpha\":3,\"mike\":2,\"zulu\":1}","2026-07-04T10:00:00.000Z"]
-checksum: f1fab66bf6d7bb507c0a8540f16d697cae9696aac2aafbca632c701572069f93
+chain: tenant tenant-1
+prev: every-field = 256a32e77029d069317da1e4f7ef9c56151d481e6cbf921217edf61c8b698c84
+canonical: ["tenant-1","3","audit:every-field","\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","\"marketing\"","\"consent\"","{\"alpha\":3,\"mike\":2,\"zulu\":1}","2026-07-04T10:00:00.000Z","tenant:tenant-1"]
+checksum: f849ab6370f3b1dd956dbfbde53352ece6969957af5b4b0bd58064a548eae28e
 
 [metadata-nested]
 why: the recursion: a nested object, an array, a null, a boolean, a number, an empty object and an empty array
+format: 1
 seq: 4
-prev: metadata-key-order = f1fab66bf6d7bb507c0a8540f16d697cae9696aac2aafbca632c701572069f93
-canonical: ["tenant-1",4,"audit:every-field","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","marketing","consent","{\"emptyList\":[],\"emptyObject\":{},\"list\":[3,\"two\",null,true],\"nested\":{\"a\":1,\"b\":2},\"nothing\":null}","2026-07-04T10:00:00.000Z"]
-checksum: 27ee38ec2968eb549ecfac80228b8fad5f401d3a6be9016f8336a45300c88e15
+chain: tenant tenant-1
+prev: metadata-key-order = f849ab6370f3b1dd956dbfbde53352ece6969957af5b4b0bd58064a548eae28e
+canonical: ["tenant-1","4","audit:every-field","\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","\"marketing\"","\"consent\"","{\"emptyList\":[],\"emptyObject\":{},\"list\":[3,\"two\",null,true],\"nested\":{\"a\":1,\"b\":2},\"nothing\":null}","2026-07-04T10:00:00.000Z","tenant:tenant-1"]
+checksum: 9a389d770bbd235e18a03c00c0f43bb4b278c9b0c853d9947b8eed1c35492c35
 
 [metadata-unicode-and-escapes]
 why: the sort is by UTF-16 code unit and not by locale, and `JSON.stringify` leaves non-ASCII unescaped while escaping a quote, a backslash and a newline
+format: 1
 seq: 5
-prev: metadata-nested = 27ee38ec2968eb549ecfac80228b8fad5f401d3a6be9016f8336a45300c88e15
-canonical: ["tenant-1",5,"audit:every-field","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","marketing","consent","{\"Z\":\"upper zed\",\"a\":\"lower a\",\"escaped\":\"a \\\"quote\\\", a \\\\ backslash and a\\nnewline\",\"z\":\"lower zed\",\"É\":\"E acute\",\"é\":\"e acute\"}","2026-07-04T10:00:00.000Z"]
-checksum: ce9636d0ceaab46da5fa20381f0f991e4e0aaddfa596e1f03616fa5f0137aba0
+chain: tenant tenant-1
+prev: metadata-nested = 9a389d770bbd235e18a03c00c0f43bb4b278c9b0c853d9947b8eed1c35492c35
+canonical: ["tenant-1","5","audit:every-field","\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","\"marketing\"","\"consent\"","{\"Z\":\"upper zed\",\"a\":\"lower a\",\"escaped\":\"a \\\"quote\\\", a \\\\ backslash and a\\nnewline\",\"z\":\"lower zed\",\"É\":\"E acute\",\"é\":\"e acute\"}","2026-07-04T10:00:00.000Z","tenant:tenant-1"]
+checksum: 47552f45f3c65c35d5f6d2f71ea8e6a0d084b3f4bd1b1d410c3229f0eaf9c9bd
 
 [occurred-at-micros]
 why: `new Date(...).toISOString()` truncates to milliseconds, so the microseconds a `timestamptz` column carries are outside the checksum
+format: 1
 seq: 6
-prev: metadata-unicode-and-escapes = ce9636d0ceaab46da5fa20381f0f991e4e0aaddfa596e1f03616fa5f0137aba0
-canonical: ["tenant-1",6,"audit:every-field","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","marketing","consent","{}","2026-07-04T10:00:00.123Z"]
-checksum: 4b536a8c398f464c499ad918d6360608780e29b3c4d89f13ce93163df34f637b
+chain: tenant tenant-1
+prev: metadata-unicode-and-escapes = 47552f45f3c65c35d5f6d2f71ea8e6a0d084b3f4bd1b1d410c3229f0eaf9c9bd
+canonical: ["tenant-1","6","audit:every-field","\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","\"marketing\"","\"consent\"","{}","2026-07-04T10:00:00.123Z","tenant:tenant-1"]
+checksum: db6d049eb95af35d4df4e7768519471943fe01e43e43fc30566f40be6acc90c5
 
 [occurred-at-offset]
 why: an offset timestamp normalises to Z, so this record renders the same instant as `genesis-minimal` from different input text
+format: 1
 seq: 7
-prev: occurred-at-micros = 4b536a8c398f464c499ad918d6360608780e29b3c4d89f13ce93163df34f637b
-canonical: ["tenant-1",7,"audit:every-field","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","marketing","consent","{}","2026-07-04T10:00:00.000Z"]
-checksum: cd70f1d87cd98924000653a07084cba1f2958ecbade04e9a57cfa7da4bd14231
+chain: tenant tenant-1
+prev: occurred-at-micros = db6d049eb95af35d4df4e7768519471943fe01e43e43fc30566f40be6acc90c5
+canonical: ["tenant-1","7","audit:every-field","\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","\"marketing\"","\"consent\"","{}","2026-07-04T10:00:00.000Z","tenant:tenant-1"]
+checksum: 9d5105d4f045fbd20b01a0972ee6563aab9d32a7b53ebd7d712c89c51d112c65
 
 [seq-past-2-53-high]
-why: the first half of the pair that `Number(seq)` collapses: a bigint position above `Number.MAX_SAFE_INTEGER`
-seq-text: 9007199254740993
-seq: 9007199254740992
+why: the first half of the pair `Number(seq)` USED to collapse: a bigint position above `Number.MAX_SAFE_INTEGER`
+format: 1
+seq: 9007199254740993
+chain: tenant tenant-1
 prev: (none)
-canonical: ["tenant-1",9007199254740992,"audit:big-seq","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","marketing","consent","{}","2026-07-04T10:00:00.000Z"]
-checksum: 630e0b022feec0e1ef7f92d9d7ce011ad7dc69520945326d729184b42936a1b4
+canonical: ["tenant-1","9007199254740993","audit:big-seq","\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","\"marketing\"","\"consent\"","{}","2026-07-04T10:00:00.000Z","tenant:tenant-1"]
+checksum: 78f4f1146892a0da89c1702cebe600045d0d147cd5a083ba02036284929957d8
 
 [seq-past-2-53-low]
-why: the second half: a DIFFERENT position whose bytes are identical to the record above, which is the lossiness WRM-08's string `seq` removes
-seq-text: 9007199254740992
+why: the second half: a DIFFERENT position, whose bytes were identical to the record above until WRM-08's string `seq` separated them
+format: 1
 seq: 9007199254740992
+chain: tenant tenant-1
 prev: (none)
-canonical: ["tenant-1",9007199254740992,"audit:big-seq","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","marketing","consent","{}","2026-07-04T10:00:00.000Z"]
-checksum: 630e0b022feec0e1ef7f92d9d7ce011ad7dc69520945326d729184b42936a1b4
+canonical: ["tenant-1","9007199254740992","audit:big-seq","\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","\"marketing\"","\"consent\"","{}","2026-07-04T10:00:00.000Z","tenant:tenant-1"]
+checksum: acf54683df512505bc361aa36e0c2ed77eb85f4b334de73068765f2a9dc43bbf
+
+[platform-chain]
+why: the ninth field's OTHER rendering, `platform`, which the ledger's own writer cannot produce because `worm_ledger` declares a NOT NULL tenant: this record is the only thing in the tree that pins it until WRM-03 chains the nullable-tenant table
+format: 1
+seq: 1
+chain: platform
+prev: (none)
+canonical: ["tenant-1","1","audit:platform-row","\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","\"marketing\"","\"consent\"","{}","2026-07-04T10:00:00.000Z","platform"]
+checksum: 3b7d1a7a0d4f5c657484435750458594855f91e3b7b2a50d3bc5d6f2118e750f
+
+[tenant-id-named-platform]
+why: the prefix earning its keep: a tenant whose id is the literal text `platform` renders `tenant:platform`, which is not the platform chain's `platform`, so the two spaces cannot collide by naming a tenant
+format: 1
+seq: 1
+chain: tenant platform
+prev: (none)
+canonical: ["platform","1","audit:collision-attempt","\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"","\"marketing\"","\"consent\"","{}","2026-07-04T10:00:00.000Z","tenant:platform"]
+checksum: 5aad690d9edf6da4660c89cb37013ed51374d2a19e87bea64ec862776275408c

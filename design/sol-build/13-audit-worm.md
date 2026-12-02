@@ -156,6 +156,32 @@ green tick.
 *Additive or breaking.* **Breaking, and crypto already consumes the writer.** The inventory flags
 this as one of the six decisions that cannot wait, for exactly that reason.
 
+**LANDED 2026-12-02, AND ONE FIELD OF THE STATEMENT ABOVE IS NULLABLE IN THE CODE.** There is no
+crypto package in this tree, so the break is paid against the golden rather than against a consumer's
+build, and `etc/sol.audit.api.md` is where it is visible: `WormVerifyBreak` deleted,
+`WormVerifyResult` from an interface with an optional `break` to the five-member union,
+`verify(tenantId?)` to `verify({ budget, chain? })`. `WormAnchor`, `WormBreak`, `WormVerifyBudget`
+and `WORM_VERDICT_KINDS` publish beside them. **`incomplete`'s `through` is `WormAnchor | null`** and
+the reason is in the code where a reader meets it: a time budget can expire between the query
+returning and the first row being checked, so a required anchor would have to be INVENTED, and a
+resume from a position the walk never reached skips a row. `null` is the explicit representation of
+"no position reached" rather than a fold of it into one, and `checked: 0` says the same thing from
+the other side. **A budget that admits nothing is REFUSED rather than answered**, which is what keeps
+that arm narrow: admitted, `incomplete` with `checked: 0` would mean both "the walk ran out of time"
+and "the walk was never allowed to start", which is the collapse this verdict exists one level up to
+undo. The four witnesses are in `worm_ledger_chain.spec.ts` by name, the budget mutant among them.
+
+**AND THE GUARD FIELD ABOVE PRODUCED AN R4 IN THE COMMIT THAT LANDED IT, WHICH IS WORTH MORE THAN THE
+REST OF THIS PARAGRAPH.** It asks for "a `Record` over the closed kind array at every consumer", so
+the commit published `WORM_VERDICT_KINDS` for consumers to build one over, and sol has no consumer:
+the doctor line that reads a verdict is WRM-03's, a wave away. For one run the array was published,
+exported through the barrel, printed in the golden and read by NOTHING, which is the shape
+`01-diagnosis.md` counts 75 of in the old core, arriving in the pass that cites it. The reader it has
+now is the one worth having rather than a use invented to clear the finding: a `Record` over the array
+built in the spec, total, so a sixth verdict kind fails to compile there, held against the array's own
+members in both directions, because a union's members are not enumerable and the compiler cannot close
+that gap alone.
+
 **WRM-03. Sol's own audit rows are chained, and the triggers stay.**
 
 *Statement.* `AuditLogService.log()` writes through the WORM writer. The table gains `seq`,
@@ -827,6 +853,37 @@ verdict break is the one WRM-02 already makes. The entry break is `seq` moving f
 string, which is a change to a type WRM-01 publishes, so it lands before or with the publication rather
 than after it, for WRM-07's reason exactly: a break nothing outside sol can see fail is the worst kind.
 
+**LANDED 2026-12-02, IN ONE COMMIT WITH WRM-02 AND WRM-10, SO THE FORMAT IS BORN WITH THE CHAIN KEY.**
+`CANONICAL_WORM_FIELDS` carries nine elements with `chain` appended ninth, `CHECKSUM_DISPOSITION` is
+total over the entry's thirteen keys with four excluded, `CANONICAL_FORMATS` is `['1']`,
+`parseCanonicalFormat` is the only constructor of `unverifiable`, and `canonicalUnder` dispatches
+through a `switch` with `assertNever` rather than a `Record` lookup, for the reason this block names:
+`CANONICALISERS[stored] ?? current` is one line away from a lookup and no distance at all from a
+`switch`. The golden moved at every record and `WORM_CANONICAL_GOLDEN_REWRITE=1` rewrote it and failed
+the run, so the bytes arrived as a reviewed diff.
+
+**SECTION 7's OWED `tsc` CHECK ON THE TWO SPELLINGS IS ANSWERED, AND THE ANSWER IS THE OPPOSITE OF THE
+ASSUMPTION IT WAS RUN ON.** `as const satisfies Record<keyof WormLedgerEntry, ChecksumDisposition>`
+compiles and forces what it says: a column with no entry fails at the map with `TS1360` and nothing
+else. The set-equality assertion was written `[Exclude<A, B>] extends [never]` on the belief that the
+naked `Exclude<A, B> extends never ? true : never` INVERTS, distributing over a `never` checked type
+and failing exactly when the sets agree. **It does not.** Distribution needs the checked type to be a
+naked type PARAMETER, and `Exclude<A, B>` resolves before the outer conditional sees it, so all three
+states were planted and measured: naked with the sets agreeing compiles, naked with a mismatch fails
+`TS2322`, wrapped with the same mismatch fails `TS2322` at the same line. The wrappers stay because
+`[X] extends [never]` is correct in every position rather than only in this one, and the code says in
+those words that they buy nothing today. **The two directions also need DIFFERENT plants**, which the
+mutant field did not say: a name in the array the map calls `excluded` fires one constant and a
+`canonical` disposition the array lacks fires the other.
+
+**AND THE FOURTH MUTANT HAD TO BE RE-CUT, WHICH IS THIS BLOCK'S OWN WARNING LANDING ON ITS OWN
+MUTANT.** Written as one swap, adding the `canonical` disposition without adding the column to
+`WormLedgerEntry`, it reddened the map at `TS2353` AND the assertion at `TS2322` in the same
+compilation, which is the inert-guard form four this field already names about the PREVIOUS draft's
+version. It is two swaps now, and the column is OPTIONAL: required, it reddens every construction of
+an entry as well, so the run could not say whether the control under test caught anything. With the
+column optional and declared, mutant 4 fails at the assertion alone and mutant 5 at the map alone.
+
 **WRM-09. The unique-violation retry names the constraint it retries, and an unrecognised 23505 is surfaced rather than retried.**
 
 *Statement.* Core's `worm_ledger_writer.ts:177-179`, `isUniqueViolation`, is
@@ -1000,6 +1057,31 @@ before it becomes `NOT NULL` (WRM-03's extension) and a unique constraint over i
 WRM-02's wave beside WRM-08's two breaking halves, so the canonical format those halves introduce is
 born with the key. The golden section 5 takes first, over today's canonicaliser, is unaffected, since it
 pins the format that existed before any of the three.
+
+**THE TYPE AND CANONICAL HALVES LANDED 2026-12-02 AND THE ENGINE HALF HAS NOT.** `WormChainKey` lives
+in `packages/sol/src/audit/worm_chain_key.ts` with `renderChainKey`, `chainKeyOf` and `parseChainKey`;
+`WormLedgerEntry` carries `chain`; the canonical array carries it ninth; the writer derives it from
+the row's tenant alone, keys its advisory lock on it rather than on the tenant, and reads it back from
+the stored column. The migration stub renders `chain_key text NOT NULL` with
+`UNIQUE (chain_key, seq)`. **What is still owed is the half a unit suite cannot witness**: the backfill
+over a table that already holds rows, WRM-09's boot check reading `pg_constraint.conkey` and `contype`,
+and the engine measurements, all of which are this wave's next step beside WRM-11's ledger half.
+
+Three things diverge from the paragraphs above and each is in the code where a reader meets it.
+**`parseChainKey` is a reader this block never named**, and it is needed for the same reason WRM-08's
+format parser is one column over: `chain_key` is `text`, so what comes back out of it is a `string` and
+not a member of anything, and a verifier that split on the colon and trusted the halves would read a
+hand-edited `tenant:` as a tenant whose id is the empty string and `platform:x` as the platform chain.
+Its refusal is a fifth reason on WRM-02's `unverifiable` verdict, `unknown-chain-key`, which WRM-08's
+own list could not have carried because this column did not exist when it was written. **The chain is
+read from the STORED column and never re-derived from `tenant_id`**, which is the half that makes
+verification mean anything: re-deriving would recompute the key the writer SHOULD have written and hash
+that, so a row whose stored `chain_key` says `platform` while its `tenant_id` names a tenant would
+verify clean, which is the one disagreement the column exists to make visible. The mutant for it is
+re-derivation at verify, watched reddening two tests by name. **And the platform arm is unreachable
+from the ledger's own writer**, because `worm_ledger` declares a `NOT NULL` tenant, so the only thing
+in the tree that pins `platform`'s rendering is a golden record put there for it, until WRM-03 chains
+the nullable-tenant table. That is ISO-04's shape named rather than hidden.
 
 **Extended 2026-09-18 by the referential-integrity pass**
 (`DECISION-2026-09-18-referential-integrity.md`), because that pass first proposed a rule this
@@ -1442,7 +1524,14 @@ readers in sol are named in WRM-05's mechanism.
 ## 6. Acceptance
 
 - Red first: `verify()` against a chain longer than any budget, asserting it currently answers
-  `{ ok: true }`. That is the gap.
+  `{ ok: true }`. That is the gap. **Met 2026-12-02, and the red-first half could not be sat in the
+  shape this line writes it**, which is worth the clause: `{ ok: true }` has no budget, so "a chain
+  longer than any budget" is not a state the old signature could be IN, and a spec asserting it would
+  have had to pass a budget the type did not take. What the red-first half was instead is the
+  compiler: `verify(tenantId?)` with `{ ok, checked, break? }` and two specs reading `.ok` off it, all
+  of which stopped compiling in the commit that landed the union, which is WRM-02's own "a compile
+  error at every consumer" arriving as the measurement. The green half is
+  `a chain longer than the row budget answers 'incomplete', not 'intact'`, by name.
 - `wormChecksum` is importable from `/audit`, and Conto's declared fallback compiles. **Met by the
   carry and not by this wave, recorded 2026-12-01**: ABI-06 deleted `/internal`, `/audit` publishes
   the function, and `etc/sol.audit.api.md` carries it at `:252`, so the clause "which does not
@@ -1500,16 +1589,30 @@ readers in sol are named in WRM-05's mechanism.
   the flag unset; and `check-worm-writer-scope-seam.mjs` goes red on a sol-side construction that
   passes anything other than `solActiveScope`.
 - The canonical golden is byte-equal, and reordering two fields in `CANONICAL_WORM_FIELDS` reddens it
-  while every chain spec stays green. Both halves are asserted.
+  while every chain spec stays green. Both halves are asserted. **Met 2026-12-02**, and the green half
+  is the one that had no subject before `ef8d232` carried the behavioural suite: the plant reddens the
+  golden and leaves all 948 other tests, the twenty-odd chain tests included, exactly where they were.
 - The golden's fixture carries a `seq` above `Number.MAX_SAFE_INTEGER` and a pair of rows differing
   only past 2^53, which requires `seq` to be a decimal string, and rendering `seq` through `Number`
-  reddens the golden.
+  reddens the golden. **Met 2026-12-02**, and it reddens a second thing the fixture cannot say: the
+  pair's own test, which until this commit asserted that the two records render IDENTICAL bytes and
+  now asserts that they differ.
 - Adding a column to `WormLedgerEntry` with a `canonical` disposition and a renderer, and leaving
   `CANONICAL_WORM_FIELDS` alone, fails the build at the set-equality assertion; adding the same column
   with no disposition entry fails it at `CHECKSUM_DISPOSITION`. The two are asserted separately
-  because one mutant that reddens both attributes its failure to neither.
+  because one mutant that reddens both attributes its failure to neither. **Met 2026-12-02 and the
+  separation had to be BUILT rather than observed**: the first cut of the first mutant added the
+  disposition without adding the column, which reddens the map at `TS2353` and the assertion at
+  `TS2322` in one compilation. The column is declared OPTIONAL on the entry now, so no literal moves
+  and the only thing that can object is the control under test; mutant 4 fails at `TS2322` alone,
+  mutant 5 at `TS1360` alone.
 - A row carrying a format id this build cannot render verifies as `unverifiable`, not `broken`, and so
-  does a row whose stored format id is not a member of `CANONICAL_FORMATS` at all.
+  does a row whose stored format id is not a member of `CANONICAL_FORMATS` at all. **Met 2026-12-02**,
+  with a third case this line did not ask for and the parser's own signature does: a `format` column
+  holding a non-string answers the same way rather than being coerced, because `String(1)` is `'1'`,
+  which IS a member, so a parser taking `string` would accept a numeric column as the format it is
+  not. And a FOURTH verdict of the same class, `unknown-chain-key`, which WRM-10's text column has for
+  the same reason and which WRM-08's list could not have named.
 - A 23505 on a second unique constraint surfaces on the first attempt rather than consuming three;
   boot fails when the ledger table has no constraint under the expected name; and passing the
   constraint name as a string literal at the retry call site reddens
@@ -1607,8 +1710,13 @@ readers in sol are named in WRM-05's mechanism.
 - **WRM-03's failure-posture recommendation is a judgement**, and section 8 puts it to the user because
   the opposite case is real: an audit write that must succeed is a stronger guarantee and a worse
   availability property.
-- **Nothing here was verified by planting a mutant**, including the claim that the triggers currently
-  reject an UPDATE.
+- **Nothing here was verified by planting a mutant when this document was written**, including the
+  claim that the triggers currently reject an UPDATE, which is still unplanted. What HAS been planted
+  since, and is listed so this bullet stops being read as covering the whole document: WRM-04's five
+  on 2026-12-01; the owner-scoped `INSERT` policy twice, as the state of the tree at `f909848` and as
+  a plant against the repaired renderer; WRM-08's field reorder, its `Number(seq)` rendering, its two
+  compile-time controls in isolation and its set-equality assertion in both directions; and WRM-10's
+  re-derivation at verify. WRM-01, WRM-03, WRM-05, WRM-06, WRM-07 and WRM-09 have none.
 - The claim that the AI package's fork "at least accepts a checkpoint seed" is taken from the
   inventory and was not re-read.
 - **WRM-01 to WRM-04 were written before the demand ledger was routed, and at that moment five rows this
@@ -1619,12 +1727,17 @@ readers in sol are named in WRM-05's mechanism.
   ordering is worth a reader's attention rather than being tidied away, because the first four
   invariants were derived from reading core and the last five were derived from what two satellites
   said they needed, and those are different evidence with different failure modes.
-- **Nothing in WRM-05 to WRM-09 was compiled, run or measured.** Every anchor in them is the demand ledger's
-  or the conto context pack's, carried forward, and the mechanisms are proposals whose mutants nobody
-  has planted. Two spellings in particular are unverified against `tsc` and the wave that lands them
-  owes the check: WRM-08's `as const satisfies Record<keyof WormLedgerEntry, ChecksumDisposition>`, whose
-  literal `kind` values have to survive the `satisfies` for the set-equality assertion to be
-  computable, and the set-equality assertion itself.
+- **Nothing in WRM-05 to WRM-09 was compiled, run or measured, AND WRM-08 IS NO LONGER IN THAT SET as
+  of 2026-12-02.** For WRM-05, WRM-06, WRM-07 and WRM-09 the sentence stands: every anchor in them is
+  the demand ledger's or the conto context pack's, carried forward, and the mechanisms are proposals
+  whose mutants nobody has planted. **WRM-08's two owed `tsc` checks are done and one of them
+  refuted the reason it was asked for.** The `as const satisfies Record<keyof WormLedgerEntry,
+  ChecksumDisposition>` compiles and its literal `kind` values do survive the `satisfies`, so the
+  set-equality assertion is computable from the map, which is what the check was for. The assertion
+  itself was written `[Exclude<A, B>] extends [never]` on the belief that the naked form inverts over
+  an empty `Exclude`; planted in all three states, it does not, because distribution needs a naked
+  type parameter. So the wrapper is defensive rather than load-bearing, the code says so, and the
+  cost of the belief was one paragraph written as a measurement before it was one.
 - **Nothing forces a table that carries immutability triggers into `IMMUTABLE_TABLES`.** The `Record`
   forces an observation for every member of the array; it does not force membership. For sol's own two
   tables the migration stub is generated from the array, so a table cannot get triggers from sol
@@ -1663,9 +1776,17 @@ readers in sol are named in WRM-05's mechanism.
   spelling inside sol and the doctor reports whether the seam is sol's own `solActiveScope` by
   identity. Both make it conspicuous. Neither makes it impossible, and branding the tenant id is
   refused in the invariant with the reason.
-- **WRM-08's golden does not exist yet.** Until the fixture is generated, the claim that today's
-  canonicaliser is stable is an assumption. The fixture is what converts it into a measurement, and
-  the day it is generated is the only day its contents are cheap to get wrong unnoticed.
+- **WRM-08's golden exists, and it has now MOVED once, deliberately.** This bullet said it did not
+  exist; `ef8d232` generated it over the carried canonicaliser on 2026-12-01 and the commit of
+  2026-12-02 regenerated it, because `seq` becoming a decimal string and `chain` joining the fields
+  are both serialisation changes and the fixture's whole purpose is that such a change is a reviewed
+  diff. What the two days bought is the pair: the first fixture is what the second one's diff is read
+  against, and a golden generated only after the change would have proved that nothing changed since
+  the change. **The limit the move exposes is the one the fixture cannot close**: a golden pins the
+  bytes of the rows it CARRIES, so a field every record leaves at one value is pinned at that value
+  only, and a renderer that ignored it would keep the fixture byte-equal. There is a test holding
+  every member of `CANONICAL_WORM_FIELDS` against the records in that direction now, and it is a test
+  rather than a type because the array cannot see what a fixture varies.
 - **WRM-08's disposition map forces a declaration, not a correct one.** A new column declared `excluded`
   with a careless reason is outside the checksum and compiles. The silent case is what the map removes.
 - **WRM-08 uses a compile-time construct the catalogue does not carry**, `Record<keyof Interface, V>` with
