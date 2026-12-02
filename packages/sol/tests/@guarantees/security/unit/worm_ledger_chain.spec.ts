@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import WormLedgerWriter, {
   WORM_LEDGER_COLUMNS,
   WormLedgerScopeError,
+  WormLedgerUnscopedError,
   WormLedgerWriteError,
   type WormDb,
   type WormLedgerRow,
@@ -10,6 +11,16 @@ import WormLedgerWriter, {
   type WormVerifyResult,
 } from '../../../../src/audit/worm_ledger_writer.js'
 import { CURRENT_CANONICAL_FORMAT, wormChecksum } from '../../../../src/audit/worm_canonical.js'
+import {
+  WORM_WRITE_SCOPE_KINDS,
+  unscopedAppendRefused,
+  type WormWriteScope,
+} from '../../../../src/audit/worm_write_scope.js'
+import { isCanonicalWormSeam, solActiveScope } from '../../../../src/audit/sol_active_scope.js'
+import {
+  __resetWormSeamReportForTests,
+  observedWormWriterSeams,
+} from '../../../../src/audit/unpublished/worm_seam_report.js'
 import type { WormChainKey } from '../../../../src/audit/worm_chain_key.js'
 import {
   __resetIsthmusCounters,
@@ -242,13 +253,35 @@ function unverifiable(
   return result
 }
 
-function writer(fake: FakeWormLedger, activeScopeTenantId?: () => string | undefined) {
+/**
+ * Construct a writer over a fake ledger.
+ *
+ * THE DEFAULTS ARE THE HELPER'S AND NOT THE TYPE'S, which is the distinction WRM-07 is about.
+ * `WormLedgerWriterDeps` requires both `activeScope` and `acknowledgeUnscopedAuditAppends`, so a
+ * construction that omits either does not compile, and the two defaults here reproduce what
+ * `writer(fake)` used to mean when the seam was optional: no scope, and that posture acknowledged.
+ * Every test below that is not ABOUT the posture therefore reads exactly as it did, and the ones that
+ * are pass both values explicitly.
+ */
+function writer(
+  fake: FakeWormLedger,
+  activeScope: () => WormWriteScope = () => ({ kind: 'unscoped' }),
+  acknowledgeUnscopedAuditAppends = true
+) {
   return new WormLedgerWriter({
     getDb: async () => fake.db(),
     connectionName: SHARED_CONNECTION,
     schemaName: SHARED_SCHEMA,
-    ...(activeScopeTenantId !== undefined ? { activeScopeTenantId } : {}),
+    activeScope,
+    acknowledgeUnscopedAuditAppends,
   })
+}
+
+function unscopedRefusalsReported(): number {
+  return (
+    snapshotIsthmusCounters().rejected.find((r) => r.id === 'guard.worm_unscoped_append_refused')
+      ?.value ?? 0
+  )
 }
 
 test.group('WORM ledger, the append-only hash chain', () => {
@@ -742,6 +775,8 @@ test.group('WORM ledger, fail-closed', () => {
       },
       connectionName: SHARED_CONNECTION,
       schemaName: SHARED_SCHEMA,
+      activeScope: () => ({ kind: 'unscoped' }),
+      acknowledgeUnscopedAuditAppends: true,
     })
     await assert.rejects(() => w.append(row()), /could not be written/)
     try {
@@ -754,7 +789,7 @@ test.group('WORM ledger, fail-closed', () => {
 
   test('an append whose tenant differs from the active scope is refused', async ({ assert }) => {
     const fake = new FakeWormLedger()
-    const w = writer(fake, () => 'other-tenant')
+    const w = writer(fake, () => ({ kind: 'scoped', tenantId: 'other-tenant' }))
     try {
       await w.append(row({ tenantId: 'tenant-1' }))
       assert.fail('expected a scope error')
@@ -762,5 +797,161 @@ test.group('WORM ledger, fail-closed', () => {
       assert.instanceOf(error, WormLedgerScopeError)
     }
     assert.lengthOf(fake.rows, 0)
+  })
+})
+
+/**
+ * WRM-07's four situations, the posture over the one of them that has a flag, and the two reports
+ * that make a host's choice visible.
+ *
+ * WHY THE POSTURE TABLE IS A TEST AND NOT A PATH THROUGH `append`. `unscopedAppendRefused` is a pure
+ * function of the scope and the acknowledgement, so the eight answers are asserted as a table rather
+ * than reached through eight writers over a fake ledger. That matters for the three members that are
+ * never refused: `bypass` and `platform` are admitted BY CONSTRUCTION, and a test that only exercised
+ * them through `append` would pass equally if they were admitted by accident, because an append that
+ * succeeds says nothing about which branch admitted it. The table says the refusal is false for them
+ * whatever the flag is, which is the claim.
+ */
+test.group('WORM ledger, WRM-07 the tenancy-scope seam', (group) => {
+  group.each.setup(() => {
+    __resetIsthmusCounters()
+    __resetWormSeamReportForTests()
+  })
+
+  test('the refusal is the `unscoped` member and the flag, and nothing else', ({ assert }) => {
+    const scopes: WormWriteScope[] = [
+      { kind: 'scoped', tenantId: 'tenant-1' },
+      { kind: 'unscoped' },
+      { kind: 'bypass', released: 'tenant-1' },
+      { kind: 'platform', session: 'session-1' },
+    ]
+    assert.deepEqual(
+      scopes.map((s) => s.kind),
+      [...WORM_WRITE_SCOPE_KINDS],
+      'the table covers every member of the published vocabulary, in its order'
+    )
+    assert.deepEqual(
+      scopes.map((s) => unscopedAppendRefused(s, false)),
+      [false, true, false, false],
+      'unacknowledged: only `unscoped` is refused'
+    )
+    assert.deepEqual(
+      scopes.map((s) => unscopedAppendRefused(s, true)),
+      [false, false, false, false],
+      'acknowledged: nothing is refused'
+    )
+  })
+
+  test('an unscoped append is refused, counted, and writes no row', async ({ assert }) => {
+    const fake = new FakeWormLedger()
+    const w = writer(fake, () => ({ kind: 'unscoped' }), false)
+    try {
+      await w.append(row({ tenantId: 'tenant-1' }))
+      assert.fail('expected the unscoped refusal')
+    } catch (error) {
+      assert.instanceOf(error, WormLedgerUnscopedError)
+      assert.notInstanceOf(
+        error,
+        WormLedgerWriteError,
+        'the refusal is about the caller, so it is not wrapped as a write failure'
+      )
+      assert.match(String((error as Error).message), /acknowledgeUnscopedAuditAppends/)
+    }
+    assert.lengthOf(fake.rows, 0)
+    assert.equal(unscopedRefusalsReported(), 1, 'the refusal is attributable rather than silent')
+  })
+
+  test('the same append with the flag set is written and not counted', async ({ assert }) => {
+    const fake = new FakeWormLedger()
+    const w = writer(fake, () => ({ kind: 'unscoped' }), true)
+    const entry = await w.append(row({ tenantId: 'tenant-1' }))
+    assert.equal(entry.seq, '1')
+    assert.lengthOf(fake.rows, 1)
+    assert.equal(unscopedRefusalsReported(), 0)
+  })
+
+  test('a bypass row is never refused, even with the flag unset', async ({ assert }) => {
+    // The one append this posture must never eat: `recordScopeBypass` writes exactly when the scope
+    // has been dropped, and `02-boundary.md` promises that row is never invisible.
+    const fake = new FakeWormLedger()
+    const w = writer(fake, () => ({ kind: 'bypass', released: 'tenant-1' }), false)
+    const entry = await w.append(row({ tenantId: 'tenant-1' }))
+    assert.equal(entry.seq, '1')
+    assert.equal(unscopedRefusalsReported(), 0)
+  })
+
+  test('a bypass row ABOUT another tenant is admitted with no comparison', async ({ assert }) => {
+    // WRM-10's own acceptance: a bypass row about tenant B written from tenant A's scope joins B's
+    // chain. A comparison here would refuse exactly that row.
+    const fake = new FakeWormLedger()
+    const w = writer(fake, () => ({ kind: 'bypass', released: 'tenant-a' }), false)
+    const entry = await w.append(row({ tenantId: 'tenant-b' }))
+    assert.equal(entry.tenantId, 'tenant-b')
+    assert.deepEqual(
+      entry.chain,
+      { kind: 'tenant', tenantId: 'tenant-b' },
+      'the chain is derived from the ROW and never from the write scope, which is what makes the ' +
+        'bypass row land in the chain it is about'
+    )
+  })
+
+  test('a platform row is never refused, even with the flag unset', async ({ assert }) => {
+    const fake = new FakeWormLedger()
+    const w = writer(fake, () => ({ kind: 'platform', session: 'session-1' }), false)
+    const entry = await w.append(row({ tenantId: 'tenant-1' }))
+    assert.equal(entry.seq, '1')
+    assert.equal(unscopedRefusalsReported(), 0)
+  })
+
+  test('a scoped append whose tenant matches is written', async ({ assert }) => {
+    const fake = new FakeWormLedger()
+    const w = writer(fake, () => ({ kind: 'scoped', tenantId: 'tenant-1' }), false)
+    const entry = await w.append(row({ tenantId: 'tenant-1' }))
+    assert.equal(entry.seq, '1')
+  })
+
+  test('the seam report answers `undefined` before any writer is constructed', ({ assert }) => {
+    // The three-state answer rather than a boolean: "no writer was built here" is not "the seam is
+    // fine", and a doctor line that said the second over the first would publish a measurement
+    // nobody made.
+    assert.isUndefined(observedWormWriterSeams())
+  })
+
+  test('the report names a host seam as not canonical and sol own as canonical', ({ assert }) => {
+    const fake = new FakeWormLedger()
+    const echo: () => WormWriteScope = () => ({ kind: 'scoped', tenantId: 'tenant-1' })
+    writer(fake, echo)
+    const afterEcho = observedWormWriterSeams()
+    assert.isDefined(afterEcho)
+    assert.equal(afterEcho?.total, 1)
+    assert.deepEqual(afterEcho?.seams.map(isCanonicalWormSeam), [false])
+
+    writer(fake, solActiveScope)
+    const afterBoth = observedWormWriterSeams()
+    assert.equal(afterBoth?.total, 2)
+    assert.deepEqual(
+      afterBoth?.seams.map(isCanonicalWormSeam),
+      [false, true],
+      'identity and not shape: the echo answers the same union and is still not sol own seam'
+    )
+  })
+
+  test('a wrapper around the canonical seam is not canonical', ({ assert }) => {
+    // The residue WRM-07 admits: a wrapper may return anything, so reporting it as canonical would
+    // be the inert-guard answer. `===` is what makes this unforgeable from outside the module.
+    const fake = new FakeWormLedger()
+    writer(fake, () => solActiveScope())
+    assert.deepEqual(observedWormWriterSeams()?.seams.map(isCanonicalWormSeam), [false])
+  })
+
+  test('the report counts constructions it did not inspect rather than dropping them', ({
+    assert,
+  }) => {
+    const fake = new FakeWormLedger()
+    for (let i = 0; i < 11; i++) writer(fake, () => ({ kind: 'unscoped' }))
+    const observed = observedWormWriterSeams()
+    assert.equal(observed?.total, 11)
+    assert.equal(observed?.seams.length, 8, 'the cap, so a diagnostic cannot leak closures')
+    assert.equal(observed?.dropped, 3, 'and what it could not inspect is a number, not a silence')
   })
 })

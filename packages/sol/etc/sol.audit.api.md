@@ -239,6 +239,9 @@ export const IMMUTABLE_TABLES: readonly ["tenant_audit_logs", "worm_ledger"];
 export type ImmutableTable = (typeof IMMUTABLE_TABLES)[number];
 
 // @public
+export function isCanonicalWormSeam(seam: () => WormWriteScope): boolean;
+
+// @public
 export function isImmutableTable(relation: string): relation is ImmutableTable;
 
 // @public @deprecated
@@ -350,6 +353,9 @@ export function renderAuditChainInstall(runtimeRoles?: readonly string[]): reado
 export function renderChainKey(chain: WormChainKey): string;
 
 // @public
+export function solActiveScope(): WormWriteScope;
+
+// @public
 export function stableStringify(value: unknown): string;
 
 // @public
@@ -388,6 +394,9 @@ export interface TenantAuditLogPage {
 }
 
 // @public
+export function unscopedAppendRefused(scope: WormWriteScope, acknowledged: boolean): boolean;
+
+// @public
 export const WORM_CHAIN_KINDS: readonly ["tenant", "platform"];
 
 // @public
@@ -398,6 +407,9 @@ export const WORM_LEDGER_TABLE = "worm_ledger";
 
 // @public
 export const WORM_VERDICT_KINDS: readonly ["intact", "empty", "broken", "incomplete", "unverifiable"];
+
+// @public
+export const WORM_WRITE_SCOPE_KINDS: readonly ["scoped", "unscoped", "bypass", "platform"];
 
 // @public
 export interface WormAnchor {
@@ -472,6 +484,13 @@ export class WormLedgerScopeError extends Error {
 }
 
 // @public
+export class WormLedgerUnscopedError extends Error {
+    constructor(message: string);
+    // (undocumented)
+    readonly code = "E_WORM_LEDGER_UNSCOPED_REFUSED";
+}
+
+// @public
 export class WormLedgerWriteError extends Error {
     constructor(message: string, options?: {
         cause?: unknown;
@@ -492,7 +511,8 @@ export class WormLedgerWriter {
 
 // @public (undocumented)
 export interface WormLedgerWriterDeps {
-    activeScopeTenantId?: () => string | undefined;
+    acknowledgeUnscopedAuditAppends: boolean;
+    activeScope: () => WormWriteScope;
     connectionName: string;
     getDb: () => Promise<WormDb>;
     schemaName: string;
@@ -541,6 +561,23 @@ export type WormVerifyResult = {
     readonly reason: 'unknown-canonical-format' | 'unknown-chain-key';
     readonly stored: unknown;
 };
+
+// @public
+export type WormWriteScope = {
+    readonly kind: 'scoped';
+    readonly tenantId: string;
+} | {
+    readonly kind: 'unscoped';
+} | {
+    readonly kind: 'bypass';
+    readonly released: string;
+} | {
+    readonly kind: 'platform';
+    readonly session: PlatformSessionId;
+};
+
+// @public
+export type WormWriteScopeKind = (typeof WORM_WRITE_SCOPE_KINDS)[number];
 
 // (No @packageDocumentation comment for this package)
 

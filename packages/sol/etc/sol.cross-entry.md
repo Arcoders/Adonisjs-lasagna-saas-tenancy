@@ -28,6 +28,7 @@
 | `./audit` | `PlatformGrant` | `src/types/platform_grants.ts` | `./types` | signature |
 | `./audit` | `PlatformPrincipal` | `src/types/platform_session.ts` | `./types` | signature |
 | `./audit` | `PlatformReadTransaction` | `src/types/platform_session.ts` | `./types` | signature |
+| `./audit` | `PlatformSessionId` | `src/types/platform_session.ts` | `./types` | signature |
 | `./audit` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
 | `./audit` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |
 | `./events` | `BackupMetadata` | `src/types/backup.ts` | `./types` | signature |

@@ -108,6 +108,11 @@
    "id": "WRM-09",
    "hash": "f24d32cb7337f51f",
    "reason": "the block records that it landed on 2026-12-02 and carries three measurements that narrow or correct its own text, none of which changes what it requires. Two of its four scan clauses are narrower than it writes them, because run over `code` as well the gate reported eleven violations of which ten were not PostgreSQL at all, `code` being Node's universal error property, and declaring ten rows on the first run of a rule about PostgreSQL is the allowlist-on-day-one shape WRM-05's own scan records avoiding; the eleventh was real and is repaired. The boot check is split into a pure verdict and a catalog read, which is what gives its three refusals witnesses in a tree with no integration tier, and it needed a FOURTH outcome the block does not have: a read that fails is none of the three states it refuses on, so it warns rather than refusing or passing. And one plant SURVIVED, the deletion of the writer's emission for the unattributed 23505, which is the one arm of the fail posture that can regress in silence and had no witness at all; four tests read the counter now. Editorial rather than a record because the round-and-record loop is closed by the user's decision of 2026-11-07"
+  },
+  {
+   "id": "WRM-07",
+   "hash": "766f631f4839a2da",
+   "reason": "the block records that it landed on 2026-12-02 and carries five divergences the code made true, none of which changes what the invariant requires. Three are this tree rather than the design: there is no TenantId brand here so both members carry a string; `withTenantScope` is the Lucid model MIXIN at scoping.ts:139 and holds no id, so the canonical seam reads tenancy.currentScope() and tenancy.currentId(), the accessors SCP-01 landed; and \"the writer imports only node: builtins\" was false of the carried body before this invariant touched it, since it imports five sibling modules, so the property the premise was reaching for was MEASURED instead and holds, the built audit entry, tenancy, scoping and the writer all importing cleanly in a bare node process. The fourth is an addition the block does not have: the scan landed with four rules and rule 4 holds the DECLARATION required, because the compiler enforces requiredness at every construction and never at the declaration, so one question mark restores the carried hole in every host at once with every construction still compiling. The fifth is the doctor: nothing registers a writer with sol, so the writer reports its seam to a module that imports nothing and the check compares, which also records that the report answers three ways and not two. Editorial rather than a record because the round-and-record loop is closed by the user's decision of 2026-11-07"
   }
  ],
  "hashes": {
@@ -428,7 +433,7 @@
    "provenance": null
   },
   "WRM-07": {
-   "hash": "a9c5c440f3e993a1",
+   "hash": "766f631f4839a2da",
    "provenance": "2026-09-16"
   },
   "WRM-08": {

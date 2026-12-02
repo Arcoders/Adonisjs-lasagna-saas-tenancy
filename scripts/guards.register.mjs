@@ -520,6 +520,28 @@ export const REGISTER = [
     why: "runs every mutant campaign's --dry-run and holds the thirteen against a floor, so a campaign that has stopped measuring what it names is a red run rather than a line somebody reads. 32 self-test cases, and the three campaigns of 2026-10-31 gained the flag in the same commit",
   },
   {
+    file: 'check-worm-writer-scope-seam.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // FLIPPED FROM THE AWAITED ROW `65bcadb` WROTE ONE COMMIT AGO, and the decision that row
+    // recorded in advance survived contact with the guard: the subject is `packages/sol/src` and not
+    // the tests, because the invariant's own mutants need eleven constructions with a seam that is
+    // deliberately not `solActiveScope` and a rule over the test tree would redden the witnesses it
+    // exists to protect.
+    //
+    // RULE 1 IS THE INVARIANT'S OWN AND ITS SUBJECT IS EMPTY, which is declared rather than left for
+    // the next reader. `packages/sol/src` holds no `new WormLedgerWriter`: the writer is published
+    // and a host constructs it. So rule 1 cannot go red here until WRM-03 makes `AuditLogService`
+    // hold one, and the gate is worth running today because rules 2, 3 and 4 have subjects.
+    //
+    // RULE 4 IS THE ONE THE COMPILER CANNOT DO, and it is why this is not a placeholder. The
+    // mechanism is that the seam is REQUIRED, which the compiler enforces at every construction and
+    // never at the declaration: one `?` added to `activeScope` restores the carried hole in every
+    // host at once, every construction still compiles, every test still passes, and the only thing
+    // that moves is one character in a golden nobody must read as a security change.
+    why: "WRM-07's scan, four rules over `packages/sol/src` and `packages/sol/tests`. Rule 1: a construction of `WormLedgerWriterDeps` inside sol passes the identifier `solActiveScope` and nothing else, so sol's own call sites cannot answer the question with a value they already hold; a local alias and a closure calling through are both reported, which is stronger than the invariant asks and is correct, since a wrapper may return anything. Rule 2 is about the MECHANISM rather than a spelling: `isCanonicalWormSeam` must compare with `===` against the single declaration of `solActiveScope`, because a check reading a function's name or a property a host could set reports canonical for a seam that answers anything, which is inert-guard form two one layer up from the echo this invariant is about. Rule 3 forbids the carried spelling `activeScopeTenantId` anywhere in sol including the tests, since it is dead in both directions and a spec reaching for it would be a spec of the hole. Rule 4 holds both deps fields REQUIRED. 20 self-test cases, each with its opposite beside it. What it cannot do: a deps object assembled across statements is invisible to a property-position scan, which leaves which VALUE the field gets rather than whether it is there, and nothing here reaches a host's own package, which is the residue WRM-07 names and the doctor's identity line reports",
+  },
+  {
     file: 'check-worktree-eol.mjs',
     state: ACTIVE,
     selfTest: true,
@@ -1079,12 +1101,6 @@ export const REGISTER = [
   // against it, which is the reason ABI-03 has no row either and which that comment states at the
   // head of this section. Both clauses land inside wave 8, so what the scan gets is an ACTIVE row in
   // the commit that writes it, under whatever name that commit chooses.
-  {
-    file: 'check-worm-writer-scope-seam.mjs',
-    state: AWAITED,
-    wave: 8,
-    why: "WRM-07's scan: no construction of `WormLedgerWriterDeps` inside sol answers the tenancy-scope seam with anything but `solActiveScope`, so sol's own call sites cannot quietly answer the question with a value they already hold. It is awaited rather than written because the type it judges does not exist yet: `worm_ledger_writer.ts:253` still declares `activeScopeTenantId?: () => string | undefined`, the optional seam whose three situations WRM-07 splits into a required closed union, and a scan over the successor's call sites would have no successor to find. The subject is `packages/sol/src` and NOT the tests, which is a decision this row records before the guard is written so it cannot be read later as an allowlist: the invariant's own third and fourth mutants construct the writer with a seam that is deliberately not `solActiveScope`, so a rule covering the test tree would go red over the witnesses it exists to protect, which is what `check-ai-entrykey-no-joiner.mjs` measured about widening a subject until the repair is a violation",
-  },
   {
     file: 'check-no-trigger-catalog-query-outside-reader.mjs',
     state: AWAITED,

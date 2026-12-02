@@ -378,9 +378,18 @@ export interface PluginReadOnlyConfig {
  *
  * ISO-09 writes it as "the config type's own keys that begin `acknowledge`", and it is derived rather
  * than written as a union so that a flag an invariant names and the configuration does not carry is a
- * compile error. There are two today, {@link MultitenancyConfig.acknowledgeNoMembershipGate} from
- * `05-identity.md`'s IDN-01 and {@link MultitenancyConfig.acknowledgeNoBackofficeBackstop} from
- * ISO-09, and a third joins this type by being added to the interface below and nowhere else.
+ * compile error. A flag joins this type by being added to the interface below and nowhere else:
+ * {@link MultitenancyConfig.acknowledgeNoMembershipGate} from `05-identity.md`'s IDN-01,
+ * {@link MultitenancyConfig.acknowledgeNoBackofficeBackstop} from ISO-09,
+ * {@link MultitenancyConfig.acknowledgeServingRoleOwnsAuditChain} from `06-isolation.md`'s ISO-15 and
+ * {@link MultitenancyConfig.acknowledgeUnscopedAuditAppends} from `13-audit-worm.md`'s WRM-07.
+ *
+ * THE COUNT THAT USED TO SIT HERE IS GONE AND THE REASON IS WHY THIS TYPE IS DERIVED AT ALL. This
+ * paragraph read "there are two today" while the interface carried three, having gone stale the day
+ * ISO-15's flag landed: a hand-written number beside a mechanism that computes the same thing is the
+ * lagging indicator `CLAUDE.md`'s opening section is about, one scope smaller. The members are named
+ * instead, each with the invariant that asks for it, because a reader who wants the count can read
+ * the type.
  *
  * IT IS DECLARED HERE AND NOT BESIDE ITS READER, which is where ISO-05 first put it and where
  * ABI-08's ledger showed the cost. `isolation/plane_row_scope.ts` is published from `/isolation`, so
@@ -516,6 +525,32 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
    * before its closing round found it.
    */
   acknowledgeServingRoleOwnsAuditChain?: boolean
+
+  /**
+   * WRM-07's flag: this deployment writes audit rows with no tenancy scope and knows it.
+   *
+   * WHAT IT ADMITS, in the words of the state it names. The chain writer's seam answers one of four
+   * situations and `{ kind: 'unscoped' }` is the one the default refuses, which is section 8's
+   * decision 4 of `13-audit-worm.md` taken as recommended. The cost of that default is stated there
+   * and is worth repeating where a host meets it: every scheduled job, every CLI command and every
+   * migration that writes an audit row is unscoped, so this is not an exotic state and the refusal is
+   * a real operational choice. A host either passes a scope at those call sites or sets this, and the
+   * doctor lists it beside the seam it found.
+   *
+   * WHAT IT DOES NOT COVER, by construction and not by omission. `{ kind: 'bypass' }` and
+   * `{ kind: 'platform' }` are never refused whatever this says, because each is the record of a
+   * cross-tenant access that `02-boundary.md` promises is never invisible: a fail-closed default over
+   * them would turn that promise into an event, which is what WRM-04 exists to prevent. A row whose
+   * tenant disagrees with an active scope is never admitted by this flag either, because that is a
+   * caller bug rather than a posture.
+   *
+   * THE COUNTER-ARGUMENT IS RECORDED RATHER THAN ANSWERED: a flag every host sets on day one means
+   * nothing, which is a fair description of what happens to acknowledgement flags. It is still
+   * stronger than the state it replaces, where the same posture was reached by omitting a field, and
+   * the doctor's identity report on the seam is what keeps the third option, answering `scoped` with
+   * the row's own tenant, from being the quiet way around the decision.
+   */
+  acknowledgeUnscopedAuditAppends?: boolean
 
   tenantHeaderKey: string
   baseDomain: string

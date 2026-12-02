@@ -66,8 +66,18 @@ export const LEDGER = 'packages/sol/config-readers.ledger.json'
  * matching would leave this gate green over nothing, and a subject that can quietly become empty is
  * the shape `check-evidence-corpus.mjs` rule 9 exists for. It read 36 when this gate landed, which
  * is after `impersonation` and `compliance` were removed and before anything else moves.
+ *
+ * IT MOVED TO 37 ON 2026-12-02, which is the equality working rather than an inconvenience.
+ * `13-audit-worm.md`'s WRM-07 adds `acknowledgeUnscopedAuditAppends` to the top level, where it has
+ * to live because `AcknowledgementFlag` is `Extract<keyof MultitenancyConfig, 'acknowledge${string}'>`
+ * and reads the top-level keys, and this gate refused the run until the number moved in the same
+ * diff. That is the whole value of holding it in both directions: a field added to sol's published
+ * configuration cannot arrive without a reviewer seeing a second line about it, and the gate told
+ * the truth about which of its two failure modes had happened rather than making the author guess.
+ * The field's reader is `health/unpublished/worm_scope_seam_check.ts`, which is why it is not in the
+ * ledger beside the three blocks that have none.
  */
-export const SUBJECT_FLOOR = 36
+export const SUBJECT_FLOOR = 37
 
 /**
  * Sources that are not readers.

@@ -508,6 +508,39 @@ export const ISTHMUS_REGISTRY = [
     reviewed: '2026-12-02',
     nextReview: '2027-06-02',
   },
+  {
+    // WRM-07'S FAIL-CLOSED REFUSAL, AND THE REASON IT NEEDS A ROW IS THE CLASS IT REFUSES. The
+    // writer's seam answers one of four situations and `unscoped` is the only one the default
+    // refuses, which is section 8's decision 4. What makes that decision operable rather than merely
+    // taken is that the refusal is ATTRIBUTABLE: every scheduled job, CLI command and migration that
+    // writes an audit row is in the `unscoped` state, so on a host that has not set the flag the
+    // refusal is a legitimate class of append being rejected, and an operator needs to see which
+    // ones rather than discover it from a job that stopped recording.
+    //
+    // `high` AND NOT `warn`, which is the distinction `audit.sink_write_failed` two rows up makes in
+    // the other direction. That row is `warn`-adjacent reasoning about a write that failed beside a
+    // successful operation; this is the audit floor REFUSING a row, so after it there is no record of
+    // whatever the job did. The posture is deliberate and the host can decline it, which is why this
+    // is not `critical`: a configuration a host chose is not an incident.
+    //
+    // `failMode: 'closed'` BECAUSE THE APPEND IS REFUSED, which is the one place in this file where
+    // that word is literal: the event is emitted on the path that throws, so the guard and the
+    // refusal are the same decision rather than a report beside one.
+    id: 'guard.worm_unscoped_append_refused',
+    pillar: 'audit',
+    bugClass: 'unscoped-chain-append',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:audit:worm:unscoped_append_refused',
+    severity: 'high',
+    evidence: {
+      kind: 'invariant',
+      ref: "an append made with no tenancy scope is refused unless the host set `acknowledgeUnscopedAuditAppends`, and the refusal names the row so a legitimate job's appends are visible rather than silently absent",
+    },
+    guardFile: 'src/audit/worm_ledger_writer.ts',
+    reviewed: '2026-12-02',
+    nextReview: '2027-06-02',
+  },
 ] as const satisfies readonly IsthmusRegistryEntryShape[]
 
 /** Compile-time id union: emitIsthmusEvent(id) cannot reference an unregistered guard. */

@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { qualifyBackofficeTable } from '../isolation/backoffice_table.js'
 import { emitIsthmusEvent } from '../isthmus/audit.js'
 import { PG_RETRYABLE_CONSTRAINTS, retryOnConstraint } from '../isolation/pg_error.js'
+import { assertNever } from '../sdk/assert_never.js'
 import { WORM_LEDGER_TABLE } from './immutable_tables.js'
+import { recordWormWriterSeam } from './unpublished/worm_seam_report.js'
+import { unscopedAppendRefused, type WormWriteScope } from './worm_write_scope.js'
 import { chainKeyOf, parseChainKey, renderChainKey } from './worm_chain_key.js'
 import { wormAppendFunction, wormTailFunction } from './unpublished/worm_append.js'
 import type { WormChainKey } from './worm_chain_key.js'
@@ -232,6 +235,26 @@ export class WormLedgerScopeError extends Error {
   }
 }
 
+/**
+ * WRM-07's fail-closed refusal: an append made with no tenancy scope on a host that has not
+ * acknowledged that posture.
+ *
+ * IT IS A SECOND CLASS AND NOT A SECOND MESSAGE ON THE ONE ABOVE, because the two conditions are
+ * different facts and WRM-04 is this document's own record of what folding two into one costs. A
+ * mismatch means the caller is inside a scope and wrote a row about another tenant, which is a bug in
+ * the caller. This means there is no scope at all, which is ordinary for a cron job and is a POSTURE
+ * the host declines with `acknowledgeUnscopedAuditAppends`. A caller that wants to distinguish them,
+ * and `AuditLogService` will when WRM-03 routes sol's own rows through this writer, cannot do it from
+ * one `code`.
+ */
+export class WormLedgerUnscopedError extends Error {
+  readonly code = 'E_WORM_LEDGER_UNSCOPED_REFUSED'
+  constructor(message: string) {
+    super(message)
+    this.name = 'WormLedgerUnscopedError'
+  }
+}
+
 export interface WormLedgerWriterDeps {
   /** Resolve the Lucid db manager, for the backoffice connection + raw queries. */
   getDb: () => Promise<WormDb>
@@ -245,12 +268,36 @@ export interface WormLedgerWriterDeps {
    */
   schemaName: string
   /**
-   * The active tenancy scope id (the satellite ContextSeal). Raw queries bypass
-   * the kernel ContextSeal, so the writer re-asserts the row tenant equals the
-   * active scope. Absent, or returning undefined (a background job), trusts the
-   * caller-supplied tenant.
+   * WRM-07's seam: what scope this append is being made in, as one of four STATEMENTS.
+   *
+   * IT IS REQUIRED, AND THAT IS THE INVARIANT. The carried field was
+   * `activeScopeTenantId?: () => string | undefined`, consumed by a comparison whose docblock said
+   * that an absent answer "trusts the caller-supplied tenant": a host that never wired the seam, a
+   * cron job with no scope, and a caller that dropped the scope on purpose all arrived as the same
+   * `undefined` and all three got the most trusting of the three treatments. Required under `strict`,
+   * the field can be neither omitted nor satisfied with an explicit `undefined`, and
+   * {@link WormWriteScope} has no member meaning "I have no answer", so the unwired seam has no
+   * representation left rather than a default.
+   *
+   * SOL SHIPS THE ANSWER IT WANTS WIRED, `solActiveScope`, and does not import it here: this module
+   * is published and constructible in a process that has booted no application, and the scope reader
+   * is not. `check-worm-writer-scope-seam.mjs` forbids any construction inside sol from passing
+   * anything else, and the doctor reports by reference identity which seam a host wired.
    */
-  activeScopeTenantId?: () => string | undefined
+  activeScope: () => WormWriteScope
+  /**
+   * Whether this host has acknowledged appends made with no tenancy scope, which is
+   * `MultitenancyConfig.acknowledgeUnscopedAuditAppends` and the only posture the four members
+   * above admit a flag for.
+   *
+   * IT IS A REQUIRED BOOLEAN AND NOT AN OPTIONAL ONE, for the same reason as the seam: an omitted
+   * acknowledgement and a declined one are the same state, and this invariant exists because the two
+   * were reached by omitting a field. `false` is the fail-closed posture WRITTEN DOWN, which is what
+   * section 8's decision 4 asks for, and the cost of that default is real rather than theoretical:
+   * every scheduled job, CLI command and migration that writes an audit row is in the `unscoped`
+   * state, so a host either passes a scope or says in its configuration that it will not.
+   */
+  acknowledgeUnscopedAuditAppends: boolean
 }
 
 // `stableStringify`, `canonicalWormFields` and `wormChecksum` moved to `worm_canonical.ts` with
@@ -327,6 +374,11 @@ export default class WormLedgerWriter {
     this.#table = qualifyBackofficeTable(deps.schemaName, WORM_LEDGER_TABLE)
     this.#tail = wormTailFunction(deps.schemaName)
     this.#append = wormAppendFunction(deps.schemaName)
+    // WRM-07's doctor line needs a subject and nothing registers a writer with sol, so the writer
+    // reports what it was handed. The report module imports nothing: judging the seam means naming
+    // `solActiveScope`, which reads the live scope, and importing that here would put the scope
+    // reader back inside the graph of the one module that must stay constructible without an app.
+    recordWormWriterSeam(deps.activeScope)
   }
 
   /**
@@ -335,20 +387,68 @@ export default class WormLedgerWriter {
    * on any write failure; the caller treats the throw as fail-closed.
    */
   async append(row: WormLedgerRow): Promise<WormLedgerEntry> {
-    const active = this.deps.activeScopeTenantId?.()
-    if (active !== undefined && active !== row.tenantId) {
-      throw new WormLedgerScopeError(
-        'Refusing a WORM ledger append: the row tenant does not match the active tenancy scope.'
-      )
-    }
+    this.#admitScope(row)
 
     try {
       const db = await this.deps.getDb()
       const client = db.connection(this.deps.connectionName)
       return await this.#appendChained(client, row)
     } catch (error) {
-      if (error instanceof WormLedgerScopeError) throw error
       throw new WormLedgerWriteError('The WORM ledger row could not be written.', { cause: error })
+    }
+  }
+
+  /**
+   * WRM-07's four situations, each answered once.
+   *
+   * IT IS A CLOSED `switch` WITH `assertNever` and not a chain of guards, so a fifth member of
+   * {@link WormWriteScope} does not compile until this function says what it does. That is the half
+   * the carried comparison could not have: one `undefined` meant three things, so there was no
+   * fourth case to be missing.
+   *
+   * IT RUNS BEFORE THE `try` AND THAT IS DELIBERATE. A refusal here is about the CALLER and not about
+   * the write, so wrapping it in {@link WormLedgerWriteError} would tell a caller its database
+   * failed. The carried body did the same thing and then re-threw the scope error from inside the
+   * catch, a defensive arm that could never fire because the throw was already above the `try`; it is
+   * gone rather than kept, since a guard for an impossible state is a line a reader has to disprove.
+   *
+   * ONLY `unscoped` CONSULTS THE FLAG, and the other three are never refused by construction.
+   * `scoped` is compared, because a caller inside tenant A's scope writing a row about tenant B is a
+   * bug the comparison exists to catch. `bypass` is admitted with NO comparison, because the row is
+   * the record of the scope having been dropped and WRM-10's own acceptance has a bypass row about
+   * tenant B written from tenant A's scope joining B's chain. `platform` is admitted for the reason
+   * section 8's decision 8 gives: it is the record of an access across tenants, so refusing it would
+   * hide the one thing this document keeps visible.
+   */
+  #admitScope(row: WormLedgerRow): void {
+    const scope = this.deps.activeScope()
+    switch (scope.kind) {
+      case 'scoped':
+        if (scope.tenantId !== row.tenantId) {
+          throw new WormLedgerScopeError(
+            `Refusing a WORM ledger append: the row names tenant ${row.tenantId} and the active ` +
+              `tenancy scope is tenant ${scope.tenantId}. A row about another tenant written from ` +
+              `inside one tenant's scope is a caller bug, not a posture, so there is no flag for it.`
+          )
+        }
+        return
+      case 'unscoped': {
+        if (!unscopedAppendRefused(scope, this.deps.acknowledgeUnscopedAuditAppends)) return
+        emitIsthmusEvent('guard.worm_unscoped_append_refused', {
+          metadata: { table: WORM_LEDGER_TABLE, tenant: row.tenantId, action: row.action },
+        })
+        throw new WormLedgerUnscopedError(
+          `Refusing a WORM ledger append made with no tenancy scope. Every scheduled job, CLI ` +
+            `command and migration that writes an audit row is in this state, so this is a posture ` +
+            `and not a bug: pass a scope, or set \`acknowledgeUnscopedAuditAppends\` in sol's ` +
+            `configuration, which the doctor then lists. The row named tenant ${row.tenantId}.`
+        )
+      }
+      case 'bypass':
+      case 'platform':
+        return
+      default:
+        return assertNever(scope, 'WORM write scope')
     }
   }
 

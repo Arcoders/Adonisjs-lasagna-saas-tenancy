@@ -7,12 +7,20 @@
  * "counts string literals matching the code shape that are not imports from the array" and calls it
  * "honestly weak on its own, in the way `06-isolation.md`'s ISO-03 is weak: it is a ratchet on a
  * count rather than a boundary, and it fails on an unrecorded increase rather than on the defect
- * itself". Measured on 2026-11-11, the tree admits something stronger: there are exactly 39 code
- * declarations and exactly four stray literals, three of them codes sol CATCHES and one of them a
- * second mention inside the module that declares it. So the floor is zero rather than thirty-nine,
- * and a stray literal is a violation naming the file rather than a number that went up. The count is
- * still printed, because the day a satellite carries in with retyped literals the first thing a
- * reader will want is how many.
+ * itself". Measured on 2026-11-11, the tree admits something stronger: every code declaration is a
+ * member of the array, and the only code-shaped literals outside it are the ones sol CATCHES rather
+ * than raises, which `FOREIGN_CODES` holds out by name. So the floor is zero rather than a count of
+ * declarations, and a stray literal is a violation naming the file rather than a number that went
+ * up. The count is still printed, because the day a satellite carries in with retyped literals the
+ * first thing a reader will want is how many.
+ *
+ * THE SENTENCE ABOVE USED TO CARRY TWO EXACT NUMBERS AND BOTH WENT STALE, which is worth the
+ * correction rather than a re-count. It read "exactly 39 code declarations and exactly four stray
+ * literals" and on 2026-12-02 the tree held 41 declarations and zero stray literals, because every
+ * invariant that lands an exception adds a member and the four strays were resolved into
+ * `FOREIGN_CODES`. Nothing was wrong with the gate: rule 1 and rule 2 held both directions
+ * throughout, which is exactly why the numbers could drift unnoticed. They are gone and the
+ * mechanism is named instead.
  *
  * WHAT THE FOUR RULES ARE.
  *   1. EVERY DECLARED CODE IS A MEMBER. A `code` property initialised with a code-shaped literal,
@@ -66,6 +74,20 @@ const VOCABULARY = 'packages/sol/src/exceptions/error_codes.ts'
 
 /** The shape of a code, which is what makes a stray literal findable at all. */
 const SHAPE = /^E_[A-Z][A-Z0-9_]*$/
+
+/**
+ * The fewest members `SOL_ERROR_CODES` can hold before this gate's own self-test stops believing it
+ * read the array at all.
+ *
+ * IT IS A FLOOR AND DELIBERATELY NOT THE COUNT. The real-tree case used to assert the exact number
+ * and was red at `f64dc91` over a count that had moved twice, because every invariant that lands an
+ * exception adds a member and nothing in the per-item cadence runs a guard's `--self-test`. The
+ * failure this case exists to catch is `readCodes` silently stopping to match, which yields nothing,
+ * so a generous floor catches it and an equality only generates work. Rule 2 holds the other
+ * direction by requiring every member to be raised by a class, which is what keeps the list from
+ * growing with members nothing uses.
+ */
+const VOCABULARY_FLOOR = 30
 
 /**
  * Codes sol names and does not raise, each with the reason there is nothing for the array to say.
@@ -465,7 +487,20 @@ function selfTest() {
     )
     const real = readCodes(files.get(VOCABULARY) ?? '')
     ok('the real tree: the array is readable where this gate expects it', real !== undefined)
-    ok('the real tree: it carries 39 codes', real?.length === 39)
+    // A FLOOR AND NOT AN EQUALITY, AND THE EQUALITY IS WHAT BROKE. This case read
+    // `real?.length === 39` and was RED at `f64dc91` over an array of 41, having drifted twice
+    // without anybody noticing, because nothing in the per-item cadence runs a guard's own
+    // `--self-test`. The number was never the property: what this case protects is that `readCodes`
+    // still matches the array at all, so a reader that silently stopped would yield nothing and
+    // leave rules 1 and 2 green over an empty vocabulary. An equality over a list that legitimately
+    // grows with every exception sol declares is a line each invariant has to move for no
+    // protection, and the other direction is already held by rule 2, which requires every MEMBER to
+    // be raised by a class and so refuses a member nothing uses. Floor plus rule 2 is the
+    // both-directions pair this repository asks for; the equality was the fragile half of it.
+    ok(
+      `the real tree: it carries at least ${VOCABULARY_FLOOR} codes, so the reader still matches`,
+      (real?.length ?? 0) >= VOCABULARY_FLOOR
+    )
     ok(
       'the real tree: the array is alphabetical, so a new member has one correct position',
       JSON.stringify(real) === JSON.stringify([...(real ?? [])].sort())

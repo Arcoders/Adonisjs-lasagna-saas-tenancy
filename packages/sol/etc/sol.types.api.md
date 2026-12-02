@@ -197,6 +197,7 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
     acknowledgeNoBackofficeBackstop?: boolean;
     acknowledgeNoMembershipGate?: boolean;
     acknowledgeServingRoleOwnsAuditChain?: boolean;
+    acknowledgeUnscopedAuditAppends?: boolean;
     authorizeTenantAccess?: TenantAccessAuthorizer;
     // (undocumented)
     backofficeConnectionName: string;

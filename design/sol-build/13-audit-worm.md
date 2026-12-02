@@ -573,7 +573,34 @@ declares `activeScope: () => WormWriteScope` as a required field, where `WormWri
 `{ kind: 'scoped'; tenantId: TenantId } | { kind: 'unscoped' } | { kind: 'bypass'; released: TenantId }`.
 Sol also ships `solActiveScope`, the canonical implementation reading `withTenantScope`'s current id,
 because the seam must stay injectable: the writer imports only `node:` builtins so it stays importable
-without a booted application, which section 1 records as a property worth keeping. Row 19 is disputed
+without a booted application, which section 1 records as a property worth keeping.
+
+**LANDED 2026-12-02, AND FOUR THINGS IN THE THREE SENTENCES ABOVE ARE THIS TREE'S RATHER THAN THE
+DESIGN'S.** There is no `TenantId` brand in this repository, so both members carry a `string`:
+`WormLedgerRow.tenantId` is a `string`, every chain key is derived from one, and inventing a brand
+here would publish a type nothing else in sol speaks. `withTenantScope` is the wrong reader and it
+names the wrong KIND of thing: in this tree it is the Lucid model mixin at `scoping.ts:139`, which
+applies the tenant filter and holds no id, so `solActiveScope` reads `tenancy.currentScope()` and
+`tenancy.currentId()`, the accessors SCP-01 landed with its first reader. "The writer imports only
+`node:` builtins" was false of the carried body before this invariant touched it, which is worth
+saying because it is the premise of the sentence it sits in: `worm_ledger_writer.ts` imports five
+sibling modules, `backoffice_table.ts`, `isthmus/audit.ts`, `pg_error.ts`, `immutable_tables.ts` and
+`worm_chain_key.ts`, plus `node:crypto`. The property that actually holds is the one the premise was
+reaching for, and it was MEASURED rather than assumed before the seam module was written: the built
+`audit/index.js`, `tenancy.js`, `scoping.js` and `worm_ledger_writer.js` all import cleanly in a bare
+`node` process, so `solActiveScope` lives beside the writer in `/audit` and costs that entry nothing
+it did not already have. And the fourth member, `{ kind: 'platform'; session: PlatformSessionId }`
+from the extension below, landed with the other three rather than a step later, because the union is
+one declaration and splitting it would have published a three-member type for one commit.
+
+**A SECOND REQUIRED FIELD LANDED BESIDE THE SEAM AND THE INVARIANT DOES NOT NAME IT.**
+`acknowledgeUnscopedAuditAppends` is a `boolean` on `WormLedgerWriterDeps`, required, because the
+fail posture below is a host's decision and the writer cannot read sol's configuration: it is
+constructible in a process that has booted no application, which is the property the seam exists to
+preserve. Making it required rather than optional is this invariant's own argument applied to its own
+flag, since an omitted acknowledgement and a declined one are the same state and that is the
+collapse WRM-07 removes. The config key it mirrors is a top-level key of `MultitenancyConfig`, so
+`AcknowledgementFlag` picks it up by `keyof`. Row 19 is disputed
 between the two satellite lenses, and this invariant is correct under either lens: one lens asks for it
 and the other holds there is nothing to ask for, so nothing is being overruled. Sol keeps the stronger
 of the two forms it inherits, rather than letting WRM-01's deletion of the fork decide by attrition.
@@ -597,6 +624,34 @@ passes anything other than `solActiveScope`, so sol's own call sites cannot quie
 with a value they already hold. The doctor reports whether the registered writer's seam is
 `solActiveScope` by reference identity, which is what makes a host that substituted its own visible
 rather than merely permitted.
+
+**THE SCAN LANDED WITH FOUR RULES AND THE ONE THIS PARAGRAPH SPECIFIES HAS NO SUBJECT, 2026-12-02.**
+`packages/sol/src` holds no `new WormLedgerWriter` anywhere: the writer is published and a host
+constructs it, and the only constructions in this repository are in its own spec. So rule 1 cannot go
+red here until WRM-03 makes `AuditLogService` hold one, which is the same limit WRM-06's anti-fork
+clause carries and is stated for the same reason. The other three have subjects today and one of them
+is not in this block at all, which is the addition worth reading: **rule 4 holds the DECLARATION
+required**, because the compiler enforces requiredness at every construction and never at the
+declaration, so one `?` added to `activeScope` restores the carried hole in every host at once, every
+construction still compiles, every test still passes, and the only thing that moves is one character
+in a golden nobody is obliged to read as a security change. Rule 2 holds that
+`isCanonicalWormSeam` compares with `===` against the single declaration of `solActiveScope`, since a
+check reading a function's name or a property a host could set reports canonical for a seam that
+answers anything, which is inert-guard form two one layer up from the echo this block is about. Rule
+3 forbids the carried spelling `activeScopeTenantId` anywhere in sol including the tests. And rule
+1's subject is `src` and NOT the tests, for the reason the register row recorded before the guard
+existed: the mutants below construct the writer with a seam that is deliberately not the canonical
+one, so a rule over the test tree would redden the witnesses it exists to protect.
+
+**NOTHING REGISTERS A WRITER WITH SOL, SO THE DOCTOR READS A REPORT AND NOT A REGISTRY.** The clause
+above says "the registered writer's seam" and there is no registration: building a container binding
+whose only consumer is the doctor line that reads it would be the R4 shape one layer up. The writer
+reports what it was handed, in `audit/unpublished/worm_seam_report.ts`, which imports NOTHING so the
+writer's module graph does not grow a dependency on the scope reader it must stay independent of, and
+the comparison happens in the check, which already holds both ends. The report answers three ways and
+not two, the way `isolation/unpublished/runtime_role_report.ts` does: `undefined` means no writer was
+constructed in this process, which is ordinary in a bare script and a finding in a serving one, and
+is not the same as a host that wired its own seam.
 
 The first draft cited `exactOptionalPropertyTypes`, construct eight, for this field. That was a
 decorative citation and it is withdrawn: the flag changes behaviour only for properties declared with
@@ -1685,7 +1740,18 @@ readers in sol are named in WRM-05's mechanism.
   `{ kind: 'unscoped' }` with no acknowledgement flag is refused with
   `guard.worm_unscoped_append_refused` emitted; an append under `{ kind: 'bypass' }` is written with
   the flag unset; and `check-worm-writer-scope-seam.mjs` goes red on a sol-side construction that
-  passes anything other than `solActiveScope`.
+  passes anything other than `solActiveScope`. **Met 2026-12-02, and the red-first half of the first
+  clause is the compiler rather than a spec**: making both deps fields required stopped the writer's
+  two construction sites compiling in the commit that landed the union, which is the break arriving
+  as the measurement. The last clause is exercised by the scan's own self-test and not by the real
+  package, because `packages/sol/src` contains no construction to make red: that is declared in the
+  guard's header and in its register row rather than left to be discovered, and WRM-03 is the step
+  that gives rule 1 a subject. **One acceptance the line does not ask for and the landing needed**:
+  `solActiveScope`'s own derivation has a spec of its own, `worm_scope_seam.spec.ts`, because the
+  writer's suite drives the seam as a stub and would have stayed green against any ORDER of the four
+  questions. The order is the only real decision in the seam, since `unscoped(fn)` leaves
+  `currentId()` answering, so a reader asking about the tenant first reports an ordinary `scoped`
+  append for the row whose whole subject is that the scoping was dropped.
 - The canonical golden is byte-equal, and reordering two fields in `CANONICAL_WORM_FIELDS` reddens it
   while every chain spec stays green. Both halves are asserted. **Met 2026-12-02**, and the green half
   is the one that had no subject before `ef8d232` carried the behavioural suite: the plant reddens the
@@ -1814,7 +1880,15 @@ readers in sol are named in WRM-05's mechanism.
   on 2026-12-01; the owner-scoped `INSERT` policy twice, as the state of the tree at `f909848` and as
   a plant against the repaired renderer; WRM-08's field reorder, its `Number(seq)` rendering, its two
   compile-time controls in isolation and its set-equality assertion in both directions; and WRM-10's
-  re-derivation at verify. WRM-01, WRM-03, WRM-05, WRM-06, WRM-07 and WRM-09 have none.
+  re-derivation at verify. **This list was already one commit stale when it was written and is
+  corrected rather than extended**: `c0c40d3` planted seven over WRM-09, each killed by a named
+  oracle, one of which SURVIVED and found that the emission of `guard.worm_retry_unattributed` had no
+  witness at all. WRM-07 has seven of its own as of 2026-12-02: the seam made optional again, the
+  unscoped refusal turned into a pass, the emission deleted while the refusal stayed, `bypass` joined
+  to the refused arm, the scoped comparison dropped, the seam's four questions reordered so the
+  tenant is asked before the bypass, and `isCanonicalWormSeam` judged by name. Two of the seven are
+  killed by the scan alone and five by a test named in the plant script. WRM-01, WRM-03, WRM-05 and
+  WRM-06 have none.
 - The claim that the AI package's fork "at least accepts a checkpoint seed" is taken from the
   inventory and was not re-read.
 - **WRM-01 to WRM-04 were written before the demand ledger was routed, and at that moment five rows this
@@ -1825,8 +1899,10 @@ readers in sol are named in WRM-05's mechanism.
   ordering is worth a reader's attention rather than being tidied away, because the first four
   invariants were derived from reading core and the last five were derived from what two satellites
   said they needed, and those are different evidence with different failure modes.
-- **Nothing in WRM-05 to WRM-09 was compiled, run or measured, AND WRM-08 IS NO LONGER IN THAT SET as
-  of 2026-12-02.** For WRM-05, WRM-06, WRM-07 and WRM-09 the sentence stands: every anchor in them is
+- **Nothing in WRM-05 to WRM-09 was compiled, run or measured, AND THE SET IS NOW WRM-05 AND WRM-06
+  as of 2026-12-02.** WRM-08 left it that day, WRM-09 left it with `c0c40d3`, which planted seven
+  mutants over it, and WRM-07 left it with the commit that landed the seam, which planted seven of
+  its own. For WRM-05 and WRM-06 the sentence stands: every anchor in them is
   the demand ledger's or the conto context pack's, carried forward, and the mechanisms are proposals
   whose mutants nobody has planted. **WRM-08's two owed `tsc` checks are done and one of them
   refuted the reason it was asked for.** The `as const satisfies Record<keyof WormLedgerEntry,
@@ -1845,7 +1921,15 @@ readers in sol are named in WRM-05's mechanism.
 - **Sol has no consumer of `readImmutabilityTriggers()` that a host cannot decline.** The doctor check
   the companion edit adds is a built-in, and `16-health-doctor.md` records `builtInChecks` as an opt-in
   set with its open decision 2 recommending it stay that way. The compliance consumer arrives in wave
-  10. An earlier draft of WRM-05 said the reader is reached "on every doctor run" and that was false; the
+  10. **THE PREMISE OF THIS BULLET IS FALSE OF THIS TREE AND IT WAS MEASURED ON 2026-12-02 WHILE
+  LANDING WRM-07's OWN DOCTOR LINE.** `boot/diagnostics_wiring.ts` registers every member of
+  `builtInChecks` into `DoctorService` inside the container factory, unconditionally, on every host
+  that boots the provider: what a host opts into is RUNNING the doctor at all, and what the two
+  checks excluded in that list's docblock are opting out of is the list itself. So a check added
+  there is reached by every doctor run, which is a stronger reachability claim than this bullet or
+  `16-health-doctor.md`'s decision 2 makes. The residue that survives the correction is the one that
+  always mattered and is narrower: a host that never runs the doctor never reaches the reader, and
+  between WRM-05's wave and wave 10 the only guaranteed consumer is still the reader's own mutant. An earlier draft of WRM-05 said the reader is reached "on every doctor run" and that was false; the
   correction is left visible because a control whose reachability was asserted rather than traced is
   what `06-isolation.md`'s ISO-04 records happening in core.
 - **Reading `tgenabled` does not prove the trigger fired**, and there are two ways past the reader that
@@ -1873,7 +1957,13 @@ readers in sol are named in WRM-05's mechanism.
   means the caller-supplied tenant is trusted" behind a seam that looks wired. The scan forbids that
   spelling inside sol and the doctor reports whether the seam is sol's own `solActiveScope` by
   identity. Both make it conspicuous. Neither makes it impossible, and branding the tenant id is
-  refused in the invariant with the reason.
+  refused in the invariant with the reason. **Landed 2026-12-02, and the doctor half is weaker than
+  this bullet implies in one way worth naming.** The check reports the seams of writers constructed IN
+  THIS PROCESS, since nothing registers a writer with sol, so a host whose doctor runs in a separate
+  process from its serving workers reads a report about the doctor's own process and gets the "no
+  writer was constructed here" answer rather than a finding about the host. That answer is distinct
+  from a clean one and says what it does not know, which is the honest version of the limit, and the
+  two converge the moment sol holds a writer of its own, which is WRM-03.
 - **WRM-08's golden exists, and it has now MOVED once, deliberately.** This bullet said it did not
   exist; `ef8d232` generated it over the carried canonicaliser on 2026-12-01 and the commit of
   2026-12-02 regenerated it, because `seq` becoming a decimal string and `chain` joining the fields
