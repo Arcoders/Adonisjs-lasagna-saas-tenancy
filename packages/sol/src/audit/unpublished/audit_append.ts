@@ -76,6 +76,19 @@ export function auditChainPrivilegeStatements(schema: string, runtimeRole: strin
   ]
 }
 
+// @sol-invariant WRM-11 choke
+// WRM-11's choke at the engine: one `SECURITY DEFINER` function per chain table is the only route to
+// a row, which is what makes the runtime role's lost `INSERT` privilege a boundary rather than a
+// convention. The anchor named `audit/chain_table_grants.ts` until 2026-12-01; it is here because
+// MFT-07 keeps the DDL out of a published entry's directory and `audit_chain_install.ts` is the
+// published face a host's migration stub imports.
+//
+// WHAT THE CHOKE NEEDED AND DID NOT HAVE UNTIL 2026-12-01. `FORCE ROW LEVEL SECURITY` binds the
+// table's owner inside a definer function exactly as outside one, and the engine admits an `INSERT`
+// only under a policy applicable to `INSERT`, so with ISO-13's renderer emitting three `FOR SELECT`
+// policies on a member and nothing else, THIS function's own insert was refused `42501` on every
+// default host (**observed**, `_evidence/wave8-2026-12-01/RESULT.txt`, W1-10). The choke was total and
+// closed in the wrong direction, and WRM-04's bare catch is what made it silent.
 /**
  * The append function's own DDL, as one statement.
  *
@@ -128,6 +141,7 @@ export function auditAppendFunctionDdl(schema: string): string {
     `$sol_audit_append$`,
   ].join('\n')
 }
+// @sol-invariant-end WRM-11
 
 /**
  * A role name, quoted for use in a `GRANT` or a `REVOKE`.

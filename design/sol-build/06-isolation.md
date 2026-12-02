@@ -1679,7 +1679,18 @@ append its own row past WRM-11's function the moment the insert privilege comes 
 member of that array the renderer also emits one `FOR SELECT TO <owner> USING (true)` policy, so WRM-11's
 owner-defined append can read the chain's tail, which runs as the owner and which `FORCE` would otherwise
 return nothing (**observed**, `_evidence/review-2026-09-16/engine/RESULT.txt`, A10, A11 and mutant M17;
-panel 3, advocate-1). A
+panel 3, advocate-1), and one `FOR INSERT TO <owner> WITH CHECK (true)` policy, so that same function can
+WRITE the row it just numbered, which is WRM-11's "the table's only `INSERT` policy is scoped `TO` the
+owner" and which this renderer did not emit until 2026-12-01: with the three `FOR SELECT` policies and
+nothing else, `FORCE` binding the owner and the engine admitting an `INSERT` only under a policy
+applicable to `INSERT`, every append to either chain table was refused `42501` on a default host,
+`sol_audit_append`'s own included (**observed**, `_evidence/wave8-2026-12-01/RESULT.txt`, W1-08 to W1-10
+and W1-11b; repaired and re-measured in `_evidence/wave8-2026-12-01/RESULT-w2.txt`, where W2-05 to W2-07
+are the three appends WRM-11 admits, W2-09 is the runtime role still refused with both privileges in hand,
+W2-11 is why the policy is `FOR INSERT` and not `FOR ALL`, and W2-12 drops it and watches the refusal come
+back). The predicate is `(true)` because WRM-11 admits a row for another tenant and a row for no tenant,
+so any predicate over the tenant column would refuse one of the three appends its statement names; the
+role list is the whole control, and ISO-15 is what keeps the runtime role out of it. A
 partitioned relation is granted to the runtime role on its parent only, and the renderer emits `ENABLE`
 and `FORCE ROW LEVEL SECURITY` and the tenant policy on every partition it creates.
 

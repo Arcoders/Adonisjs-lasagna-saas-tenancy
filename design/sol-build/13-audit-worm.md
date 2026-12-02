@@ -1061,7 +1061,15 @@ writer needs before an append is that same owner-defined definer read, since a c
 belong to a claim the writing transaction does not carry, and it is never a function the runtime role may
 call for a tail, which would report every chain's length. ISO-13's renderer emits no platform `INSERT` or
 `DELETE` policy for a member of this array, whatever its `tenantNull`, because the renderer reads the
-array. A boot check reads `has_table_privilege` for the runtime role on every member and refuses the boot
+array, and it emits the owner-scoped `INSERT` policy this paragraph requires, which it did NOT do between
+wave 4 and 2026-12-01: with that policy missing and `FORCE` binding the owner, the engine admitted no
+append to either chain table at all and refused every one `42501`, the one `sol_audit_append` performs as
+the owner included, which is this invariant's own floor refusing the rows it exists to keep (**observed**,
+`_evidence/wave8-2026-12-01/RESULT.txt`, W1-08 to W1-10 with W1-11b separating that refusal from an absent
+claim; repaired and re-measured in `_evidence/wave8-2026-12-01/RESULT-w2.txt`). The clause was right and
+unenforced for eleven weeks, and what hid it is in section 7: the renderer's own spec asserted the
+policy's ABSENCE as correct, over rendered text that no engine in this repository executes.
+A boot check reads `has_table_privilege` for the runtime role on every member and refuses the boot
 when the role holds any write privilege, naming the table and the privilege, and it reads `relowner` and
 `pg_has_role(current_user, relowner, 'MEMBER')` in the same query and refuses when the runtime role owns a
 member or is a member of its owner, naming the table and the ownership. The privilege refusal names no
@@ -1204,8 +1212,17 @@ the `WHEN` clause, and with the refusal disabled the owner rewrites a chained ro
 row while `tgenabled` reads `A` and the function's digest is byte-identical, which is the mutant the
 first version of this check passed. Replace the trigger function's body with `RETURN NEW`: the doctor's
 line reports the definition differs, the boot does not refuse, and the trigger fires and permits while
-`tgenabled` still reads `A` [E5-G8]. Null mutant: the
-three appends of the statement succeed through the function and the reads keep their shape (observed).
+`tgenabled` still reads `A` [E5-G8]. **Drop the rendered owner-scoped `INSERT` policy on a member**: every
+append to it is refused `42501`, the one the definer function performs as the owner included, and nothing
+in the package reports it, which is this invariant's floor refusing its own rows (**observed** twice, once
+as the state of the tree at `f909848` in `_evidence/wave8-2026-12-01/RESULT.txt` W1-08 to W1-10, and once
+as a plant against the repaired renderer in `RESULT-w2.txt` W2-12). **Write that policy `FOR ALL` rather
+than `FOR INSERT`**: every append claim passes identically and the migration role can rewrite and empty
+the chain, which W2-11 is what separates. **Delete the two statements the renderer emits for it**:
+`plane_migration.spec.ts` goes red on two cases by name, the member's four-policy case and the
+exactly-one-insert-applicable count, which was watched. Null mutant: the
+three appends of the statement succeed through the function and the reads keep their shape (observed,
+W2-05 to W2-07, with the ledger's tail read still numbering the chain 1 then 2 at W2-08).
 
 *Guard.* `audit_append_engine.spec.ts` in the fault-injection tier, which is section A of the review's
 run promoted and which, like the other engine specs, first proves its runtime role and the table's
@@ -1217,9 +1234,25 @@ subject covers these functions; and corpus entries for the two layer mutants, th
 controls, the ownership mutant and the two trigger mutants.
 
 *Anchors.*
-- `derivation` `packages/sol/src/audit/chain_table_grants.ts` must contain `IMMUTABLE_TABLES`
-- `choke` `packages/sol/src/audit/chain_table_grants.ts` must contain `SECURITY DEFINER`
+- `derivation` `packages/sol/src/audit/audit_chain_install.ts` must contain `IMMUTABLE_TABLES`
+- `choke` `packages/sol/src/audit/unpublished/audit_append.ts` must contain `SECURITY DEFINER`
 - `spec` `packages/sol/tests/@integration/fault_injection/audit_append_engine.spec.ts` must contain `has_table_privilege`
+
+**The first two were re-pointed 2026-12-01 and the prose sits below the list rather than above it,
+because `check-anchors.mjs` reads `*Anchors.*` as a line of its own and then every line until the first
+blank one as a bullet, so a sentence between the field and its list deletes the whole field: the first
+version of this note did exactly that and the gate reported the one of the three rows that carries
+declared debt as an anchor no document declares, which is a true message about a cause two lines away.**
+The first two named `packages/sol/src/audit/chain_table_grants.ts`, a file no wave was ever going to
+write: wave 4 landed this invariant's audit-log half in `audit/audit_chain_install.ts`, which is the
+published face a migration stub on a host's disk can import, and in `audit/unpublished/audit_append.ts`,
+which owns the DDL, because MFT-07 forbids a published entry re-exporting from outside the directory it
+owns. Both rows read as ordinary declared debt for eleven weeks while the mechanism they name was already
+in the tree under two other names, which is ANC-08's subject one step in: the place was admissible, so
+nothing could tell a path waiting for a wave from a path waiting for nobody. The spec row is unchanged and
+still debt, because what it waits on is the integration tier this wave's third step builds rather than a
+file this tree will never have, and its engine half is measured outside the suite meanwhile in
+`_evidence/wave8-2026-12-01/`.
 
 *Additive or breaking.* Breaking. Every writer of either table goes through its function, which for sol
 is the writer WRM-01 publishes and for a host or satellite that inserted audit rows by hand is a lost
@@ -1263,16 +1296,29 @@ ISO-13's platform read `FOR SELECT`, and it skips the platform write branch for 
 `FORCE` binds the owner, inside a `SECURITY DEFINER` function as anywhere else, and the engine admits
 an `INSERT` only under a policy applicable to `INSERT`, so on a default host every append to either
 chain table is refused by row security, the `INSERT` that `sol_audit_append` performs as the owner
-included. That is the audit floor refusing the rows it exists to keep. **It is derived and not yet
-observed**, from the rendered statements and the engine's documented rule, and why nothing here
-noticed is the second half of the finding: the renderer's spec asserts `FOR SELECT`, the owner read
-and no platform write for a member, which pins the absence as correct over rendered text that no
-engine in this repository executes. So the repair goes red first against a real PostgreSQL, and what
-it precedes is stated narrowly rather than widely, because the wider claim was written first and the
-very next step refuted it: it precedes every step that writes a row and every engine measurement this
-wave makes, and it does not precede WRM-08's byte golden, whose subject is the canonicaliser alone
-and which this section puts before everything. The floor is broken while the policy is missing, so
-the repair is the first step that can be taken rather than the first step in the list.
+included. That is the audit floor refusing the rows it exists to keep. **OBSERVED 2026-12-01 AND THEN
+REPAIRED, so this ordering is discharged and the paragraph is kept for what it got wrong.** It was
+derived, from the rendered statements and the engine's documented rule, and why nothing here noticed
+is the second half of the finding: the renderer's spec asserted `FOR SELECT`, the owner read and no
+platform write for a member, which pinned the absence as correct over rendered text that no engine in
+this repository executes. `f909848` observed it, against PostgreSQL 17.3 with an owner that is neither
+superuser nor `BYPASSRLS`, installing the renderer's own output rather than hand-written SQL:
+`_evidence/wave8-2026-12-01/RESULT.txt` is the run, four claims red of fifteen, and the four are the
+finding. The repair is one policy, `FOR INSERT TO CURRENT_USER WITH CHECK (true)`, and
+`RESULT-w2.txt` is the thirteen claims that hold after it, W2-12 dropping the policy again and
+watching the refusal come back. **The measurement made the finding WIDER than this paragraph states
+it**, which is the one correction worth carrying out of the step: the `!immutable` conjunct costs a
+member TWO insert routes and not one, since the same declaration on a non-member renders a tenant
+policy `FOR ALL` whose `WITH CHECK` is itself applicable to an insert plus `platformInsert` [W1-05],
+so the branch narrows one policy and skips another. What it precedes was stated narrowly rather than
+widely, because the wider claim was written first and the very next step refuted it: it precedes every
+step that writes a row and every engine measurement this wave makes, and it does not precede WRM-08's
+byte golden, whose subject is the canonicaliser alone and which this section puts before everything.
+The floor was broken while the policy was missing, so the repair was the first step that could be
+taken rather than the first step in the list. **And it cost two invariant bodies exactly as predicted**,
+ISO-13's, whose statement enumerates what the renderer emits, and WRM-11's, whose anchors came with
+it; both are declared in `invariant-bodies.hash.json`'s editorial list, because the round-and-record
+loop is closed by the user's decision of 2026-11-07 and this step has no record of its own.
 
 **WRM-01's DELETION HALF IS ROUTED TO WAVE 10 BY THE USER'S DECISION OF 2026-12-01, and its
 publication half is already done.** `/audit` publishes the writer, its row and entry types,
@@ -1407,7 +1453,18 @@ readers in sol are named in WRM-05's mechanism.
   `IMMUTABLE_TABLES` is refused by row security, `sol_audit_append`'s own `INSERT` included. After
   the repair the three appends of WRM-11's statement succeed, a direct `INSERT`, `UPDATE` or `DELETE`
   by the runtime role is still refused, and the renderer's spec asserts the policy's presence where
-  it asserted its absence.
+  it asserted its absence. **Met 2026-12-01**, in `_evidence/wave8-2026-12-01/`: w1 red first at
+  `f909848`, w2 green after the repair, and `plane_migration.spec.ts` carrying both halves of the
+  third clause, the four policies a member gets by name and the count of insert-applicable policies at
+  one. **One word of this line was wrong and the measurement is in `RESULT-w2.txt` rather than a
+  correction here**: "refused" is true of the `INSERT`, which raises `42501` because its `WITH CHECK`
+  fails, and it is not true in that sense of the `UPDATE` and the `DELETE`, which row security makes
+  INVISIBLE instead, so the command succeeds and affects no row. Asserting `42501` on those two would
+  have been an assertion that can never hold, read as a finding; W2-10 and W2-11 assert the effect
+  instead, zero rows changed and zero removed with the privileges granted, for the runtime role and
+  for the owner. W2-11 is also what separates the repair from its lazier spelling, since a policy
+  written `FOR ALL TO CURRENT_USER WITH CHECK (true)` passes every append claim identically and hands
+  the migration role the chain to rewrite.
 - `worm_ledger` reaches its rows through one definer function and a definer tail read, as
   `tenant_audit_logs` already does, and the runtime role holds `SELECT` on it and nothing else. That
   is WRM-11's ledger half, which wave 4 declared rather than landed.
@@ -1501,10 +1558,21 @@ readers in sol are named in WRM-05's mechanism.
   append route, so section 5 places in wave 4 a step wave 8 is going to perform. `AUDIT_APPEND_COVERS`
   declaring the asymmetry is the only reason it was findable, which is the argument for declaring an
   asymmetry rather than smoothing it over.
-- **The owner-scoped `INSERT` policy is missing and the finding is derived rather than observed.** It
-  is stated in section 5's first ordering with its derivation. What makes it worth a bullet here is
-  the spec: the renderer's case for a member asserts the absence as correct, over rendered text that
-  no engine executes, which is a control that cannot see the thing it is about.
+- **The owner-scoped `INSERT` policy was missing, was observed missing on 2026-12-01, and is emitted
+  now.** This bullet said it was derived rather than observed, which was true for one day. What makes
+  it still worth a bullet is the thing that hid it, because that is not repaired by this step and
+  cannot be: the renderer's spec asserted the absence as CORRECT, over rendered text that no engine in
+  this repository executes, so the control and the defect agreed with each other and a reader of
+  either would have found nothing. The engine half is measured in `_evidence/wave8-2026-12-01/` and
+  not inside the suite, because the tier that could run it is the bullet below this one. The limit
+  that survives: the same spec now asserts the policy's PRESENCE over the same unexecuted text, so
+  what holds the two together is a dated probe a reader has to choose to run, and `README.txt` beside
+  it is the only thing that says so.
+- **The repair is a policy on a relation sol creates and says nothing about a relation a host
+  created.** `IMMUTABLE_TABLES` is the subject, the migration stub is generated from it, and WRM-05's
+  own bullet above already records that nothing forces a table carrying immutability triggers into the
+  array. A host that chained a table of its own, or that applied the wave-4 install and then wrote its
+  own policies, is outside this repair exactly as it was outside the hole.
 - **Wave 8's acceptance is mostly engine-shaped and this repository has no tier that can run it.**
   `guaranteeGlobs` returns `unit` alone, `packages/sol/tests/@integration/` does not exist, and
   `runIntegrationSuite`, which `real_pg.ts`, `fault_infra.ts` and `required_run.ts` each name in the
@@ -1513,13 +1581,27 @@ readers in sol are named in WRM-05's mechanism.
   by no runner. So WRM-05's and WRM-09's mutant pairs and WRM-10's and WRM-11's specs have no harness
   to be red in, and building one is wave 8's work by the user's decision of 2026-12-01 rather than a
   line this document may assume.
-- **WRM-10's and WRM-11's five anchors name files this tree will not have.** They point at
-  `packages/sol/src/audit/chain_table_grants.ts` and at `packages/sol/tests/@integration/`, while
-  wave 4 landed WRM-11's mechanism in `audit/audit_chain_install.ts` and
-  `audit/unpublished/audit_append.ts`. `anchor-debt.json` carries all five as declared debt for this
-  wave, so the gate is green and says nothing about the names being wrong, which is ANC-08's own
-  subject one step in. Re-pointing them moves two invariant bodies and therefore owes a declaration
-  of its own, so it lands in the step that satisfies them rather than here.
+- **Two of WRM-10's and WRM-11's five anchors named a file this tree will not have, and they were
+  re-pointed on 2026-12-01; the other three name files later steps write.** WRM-11's `derivation` and
+  `choke` pointed at `packages/sol/src/audit/chain_table_grants.ts` while wave 4 had landed the
+  mechanism in `audit/audit_chain_install.ts` and `audit/unpublished/audit_append.ts`, so both now
+  name those and both resolve, which took two rows out of `anchor-debt.json` and put two marked spans
+  into the source. The three that stay are debt for a reason that is not a wrong name: WRM-10's
+  `exhaustive` names `audit/worm_chain_key.ts`, which this wave's second step writes, and the two
+  `spec` rows name `packages/sol/tests/@integration/`, which its third step builds. **What this cost
+  is one reading and the lesson is the gate's and not the anchors'**: a declared-debt row says "no
+  file yet" and cannot say whether anybody is ever going to write one, so for eleven weeks two rows
+  waiting for nobody sat beside three waiting for a wave and read identically. The debt reasons now
+  name the step rather than the wave, which is the cheapest thing that distinguishes them and is still
+  prose a gate cannot check.
+- **`check-anchors.mjs` reads `*Anchors.*` as a line of its own, and a sentence above the list deletes
+  the field.** Found by doing it: the first version of WRM-11's re-point note sat between the field and
+  its bullets, the parser took the field's first non-bullet line as the end of the list, and the gate
+  reported the one of the three rows that carries declared debt as "an anchor no document declares",
+  which is a true message about a cause two lines away. The note sits below the list now. It is the
+  same class as the two guards the AI rebuild's tools rail measured pinning a spelling rather than a
+  rule, read from the document's side: a field whose SHAPE is load-bearing while nothing but the
+  parser states the shape.
 - **`wormChecksum`'s absence from every barrel is observed.** The claim that Conto's fallback does
   not compile follows from that and was not compiled.
 - **WRM-03's failure-posture recommendation is a judgement**, and section 8 puts it to the user because

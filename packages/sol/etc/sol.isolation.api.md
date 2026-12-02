@@ -311,6 +311,7 @@ export const PLANE_POLICY_NAMES: {
     readonly platformInsert: "sol_platform_unattributed_insert";
     readonly platformDelete: "sol_platform_unattributed_delete";
     readonly ownerRead: "sol_owner_read";
+    readonly ownerAppend: "sol_owner_append";
 };
 
 // @public

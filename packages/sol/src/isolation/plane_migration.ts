@@ -83,13 +83,14 @@ const TENANT_POLICY_PREDICATE: Record<TenantNullMeaning, (column: string, guc: s
   }
 // @sol-invariant-end ISO-14
 
-/** The policy names this renderer creates, so the drop path and the boot guard name the same five. */
+/** The policy names this renderer creates, so the drop path and the boot guard name the same six. */
 export const PLANE_POLICY_NAMES = {
   tenant: 'sol_tenant_isolation',
   platformRead: 'sol_platform_read',
   platformInsert: 'sol_platform_unattributed_insert',
   platformDelete: 'sol_platform_unattributed_delete',
   ownerRead: 'sol_owner_read',
+  ownerAppend: 'sol_owner_append',
 } as const
 
 /**
@@ -565,11 +566,37 @@ export function renderPoliciesFor(
         `CREATE POLICY ${PLANE_POLICY_NAMES.tenant} ON ${target} FOR SELECT USING (${predicate})`
       )
       // WRM-11's append function runs as the OWNER and numbers the chain by reading its tail, which
-      // `FORCE` would otherwise return nothing to (**observed**, A10, A11, mutant M17). This is the
-      // one policy in this renderer whose role list is not the default.
+      // `FORCE` would otherwise return nothing to (**observed**, A10, A11, mutant M17). This and the
+      // append below are the two policies in this renderer whose role list is not the default.
       out.push(`DROP POLICY IF EXISTS ${PLANE_POLICY_NAMES.ownerRead} ON ${target}`)
       out.push(
         `CREATE POLICY ${PLANE_POLICY_NAMES.ownerRead} ON ${target} FOR SELECT TO CURRENT_USER USING (true)`
+      )
+      // AND THE SAME FUNCTION HAS TO WRITE THE ROW IT JUST NUMBERED, which this renderer did not let
+      // it do until 2026-12-01. The argument above was made for the tail READ, observed and fixed in
+      // wave 4; the identical argument applies to the `INSERT` that same function performs, and
+      // nobody wrote it down. `FORCE` binds the owner, and the engine admits an `INSERT` only under a
+      // policy applicable to `INSERT`, so with the three `FOR SELECT` policies above and nothing else
+      // every append to a member was refused `42501` on a default host, `sol_audit_append`'s own
+      // included, which is the audit floor refusing the rows it exists to keep (**observed**,
+      // `_evidence/wave8-2026-12-01/engine/`, claims W1-08, W1-09, W1-10 and W1-11b against
+      // PostgreSQL 17.3 with an owner that is neither superuser nor `BYPASSRLS`; the repair is claim
+      // W1-12, the three appends it admits are W2-05 to W2-07, and W2-12 drops this policy again and
+      // watches the refusal come back).
+      //
+      // `WITH CHECK (true)` IS THE PREDICATE AND NOT A PLACEHOLDER. WRM-11 admits exactly three
+      // appends, a row for tenant A written outside any claim, a row naming no tenant, and a row for
+      // tenant B written inside A's claim, so any predicate over the tenant column would refuse one
+      // of the three and the statement's "whatever claim the writing transaction carries" would be
+      // false. The role list is therefore the whole control here, and it holds: with this policy in
+      // place the runtime role handed both the table privilege and the sequence privilege is still
+      // refused by row security [W1-13, W2-09], because ISO-15 keeps it out of the owner. It is
+      // `FOR INSERT` and not `FOR ALL` for the same reason the tenant policy is `FOR SELECT`: written
+      // `FOR ALL` it would pass every append claim identically and hand the migration role the
+      // ability to rewrite the chain, which is W2-11.
+      out.push(`DROP POLICY IF EXISTS ${PLANE_POLICY_NAMES.ownerAppend} ON ${target}`)
+      out.push(
+        `CREATE POLICY ${PLANE_POLICY_NAMES.ownerAppend} ON ${target} FOR INSERT TO CURRENT_USER WITH CHECK (true)`
       )
     } else {
       out.push(
@@ -603,7 +630,9 @@ export function renderPoliciesFor(
   // platform session may write; `not-null` has no such row to write and `shared-default` has rows
   // every tenant reads, which no session should be able to plant. A member of `IMMUTABLE_TABLES` gets
   // neither policy whatever it declared, because WRM-11 owns its appends and a second route to them
-  // would be a second answer to who may write the evidence.
+  // would be a second answer to who may write the evidence. The owner-scoped append added above is
+  // not that second route and is the reason this clause survived the repair: it admits the one role
+  // WRM-11's definer function already runs as, which no session and no runtime role can become.
   const writable =
     declaration.tenantNull === 'unattributed' &&
     !immutable &&

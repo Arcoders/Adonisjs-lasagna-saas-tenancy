@@ -169,16 +169,20 @@ test.group('isolation: ISO-13 renders the shared plane behind its policies', () 
     )
   })
 
-  test('a member of IMMUTABLE_TABLES gets FOR SELECT, an owner read, and no platform write', ({
+  test('a member of IMMUTABLE_TABLES gets FOR SELECT, an owner read and an owner append, and no platform write', ({
     assert,
   }) => {
-    // Three properties in one branch, each measured. A tenant half written `FOR ALL` lets a tenant
+    // Four properties in one branch, each measured. A tenant half written `FOR ALL` lets a tenant
     // append its own row past WRM-11's append function the moment the insert privilege comes back
     // [M8b, M16], which is what the old stub did for both of its tables. The owner read exists because
     // WRM-11's append runs as the owner and numbers the chain by reading its tail, which `FORCE` would
-    // otherwise return nothing to [A10, A11, M17]. And no platform write policy, whatever the relation
-    // declared, because WRM-11 owns those appends and a second route to them is a second answer to who
-    // may write the evidence.
+    // otherwise return nothing to [A10, A11, M17]. The owner APPEND exists because that same function
+    // then writes the row it numbered, which is the half nobody wrote down until 2026-12-01: this
+    // assertion used to pin its ABSENCE as correct, over rendered text no engine here executes, while
+    // a real engine refused every append to either chain table `42501`
+    // (`_evidence/wave8-2026-12-01/engine/`, W1-08 to W1-10 and W1-11b). And no platform write policy,
+    // whatever the relation declared, because WRM-11 owns those appends and a second route to them is
+    // a second answer to who may write the evidence.
     const relation = IMMUTABLE_TABLES[0]
     const out = renderPoliciesFor(perTenant({ relation, tenantNull: 'unattributed' }), BO, CENTRAL)
     const tenant = find(out, new RegExp(`^CREATE POLICY ${PLANE_POLICY_NAMES.tenant} `))
@@ -191,6 +195,10 @@ test.group('isolation: ISO-13 renders the shared plane behind its policies', () 
     assert.isDefined(owner)
     assert.include(owner!, 'FOR SELECT TO CURRENT_USER USING (true)')
 
+    const append = find(out, new RegExp(`^CREATE POLICY ${PLANE_POLICY_NAMES.ownerAppend} `))
+    assert.isDefined(append)
+    assert.include(append!, 'FOR INSERT TO CURRENT_USER WITH CHECK (true)')
+
     assert.isUndefined(
       find(out, new RegExp(`^CREATE POLICY ${PLANE_POLICY_NAMES.platformInsert} `))
     )
@@ -199,12 +207,33 @@ test.group('isolation: ISO-13 renders the shared plane behind its policies', () 
     )
   })
 
-  test('a non-immutable relation gets no owner-read policy', ({ assert }) => {
+  test('exactly one rendered policy on a member is applicable to an INSERT, and it is the owner append', ({
+    assert,
+  }) => {
+    // WRM-11's statement in the form the renderer can be held to: "the table's only `INSERT` policy is
+    // scoped `TO` the owner". The case above names the policies it expects and so cannot see a SECOND
+    // insert-applicable one arriving from somewhere else, which is the shape that made the hole
+    // findable only against an engine: the same declaration rendered on a NON-member produces two
+    // insert-applicable policies, the tenant policy as `FOR ALL` and `platformInsert` [W1-05], so the
+    // `!immutable` conjunct was taking away two policies and not one. Counting is what sees that, and
+    // a policy admits an insert if it is written `FOR INSERT` or `FOR ALL`, which is how
+    // `pg_policies.cmd` reports the same statements back [W1-03, W1-04].
+    const relation = IMMUTABLE_TABLES[0]
+    const out = renderPoliciesFor(perTenant({ relation, tenantNull: 'unattributed' }), BO, CENTRAL)
+    const insertable = all(out, /^CREATE POLICY .* FOR (INSERT|ALL) /)
+    assert.lengthOf(insertable, 1)
+    assert.include(insertable[0]!, `CREATE POLICY ${PLANE_POLICY_NAMES.ownerAppend} `)
+    assert.include(insertable[0]!, 'TO CURRENT_USER')
+  })
+
+  test('a non-immutable relation gets neither owner policy', ({ assert }) => {
     // The boundary of the branch above, in the direction that matters: an owner read on an ordinary
     // relation would hand every tenant's rows to whoever runs migrations, which is the opposite of
-    // what FORCE was emitted for two statements earlier.
+    // what FORCE was emitted for two statements earlier, and an owner append would let the same role
+    // plant a row in any tenant with no claim and no function in the way.
     const out = renderPoliciesFor(perTenant(), BO, CENTRAL)
     assert.isUndefined(find(out, new RegExp(`^CREATE POLICY ${PLANE_POLICY_NAMES.ownerRead} `)))
+    assert.isUndefined(find(out, new RegExp(`^CREATE POLICY ${PLANE_POLICY_NAMES.ownerAppend} `)))
   })
 
   test('a platform-scoped relation renders nothing at all', ({ assert }) => {

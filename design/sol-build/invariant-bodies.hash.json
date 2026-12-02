@@ -78,6 +78,16 @@
    "id": "PLT-03",
    "hash": "402159a0e9aa9d49",
    "reason": "a reference to the block own mutant was spelled `M36`, which `check-invariant-ids.mjs` reads as the shape of an invariant ID under the scheme `23-invariant-anchors.md` replaced, where one or two letters plus a digit were assigned per document and six IDs meant two things each. It now reads \"the thirty-sixth mutant of\" the campaign it names. Nothing about what this block requires moved, and the edit is here rather than citing a second record because the record that made this block, WAVE-5-2026-12-01-the-plugin-platform.md, is the one the ledger had already accounted for: a rename to satisfy a sibling gate is not a second provenance"
+  },
+  {
+   "id": "ISO-13",
+   "hash": "a38b8bcf64eb519a",
+   "reason": "the renderer this block enumerates gained a sixth policy on 2026-12-01, and the enumeration is a statement of FACT about what the renderer emits rather than a requirement, so what moved is the sentence and not what ISO-13 asks of anybody. The clause requiring it was already in 13-audit-worm.md's WRM-11, 'the table's only INSERT policy is scoped TO the owner', and had been unenforced since wave 4: with the three FOR SELECT policies this block already listed and nothing else, FORCE binding the owner and the engine admitting an INSERT only under a policy applicable to INSERT, every append to a member of IMMUTABLE_TABLES was refused 42501 on a default host, sol_audit_append's own included. So the edit records an owner-scoped FOR INSERT policy beside the owner-scoped FOR SELECT one that was already there for the same function's tail read, with the observation that found the hole and the one that measured it closed. It is here rather than citing a record because the pass that made it has no record of its own: the round-and-record loop is closed by the user's decision of 2026-11-07, and this block's own 2026-11-03 provenance is one the ledger had already accounted for"
+  },
+  {
+   "id": "WRM-11",
+   "hash": "4684f1768560be8d",
+   "reason": "three edits on 2026-12-01 and not one of them changes what this invariant requires. Its anchors were re-pointed: the derivation and the choke named packages/sol/src/audit/chain_table_grants.ts, a file no wave was going to write, while wave 4 had landed the mechanism as audit/audit_chain_install.ts and audit/unpublished/audit_append.ts, so both rows read as ordinary declared debt for eleven weeks over code that was already in the tree, which is ANC-08's subject one step in and which the honesty bound had carried. The statement's sentence about ISO-13's renderer now records that the owner-scoped INSERT policy this block has always required was not emitted between wave 4 and this date, with the refusal observed rather than derived. And the mutant field gains the three plants the repair was watched against. The requirement is the one it was on 2026-09-17; what the edit adds is that it is now enforced and that for eleven weeks it was not. Editorial rather than a record because the loop is closed by the user's decision of 2026-11-07"
   }
  ],
  "hashes": {
@@ -202,7 +212,7 @@
    "provenance": "2026-09-16"
   },
   "ISO-13": {
-   "hash": "d885b0b6fee4b76f",
+   "hash": "a38b8bcf64eb519a",
    "provenance": "2026-11-03"
   },
   "ISO-14": {
@@ -414,7 +424,7 @@
    "provenance": "2026-09-18"
   },
   "WRM-11": {
-   "hash": "b4cf601902a76e0b",
+   "hash": "4684f1768560be8d",
    "provenance": "2026-09-17"
   },
   "MTR-01": {

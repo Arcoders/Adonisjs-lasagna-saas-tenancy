@@ -1,0 +1,15 @@
+ok   W2-01 each member's only insert-applicable policy is the owner append, scoped TO the owner :: got [["sol_owner_append"],["sol_owner_append"]]
+ok   W2-02 and the owner append is scoped TO CURRENT_USER WITH CHECK (true) on both :: got 2  [the role list is the whole control, so the role list is asserted and not only the presence]
+ok   W2-03 a NON-member still gets its two, so the repair moved the immutable branch and nothing else :: got ["sol_platform_unattributed_insert","sol_tenant_isolation"]  [w1-05 re-read after the change: the tenant policy is FOR ALL there and platformInsert is the second]
+ok   W2-04 the table owner is neither superuser nor BYPASSRLS, so FORCE actually binds it :: got {"rolsuper":false,"rolbypassrls":false}
+ok   W2-05 a row for tenant A written outside ANY claim goes through the function :: got "ok"
+ok   W2-06 a row naming NO tenant goes through, which is every bypass and platform-session row :: got "ok"
+ok   W2-07a the rendered tenant policy names a GUC this probe can set :: got "string"
+ok   W2-07 a row for tenant B written inside tenant A's claim goes through, the third of the three :: got "ok"
+ok   W2-08 two successive definer appends chain 1 then 2 through the owner tail read :: got ["ok","ok",[1,2]]
+ok   W2-09 the runtime role WITH both privileges is still refused BY ROW SECURITY, since the policy is the owner's :: got ["42501",true]  [new row violates row-level security policy for table "worm_ledger"]
+ok   W2-10 the runtime role WITH update and delete privileges changes and removes nothing :: got [0,0,2,0]  [row security hides the rows from an UPDATE or a DELETE rather than raising, so the effect is the assertion]
+ok   W2-11 the OWNER changes and removes nothing either, so the new policy is FOR INSERT and not FOR ALL :: got [0,0,2]
+ok   W2-12 with the rendered policy DROPPED the same definer append is refused again, which is W1-10 :: got ["42501",true]  [new row violates row-level security policy for table "tenant_audit_logs"]
+
+w2: every claim held. The three appends WRM-11 admits go through the function, the runtime role is still refused with both privileges in hand, neither it nor the owner can change or remove a chained row, and dropping the one rendered policy puts W1-10 back.

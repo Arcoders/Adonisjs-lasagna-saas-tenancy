@@ -76,6 +76,15 @@ export function dropAuditChainInstall(): readonly string[] {
   ]
 }
 
+// @sol-invariant WRM-11 derivation
+// WRM-11's derivation, which is the catalogue's seventh construct: the grants, the policies and the
+// append functions are rendered for exactly the members of `IMMUTABLE_TABLES`, so a third chained
+// table is covered on the day it joins the array and never by a list somebody remembered to extend.
+// The anchor named `audit/chain_table_grants.ts` until 2026-12-01, a file no wave was going to write,
+// and read as declared debt for eleven weeks while this function was already here; `anchor-debt.json`
+// could not tell a path waiting for a wave from a path waiting for nobody, which is ANC-08's subject
+// one step in. What this function cannot answer is MEMBERSHIP, and `immutable_tables.ts` says so
+// where the array is declared: nothing forces a table a host gave triggers to by hand into it.
 /**
  * The chain tables this install covers, and the ones carrying their own append route.
  *
@@ -94,3 +103,4 @@ export function auditChainInstallSubject(): {
     declared: IMMUTABLE_TABLES,
   }
 }
+// @sol-invariant-end WRM-11

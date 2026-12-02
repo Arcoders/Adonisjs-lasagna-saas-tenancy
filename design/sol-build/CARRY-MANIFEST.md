@@ -239,7 +239,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/models/satellites/tenant_plan.ts` | `./models/satellites` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |  |
 | `src/models/satellites/tenant_webhook.ts` | `./models/satellites` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/models/satellites/tenant_webhook_delivery.ts` | `./models/satellites` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
-| `src/models/scope_bypass_audit.ts` | internal, 1 entry import it | `packages/sol/src/audit/unpublished/scope_bypass_audit.ts` | unpublished | carried |  |  |
+| `src/models/scope_bypass_audit.ts` | internal, 1 entry import it | `packages/sol/src/audit/unpublished/scope_bypass_audit.ts` | unpublished | carried |  | wave 8 |
 | `src/models/scoping.ts` | `.` | `packages/sol/src/scoping.ts` | `.` | rewritten | forced-export |  |
 | `src/providers/assert_config_bounds.ts` | internal, 1 entry import it | `packages/sol/src/boot/assert_config_bounds.ts` | unpublished | carried |  | wave 3 |
 | `src/providers/assert_host_trust.ts` | internal, 3 entries import it | `packages/sol/src/boot/assert_host_trust.ts` | unpublished | carried |  |  |
