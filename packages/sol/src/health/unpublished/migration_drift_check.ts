@@ -1,5 +1,6 @@
 import app from '@adonisjs/core/services/app'
 import { getConfig } from '../../config.js'
+import { PG_SQLSTATE, parsePgError } from '../../isolation/pg_error.js'
 import {
   discoverSatellites,
   satelliteMigrationDirs,
@@ -169,8 +170,22 @@ const migrationDriftCheck: DoctorCheck = {
         ledger = new Set<string>((rows.rows ?? rows ?? []).map((r: any) => r.name as string))
       } catch (error: any) {
         // Missing table/schema (never migrated / schema gone) is owned by
-        // migration_state / schema_drift — skip here rather than double-report.
-        if (error?.code === '42P01' || error?.code === '3F000') continue
+        // migration_state / schema_drift: skip here rather than double-report.
+        //
+        // THROUGH WRM-09's PARSER AND NOT OFF THE CATCH BINDING. This read `error?.code` against two
+        // bare literals, which is the shape WRM-09's scan forbids, and the altitude argument applies
+        // here as much as at the ledger's retry: `useUnknownInCatchVariables` is `false`, so
+        // `error?.code` compiles against anything and this file was asking the error object a
+        // question whose vocabulary lived nowhere. The two codes are members of `PG_SQLSTATE` now and
+        // a third site cannot invent a third spelling of either.
+        const parsed = parsePgError(error)
+        if (
+          parsed.kind === 'pg' &&
+          (parsed.sqlstate === PG_SQLSTATE.undefinedTable ||
+            parsed.sqlstate === PG_SQLSTATE.invalidSchemaName)
+        ) {
+          continue
+        }
         issues.push({
           code: 'migration_drift_inspect_failed',
           severity: 'warn',

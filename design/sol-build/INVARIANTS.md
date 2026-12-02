@@ -125,8 +125,8 @@ keys on document names noticing.
 | `WRM-07` | `13-audit-worm.md:566` | The chain writer's tenancy-scope seam is required, and "no active scope" is a value the host states rather than an omission. | breaking | closed | yes |
 | `WRM-08` | `13-audit-worm.md:711` | The canonical serialisation is pinned by bytes, every column is dispositioned, and a row this build cannot render is unverifiable rather than broken. | breaking | other | yes |
 | `WRM-09` | `13-audit-worm.md:887` | The unique-violation retry names the constraint it retries, and an unrecognised 23505 is surfaced rather than retried. | additive | closed | yes |
-| `WRM-10` | `13-audit-worm.md:981` | A chained row names the chain it joins as a closed value, and a nullable column is never a chain key. | breaking | other | yes |
-| `WRM-11` | `13-audit-worm.md:1109` | A row reaches a chain table through one append function the table's owner defines, the runtime role holds no write privilege on the table, and the engine admits the append whatever claim the writing transaction carries. | breaking | both | yes |
+| `WRM-10` | `13-audit-worm.md:1036` | A chained row names the chain it joins as a closed value, and a nullable column is never a chain key. | breaking | other | yes |
+| `WRM-11` | `13-audit-worm.md:1164` | A row reaches a chain table through one append function the table's owner defines, the runtime role holds no write privilege on the table, and the engine admits the append whatever claim the writing transaction carries. | breaking | both | yes |
 | `MTR-01` | `14-metering.md:86` | A reservation is a discriminated union, and the inert case is a member. | breaking | other | yes |
 | `MTR-02` | `14-metering.md:120` | The parser lives beside the type and is total. | additive | closed | yes |
 | `MTR-03` | `14-metering.md:148` | `settle` returns a verdict with a member for not knowing. | breaking | open | yes |
@@ -233,8 +233,8 @@ keys on document names noticing.
 - `WRM-06` (`13-audit-worm.md:489`): An audit destination acknowledges, and a sink that returns nothing is unregistrable.
 - `WRM-07` (`13-audit-worm.md:566`): The chain writer's tenancy-scope seam is required, and "no active scope" is a value the host states rather than an omission.
 - `WRM-08` (`13-audit-worm.md:711`): The canonical serialisation is pinned by bytes, every column is dispositioned, and a row this build cannot render is unverifiable rather than broken.
-- `WRM-10` (`13-audit-worm.md:981`): A chained row names the chain it joins as a closed value, and a nullable column is never a chain key.
-- `WRM-11` (`13-audit-worm.md:1109`): A row reaches a chain table through one append function the table's owner defines, the runtime role holds no write privilege on the table, and the engine admits the append whatever claim the writing transaction carries.
+- `WRM-10` (`13-audit-worm.md:1036`): A chained row names the chain it joins as a closed value, and a nullable column is never a chain key.
+- `WRM-11` (`13-audit-worm.md:1164`): A row reaches a chain table through one append function the table's owner defines, the runtime role holds no write privilege on the table, and the engine admits the append whatever claim the writing transaction carries.
 - `MTR-01` (`14-metering.md:86`): A reservation is a discriminated union, and the inert case is a member.
 - `MTR-03` (`14-metering.md:148`): `settle` returns a verdict with a member for not knowing.
 - `MTR-06` (`14-metering.md:240`): `getLimit` does not fold an unknown quota name to unlimited.

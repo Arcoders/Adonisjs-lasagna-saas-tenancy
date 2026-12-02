@@ -466,6 +466,48 @@ export const ISTHMUS_REGISTRY = [
     reviewed: '2026-12-01',
     nextReview: '2027-06-01',
   },
+  {
+    // WRM-09'S NAMED COST, WHICH IS THE ONE ARM OF ITS FAIL POSTURE THAT COULD REGRESS IN SILENCE.
+    // The append retries a unique violation only when the engine reports the chain's own constraint,
+    // and a 23505 the driver reported with NO constraint at all is SURFACED rather than retried,
+    // because retrying an unrelated collision three times against an append-only chain spends the
+    // budget the real collision needs. That is the right posture and it rests on a fact about the
+    // driver: WRM-09's block says in those words that the driver populating `constraint` is "the
+    // ledger row's claim, not an observation made here". So if a driver upgrade stopped populating
+    // it, every append under contention would stop retrying and start failing, and the symptom at
+    // the host would be write errors with no obvious cause.
+    //
+    // THIS ROW IS WHAT MAKES THAT GRADUAL REGRESSION A VISIBLE ONE, per discipline rule 6, and it is
+    // the reason `retryOnConstraint` answers a four-member verdict rather than a boolean: without a
+    // `no-constraint` member distinct from `other-constraint` there would be nothing to emit on, and
+    // the two collapse into "not mine" at the exact point where one of them means "I could not
+    // tell". `failMode: 'open'` because the append is ALREADY failing when this fires: the event is
+    // the diagnosis beside the throw and never a second refusal. `count-only`, because its rate is
+    // the rate of append collisions under contention and an operator needs the count rather than one
+    // broadcast per attempt.
+    id: 'guard.worm_retry_unattributed',
+    pillar: 'audit',
+    bugClass: 'unretried-chain-collision',
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:audit:worm:retry_unattributed',
+    // `warn` AND NOT `high`, and the first draft wrote `'medium'`, which is not a member of
+    // `IsthmusSeverity` at all: the vocabulary is `critical | high | warn | info` and the compiler
+    // refused it, which is the same closed-vocabulary lesson `audit.sink_write_failed` records two
+    // rows up about `'error'`. Twice in two commits, so it is worth the sentence: the severity words
+    // here are a published union and not a scale somebody picks from memory. `warn` is the honest
+    // level, because the append this fires beside is ALREADY throwing and the caller already knows:
+    // what this adds is which of the four reasons it threw for, which is an operator's diagnosis
+    // rather than an incident of its own.
+    severity: 'warn',
+    evidence: {
+      kind: 'invariant',
+      ref: 'a 23505 the driver reported with no constraint is surfaced rather than retried, and the surfacing is counted so a driver that stopped populating `constraint` is a visible regression rather than appends that quietly stopped retrying',
+    },
+    guardFile: 'src/audit/worm_ledger_writer.ts',
+    reviewed: '2026-12-02',
+    nextReview: '2027-06-02',
+  },
 ] as const satisfies readonly IsthmusRegistryEntryShape[]
 
 /** Compile-time id union: emitIsthmusEvent(id) cannot reference an unregistered guard. */

@@ -105,6 +105,26 @@ export const REGISTER = [
     why: "SCP-05's scan: the two ledger functions held to the mint by shape, the three relations held to a declared row, a system source required to be an object literal with a ledger line, and HttpContextFactory refused in production code. 62 self-test cases, with the real package judged as the last one. Five of its six relation rows are owed to wave 4, because ISO-13's policy renderer, the doctor's line and ISO-15's owner read all land there",
   },
   {
+    file: 'check-no-bare-sqlstate.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // TWO OF ITS FOUR CLAUSES ARE NARROWER THAN THE INVARIANT WRITES THEM, AND THE NARROWING IS A
+    // MEASUREMENT. `13-audit-worm.md` writes clauses 2 and 3 over "`code`, `sqlstate` or
+    // `constraint`". Run that way over this tree the first time, the gate reported ELEVEN violations
+    // of which TEN were not PostgreSQL at all, because `code` is Node's universal error property:
+    // six `as { code?: string }` assertions reading an `ERR_*` or an `ECONN*`, and one site labelling
+    // a health failure with whatever code it found. Declaring ten rows on the first run of a rule
+    // about PostgreSQL is the allowlist-on-day-one shape this bundle punishes, and WRM-05's own scan
+    // records the same decision from the other side, being scoped to `pg_trigger` rather than to
+    // `pg_class`. The eleventh was real and is repaired rather than declared.
+    //
+    // AND CLAUSE 1 IS ABOUT READING A SQLSTATE AND NOT ABOUT RAISING ONE, which is what let it land
+    // with no allowlist at all. Sol WRITES `USING ERRCODE = '42501'` twenty-odd times inside the DDL
+    // `plane_migration.ts` renders; those are text the database reads. The clause requires the
+    // literal to sit in a comparison or a `case`, and one `=` inside a template literal is neither.
+    why: "WRM-09's scan: a SQLSTATE sol READS is written in one module, `isolation/pg_error.ts`, and the retry predicate is never handed a constraint name as a literal. Four clauses over `packages/sol/src`: a SQLSTATE-shaped literal in a comparison or a `case`; a type assertion naming `sqlstate` or `constraint`; a catch-bound read of `.sqlstate` or `.constraint`, or of `.code` against `PG_SQLSTATE`, which is the one spelling clause 1 cannot see because importing the constant leaves no literal; and a string literal in `retryOnConstraint`'s constraint argument, which is the clause the invariant's previous draft credited itself with and did not have, since a constraint name is longer than five characters, is not an assertion and is not a catch-bound access, so it passed all three of the clauses that existed. 22 self-test cases, each with its opposite beside it so a narrowing cannot pass by matching nothing. STRINGS ARE KEPT AND COMMENTS ARE STRIPPED, which is the ordinary direction here and is forced the same way `check-plugin-keys.mjs` is forced the other way: the subject IS a string literal, and this gate's own prose names every spelling it forbids. What it cannot do is what the invariant says it cannot: `useUnknownInCatchVariables` is `false`, so `catch (error)` is typed `any`, and a value copied out of the catch binding into another variable before the comparison defeats clause 3. The residue clause 4 does not cover is a constraint name written inside a raw SQL string elsewhere in sol, which no name-shaped scan over identifiers can see",
+  },
+  {
     file: 'check-departed-relations.mjs',
     state: ACTIVE,
     selfTest: true,

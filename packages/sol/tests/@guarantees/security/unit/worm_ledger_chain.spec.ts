@@ -11,6 +11,12 @@ import WormLedgerWriter, {
 } from '../../../../src/audit/worm_ledger_writer.js'
 import { CURRENT_CANONICAL_FORMAT, wormChecksum } from '../../../../src/audit/worm_canonical.js'
 import type { WormChainKey } from '../../../../src/audit/worm_chain_key.js'
+import {
+  __resetIsthmusCounters,
+  __setIsthmusDispatcherForTests,
+  snapshotIsthmusCounters,
+} from '../../../../src/isthmus/audit.js'
+import { PG_RETRYABLE_CONSTRAINTS } from '../../../../src/isolation/pg_error.js'
 
 /**
  * The WORM writer's behavioural suite, carried from the frozen monorepo's
@@ -433,6 +439,113 @@ test.group('WRM-08, a row this build cannot render is unverifiable and not broke
     assert.equal(result.kind, 'broken')
     assert.equal(broken(result).at.reason, 'checksum')
     assert.deepEqual(broken(result).at.chain, PLATFORM)
+  })
+})
+
+/**
+ * How many times `guard.worm_retry_unattributed` has been recorded, read off the `rejected` counter
+ * the shared emit machinery bumps per id, which is the shape `behavior_scope_bypass_audit.spec.ts`
+ * already uses for `audit.sink_write_failed`.
+ */
+function unattributedReported(): number {
+  return (
+    snapshotIsthmusCounters().rejected.find((r) => r.id === 'guard.worm_retry_unattributed')
+      ?.value ?? 0
+  )
+}
+
+/** A ledger whose INSERT throws the driver error the test names, so the catch arm is reachable. */
+class ThrowingLedger extends FakeWormLedger {
+  constructor(private readonly onInsert: unknown) {
+    super()
+  }
+
+  override db(): WormDb {
+    const inner = super.db()
+    const self = this
+    return {
+      connection: () => {
+        const client = inner.connection('')
+        // THE WRAPPER HANDS ITSELF TO THE TRANSACTION CALLBACK AND THE FIRST VERSION HANDED THE
+        // INNER CLIENT, which is why all four of this group's tests failed on their first run: the
+        // writer does every statement INSIDE `client.transaction(...)`, so a wrapper whose
+        // `transaction` called `cb(client)` was bypassed for exactly the statement it exists to
+        // intercept, and the insert never threw. A fake that is transparent at the one seam under
+        // test is the inert-witness shape, and here it showed up as four reds rather than four
+        // greens, which is the direction that gets looked at.
+        const wrapper: ReturnType<WormDb['connection']> = {
+          async rawQuery(sql: string, bindings?: readonly unknown[]) {
+            if (sql.includes('INSERT INTO')) throw self.onInsert
+            return client.rawQuery(sql, bindings)
+          },
+          transaction: async (cb) => cb(wrapper),
+        }
+        return wrapper
+      },
+    }
+  }
+}
+
+test.group('WRM-09, the retry reports the one arm that could regress in silence', (group) => {
+  group.each.setup(() => {
+    __resetIsthmusCounters()
+    // The dispatcher is replaced so the emission is observable without a booted app; the counters
+    // are bumped before any dispatch, and they are what this group reads.
+    __setIsthmusDispatcherForTests(async () => {})
+  })
+  group.each.teardown(() => {
+    __resetIsthmusCounters()
+    __setIsthmusDispatcherForTests(undefined)
+  })
+
+  test('a 23505 with no constraint is surfaced AND counted', async ({ assert }) => {
+    // THIS TEST EXISTS BECAUSE A PLANT SURVIVED. Deleting the emission from the writer's catch left
+    // the whole suite at its floor of five, so the one arm of WRM-09's fail posture that can regress
+    // without anybody noticing had no witness at all: if a driver upgrade stopped populating
+    // `constraint`, every append under contention would stop retrying and start failing, and the
+    // block's answer to that is this counter. A control nobody has watched is not a control, and an
+    // emission nobody reads is the R4 shape one layer in.
+    const w = writer(new ThrowingLedger({ code: '23505' }))
+    await assert.rejects(() => w.append(row()), /could not be written/)
+    assert.isAbove(
+      unattributedReported(),
+      0,
+      'the unattributed 23505 was surfaced without a report'
+    )
+  })
+
+  test('a 23505 naming ANOTHER constraint is surfaced and NOT counted', async ({ assert }) => {
+    // The boundary in the direction that matters: this one is not the regression, it is an ordinary
+    // collision on something else, and counting it would make the metric say nothing.
+    const w = writer(new ThrowingLedger({ code: '23505', constraint: 'worm_ledger_pkey' }))
+    await assert.rejects(() => w.append(row()), /could not be written/)
+    assert.equal(unattributedReported(), 0)
+  })
+
+  test('a non-database failure is surfaced and NOT counted', async ({ assert }) => {
+    const w = writer(new ThrowingLedger(new Error('socket closed')))
+    await assert.rejects(() => w.append(row()), /could not be written/)
+    assert.equal(unattributedReported(), 0)
+  })
+
+  test('MY constraint colliding is retried rather than surfaced, which is the null arm', async ({
+    assert,
+  }) => {
+    // The append fails in the end, because this fake throws on every attempt, and what the null arm
+    // asserts is that it tried the declared number of times rather than giving up on the first: a
+    // predicate that surfaced its own collision would have made one attempt.
+    const ledger = new ThrowingLedger({
+      code: '23505',
+      constraint: PG_RETRYABLE_CONSTRAINTS.wormLedgerChainSeq,
+    })
+    const w = writer(ledger)
+    await assert.rejects(() => w.append(row()), /could not be written/)
+    assert.lengthOf(
+      ledger.statements.filter((sql) => sql.includes('pg_advisory_xact_lock')),
+      3,
+      'the collision on its own constraint was not retried'
+    )
+    assert.equal(unattributedReported(), 0)
   })
 })
 

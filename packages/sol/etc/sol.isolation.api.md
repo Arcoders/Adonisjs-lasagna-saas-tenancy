@@ -290,10 +290,41 @@ export interface NoCatalog {
 }
 
 // @public
+export function parsePgError(error: unknown): PgErrorParse;
+
+// @public
 export const PER_MAJOR_AXES: readonly (keyof typeof RUNTIME_ROLE_SHAPE)[];
 
 // @public
 export const PG_CATALOG: EngineCatalogReader;
+
+// @public
+export const PG_RETRYABLE_CONSTRAINTS: {
+    readonly wormLedgerChainSeq: "worm_ledger_chain_seq_uq";
+};
+
+// @public
+export const PG_SQLSTATE: {
+    readonly uniqueViolation: "23505";
+    readonly undefinedTable: "42P01";
+    readonly invalidSchemaName: "3F000";
+    readonly invalidParameterValue: "22023";
+};
+
+// @public
+export type PgConstraintName = (typeof PG_RETRYABLE_CONSTRAINTS)[keyof typeof PG_RETRYABLE_CONSTRAINTS];
+
+// @public
+export type PgErrorParse = {
+    readonly kind: 'pg';
+    readonly sqlstate: string;
+    readonly constraint?: string;
+} | {
+    readonly kind: 'not-pg';
+};
+
+// @public
+export type PgSqlState = (typeof PG_SQLSTATE)[keyof typeof PG_SQLSTATE];
 
 // @public
 export const PGVECTOR_EXTENSION = "vector";
@@ -670,6 +701,17 @@ export function renderRelationPolicies(model: object, options?: {
 export interface ResetOptions {
     dropOnly?: boolean;
 }
+
+// @public
+export function retryOnConstraint(error: unknown, constraint: PgConstraintName): RetryVerdict;
+
+// @public
+export type RetryVerdict = {
+    readonly kind: 'retry';
+} | {
+    readonly kind: 'surface';
+    readonly why: 'not-pg' | 'other-sqlstate' | 'other-constraint' | 'no-constraint';
+};
 
 // @public
 export const RLS_CATALOG_COLUMNS: {

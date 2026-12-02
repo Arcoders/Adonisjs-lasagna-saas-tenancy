@@ -22,6 +22,7 @@
 | `.` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
 | `.` | `ScopeAdmissionSet` | `src/types/scope.ts` | `./types` | signature |
 | `.` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |
+| `./audit` | `PgConstraintName` | `src/isolation/pg_error.ts` | `./isolation` | signature |
 | `./audit` | `TenantBackofficeModel` | `src/models/tenant_backoffice_model.ts` | `./models` | signature |
 | `./audit` | `ExtensionRegistry` | `src/sdk/extension_registry.ts` | `./sdk` | signature |
 | `./audit` | `PlatformGrant` | `src/types/platform_grants.ts` | `./types` | signature |

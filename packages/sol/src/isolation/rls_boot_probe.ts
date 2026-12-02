@@ -1,4 +1,5 @@
 import IsolationConfigException from '../exceptions/unpublished/isolation_config_exception.js'
+import { PG_SQLSTATE, parsePgError } from './pg_error.js'
 import { emitIsthmusEvent } from '../isthmus/audit.js'
 import { assertNever } from '../sdk/assert_never.js'
 import type { Plane } from '../types/isolation_kind.js'
@@ -927,7 +928,13 @@ export async function probeRuntimeRoleShape(
       // privilege type, and it is the only outcome that means what the comment below says. Anything
       // else, a JS error with no `code` among them, is re-thrown so a read that did not happen is
       // never reported as a cluster that answered.
-      if ((error as { code?: unknown } | undefined)?.code !== '22023') throw error
+      // THROUGH WRM-09's PARSER AND NOT OFF A CAST, which is what this line was: a
+      // `(error as { code?: unknown })?.code !== '22023'` whose SQLSTATE lived in no vocabulary and
+      // whose cast asserted a shape it did not check. `parsePgError` answers `not-pg` for a JS error
+      // with no code, so the re-throw this comment promises is the same re-throw, reached by a
+      // discrimination instead of by a comparison that `undefined !== '22023'` happened to satisfy.
+      const parsed = parsePgError(error)
+      if (parsed.kind !== 'pg' || parsed.sqlstate !== PG_SQLSTATE.invalidParameterValue) throw error
       // The name is one this engine does not know. That is the trial's answer and not an error: the
       // count comparison in the verdict is what decides whether the answer is the expected one.
     }

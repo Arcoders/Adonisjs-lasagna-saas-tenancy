@@ -244,7 +244,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/providers/assert_config_bounds.ts` | internal, 1 entry import it | `packages/sol/src/boot/assert_config_bounds.ts` | unpublished | carried |  | wave 3 |
 | `src/providers/assert_host_trust.ts` | internal, 3 entries import it | `packages/sol/src/boot/assert_host_trust.ts` | unpublished | carried |  |  |
 | `src/providers/assert_plugin_limits.ts` | internal, 1 entry import it | `packages/sol/src/boot/assert_plugin_limits.ts` | unpublished | carried |  |  |
-| `src/providers/installers/audit_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/audit_wiring.ts` | unpublished | rewritten | imports-departing |  |
+| `src/providers/installers/audit_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/audit_wiring.ts` | unpublished | rewritten | imports-departing | wave 8 |
 | `src/providers/installers/diagnostics_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/diagnostics_wiring.ts` | unpublished | rewritten | imports-departing |  |
 | `src/providers/installers/foundation_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/foundation_wiring.ts` | unpublished | rewritten | old-name | wave 6 |
 | `src/providers/installers/http_extensions_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/http_extensions_wiring.ts` | unpublished | carried |  |  |
@@ -316,7 +316,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/doctor/checks/long_running_queries_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/long_running_queries_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/membership_gate_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/membership_gate_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/metrics_freshness_check.ts` | `.`, `./services` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
-| `src/services/doctor/checks/migration_drift_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/migration_drift_check.ts` | unpublished | carried |  |  |
+| `src/services/doctor/checks/migration_drift_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/migration_drift_check.ts` | unpublished | carried |  | wave 8 |
 | `src/services/doctor/checks/migration_state_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/migration_state_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/pgbouncer_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/pgbouncer_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/pgvector_extension_check.ts` | `.`, `./services` | `packages/sol/src/health/pgvector_extension_check.ts` | `/health` | carried |  |  |

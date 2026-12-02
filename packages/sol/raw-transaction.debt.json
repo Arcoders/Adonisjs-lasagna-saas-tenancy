@@ -102,6 +102,15 @@
         "why": "An ace command rotating APP_KEY over the stored tenant secrets, which live in the backoffice schema. It is an operator-run migration of ciphertext rather than request-path work, so it holds no tenant scope and reaches the connection the secrets are on."
       }
     },
+    "src/boot/audit_wiring.ts": {
+     "connection": {
+      "count": 1,
+      "planes": [
+       "backoffice"
+      ],
+      "why": "WRM-09's boot check asking the backoffice catalog whether the chain table's uniqueness is the UNIQUE (chain_key, seq) its append retries on. A `pg_constraint` read on the connection the ledger lives on, with no tenant in the question and no row of anybody's in the answer: it returns constraint names, a contype and column names. It cannot go through `scope.transaction` for the reason the other boot reads here cannot, which is that it runs in the provider's `ready` phase before any request has minted a scope, and the plane it reads is the shared one whose catalog is not scoped to a tenant at all."
+     }
+    },
     "src/health/pgvector_extension_check.ts": {
       "connection": {
         "count": 1,

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { qualifyBackofficeTable } from '../isolation/backoffice_table.js'
+import { emitIsthmusEvent } from '../isthmus/audit.js'
+import { PG_RETRYABLE_CONSTRAINTS, retryOnConstraint } from '../isolation/pg_error.js'
 import { chainKeyOf, parseChainKey, renderChainKey } from './worm_chain_key.js'
 import type { WormChainKey } from './worm_chain_key.js'
 import {
@@ -264,9 +266,14 @@ function rowsOf(res: unknown): Array<Record<string, unknown>> {
   return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : []
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return (error as { code?: string } | null)?.code === '23505'
-}
+// `isUniqueViolation` was here and it is gone, which is WRM-09. It read
+// `(error as { code?: string } | null)?.code === '23505'` and answered a question nobody asked, "was
+// something unique violated", where the loop needs "did MY OWN sequence collide": a 23505 from any
+// other constraint was retried three times against an append-only chain, spending the budget the real
+// collision needs and able to mask it. `retryOnConstraint` in `isolation/pg_error.ts` takes the
+// constraint as a REQUIRED argument, so the undiscriminated question is not one sol's own code can
+// ask any more, and WRM-10's rename of that constraint is exactly the kind of change the old
+// predicate could not have noticed.
 
 /**
  * Map a database row (snake_case, driver-typed) back to the fields a canonicaliser reads.
@@ -535,10 +542,28 @@ export default class WormLedgerWriter {
         })
       } catch (error) {
         lastError = error
-        // A seq collision means the advisory lock was bypassed (a replica, a missed
-        // lock): re-read the tail and re-link rather than fail. The lock makes this
+        // A collision on THIS chain's position means the advisory lock was bypassed (a replica, a
+        // missed lock): re-read the tail and re-link rather than fail. The lock makes this
         // effectively unreachable; the retry keeps the chain gap-free.
-        if (isUniqueViolation(error) && attempt < MAX_APPEND_ATTEMPTS) continue
+        //
+        // FAIL-CLOSED ON EVERY OTHER SHAPE, which is WRM-09's posture and has a named cost. A 23505
+        // from another constraint is surfaced, and so is a 23505 the driver reported with NO
+        // constraint at all: retrying an unrelated collision three times spends the budget the real
+        // one needs. The second of those is the regression to watch, because if a driver upgrade
+        // stopped populating `constraint` every append under contention would stop retrying and
+        // start failing, so the verdict is reported rather than collapsed into a boolean and the
+        // event carries which of the four reasons it was.
+        const verdict = retryOnConstraint(error, PG_RETRYABLE_CONSTRAINTS.wormLedgerChainSeq)
+        if (verdict.kind === 'retry' && attempt < MAX_APPEND_ATTEMPTS) continue
+        if (verdict.kind === 'surface' && verdict.why === 'no-constraint') {
+          emitIsthmusEvent('guard.worm_retry_unattributed', {
+            metadata: {
+              table: WORM_LEDGER_TABLE,
+              expected: PG_RETRYABLE_CONSTRAINTS.wormLedgerChainSeq,
+              attempt: String(attempt),
+            },
+          })
+        }
         throw error
       }
     }

@@ -130,6 +130,35 @@ export function canonicalWormFields(format: CanonicalFormat, source: CanonicalWo
 export type CanonicalWormSource = Pick<WormLedgerEntry, CanonicalWormField>;
 
 // @public
+export const CHAIN_CONSTRAINT_COLUMNS: readonly ["chain_key", "seq"];
+
+// @public
+export interface ChainConstraintRow {
+    readonly columns: readonly string[];
+    readonly contype: string;
+    // (undocumented)
+    readonly name: string;
+}
+
+// @public
+export type ChainConstraintVerdict = {
+    readonly kind: 'ok';
+    readonly name: PgConstraintName;
+} | {
+    readonly kind: 'absent';
+    readonly sawNames: readonly string[];
+} | {
+    readonly kind: 'not-unique';
+    readonly contype: string;
+} | {
+    readonly kind: 'wrong-columns';
+    readonly columns: readonly string[];
+};
+
+// @public
+export function chainConstraintVerdict(rows: readonly ChainConstraintRow[], expected?: PgConstraintName): ChainConstraintVerdict;
+
+// @public
 export function chainKeyOf(tenantId: string | null | undefined): WormChainKey;
 
 // @public
@@ -310,6 +339,9 @@ export type PlatformCloseCause = (typeof PLATFORM_CLOSE_CAUSES)[number];
 
 // @public
 export type PlatformRefusal = (typeof PLATFORM_REFUSALS)[number];
+
+// @public
+export function refuseChainConstraintShape(verdict: ChainConstraintVerdict, table: string, throwing: (message: string) => never): void;
 
 // @public
 export function renderAuditChainInstall(runtimeRoles?: readonly string[]): readonly string[];

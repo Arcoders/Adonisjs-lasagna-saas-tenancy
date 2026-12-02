@@ -978,6 +978,61 @@ ledger table carries the constraint under a different name**, which now fails bo
 never retrying. That is the intended behaviour and it is still a break, and it is the reason the boot
 failure message names the constraint it looked for rather than saying the check failed.
 
+**LANDED 2026-12-02, AND WHAT IT DRAGGED IN IS WRM-10's FAIL POSTURE.** `isolation/pg_error.ts` holds
+`PG_SQLSTATE`, `parsePgError`, `retryOnConstraint` and `PG_RETRYABLE_CONSTRAINTS`;
+`audit/chain_constraint.ts` holds the boot check as a pure verdict over catalog rows and
+`audit/unpublished/chain_constraint_read.ts` reads the catalog; `scripts/check-no-bare-sqlstate.mjs`
+is the scan with its four clauses and 22 self-test cases. The retry answers a FOUR-member verdict
+rather than a boolean, which is what makes the fail posture's named cost reportable at all: the
+frozen predicate answered `false` to "another constraint", "another SQLSTATE" and "no constraint
+reported" alike, and the third of those is the one that regresses in silence.
+
+**TWO OF THE SCAN'S FOUR CLAUSES ARE NARROWER THAN THIS BLOCK WRITES THEM, AND THE NARROWING IS A
+MEASUREMENT.** Clauses 2 and 3 are written here over "`code`, `sqlstate` or `constraint`". Run that
+way over this tree the first time, the gate reported ELEVEN violations of which TEN were not
+PostgreSQL at all, because `code` is Node's universal error property: six `as { code?: string }`
+assertions reading an `ERR_*` or an `ECONN*`, and one site labelling a health failure with whatever
+code it finds. Declaring ten rows on the first run of a rule about PostgreSQL is the
+allowlist-on-day-one shape WRM-05's own scan records avoiding by being scoped to `pg_trigger` rather
+than to `pg_class`. So the subject is `sqlstate` and `constraint`, which are PostgreSQL's and nobody
+else's, plus `.code` where the COMPARISON says the value is a SQLSTATE, which is clause 1's literal or
+a reference to `PG_SQLSTATE`; that second form is the one spelling clause 1 cannot see, because
+importing the constant leaves no literal behind, and this block already names it as the residue.
+**The eleventh violation was real and is repaired rather than declared**: `rls_boot_probe.ts` compared
+`(error as { code?: unknown })?.code !== '22023'`, a cast asserting a shape it did not check against a
+SQLSTATE in no vocabulary.
+
+**AND CLAUSE 1 IS ABOUT READING A SQLSTATE AND NOT ABOUT RAISING ONE**, which is what let it land with
+no allowlist. Sol WRITES `USING ERRCODE = '42501'` twenty-odd times inside the DDL `plane_migration.ts`
+renders; those are text the database reads, not a code sol compares against an error it caught. The
+clause requires the literal to sit in a comparison or a `case`, and one `=` inside a template literal
+is neither.
+
+**THE BOOT CHECK IS SPLIT INTO A VERDICT AND A READ, AND THAT SPLIT IS WHY ITS THREE REFUSALS HAVE
+WITNESSES.** This block says the check needs a real PostgreSQL; the verdict does not. `chain_constraint.ts`
+is a pure function over `{ name, contype, columns }` rows, so a spec hands it the absent constraint,
+the renamed old one and the wrong type without a database, and the engine-shaped part is the catalog
+query alone. **A fourth outcome had to be invented and it is not a verdict**: a read that FAILS is
+none of the three states this check refuses on, so refusing on it would name a constraint over a
+database that did not answer, and passing silently would be R6. It warns, with what the driver said,
+and the correction `06-isolation.md` records for the derived connection ceiling on 2026-11-05 is OWED
+here too and declared rather than built: nothing looks again, because the path that proves the
+database is back is a tenant connection and this check has no claim on one. A ledger table that does
+not exist is `no-table` and refuses nothing, since a host that has not run the migration has no chain
+to protect and refusing would make sol unbootable on a fresh install before its own migrations ran.
+
+**ONE PLANT SURVIVED AND THAT IS THE MOST USEFUL THING IN THE PASS.** Deleting the writer's emission
+of `guard.worm_retry_unattributed` left the whole suite at its floor of five: the one arm of this
+block's fail posture that can regress without anybody noticing had no witness at all. The emission is
+the whole of "that is what turns a gradual regression into a visible one", and an emission nobody
+reads is the R4 shape one layer in. Four tests read the counter now, through the same
+`snapshotIsthmusCounters().rejected` shape `behavior_scope_bypass_audit.spec.ts` already uses, and the
+re-planted mutant dies by name. **The fake that reaches that arm got it wrong first too**: it wrapped
+the connection's `rawQuery` and handed the transaction callback the UNWRAPPED client, so the writer,
+which does every statement inside `client.transaction(...)`, was never intercepted at the one seam
+under test. That showed up as four reds rather than four greens, which is the direction that gets
+looked at.
+
 **WRM-10. A chained row names the chain it joins as a closed value, and a nullable column is never a
 chain key.**
 
