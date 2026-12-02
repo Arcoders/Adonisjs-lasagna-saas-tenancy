@@ -520,6 +520,29 @@ export const REGISTER = [
     why: "runs every mutant campaign's --dry-run and holds the thirteen against a floor, so a campaign that has stopped measuring what it names is a red run rather than a line somebody reads. 32 self-test cases, and the three campaigns of 2026-10-31 gained the flag in the same commit",
   },
   {
+    file: 'check-worktree-eol.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // IT SITS BESIDE THE CAMPAIGN GATE BECAUSE IT IS THAT GATE'S PRECONDITION, and the pairing is a
+    // measurement rather than a tidy arrangement. The row above reads the WORKING TREE and anchors
+    // mutants on multi-line text; on 2026-12-02 a Python text-mode write turned one of its targets
+    // CRLF in its entirety, and it reported four LIVE mutants MISSING over code that was present and
+    // unchanged, in a file whose own `git diff` was clean because `.gitattributes` normalises on
+    // commit. Re-planted on 2026-12-02 with this guard in place, the pair behaves the way it should:
+    // `check-mutant-campaigns` still says "4 target(s) absent" and this one names the cause in one
+    // line, so the twenty minutes of diagnosis the first occurrence cost is now a sentence.
+    //
+    // THE SIBLING RULE IN CLAUDE.md SAYS NOTHING ENFORCES THIS AND THAT WAS TRUE OF THE PRACTICE AND
+    // NOT OF THE PROPERTY. `git ls-files --eol` reports both sides of the comparison for one process,
+    // so the rule is checkable even though the habit that violates it is not. Run over this tree the
+    // first time it reported FIFTY files disagreeing with their own blobs, not the two the commit
+    // before had repaired by hand: the class was forty-eight files wider than the repair, and among
+    // them were this register, `wave-edits.json`, `raw-transaction.debt.json`, `platform_audit.ts`,
+    // `package.json`, `package-lock.json` and `knip.json`. All fifty were re-materialised from the
+    // index, which is a checkout rather than an edit and produces no diff at all.
+    why: "every tracked file's working-tree line endings agree with the blob git holds for it, over `git ls-files --eol`. The subject is the tree and not the index, because the index is always right here: `* text=auto eol=lf` normalises on the way in, so a text-mode write that rewrites every line of a file is invisible to `git diff` and visible only to a scanner that reads the tree. A `-text` declaration is admitted BY NAME and not by a path allowlist, so WRM-08's byte golden is exempt because `.gitattributes` says so where a reader of that file sees it, and a second golden joins the exemption by declaring itself. The rule is symmetric, since an LF tree over a CRLF blob is the same hidden rewrite from the other side. A git that does not answer is exit 2 and never a pass, because \"I could not ask\" and \"the tree agrees\" are different answers. 16 self-test cases, two of them git's own output for this register verbatim, before and after the repair. What it cannot do: it compares endings and says nothing about content, so another kind of lossy rewrite passes here, and it reports the disagreement without naming its cause, since a text-mode write, an editor setting and a tool that rewrites a config are one row",
+  },
+  {
     file: 'check-plugin-capability-mint.mjs',
     state: ACTIVE,
     selfTest: true,
@@ -1036,6 +1059,37 @@ export const REGISTER = [
     state: AWAITED,
     wave: 7,
     why: "the quota reservation cost model; metering is wave 7. MEASURED 2026-11-11 and still AWAITED, with half its subject now here: the quotas satellite landed the key builders and the five methods, and the tenant-scoped property this row is named for is witnessed today by `quota_handle_tamper.spec.ts`, which asserts that every settle and release key is derived from the handle's own tenant id, day and quota, so a forged handle addresses a namespace where its hold does not exist. What is NOT here is the COST MODEL the row names: `14-metering.md`'s MTR-01 to MTR-07 are wave 7's and sol's `/metering` publishes one exception, so a scan over the reservation's cost would have no contract to read. The satellite's own declaration of `QuotaReservation` is held meanwhile by `check-satellite-contract-debt.mjs`",
+  },
+  // WAVE 8 HAD NO AWAITED ROW AT ALL UNTIL 2026-12-02, OVER TWO GUARDS `13-audit-worm.md` NAMES BY
+  // FILENAME, and the absence is worth more than the rows. This register's whole job is that a guard
+  // cannot leave without a row naming its wave, and a wave with no row reads exactly like a wave that
+  // owes nothing: an absence conflated with a value, which is R6 inside the instrument built to keep
+  // R6 out. Section 6 of that document names `check-no-trigger-catalog-query-outside-reader.mjs` and
+  // `check-worm-writer-scope-seam.mjs` in its acceptance lines, and neither had a row of any kind
+  // while five of the document's eleven invariants had no mechanism in the tree. The cheapest repair
+  // available in the wave is these two rows, and the lesson is the one the AI rebuild's anchor census
+  // records from the other side: a count of what is declared says nothing about what is owed.
+  //
+  // WRM-01's AND WRM-06's SCAN HAS NO ROW HERE ON PURPOSE, which is ABI-03's precedent applied
+  // rather than an omission repeated. That scan is one file with two clauses, no package outside sol
+  // declaring a registry of audit destinations and none declaring a chain implementation, and NO
+  // document of this bundle writes a filename for it: `13-audit-worm.md` says "a source scan" in
+  // WRM-01's mechanism and "a second clause on the scan WRM-01's wave introduces" in WRM-06's. A row
+  // here would be this register inventing a name the design never wrote and then holding nothing
+  // against it, which is the reason ABI-03 has no row either and which that comment states at the
+  // head of this section. Both clauses land inside wave 8, so what the scan gets is an ACTIVE row in
+  // the commit that writes it, under whatever name that commit chooses.
+  {
+    file: 'check-worm-writer-scope-seam.mjs',
+    state: AWAITED,
+    wave: 8,
+    why: "WRM-07's scan: no construction of `WormLedgerWriterDeps` inside sol answers the tenancy-scope seam with anything but `solActiveScope`, so sol's own call sites cannot quietly answer the question with a value they already hold. It is awaited rather than written because the type it judges does not exist yet: `worm_ledger_writer.ts:253` still declares `activeScopeTenantId?: () => string | undefined`, the optional seam whose three situations WRM-07 splits into a required closed union, and a scan over the successor's call sites would have no successor to find. The subject is `packages/sol/src` and NOT the tests, which is a decision this row records before the guard is written so it cannot be read later as an allowlist: the invariant's own third and fourth mutants construct the writer with a seam that is deliberately not `solActiveScope`, so a rule covering the test tree would go red over the witnesses it exists to protect, which is what `check-ai-entrykey-no-joiner.mjs` measured about widening a subject until the repair is a violation",
+  },
+  {
+    file: 'check-no-trigger-catalog-query-outside-reader.mjs',
+    state: AWAITED,
+    wave: 8,
+    why: "WRM-05's choke scan: a query reading `pg_trigger` or `tgenabled` is written in the reader's own module and nowhere else in sol, so no consumer can assemble its own projection and report satisfied from a trigger's presence. Awaited because the choke does not exist: a grep of `src`, `tests` and `scripts` for `readImmutabilityTriggers`, `IMMUTABILITY_TRIGGER_ROLES` and `TRIGGER_ENABLEMENTS` returned nothing on 2026-12-02, so there is no module for the rule to point at and a rule with no home is a rule whose first violation is its own subject. It is scoped to `pg_trigger` and `tgenabled` and deliberately NOT to `pg_class`, `pg_constraint` or `information_schema.`, which `13-audit-worm.md` records twice and which WRM-09's boot check makes concrete: that check reads `pg_constraint` from sol legitimately, so the two invariants of one document would have made each other red on the day the second landed, with a hand-maintained allowlist as the only repair. Its acceptance line is that it stays green WITH that boot check present, which is the assertion that the two scans do not fight",
   },
   {
     file: 'check-safe-fetch-classification.mjs',
