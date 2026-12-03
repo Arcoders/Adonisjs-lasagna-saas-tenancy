@@ -1882,6 +1882,18 @@ readers in sol are named in WRM-05's mechanism.
 - No package outside sol declares a chain implementation.
 - A row updated by a superuser, with the trigger dropped, is detected by `verify` as `broken` with the
   sequence named. Fault-injection tier, since it needs a real PostgreSQL and a dropped trigger.
+  **Met 2026-12-03, in the tier this line names, which exists as of that day**:
+  `tests/@integration/fault_injection/worm_chain_key.spec.ts` appends two rows through the published
+  writer, disables the triggers as a SUPERUSER, which is the only role that may, rewrites the second
+  row, restores the triggers through the renderer and watches `verify` answer `broken` at `seq` 2 with
+  reason `checksum`. **Three things the line does not say and the run forced.** The tamper itself is
+  asserted, outcome and row count, because a `BEFORE UPDATE FOR EACH ROW` trigger is not consulted
+  about a statement that matches no row, so an UPDATE that changed nothing reads exactly like one the
+  trigger permitted: that is w4's lesson arriving for a fourth time, in this file, on its first run.
+  The restore has to go through `renderImmutabilityTriggers`, because `ENABLE TRIGGER USER` is legal
+  and `ENABLE ALWAYS TRIGGER USER` is a syntax error, so the only statement that puts a table back
+  into the state sol installs is the one sol renders. And the walk has to be made on a session that
+  can SEE the rows, which is the finding section 7 now carries.
 - The three triggers still reject an `UPDATE` after WRM-03's columns are added.
 - The generator emits `ENABLE ALWAYS` for every trigger on every member of `IMMUTABLE_TABLES`, the two
   published stubs render it rather than writing their own, running the install twice changes nothing,
@@ -2039,6 +2051,23 @@ readers in sol are named in WRM-05's mechanism.
   `25006`, which the writer never does, since it appends in its own transaction. Sixty bypasses in one
   window make the next window's first row report ten dropped, and forty report none. Added 2026-09-16 by
   the cross-tenant review.
+- **THE INTEGRATION TIER THREE OF THE LINES ABOVE NAME EXISTS AS OF 2026-12-03, and building it is
+  what closed WRM-10's and WRM-11's spec anchors**, which had been declared debt in
+  `anchor-debt.json` since the day those invariants were written. It is the user's decision of
+  2026-12-02 built as stated, a thin harness with no application fixture:
+  `tests/helpers/integration_pg.ts` is the one module in this package that imports `pg`, and what
+  makes an app unnecessary is that every writer sol publishes takes its database through a
+  two-method seam, so a `pg.Client` with `rawQuery` and `transaction` spelled onto it IS a
+  `WormQueryClient` and the REAL writer runs against the REAL engine. It REFUSES with exit 2 when it
+  cannot reach a cluster and fails a run in which anything was SKIPPED, with no env var for either,
+  which inverts the carried arrangement that `real_pg.ts` and `fault_infra.ts` describe and whose
+  cost their own headers state in the words "green is not the same as verified". Eleven claims over
+  two files, eleven green against PostgreSQL 17.3 with an owner the fixture proves is neither
+  superuser nor `BYPASSRLS` before any claim runs. **And its first run found two things no unit
+  spec could**: sol writes its raw statements for Lucid, which takes `?`, so a `pg.Client` answered
+  `42601` on the writer's own tail read, and `verify` reads the table directly, so on the connection
+  a host serves with it answers `empty` over a populated chain. The first is the harness's and is
+  repaired in it; the second is the published surface's and section 7 carries it.
 - Red first for WRM-11, holding today under the backoffice policy
   (`_evidence/review-2026-09-16/engine/RESULT.txt`, section A): an admin row written outside its tenant's
   claim and a row with no tenant are refused. After WRM-11, in the fault-injection tier, with a table
@@ -2251,6 +2280,29 @@ readers in sol are named in WRM-05's mechanism.
   generator from a consumer either. It is deliberately not scoped to `pg_class`, `pg_constraint` or
   `information_schema.`, because WRM-09's boot check and the RLS boot probe read those legitimately, and a
   scan that forbade them would have been repaired by an allowlist on the day it landed.
+- **`verify` HAS NO ROUTE TO THE ROWS ON A DEFAULT HOST, AND ANSWERS `empty` RATHER THAN SAYING SO.
+  OBSERVED 2026-12-03, in the integration tier's first run, and it is the sharpest thing that tier
+  has found.** `verify` reads its chain with a direct `SELECT` against the table, and a member of
+  `IMMUTABLE_TABLES` is reachable by the runtime role only through ISO-13's tenant policy, which
+  requires that chain's claim to be set on the reading session. So a walk made on the connection a
+  host serves with, outside any claim, sees NO row and returns `{ kind: 'empty' }`, which is the
+  verdict that means the chain has no rows. Measured both ways in
+  `tests/@integration/fault_injection/worm_chain_key.spec.ts`: the same two rows, written by the same
+  writer, verify `intact` with `checked: 2` through the owner's session and `empty` through the
+  runtime role's, whose own `count(*)` on the table answers 0 while the owner's answers 2. **It is
+  WRM-02's own argument one layer out.** That invariant replaced `{ ok: true }` because the value
+  meaning intact was standing in for "I could not measure"; `empty` is now standing in for "I could
+  not see", which is the same collapse in the same function with a bigger vocabulary. **Nothing in
+  `packages/sol/src` calls `verify`**, so the defect is in the published surface a host reaches
+  rather than in a path sol runs, which is why no gate and no unit claim could see it: every unit
+  claim runs against a fake, and a fake hands back what it was given whatever claim the session
+  carries. **The repair is named and not made here.** `sol_worm_tail` is a definer read the runtime
+  role may already call, so the writer can learn that a chain has a tail at seq N while its own
+  direct read returns nothing, and the honest verdict for that state is a sixth member rather than
+  `empty`. That is a breaking change to a published type, so it is WRM-02's step and not the tier's,
+  and the claim above is written as the state of the tree rather than as the state after a repair, on
+  the footing w1 of this wave took with the missing `INSERT` policy: it is the only version of that
+  file that says the hole existed.
 - **WRM-06's receipt does not make a lying sink unrepresentable.** `RemoteAnchorRef` is structural, so a
   destination can return `accepted` with a fabricated remote reference and nothing in the type system
   objects. What the receipt forbids is the silent one, and what catches the lying one is

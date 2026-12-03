@@ -115,6 +115,7 @@
     "build": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"require('fs').cpSync('src/commands/commands.json','build/src/commands/commands.json')\"",
     "typecheck": "tsc --noEmit",
     "test": "tsx bin/test.ts",
+    "test:integration": "tsx bin/test_integration.ts",
     "test:coverage": "c8 --temp-directory=../../coverage/.v8/unit tsx bin/test.ts"
   },
   "peerDependencies": {
@@ -128,7 +129,6 @@
     "luxon": "^3.0.0",
     "opossum": "^9.0.0"
   },
-  "dependencies": {},
   "devDependencies": {
     "@adonisjs/core": "^7.0.0",
     "@adonisjs/lucid": "^22.0.0",
@@ -136,10 +136,12 @@
     "@adonisjs/redis": "^10.0.0",
     "@types/luxon": "^3.0.0",
     "@types/opossum": "^8.1.9",
+    "@types/pg": "^8.23.1",
     "bentocache": "^1.0.0",
     "bullmq": "^5.0.0",
     "luxon": "^3.0.0",
-    "opossum": "^9.0.0"
+    "opossum": "^9.0.0",
+    "pg": "^8.23.1"
   },
   "peerDependenciesMeta": {
     "@adonisjs/queue": {

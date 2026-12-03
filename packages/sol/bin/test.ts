@@ -6,6 +6,7 @@ import {
   auditSuite,
   everySpecFile,
   COVERED_GUARANTEES,
+  INTEGRATION_SUITE,
   UNIT_SUITE,
 } from '../tests/helpers/suite.js'
 
@@ -22,10 +23,24 @@ const globs = guaranteeGlobs(UNIT_SUITE).unit
 // than only that something did. `tests/helpers/suite.ts` carries the measurement that produced it:
 // deleting a whole guarantee's directory left `npm test` and `npm run check` both green.
 const selected = (await resolveOrderedSpecFiles(globs, cwd)).map((url) => fileURLToPath(url))
+// THE ORPHAN RULE READS BOTH SUITES AS OF 2026-12-03 AND THE GUARANTEE RULE READS THIS ONE.
+// `claimed` is the union, because an `@integration` spec is selected by the other runner and is not
+// an orphan; `selected` stays this run's own, because the guarantee rule is about a `unit/` leaf
+// having a spec and the integration globs can say nothing about that. Passing one set for both
+// would have made every `npm test` refuse the moment the integration tier had its first file,
+// which is a true statement about this run and the wrong finding. What stops the union from
+// excusing a spec nobody runs is the suite rule below it: a declared suite that selects nothing is
+// itself a problem, reported on every run of either entry.
+const integrationGlobs = guaranteeGlobs(INTEGRATION_SUITE).integration
+const integrationSelected = (await resolveOrderedSpecFiles(integrationGlobs, cwd)).map((url) =>
+  fileURLToPath(url)
+)
 const problems = auditSuite({
   allSpecs: await everySpecFile(cwd),
   selected,
+  claimed: [...selected, ...integrationSelected],
   required: COVERED_GUARANTEES,
+  suites: [{ name: 'integration', selected: integrationSelected, globs: integrationGlobs }],
 })
 if (problems.length > 0) {
   // `sol harness note:` and NOT `sol test harness:`, which is root 13 of the round of 2026-11-07:

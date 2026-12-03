@@ -54,6 +54,13 @@ export type ArchitectureTier = (typeof ARCHITECTURE_TIERS)[number]
 export const INTEGRATION_TIERS = ['drivers', 'fault_injection', 'e2e', 'evals'] as const
 
 /**
+ * One of the four integration tiers, so a package that runs a subset NAMES them rather than
+ * globbing. The sibling of {@link ArchitectureTier} and added for the same reason on 2026-12-03,
+ * when sol gained a runner for the second of the four.
+ */
+export type IntegrationTier = (typeof INTEGRATION_TIERS)[number]
+
+/**
  * The directories allowed at the top of a package's `tests/`. The `@`-prefixed
  * ones are the guarantee tree; `helpers` and `fixtures` hold shared, non-spec
  * support. This is the allow-list the anti-drift guard pins the layout against,
@@ -83,11 +90,33 @@ export interface GuaranteeGlobsOptions {
    * deleted directory nobody notices.
    */
   architectureTiers?: readonly ArchitectureTier[]
+  /**
+   * Which integration tiers to select, for the same reason `architectureTiers` exists: a tier can
+   * have no subject here, and naming that is better than a glob that quietly matches nothing.
+   *
+   * Absent means NO integration glob at all, which is what every caller before 2026-12-03 wanted
+   * and is why this function returned a `unit` member alone until then. Sol names
+   * `['fault_injection']`: `drivers` needs more than one driver to compare, `e2e` needs the demo
+   * app, and `evals` needs a model and a corpus, so three of the four tiers are declared rather
+   * than globbed empty.
+   */
+  integrationTiers?: readonly IntegrationTier[]
 }
 
 export interface GuaranteeGlobs {
   /** Unit harness: every guarantee's `unit/` leaf, plus architecture when asked. */
   unit: string[]
+  /**
+   * Integration harness: the named tiers under `tests/@integration/`, and EMPTY when none is named.
+   *
+   * It is a second member rather than a second function because the two suites are now one
+   * question: `tests/helpers/suite.ts` audits that every spec file in the tree is selected by one
+   * of them, and that audit cannot be written against two readers that do not know about each
+   * other. The frozen module returned `integration`, `fault` and `evals` and the carry dropped
+   * them, correctly, because nothing consumed them; what changed on 2026-12-03 is that something
+   * does.
+   */
+  integration: string[]
 }
 
 /**
@@ -115,5 +144,13 @@ export function guaranteeGlobs(options: GuaranteeGlobsOptions = {}): GuaranteeGl
       'tests/@guarantees/**/unit/**/*.spec.ts',
       ...(options.withArchitecture ? architecture : []),
     ],
+    // NAMED AND NEVER `**`, which is the opposite of the unit half above and is forced by what the
+    // four tiers are. `tests/@guarantees/**/unit/` is a shape every guarantee has, so a new
+    // guarantee should join the run by existing; `tests/@integration/evals/` needs provider
+    // credentials and `tests/@integration/e2e/` needs a booted application, so a tier joining a
+    // GATING run by existing is how a suite comes to need a secret nobody granted it.
+    integration: (options.integrationTiers ?? []).map(
+      (tier) => `tests/@integration/${tier}/**/*.spec.ts`
+    ),
   }
 }

@@ -33,6 +33,7 @@
     "lint": "eslint packages",
     "lint:fix": "eslint packages --fix",
     "test": "npm run test --workspace @adonisjs-lasagna/sol",
+    "test:integration": "npm run test:integration --workspace @adonisjs-lasagna/sol",
     "test:satellites": "npm run test --workspace @adonisjs-lasagna/metrics && npm run test --workspace @adonisjs-lasagna/compliance && npm run test --workspace @adonisjs-lasagna/quotas && npm run test --workspace @adonisjs-lasagna/ai",
     "test:coverage": "npm run test:coverage --workspace @adonisjs-lasagna/sol",
     "check:api-report": "node scripts/check-api-report.mjs",

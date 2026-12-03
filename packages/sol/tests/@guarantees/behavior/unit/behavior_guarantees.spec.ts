@@ -58,4 +58,36 @@ test.group('behavior: guaranteeGlobs', () => {
       assert.notInclude(guaranteeGlobs({ withArchitecture: true }).unit.join(' '), guarantee)
     }
   })
+
+  test('the integration half is EMPTY unless a tier is named, which is every caller before the tier', ({
+    assert,
+  }) => {
+    // The opposite rule from the unit half above and it is deliberate: `tests/@integration/evals/`
+    // needs provider credentials and `e2e/` needs a booted application, so a tier that joined a
+    // gating run by merely existing is how a suite comes to need a secret nobody granted it.
+    assert.deepEqual(guaranteeGlobs().integration, [])
+    assert.deepEqual(guaranteeGlobs({ withArchitecture: true }).integration, [])
+  })
+
+  test('and a named tier is the only thing it selects', ({ assert }) => {
+    assert.deepEqual(guaranteeGlobs({ integrationTiers: ['fault_injection'] }).integration, [
+      'tests/@integration/fault_injection/**/*.spec.ts',
+    ])
+    assert.deepEqual(guaranteeGlobs({ integrationTiers: ['drivers', 'evals'] }).integration, [
+      'tests/@integration/drivers/**/*.spec.ts',
+      'tests/@integration/evals/**/*.spec.ts',
+    ])
+  })
+
+  test('naming an integration tier does not move the unit globs, and the reverse', ({ assert }) => {
+    // The two suites are one QUESTION for the audit and two SELECTIONS for the runners, which is the
+    // split `tests/helpers/suite.ts` rests on: a spec no suite selects is a finding and a spec this
+    // run does not select is not.
+    const both = guaranteeGlobs({ withArchitecture: true, integrationTiers: ['fault_injection'] })
+    assert.deepEqual(both.unit, guaranteeGlobs({ withArchitecture: true }).unit)
+    assert.deepEqual(
+      both.integration,
+      guaranteeGlobs({ integrationTiers: ['fault_injection'] }).integration
+    )
+  })
 })

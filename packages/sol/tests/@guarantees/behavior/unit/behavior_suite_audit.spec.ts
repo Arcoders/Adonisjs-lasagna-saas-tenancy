@@ -4,6 +4,7 @@ import {
   missingGuarantees,
   unselectedSpecs,
   COVERED_GUARANTEES,
+  INTEGRATION_SUITE,
   UNIT_SUITE,
 } from '../../../helpers/suite.js'
 import { guaranteeGlobs } from '../../../helpers/guarantees.js'
@@ -42,6 +43,79 @@ test.group('behavior: the suite audit', () => {
       auditSuite({ allSpecs: files, selected: files, required: COVERED_GUARANTEES }),
       []
     )
+  })
+
+  test('a spec the OTHER declared suite selects is not an orphan of this one', ({ assert }) => {
+    // The widening of 2026-12-03, and the case that says why it is not a hole. With one suite,
+    // "this run does not select it" and "no suite selects it" were the same set; with two they are
+    // not, and the version that could not tell them apart would have refused every spec under
+    // `tests/@integration/` on every `npm test`.
+    const unit = 'C:/x/tests/@guarantees/behavior/unit/a.spec.ts'
+    const integration = 'C:/x/tests/@integration/fault_injection/b.spec.ts'
+    assert.deepEqual(
+      auditSuite({
+        allSpecs: [unit, integration],
+        selected: [unit],
+        claimed: [unit, integration],
+        required: [],
+        suites: [{ name: 'integration', selected: [integration], globs: ['g'] }],
+      }),
+      []
+    )
+  })
+
+  test('and a spec NEITHER suite selects is still a finding', ({ assert }) => {
+    const unit = 'C:/x/tests/@guarantees/behavior/unit/a.spec.ts'
+    const integration = 'C:/x/tests/@integration/fault_injection/b.spec.ts'
+    const orphan = 'C:/x/tests/@guarantees/behavior/b.spec.ts'
+    const problems = auditSuite({
+      allSpecs: [unit, integration, orphan],
+      selected: [unit],
+      claimed: [unit, integration],
+      required: [],
+      suites: [{ name: 'integration', selected: [integration], globs: ['g'] }],
+    })
+    assert.lengthOf(problems, 1)
+    assert.include(problems[0], orphan)
+    assert.include(problems[0], 'NO declared suite selects')
+  })
+
+  test('a declared suite that selects NOTHING is its own finding, which is what stops the widening being an escape hatch', ({
+    assert,
+  }) => {
+    // Without this rule a spec nobody runs could be excused by declaring a suite whose globs name
+    // its directory and then never running that suite: the orphan defect with a declaration in
+    // front of it.
+    const problems = auditSuite({
+      allSpecs: [],
+      selected: [],
+      claimed: [],
+      required: [],
+      suites: [{ name: 'integration', selected: [], globs: ['tests/@integration/x/**/*.spec.ts'] }],
+    })
+    assert.lengthOf(problems, 1)
+    assert.include(problems[0], 'select no spec file')
+    assert.include(problems[0], 'tests/@integration/x/**/*.spec.ts')
+  })
+
+  test('`claimed` defaults to `selected`, so a single-suite caller gets the old behaviour', ({
+    assert,
+  }) => {
+    const chosen = 'C:/x/tests/@guarantees/behavior/unit/a.spec.ts'
+    const stray = 'C:/x/tests/@guarantees/behavior/stray.spec.ts'
+    const problems = auditSuite({ allSpecs: [chosen, stray], selected: [chosen], required: [] })
+    assert.lengthOf(problems, 1)
+    assert.include(problems[0], stray)
+  })
+
+  test('the integration suite names ONE tier and the entry runs that one', ({ assert }) => {
+    // Single-sourced for the reason `UNIT_SUITE` is: the call site in `bin/test_integration.ts`
+    // cannot differ from what this asserts, and the declaration is where a reader finds which of
+    // the four tiers this package runs.
+    assert.deepEqual([...INTEGRATION_SUITE.integrationTiers], ['fault_injection'])
+    assert.deepEqual(guaranteeGlobs(INTEGRATION_SUITE).integration, [
+      'tests/@integration/fault_injection/**/*.spec.ts',
+    ])
   })
 
   test('the architecture tier is part of the run this package declares', ({ assert }) => {

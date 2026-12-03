@@ -19,6 +19,16 @@ import fastGlob from 'fast-glob'
 export const UNIT_SUITE = { withArchitecture: true } as const
 
 /**
+ * The options `bin/test_integration.ts` runs the integration suite with.
+ *
+ * ONE TIER OF THE FOUR, named rather than globbed, for the reason `guaranteeGlobs` gives where it
+ * builds that half: `drivers` needs a second driver to compare, `e2e` needs a booted application,
+ * and `evals` needs a model and a corpus, so a tier that joined a gating run by merely existing is
+ * how a suite comes to need a secret nobody granted it.
+ */
+export const INTEGRATION_SUITE = { integrationTiers: ['fault_injection'] } as const
+
+/**
  * The guarantees sol's unit suite covers today.
  *
  * A declared list, in the shape `invariant-debt.json` and `anchor-debt.json` already established
@@ -38,11 +48,21 @@ export function missingGuarantees(specFiles: string[], required: readonly string
 }
 
 /**
- * Spec files that exist and that the suite's globs do not select.
+ * Spec files that exist and that NO declared suite selects.
  *
  * A spec nobody runs is worse than a missing one: it is committed, it reads as covered, and it can
  * be failing. The round that wrote this planted one containing `assert.equal(1, 2)` and watched
  * every gate stay green.
+ *
+ * `selected` IS THE UNION OVER EVERY DECLARED SUITE AS OF 2026-12-03, and the change is forced
+ * rather than chosen. This function took the selection of the ONE run calling it, which was correct
+ * while `guaranteeGlobs` returned a `unit` member alone: there was one suite, so "a spec this run
+ * does not select" and "a spec no suite selects" were the same set. The integration tier makes them
+ * different, and the version that could not tell them apart would have refused every spec under
+ * `tests/@integration/` on every `npm test`, which is a true statement about THAT run and the wrong
+ * finding. What stops the widening from being a hole is the other half, in {@link auditSuite}: a
+ * declared suite that selects nothing is itself a problem, so a suite cannot be declared in order
+ * to excuse a spec and then never be run.
  */
 export function unselectedSpecs(allSpecs: string[], selected: string[]): string[] {
   const chosen = new Set(selected.map((file) => file.split('\\').join('/')))
@@ -57,11 +77,29 @@ export async function everySpecFile(cwd: string): Promise<string[]> {
 /**
  * The whole audit, as the problems it found. Empty means the suite about to run is the suite this
  * package says it has.
+ *
+ * `selected` is this run's own selection, which is what the guarantee half reads, and `claimed` is
+ * the union over every declared suite, which is what the orphan half reads. They were one argument
+ * until 2026-12-03 and the reason they are two is written on {@link unselectedSpecs}: with a second
+ * suite in existence, "this run does not select it" stopped meaning "nothing selects it", and only
+ * the second of those is a finding. `claimed` defaults to `selected`, so a caller with one suite
+ * gets the behaviour this function had before there were two.
  */
 export function auditSuite(input: {
   allSpecs: string[]
   selected: string[]
+  /** Every spec file any declared suite selects. Defaults to `selected` for a single-suite caller. */
+  claimed?: string[]
   required: readonly string[]
+  /**
+   * The declared suites and what each one selected, so a suite that selects NOTHING is a problem.
+   *
+   * This is what keeps `claimed` from being an escape hatch. Without it, a spec nobody runs could be
+   * excused by declaring a suite whose globs name its directory and then never running that suite,
+   * which is the orphan defect with a declaration in front of it. Absent means there is one suite
+   * and the caller is it.
+   */
+  suites?: ReadonlyArray<{ name: string; selected: string[]; globs: readonly string[] }>
 }): string[] {
   const problems: string[] = []
   for (const guarantee of missingGuarantees(input.selected, input.required)) {
@@ -71,9 +109,18 @@ export function auditSuite(input: {
         `directory deleted.`
     )
   }
-  for (const orphan of unselectedSpecs(input.allSpecs, input.selected)) {
+  for (const suite of input.suites ?? []) {
+    if (suite.selected.length === 0) {
+      problems.push(
+        `the ${suite.name} suite is declared in tests/helpers/suite.ts and its globs ` +
+          `(${suite.globs.join(', ')}) select no spec file. A declared suite that selects nothing ` +
+          `excuses every spec in its directory from the orphan rule while running none of them.`
+      )
+    }
+  }
+  for (const orphan of unselectedSpecs(input.allSpecs, input.claimed ?? input.selected)) {
     problems.push(
-      `${orphan} is a spec file this run does not select. A spec nobody runs is committed, reads ` +
+      `${orphan} is a spec file NO declared suite selects. A spec nobody runs is committed, reads ` +
         `as covered, and can be failing.`
     )
   }
