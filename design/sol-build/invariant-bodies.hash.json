@@ -35,6 +35,11 @@
  ],
  "editorial": [
   {
+   "id": "WRM-02",
+   "hash": "e8fe50466e36f69d",
+   "reason": "the block records a SIXTH verdict kind, `unreadable`, observed in the integration tier's first run on 2026-12-03 and repaired the same day. Nothing the invariant REQUIRES moves: its altitude argument is that the return type had no room for 'I could not measure' so the reassuring value stood in for it, and this is that same argument reaching a state the member list did not cover. `verify` reads its chain with a direct SELECT and ISO-13 gives a member of IMMUTABLE_TABLES a tenant policy FOR SELECT, so a walk on the connection a host serves with, outside any claim, saw no row and returned `empty`: the value meaning the chain has no rows was standing in for I could not see. The worse half was a session carrying ONE claim, which read that chain end to end and returned `intact` over one chain of however many exist, which is why the detection is a definer ROSTER (`sol_worm_chains`, the tail read enumerated, with W3-09's leak and no wider) rather than a flag on the empty arm. The statement block above is left as it was written, with the addition recorded under it, because the four members it lists are still the four it specified and the fifth and sixth both arrived from measurement"
+  },
+  {
    "id": "ISO-10",
    "hash": "d0490b2c2da1be82",
    "reason": "a fifth literal use joined the pattern set on 2026-12-03 and the block records why it is a pattern of its own rather than a narrowing of ISO-12's. The pattern set is this block's own and the paragraph that describes it is unchanged; what the addition records is a cost that paragraph could not have seen, which is that two invariants wanting two different rules at ONE spelling cannot both be served by one id. `qualifyBackofficeTable(` is ISO-12's pattern, five of sol's modules carry a declared row for it, and a literal schema handed to that call is this block's defect excused by every one of those rows. Measured by planting rather than derived: both renderers in src/audit/unpublished/immutability_trigger_ddl.ts were given a literal and the scan exited 0 over 535 files with a clean tree's summary line. The narrowing M13 of round-2026-11-03/kill-iso10-mutants.mjs named was declined with its reason, since it would have deleted ISO-12's ratchet, and the mutant is un-withdrawn against the down renderer instead. Nothing the invariant REQUIRES moves: the subject derivation, the exclusion discipline and the altitude argument all read as they did"
@@ -428,7 +433,7 @@
    "provenance": null
   },
   "WRM-02": {
-   "hash": "c66a7e5fa6ff7a81",
+   "hash": "e8fe50466e36f69d",
    "provenance": null
   },
   "WRM-03": {

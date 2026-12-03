@@ -47,6 +47,9 @@ import { WORM_LEDGER_TABLE } from '../immutable_tables.js'
 /** The bare name of the ledger's tail read, unqualified. */
 export const WORM_TAIL_FUNCTION_NAME = 'sol_worm_tail'
 
+/** The bare name of the ledger's chain roster, unqualified. */
+export const WORM_CHAINS_FUNCTION_NAME = 'sol_worm_chains'
+
 /** The bare name of the ledger's append function, unqualified. */
 export const WORM_APPEND_FUNCTION_NAME = 'sol_worm_append'
 
@@ -63,12 +66,20 @@ export function wormAppendFunction(schema: string): string {
   return qualifyBackofficeTable(schema, WORM_APPEND_FUNCTION_NAME)
 }
 
+/** The qualified, quoted name of the ledger's chain roster in the given shared schema. */
+export function wormChainsFunction(schema: string): string {
+  return qualifyBackofficeTable(schema, WORM_CHAINS_FUNCTION_NAME)
+}
+
 /** The append function's argument types, in order, as a `GRANT` and a `DROP` must spell them. */
 export const WORM_APPEND_SIGNATURE =
   'uuid, uuid, text, bigint, text, text, text, text, text, text, text, jsonb, timestamptz'
 
 /** The tail read's argument types, for the same reason. */
 export const WORM_TAIL_SIGNATURE = 'text'
+
+/** The chain roster takes no argument, which a `GRANT` and a `DROP` still have to spell. */
+export const WORM_CHAINS_SIGNATURE = ''
 
 /**
  * The tail read's DDL, as one statement.
@@ -95,6 +106,53 @@ export function wormTailFunctionDdl(schema: string): string {
     `   ORDER BY w.seq DESC`,
     `   LIMIT 1`,
     `$sol_worm_tail$`,
+  ].join('\n')
+}
+
+/**
+ * The chain roster's DDL: one row per chain, each carrying that chain's tail.
+ *
+ * IT EXISTS BECAUSE `verify` COULD NOT TELL "NO ROWS" FROM "NO ROWS I MAY SEE", observed in the
+ * integration tier's first run on 2026-12-03. `verify` reads the table with a direct `SELECT`, and a
+ * member of `IMMUTABLE_TABLES` is reachable by the runtime role only through ISO-13's tenant policy,
+ * so a walk on the connection a host SERVES with, outside any claim, saw no row and returned
+ * `{ kind: 'empty' }`, the verdict that means the chain has no rows. Measured both ways: two rows
+ * written by the writer verify `intact` through the owner and `empty` through the runtime role. That
+ * is WRM-02's own argument one layer out, since that invariant replaced `{ ok: true }` because the
+ * value meaning intact was standing in for "I could not measure".
+ *
+ * AND THE WORSE HALF IS NOT THE EMPTY TABLE. A session carrying ONE tenant's claim sees that
+ * tenant's chain and no other, so a fleet-wide walk would have reported `intact` over one chain of
+ * however many exist, which is a green tick an auditor reads as "the whole ledger verifies". A
+ * verdict for the empty case alone would have left that one standing, which is why this function
+ * answers the ROSTER rather than a count.
+ *
+ * `DISTINCT ON` AND NOT A `GROUP BY max(seq)`, because the tail's checksum has to come from the same
+ * ROW as the tail's seq. `max(seq)` with `max(checksum)` is two aggregates over one chain and the
+ * second one is the largest hex string, which is a value no row need carry.
+ *
+ * THE LEAK IS THE ONE W3-09 ALREADY PRICED, widened from one chain to all of them and not past what
+ * the tail read already gives: a caller learns which chains exist and how long each is, and never
+ * what any row says. `sol_worm_tail` already reports any chain's length to a caller that NAMES it,
+ * so what this adds is the enumeration, and the alternative to the enumeration is the verdict
+ * `verify` cannot reach without it.
+ *
+ * THE OUT COLUMNS ARE NAMED `chain`, `tail_seq` AND `tail_checksum` rather than after the table's
+ * own columns, because in a `LANGUAGE sql` function the OUT names are visible where the body's
+ * column references are and `chain_key` on both sides is an ambiguity the engine is entitled to
+ * refuse.
+ */
+export function wormChainsFunctionDdl(schema: string): string {
+  const table = qualifyBackofficeTable(schema, WORM_LEDGER_TABLE)
+  const fn = wormChainsFunction(schema)
+  return [
+    `CREATE OR REPLACE FUNCTION ${fn}()`,
+    `RETURNS TABLE (chain text, tail_seq bigint, tail_checksum text)`,
+    `LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $sol_worm_chains$`,
+    `  SELECT DISTINCT ON (w.chain_key) w.chain_key::text, w.seq, w.checksum::text`,
+    `    FROM ${table} w`,
+    `   ORDER BY w.chain_key, w.seq DESC`,
+    `$sol_worm_chains$`,
   ].join('\n')
 }
 
@@ -193,12 +251,15 @@ export function wormAppendFunctionDdl(schema: string): string {
 export function wormChainPrivilegeStatements(schema: string, runtimeRole: string): string[] {
   const table = qualifyBackofficeTable(schema, WORM_LEDGER_TABLE)
   const tail = wormTailFunction(schema)
+  const chains = wormChainsFunction(schema)
   const append = wormAppendFunction(schema)
   const role = quoteRoleForWorm(runtimeRole)
   return [
     `REVOKE ALL ON FUNCTION ${tail}(${WORM_TAIL_SIGNATURE}) FROM PUBLIC`,
+    `REVOKE ALL ON FUNCTION ${chains}(${WORM_CHAINS_SIGNATURE}) FROM PUBLIC`,
     `REVOKE ALL ON FUNCTION ${append}(${WORM_APPEND_SIGNATURE}) FROM PUBLIC`,
     `GRANT EXECUTE ON FUNCTION ${tail}(${WORM_TAIL_SIGNATURE}) TO ${role}`,
+    `GRANT EXECUTE ON FUNCTION ${chains}(${WORM_CHAINS_SIGNATURE}) TO ${role}`,
     `GRANT EXECUTE ON FUNCTION ${append}(${WORM_APPEND_SIGNATURE}) TO ${role}`,
     `REVOKE ALL ON ${table} FROM PUBLIC`,
     `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ${table} FROM ${role}`,

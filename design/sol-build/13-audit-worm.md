@@ -182,6 +182,30 @@ built in the spec, total, so a sixth verdict kind fails to compile there, held a
 members in both directions, because a union's members are not enumerable and the compiler cannot close
 that gap alone.
 
+**THE SIXTH VERDICT KIND ARRIVED ON 2026-12-03 AND THE `Record` ABOVE IS WHERE IT WAS CAUGHT, which
+is that paragraph's prediction arriving rather than a second one.** `unreadable` is not in the
+statement above and could not have been: it was OBSERVED in the integration tier's first run, and the
+state it reports is one this block's altitude argument covers exactly while its member list does not.
+`verify` reads its chain with a direct `SELECT`, and ISO-13 gives a member of `IMMUTABLE_TABLES` a
+tenant policy `FOR SELECT`, so a walk made on the connection a host SERVES with, outside any claim,
+saw no row and returned `empty`: the value meaning "the chain has no rows" was standing in for "I
+could not see", which is `{ ok: true }` standing in for "I could not measure" in the same function one
+layer out. **The worse half was not the empty table**, and it is why the detection is a roster rather
+than a flag on the empty arm: a session carrying ONE tenant's claim is shown that chain and no other,
+so a fleet-wide walk read it end to end and returned `intact`, a green tick an auditor reads as "the
+ledger verifies", reached with nothing going wrong and no budget spent. **The mechanism is a definer
+read, `sol_worm_chains`, which is `sol_worm_tail` enumerated**: it names every chain and its tail, so
+`empty` is now PROVEN by an empty roster and the walk reconciles the tail it reached in each chain
+against the tail that exists. The leak is the one W3-09 already priced and no wider: a caller learns
+which chains exist and how long each is, never what a row says. **It carries CHAIN KEYS and not an
+anchor**, because a chain it could not see has no row to name, which is the third group
+`worm_canonical_declaration.spec.ts` gained in the same commit. And its second reason is the host
+whose install predates the function: `42883` is read as a verdict, `no-chain-route`, because a build
+that answered `empty` there would be making the one claim this member exists to refuse. Nothing in
+`packages/sol/src` calls `verify`, so the defect was in the published surface alone and no gate and no
+unit claim could have reached it: every unit claim runs against a fake, and a fake hands back what it
+was given whatever claim the session carries.
+
 **WRM-03. Sol's own audit rows are chained, and the triggers stay.**
 
 *Statement.* `AuditLogService.log()` writes through the WORM writer. The table gains `seq`,
@@ -2067,7 +2091,9 @@ readers in sol are named in WRM-05's mechanism.
   spec could**: sol writes its raw statements for Lucid, which takes `?`, so a `pg.Client` answered
   `42601` on the writer's own tail read, and `verify` reads the table directly, so on the connection
   a host serves with it answers `empty` over a populated chain. The first is the harness's and is
-  repaired in it; the second is the published surface's and section 7 carries it.
+  repaired in it; the second is the published surface's, was repaired the same day with WRM-02's
+  sixth verdict kind and a definer roster, and section 7 carries both the finding and what the
+  repair does not reach.
 - Red first for WRM-11, holding today under the backoffice policy
   (`_evidence/review-2026-09-16/engine/RESULT.txt`, section A): an admin row written outside its tenant's
   claim and a row with no tenant are refused. After WRM-11, in the fault-injection tier, with a table
@@ -2280,9 +2306,10 @@ readers in sol are named in WRM-05's mechanism.
   generator from a consumer either. It is deliberately not scoped to `pg_class`, `pg_constraint` or
   `information_schema.`, because WRM-09's boot check and the RLS boot probe read those legitimately, and a
   scan that forbade them would have been repaired by an allowlist on the day it landed.
-- **`verify` HAS NO ROUTE TO THE ROWS ON A DEFAULT HOST, AND ANSWERS `empty` RATHER THAN SAYING SO.
-  OBSERVED 2026-12-03, in the integration tier's first run, and it is the sharpest thing that tier
-  has found.** `verify` reads its chain with a direct `SELECT` against the table, and a member of
+- **`verify` HAD NO ROUTE TO THE ROWS ON A DEFAULT HOST AND ANSWERED `empty` RATHER THAN SAYING SO.
+  OBSERVED 2026-12-03 in the integration tier's first run and REPAIRED THE SAME DAY, and the bullet
+  is kept in the tense it was written in because the repair is the only reason the rest of it reads
+  as history.** `verify` reads its chain with a direct `SELECT` against the table, and a member of
   `IMMUTABLE_TABLES` is reachable by the runtime role only through ISO-13's tenant policy, which
   requires that chain's claim to be set on the reading session. So a walk made on the connection a
   host serves with, outside any claim, sees NO row and returns `{ kind: 'empty' }`, which is the
@@ -2296,13 +2323,21 @@ readers in sol are named in WRM-05's mechanism.
   `packages/sol/src` calls `verify`**, so the defect is in the published surface a host reaches
   rather than in a path sol runs, which is why no gate and no unit claim could see it: every unit
   claim runs against a fake, and a fake hands back what it was given whatever claim the session
-  carries. **The repair is named and not made here.** `sol_worm_tail` is a definer read the runtime
-  role may already call, so the writer can learn that a chain has a tail at seq N while its own
-  direct read returns nothing, and the honest verdict for that state is a sixth member rather than
-  `empty`. That is a breaking change to a published type, so it is WRM-02's step and not the tier's,
-  and the claim above is written as the state of the tree rather than as the state after a repair, on
-  the footing w1 of this wave took with the missing `INSERT` policy: it is the only version of that
-  file that says the hole existed.
+  carries. **THE REPAIR LANDED THE SAME DAY AND IT IS A ROSTER RATHER THAN A FLAG ON THE EMPTY ARM**,
+  because the empty table was not the worse half: a session carrying ONE tenant's claim read that
+  chain end to end and returned `intact` over one chain of however many exist, a green tick an
+  auditor reads as "the ledger verifies", reached with nothing going wrong and no budget spent.
+  `sol_worm_chains` is a definer read that names every chain and its tail, which is `sol_worm_tail`
+  enumerated and carries W3-09's leak and no wider, so `empty` is PROVEN by an empty roster and the
+  walk reconciles the tail it reached in each chain against the tail that exists. The sixth verdict
+  is `unreadable`, carrying the CHAIN KEYS rather than an anchor, since a chain it could not see has
+  no row to name, and its second reason is the host whose install predates the function, where
+  `42883` is read as `no-chain-route` rather than as an exception from a verifier. **What the repair
+  does NOT reach is a host that never runs the migration again**: the roster function arrives with
+  `renderAuditChainInstall`, so a host that took WRM-11's migration before 2026-12-03 and never
+  re-runs it gets `no-chain-route` on every walk, which is the honest answer and not a working one.
+  The claim in the tier's spec was written as the state of the tree before the repair and now asserts
+  the repair, which is the w1 to `0e078b1` shape inside one day rather than across two commits.
 - **WRM-06's receipt does not make a lying sink unrepresentable.** `RemoteAnchorRef` is structural, so a
   destination can return `accepted` with a fabricated remote reference and nothing in the type system
   objects. What the receipt forbids is the silent one, and what catches the lying one is

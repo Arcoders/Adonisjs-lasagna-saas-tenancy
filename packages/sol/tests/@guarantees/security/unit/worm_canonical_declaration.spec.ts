@@ -190,15 +190,19 @@ test.group('WRM-08, the format is parsed at the boundary and dispatched after', 
 })
 
 test.group('WRM-02, the verdict kinds are a closed vocabulary', () => {
-  test('the array and the union carry the same five kinds, in both directions', ({ assert }) => {
+  test('the array and the union carry the same SIX kinds, in both directions', ({ assert }) => {
     // WRM-02's guard field asks for "a `Record` over the closed kind array at every consumer", and
     // sol has no consumer yet: the doctor line that reads a verdict is WRM-03's. So the array was
     // PUBLISHED AND READ BY NOTHING, which is the R4 shape this bundle is named after, found in this
     // pass's own work rather than in the carried code. This is the reader, and it is the one that
-    // makes the array worth having: the `Record` below is total over it, so a sixth verdict kind
+    // makes the array worth having: the `Record` below is total over it, so a NEW verdict kind
     // fails to compile here, and the second loop holds the array against the union's own members, so
-    // a kind removed from the array while the union keeps it fails too. The array cannot be checked
-    // against the union by the compiler alone, because a union's members are not enumerable.
+    // a kind removed from the array while the union keeps it fails too. THE SIXTH ARRIVED ON
+    // 2026-12-03 AND THIS IS WHERE IT WAS NOTICED: `unreadable` was added to the union and the
+    // array, and the `Record` here is the one place in the package that stopped compiling, which is
+    // this case doing the job its own comment claims for it rather than a prediction about one. The
+    // array cannot be checked against the union by the compiler alone, because a union's members
+    // are not enumerable.
     const everyKind: Record<WormVerdictKind, WormVerifyResult> = {
       intact: { kind: 'intact', checked: 1, through: ANCHOR },
       empty: { kind: 'empty' },
@@ -210,6 +214,12 @@ test.group('WRM-02, the verdict kinds are a closed vocabulary', () => {
         at: { chainKey: 'tenant:tenant-1', seq: '1' },
         reason: 'unknown-canonical-format',
         stored: '99',
+      },
+      unreadable: {
+        kind: 'unreadable',
+        checked: 0,
+        reason: 'row-security',
+        chains: ['tenant:tenant-1'],
       },
     }
     assert.deepEqual([...WORM_VERDICT_KINDS].sort(), Object.keys(everyKind).sort())
@@ -224,10 +234,22 @@ test.group('WRM-02, the verdict kinds are a closed vocabulary', () => {
     // off `intact` by accident, and `{ ok, checked, break? }` admitted both.
     const withAnchor: WormVerdictKind[] = ['intact', 'incomplete']
     const withPosition: WormVerdictKind[] = ['broken', 'unverifiable']
-    assert.lengthOf([...withAnchor, ...withPosition, 'empty' as const], WORM_VERDICT_KINDS.length)
+    // THE THIRD GROUP ARRIVED ON 2026-12-03 AND THIS CASE IS WHAT ASKED FOR IT. `unreadable` carries
+    // neither an anchor nor a position: a chain it could not see has no row to name, so what it
+    // reports is the CHAIN KEYS the roster named and the walk did not reach the end of. The case
+    // went red on the addition with its own message, "a new verdict arrived and nobody said what it
+    // can report", which is the rule working rather than a prediction that it would.
+    const withChains: WormVerdictKind[] = ['unreadable']
+    assert.lengthOf(
+      [...withAnchor, ...withPosition, ...withChains, 'empty' as const],
+      WORM_VERDICT_KINDS.length
+    )
     for (const kind of WORM_VERDICT_KINDS) {
       assert.isTrue(
-        withAnchor.includes(kind) || withPosition.includes(kind) || kind === 'empty',
+        withAnchor.includes(kind) ||
+          withPosition.includes(kind) ||
+          withChains.includes(kind) ||
+          kind === 'empty',
         `"${kind}" is in the vocabulary and in neither group, so a new verdict arrived and nobody said what it can report`
       )
     }

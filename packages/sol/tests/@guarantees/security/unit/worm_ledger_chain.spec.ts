@@ -21,7 +21,7 @@ import {
   __resetWormSeamReportForTests,
   observedWormWriterSeams,
 } from '../../../../src/audit/unpublished/worm_seam_report.js'
-import type { WormChainKey } from '../../../../src/audit/worm_chain_key.js'
+import { renderChainKey, type WormChainKey } from '../../../../src/audit/worm_chain_key.js'
 import {
   __resetIsthmusCounters,
   __setIsthmusDispatcherForTests,
@@ -30,6 +30,7 @@ import {
 import { PG_RETRYABLE_CONSTRAINTS } from '../../../../src/isolation/pg_error.js'
 import {
   WORM_APPEND_FUNCTION_NAME,
+  WORM_CHAINS_FUNCTION_NAME,
   WORM_CHAIN_MOVED_SQLSTATE,
   WORM_TAIL_FUNCTION_NAME,
   wormAppendFunction,
@@ -113,6 +114,19 @@ class FakeWormLedger {
   rows: Array<Record<string, unknown>> = []
   /** Every statement the writer issued, so a test can assert what it qualified them with. */
   statements: string[] = []
+  /** When set, the roster function answers `42883`, which is a host that predates it. */
+  rosterAbsent = false
+  /** Chain keys the DIRECT read hides while the roster still names them: the row policy, modelled. */
+  hidden = new Set<string>()
+  /**
+   * Per chain, the highest `seq` the DIRECT read returns, while the roster still sees the tail.
+   *
+   * A policy can hide a SUFFIX as well as a whole chain, and that state is what the reconciliation
+   * compares tails for rather than merely comparing which chains appeared. It needs its own field
+   * because deleting the row from `rows` would hide it from the roster too, which is a different
+   * fixture: an absent row and an invisible one are the two states this verdict separates.
+   */
+  visibleThrough = new Map<string, string>()
 
   db(): WormDb {
     return { connection: () => this.#client() }
@@ -128,6 +142,31 @@ class FakeWormLedger {
         // because that is what the writer issues now: the runtime role holds `SELECT` on the table
         // and nothing else, so a fake that answered a direct `INSERT` would be modelling a privilege
         // the production path deliberately does not have.
+        // THE ROSTER IS MODELLED AND CAN BE MADE TO VANISH, which is what the two new arms need.
+        // `rosterAbsent` reproduces a host whose install predates the function, where the engine
+        // answers `42883`; `rosterHides` reproduces the state the row policy puts a serving session
+        // in, where the roster names a chain the direct read does not return. Neither is reachable
+        // from a fake that only modelled the tail, and the second is the defect the integration
+        // tier found: the fake agreed with the writer because both were asked the same question.
+        if (sql.includes(WORM_CHAINS_FUNCTION_NAME)) {
+          if (self.rosterAbsent) {
+            throw Object.assign(
+              new Error(`function ${WORM_CHAINS_FUNCTION_NAME}() does not exist`),
+              { code: '42883' }
+            )
+          }
+          const tails = new Map<string, Record<string, unknown>>()
+          for (const r of [...self.rows].sort(bySeqDesc)) {
+            if (!tails.has(String(r.chain_key))) tails.set(String(r.chain_key), r)
+          }
+          return {
+            rows: [...tails].map(([chain, r]) => ({
+              chain,
+              tail_seq: r.seq,
+              tail_checksum: r.checksum,
+            })),
+          }
+        }
         if (sql.includes(WORM_TAIL_FUNCTION_NAME)) {
           const key = bindings[0]
           const tail = self.rows.filter((r) => r.chain_key === key).sort(bySeqDesc)[0]
@@ -172,7 +211,14 @@ class FakeWormLedger {
           return { rows: [insertedRow] }
         }
         if (sql.includes('ORDER BY chain_key')) {
-          let rows = self.rows
+          // THE DIRECT READ IS WHAT THE POLICY FILTERS AND THE ROSTER IS NOT, which is the whole
+          // asymmetry the sixth verdict rests on: one is the session's own `SELECT` and the other is
+          // a definer function. A fake that filtered both would have hidden the defect twice.
+          let rows = self.rows.filter((r) => {
+            if (self.hidden.has(String(r.chain_key))) return false
+            const through = self.visibleThrough.get(String(r.chain_key))
+            return through === undefined || BigInt(String(r.seq)) <= BigInt(through)
+          })
           if (sql.includes('WHERE chain_key'))
             rows = rows.filter((r) => r.chain_key === bindings[0])
           rows = [...rows].sort(
@@ -418,6 +464,100 @@ test.group('WRM-02, the verdict has a member for "I did not finish"', () => {
     assert.equal((await w.verify({ budget: BUDGET })).kind, 'empty')
   })
 
+  test('and `empty` is PROVEN by the roster rather than inferred from zero rows', async ({
+    assert,
+  }) => {
+    // THE SIXTH VERDICT'S FIRST HALF, and it is the defect the integration tier found on
+    // 2026-12-03. `verify` reads the table with a direct `SELECT`, which the row policy filters, so
+    // a walk on the connection a host SERVES with saw no row and answered `empty`: the verdict that
+    // means the chain has no rows was standing in for "I could not see", which is `{ ok: true }`
+    // standing in for "I could not measure" one layer out and in the same function. Two rows, the
+    // roster naming their chain, the direct read hiding it.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row())
+    await w.append(row())
+    fake.hidden.add(renderChainKey(TENANT_1))
+
+    const verdict = await w.verify({ budget: BUDGET })
+    assert.equal(verdict.kind, 'unreadable')
+    assert.deepEqual(
+      verdict.kind === 'unreadable' ? { reason: verdict.reason, chains: verdict.chains } : {},
+      { reason: 'row-security', chains: [renderChainKey(TENANT_1)] }
+    )
+  })
+
+  test('and a walk shown ONE chain of two does not answer `intact` about the ledger', async ({
+    assert,
+  }) => {
+    // THE SIXTH VERDICT'S SECOND HALF AND THE WORSE ONE. A session carrying one tenant's claim is
+    // shown that tenant's chain and no other, so the walk reads a chain end to end, finds nothing
+    // wrong, and returns a verdict an auditor reads as "the ledger verifies". Nothing went wrong and
+    // no budget was spent, so none of the original five could have said otherwise: the reconciliation
+    // against the roster is the only thing that can.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row({ tenantId: 'tenant-1' }))
+    await w.append(row({ tenantId: 'tenant-2' }))
+    fake.hidden.add('tenant:tenant-2')
+
+    const verdict = await w.verify({ budget: BUDGET })
+    assert.equal(verdict.kind, 'unreadable')
+    assert.deepEqual(
+      verdict.kind === 'unreadable' ? verdict.chains : [],
+      ['tenant:tenant-2'],
+      'it names the chain it could not see and not the one it read'
+    )
+  })
+
+  test('and a SUFFIX hidden from the walk is the same finding, since a policy can hide part of a chain', async ({
+    assert,
+  }) => {
+    // The reconciliation compares the TAIL each chain reached and not merely which chains appeared,
+    // because a predicate that hides later rows leaves a prefix that verifies perfectly. The fake
+    // hides the chain from the direct read after two rows are written and then writes a third
+    // through the definer route, which the roster sees and the walk cannot.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row())
+    const visible = await w.verify({ budget: BUDGET })
+    assert.equal(visible.kind, 'intact')
+
+    // One more row, and the direct read is made to stop at the first while the roster still reports
+    // a tail of 2. Deleting the row instead would have hidden it from the ROSTER as well, which is
+    // a different fixture: an absent row and an invisible one are the two states this separates.
+    await w.append(row())
+    fake.visibleThrough.set(renderChainKey(TENANT_1), '1')
+    const verdict = await w.verify({ budget: BUDGET })
+    assert.equal(verdict.kind, 'unreadable')
+    assert.deepEqual(verdict.kind === 'unreadable' ? verdict.chains : [], [
+      renderChainKey(TENANT_1),
+    ])
+    assert.equal(
+      verdict.kind === 'unreadable' ? verdict.checked : -1,
+      1,
+      'and it reports what it DID verify, which is the prefix that was shown to it'
+    )
+  })
+
+  test('a host whose install predates the roster function answers `no-chain-route`', async ({
+    assert,
+  }) => {
+    // The third state, and the one a build cannot measure at all: with no roster function there is
+    // no way to tell an empty chain from an invisible one, so it says that rather than picking. A
+    // build that answered `empty` here would be making the exact claim the member exists to refuse.
+    const fake = new FakeWormLedger()
+    const w = writer(fake)
+    await w.append(row())
+    fake.rosterAbsent = true
+
+    const verdict = await w.verify({ budget: BUDGET })
+    assert.deepEqual(
+      verdict.kind === 'unreadable' ? { kind: verdict.kind, reason: verdict.reason } : verdict,
+      { kind: 'unreadable', reason: 'no-chain-route' }
+    )
+  })
+
   test('a chain longer than the row budget answers `incomplete`, not `intact`', async ({
     assert,
   }) => {
@@ -653,7 +793,7 @@ test.group('WRM-11, the ledger reaches its rows through two definer functions', 
     assert.equal(code, stale.WORM_CHAIN_MOVED_SQLSTATE)
   })
 
-  test('the install renders all three functions and grants EXECUTE on each, revoking from PUBLIC', ({
+  test('the install renders all FOUR functions and grants EXECUTE on each, revoking from PUBLIC', ({
     assert,
   }) => {
     // WRM-11's privilege shape for the ledger, as the migration renders it. The REVOKE from PUBLIC is
@@ -663,7 +803,16 @@ test.group('WRM-11, the ledger reaches its rows through two definer functions', 
     try {
       const out = renderAuditChainInstall(['app_role'])
       const text = out.join('\n')
-      for (const fn of ['sol_audit_append', WORM_TAIL_FUNCTION_NAME, WORM_APPEND_FUNCTION_NAME]) {
+      // The loop is over a LIST and the list is what a fourth function has to join, which is
+      // why `sol_worm_chains` arriving on 2026-12-03 is one line here rather than a new case:
+      // its privilege shape is its siblings', and what differs is only that it takes no
+      // argument, which the `\([^)]*\)` in each pattern already admits.
+      for (const fn of [
+        'sol_audit_append',
+        WORM_TAIL_FUNCTION_NAME,
+        WORM_CHAINS_FUNCTION_NAME,
+        WORM_APPEND_FUNCTION_NAME,
+      ]) {
         assert.include(text, `CREATE OR REPLACE FUNCTION "${SHARED_SCHEMA}"."${fn}"`)
         assert.match(
           text,

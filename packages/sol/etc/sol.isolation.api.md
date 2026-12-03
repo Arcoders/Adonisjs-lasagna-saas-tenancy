@@ -309,6 +309,7 @@ export const PG_SQLSTATE: {
     readonly undefinedTable: "42P01";
     readonly invalidSchemaName: "3F000";
     readonly invalidParameterValue: "22023";
+    readonly undefinedFunction: "42883";
 };
 
 // @public

@@ -526,7 +526,7 @@ export const WORM_LEDGER_COLUMNS: readonly ["id", "tenant_id", "chain_key", "seq
 export const WORM_LEDGER_TABLE = "worm_ledger";
 
 // @public
-export const WORM_VERDICT_KINDS: readonly ["intact", "empty", "broken", "incomplete", "unverifiable"];
+export const WORM_VERDICT_KINDS: readonly ["intact", "empty", "broken", "incomplete", "unverifiable", "unreadable"];
 
 // @public
 export const WORM_WRITE_SCOPE_KINDS: readonly ["scoped", "unscoped", "bypass", "platform"];
@@ -680,6 +680,11 @@ export type WormVerifyResult = {
     };
     readonly reason: 'unknown-canonical-format' | 'unknown-chain-key';
     readonly stored: unknown;
+} | {
+    readonly kind: 'unreadable';
+    readonly checked: number;
+    readonly reason: 'row-security' | 'no-chain-route';
+    readonly chains: readonly string[];
 };
 
 // @public

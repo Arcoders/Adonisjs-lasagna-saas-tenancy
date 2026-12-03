@@ -9,10 +9,13 @@ import {
 } from './unpublished/audit_append.js'
 import {
   WORM_APPEND_SIGNATURE,
+  WORM_CHAINS_SIGNATURE,
   WORM_TAIL_SIGNATURE,
   wormAppendFunction,
   wormAppendFunctionDdl,
   wormChainPrivilegeStatements,
+  wormChainsFunction,
+  wormChainsFunctionDdl,
   wormTailFunction,
   wormTailFunctionDdl,
 } from './unpublished/worm_append.js'
@@ -61,14 +64,21 @@ import {
  */
 export function renderAuditChainInstall(runtimeRoles: readonly string[] = []): readonly string[] {
   const schema = getConfig().backofficeSchemaName
-  // THE LEDGER'S TWO FUNCTIONS JOIN THE AUDIT LOG'S ONE, which is WRM-11's ledger half landing in
-  // wave 8 after wave 4 declared it rather than landed it. All three are created before any grant,
+  // THE LEDGER'S THREE FUNCTIONS JOIN THE AUDIT LOG'S ONE, which is WRM-11's ledger half landing in
+  // wave 8 after wave 4 declared it rather than landed it. All four are created before any grant,
   // because every grant below names a function, and the ledger's tail read is created before its
   // append for no reason the engine cares about and one a reader does: the append's own body reads
   // the same tail, so a reader meeting the tail function first meets the simpler of the pair.
+  //
+  // THE ROSTER IS THE THIRD AND IT ARRIVED ON 2026-12-03, from the integration tier's first run
+  // rather than from this document: `verify` reads the table directly and therefore could not tell
+  // "no rows" from "no rows I may see", so it answered `empty` over a populated chain on the
+  // connection a host serves with. `sol_worm_chains` is what lets it answer `unreadable` instead,
+  // and it is beside the tail read because it is the tail read enumerated.
   const out: string[] = [
     auditAppendFunctionDdl(schema),
     wormTailFunctionDdl(schema),
+    wormChainsFunctionDdl(schema),
     wormAppendFunctionDdl(schema),
   ]
   for (const role of [...new Set(runtimeRoles)]) {
@@ -94,6 +104,7 @@ export function dropAuditChainInstall(): readonly string[] {
     `DROP FUNCTION IF EXISTS ${auditAppendFunction(schema)}(uuid, text, text, text, jsonb, text)`,
     `DROP FUNCTION IF EXISTS ${wormAppendFunction(schema)}(${WORM_APPEND_SIGNATURE})`,
     `DROP FUNCTION IF EXISTS ${wormTailFunction(schema)}(${WORM_TAIL_SIGNATURE})`,
+    `DROP FUNCTION IF EXISTS ${wormChainsFunction(schema)}(${WORM_CHAINS_SIGNATURE})`,
   ]
 }
 

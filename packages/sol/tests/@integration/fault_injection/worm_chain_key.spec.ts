@@ -133,7 +133,7 @@ test.group('WRM-10 the chain key against a real engine', () => {
     })
   })
 
-  test('the chain verifies intact through the owner, and reads EMPTY through the serving role', async ({
+  test('the chain verifies intact through the owner, and UNREADABLE through the serving role', async ({
     assert,
   }) => {
     await withChainFixture('wrm10_verify', async (fixture) => {
@@ -181,18 +181,20 @@ test.group('WRM-10 the chain key against a real engine', () => {
       assert.equal(verdict.kind, 'intact')
       assert.equal(verdict.kind === 'intact' ? verdict.checked : -1, 2)
 
-      // OBSERVED 2026-12-03, AND IT IS A DEFECT IN THE PUBLISHED SURFACE RATHER THAN IN THIS SPEC.
-      // The same two rows, through the same `verify`, on the connection a host actually serves with,
-      // answer `empty`. `verify` reads the table DIRECTLY and the runtime role reaches a member of
-      // `IMMUTABLE_TABLES` only through ISO-13's tenant policy, so a walk run outside any claim sees
-      // no row and reports the verdict that means THE CHAIN HAS NO ROWS. That is WRM-02's own
-      // argument one layer out: the five-member verdict exists because `ok: true` stood in for "I
-      // could not measure", and `empty` is now standing in for "I could not see". The claim is
-      // written as the state of the tree rather than as the state after a repair, which is what w1
-      // of this wave did with the missing INSERT policy: it is the only version of this file that
-      // says the hole existed.
+      // AND THE SERVING ROLE ANSWERS `unreadable`, WHICH IS THE REPAIR OF WHAT THIS CLAIM FOUND.
+      // Written on 2026-12-03 it asserted `empty`, because that is what the tree did: `verify` reads
+      // the table DIRECTLY, the runtime role reaches a member of `IMMUTABLE_TABLES` only through
+      // ISO-13's tenant policy, and a walk outside any claim therefore saw no row and reported the
+      // verdict that means THE CHAIN HAS NO ROWS. That was WRM-02's own argument one layer out, since
+      // the five-member verdict exists because `ok: true` stood in for "I could not measure".
+      // `sol_worm_chains` is a definer read that names every chain and its tail, so the two states
+      // are now provable apart, and the chain it could not see is NAMED.
       const blind = await writer.verify({ budget: { rows: 100, ms: 10_000 } })
-      assert.equal(blind.kind, 'empty')
+      assert.equal(blind.kind, 'unreadable')
+      assert.deepEqual(
+        blind.kind === 'unreadable' ? { reason: blind.reason, chains: blind.chains } : {},
+        { reason: 'row-security', chains: [`tenant:${TENANT_A}`] }
+      )
       const seen = await fixture.runtime.client.rawQuery(
         `SELECT count(*)::int AS n FROM "${fixture.schema}"."worm_ledger"`
       )

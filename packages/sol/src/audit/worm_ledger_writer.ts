@@ -1,13 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import { qualifyBackofficeTable } from '../isolation/backoffice_table.js'
 import { emitIsthmusEvent } from '../isthmus/audit.js'
-import { PG_RETRYABLE_CONSTRAINTS, retryOnConstraint } from '../isolation/pg_error.js'
+import {
+  PG_RETRYABLE_CONSTRAINTS,
+  PG_SQLSTATE,
+  parsePgError,
+  retryOnConstraint,
+} from '../isolation/pg_error.js'
 import { assertNever } from '../sdk/assert_never.js'
 import { WORM_LEDGER_TABLE } from './immutable_tables.js'
 import { recordWormWriterSeam } from './unpublished/worm_seam_report.js'
 import { unscopedAppendRefused, type WormWriteScope } from './worm_write_scope.js'
 import { chainKeyOf, parseChainKey, renderChainKey } from './worm_chain_key.js'
-import { wormAppendFunction, wormTailFunction } from './unpublished/worm_append.js'
+import {
+  wormAppendFunction,
+  wormChainsFunction,
+  wormTailFunction,
+} from './unpublished/worm_append.js'
 import type { WormChainKey } from './worm_chain_key.js'
 import {
   CURRENT_CANONICAL_FORMAT,
@@ -204,6 +213,38 @@ export type WormVerifyResult =
       /** The value that could not be read, so an operator can see what is in the column. */
       readonly stored: unknown
     }
+  | {
+      /**
+       * The walk could not SEE the chain, which is a different thing from the chain being empty and
+       * a different thing again from a row it could not recompute.
+       *
+       * OBSERVED 2026-12-03 IN THE INTEGRATION TIER'S FIRST RUN, which is the only reason this
+       * member exists and is why it is the sixth rather than one of the original five. `verify`
+       * reads the table with a direct `SELECT`, and a member of `IMMUTABLE_TABLES` is reachable by
+       * the runtime role only through ISO-13's tenant policy, so a walk made on the connection a
+       * host SERVES with, outside any claim, saw no row and returned `empty`: the verdict that means
+       * the chain has no rows was standing in for "I could not see", which is `{ ok: true }`
+       * standing in for "I could not measure" one layer out and in the same function.
+       *
+       * THE WORSE HALF WAS NOT THE EMPTY TABLE AND IS WHY THE DETECTION IS A ROSTER. A session
+       * carrying ONE tenant's claim sees that tenant's chain and no other, so a fleet-wide walk
+       * reported `intact` over one chain of however many exist, which is a green tick an auditor
+       * reads as "the whole ledger verifies". `sol_worm_chains` is a definer read that names every
+       * chain and its tail, so both states are now provable: `empty` means the roster is empty and
+       * this means the roster named chains the walk did not reach the end of.
+       */
+      readonly kind: 'unreadable'
+      readonly checked: number
+      /**
+       * `row-security` is the observed case: the roster names a chain the direct read did not
+       * return whole. `no-chain-route` is the host whose install predates the roster function, where
+       * `verify` cannot distinguish the two states at all and says so rather than guessing: a build
+       * that reported `empty` there would be making exactly the claim this member exists to refuse.
+       */
+      readonly reason: 'row-security' | 'no-chain-route'
+      /** The chains the roster named and the walk did not see whole. Empty for `no-chain-route`. */
+      readonly chains: readonly string[]
+    }
 
 /** The members of {@link WormVerifyResult}, so a consumer can build a `Record` over them. */
 export const WORM_VERDICT_KINDS = [
@@ -212,6 +253,7 @@ export const WORM_VERDICT_KINDS = [
   'broken',
   'incomplete',
   'unverifiable',
+  'unreadable',
 ] as const
 
 /** One of {@link WORM_VERDICT_KINDS}. */
@@ -369,11 +411,14 @@ export default class WormLedgerWriter {
   readonly #tail: string
   /** WRM-11's definer append, qualified once from the same schema. */
   readonly #append: string
+  /** The roster read `verify` reconciles against, qualified once from the same schema. */
+  readonly #chains: string
 
   constructor(private readonly deps: WormLedgerWriterDeps) {
     this.#table = qualifyBackofficeTable(deps.schemaName, WORM_LEDGER_TABLE)
     this.#tail = wormTailFunction(deps.schemaName)
     this.#append = wormAppendFunction(deps.schemaName)
+    this.#chains = wormChainsFunction(deps.schemaName)
     // WRM-07's doctor line needs a subject and nothing registers a writer with sol, so the writer
     // reports what it was handed. The report module imports nothing: judging the seam means naming
     // `solActiveScope`, which reads the live scope, and importing that here would put the scope
@@ -453,6 +498,46 @@ export default class WormLedgerWriter {
   }
 
   /**
+   * Every chain the roster function names, with each one's tail, or the absence of the route.
+   *
+   * IT IS A DEFINER READ AND THAT IS THE ONLY REASON `verify` CAN BE HONEST. The direct `SELECT`
+   * `verify` makes is seen by the row policy, so it cannot distinguish an empty chain from one it
+   * may not read; this function is owned by the chain's owner and the runtime role holds `EXECUTE`
+   * on it, so what comes back is what EXISTS rather than what this session may see.
+   *
+   * `42883` IS A VERDICT AND NOT A CRASH. A host whose install predates the roster function has no
+   * route for this read, and the honest answer there is that `verify` cannot tell the two states
+   * apart, which is what `no-chain-route` says. Reading the SQLSTATE is WRM-09's own posture, and
+   * `undefined_function` is a documented engine answer rather than a message somebody parsed.
+   */
+  async #rosterOf(
+    client: WormQueryClient
+  ): Promise<
+    { readonly kind: 'known'; readonly tails: Map<string, string> } | { readonly kind: 'absent' }
+  > {
+    try {
+      // safe-sql: the function name is schema-qualified through qualifyBackofficeTable and the call
+      // takes no argument at all.
+      const res = await client.rawQuery(`SELECT chain, tail_seq FROM ${this.#chains}()`)
+      const tails = new Map<string, string>()
+      for (const row of rowsOf(res)) {
+        tails.set(String(row.chain), String(row.tail_seq))
+      }
+      return { kind: 'known', tails }
+    } catch (error) {
+      // NARROWED AND NOT READ OFF THE UNION, which the compiler insisted on and is right to:
+      // `parsePgError` answers `{ kind: 'not-pg' }` for anything that is not a PostgreSQL error, so
+      // a read of `.sqlstate` without this branch would have compared `undefined` against a code
+      // and quietly re-thrown a driver failure as if it were a known one.
+      const parsed = parsePgError(error)
+      if (parsed.kind === 'pg' && parsed.sqlstate === PG_SQLSTATE.undefinedFunction) {
+        return { kind: 'absent' }
+      }
+      throw error
+    }
+  }
+
+  /**
    * Re-walk the chain (per tenant when `tenantId` is given, else all tenants),
    * recomputing each checksum from the stored row and confirming the seq is
    * contiguous and the prev-link is intact. Returns the first break, if any. This
@@ -482,6 +567,17 @@ export default class WormLedgerWriter {
     }
     const db = await this.deps.getDb()
     const client = db.connection(this.deps.connectionName)
+
+    // THE ROSTER IS READ BEFORE THE ROWS, so every answer below can be compared against what
+    // EXISTS rather than against what this session happened to be shown. See `#rosterOf`.
+    const roster = await this.#rosterOf(client)
+    if (roster.kind === 'absent') {
+      return { kind: 'unreadable', checked: 0, reason: 'no-chain-route', chains: [] }
+    }
+    const expected = new Map(
+      chain ? [...roster.tails].filter(([key]) => key === renderChainKey(chain)) : [...roster.tails]
+    )
+
     const where = chain ? 'WHERE chain_key = ?' : ''
     const bindings = chain ? [renderChainKey(chain)] : []
     // safe-sql: column list is a module constant; #table is qualified via qualifyBackofficeTable (validates the schema); the chain filter is a ? bind.
@@ -490,7 +586,18 @@ export default class WormLedgerWriter {
       bindings
     )
     const rows = rowsOf(res)
-    if (rows.length === 0) return { kind: 'empty' }
+    if (rows.length === 0) {
+      // `empty` IS NOW A PROVEN ANSWER AND NOT A DEFAULT. It means the roster named no chain, which
+      // only the definer read can establish; the same zero rows with a non-empty roster is the
+      // state the sixth verdict exists for, and it was what this line reported until 2026-12-03.
+      if (expected.size === 0) return { kind: 'empty' }
+      return {
+        kind: 'unreadable',
+        checked: 0,
+        reason: 'row-security',
+        chains: [...expected.keys()],
+      }
+    }
 
     const startedAt = Date.now()
     let prevChainKey: string | undefined
@@ -498,6 +605,8 @@ export default class WormLedgerWriter {
     let prevChecksum: string | null = null
     let checked = 0
     let through: WormAnchor | null = null
+    /** The last `seq` the walk verified in each chain, for the reconciliation at the end. */
+    const reached = new Map<string, string>()
     for (const dbRow of rows) {
       // THE BUDGET IS CHECKED BEFORE THE ROW AND NOT AFTER IT, so `through` is a position the walk
       // actually verified. Checked after, the anchor would name a row the budget stopped it from
@@ -573,6 +682,7 @@ export default class WormLedgerWriter {
       prevSeq = BigInt(seqText)
       prevChecksum = String(dbRow.checksum)
       through = { chain: parsedChain.value, seq: seqText, checksum: prevChecksum }
+      reached.set(storedChainKey, seqText)
       checked++
     }
     // `intact` IS ONLY CONSTRUCTIBLE HERE, which is WRM-02's own sentence: it carries the anchor the
@@ -588,6 +698,21 @@ export default class WormLedgerWriter {
           `table answers \`empty\` before the loop and every other path returns inside it, so ` +
           `reaching this means one of those paths stopped setting the anchor.`
       )
+    }
+
+    // `intact` IS RECONCILED AGAINST THE ROSTER BEFORE IT IS RETURNED, and this is the half that
+    // matters more than the empty arm above. A session carrying ONE tenant's claim is shown that
+    // tenant's chain and no other, so a walk that read it end to end and returned `intact` was
+    // making a claim about the whole ledger from one chain of however many exist. That is a green
+    // tick an auditor reads as "the ledger verifies", reached without anything going wrong, and no
+    // verdict in the original five could say otherwise. A chain the roster names and the walk did
+    // not reach the END of is the same finding from the other side, since a policy can hide a
+    // suffix as well as a whole chain.
+    const unseen = [...expected]
+      .filter(([key, tail]) => reached.get(key) !== tail)
+      .map(([key]) => key)
+    if (unseen.length > 0) {
+      return { kind: 'unreadable', checked, reason: 'row-security', chains: unseen }
     }
     return { kind: 'intact', checked, through }
   }

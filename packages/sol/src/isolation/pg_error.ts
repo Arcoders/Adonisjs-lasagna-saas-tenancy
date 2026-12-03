@@ -52,6 +52,15 @@ export const PG_SQLSTATE = {
   invalidSchemaName: '3F000',
   /** 22023: a parameter value the engine will not take, which `current_setting` of an unknown name is. */
   invalidParameterValue: '22023',
+  /**
+   * 42883: the function does not exist, which on this surface means the host's install predates it.
+   *
+   * It joined on 2026-12-03 with WRM-02's roster read. A host that took WRM-11's migration before
+   * the roster function existed has no route for that read, and the honest answer is a verdict
+   * saying so rather than an exception from a verifier: the alternative is the one claim the verdict
+   * exists to refuse, that a chain this build could not enumerate is a chain with no rows.
+   */
+  undefinedFunction: '42883',
 } as const
 
 /** One of {@link PG_SQLSTATE}'s values. */
