@@ -32,6 +32,47 @@ w3_ledger_definer_route.mjs, run recorded in RESULT-w3.txt
     because a fake has no result-type check, so this is the clearest instance in the wave of what the
     missing integration tier costs.
 
+w4_trigger_shape.mjs, run recorded in RESULT-w4.txt
+    Taken BEFORE WRM-05's reader existed. 23 claims, all green, and it is the one probe here that
+    measures the ENGINE rather than sol: what `tgenabled`, `tgtype` and `tgqual` hold for the
+    triggers the two published stubs create, what `ENABLE ALWAYS` changes, and whether the routes
+    past them that WRM-05 names are real on this cluster. Three of its claims are corrections of the
+    design. A TRUNCATE trigger declared `FOR EACH ROW` is refused `0A000` [W4-05], so WRM-05's boot
+    check as written, "a trigger per mutating command, BEFORE, FOR EACH ROW", is not a state any host
+    can be in and the level has to be keyed per command. The chain table's own non-superuser OWNER
+    cannot set `session_replication_role` [W4-07], so the replica route needs a superuser session,
+    which is what a restore is. And a host can hand that route to an ordinary runtime role with
+    `GRANT SET ON PARAMETER session_replication_role`, which exists from PostgreSQL 15, which nothing
+    in sol can see, and which `ENABLE ALWAYS` is then the only thing in the way of [W4-22, W4-23].
+
+    IT INSTALLS THE STUBS' OWN TRIGGER TEXT, COPIED, WHICH IS NOT THE RULE THE OTHER PROBES FOLLOW.
+    w1, w2, w3 and w5 all drive something sol publishes, because a mutant of a renderer can only
+    redden a probe that installs what the renderer emits. There is no renderer for these triggers:
+    they are hand-written in the two `.stub` files, which is the state WRM-05's stub generator
+    replaces, so the copy is this measurement's own limit and the probe says so in its header. The
+    sibling that drives the generator belongs to the hardening half.
+
+    THREE OF ITS CLAIMS CAME BACK RED FIRST AND ALL THREE WERE THE PROBE. The table was empty by the
+    time they ran, because an earlier claim deletes the whole chain, and a `BEFORE UPDATE FOR EACH
+    ROW` trigger is not consulted about a statement that matches no row: `UPDATE ... SET action = 'x'`
+    therefore SUCCEEDS and reads exactly like a trigger that permitted the write. That is the
+    inert-witness shape, three times in one file, and the repair is at the root rather than per claim:
+    `attempt` reports the ROW COUNT as well as the outcome, every claim about a row-level trigger
+    asserts it, and `seed(n)` guarantees a subject and asserts what it seeded.
+
+w5_trigger_reader.mjs, run recorded in RESULT-w5.txt
+    Taken after WRM-05's reader half landed. 16 claims, all green, driving the BUILT
+    `readImmutabilityTriggers` through a thin `?`-to-`$n` adapter over `pg`. It is here because a fake
+    cannot answer the question: a column aliased wrongly, a binding order the driver reads differently
+    or a wrong bit in the `tgtype` decoder passes every unit assertion in the package, which is what
+    w3 of this same wave paid for when `RETURN QUERY` compared `char(64)` against `text`. All four
+    members of `TRIGGER_ENABLEMENTS` are read from a real catalog across claims 5, 8 and 9; claim 1
+    is the fourth observation member separating a relation that does not exist from one with no
+    trigger; claim 7 measures that the two stubs' functions have DIFFERENT digests, which refutes
+    `13-audit-worm.md`'s sentence, in two places, that both stubs share one `worm_ledger_no_mutate`;
+    and claims 12 and 13 are what keying on `tgtype` rather than on a name buys, a trigger firing on
+    two commands filling two slots and a `BEFORE INSERT` trigger filling none.
+
 W1-03 AND W1-04 INVERT AT THE REPAIR, AND THAT IS WHY BOTH FILES ARE HERE UNEDITED. Those two claims
 assert that NO rendered policy is applicable to an INSERT, which is the hole itself, so the repair
 falsifies them. Re-run on the repaired tree w1 answers 2 red, W1-03 and W1-04, with all four of its
@@ -63,6 +104,10 @@ is absent. The cluster is the throwaway trust-auth one on port 55497, not any ho
     npm run build:all
     cd design/sol-build/_evidence/wave8-2026-12-01/engine
     PGPORT=55497 node w2_owner_append_repair.mjs
+
+w4 is the exception: it needs the database and NOT the build, because its subject is the engine and
+the two stubs' copied text rather than anything sol compiles. w5 needs both and refuses with exit 2
+without the build, like w2 and w3.
 
 pg_ctl start does not return the control in Git Bash if its output goes to a pipe, because the
 postgres child inherits the pipe handle; redirect to a file. Nothing here carries a credential,

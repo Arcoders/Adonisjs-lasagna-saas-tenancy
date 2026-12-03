@@ -1122,9 +1122,26 @@ export const REGISTER = [
   // the commit that writes it, under whatever name that commit chooses.
   {
     file: 'check-no-trigger-catalog-query-outside-reader.mjs',
-    state: AWAITED,
-    wave: 8,
-    why: "WRM-05's choke scan: a query reading `pg_trigger` or `tgenabled` is written in the reader's own module and nowhere else in sol, so no consumer can assemble its own projection and report satisfied from a trigger's presence. Awaited because the choke does not exist: a grep of `src`, `tests` and `scripts` for `readImmutabilityTriggers`, `IMMUTABILITY_TRIGGER_ROLES` and `TRIGGER_ENABLEMENTS` returned nothing on 2026-12-02, so there is no module for the rule to point at and a rule with no home is a rule whose first violation is its own subject. It is scoped to `pg_trigger` and `tgenabled` and deliberately NOT to `pg_class`, `pg_constraint` or `information_schema.`, which `13-audit-worm.md` records twice and which WRM-09's boot check makes concrete: that check reads `pg_constraint` from sol legitimately, so the two invariants of one document would have made each other red on the day the second landed, with a hand-maintained allowlist as the only repair. Its acceptance line is that it stays green WITH that boot check present, which is the assertion that the two scans do not fight",
+    state: ACTIVE,
+    selfTest: true,
+    // ACTIVE AS OF 2026-12-03, one day after the row above declared it awaited, and the awaited row
+    // was right about why: the choke did not exist, so there was no module for rule 1 to point at.
+    // It exists now, `audit/immutability_triggers.ts`, and rule 2 is what holds that the exemption
+    // has a subject rather than being a path nobody checks.
+    //
+    // ITS RULE 4 IS NOT THE RULE IT FIRST HAD AND THE FIRST ONE WAS RED ON CORRECT CODE. Written as
+    // a ban on any chain-table trigger NAME outside the reader, which is WRM-05's "no trigger name
+    // in the output" read as a source rule, its first run reported four violations in
+    // `isolation/plane_migration.ts` over `sol_platform_designated_no_delete`: SCP-05's append-only
+    // guard on the designated-roles relation, which is not a chain table and is correct where it
+    // stands. The property it was reaching for is the published TYPE's and the compiler holds it
+    // totally, since `TriggerObservation` has no name field. What rule 4 holds instead is a claim of
+    // WRM-05's that was measured FALSE: the Mechanism field credits publishing the array with making
+    // a consumer's `Record` a compile error "where `Record<TriggerEnablement, Verdict>` over an open
+    // exported union would accept a missing `'R'` in silence", and compiled both ways with an arm
+    // removed both give `TS2741`, because the type is derived from the array and IS that union. The
+    // claim is true only of a hand-written union that can drift, so rule 4 forbids that spelling.
+    why: "WRM-05's choke scan: a query reading `pg_trigger`, `tgenabled`, `tgtype` or `tgqual` is written in the reader's own module, `packages/sol/src/audit/immutability_triggers.ts`, and nowhere else in sol, so no consumer can assemble its own projection and report satisfied from a trigger's presence. Rule 2 is the other direction, that the reader still names all four, so a choke that has stopped being one is red rather than vacuously green. RULE 3 IS THE ACCEPTANCE LINE MADE INTO A RULE: that line reads that this gate stays green WITH WRM-09's boot check present, which is the assertion that the two scans of `13-audit-worm.md` do not fight, and a property true only because nobody has widened the subject is held by nothing. So rule 3 asserts that `audit/unpublished/chain_constraint_read.ts` reads at least one of `pg_class`, `pg_constraint`, `pg_namespace`, `pg_policies` or `information_schema.` AND that this gate reports nothing against it: widening the subject to any of them turns rule 3 red in the same run, and so does deleting WRM-09's catalog read, which would leave the assertion standing over nothing. Rule 4 forbids the enablement vocabulary written as a literal union anywhere in sol, the reader included, which is the one spelling that would make WRM-05's own discipline-rule-12 argument true. COMMENTS ARE STRIPPED AND STRINGS ARE KEPT, which is load-bearing on the first run rather than in theory: the subject is SQL inside a template literal, and `audit/worm_canonical.ts` names `tgenabled` in a docblock comparing its own parser's boundary to this one's, so a gate that read comments would have opened with one declared row on a correct file. Its subject is `src` and NOT the tests, because the reader's specs hand it fake catalog rows whose keys ARE those column aliases, so a rule over the test tree would redden the witnesses the invariant exists to have, which is the same decision `check-worm-writer-scope-seam.mjs` records and the opposite of `check-ai-no-count-cast.mjs`, where a fixture can launder the value. 30 self-test cases, three of them structural because rules 2 and 3 are about a file existing rather than about a file's text. What it cannot do is WRM-05's own residue: the subject is sol's tree, so a satellite's own catalog query is outside it and the compliance bundle must adopt the equivalent scan in wave 10, and the rules are name-shaped, so a query assembled from fragments passes every one",
   },
   {
     file: 'check-safe-fetch-classification.mjs',

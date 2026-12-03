@@ -251,6 +251,15 @@ export const CURRENT_CANONICAL_FORMAT: CanonicalFormat;
 export function dropAuditChainInstall(): readonly string[];
 
 // @public
+export const IMMUTABILITY_TRIGGER_ROLES: readonly ["update", "delete", "truncate"];
+
+// @public
+export type ImmutabilityTriggerMatrix = Record<ImmutableTable, Record<ImmutabilityTriggerRole, TriggerObservation>>;
+
+// @public
+export type ImmutabilityTriggerRole = (typeof IMMUTABILITY_TRIGGER_ROLES)[number];
+
+// @public
 export const IMMUTABLE_TABLES: readonly ["tenant_audit_logs", "worm_ledger"];
 
 // @public
@@ -301,6 +310,18 @@ export function parseChainKey(raw: unknown): {
     readonly kind: 'unknown';
     readonly raw: unknown;
 };
+
+// @public
+export function parseTriggerEnablement(raw: unknown): {
+    readonly kind: 'known';
+    readonly value: TriggerEnablement;
+} | {
+    readonly kind: 'unknown';
+    readonly raw: unknown;
+};
+
+// @public
+export function parseTriggerType(raw: unknown): TriggerTypeParse;
 
 // @public
 export const PLATFORM_AUDIT_OUTCOMES: readonly ["opened", "refused", "swept", "tenant-entered", "closed"];
@@ -365,6 +386,9 @@ export type PlatformCloseCause = (typeof PLATFORM_CLOSE_CAUSES)[number];
 export type PlatformRefusal = (typeof PLATFORM_REFUSALS)[number];
 
 // @public
+export function readImmutabilityTriggers(db: TriggerCatalogReader, schema: string): Promise<ImmutabilityTriggerMatrix>;
+
+// @public
 export function refuseChainConstraintShape(verdict: ChainConstraintVerdict, table: string, throwing: (message: string) => never): void;
 
 // @public
@@ -378,6 +402,9 @@ export function renderAuditChainInstall(runtimeRoles?: readonly string[]): reado
 
 // @public
 export function renderChainKey(chain: WormChainKey): string;
+
+// @public
+export const REQUIRED_TRIGGER_LEVEL: Record<ImmutabilityTriggerRole, TriggerLevel>;
 
 // @public
 export function solActiveScope(): WormWriteScope;
@@ -419,6 +446,64 @@ export interface TenantAuditLogPage {
     // (undocumented)
     readonly meta: Record<string, unknown>;
 }
+
+// @public
+export const TRIGGER_ENABLEMENTS: readonly ["O", "D", "R", "A"];
+
+// @public
+export const TRIGGER_LEVELS: readonly ["row", "statement"];
+
+// @public
+export const TRIGGER_OBSERVATION_KINDS: readonly ["found", "no-such-trigger", "no-such-relation", "unreadable"];
+
+// @public
+export const TRIGGER_TIMINGS: readonly ["before", "after", "instead-of"];
+
+// @public
+export interface TriggerCatalogReader {
+    // (undocumented)
+    rawQuery(sql: string, bindings?: readonly unknown[]): Promise<unknown>;
+}
+
+// @public
+export type TriggerEnablement = (typeof TRIGGER_ENABLEMENTS)[number];
+
+// @public
+export type TriggerLevel = (typeof TRIGGER_LEVELS)[number];
+
+// @public
+export type TriggerObservation = {
+    readonly kind: 'found';
+    readonly enablement: TriggerEnablement;
+    readonly timing: TriggerTiming;
+    readonly level: TriggerLevel;
+    readonly conditional: boolean;
+    readonly bodyDigest: string;
+} | {
+    readonly kind: 'no-such-trigger';
+} | {
+    readonly kind: 'no-such-relation';
+} | {
+    readonly kind: 'unreadable';
+    readonly why: string;
+};
+
+// @public
+export type TriggerObservationKind = (typeof TRIGGER_OBSERVATION_KINDS)[number];
+
+// @public
+export type TriggerTiming = (typeof TRIGGER_TIMINGS)[number];
+
+// @public
+export type TriggerTypeParse = {
+    readonly kind: 'known';
+    readonly timing: TriggerTiming;
+    readonly level: TriggerLevel;
+    readonly firesOn: readonly ImmutabilityTriggerRole[];
+} | {
+    readonly kind: 'unknown';
+    readonly raw: unknown;
+};
 
 // @public
 export function unscopedAppendRefused(scope: WormWriteScope, acknowledged: boolean): boolean;

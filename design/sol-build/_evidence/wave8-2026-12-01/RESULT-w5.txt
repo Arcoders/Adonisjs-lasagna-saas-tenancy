@@ -1,0 +1,18 @@
+ok   W5-01 with neither chain table created, every slot reads no-such-relation :: got [["no-such-relation","no-such-relation","no-such-relation"],["no-such-relation","no-such-relation","no-such-relation"]]  [and not no-such-trigger, which is the repair `migration:run` rather than `sol:audit:harden`]
+ok   W5-02 and the matrix is total over both arrays with no extra keys :: got [["tenant_audit_logs","worm_ledger"],["delete","truncate","update"]]
+ok   W5-03 with both tables created and no triggers, every slot reads no-such-trigger :: got [["no-such-trigger","no-such-trigger","no-such-trigger"],["no-such-trigger","no-such-trigger","no-such-trigger"]]  [the state `sol:audit:harden` repairs]
+ok   W5-04 every slot is found once the stubs have run :: got [["found","found","found"],["found","found","found"]]
+ok   W5-05 and every one reads enablement 'O', timing 'before' and no WHEN clause :: got [[["O","before",false],["O","before",false],["O","before",false]],[["O","before",false],["O","before",false],["O","before",false]]]  [which is what CREATE TRIGGER gives and is the state the harden command moves]
+ok   W5-06 the LEVEL is per command: row for update and delete, statement for truncate :: got [["row","row","statement"],["row","row","statement"]]  [the engine refuses a per-row TRUNCATE trigger [W4-05], so a uniform FOR EACH ROW is unsatisfiable]
+ok   W5-07 the two tables' functions have DIFFERENT digests, so they are not one shared function :: got false  [13-audit-worm.md says twice that both stubs share `worm_ledger_no_mutate`; in this tree each declares its own]
+ok   W5-08 disabling one trigger on one table moves exactly that slot to 'D' :: got [["O","D","O"],["O","O","O"]]  [per table and per trigger, which is WRM-05 in one claim]
+ok   W5-09 ENABLE ALWAYS reads 'A' and ENABLE REPLICA reads 'R', distinctly :: got ["A","R"]  [a boolean computed as `tgenabled !== 'D'` would call the 'R' one enabled while it does not fire on a primary]
+ok   W5-10 and all four members of the vocabulary have now been read from a real catalog :: got ["A","D","O","R"]  ['D' from claim 8, 'A' and 'R' from claim 9, 'O' from claim 5]
+ok   W5-11 the WHEN (false) trigger reads found, 'A', and conditional true :: got ["found","A",true]  [present, enabled always, correctly digested and inert: the state the shape read exists for]
+ok   W5-12 one BEFORE UPDATE OR DELETE trigger fills both the update and the delete slot :: got ["found","found","found"]  [a reader that filed it once would report no-such-trigger for whichever command it did not pick]
+ok   W5-13 a BEFORE INSERT trigger fills no slot, and the disabled truncate guard is still reported :: got ["found","D"]  [so a trigger that refuses an append cannot be read as the one that refuses a truncate]
+ok   W5-14 a read that throws fills every slot with unreadable and carries the reason :: got [[["unreadable","unreadable","unreadable"],["unreadable","unreadable","unreadable"]],"relation \"pg_trigger\" does not exist"]  [fail-closed on absence of information, carried by the type rather than by prose]
+ok   W5-15 the decoder reproduces the engine's own tgtype for every trigger on the ledger table :: got [["worm_ledger_no_truncate","known","before","statement",["truncate"]],["worm_ledger_no_write","known","before","row",["delete","update"]]]
+ok   W5-16 and a tgtype that is not an integer is unknown rather than decoded as firing on nothing :: got ["unknown","unknown","unknown","unknown","unknown"]  [Number(undefined) is NaN and NaN & 1 is 0, which would report an AFTER statement trigger on nothing]
+
+w5: all 16 claims held.

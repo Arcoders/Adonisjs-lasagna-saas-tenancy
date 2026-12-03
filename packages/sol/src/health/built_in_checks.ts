@@ -14,6 +14,7 @@ import pgBouncerCheck from './unpublished/pgbouncer_check.js'
 import designatedRolesCheck from './unpublished/designated_roles_check.js'
 import runtimeRolePostureCheck from './unpublished/runtime_role_posture_check.js'
 import wormScopeSeamCheck from './unpublished/worm_scope_seam_check.js'
+import immutabilityTriggersCheck from './unpublished/immutability_triggers_check.js'
 import type { DoctorCheck } from './types.js'
 
 /**
@@ -34,7 +35,19 @@ import type { DoctorCheck } from './types.js'
  * are: both are silent on a driver that declares no engine backstop, through that driver's own
  * `protection` rather than through its name, so neither reports a finding on `sqlite-memory`.
  *
- * WAVE 8 ADDS A THIRD POSTURE LINE, `worm_scope_seam`, and it is here rather than opt-in because
+ * WAVE 8 ADDS A FOURTH LINE, `audit_immutability_triggers`, and it is the one check in this list that
+ * `13-audit-worm.md` DISCUSSES the registration of, in section 8's decision 7, which recommends it be
+ * opt-in. That recommendation rests on the premise this docblock's last paragraph refutes, that this
+ * list is opt-in, and the decision's own stated cost is that "a host that registers nothing never
+ * reads `readImmutabilityTriggers()` at all, so between WRM-05's wave and wave 10 sol publishes a
+ * reader whose only guaranteed consumer is its own mutant". In this tree the premise is false and the
+ * cost is therefore avoidable at no price: the check joins the list every host already gets, and the
+ * weaker posture the decision was choosing between is not on offer here. The decision's own
+ * counter-argument is the one that survives and it argues for this placement, that the check reads a
+ * control sol's own migrations installed, so a host that took the migration and declines the check is
+ * in a state sol created and cannot see.
+ *
+ * WAVE 8 ALSO ADDS A THIRD POSTURE LINE, `worm_scope_seam`, and it is here rather than opt-in because
  * what it reports is a state sol's own published type created. WRM-07 makes the chain writer's
  * tenancy-scope seam required, which removes the unwired seam and leaves the ECHO expressible: a
  * host can answer `{ kind: 'scoped' }` with the row's own tenant and the writer then compares a
@@ -69,4 +82,5 @@ export const builtInChecks: DoctorCheck[] = [
   runtimeRolePostureCheck,
   designatedRolesCheck,
   wormScopeSeamCheck,
+  immutabilityTriggersCheck,
 ]

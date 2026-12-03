@@ -309,6 +309,63 @@ installs the same three plus the `worm_ledger_no_mutate` function they share. Th
 clause, that the control cover the chain tables it makes a claim about, is answered by the second
 member of the array rather than by a sentence.
 
+**THE READER HALF LANDED 2026-12-03, AND SEVEN THINGS IN THIS BLOCK ARE THIS TREE'S RATHER THAN THE
+DESIGN'S OR ARE WRONG. Each is recorded where a reader meets it as well as here.** The step that
+still owes a mechanism is the hardening half, the stub generator with its `ENABLE ALWAYS`, the boot's
+shape refusal, `isolation.acknowledgeUnhardenedAuditTriggers` and `sol:audit:harden`.
+
+1. **THE BOOT CHECK AS SPECIFIED IS NOT SATISFIABLE, which is an engine fact and not a preference.**
+   The field below requires "a trigger per mutating command, `BEFORE`, `FOR EACH ROW`", and
+   `CREATE TRIGGER ... BEFORE TRUNCATE ... FOR EACH ROW` is refused with `0A000`, "TRUNCATE FOR EACH
+   ROW triggers are not supported" (**observed**, `_evidence/wave8-2026-12-01/RESULT-w4.txt` W4-05),
+   which is why both published stubs already write the truncate guard `FOR EACH STATEMENT`. So the
+   level is keyed per command in a `REQUIRED_TRIGGER_LEVEL` `Record` over the role array, and a
+   fourth command cannot join without an answer.
+2. **`TriggerObservation` HAS A FOURTH MEMBER, `no-such-relation`.** Under the three-member union
+   above, a host that has not run the chain-table migration answers `no-such-trigger` for all six
+   slots, which is true and useless: the repair for "the relation is not there" is `migration:run`
+   and for "it is there with no trigger" is `sol:audit:harden`. That is the same distinction
+   `ChainConstraintReadOutcome` keeps with its `no-table` member, in the same wave, and folding the
+   two is the shape this document is named after.
+3. **THE MECHANISM FIELD'S DISCIPLINE-RULE-12 ARGUMENT IS FALSE AND WAS MEASURED, NOT REASONED.** It
+   credits publishing the array with making a consumer's `Record<(typeof TRIGGER_ENABLEMENTS)[number],
+   Verdict>` a compile error where `Record<TriggerEnablement, Verdict>` "over an open exported union
+   would accept a missing `'R'` in silence". Compiled both ways with one arm removed, both give
+   `TS2741`, because `TriggerEnablement` is DERIVED from the array and is the identical closed union.
+   What the array does buy, with the overclaim removed, is a runtime value the parser needs for
+   membership and one place a fifth member is added. The claim is true only of a hand-written union
+   that can drift from its array, so rule 4 of the scan forbids exactly that spelling and the
+   argument is held rather than asserted.
+4. **THE TWO STUBS DO NOT SHARE ONE FUNCTION, which the statement above and section 7 both say they
+   do.** Each declares its own, `tenant_audit_logs_no_mutate` and `worm_ledger_no_mutate`, and the
+   reader reports two different body digests for them (**observed**, W5-07). The line
+   `create_worm_ledger_table:44-79` is also a reference to the frozen tree and not to this one.
+5. **THE READER KEYS ON `tgtype` AND NEVER ON A TRIGGER NAME, which is stronger than this block asks
+   and repairs the old control's real defect rather than its symptom.** A name-keyed projection is
+   wrong in both directions: it reports `no-such-trigger` for a host whose published stub named its
+   triggers differently, which is every host that took a stub before a rename, and it reports a
+   trigger as present when a trigger of that name fires on something else. The consequence is that
+   the shape refusal the hardening half lands names the TABLE and the COMMAND and not the trigger,
+   where this block says "naming the table and the trigger": the name belongs to the generator, and
+   what a host runs to repair the state needs no name from anybody. A trigger firing on two commands
+   correctly occupies two slots (**observed**, W5-12), and a `BEFORE INSERT` trigger occupies none
+   (W5-13).
+6. **THERE IS NO `could-not-check` SEVERITY IN THIS TREE, so the fail-posture field's mapping is
+   spelled differently.** `DiagnosisSeverity` is `info | warn | error` and a check that found nothing
+   contributes no issue, so "maps both to `could-not-check` and never to `pass`" is carried by
+   RAISING an issue for `no-such-relation` and `unreadable` rather than by a fourth severity. The
+   vocabulary the field names is HLT-02's own and arrives with `16-health-doctor.md` in wave 9.
+7. **SOL'S CONSUMER IS IN `builtInChecks` AND SECTION 8's DECISION 7 CANNOT BE TAKEN AS WRITTEN,
+   WHICH IS THE ONE OF THE SEVEN STILL OWED TO THE USER.** That decision chooses between opt-in and
+   opt-out on the premise that `builtInChecks` is an opt-in set, and in this tree
+   `boot/diagnostics_wiring.ts` registers every member of it unconditionally in the container
+   factory, so there is no opt-in register to put a check in: outside the list means no consumer at
+   all, which is the R4 the second panel called fatal against the first draft of this invariant, and
+   the decision's own stated cost. The check is in the list, the decision's surviving
+   counter-argument is what argues for that, and the premise correction is recorded in
+   `built_in_checks.ts` where a reader meets it. What the user may still reverse is the placement;
+   what cannot be restored is the premise.
+
 *Altitude.* Replaces one control's query and, with it, the family `16-health-doctor.md`'s HLT-02 names on
 the doctor surface: a reader that reports on a runtime property by reading something adjacent to it.
 There the adjacent thing was a config key. Here it is the trigger's name, and the property is whether
@@ -1807,11 +1864,39 @@ readers in sol are named in WRM-05's mechanism.
   `IMMUTABILITY_TRIGGER_ROLES` and observing a second, and by adding a member to
   `TRIGGER_ENABLEMENTS` and observing a third at the doctor check's `Record`. What is not asserted
   here, and is stated in section 7 instead: nothing forces a table a host adds triggers to by hand
-  into the array.
+  into the array. **Met 2026-12-03, and the THIRD of the three compile observations is the one that
+  came back refuting the reason it was asked for**: adding a member to `TRIGGER_ENABLEMENTS` does not
+  need to reach the doctor check's `Record` to fail, because the check is a closed `switch` with
+  `assertNever` rather than a map, so the error is at the `assertNever` call and names the unhandled
+  member. The two `Record` observations hold as written. The matrix's totality is asserted
+  behaviourally as well, over both published arrays in both directions, because a `Record` built by a
+  loop can be total in the type and short at runtime.
 - `parseTriggerEnablement` returns `unknown` for a `tgenabled` value outside `TRIGGER_ENABLEMENTS`,
-  and the observation for it is `unreadable`, not a verdict.
+  and the observation for it is `unreadable`, not a verdict. **Met 2026-12-03, with the clause this
+  line does not ask for and the signature does**: the parser takes `unknown` rather than `string`, so
+  a column holding a non-string answers `unknown` instead of being coerced, which is WRM-08's format
+  parser's lesson one boundary over, since `String(...)` of a great many things is a string and some
+  of those are members. And there is a SECOND boundary this line has no clause for and the shape read
+  forced: `parseTriggerType` over `tgtype`, where `unknown` is not an unlisted member but a value that
+  is not an integer, because `Number(undefined)` is `NaN` and `NaN & 1` is `0`, which would report an
+  `AFTER` statement trigger that fires on nothing, a well-formed answer about a value never read.
 - `check-no-trigger-catalog-query-outside-reader.mjs` is green with WRM-09's boot check present, which is
-  the assertion that the two scans in this document do not fight.
+  the assertion that the two scans in this document do not fight. **Met 2026-12-03, and the assertion
+  is a RULE rather than a run**, because a scan that is narrow only while nobody widens it is held by
+  nothing: rule 3 of that gate requires `audit/unpublished/chain_constraint_read.ts` to read at least
+  one of `pg_class`, `pg_constraint`, `pg_namespace`, `pg_policies` or `information_schema.` AND
+  requires the gate to report nothing against it, so widening the subject to any of them turns rule 3
+  red in the same run, and deleting WRM-09's catalog read turns it red too rather than leaving the
+  assertion standing over nothing. It was watched going red against a planted widening to
+  `pg_constraint`.
+- The reader reports per table and per trigger against a REAL catalog, over all four members of
+  `TRIGGER_ENABLEMENTS`, including one trigger disabled on one table while the others are not. **Added
+  and met 2026-12-03** in `_evidence/wave8-2026-12-01/RESULT-w5.txt`, sixteen claims against
+  PostgreSQL 17.3 through the built module, and it is added because the three lines above it are all
+  satisfiable by a fake: a column aliased wrongly, a binding order the driver reads differently or a
+  wrong bit in the `tgtype` decoder passes every assertion a fake can make, which is what w3 of this
+  same wave paid for when `RETURN QUERY` compared `char(64)` against `text` and three appends that
+  could not write a row on any host read green over 980 tests.
 - A destination whose `write` returns `void` does not compile, one declaring
   `AUDIT_CONTRACT_VERSION` `1` is rejected at registration, and a plain-JavaScript sink returning
   `undefined` records a malformed receipt on first write rather than advancing an anchor. **Met
@@ -1976,7 +2061,18 @@ readers in sol are named in WRM-05's mechanism.
   unscoped refusal turned into a pass, the emission deleted while the refusal stayed, `bypass` joined
   to the refused arm, the scoped comparison dropped, the seam's four questions reordered so the
   tenant is asked before the bypass, and `isCanonicalWormSeam` judged by name. Two of the seven are
-  killed by the scan alone and five by a test named in the plant script. **WRM-06 has eight as of the
+  killed by the scan alone and five by a test named in the plant script. **WRM-05's reader half has
+  TWELVE as of 2026-12-03**, which corrects this bullet's last sentence rather than extending it: the
+  enablement parser accepting any string, the `tgtype` parser masking a non-integer, the fourth
+  observation member folded away, a failed read returning a partial matrix, the vocabulary written as
+  a literal union, the `WHEN` clause not consulted, the level compared uniformly to `row`, decision
+  6 reversed so `'R'` counts as refusing, `'O'` reported as an error, `unreadable` treated as
+  refusing, the doctor check assembling its own projection, and the scan's own subject widened to
+  `pg_constraint`. Nine die by a test printed by name and three by a guard. **Mutant 4's typecheck is
+  CLEAN and that is the finding in the set**: `return {} as ImmutabilityTriggerMatrix` compiles,
+  because an assertion does not check the shape it asserts, so the only oracle for a reader that
+  returns a partial matrix is a spec that counts the slots. That is the same hole SCP-04's record
+  named about its mint's literal, one surface over. **WRM-06 has eight as of the
   same day**: the carried `void` signature restored, which dies by the typecheck because the compile
   claims' directives go unused AND the null arm stops compiling; the contract version left at `1`,
   which dies twice; the older-version refusal dropped; the parser trusting whatever a sink returned;
@@ -1998,9 +2094,18 @@ readers in sol are named in WRM-05's mechanism.
   2026-12-02.** WRM-08 left it that day, WRM-09 left it with `c0c40d3`, which planted seven mutants
   over it, WRM-07 left it with the commit that landed the seam, which planted seven of its own, and
   WRM-06 left it with the commit that landed the receipt, which planted eight and found this document
-  wrong about its own runtime control. For WRM-05 the sentence stands: every anchor in it is the
-  demand ledger's or the conto context pack's, carried forward, and the mechanisms are proposals
-  whose mutants nobody has planted. **WRM-08's two owed `tsc` checks are done and one of them
+  wrong about its own runtime control. **AND THE SET IS NOW EMPTY AS OF 2026-12-03, for WRM-05's
+  READER half**: the arrays, the two boundary parsers, the matrix and its doctor consumer are in the
+  tree, driven against PostgreSQL 17.3 in `_evidence/wave8-2026-12-01/RESULT-w5.txt` over sixteen
+  claims, with twelve mutants planted and every one killed by a named oracle. What is still unmeasured
+  is WRM-05's HARDENING half, which is the stub generator, the shape refusal, the acknowledgement flag
+  and `sol:audit:harden`, and the engine facts THAT half rests on are measured in advance in
+  `RESULT-w4.txt`, twenty-three claims: what the stubs' triggers read as, that a per-row TRUNCATE
+  trigger is refused, the replica-session route and that no projection of `pg_trigger` can see it
+  happened, that `ENABLE ALWAYS` is idempotent and answers that route, that one trigger disabled on
+  one table is a state only a per-trigger reader can report, the inert trigger, the replaced function
+  body, and the one way a host opens the replica route to request-path code, `GRANT SET ON PARAMETER`,
+  which nothing in sol can see. **WRM-08's two owed `tsc` checks are done and one of them
   refuted the reason it was asked for.** The `as const satisfies Record<keyof WormLedgerEntry,
   ChecksumDisposition>` compiles and its literal `kind` values do survive the `satisfies`, so the
   set-equality assertion is computable from the map, which is what the check was for. The assertion
@@ -2014,7 +2119,13 @@ readers in sol are named in WRM-05's mechanism.
   without being in it, and that half is a derivation, stated in WRM-05's mechanism where it belongs rather
   than only here. A table a host adds triggers to by hand is outside every mechanism in WRM-05, and calling
   that "by construction" would be the dishonest strong claim `00-foundation.md` section 2 forbids.
-- **Sol has no consumer of `readImmutabilityTriggers()` that a host cannot decline.** The doctor check
+- **Sol has no consumer of `readImmutabilityTriggers()` that a host cannot decline.** **THAT IS FALSE
+  AS OF 2026-12-03 AND THE BULLET IS KEPT FOR THE CORRECTION UNDERNEATH IT.** The consumer exists,
+  `health/unpublished/immutability_triggers_check.ts`, and it is in `builtInChecks`, which every host
+  that boots the provider registers; what it reports is a VERDICT, since the reader deliberately
+  publishes none, so the `'R'` answer of section 8's decision 6 lives there and the compliance
+  satellite inherits it in wave 10 rather than re-deciding it. The residue that survives is the one
+  that always mattered: a host that never runs the doctor never reaches the reader. The doctor check
   the companion edit adds is a built-in, and `16-health-doctor.md` records `builtInChecks` as an opt-in
   set with its open decision 2 recommending it stay that way. The compliance consumer arrives in wave
   10. **THE PREMISE OF THIS BULLET IS FALSE OF THIS TREE AND IT WAS MEASURED ON 2026-12-02 WHILE
@@ -2036,9 +2147,34 @@ readers in sol are named in WRM-05's mechanism.
   reading `'O'`. WRM-05 makes a reader report what it observed instead of what it assumed. It does not make
   any consumer a proof of immutability, and the layer that detects the write that got through anyway is
   WRM-03's chain, which is the argument for having both.
+  **BOTH ROUTES ARE OBSERVED NOW, THERE IS A THIRD, AND THE SENTENCE ABOUT THE SHARED FUNCTION IS
+  WRONG, 2026-12-03.** The replica route and the replaced body were reproduced on this cluster
+  (`_evidence/wave8-2026-12-01/RESULT-w4.txt`, W4-08 to W4-10 and W4-19 to W4-20). There is no ONE
+  shared function: each stub declares its own, so a replaced body leaves THREE observations reading
+  clean and not six, which is a narrower claim and the same hole. Two facts the bullet did not have:
+  the replica route needs a SUPERUSER session, because `session_replication_role` is `SUSET` and the
+  chain table's own non-superuser owner is refused it (W4-07, W4-21), and a host can hand that route
+  to request-path code with `GRANT SET ON PARAMETER session_replication_role`, which exists from
+  PostgreSQL 15, which nothing in sol can see, and which `ENABLE ALWAYS` is then the only thing in the
+  way of (W4-22, W4-23). The THIRD route is the one that makes the shape read necessary rather than
+  thorough: a trigger recreated `WHEN (false)` reads `'A'`, carries an unchanged function digest, and
+  permits the write (W4-16 to W4-18), so enablement and a digest together say nothing about whether a
+  trigger fires.
 - **WRM-05's scan covers sol's tree only**, so a satellite that assembles its own catalog query is outside
   it, and the scan is name-shaped over `pg_trigger` and `tgenabled`, so a query built from string
-  fragments passes it. It is deliberately not scoped to `pg_class`, `pg_constraint` or
+  fragments passes it. **LANDED 2026-12-03 WITH FOUR RULES RATHER THAN ONE, and both halves of this
+  bullet stand with two things added.** It is over `tgtype` and `tgqual` as well, which are the two
+  columns the shape read needs. Rule 2 holds the other direction, that the reader still names all
+  four, so a choke that has stopped being one is red rather than vacuously green. Rule 3 is this
+  bullet's own next sentence turned into a rule: a subject that is narrow only because nobody has
+  widened it is held by nothing, so the gate asserts that WRM-09's catalog read reads one of the five
+  relations it does NOT own AND that the gate reports nothing against it, which makes a widening to
+  `pg_constraint` red in the same run. Rule 4 holds the enablement vocabulary against being written as
+  a literal union. **Rule 4 is not the rule the gate first had and the first one was red on correct
+  code**, which is recorded in the gate's own header: written as a ban on a chain-table trigger NAME,
+  it reported four violations over `sol_platform_designated_no_delete`, SCP-05's append-only guard on
+  a relation that is not a chain table at all, and it could not have told the hardening half's
+  generator from a consumer either. It is deliberately not scoped to `pg_class`, `pg_constraint` or
   `information_schema.`, because WRM-09's boot check and the RLS boot probe read those legitimately, and a
   scan that forbade them would have been repaired by an allowlist on the day it landed.
 - **WRM-06's receipt does not make a lying sink unrepresentable.** `RemoteAnchorRef` is structural, so a
@@ -2182,6 +2318,12 @@ readers in sol are named in WRM-05's mechanism.
    implements it lives in the compliance satellite, and that bundle inherits this answer rather than
    re-deciding it. The array is what makes the inheritance checkable: a satellite that forgets `'R'`
    does not compile.
+   **TAKEN AS RECOMMENDED 2026-12-03, and the `Record` that implements it is in SOL as well as in the
+   satellite**, because the reader needed a consumer in this package and a verdict is what a consumer
+   gives: `health/unpublished/immutability_triggers_check.ts` answers `mutable` for `'R'`, in a closed
+   `switch` with `assertNever` rather than a `Record`, with the reason in the message an operator
+   reads. So the satellite inherits a decision sol has already implemented once rather than a sentence,
+   which is strictly better for it than this paragraph anticipated.
 7. **Is sol's immutability doctor check opt-in, like every other built-in check, or is it the first
    opt-out one?** Recommended: opt-in, consistent with `16-health-doctor.md`'s open decision 2, and the
    cost of that recommendation is stated rather than buried: a host that registers nothing never reads
@@ -2189,6 +2331,19 @@ readers in sol are named in WRM-05's mechanism.
    only guaranteed consumer is its own mutant. The case for the other answer is that this particular
    check reads a control the package's own migrations installed, so a host that took the migration and
    declines the check is in a state sol created and cannot see.
+   **THIS DECISION'S PREMISE IS FALSE OF THIS TREE AND IT IS THEREFORE NOT THE DECISION IT LOOKS LIKE,
+   measured 2026-12-02 and acted on 2026-12-03.** `boot/diagnostics_wiring.ts` registers every member
+   of `builtInChecks` into `DoctorService` inside the container factory, unconditionally, on every
+   host that boots the provider, so there is no opt-in register for a check to go in: what a host opts
+   into is RUNNING the doctor, and what the two checks excluded from that list are opting out of is
+   the list itself. "Opt-in" as this decision describes it is therefore not on offer, and the nearest
+   thing to it is leaving the check outside the list, which is not opt-in but NO CONSUMER, which is
+   the R4 the second panel called fatal against the first draft of this invariant and is the cost this
+   decision states in its own words. The check is in the list. The surviving half of this decision is
+   its own counter-argument, which argues for exactly that, and what is left for the user is the
+   placement rather than the premise. The sibling decision this one was made "consistent with",
+   `16-health-doctor.md`'s open decision 2, rests on the same false premise and is that document's to
+   correct in wave 9.
 
 Items 8 to 11 were added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`),
 each decided that day by the orchestrator under the user's instruction to confirm and apply the

@@ -147,6 +147,15 @@
         "why": "HLT-04's line for ISO-13's designated set, reading a central-plane relation that belongs to no tenant. It reaches a raw connection because a tenant scope here would be meaningless: the set says which PROCESSES may read across tenants, and the doctor runs outside any tenant's scope by construction. It READS and never writes, so the plane-mismatch the ledger exists to catch has no consequence it could have here; the writer is `sol:platform:designate`, on the provisioning connection, with its own row. One site for both statements, the live rows and the `pg_roles` existence check, because the connection is resolved once."
       }
     },
+    "src/health/unpublished/immutability_triggers_check.ts": {
+      "connection": {
+        "count": 1,
+        "planes": [
+          "backoffice"
+        ],
+        "why": "WRM-05's doctor line, reading `pg_trigger` for the two members of `IMMUTABLE_TABLES` on the connection those relations live on. It reaches a raw connection for `designated_roles_check.ts`'s reason exactly: a tenant scope here would be meaningless, because the question is whether the ENGINE refuses a mutation on a shared-plane relation and the answer belongs to no tenant, and the doctor runs outside any tenant's scope by construction. It is a catalog read and never a write, so the plane mismatch this ledger exists to catch has no consequence it could have here. One site, and the reader is the only module in sol that may issue it: `check-no-trigger-catalog-query-outside-reader.mjs` rule 1 makes a second projection anywhere in the package red, so this row cannot quietly become two."
+      }
+    },
     "src/health/unpublished/long_running_queries_check.ts": {
       "connection": {
         "count": 1,
