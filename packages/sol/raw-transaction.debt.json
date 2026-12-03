@@ -50,14 +50,16 @@
         "why": "WRM-11's append is a call to one SECURITY DEFINER function and not a query, so there is nothing here for a scope to mint. The invariant says the engine admits the append whatever claim the writing transaction carries, because an audit row has to be writable from the paths that hold no tenant: a platform session's own outcome, a scope bypass recorded outside any scope, a CLI lifecycle command. ISO-02 narrows every static on this model that could issue an insert and WRM-11 takes the INSERT privilege away underneath them, so the function is the only route left and this is the one statement that reaches it. One statement needs no transaction of its own, which is why this file has a connection row and no transaction row. The integrity that replaces the claim is ownership, measured in _evidence/hardening-2026-09-17/engine/e2_chain_owner.txt cases E2-P9 to E2-P11, with E2-X18 naming what stays open: the runtime role appends a row attributed to any tenant it names, and cannot then change or remove it."
       }
     },
-    "src/audit/worm_ledger_writer.ts": {
+    "src/audit/unpublished/chain_core.ts": {
       "transaction": {
         "count": 1,
         "planes": [
           "backoffice"
         ],
-        "why": "WRM-07's append opens its own transaction and keeps it apart from any read transaction. 13-audit-worm.md's decision 11 places both chain tables on the shared plane, so this is a shared-plane transaction opened outside a tenant scope, which SCP-04's correction of 2026-09-16 names as this ledger's second entry after the central-plane one."
-      },
+        "why": "WRM-07's append opens its own transaction and keeps it apart from any read transaction. 13-audit-worm.md's decision 11 places both chain tables on the shared plane, so this is a shared-plane transaction opened outside a tenant scope, which SCP-04's correction of 2026-09-16 names as this ledger's second entry after the central-plane one. THE ROW MOVED HERE FROM src/audit/worm_ledger_writer.ts ON 2026-12-03 AND THE GATE IS WHAT MOVED IT: WRM-03 gives sol a second chained relation, so the lock, the tail read, the link, the retry and the walk are one module with two subjects rather than two implementations, and the transaction is the chain's and no longer the ledger's. Rule 3 reported the old row as an exemption pointing at nothing in the same run that rule 1 reported the new call, which is the ledger holding both directions over one move."
+      }
+    },
+    "src/audit/worm_ledger_writer.ts": {
       "connection": {
         "count": 2,
         "planes": [

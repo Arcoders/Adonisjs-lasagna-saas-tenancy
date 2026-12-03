@@ -548,17 +548,27 @@ export const REGISTER = [
     // deliberately not `solActiveScope` and a rule over the test tree would redden the witnesses it
     // exists to protect.
     //
-    // RULE 1 IS THE INVARIANT'S OWN AND ITS SUBJECT IS EMPTY, which is declared rather than left for
-    // the next reader. `packages/sol/src` holds no `new WormLedgerWriter`: the writer is published
-    // and a host constructs it. So rule 1 cannot go red here until WRM-03 makes `AuditLogService`
-    // hold one, and the gate is worth running today because rules 2, 3 and 4 have subjects.
+    // RULE 1 IS THE INVARIANT'S OWN AND ITS CONSTRUCTION SUBJECT IS STILL EMPTY, which is declared
+    // rather than left for the next reader. `packages/sol/src` holds no `new WormLedgerWriter`: the
+    // writer is published and a host constructs it. So rule 1 cannot go red on a construction here
+    // until WRM-03's second half makes `AuditLogService` hold one.
+    //
+    // WHAT CHANGED ON 2026-12-03 IS THAT IT NOW READS THE WRITER'S OWN FILE. The rule used to skip
+    // that path entirely, because `WormLedgerWriterDeps` declares the field there and a
+    // declaration's value matches the same pattern a construction's does, so the one file that
+    // could hold a construction beside the declaration was the one file the rule did not read: an
+    // exclusion keyed on a path rather than on the thing being excused, which is ISO-10's altitude
+    // argument in miniature. WRM-03's first half found it, because the chain's mechanics are one
+    // module with two subjects now and a SECOND declaration of the seam was reported as a
+    // construction. The rule admits the type ANNOTATION by its own text instead, which cannot
+    // appear in a value position since an arrow returning a type does not compile.
     //
     // RULE 4 IS THE ONE THE COMPILER CANNOT DO, and it is why this is not a placeholder. The
     // mechanism is that the seam is REQUIRED, which the compiler enforces at every construction and
     // never at the declaration: one `?` added to `activeScope` restores the carried hole in every
     // host at once, every construction still compiles, every test still passes, and the only thing
     // that moves is one character in a golden nobody must read as a security change.
-    why: "WRM-07's scan, four rules over `packages/sol/src` and `packages/sol/tests`. Rule 1: a construction of `WormLedgerWriterDeps` inside sol passes the identifier `solActiveScope` and nothing else, so sol's own call sites cannot answer the question with a value they already hold; a local alias and a closure calling through are both reported, which is stronger than the invariant asks and is correct, since a wrapper may return anything. Rule 2 is about the MECHANISM rather than a spelling: `isCanonicalWormSeam` must compare with `===` against the single declaration of `solActiveScope`, because a check reading a function's name or a property a host could set reports canonical for a seam that answers anything, which is inert-guard form two one layer up from the echo this invariant is about. Rule 3 forbids the carried spelling `activeScopeTenantId` anywhere in sol including the tests, since it is dead in both directions and a spec reaching for it would be a spec of the hole. Rule 4 holds both deps fields REQUIRED. 20 self-test cases, each with its opposite beside it. What it cannot do: a deps object assembled across statements is invisible to a property-position scan, which leaves which VALUE the field gets rather than whether it is there, and nothing here reaches a host's own package, which is the residue WRM-07 names and the doctor's identity line reports",
+    why: "WRM-07's scan, four rules over `packages/sol/src` and `packages/sol/tests`. Rule 1: a construction of `WormLedgerWriterDeps` inside sol passes the identifier `solActiveScope` and nothing else, so sol's own call sites cannot answer the question with a value they already hold; a local alias and a closure calling through are both reported, which is stronger than the invariant asks and is correct, since a wrapper may return anything. Rule 2 is about the MECHANISM rather than a spelling: `isCanonicalWormSeam` must compare with `===` against the single declaration of `solActiveScope`, because a check reading a function's name or a property a host could set reports canonical for a seam that answers anything, which is inert-guard form two one layer up from the echo this invariant is about. Rule 3 forbids the carried spelling `activeScopeTenantId` anywhere in sol including the tests, since it is dead in both directions and a spec reaching for it would be a spec of the hole. Rule 4 holds both deps fields REQUIRED, and reads the writer's file alone, which is why a second module declaring the seam optional is not rule 4's business. 23 self-test cases, each with its opposite beside it, three of them added on 2026-12-03 when rule 1 stopped excluding the writer's path and started admitting the type annotation by its shape: a second declaration passes, a construction in the writer's own file is judged, and a declaration whose return type is something else is not admitted. What it cannot do: a deps object assembled across statements is invisible to a property-position scan, which leaves which VALUE the field gets rather than whether it is there, and nothing here reaches a host's own package, which is the residue WRM-07 names and the doctor's identity line reports",
   },
   {
     file: 'check-worktree-eol.mjs',

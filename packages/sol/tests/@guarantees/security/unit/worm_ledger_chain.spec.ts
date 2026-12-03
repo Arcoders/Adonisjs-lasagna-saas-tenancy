@@ -1,9 +1,6 @@
 import { test } from '@japa/runner'
 import WormLedgerWriter, {
   WORM_LEDGER_COLUMNS,
-  WormLedgerScopeError,
-  WormLedgerUnscopedError,
-  WormLedgerWriteError,
   type WormDb,
   type WormLedgerRow,
   type WormQueryClient,
@@ -11,6 +8,15 @@ import WormLedgerWriter, {
   type WormVerifyResult,
 } from '../../../../src/audit/worm_ledger_writer.js'
 import { CURRENT_CANONICAL_FORMAT, wormChecksum } from '../../../../src/audit/worm_canonical.js'
+// THE THREE REFUSALS ARE DECLARED IN `chain_errors.ts` as of 2026-12-03, because WRM-03 gives
+// sol a second chained relation and the mechanics both of them run cannot import their errors
+// from one of the two writers. The published names did not change, which `etc/sol.audit.api.md`
+// is the proof of; what moved is the module a spec reaches for them by.
+import {
+  WormLedgerScopeError,
+  WormLedgerUnscopedError,
+  WormLedgerWriteError,
+} from '../../../../src/audit/chain_errors.js'
 import {
   WORM_WRITE_SCOPE_KINDS,
   unscopedAppendRefused,

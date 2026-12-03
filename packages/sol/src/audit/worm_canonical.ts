@@ -242,19 +242,39 @@ export function canonicalWormFields(format: CanonicalFormat, source: CanonicalWo
 }
 
 /**
- * The chain checksum: sha256 over the canonical fields linked to the previous checksum.
+ * The chain's LINK rule, which is the one thing no chained relation may spell for itself.
  *
- * The link is APPENDED rather than rendered as a field, which is what `prevChecksum`'s exclusion in
- * the map says in the other direction, and the newline between them is part of the format.
+ * sha256 over a canonical text with the previous checksum APPENDED after a newline, which is what
+ * `prevChecksum`'s exclusion from {@link CHECKSUM_DISPOSITION} says from the other side: the link is
+ * covered by being appended rather than by being rendered inside the text, and that is what makes
+ * the chain a chain. The newline is part of the format.
+ *
+ * IT IS A FUNCTION OF ITS OWN AS OF 2026-12-03, because WRM-03 gives sol a SECOND chained relation
+ * and `wormChecksum` below takes a `CanonicalWormSource`, which is the ledger's row and nothing
+ * else. The mechanics the two relations share call this; `wormChecksum` is the ledger's named entry
+ * into it and is unchanged for every caller, which is what keeps the published surface still. Had
+ * the shared module restated the rule instead, the chain's definition would have been in two places
+ * and discipline rule 3 is this bundle's name for what happens next.
+ */
+export function chainLink(canonicalText: string, prevChecksum: string | null): string {
+  return createHash('sha256')
+    .update(canonicalText + '\n' + (prevChecksum ?? ''), 'utf8')
+    .digest('hex')
+}
+
+/**
+ * The chain checksum for a LEDGER row: {@link chainLink} over this relation's canonical text.
+ *
+ * The format is a REQUIRED first argument and has no default, which is the difference between this
+ * and what it replaced: the old signature rendered under whatever the build happened to do, so a
+ * verifier walking old rows had nothing to pass and no way to be wrong on purpose.
  */
 export function wormChecksum(
   format: CanonicalFormat,
   source: CanonicalWormSource,
   prevChecksum: string | null
 ): string {
-  return createHash('sha256')
-    .update(canonicalUnder(format, source) + '\n' + (prevChecksum ?? ''), 'utf8')
-    .digest('hex')
+  return chainLink(canonicalUnder(format, source), prevChecksum)
 }
 
 /**

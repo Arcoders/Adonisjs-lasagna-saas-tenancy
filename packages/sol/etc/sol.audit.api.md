@@ -180,6 +180,9 @@ export function chainConstraintVerdict(rows: readonly ChainConstraintRow[], expe
 export function chainKeyOf(tenantId: string | null | undefined): WormChainKey;
 
 // @public
+export function chainLink(canonicalText: string, prevChecksum: string | null): string;
+
+// @public
 export const CHECKSUM_DISPOSITION: {
     readonly tenantId: {
         readonly kind: "canonical";

@@ -90,6 +90,30 @@ export function stripComments(source) {
 /** Rule 1: the value written in an `activeScope:` property position. */
 const ACTIVE_SCOPE_PROPERTY = /\bactiveScope\s*:\s*([^,\n}]+)/g
 
+/**
+ * The one value in that position that is a TYPE and therefore cannot be a construction.
+ *
+ * RULE 1 COULD NOT TELL A DECLARATION FROM A CONSTRUCTION AND A PATH TEST WAS HIDING IT, which is
+ * the correction of 2026-12-03. The rule skipped `worm_ledger_writer.ts` entirely, because that is
+ * where `WormLedgerWriterDeps` declares the field and a declaration's value matches the same pattern
+ * a construction's does. So the one file that could hold a construction of the writer beside its own
+ * declaration was the one file rule 1 did not read, which is ISO-10's altitude argument in
+ * miniature: an exclusion keyed on a path rather than on the thing being excused.
+ *
+ * WRM-03 IS WHAT FOUND IT. The chain's mechanics are one module with two subjects now, so
+ * `ChainScopeDeps` declares the same field in `unpublished/chain_core.ts`, a second declaration the
+ * path test did not cover, and rule 1 reported it as a construction answering the seam with
+ * `() => WormWriteScope`.
+ *
+ * WHY THE SHAPE IS A SAFE DISCRIMINATOR AND NOT A SECOND GUESS. `() => WormWriteScope` in a VALUE
+ * position is an arrow function returning the identifier `WormWriteScope`, which is a type and not a
+ * value, so it does not compile: no construction can pass this text. Admitting exactly it therefore
+ * lets the path exclusion go, which makes the rule STRONGER in the direction that matters, since
+ * every file in `src` is judged now including the writer's own, and it holds however many modules
+ * come to declare the seam.
+ */
+const SEAM_TYPE_ANNOTATION = '() => WormWriteScope'
+
 /** Rule 3: the carried optional seam, dead in both directions. */
 const CARRIED_SPELLING = /\bactiveScopeTenantId\b/g
 
@@ -97,12 +121,12 @@ export function violationsIn(path, source) {
   const code = stripComments(source)
   const out = []
 
-  if (path.startsWith(SRC.split(sep).join('/')) && path !== WRITER) {
+  if (path.startsWith(SRC.split(sep).join('/'))) {
     ACTIVE_SCOPE_PROPERTY.lastIndex = 0
     let m
     while ((m = ACTIVE_SCOPE_PROPERTY.exec(code)) !== null) {
       const value = m[1].trim()
-      if (value !== 'solActiveScope') {
+      if (value !== 'solActiveScope' && value !== SEAM_TYPE_ANNOTATION) {
         out.push(
           `${path}: rule 1, a construction inside sol answers the tenancy-scope seam with ` +
             `\`${value}\` rather than \`solActiveScope\`. Sol's own call sites cannot answer this ` +
@@ -209,6 +233,29 @@ const CASES = [
     WRITER,
     WRITER_DECL,
   ],
+  // THE THREE CASES THE PATH TEST MADE UNNECESSARY AND THE SHAPE RULE MAKES REAL, added 2026-12-03.
+  // Until then rule 1 skipped the writer's whole file, so "a declaration is not a construction" was
+  // true of one PATH rather than of a shape, and a second module declaring the seam was reported as
+  // a construction. The admission is the type's own text, which cannot appear in a value position
+  // because `WormWriteScope` is a type and an arrow returning it does not compile.
+  [
+    'a SECOND module declaring the same seam is not a construction either',
+    'export interface ChainScopeDeps {\n  activeScope: () => WormWriteScope\n}',
+    0,
+    'packages/sol/src/audit/unpublished/chain_core.ts',
+  ],
+  [
+    "and a CONSTRUCTION in the writer's own file is judged now, which the path test excused",
+    'const w = new WormLedgerWriter({ activeScope: mySeam })',
+    1,
+    WRITER,
+    WRITER_DECL,
+  ],
+  [
+    'a declaration with a different RETURN type is not admitted, so the shape is the rule',
+    'activeScope: () => SomethingElse',
+    1,
+  ],
   ['a file naming no seam passes', 'const x = 1', 0],
   [
     'the carried spelling in src fails',
@@ -314,15 +361,18 @@ if (import.meta.main) {
   for (const file of files) {
     const path = relative(ROOT, file).split(sep).join('/')
     const source = readFileSync(file, 'utf8')
-    if (path !== WRITER && /\bactiveScope\s*:/.test(stripComments(source))) constructions += 1
+    if (/\bactiveScope\s*:/.test(stripComments(source))) constructions += 1
     violations.push(...violationsIn(path, source))
   }
   for (const v of violations) console.log(`VIOLACION  ${v}`)
   console.log(
     `check-worm-writer-scope-seam: ${files.length} fichero(s) de sol, ` +
       `${constructions} fichero(s) escribiendo un seam, ${violations.length} violacion(es). ` +
-      `La regla 1 no tiene sujeto en src todavia (nada en sol construye un writer; WRM-03 lo hara) ` +
-      `y las reglas 2, 3 y 4 si lo tienen.`
+      `La regla 1 juzga TODO fichero de src desde el 3-dic-2026, incluido el del writer: admite la ` +
+      `ANOTACION de tipo por su forma en vez de excluir un path, asi que una segunda declaracion ` +
+      `del seam pasa y una construccion en el fichero del writer ya no se excusa. Sigue sin sujeto ` +
+      `de CONSTRUCCION en src (nada en sol construye un writer todavia; la segunda mitad de WRM-03 ` +
+      `lo hara) y las reglas 2, 3 y 4 si lo tienen.`
   )
   process.exit(violations.length === 0 ? 0 : 1)
 }

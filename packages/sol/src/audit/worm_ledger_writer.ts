@@ -1,17 +1,14 @@
-import { randomUUID } from 'node:crypto'
 import { qualifyBackofficeTable } from '../isolation/backoffice_table.js'
-import { emitIsthmusEvent } from '../isthmus/audit.js'
-import {
-  PG_RETRYABLE_CONSTRAINTS,
-  PG_SQLSTATE,
-  parsePgError,
-  retryOnConstraint,
-} from '../isolation/pg_error.js'
-import { assertNever } from '../sdk/assert_never.js'
+import { PG_RETRYABLE_CONSTRAINTS } from '../isolation/pg_error.js'
 import { WORM_LEDGER_TABLE } from './immutable_tables.js'
 import { recordWormWriterSeam } from './unpublished/worm_seam_report.js'
-import { unscopedAppendRefused, type WormWriteScope } from './worm_write_scope.js'
-import { chainKeyOf, parseChainKey, renderChainKey } from './worm_chain_key.js'
+import {
+  admitChainScope,
+  appendFailClosed,
+  verifyChain,
+  type ChainSubject,
+} from './unpublished/chain_core.js'
+import type { WormWriteScope } from './worm_write_scope.js'
 import {
   wormAppendFunction,
   wormChainsFunction,
@@ -19,12 +16,16 @@ import {
 } from './unpublished/worm_append.js'
 import type { WormChainKey } from './worm_chain_key.js'
 import {
-  CURRENT_CANONICAL_FORMAT,
-  parseCanonicalFormat,
-  wormChecksum,
+  canonicalWormFields,
   type CanonicalFormat,
   type CanonicalWormSource,
 } from './worm_canonical.js'
+// THE THREE REFUSALS MOVED TO `chain_errors.ts` ON 2026-12-03 and are imported here rather than
+// re-exported: they are the CHAIN's refusals now, thrown by the mechanics both of sol's chained
+// relations run, and a module that both writers call cannot import its errors from one of them.
+// `/audit` owns this whole directory, so the barrel publishes them from there under the same three
+// names, which is the only half a host can see.
+import { WormLedgerWriteError } from './chain_errors.js'
 
 /**
  * The shared append-only WORM ledger writer. A per-tenant sha256 hash chain in the
@@ -259,43 +260,9 @@ export const WORM_VERDICT_KINDS = [
 /** One of {@link WORM_VERDICT_KINDS}. */
 export type WormVerdictKind = (typeof WORM_VERDICT_KINDS)[number]
 
-/** A fail-closed write failure: the append could not land, so the caller must not proceed. */
-export class WormLedgerWriteError extends Error {
-  readonly code = 'E_WORM_LEDGER_WRITE_FAILED'
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options)
-    this.name = 'WormLedgerWriteError'
-  }
-}
-
-/** A raw-SQL append whose tenant does not match the active tenancy scope (the ContextSeal). */
-export class WormLedgerScopeError extends Error {
-  readonly code = 'E_WORM_LEDGER_SCOPE_MISMATCH'
-  constructor(message: string) {
-    super(message)
-    this.name = 'WormLedgerScopeError'
-  }
-}
-
-/**
- * WRM-07's fail-closed refusal: an append made with no tenancy scope on a host that has not
- * acknowledged that posture.
- *
- * IT IS A SECOND CLASS AND NOT A SECOND MESSAGE ON THE ONE ABOVE, because the two conditions are
- * different facts and WRM-04 is this document's own record of what folding two into one costs. A
- * mismatch means the caller is inside a scope and wrote a row about another tenant, which is a bug in
- * the caller. This means there is no scope at all, which is ordinary for a cron job and is a POSTURE
- * the host declines with `acknowledgeUnscopedAuditAppends`. A caller that wants to distinguish them,
- * and `AuditLogService` will when WRM-03 routes sol's own rows through this writer, cannot do it from
- * one `code`.
- */
-export class WormLedgerUnscopedError extends Error {
-  readonly code = 'E_WORM_LEDGER_UNSCOPED_REFUSED'
-  constructor(message: string) {
-    super(message)
-    this.name = 'WormLedgerUnscopedError'
-  }
-}
+// `WormLedgerWriteError`, `WormLedgerScopeError` and `WormLedgerUnscopedError` are declared in
+// `chain_errors.ts` as of 2026-12-03, with the reason in that file's own header and the
+// published names unchanged. The link above this comment is the only thing that moved.
 
 export interface WormLedgerWriterDeps {
   /** Resolve the Lucid db manager, for the backoffice connection + raw queries. */
@@ -349,11 +316,9 @@ export interface WormLedgerWriterDeps {
 // checksum with every behavioural test green. They are still published from `/audit`, through the same
 // barrel, because the entry owns the whole directory.
 
-function rowsOf(res: unknown): Array<Record<string, unknown>> {
-  if (Array.isArray(res)) return res as Array<Record<string, unknown>>
-  const rows = (res as { rows?: unknown } | null)?.rows
-  return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : []
-}
+// `rowsOf` MOVED TO `unpublished/chain_core.ts` with the mechanics that call it. It is not
+// re-exported here: this module has no reader for it any more, and a second export of one
+// function through two modules of one entry is the ESM conflict `02-boundary.md` measures.
 
 // `isUniqueViolation` was here and it is gone, which is WRM-09. It read
 // `(error as { code?: string } | null)?.code === '23505'` and answered a question nobody asked, "was
@@ -405,20 +370,60 @@ function canonicalSourceFromDb(
 }
 
 export default class WormLedgerWriter {
-  /** The `"schema"."worm_ledger"` reference, derived once from the configured schema. */
-  readonly #table: string
-  /** WRM-11's definer tail read, qualified once from the same schema. */
-  readonly #tail: string
-  /** WRM-11's definer append, qualified once from the same schema. */
-  readonly #append: string
-  /** The roster read `verify` reconciles against, qualified once from the same schema. */
-  readonly #chains: string
+  /**
+   * The ledger as a {@link ChainSubject}, which is what makes this class a HOLDER rather than a
+   * second chain implementation.
+   *
+   * WRM-01's altitude argument is that the platform has "ONE hash-chain implementation, not a fork
+   * per satellite", and WRM-03 gives sol a second chained relation of its own, `tenant_audit_logs`.
+   * The lock, the definer tail read, the sequence arithmetic, the link, the bounded retry, the
+   * roster reconciliation and the verification walk are therefore in `unpublished/chain_core.ts`
+   * ONCE, and this object is everything about them that is the LEDGER's: its relation, its three
+   * definer functions, its constraint, its column order and the two renderings of its canonical
+   * text. Nothing here can choose a RULE, which is the property that keeps two subjects from
+   * becoming two implementations wearing a parameter.
+   *
+   * THE PUBLISHED SURFACE DOES NOT MOVE. `append`, `verify`, the deps and every type this module
+   * exports read exactly as they did; what changed is where the body lives, which
+   * `etc/sol.audit.api.md` is the committed proof of.
+   */
+  readonly #subject: ChainSubject<WormLedgerRow, WormLedgerEntry>
 
   constructor(private readonly deps: WormLedgerWriterDeps) {
-    this.#table = qualifyBackofficeTable(deps.schemaName, WORM_LEDGER_TABLE)
-    this.#tail = wormTailFunction(deps.schemaName)
-    this.#append = wormAppendFunction(deps.schemaName)
-    this.#chains = wormChainsFunction(deps.schemaName)
+    this.#subject = {
+      table: WORM_LEDGER_TABLE,
+      qualified: qualifyBackofficeTable(deps.schemaName, WORM_LEDGER_TABLE),
+      lockPrefix: WORM_LEDGER_LOCK_PREFIX,
+      constraint: PG_RETRYABLE_CONSTRAINTS.wormLedgerChainSeq,
+      columns: WORM_LEDGER_COLUMNS,
+      tail: wormTailFunction(deps.schemaName),
+      append: wormAppendFunction(deps.schemaName),
+      chains: wormChainsFunction(deps.schemaName),
+      tenantOf: (row) => row.tenantId,
+      canonical: (format, row, chain, seq) => canonicalWormFields(format, { ...row, chain, seq }),
+      canonicalFromDb: (format, db, chain) =>
+        canonicalWormFields(format, canonicalSourceFromDb(db, chain)),
+      entryOf: (row, position) => ({ ...row, ...position }),
+      // THE ORDER IS THE FUNCTION'S AND NOT THE COLUMN LIST'S, which is why it is written out here
+      // rather than derived from `WORM_LEDGER_COLUMNS`: the definer function takes its parameters
+      // positionally, and that list exists for the verify projection and for a fake's readback. A
+      // mismatch is a type error at this literal rather than a row with its fields swapped.
+      bindings: (entry, chainKey) => [
+        entry.id,
+        entry.tenantId,
+        chainKey,
+        entry.seq,
+        entry.format,
+        entry.checksum,
+        entry.prevChecksum,
+        entry.action,
+        entry.subjectHash,
+        entry.category,
+        entry.reason,
+        JSON.stringify(entry.metadata ?? {}),
+        entry.occurredAt,
+      ],
+    }
     // WRM-07's doctor line needs a subject and nothing registers a writer with sol, so the writer
     // reports what it was handed. The report module imports nothing: judging the seam means naming
     // `solActiveScope`, which reads the live scope, and importing that here would put the scope
@@ -427,428 +432,38 @@ export default class WormLedgerWriter {
   }
 
   /**
-   * Append one row to the tenant's chain, fail-closed. Resolves to the persisted
-   * entry (with the computed `seq`/`checksum`). Throws {@link WormLedgerWriteError}
-   * on any write failure; the caller treats the throw as fail-closed.
+   * Append one row to the tenant's chain, fail-closed. Resolves to the persisted entry, with the
+   * `seq` and `checksum` the chain chose. Throws {@link WormLedgerWriteError} on any write failure;
+   * the caller treats the throw as fail-closed.
+   *
+   * WRM-07's admission runs BEFORE the fail-closed wrapper and outside it, which is the arrangement
+   * `admitChainScope` carries the reason for: a refusal there is about the CALLER, so wrapping it
+   * would tell a caller its database failed.
    */
   async append(row: WormLedgerRow): Promise<WormLedgerEntry> {
-    this.#admitScope(row)
-
-    try {
-      const db = await this.deps.getDb()
-      const client = db.connection(this.deps.connectionName)
-      return await this.#appendChained(client, row)
-    } catch (error) {
-      throw new WormLedgerWriteError('The WORM ledger row could not be written.', { cause: error })
-    }
+    admitChainScope(this.deps, WORM_LEDGER_TABLE, row.tenantId, row.action)
+    return appendFailClosed(
+      async () => (await this.deps.getDb()).connection(this.deps.connectionName),
+      this.#subject,
+      row
+    )
   }
 
   /**
-   * WRM-07's four situations, each answered once.
+   * Re-walk the chain (one chain when `chain` is given, else every chain), recomputing each checksum
+   * from the stored row and confirming the seq is contiguous and the prev-link intact.
    *
-   * IT IS A CLOSED `switch` WITH `assertNever` and not a chain of guards, so a fifth member of
-   * {@link WormWriteScope} does not compile until this function says what it does. That is the half
-   * the carried comparison could not have: one `undefined` meant three things, so there was no
-   * fourth case to be missing.
-   *
-   * IT RUNS BEFORE THE `try` AND THAT IS DELIBERATE. A refusal here is about the CALLER and not about
-   * the write, so wrapping it in {@link WormLedgerWriteError} would tell a caller its database
-   * failed. The carried body did the same thing and then re-threw the scope error from inside the
-   * catch, a defensive arm that could never fire because the throw was already above the `try`; it is
-   * gone rather than kept, since a guard for an impossible state is a line a reader has to disprove.
-   *
-   * ONLY `unscoped` CONSULTS THE FLAG, and the other three are never refused by construction.
-   * `scoped` is compared, because a caller inside tenant A's scope writing a row about tenant B is a
-   * bug the comparison exists to catch. `bypass` is admitted with NO comparison, because the row is
-   * the record of the scope having been dropped and WRM-10's own acceptance has a bypass row about
-   * tenant B written from tenant A's scope joining B's chain. `platform` is admitted for the reason
-   * section 8's decision 8 gives: it is the record of an access across tenants, so refusing it would
-   * hide the one thing this document keeps visible.
-   */
-  #admitScope(row: WormLedgerRow): void {
-    const scope = this.deps.activeScope()
-    switch (scope.kind) {
-      case 'scoped':
-        if (scope.tenantId !== row.tenantId) {
-          throw new WormLedgerScopeError(
-            `Refusing a WORM ledger append: the row names tenant ${row.tenantId} and the active ` +
-              `tenancy scope is tenant ${scope.tenantId}. A row about another tenant written from ` +
-              `inside one tenant's scope is a caller bug, not a posture, so there is no flag for it.`
-          )
-        }
-        return
-      case 'unscoped': {
-        if (!unscopedAppendRefused(scope, this.deps.acknowledgeUnscopedAuditAppends)) return
-        emitIsthmusEvent('guard.worm_unscoped_append_refused', {
-          metadata: { table: WORM_LEDGER_TABLE, tenant: row.tenantId, action: row.action },
-        })
-        throw new WormLedgerUnscopedError(
-          `Refusing a WORM ledger append made with no tenancy scope. Every scheduled job, CLI ` +
-            `command and migration that writes an audit row is in this state, so this is a posture ` +
-            `and not a bug: pass a scope, or set \`acknowledgeUnscopedAuditAppends\` in sol's ` +
-            `configuration, which the doctor then lists. The row named tenant ${row.tenantId}.`
-        )
-      }
-      case 'bypass':
-      case 'platform':
-        return
-      default:
-        return assertNever(scope, 'WORM write scope')
-    }
-  }
-
-  /**
-   * Every chain the roster function names, with each one's tail, or the absence of the route.
-   *
-   * IT IS A DEFINER READ AND THAT IS THE ONLY REASON `verify` CAN BE HONEST. The direct `SELECT`
-   * `verify` makes is seen by the row policy, so it cannot distinguish an empty chain from one it
-   * may not read; this function is owned by the chain's owner and the runtime role holds `EXECUTE`
-   * on it, so what comes back is what EXISTS rather than what this session may see.
-   *
-   * `42883` IS A VERDICT AND NOT A CRASH. A host whose install predates the roster function has no
-   * route for this read, and the honest answer there is that `verify` cannot tell the two states
-   * apart, which is what `no-chain-route` says. Reading the SQLSTATE is WRM-09's own posture, and
-   * `undefined_function` is a documented engine answer rather than a message somebody parsed.
-   */
-  async #rosterOf(
-    client: WormQueryClient
-  ): Promise<
-    { readonly kind: 'known'; readonly tails: Map<string, string> } | { readonly kind: 'absent' }
-  > {
-    try {
-      // safe-sql: the function name is schema-qualified through qualifyBackofficeTable and the call
-      // takes no argument at all.
-      const res = await client.rawQuery(`SELECT chain, tail_seq FROM ${this.#chains}()`)
-      const tails = new Map<string, string>()
-      for (const row of rowsOf(res)) {
-        tails.set(String(row.chain), String(row.tail_seq))
-      }
-      return { kind: 'known', tails }
-    } catch (error) {
-      // NARROWED AND NOT READ OFF THE UNION, which the compiler insisted on and is right to:
-      // `parsePgError` answers `{ kind: 'not-pg' }` for anything that is not a PostgreSQL error, so
-      // a read of `.sqlstate` without this branch would have compared `undefined` against a code
-      // and quietly re-thrown a driver failure as if it were a known one.
-      const parsed = parsePgError(error)
-      if (parsed.kind === 'pg' && parsed.sqlstate === PG_SQLSTATE.undefinedFunction) {
-        return { kind: 'absent' }
-      }
-      throw error
-    }
-  }
-
-  /**
-   * Re-walk the chain (per tenant when `tenantId` is given, else all tenants),
-   * recomputing each checksum from the stored row and confirming the seq is
-   * contiguous and the prev-link is intact. Returns the first break, if any. This
-   * catches tampering that disabled the triggers, rewrote a row, and re-enabled them.
+   * It catches tampering that disabled the triggers, rewrote a row and re-enabled them, and since
+   * 2026-12-03 it also reconciles what the walk could SEE against the definer roster, so a session
+   * shown one chain of many cannot report `intact` about the ledger. Every argument about which
+   * verdict a state deserves is in `verifyChain`, once, for both of sol's chained relations.
    */
   async verify(options: {
     readonly budget: WormVerifyBudget
     readonly chain?: WormChainKey
   }): Promise<WormVerifyResult> {
-    const { budget, chain } = options
-    // A BUDGET THAT CAN VERIFY NOTHING IS A CALLER'S BUG AND NOT A STATE OF THE CHAIN, so it is a
-    // throw and not a verdict. Admitted, it would make `incomplete` with `checked: 0` mean two
-    // different things, "the walk ran out of time" and "the walk was never allowed to start", which
-    // is the collapse this verdict exists to undo one level up.
-    if (!Number.isFinite(budget.rows) || budget.rows < 1) {
-      throw new RangeError(
-        `WRM-02: verify() needs a row budget of at least 1 and was given ${budget.rows}. A budget ` +
-          `that admits no row cannot report a position it reached, so there is no honest verdict ` +
-          `for it.`
-      )
-    }
-    if (!Number.isFinite(budget.ms) || budget.ms < 1) {
-      throw new RangeError(
-        `WRM-02: verify() needs a time budget of at least 1ms and was given ${budget.ms}. See the ` +
-          `row budget's refusal above it for why this is a throw rather than a verdict.`
-      )
-    }
-    const db = await this.deps.getDb()
-    const client = db.connection(this.deps.connectionName)
-
-    // THE ROSTER IS READ BEFORE THE ROWS, so every answer below can be compared against what
-    // EXISTS rather than against what this session happened to be shown. See `#rosterOf`.
-    const roster = await this.#rosterOf(client)
-    if (roster.kind === 'absent') {
-      return { kind: 'unreadable', checked: 0, reason: 'no-chain-route', chains: [] }
-    }
-    const expected = new Map(
-      chain ? [...roster.tails].filter(([key]) => key === renderChainKey(chain)) : [...roster.tails]
-    )
-
-    const where = chain ? 'WHERE chain_key = ?' : ''
-    const bindings = chain ? [renderChainKey(chain)] : []
-    // safe-sql: column list is a module constant; #table is qualified via qualifyBackofficeTable (validates the schema); the chain filter is a ? bind.
-    const res = await client.rawQuery(
-      `SELECT ${WORM_LEDGER_COLUMNS.join(', ')} FROM ${this.#table} ${where} ORDER BY chain_key ASC, seq ASC`,
-      bindings
-    )
-    const rows = rowsOf(res)
-    if (rows.length === 0) {
-      // `empty` IS NOW A PROVEN ANSWER AND NOT A DEFAULT. It means the roster named no chain, which
-      // only the definer read can establish; the same zero rows with a non-empty roster is the
-      // state the sixth verdict exists for, and it was what this line reported until 2026-12-03.
-      if (expected.size === 0) return { kind: 'empty' }
-      return {
-        kind: 'unreadable',
-        checked: 0,
-        reason: 'row-security',
-        chains: [...expected.keys()],
-      }
-    }
-
-    const startedAt = Date.now()
-    let prevChainKey: string | undefined
-    let prevSeq = 0n
-    let prevChecksum: string | null = null
-    let checked = 0
-    let through: WormAnchor | null = null
-    /** The last `seq` the walk verified in each chain, for the reconciliation at the end. */
-    const reached = new Map<string, string>()
-    for (const dbRow of rows) {
-      // THE BUDGET IS CHECKED BEFORE THE ROW AND NOT AFTER IT, so `through` is a position the walk
-      // actually verified. Checked after, the anchor would name a row the budget stopped it from
-      // reading, and a resume from it would skip one.
-      if (checked >= budget.rows) {
-        return { kind: 'incomplete', checked, through, reason: 'row-budget' }
-      }
-      if (Date.now() - startedAt >= budget.ms) {
-        return { kind: 'incomplete', checked, through, reason: 'time-budget' }
-      }
-
-      const storedChainKey = String(dbRow.chain_key)
-      const seqText = String(dbRow.seq)
-      const position = { chainKey: storedChainKey, seq: seqText }
-      if (storedChainKey !== prevChainKey) {
-        prevChainKey = storedChainKey
-        prevSeq = 0n
-        prevChecksum = null
-      }
-      // A chain key this build cannot read is the same CLASS of answer as a format it cannot render,
-      // so it gets the same verdict rather than `broken`: the row may be perfectly intact and what is
-      // wrong is that nothing here can say so.
-      const parsedChain = parseChainKey(dbRow.chain_key)
-      if (parsedChain.kind === 'unknown') {
-        return {
-          kind: 'unverifiable',
-          checked,
-          at: position,
-          reason: 'unknown-chain-key',
-          stored: parsedChain.raw,
-        }
-      }
-
-      if (BigInt(seqText) !== prevSeq + 1n) {
-        return {
-          kind: 'broken',
-          checked,
-          at: { chain: parsedChain.value, seq: seqText, reason: 'gap' },
-        }
-      }
-      const storedPrev = (dbRow.prev_checksum ?? null) as string | null
-      if (storedPrev !== prevChecksum) {
-        return {
-          kind: 'broken',
-          checked,
-          at: { chain: parsedChain.value, seq: seqText, reason: 'prev_link' },
-        }
-      }
-
-      const parsedFormat = parseCanonicalFormat(dbRow.format)
-      if (parsedFormat.kind === 'unknown') {
-        return {
-          kind: 'unverifiable',
-          checked,
-          at: position,
-          reason: 'unknown-canonical-format',
-          stored: parsedFormat.raw,
-        }
-      }
-      const recomputed = wormChecksum(
-        parsedFormat.value,
-        canonicalSourceFromDb(dbRow, parsedChain.value),
-        storedPrev
-      )
-      if (recomputed !== String(dbRow.checksum)) {
-        return {
-          kind: 'broken',
-          checked,
-          at: { chain: parsedChain.value, seq: seqText, reason: 'checksum' },
-        }
-      }
-
-      prevSeq = BigInt(seqText)
-      prevChecksum = String(dbRow.checksum)
-      through = { chain: parsedChain.value, seq: seqText, checksum: prevChecksum }
-      reached.set(storedChainKey, seqText)
-      checked++
-    }
-    // `intact` IS ONLY CONSTRUCTIBLE HERE, which is WRM-02's own sentence: it carries the anchor the
-    // walk reached, and the walk only reaches the end of the rows by not having returned above. The
-    // refusal rather than a `!` is the house rule about a cast standing in front of a check the
-    // compiler is willing to make: the invariant is that a non-empty row set which returned no
-    // verdict verified at least one row, and if that is ever false this says so instead of handing
-    // an auditor an `intact` whose anchor is missing.
-    if (through === null) {
-      throw new Error(
-        `WRM-02: the verification walk read ${rows.length} row(s), returned no verdict and ` +
-          `verified none of them, so there is no anchor to report \`intact\` through. The empty ` +
-          `table answers \`empty\` before the loop and every other path returns inside it, so ` +
-          `reaching this means one of those paths stopped setting the anchor.`
-      )
-    }
-
-    // `intact` IS RECONCILED AGAINST THE ROSTER BEFORE IT IS RETURNED, and this is the half that
-    // matters more than the empty arm above. A session carrying ONE tenant's claim is shown that
-    // tenant's chain and no other, so a walk that read it end to end and returned `intact` was
-    // making a claim about the whole ledger from one chain of however many exist. That is a green
-    // tick an auditor reads as "the ledger verifies", reached without anything going wrong, and no
-    // verdict in the original five could say otherwise. A chain the roster names and the walk did
-    // not reach the END of is the same finding from the other side, since a policy can hide a
-    // suffix as well as a whole chain.
-    const unseen = [...expected]
-      .filter(([key, tail]) => reached.get(key) !== tail)
-      .map(([key]) => key)
-    if (unseen.length > 0) {
-      return { kind: 'unreadable', checked, reason: 'row-security', chains: unseen }
-    }
-    return { kind: 'intact', checked, through }
-  }
-
-  /** The advisory-locked, hash-chained INSERT, with a bounded retry on a seq unique-violation. */
-  async #appendChained(client: WormQueryClient, row: WormLedgerRow): Promise<WormLedgerEntry> {
-    let lastError: unknown
-    for (let attempt = 1; attempt <= MAX_APPEND_ATTEMPTS; attempt++) {
-      try {
-        return await client.transaction(async (trx) => {
-          // THE LOCK IS KEYED ON THE CHAIN AND NOT ON THE TENANT, which is WRM-10's own sentence and
-          // is what makes the serialisation match the uniqueness: `UNIQUE (chain_key, seq)` is what
-          // the engine refuses on, so a lock keyed on anything else serialises the wrong set. Keyed
-          // on the tenant, as it was, every platform row in the deployment carried the SAME key, the
-          // empty one, which happened to serialise them correctly by accident and would have stopped
-          // doing so the moment a tenant's id was the empty string. The single-key spelling is the
-          // old writer's own, kept until `15-egress.md`'s EGR-07 allocator lands in wave 9, which is
-          // where every advisory lock in this package goes through one derivation.
-          const chain = chainKeyOf(row.tenantId)
-          const chainKey = renderChainKey(chain)
-          await trx.rawQuery('SELECT pg_advisory_xact_lock(hashtext(?))', [
-            `${WORM_LEDGER_LOCK_PREFIX}${chainKey}`,
-          ])
-          // THE TAIL READ GOES THROUGH WRM-11's DEFINER FUNCTION AND NOT THROUGH A DIRECT `SELECT`,
-          // which is the ledger half wave 4 declared and did not land. A direct read is a read the
-          // ROW POLICY sees, so under the default install it returns the tail only when the writing
-          // transaction already carries that chain's claim: a platform row, a bypass row about
-          // another tenant and every row a job writes outside any claim would each have read NO tail,
-          // computed `seq` 1 and collided at the second append. That is the collision the owner-scoped
-          // read policy exists to prevent one layer down and the reason this call is a function.
-          // safe-sql: the function name is schema-qualified through qualifyBackofficeTable; chain_key is a ? bind.
-          const tailRes = await trx.rawQuery(`SELECT seq, checksum FROM ${this.#tail}(?)`, [
-            chainKey,
-          ])
-          const tail = rowsOf(tailRes)[0]
-          // `BigInt` OF THE COLUMN'S TEXT AND NEVER `Number`. The column is `bigint` and the driver
-          // hands it back as a string, so this is exact where the old `Number(tail?.seq ?? 0) + 1`
-          // stopped being exact at 2^53 and silently stopped advancing the chain at all.
-          const seq = String(BigInt((tail?.seq as string | number | undefined) ?? 0) + 1n)
-          const prevChecksum = (tail?.checksum ?? null) as string | null
-          const format = CURRENT_CANONICAL_FORMAT
-          const source: CanonicalWormSource = { ...row, chain, seq }
-          const checksum = wormChecksum(format, source, prevChecksum)
-          const entry: WormLedgerEntry = {
-            ...row,
-            id: randomUUID(),
-            chain,
-            seq,
-            format,
-            checksum,
-            prevChecksum,
-          }
-
-          // AND THE APPEND GOES THROUGH THE DEFINER FUNCTION TOO, so the runtime role holds `SELECT`
-          // on this table and nothing else. The function re-reads the tail and refuses with
-          // `40001` if it moved between the read above and this call, which the advisory lock makes
-          // near-unreachable and which is a correctness backstop rather than a hot path: a row whose
-          // `prev_checksum` names something that is no longer its predecessor verifies as a
-          // `prev_link` break for ever and is indistinguishable from tampering, so refusing to write
-          // it is strictly better than writing it and reporting the chain broken later.
-          //
-          // The argument ORDER is the function's and not the column list's, because the function
-          // takes its parameters positionally and `WORM_LEDGER_COLUMNS` exists for the readback and
-          // the fake. Writing them out here is the one place in this module that spells the order
-          // twice, and what holds the two together is the engine: a mismatch is a type error at the
-          // call, not a row with its fields swapped.
-          // safe-sql: the function name is schema-qualified through qualifyBackofficeTable; every value is a ? bind (metadata cast ::jsonb).
-          await trx.rawQuery(
-            `SELECT * FROM ${this.#append}(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)`,
-            [
-              entry.id,
-              entry.tenantId,
-              chainKey,
-              entry.seq,
-              entry.format,
-              entry.checksum,
-              entry.prevChecksum,
-              entry.action,
-              entry.subjectHash,
-              entry.category,
-              entry.reason,
-              JSON.stringify(entry.metadata ?? {}),
-              entry.occurredAt,
-            ]
-          )
-          return entry
-        })
-      } catch (error) {
-        lastError = error
-        // A collision on THIS chain's position means the advisory lock was bypassed (a replica, a
-        // missed lock): re-read the tail and re-link rather than fail. The lock makes this
-        // effectively unreachable; the retry keeps the chain gap-free.
-        //
-        // FAIL-CLOSED ON EVERY OTHER SHAPE, which is WRM-09's posture and has a named cost. A 23505
-        // from another constraint is surfaced, and so is a 23505 the driver reported with NO
-        // constraint at all: retrying an unrelated collision three times spends the budget the real
-        // one needs. The second of those is the regression to watch, because if a driver upgrade
-        // stopped populating `constraint` every append under contention would stop retrying and
-        // start failing, so the verdict is reported rather than collapsed into a boolean and the
-        // event carries which of the four reasons it was.
-        const verdict = retryOnConstraint(error, PG_RETRYABLE_CONSTRAINTS.wormLedgerChainSeq)
-        if (verdict.kind === 'retry' && attempt < MAX_APPEND_ATTEMPTS) continue
-        if (verdict.kind === 'surface' && verdict.why === 'no-constraint') {
-          emitIsthmusEvent('guard.worm_retry_unattributed', {
-            metadata: {
-              table: WORM_LEDGER_TABLE,
-              expected: PG_RETRYABLE_CONSTRAINTS.wormLedgerChainSeq,
-              attempt: String(attempt),
-            },
-          })
-        }
-        throw error
-      }
-    }
-    throw lastError
-  }
-}
-
-/** The persisted values keyed by column name, in a shape the INSERT binds by column order. */
-function entryColumns(
-  entry: WormLedgerEntry
-): Record<(typeof WORM_LEDGER_COLUMNS)[number], unknown> {
-  return {
-    id: entry.id,
-    tenant_id: entry.tenantId,
-    chain_key: renderChainKey(entry.chain),
-    seq: entry.seq,
-    format: entry.format,
-    checksum: entry.checksum,
-    prev_checksum: entry.prevChecksum,
-    action: entry.action,
-    subject_hash: entry.subjectHash,
-    category: entry.category,
-    reason: entry.reason,
-    metadata: JSON.stringify(entry.metadata ?? {}),
-    occurred_at: entry.occurredAt,
+    const client = (await this.deps.getDb()).connection(this.deps.connectionName)
+    return verifyChain(client, this.#subject, options)
   }
 }
 
