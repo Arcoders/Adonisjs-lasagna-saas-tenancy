@@ -1,5 +1,6 @@
 export * from './immutable_tables.js'
 export * from './immutability_triggers.js'
+export * from './immutability_trigger_install.js'
 export * from './audit_chain_install.js'
 export * from './audit_log_destination_registry.js'
 export * from './audit_sink_receipt.js'

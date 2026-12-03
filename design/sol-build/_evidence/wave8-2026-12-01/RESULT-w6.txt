@@ -1,0 +1,16 @@
+ok   W6-01 a chain table with no trigger at all refuses the boot, and the message names the command :: got ["E_ISOLATION_CONFIG",true]  [WRM-05: 6 of this host's chain-table trigger slots do NOT refuse the command they exist to]
+ok   W6-02 the carried stub's triggers read 'O' at the level each command needs :: got [[["O","before","row",false],["O","before","row",false],["O","before","statement",false]],[["O","before","row",false],["O","before","row",false],["O","before","statement",false]]]
+ok   W6-03 and the boot does NOT refuse them: the verdict is 'weak' over all six slots :: got ["weak",6]  [the state of every host that took either stub, which a refusal would brick]
+ok   W6-04 every statement the renderer emits for both tables runs in one transaction :: got ["ok",20]
+ok   W6-05 after it, every slot reads 'A' with no WHEN clause and the level its command needs :: got [[["A","before","row",false],["A","before","row",false],["A","before","statement",false]],[["A","before","row",false],["A","before","row",false],["A","before","statement",false]]]  [which is the repair: ENABLE ALWAYS is what the carried stubs never emitted]
+ok   W6-06 and the boot verdict is 'refusing', which is the only clean arm :: got "refusing"  [so the renderer satisfies the check that reads the catalog it produced]
+ok   W6-07 running the whole install a second time succeeds and leaves the verdict clean :: got ["ok","refusing","[[[\"A\",\"before\",\"row\",false],[\"A\",\"before\",\"row\",false],[\"A\",\"before\",\"statement\",false]],[[\"A\",\"before\",\"row\",false],[\"A\",\"before\",\"row\",false],[\"A\",\"before\",\"statement\",false]]]"]
+ok   W6-08 an ordinary UPDATE over two rows is refused by the rendered trigger :: got "42501"  [tenant_audit_logs is append-only; UPDATE/DELETE/TRUNCATE is forbidden]
+ok   W6-09 and so is the replica session that bypassed the carried stub, with both rows surviving :: got ["42501","42501",2]  [the whole point of ENABLE ALWAYS, now coming from the renderer rather than by hand]
+ok   W6-10 an inert, a disabled and a replica-only trigger each refuse the boot in one message :: got ["E_ISOLATION_CONFIG",true,true,true]  [three different repairs, each named]
+ok   W6-11 the renderer for that one table repairs all three and the verdict goes clean :: got ["ok","refusing"]  [the WHEN clause is why each trigger is dropped rather than left in place]
+ok   W6-12 down drops that table's three triggers and touches nothing on the other :: got ["ok",[["A","before","row",false],["A","before","row",false],["A","before","statement",false]],[["no-such-trigger"],["no-such-trigger"],["no-such-trigger"]]]
+ok   W6-13 and the boot then refuses, because that table admits a mutation again :: got "E_ISOLATION_CONFIG"  [which is the asymmetry: down removes a guard and the boot says so]
+ok   W6-14 with the flag set the boot is admitted and the mutable slots are still REPORTED :: got ["weak",3,true]  [a flag admits a boot and never makes a state clean]
+
+w6: all 14 claims held.

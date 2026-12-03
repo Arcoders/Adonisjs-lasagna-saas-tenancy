@@ -189,7 +189,9 @@ export type ImmutabilityTriggerMatrix = Record<
  */
 export function parseTriggerEnablement(
   raw: unknown
-): { readonly kind: 'known'; readonly value: TriggerEnablement } | { readonly kind: 'unknown'; readonly raw: unknown } {
+):
+  | { readonly kind: 'known'; readonly value: TriggerEnablement }
+  | { readonly kind: 'unknown'; readonly raw: unknown } {
   if (typeof raw !== 'string') return { kind: 'unknown', raw }
   const found = (TRIGGER_ENABLEMENTS as readonly string[]).includes(raw)
   return found ? { kind: 'known', value: raw as TriggerEnablement } : { kind: 'unknown', raw }

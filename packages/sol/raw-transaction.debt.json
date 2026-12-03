@@ -66,6 +66,22 @@
         "why": "The append and the chain verify each resolve the ledger's own connection from deps.connectionName. Same plane and same reason as the transaction above; the verify walks every tenant's chain by design, which is what makes tampering that disabled the triggers detectable."
       }
     },
+    "src/commands/audit_harden.ts": {
+      "connection": {
+        "count": 1,
+        "planes": [
+          "backoffice"
+        ],
+        "why": "WRM-05's hardening command, reading the trigger catalog and running the shape install on the connection that owns the chain tables. It reaches a raw connection because the statements are DDL on a shared-plane relation and belong to no tenant, and because the owner's credential lives in the `console` environment after the split `20-execution.md`'s ordering 12 asks for, which is a property of where the connection is registered rather than of anything this file does. The same shape `sol:platform:designate` has, and the same reason."
+      },
+      "transaction": {
+        "count": 1,
+        "planes": [
+          "backoffice"
+        ],
+        "why": "The transaction is part of the CONTROL and not tidiness, which is why this row exists rather than the command running the statements loose. Each trigger is dropped before it is recreated, because `CREATE TRIGGER` has no `OR REPLACE` and a `WHEN` clause somebody added cannot be removed any other way, so between the two statements the table has no guard. `DROP TRIGGER` takes an `ACCESS EXCLUSIVE` lock, so inside one transaction no other session can write to the table in that window; outside one, a host hardening its audit chain would open a window in the very thing it is closing."
+      }
+    },
     "src/commands/platform_designate.ts": {
       "connection": {
         "count": 1,

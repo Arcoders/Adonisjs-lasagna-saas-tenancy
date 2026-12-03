@@ -1,13 +1,12 @@
 import {
-  IMMUTABILITY_TRIGGER_ROLES,
-  REQUIRED_TRIGGER_LEVEL,
   readImmutabilityTriggers,
-  type ImmutabilityTriggerRole,
   type TriggerCatalogReader,
-  type TriggerEnablement,
-  type TriggerObservation,
 } from '../../audit/immutability_triggers.js'
-import { IMMUTABLE_TABLES, type ImmutableTable } from '../../audit/immutable_tables.js'
+import {
+  digestDisagreements,
+  matrixVerdicts,
+  slotAddress,
+} from '../../audit/unpublished/immutability_trigger_verdict.js'
 import { getConfig } from '../../config.js'
 import { getActiveDriver } from '../../isolation/active_driver.js'
 import { assertNever } from '../../sdk/assert_never.js'
@@ -59,106 +58,16 @@ import type { DiagnosisIssue, DoctorCheck } from '../types.js'
  * travels in `meta` where an operator and the wave-10 consumer can both see it.
  */
 
-/** What this check decided about one slot, which is the verdict the reader deliberately does not give. */
-type SlotVerdict =
-  | { readonly kind: 'refusing' }
-  | { readonly kind: 'weak'; readonly why: string }
-  | { readonly kind: 'mutable'; readonly why: string }
-  | { readonly kind: 'unknown'; readonly why: string }
-
 /**
- * Say what one observation means for one command, which is the sentence WRM-05 refuses to write and
- * this file owes.
- *
- * IT TAKES THE ROLE BECAUSE THE LEVEL IS PER COMMAND. `REQUIRED_TRIGGER_LEVEL` is an engine fact
- * rather than a preference: `BEFORE TRUNCATE ... FOR EACH ROW` is refused with `0A000` [W4-05], so a
- * uniform `FOR EACH ROW` requirement, which is what WRM-05's text asks for, is not a state any host
- * can be in. Comparing against the `Record` is what makes a fourth command impossible to add without
- * an answer.
+ * THE VERDICT MOVED OUT OF THIS FILE ON 2026-12-03 AND THE REASON IS THE BOOT REFUSAL.
+ * `triggerSlotVerdict` lived here while this check was WRM-05's only consumer. The hardening half
+ * adds a second, the boot's shape refusal, and two consumers each deciding for themselves whether
+ * `'R'` refuses a mutation could disagree: an operator whose boot passed and whose doctor reports a
+ * finding has no way to tell which control is wrong. The judgement is shared now, in
+ * `audit/unpublished/immutability_trigger_verdict.ts`, and what stays here is the POSTURE, which is
+ * this consumer's alone: the boot refuses on `mutable` and tolerates `weak`, and this line reports
+ * both.
  */
-export function triggerSlotVerdict(
-  role: ImmutabilityTriggerRole,
-  observation: TriggerObservation
-): SlotVerdict {
-  switch (observation.kind) {
-    case 'no-such-relation':
-      return {
-        kind: 'unknown',
-        why:
-          `the relation does not exist on this host, so there is no chain to protect and nothing ` +
-          `to read. Run sol's migrations.`,
-      }
-    case 'no-such-trigger':
-      return {
-        kind: 'mutable',
-        why:
-          `the relation exists and NOTHING in the database refuses this command on it. Run ` +
-          `\`node ace sol:audit:harden\`.`,
-      }
-    case 'unreadable':
-      return { kind: 'unknown', why: observation.why }
-    case 'found': {
-      if (observation.timing !== 'before') {
-        return {
-          kind: 'mutable',
-          why:
-            `the trigger fires ${observation.timing} the statement rather than BEFORE it, so the ` +
-            `row is already written by the time it is consulted.`,
-        }
-      }
-      if (observation.level !== REQUIRED_TRIGGER_LEVEL[role]) {
-        return {
-          kind: 'mutable',
-          why:
-            `the trigger is declared FOR EACH ${observation.level.toUpperCase()} where this command ` +
-            `needs FOR EACH ${REQUIRED_TRIGGER_LEVEL[role].toUpperCase()}, so it is not consulted ` +
-            `for every row it is supposed to refuse.`,
-        }
-      }
-      if (observation.conditional) {
-        return {
-          kind: 'mutable',
-          why:
-            `the trigger carries a WHEN clause, so whether it refuses anything depends on a ` +
-            `condition sol cannot read. A trigger recreated WHEN (false) is present, enabled always ` +
-            `and inert, and every other column about it reads clean.`,
-        }
-      }
-      return enablementVerdict(observation.enablement)
-    }
-    default:
-      return assertNever(observation, 'immutability trigger observation')
-  }
-}
-
-/** Decision 6 and its three siblings, closed over the published array. */
-function enablementVerdict(enablement: TriggerEnablement): SlotVerdict {
-  switch (enablement) {
-    case 'A':
-      return { kind: 'refusing' }
-    case 'O':
-      return {
-        kind: 'weak',
-        why:
-          `the trigger is enabled for origin sessions only, which is what CREATE TRIGGER gives. It ` +
-          `refuses an ordinary write and does NOT fire in a session whose session_replication_role ` +
-          `is 'replica', which is what pg_restore and several migration tools set. Run ` +
-          `\`node ace sol:audit:harden\` to move it to ENABLE ALWAYS.`,
-      }
-    case 'R':
-      return {
-        kind: 'mutable',
-        why:
-          `the trigger is enabled for REPLICA sessions only, so on a primary it does not fire at ` +
-          `all while still being present and still not being disabled. That is section 8's decision ` +
-          `6 of 13-audit-worm.md: 'R' is not satisfied.`,
-      }
-    case 'D':
-      return { kind: 'mutable', why: `the trigger is DISABLED.` }
-    default:
-      return assertNever(enablement, 'trigger enablement')
-  }
-}
 
 const immutabilityTriggersCheck: DoctorCheck = {
   name: 'audit_immutability_triggers',
@@ -212,27 +121,26 @@ const immutabilityTriggersCheck: DoctorCheck = {
     const unknown: string[] = []
     const digests: Record<string, string> = {}
 
-    for (const table of IMMUTABLE_TABLES) {
-      for (const role of IMMUTABILITY_TRIGGER_ROLES) {
-        const observation = matrix[table][role]
-        if (observation.kind === 'found') digests[`${table}.${role}`] = observation.bodyDigest
-        const verdict = triggerSlotVerdict(role, observation)
-        const where = `${config.backofficeSchemaName}.${table} on ${role.toUpperCase()}`
-        switch (verdict.kind) {
-          case 'refusing':
-            break
-          case 'weak':
-            weak.push(`${where}: ${verdict.why}`)
-            break
-          case 'mutable':
-            mutable.push(`${where}: ${verdict.why}`)
-            break
-          case 'unknown':
-            unknown.push(`${where}: ${verdict.why}`)
-            break
-          default:
-            assertNever(verdict, 'immutability trigger slot verdict')
-        }
+    // THE WALK IS THE SHARED ONE, so this line and the boot refusal visit the slots in the same
+    // order and address them in the same words. A reader comparing a refusal against a doctor report
+    // should not have to work out whether the two mean the same slot.
+    for (const { table, role, observation, verdict } of matrixVerdicts(matrix)) {
+      if (observation.kind === 'found') digests[`${table}.${role}`] = observation.bodyDigest
+      const where = slotAddress(config.backofficeSchemaName, table, role)
+      switch (verdict.kind) {
+        case 'refusing':
+          break
+        case 'weak':
+          weak.push(`${where}: ${verdict.why}`)
+          break
+        case 'mutable':
+          mutable.push(`${where}: ${verdict.why}`)
+          break
+        case 'unknown':
+          unknown.push(`${where}: ${verdict.why}`)
+          break
+        default:
+          assertNever(verdict, 'immutability trigger slot verdict')
       }
     }
 
@@ -281,6 +189,33 @@ const immutabilityTriggersCheck: DoctorCheck = {
           `trigger slots. That is not the same as finding them correct: until this read succeeds, ` +
           `nothing here says whether the audit trail is append-only. ${unknown.join(' ')}`,
         meta: { slots: unknown },
+      })
+    }
+
+    // THE DIGEST LINE, IN THE ONE FORM THAT NEEDS NO STORED BASELINE. WRM-05 asks for the trigger
+    // function's definition to be REPORTED when it differs from what sol rendered or from what this
+    // host read last boot, and neither is available: the chain-table stubs are published into a
+    // host's own migrations directory and sol never republishes one, so the function's text is the
+    // host's and a digest sol rendered can never match it, and sol stores nothing between boots. What
+    // IS available is the relationship the install itself creates: a table's three triggers all point
+    // at that table's single `_no_mutate`, so three digests that disagree on one table is somebody
+    // having repointed one. Two tables differing from each other is the normal state and is silent.
+    //
+    // A REPORT AND NEVER A REFUSAL, in the invariant's own words: a boot refusal on a state no
+    // artefact sol publishes can reach is not a control, it is an outage. The route it watches stays
+    // open, since replacing the body in place leaves every other column reading clean.
+    for (const { table, digests: bodies } of digestDisagreements(matrix)) {
+      issues.push({
+        code: 'audit_immutability_trigger_bodies_disagree',
+        severity: 'warn',
+        scope: 'platform',
+        message:
+          `${config.backofficeSchemaName}.${table}'s immutability triggers point at ` +
+          `${bodies.length} different function bodies, which sol's own install never produces: it ` +
+          `renders one function per table and points all three triggers at it. Somebody has ` +
+          `repointed or replaced one of them, which is tamper evidence rather than a misconfiguration. ` +
+          `The digests are ${bodies.join(', ')}.`,
+        meta: { table, digests: bodies },
       })
     }
     return issues

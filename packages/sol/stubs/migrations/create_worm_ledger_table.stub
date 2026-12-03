@@ -3,6 +3,10 @@
 }}}
 import { BaseSchema } from '@adonisjs/lucid/schema'
 import { getConfig } from '@adonisjs-lasagna/sol'
+import {
+  dropImmutabilityTriggers,
+  renderImmutabilityTriggers,
+} from '@adonisjs-lasagna/sol/audit'
 
 export default class extends BaseSchema {
   protected tableName = 'worm_ledger'
@@ -64,59 +68,35 @@ export default class extends BaseSchema {
       table.index(['tenant_id', 'created_at'], 'worm_ledger_tenant_created_idx')
     })
 
-    // Append-only, enforced at the database level so a compromised tenant role or a
-    // buggy controller cannot rewrite or erase evidence. The triggers fire on every
-    // UPDATE/DELETE regardless of role (unlike REVOKE, which the table owner
-    // bypasses). This is why the two-phase shred marks COMMITTED by APPENDING a
-    // second row, never by UPDATE-ing the PENDING one.
+    // WRM-05's TRIGGERS COME FROM THE RENDERER NOW AND NOT FROM THIS FILE, which is the repair
+    // rather than a reshuffle. This stub used to write the refusing function and the three
+    // \`CREATE TRIGGER\` statements out, as did the other chain table's stub, and neither copy
+    // emitted \`ENABLE ALWAYS\`: a trigger created the ordinary way reads \`tgenabled = 'O'\`,
+    // which does NOT fire in a session whose \`session_replication_role\` is \`replica\`, and
+    // that is what \`pg_restore\` and several migration tools set. So on every host that took this
+    // migration, an update or a delete inside such a session rewrote or removed a chained row with no
+    // trigger in the way. \`renderImmutabilityTriggers\` is the single place those statements are
+    // written, it emits \`ENABLE ALWAYS\` for each one, and \`node ace sol:audit:harden\` renders
+    // the same text for a host whose copy of this file predates the repair, since sol never
+    // republishes a stub a host already took.
+    //
+    // IT IS DEFERRED FOR THE REASON THE SCHEMA BLOCK ABOVE IS, and it runs inside the migration's own
+    // transaction: each trigger is dropped before it is recreated, because \`CREATE TRIGGER\` has
+    // no \`OR REPLACE\`, and \`DROP TRIGGER\` takes an \`ACCESS EXCLUSIVE\` lock, so no other
+    // session can write to the table in the instant between the two.
     this.defer(async (db) => {
-      // THE SCHEMA IS INTERPOLATED AND NOT A LITERAL, which is ISO-10 and which this DDL needed more
-      // than the table above it. These statements used to name \`backoffice\` outright, so on a host
-      // that renamed its shared schema they created the append-only function and its triggers
-      // somewhere nothing reads, or failed outright, while every query sol issues went to the
-      // configured name. The guard that should have seen it exempted the whole \`stubs/\` directory by
-      // a substring test on a path, which is the defect ISO-10's altitude is about.
-      const schema = getConfig().backofficeSchemaName
-      await db.rawQuery(\`
-        CREATE OR REPLACE FUNCTION \${schema}.worm_ledger_no_mutate()
-        RETURNS TRIGGER AS $$
-        BEGIN
-          RAISE EXCEPTION 'worm_ledger is append-only; UPDATE/DELETE is forbidden'
-            USING ERRCODE = 'insufficient_privilege';
-        END;
-        $$ LANGUAGE plpgsql;
-      \`)
-      await db.rawQuery(\`
-        DROP TRIGGER IF EXISTS worm_ledger_no_update ON \${schema}.worm_ledger;
-        CREATE TRIGGER worm_ledger_no_update
-        BEFORE UPDATE ON \${schema}.worm_ledger
-        FOR EACH ROW EXECUTE FUNCTION \${schema}.worm_ledger_no_mutate();
-      \`)
-      await db.rawQuery(\`
-        DROP TRIGGER IF EXISTS worm_ledger_no_delete ON \${schema}.worm_ledger;
-        CREATE TRIGGER worm_ledger_no_delete
-        BEFORE DELETE ON \${schema}.worm_ledger
-        FOR EACH ROW EXECUTE FUNCTION \${schema}.worm_ledger_no_mutate();
-      \`)
-      // TRUNCATE bypasses per-row triggers, so it needs its own statement-level
-      // guard. Without this a single TRUNCATE would erase the whole ledger.
-      await db.rawQuery(\`
-        DROP TRIGGER IF EXISTS worm_ledger_no_truncate ON \${schema}.worm_ledger;
-        CREATE TRIGGER worm_ledger_no_truncate
-        BEFORE TRUNCATE ON \${schema}.worm_ledger
-        FOR EACH STATEMENT EXECUTE FUNCTION \${schema}.worm_ledger_no_mutate();
-      \`)
+      for (const statement of renderImmutabilityTriggers('worm_ledger')) {
+        await db.rawQuery(statement)
+      }
     })
   }
 
   async down() {
     const schema = getConfig().backofficeSchemaName
     this.defer(async (db) => {
-      const schema = getConfig().backofficeSchemaName
-      await db.rawQuery(\`DROP TRIGGER IF EXISTS worm_ledger_no_update ON \${schema}.worm_ledger\`)
-      await db.rawQuery(\`DROP TRIGGER IF EXISTS worm_ledger_no_delete ON \${schema}.worm_ledger\`)
-      await db.rawQuery(\`DROP TRIGGER IF EXISTS worm_ledger_no_truncate ON \${schema}.worm_ledger\`)
-      await db.rawQuery(\`DROP FUNCTION IF EXISTS \${schema}.worm_ledger_no_mutate()\`)
+      for (const statement of dropImmutabilityTriggers('worm_ledger')) {
+        await db.rawQuery(statement)
+      }
     })
     this.schema.withSchema(schema).dropTable(this.tableName)
   }

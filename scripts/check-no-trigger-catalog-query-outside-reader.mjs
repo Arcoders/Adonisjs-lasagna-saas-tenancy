@@ -14,6 +14,19 @@
  *      which is checked against a witness file that reads them.
  *   4. Nowhere in sol is the enablement vocabulary written as a literal union, which is the one
  *      spelling that would make WRM-05's own discipline-rule-12 argument true.
+ *   5. The boot wiring calls the shape check, so the refusal has a production caller.
+ *
+ * RULE 5 EXISTS BECAUSE A MUTANT SURVIVED, which is the only reason worth adding a rule for. Deleting
+ * the call to `checkImmutabilityTriggerShape` from `boot/audit_wiring.ts` left every test in this
+ * package green: the verdict and its three report arms are pure functions with witnesses of their
+ * own, so a host would boot with a mutable audit chain and nothing anywhere would say so. That is the
+ * R4 shape this repository counts 75 instances of, and this invariant had already produced it twice
+ * in its own wave, which is why WRM-09's boot check gained a `ready` phase in `c0c40d3` and why the
+ * reader's doctor consumer landed in the same commit as the reader. A spec cannot close it here:
+ * `auditWiring.ready` resolves `Database` from the container and reads `getConfig()`, so driving it
+ * needs a booted application, which is the tier this wave does not have. So the caller is held by a
+ * text rule, which is weaker and is what is available, and it is held in BOTH directions: the wiring
+ * must name the check and the check's own module must exist.
  *
  * RULE 4 IS NOT THE RULE THIS GATE FIRST HAD, and the first one is worth recording because it is the
  * mistake the AI rebuild's tools rail measured from the other side. It banned any chain-table trigger
@@ -77,7 +90,7 @@
  *   node scripts/check-no-trigger-catalog-query-outside-reader.mjs
  *   node scripts/check-no-trigger-catalog-query-outside-reader.mjs --self-test
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
 const [major, minor] = process.versions.node.split('.').map(Number)
@@ -118,6 +131,11 @@ const NOT_OWNED = ['pg_class', 'pg_constraint', 'pg_namespace', 'pg_policies', '
 
 /** The witness rule 3 holds, which is WRM-09's own catalog read. */
 const WITNESS = 'packages/sol/src/audit/unpublished/chain_constraint_read.ts'
+
+/** Rule 5's subject: the production caller of the boot refusal, and the module it must call. */
+const BOOT_WIRING = 'packages/sol/src/boot/audit_wiring.ts'
+const BOOT_CHECK = 'packages/sol/src/audit/unpublished/immutability_trigger_boot.ts'
+const BOOT_CALL = 'checkImmutabilityTriggerShape'
 
 /** Comments out, strings in: the subject IS SQL inside a template literal. */
 export function stripComments(source) {
@@ -244,6 +262,60 @@ function subjectRule(reported) {
   return out
 }
 
+/**
+ * Whether a source CALLS the boot check, as opposed to merely naming it.
+ *
+ * IT IS A FUNCTION OF ITS OWN SO THE SELF-TEST CAN DRIVE IT, and the reason is a defect this rule
+ * shipped with for one run. Written as `wiring.includes(BOOT_CALL)`, rule 5 passed over a wiring
+ * whose CALL had been deleted, because the import at the top of the file still carried the
+ * identifier: a grep that finds a symbol proves it exists and not that anything uses it, which is
+ * the lesson this repository already records about verifying a symbol is used. So the subject is the
+ * name followed by `(`, with import statements removed first, since
+ * `import { checkImmutabilityTriggerShape } from '...'` has no parenthesis while a dynamic
+ * `import(...)` would.
+ */
+export function callsBootCheck(source) {
+  const callable = stripComments(source).replace(/^\s*import[\s\S]*?from\s*'[^']*'/gm, ' ')
+  return new RegExp(`\\b${BOOT_CALL}\\s*\\(`).test(callable)
+}
+
+/**
+ * Rule 5: the refusal has a caller, held in both directions.
+ *
+ * A text rule and not a spec, because `auditWiring.ready` resolves `Database` from the container and
+ * reads `getConfig()`, so driving it needs a booted application. The comment strip matters here as
+ * everywhere else: the wiring's own prose explains what the check is for, so a substring test over
+ * raw source would pass on a file whose call had been deleted and whose comment survived.
+ */
+function bootCallerRule() {
+  const out = []
+  let wiring
+  try {
+    wiring = stripComments(readFileSync(join(ROOT, BOOT_WIRING.split('/').join(sep)), 'utf8'))
+  } catch {
+    out.push(
+      `rule 5, ${BOOT_WIRING} does not exist, so WRM-05's boot refusal has no production caller and ` +
+        `a host would boot with a mutable audit chain in silence.`
+    )
+    return out
+  }
+  if (!callsBootCheck(wiring)) {
+    out.push(
+      `rule 5, ${BOOT_WIRING} does not CALL ${BOOT_CALL}, so WRM-05's shape refusal is a pure ` +
+        `function nothing enters: every verdict arm keeps its own witness and no host is ever ` +
+        `refused. That is the R4 shape this repository is named after, and it is the mutant this ` +
+        `rule was added for after it survived the whole suite.`
+    )
+  }
+  if (!existsSync(join(ROOT, BOOT_CHECK.split('/').join(sep)))) {
+    out.push(
+      `rule 5, ${BOOT_CHECK} does not exist, so the name rule 5 looks for in the wiring resolves to ` +
+        `nothing and this rule would pass over a call to a deleted module.`
+    )
+  }
+  return out
+}
+
 const CASES = [
   ['a bare pg_trigger read fails', 'const sql = `SELECT * FROM pg_trigger`', 1],
   ['a tgenabled projection fails', 'const sql = `SELECT t.tgenabled FROM x`', 1],
@@ -321,6 +393,30 @@ function selfTest() {
       () => subjectRule([`${WITNESS}: rule 1, names \`pg_constraint\``]).length,
       1,
     ],
+    ['rule 5 passes against the real boot wiring', () => bootCallerRule().length, 0],
+    // THE CALL-VERSUS-NAME DISTINCTION, which is the defect rule 5 shipped with for one run and the
+    // reason `callsBootCheck` is a function rather than a line. The second case is the mutant: the
+    // call deleted and the import left, which the first version of this rule read as a pass.
+    [
+      'rule 5 sees a call',
+      () => (callsBootCheck(`const x = await ${BOOT_CALL}(db, schema, false)`) ? 0 : 1),
+      0,
+    ],
+    [
+      'rule 5 does NOT see an import as a call, which is the mutant it was added for',
+      () => (callsBootCheck(`import { ${BOOT_CALL} } from '../audit/x.js'`) ? 1 : 0),
+      0,
+    ],
+    [
+      'nor a bare mention of the name',
+      () => (callsBootCheck(`const names = [${BOOT_CALL}]`) ? 1 : 0),
+      0,
+    ],
+    [
+      'nor the name inside a comment',
+      () => (callsBootCheck(`// ${BOOT_CALL}(db, schema, false) used to run here`) ? 1 : 0),
+      0,
+    ],
   ]
   for (const [name, run, expected] of structural) {
     const got = run()
@@ -346,6 +442,7 @@ if (import.meta.main) {
   }
   violations.push(...homeRule())
   violations.push(...subjectRule(violations))
+  violations.push(...bootCallerRule())
   for (const v of violations) console.log(`VIOLACION  ${v}`)
   console.log(
     `check-no-trigger-catalog-query-outside-reader: ${files.length} fichero(s) de ${SUBJECT}, ` +

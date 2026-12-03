@@ -13,7 +13,11 @@ import {
   type TriggerObservation,
 } from '../../../../src/audit/immutability_triggers.js'
 import { IMMUTABLE_TABLES } from '../../../../src/audit/immutable_tables.js'
-import { triggerSlotVerdict } from '../../../../src/health/unpublished/immutability_triggers_check.js'
+import {
+  digestDisagreements,
+  matrixVerdicts,
+  triggerSlotVerdict,
+} from '../../../../src/audit/unpublished/immutability_trigger_verdict.js'
 
 /**
  * WRM-05's reader, its two boundary parsers and the verdict its doctor line gives.
@@ -135,7 +139,10 @@ test.group('WRM-05 the tgtype parser is total', () => {
     // BEFORE UPDATE OR DELETE FOR EACH ROW: 1 | 2 | 8 | 16.
     const parsed = parseTriggerType(27)
     assert.equal(parsed.kind, 'known')
-    assert.deepEqual(parsed.kind === 'known' ? [...parsed.firesOn].sort() : [], ['delete', 'update'])
+    assert.deepEqual(parsed.kind === 'known' ? [...parsed.firesOn].sort() : [], [
+      'delete',
+      'update',
+    ])
   })
 
   test('an AFTER trigger and an INSTEAD OF trigger are distinguished from BEFORE', ({ assert }) => {
@@ -239,10 +246,7 @@ test.group('WRM-05 the matrix is total in every failure mode', () => {
     const matrix = await readImmutabilityTriggers(fakeCatalog({}), 'backoffice')
     assert.deepEqual(Object.keys(matrix).sort(), [...IMMUTABLE_TABLES].sort())
     for (const table of IMMUTABLE_TABLES) {
-      assert.deepEqual(
-        Object.keys(matrix[table]).sort(),
-        [...IMMUTABILITY_TRIGGER_ROLES].sort()
-      )
+      assert.deepEqual(Object.keys(matrix[table]).sort(), [...IMMUTABILITY_TRIGGER_ROLES].sort())
     }
   })
 
@@ -250,10 +254,12 @@ test.group('WRM-05 the matrix is total in every failure mode', () => {
     // A HAND-WRITTEN ARRAY BESIDE A UNION IS TWO PLACES, so this holds the two together in the one
     // direction a type cannot: every member of the array is produced by some state above, and the
     // `switch` in `triggerSlotVerdict` holds the other direction with `assertNever`.
-    assert.deepEqual(
-      [...TRIGGER_OBSERVATION_KINDS].sort(),
-      ['found', 'no-such-relation', 'no-such-trigger', 'unreadable']
-    )
+    assert.deepEqual([...TRIGGER_OBSERVATION_KINDS].sort(), [
+      'found',
+      'no-such-relation',
+      'no-such-trigger',
+      'unreadable',
+    ])
   })
 })
 
@@ -271,10 +277,7 @@ test.group('WRM-05 the verdict is the consumer and not the reader', () => {
 
   test('ENABLE ALWAYS with the right shape is the only refusing state', ({ assert }) => {
     assert.equal(triggerSlotVerdict('update', found()).kind, 'refusing')
-    assert.equal(
-      triggerSlotVerdict('truncate', found({ level: 'statement' })).kind,
-      'refusing'
-    )
+    assert.equal(triggerSlotVerdict('truncate', found({ level: 'statement' })).kind, 'refusing')
   })
 
   test('origin-only is weak and not an error, because it is every existing host', ({ assert }) => {

@@ -251,6 +251,9 @@ export const CURRENT_CANONICAL_FORMAT: CanonicalFormat;
 export function dropAuditChainInstall(): readonly string[];
 
 // @public
+export function dropImmutabilityTriggers(table: ImmutableTable): readonly string[];
+
+// @public
 export const IMMUTABILITY_TRIGGER_ROLES: readonly ["update", "delete", "truncate"];
 
 // @public
@@ -398,10 +401,16 @@ export interface RemoteAnchorRef {
 }
 
 // @public
+export function renderAllImmutabilityTriggers(): readonly string[];
+
+// @public
 export function renderAuditChainInstall(runtimeRoles?: readonly string[]): readonly string[];
 
 // @public
 export function renderChainKey(chain: WormChainKey): string;
+
+// @public
+export function renderImmutabilityTriggers(table: ImmutableTable): readonly string[];
 
 // @public
 export const REQUIRED_TRIGGER_LEVEL: Record<ImmutabilityTriggerRole, TriggerLevel>;
@@ -461,7 +470,6 @@ export const TRIGGER_TIMINGS: readonly ["before", "after", "instead-of"];
 
 // @public
 export interface TriggerCatalogReader {
-    // (undocumented)
     rawQuery(sql: string, bindings?: readonly unknown[]): Promise<unknown>;
 }
 

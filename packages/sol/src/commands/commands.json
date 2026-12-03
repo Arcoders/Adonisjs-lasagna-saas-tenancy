@@ -2,7 +2,7 @@
   "commands": [
     {
       "commandName": "backoffice:setup",
-      "description": "Create backoffice schema in database",
+      "description": "Create backoffice schema and run its migrations",
       "help": "",
       "namespace": "backoffice",
       "aliases": [],
@@ -184,7 +184,7 @@
     },
     {
       "commandName": "tenant:secrets:reencrypt",
-      "description": "Re-encrypt stored secrets after an APP_KEY rotation (reads the previous key from OLD_APP_KEY)",
+      "description": "Migrate/rotate stored secrets to the current APP_KEY and per-class context (reads any previous key from OLD_APP_KEY)",
       "help": "OLD_APP_KEY=<previous key> node ace tenant:secrets:reencrypt — APP_KEY must already hold the new key. Idempotent; use --dry-run first.",
       "namespace": "tenant",
       "aliases": [],
@@ -245,7 +245,7 @@
     },
     {
       "commandName": "tenant:repl",
-      "description": "Open a REPL with tenant, db, audit, metrics and the rest of the satellite services preloaded",
+      "description": "Open a REPL with tenant, db, audit, queue, circuit and logCtx preloaded",
       "help": "",
       "namespace": "tenant",
       "aliases": [],
@@ -449,6 +449,20 @@
       ],
       "options": { "startApp": true },
       "filePath": "platform_designate.js"
+    },
+    {
+      "commandName": "sol:audit:harden",
+      "description": "Put every chain table's immutability triggers into the shape WRM-05 requires, and report what moved",
+      "help": "",
+      "namespace": "sol",
+      "aliases": [],
+      "flags": [
+        { "name": "check", "flagName": "check", "required": false, "type": "boolean", "description": "Read and report the current trigger shapes, and change nothing" },
+        { "name": "connection", "flagName": "connection", "required": false, "type": "string", "description": "The provisioning connection to run as. Defaults to the backoffice connection, which is right only where that connection owns the chain tables." }
+      ],
+      "args": [],
+      "options": { "startApp": true },
+      "filePath": "audit_harden.js"
     }
   ],
   "version": 1

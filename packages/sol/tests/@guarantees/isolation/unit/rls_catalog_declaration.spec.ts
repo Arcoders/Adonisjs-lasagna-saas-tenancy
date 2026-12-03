@@ -590,7 +590,17 @@ test.group("ISO-09's catalog GUC guard, armed", (group) => {
     // place. The committed goldens are the specification under ABI-01, so holding each import
     // against them is the cheapest real control available at this tier, and it is the one that would
     // have caught a typo in `DEFAULT_BACKOFFICE_RLS_GUC` before a host's migration did.
-    const entryGolden = { '': 'sol.api.md', 'isolation': 'sol.isolation.api.md' } as const
+    // `audit` JOINED ON 2026-12-03 AND THIS TEST IS WHAT MADE IT JOIN. WRM-05's two chain-table
+    // stubs now import `renderImmutabilityTriggers` and `dropImmutabilityTriggers` from
+    // `@adonisjs-lasagna/sol/audit`, which is a third entry, and this map knew two: the run went red
+    // on `imports from an entry this test has no golden for`, which is the hand-listed map doing
+    // exactly what it should rather than silently passing over an entry nobody holds. A fourth entry
+    // hits the same wall and gets the same sentence.
+    const entryGolden = {
+      '': 'sol.api.md',
+      'isolation': 'sol.isolation.api.md',
+      'audit': 'sol.audit.api.md',
+    } as const
     const goldens = new Map(
       Object.entries(entryGolden).map(([entry, file]) => [
         entry,

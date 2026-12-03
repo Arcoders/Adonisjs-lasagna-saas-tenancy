@@ -309,10 +309,43 @@ installs the same three plus the `worm_ledger_no_mutate` function they share. Th
 clause, that the control cover the chain tables it makes a claim about, is answered by the second
 member of the array rather than by a sentence.
 
-**THE READER HALF LANDED 2026-12-03, AND SEVEN THINGS IN THIS BLOCK ARE THIS TREE'S RATHER THAN THE
-DESIGN'S OR ARE WRONG. Each is recorded where a reader meets it as well as here.** The step that
-still owes a mechanism is the hardening half, the stub generator with its `ENABLE ALWAYS`, the boot's
-shape refusal, `isolation.acknowledgeUnhardenedAuditTriggers` and `sol:audit:harden`.
+**BOTH HALVES LANDED 2026-12-03, AND SEVEN THINGS IN THIS BLOCK ARE THIS TREE'S RATHER THAN THE
+DESIGN'S OR ARE WRONG. Each is recorded where a reader meets it as well as here.** The reader half is
+the three arrays, the two parsers, the matrix and its doctor consumer; the hardening half is the
+generator with its `ENABLE ALWAYS`, the boot's shape refusal,
+`isolation.acknowledgeUnhardenedAuditTriggers` and `sol:audit:harden`.
+
+**AND THE GENERATOR IS A REPAIR OF A SHIPPED DEFECT, WHICH THIS BLOCK DOES NOT SAY AND IS THE REASON
+THE SECOND HALF IS NOT COSMETIC.** The extension of 2026-09-17 asks the renderer to emit
+`ALTER TABLE ... ENABLE ALWAYS TRIGGER` and NEITHER published stub ever did: both wrote their function
+and their three `CREATE TRIGGER` statements out by hand, which is the axis declared twice discipline
+rule 3 refuses, and `CREATE TRIGGER` gives `tgenabled = 'O'`. So on every host that took either
+migration an `UPDATE` or a `DELETE` inside a session whose `session_replication_role` is `replica`
+rewrote or removed a chained row with no trigger in the way, which is observed on this cluster
+(`_evidence/wave8-2026-12-01/RESULT-w4.txt`, W4-08 to W4-10) and which the renderer now closes
+(`RESULT-w6.txt`, W6-09). Two further facts that extension did not have: the replica route needs a
+SUPERUSER session, because `session_replication_role` is `SUSET` and the chain table's own
+non-superuser owner is refused it [W4-07, W4-21], and a host can hand the route to an ordinary runtime
+role with `GRANT SET ON PARAMETER session_replication_role`, which exists from PostgreSQL 15, which
+nothing in sol can see, and which `ENABLE ALWAYS` is then the only thing in the way of [W4-22, W4-23].
+
+**THE REFUSAL NAMES THE TABLE AND THE COMMAND, NOT THE TRIGGER, which is item 5 below arriving as a
+consequence rather than a choice.** It also refuses on `mutable` ALONE and reports `weak`, which is
+the `'O'` every existing host carries: a refusal there would brick every host that took the migration
+over a state only the table's owner can change, which is the mistake the hardening pass of 2026-09-17
+made four times before its closing round found it. The acknowledgement admits the boot and does NOT
+make the state clean, so an acknowledged host still gets every sentence, in a warning rather than in
+the refusal [W6-14].
+
+**THE DIGEST IS REPORTED IN THE ONE FORM THAT NEEDS NO STORED BASELINE, which is narrower than this
+block asks for and is the only version available.** The field below wants the function's definition
+reported when it differs from what sol rendered or from what the host read at its last boot, and
+neither exists: the stubs are published into a host's own migrations directory and sol never
+republishes one, which this block's own verdict field says, so a digest sol rendered can never match
+the host's text; and sol stores nothing between boots. What the install itself creates is the
+relationship that IS checkable: one function per table with all three of its triggers pointing at it,
+so three digests that disagree on one table is somebody having repointed one. Two tables differing
+from each other is the normal state and is silent.
 
 1. **THE BOOT CHECK AS SPECIFIED IS NOT SATISFIABLE, which is an engine fact and not a preference.**
    The field below requires "a trigger per mutating command, `BEFORE`, `FOR EACH ROW`", and
@@ -1850,6 +1883,42 @@ readers in sol are named in WRM-05's mechanism.
 - A row updated by a superuser, with the trigger dropped, is detected by `verify` as `broken` with the
   sequence named. Fault-injection tier, since it needs a real PostgreSQL and a dropped trigger.
 - The three triggers still reject an `UPDATE` after WRM-03's columns are added.
+- The generator emits `ENABLE ALWAYS` for every trigger on every member of `IMMUTABLE_TABLES`, the two
+  published stubs render it rather than writing their own, running the install twice changes nothing,
+  and a host whose triggers are the carried `'O'` is repaired by `sol:audit:harden` rather than
+  refused. **Added and met 2026-12-03** in `_evidence/wave8-2026-12-01/RESULT-w6.txt`, fourteen claims
+  driving the BUILT renderer against PostgreSQL 17.3: the twenty statements run in one transaction,
+  every slot then reads `'A'` with no `WHEN` clause at the level its command needs, the boot verdict
+  read off that catalog is `refusing`, a second run is a no-op, and the replica session that bypassed
+  the carried stub is refused with both rows surviving. **It is added because this section had no line
+  for the half of WRM-05 that WRITES anything**, which is how both stubs came to omit `ENABLE ALWAYS`
+  for the life of the package with every gate green.
+- A chain table that admits a mutation refuses the boot, naming the table and the command; the carried
+  `'O'` is reported and never refused on; a relation that does not exist and a catalog that could not
+  be read are each reported and neither is a pass; and
+  `isolation.acknowledgeUnhardenedAuditTriggers` admits the boot while still reporting every slot.
+  **Added and met 2026-12-03**, with the pure verdict witnessed over matrices no real catalog would
+  produce and the refusal watched firing against a tampered engine [W6-01, W6-10, W6-13, W6-14].
+  **Two things this line does not ask for and the landing needed.** The refusal names the COMMAND and
+  not the trigger, because WRM-05 forbids a trigger name in the reader's output and the name belongs
+  to the generator; and the verdict is ONE module with two consumers,
+  `audit/unpublished/immutability_trigger_verdict.ts`, because a boot and a doctor line each deciding
+  for themselves what `'R'` means could disagree, and an operator whose boot passed and whose doctor
+  reports a finding has no way to tell which control is wrong.
+- `sol:audit:harden` has a row in `commands.json` that names a module which exists and a class that
+  agrees with it. **Added and met 2026-12-03, and it found three defects that are not WRM-05's.**
+  Nothing in sol opened that manifest, which is the state the AI rebuild's tools rail found all six of
+  that package's rows in, where every ace command it published failed to load because `filePath` is
+  resolved against the manifest's own directory. Sol's rows resolve by luck of placement rather than by
+  care, so `command_manifest.spec.ts` holds all thirty in both directions, and its first run found
+  three descriptions that disagreed with the classes they name: `backoffice:setup`, which runs
+  migrations the manifest did not mention, `tenant:secrets:reencrypt`, which covers an axis the
+  manifest called a precondition, and `tenant:repl`, whose manifest copy listed services it does not
+  preload. The manifest's copy is what `node ace list` prints and the class's is what `--help` prints,
+  so each told an operator two different things about one command. **And the spec cannot import a
+  command at all**: every one value-imports `@adonisjs/lucid/services/db`, which runs
+  `await app.booted(...)` at module scope, so it compares declaration TEXT and nothing in this
+  repository has ever RUN an ace command, which is the integration tier's gap and not this file's.
 - `recordScopeBypass` with a broken sink emits `audit.sink_write_failed` and the `unscoped()` call
   still succeeds.
 - Red first for WRM-05, and it is stated against sol rather than against a package this repository does
@@ -2090,22 +2159,27 @@ readers in sol are named in WRM-05's mechanism.
   ordering is worth a reader's attention rather than being tidied away, because the first four
   invariants were derived from reading core and the last five were derived from what two satellites
   said they needed, and those are different evidence with different failure modes.
-- **Nothing in WRM-05 to WRM-09 was compiled, run or measured, AND THE SET IS NOW WRM-05 ALONE as of
-  2026-12-02.** WRM-08 left it that day, WRM-09 left it with `c0c40d3`, which planted seven mutants
+- **Nothing in WRM-05 to WRM-09 was compiled, run or measured, AND THE SET IS NOW EMPTY as of
+  2026-12-03.** WRM-08 left it that day, WRM-09 left it with `c0c40d3`, which planted seven mutants
   over it, WRM-07 left it with the commit that landed the seam, which planted seven of its own, and
   WRM-06 left it with the commit that landed the receipt, which planted eight and found this document
-  wrong about its own runtime control. **AND THE SET IS NOW EMPTY AS OF 2026-12-03, for WRM-05's
-  READER half**: the arrays, the two boundary parsers, the matrix and its doctor consumer are in the
-  tree, driven against PostgreSQL 17.3 in `_evidence/wave8-2026-12-01/RESULT-w5.txt` over sixteen
-  claims, with twelve mutants planted and every one killed by a named oracle. What is still unmeasured
-  is WRM-05's HARDENING half, which is the stub generator, the shape refusal, the acknowledgement flag
-  and `sol:audit:harden`, and the engine facts THAT half rests on are measured in advance in
-  `RESULT-w4.txt`, twenty-three claims: what the stubs' triggers read as, that a per-row TRUNCATE
-  trigger is refused, the replica-session route and that no projection of `pg_trigger` can see it
-  happened, that `ENABLE ALWAYS` is idempotent and answers that route, that one trigger disabled on
-  one table is a state only a per-trigger reader can report, the inert trigger, the replaced function
-  body, and the one way a host opens the replica route to request-path code, `GRANT SET ON PARAMETER`,
-  which nothing in sol can see. **WRM-08's two owed `tsc` checks are done and one of them
+  wrong about its own runtime control. **AND WRM-05 LEFT IT TOO, BOTH HALVES, ON 2026-12-03**, which
+  empties the set this bullet has carried since the document was written. Three dated runs against
+  PostgreSQL 17.3 with an owner that is neither superuser nor `BYPASSRLS`, in
+  `_evidence/wave8-2026-12-01/`: `RESULT-w4.txt`, twenty-three claims on the ENGINE before any of this
+  existed, which is what the stubs' triggers read as, that a per-row TRUNCATE trigger is refused
+  `0A000`, the replica-session route and that no projection of `pg_trigger` can see it happened, that
+  `ENABLE ALWAYS` is idempotent and answers that route, that one trigger disabled on one table is a
+  state only a per-trigger reader can report, the inert trigger, the replaced function body, and
+  `GRANT SET ON PARAMETER` as the one way a host hands the replica route to request-path code;
+  `RESULT-w5.txt`, sixteen on the READER driven through the built module; and `RESULT-w6.txt`,
+  fourteen on the GENERATOR's own output run in a transaction, the boot verdict read off the catalog it
+  produced, its idempotence, the three tampered shapes each refusing with their own repair named, the
+  down statements, and the acknowledgement admitting the boot while still reporting every slot. What
+  no run here reaches is the COMMAND: nothing in this repository has ever executed an ace command,
+  because every one value-imports `@adonisjs/lucid/services/db`, which throws `booted` in a bare
+  process, so `sol:audit:harden` is held by the renderer's own measurements and by a spec over its
+  manifest row, and not by having been run. **WRM-08's two owed `tsc` checks are done and one of them
   refuted the reason it was asked for.** The `as const satisfies Record<keyof WormLedgerEntry,
   ChecksumDisposition>` compiles and its literal `kind` values do survive the `satisfies`, so the
   set-equality assertion is computable from the map, which is what the check was for. The assertion

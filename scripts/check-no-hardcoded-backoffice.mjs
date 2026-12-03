@@ -401,6 +401,25 @@ export const EXCLUSIONS = new Map([
     },
   ],
   [
+    'src/audit/unpublished/immutability_trigger_ddl.ts',
+    {
+      patterns: ['raw-qualify'],
+      why:
+        "WRM-05's trigger generator, added 2026-12-03, on exactly the footing the two append modules " +
+        "below it stand on. It renders the refusing function and the three triggers for each member " +
+        "of `IMMUTABLE_TABLES`, which is DDL a MIGRATION runs: the stub that creates them executes " +
+        "before any boot and has no configuration singleton to read, so the schema is a PARAMETER, " +
+        "which ISO-10 requires of anything a migration renders. It cannot reach the choke for the " +
+        "reason the choke exists, since `backofficeTable` returns a reference for a FILTERED read and " +
+        "`ALTER TABLE` is not a read at all. The caller that DOES read the configuration is the " +
+        "published face, `audit/immutability_trigger_install.ts`, which is the one place `getConfig()` " +
+        "is consulted for this renderer. WHAT THE ROW COSTS is bounded the same way its siblings' is: " +
+        "every relation this module names is an `ImmutableTable`, so the compiler refuses a relation " +
+        "`immutable_tables.ts` does not declare, and the trigger and function names are DERIVED from " +
+        "the table rather than written here.",
+    },
+  ],
+  [
     'src/audit/unpublished/audit_append.ts',
     {
       patterns: ['raw-qualify'],
@@ -417,6 +436,21 @@ export const EXCLUSIONS = new Map([
       "runs before any boot and has no configuration to read. WHAT THE ROW COSTS is bounded the way " +
       "the choke's own is: every reference this module builds is one of the two relation names " +
       "`immutable_tables.ts` declares, read from the model rather than written here.",
+    },
+  ],
+  [
+    'tests/@guarantees/security/unit/immutability_trigger_harden.spec.ts',
+    {
+      patterns: ['schema'],
+      why:
+        "WRM-05's hardening spec, added 2026-12-03, and the literal is the SUBJECT rather than a " +
+        "lapse. One of its cases renders the install twice, once for a schema named `backoffice` and " +
+        "once for one named `renamed_plane`, and asserts that every statement carries the name it was " +
+        "given and never the other: that is the test which would go red if the renderer ever baked a " +
+        "schema in, which is ISO-10's own defect. A spec that read the name from `getConfig()` could " +
+        "not make that comparison, because there would be one name and nothing to contrast it with. " +
+        "WHAT THE ROW COSTS is nothing a host can reach: this file ships in no package and renders no " +
+        "DDL any database executes.",
     },
   ],
   [

@@ -6,6 +6,12 @@ import {
   unreadableChainConstraintWarning,
   type ChainCatalogReader,
 } from '../audit/unpublished/chain_constraint_read.js'
+import {
+  checkImmutabilityTriggerShape,
+  unknownTriggerWarning,
+  weakTriggerWarning,
+} from '../audit/unpublished/immutability_trigger_boot.js'
+import type { TriggerCatalogReader } from '../audit/immutability_triggers.js'
 import { getConfig } from '../config.js'
 import type { InstallerContext, ProviderInstaller } from './installer.js'
 
@@ -57,6 +63,37 @@ export const auditWiring: ProviderInstaller = {
     // repository is named after.
     if (outcome.kind === 'unreadable') {
       const message = unreadableChainConstraintWarning(outcome.why, config.backofficeSchemaName)
+      ctx.warnWhenBooted((logger) => logger.warn(message))
+    }
+
+    // WRM-05's SHAPE CHECK RUNS AFTER WRM-09's AND THAT ORDER IS NOT ARBITRARY. WRM-09's refusal is
+    // about the chain's uniqueness and names a constraint; this one is about whether the engine
+    // refuses a mutation at all. A host with both problems should read the constraint refusal first,
+    // because its repair is a migration it can run, where this one's repair is a command only the
+    // chain owner's credential can run. Both are in `ready` rather than `boot` for finding 11 of the
+    // round of 2026-11-06: a refusal thrown from `ready` reaches `stopServingAfterBootRefusal`, which
+    // is the only path that stops a process whose socket is already listening.
+    //
+    // THE FLAG IS READ HERE AND PASSED IN, so the judgement stays a pure function with a witness for
+    // both postures. It is an `isolation` block member and not a top-level one, which
+    // `11-config-boot.md` adjudicated, so it is not a member of `AcknowledgementFlag` and the refusal
+    // names it as a string.
+    const shape = await checkImmutabilityTriggerShape(
+      connection as unknown as TriggerCatalogReader,
+      config.backofficeSchemaName,
+      config.isolation?.acknowledgeUnhardenedAuditTriggers === true
+    )
+    // EVERY ARM BUT `refusing` SAYS SOMETHING, which is the half that makes this check honest: a
+    // `weak` host is the one every existing deployment is, and an `unknown` one is a read that did not
+    // happen. Reporting neither would leave the refusal looking like the whole control.
+    if (shape.kind === 'weak' || shape.kind === 'both') {
+      const notes = shape.kind === 'weak' ? shape.notes : shape.weak
+      const message = weakTriggerWarning(notes)
+      ctx.warnWhenBooted((logger) => logger.warn(message))
+    }
+    if (shape.kind === 'unknown' || shape.kind === 'both') {
+      const notes = shape.kind === 'unknown' ? shape.notes : shape.unknown
+      const message = unknownTriggerWarning(notes)
       ctx.warnWhenBooted((logger) => logger.warn(message))
     }
   },

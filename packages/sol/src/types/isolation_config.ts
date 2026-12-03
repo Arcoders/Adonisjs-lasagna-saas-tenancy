@@ -122,6 +122,43 @@ export interface IsolationConfig {
    * The way off it is the staged repair the refusal prints, not setting it for longer.
    */
   acknowledgeUnkeyedTenantReferences?: boolean
+
+  /**
+   * Declares that this host's chain-table immutability triggers predate the shape WRM-05 requires, so
+   * the boot reports them instead of refusing.
+   *
+   * WHAT THE REFUSAL IS AND WHY IT NEEDS A FLAG AT ALL. `13-audit-worm.md`'s WRM-05 reads each
+   * immutability trigger's shape from the catalog and refuses a boot where a chain table admits a
+   * mutation: no trigger for a mutating command, one that is disabled, one enabled for replica
+   * sessions only, one carrying a `WHEN` clause, or one with the wrong timing or level. Every one of
+   * those is a state in which the rows this package promises are append-only can be rewritten, and
+   * the only remaining detection is WRM-03's checksum chain.
+   *
+   * THE STATE A REAL HOST IS IN TODAY IS NEITHER REFUSED NOR CLEAN, which is why the refusal is
+   * narrower than the flag's name suggests. `CREATE TRIGGER` gives `tgenabled = 'O'`, and both
+   * published chain-table stubs used it, so every existing host's triggers refuse an ordinary write
+   * and do NOT fire in a session whose `session_replication_role` is `replica`, which is what
+   * `pg_restore` and several migration tools set (**observed**,
+   * `_evidence/wave8-2026-12-01/RESULT-w4.txt`, W4-08 to W4-10). That is reported and never refused on,
+   * because refusing it would brick every host that took the migration over a state only the table's
+   * owner can leave, which is the mistake the hardening pass of 2026-09-17 made four times before its
+   * closing round found it.
+   *
+   * THE WAY OFF IT IS `node ace sol:audit:harden`, which renders and runs the shape install on the
+   * provisioning connection and is idempotent (**observed**, W4-11 and W4-12). `20-execution.md`'s
+   * twelfth ordering sequences that command before this refusal for the reason WRM-05 states: a host
+   * that published `create_tenant_audit_logs_table` months ago never receives a regenerated stub, so
+   * the command is the artefact that makes the refusal reachable and this flag is what a host sets
+   * until it has run it. The doctor lists the posture beside the trigger shapes it found.
+   *
+   * IT LIVES IN THIS BLOCK AND NOT AT THE TOP LEVEL, which `11-config-boot.md` adjudicated against the
+   * field budget, and it is therefore NOT a member of `AcknowledgementFlag`, which reads top-level
+   * keys. That is the same position `acknowledgeUnadjudicatedEngineVersion` and
+   * `acknowledgeUnkeyedTenantReferences` are in, and the cost is the same and is worth stating: the
+   * refusal names this key as a string, so nothing ties the name to the field the way `keyof` ties
+   * the four top-level ones.
+   */
+  acknowledgeUnhardenedAuditTriggers?: boolean
   /**
    * For `database-pg`: prefix used to name the per-tenant PostgreSQL
    * database (`<prefix><tenantId>`). Defaults to `tenant_`.
