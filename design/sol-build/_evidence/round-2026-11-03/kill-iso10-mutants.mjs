@@ -68,6 +68,11 @@ const F = {
   rls: 'packages/sol/stubs/migrations/enable_rls_backoffice_isolation.stub',
   worm: 'packages/sol/stubs/migrations/create_worm_ledger_table.stub',
   tenants: 'packages/sol/stubs/migrations/create_tenants_table.stub',
+  // WHERE M13's SUBJECT WENT, added 2026-12-03 with the mutant's un-withdrawal. The DDL it used to
+  // flip inside the WORM stub moved into this renderer on 2026-12-03, and a re-point was refused
+  // that day because the gate was EXCUSED there and the mutant would have had no oracle. The
+  // seventh pattern is what gave it one back.
+  triggerDdl: 'packages/sol/src/audit/unpublished/immutability_trigger_ddl.ts',
 }
 
 const MUTANTS = [
@@ -209,15 +214,35 @@ const MUTANTS = [
   {
     n: 13,
     mustKill: 'self-test',
-    what: 'the WORM trigger DDL naming the schema outright again',
-    file: F.worm,
-    from: 'await db.rawQuery(\\`\n        CREATE OR REPLACE FUNCTION \\${schema}.',
-    to: 'await db.rawQuery(\\`\n        CREATE OR REPLACE FUNCTION backoffice.',
-    why: "the defect this scan FOUND rather than the one it was written for, put back in one of the two files it was found in. On a host that renamed its shared schema the append-only function guarding the WORM ledger is created somewhere nothing reads, or the statement fails, in the template whose entire purpose is that evidence cannot be rewritten. Nothing in the frozen tree could see it, because the carried guard exempted `/stubs/` wholesale",
-    withdrawn:
-      "WRM-05's trigger generator took this mutant's subject out of the stub on 2026-12-03, which is M11's state arriving for a second mutant in this campaign. The stub writes no DDL at all now: it calls `renderImmutabilityTriggers`, which `audit/unpublished/immutability_trigger_ddl.ts` implements with the schema as a PARAMETER, so the `${schema}.` this mutant flipped to a literal is not in that file for a literal to replace. The move was itself a repair rather than a tidy-up, because neither chain-table stub ever emitted the `ENABLE ALWAYS` WRM-05's extension of 2026-09-17 requires, and writing the DDL twice by hand is what let that be wrong in both for the life of the package. " +
-      "AND THE WITHDRAWAL COSTS SOMETHING THAT A RE-POINT WOULD NOT, which is why it is written here rather than left to be inferred. This mutant's `mustKill` was the GATE's own self-test, and in the renderer the gate is EXCUSED for `raw-qualify` by a declared row, on the same footing and for the same reason as `audit_append.ts`'s: a module that renders DDL a migration runs cannot reach the choke, because the stub executes before any boot and has no configuration to read. So a hardcoded schema written in the renderer is caught by this gate by NOTHING, which was verified by planting it rather than assumed. What the property survives on is weaker and is named: `immutability_trigger_harden.spec.ts` renders the install once for a schema called `backoffice` and once for one called `renamed_plane` and asserts every statement carries the name it was given and never the other, and mutant 4 of WRM-05's own campaign is that assertion going red. A spec over one module is less than a scan over a package. " +
-      "RE-POINTING WAS CONSIDERED AND IS WORSE, for M11's reason one step along: pointed at the renderer this mutant would be the same text edit as WRM-05's mutant 4 with an oracle that does not fire, since the gate is excused there, and a mutant whose oracle cannot fire while the dry run reports the campaign healthy is the single outcome a campaign must never be able to report. The repair that would make a re-point honest is narrowing the `raw-qualify` pattern to a QUOTED first argument, which would let three excuse rows leave this gate instead of one more joining it; that is a change to a pattern four modules depend on and it is named here rather than made in passing.",
+    what: 'the chain-table trigger DDL naming the schema outright again, in the DOWN renderer',
+    file: F.triggerDdl,
+    from:
+      'export function dropImmutabilityTriggerStatements(schema: string, table: ImmutableTable): string[] {\n' +
+      '  const qualified = qualifyBackofficeTable(schema, table)',
+    to:
+      'export function dropImmutabilityTriggerStatements(schema: string, table: ImmutableTable): string[] {\n' +
+      "  const qualified = qualifyBackofficeTable('backoffice', table)",
+    why:
+      "the defect this scan FOUND rather than the one it was written for, put back where WRM-05's " +
+      'generator moved it to. On a host that renamed its shared schema a rollback of either chain ' +
+      "table's migration asks the engine to drop triggers on a relation in a schema that host does " +
+      'not have, so the migration fails or, worse, drops the triggers off a stale table of the same ' +
+      'name left by an earlier mistake and reports success. Nothing in the frozen tree could see any ' +
+      'of this, because the carried guard exempted `/stubs/` wholesale.\n' +
+      '\n' +
+      'UN-WITHDRAWN AND RE-POINTED 2026-12-03, AND THE DOWN RENDERER IS THE SITE ON PURPOSE. The ' +
+      'withdrawal this field replaces recorded why a re-point was refused that morning: the gate is ' +
+      'EXCUSED for ' +
+      '`raw-qualify` in this module, so a literal planted here was caught by NOTHING, measured by ' +
+      'planting it. The repair it named has been made as a SPLIT rather than as the narrowing it ' +
+      "proposed: `qualify-literal` is a seventh pattern carrying ISO-10's half of that call, with no " +
+      "exclusion row anywhere, while `raw-qualify` keeps ISO-12's ratchet and its five rows. So the " +
+      'oracle is back and this mutant is the measurement of it. The UP renderer was the obvious ' +
+      'target and is the wrong one: `immutability_trigger_harden.spec.ts` already renders the install ' +
+      'for `renamed_plane` and asserts no statement carries the other name, so a plant there dies by ' +
+      'the spec as well and says nothing about whether the gate can see it. The down statements are ' +
+      'asserted only for their count and for carrying no `GRANT`, so this plant is invisible to the ' +
+      'suite and the gate is its only killer, which is what `mustKill` claims.',
   },
   {
     n: 14,

@@ -35,6 +35,11 @@
  ],
  "editorial": [
   {
+   "id": "ISO-10",
+   "hash": "d0490b2c2da1be82",
+   "reason": "a fifth literal use joined the pattern set on 2026-12-03 and the block records why it is a pattern of its own rather than a narrowing of ISO-12's. The pattern set is this block's own and the paragraph that describes it is unchanged; what the addition records is a cost that paragraph could not have seen, which is that two invariants wanting two different rules at ONE spelling cannot both be served by one id. `qualifyBackofficeTable(` is ISO-12's pattern, five of sol's modules carry a declared row for it, and a literal schema handed to that call is this block's defect excused by every one of those rows. Measured by planting rather than derived: both renderers in src/audit/unpublished/immutability_trigger_ddl.ts were given a literal and the scan exited 0 over 535 files with a clean tree's summary line. The narrowing M13 of round-2026-11-03/kill-iso10-mutants.mjs named was declined with its reason, since it would have deleted ISO-12's ratchet, and the mutant is un-withdrawn against the down renderer instead. Nothing the invariant REQUIRES moves: the subject derivation, the exclusion discipline and the altitude argument all read as they did"
+  },
+  {
    "id": "MFT-08",
    "hash": "faadde568fe20233",
    "reason": "an analogy disclosure required by discipline rule 15 and by the closing round of 2026-09-17, which found the clause discharged by the word compiler; the sentence now names what it compares to and claims nothing new"
@@ -235,7 +240,7 @@
    "provenance": "2026-09-16"
   },
   "ISO-10": {
-   "hash": "52d632a574f603bc",
+   "hash": "d0490b2c2da1be82",
    "provenance": null
   },
   "ISO-11": {
@@ -435,7 +440,7 @@
    "provenance": "2026-09-16"
   },
   "WRM-05": {
-   "hash": "491e12d5ec4a3ef3",
+   "hash": "c3f87fc40b3d763e",
    "provenance": "2026-09-17"
   },
   "WRM-06": {

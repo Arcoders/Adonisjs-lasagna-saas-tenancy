@@ -48,11 +48,24 @@
  * spelling. `src/isolation/plane_row_scope.ts`, `src/isolation/row_scope.ts` and
  * `src/boot/isolation_wiring.ts` all carry it legitimately for that reason. A blanket ban on the
  * literal would therefore need an exclusion per plane-key site, which is the exclusion list ISO-10's
- * altitude says it replaces. So the patterns name the FOUR USES the configuration owns: a
+ * altitude says it replaces. So the patterns name the FIVE USES the configuration owns: a
  * schema-qualified reference in raw SQL, a connection wired by name, the name assigned to a
- * schema- or connection-shaped identifier, and the name written as a QUOTED identifier, which is the
+ * schema- or connection-shaped identifier, the name written as a QUOTED identifier, which is the
  * form sol's own qualifier emits and which was added on 2026-12-01 after a plant measured the other
- * three blind to it. ISO-12 adds two more over the same subject, so there are six patterns in all.
+ * three blind to it, and the name handed to that qualifier as a literal ARGUMENT, added on
+ * 2026-12-03 after a plant measured the other five blind to THAT. ISO-12 adds two more over the same
+ * subject, so there are seven patterns in all.
+ *
+ * THE FIFTH AND THE SEVENTH ARE THE SAME LESSON TWICE, AND THE SECOND TIME IT WAS A PATTERN RATHER
+ * THAN THE TABLE. On 2026-12-01 one exclusion ENTRY covered every pattern's hits in the file it
+ * named, so the entry written for a legitimate call excused a hardcoded prefix beside it, and the
+ * repair was to scope an entry to the pattern it was written for. On 2026-12-03 the same collapse
+ * turned up one level in: one PATTERN, `raw-qualify`, covered two different defects at the same
+ * spelling, a call that bypasses ISO-12's choke and a literal schema handed to that call, so an
+ * entry scoped to that single id still excused both. Scoping cannot separate what one id has
+ * merged, which is why the seventh pattern exists and why it carries no exclusion row anywhere: no
+ * legitimate caller in this package passes the qualifier a literal, so the five modules that call it
+ * legitimately keep their `raw-qualify` rows and are red on the literal.
  *
  * AND THE CONFIGURATION'S OWN FIELDS ARE EXCLUDED BY CONSTRUCTION, WITH NO LIST, which is the one
  * thing in this file worth checking before changing a regex. A test fixture or the host's config
@@ -240,6 +253,45 @@ export const PATTERNS = [
       'so a hand-copy of its OUTPUT reaches the relation with the configured name bypassed',
   },
   {
+    id: 'qualify-literal',
+    // THE SEVENTH PATTERN, AND IT IS ISO-10's RATHER THAN ISO-12's, which is the whole reason it is
+    // a pattern of its own instead of a narrowing of the one below it. The two uses of
+    // `qualifyBackofficeTable(` are different defects: passing it the CONFIGURED schema is correct
+    // about the name and says nothing about the tenant filter, which is ISO-12's subject, and
+    // passing it a literal schema bakes a name the configuration owns, which is ISO-10's. One
+    // pattern covering both meant one excuse row had to cover both, and `raw-qualify` has five of
+    // them, so a renderer that wrote `qualifyBackofficeTable('backoffice', table)` was caught by
+    // NOTHING in the five files where this call is legitimate.
+    //
+    // MEASURED BY PLANTING, 2026-12-03, and the plant is the one the withdrawal of M13 in
+    // `round-2026-11-03/kill-iso10-mutants.mjs` says it verified. Both renderers in
+    // `src/audit/unpublished/immutability_trigger_ddl.ts` were given the literal and the gate exited
+    // 0 over 535 files with the same summary line as the clean tree. The other six patterns cannot
+    // reach it: `schema` needs a `:` or an `=` before the quoted name or a `"backoffice".` prefix,
+    // `quoted-schema` needs the schema quoted the way the ENGINE quotes it, and a bare argument is
+    // neither.
+    //
+    // WHY A SPLIT RATHER THAN THE NARROWING THAT WITHDRAWAL NAMED. That note proposed narrowing
+    // `raw-qualify` itself to a quoted first argument, which would have let three excuse rows leave.
+    // It would also have deleted ISO-12's subject: that invariant's mechanism names
+    // `qualifyBackofficeTable(` as its scan, the audit counted 144 raw-spelling lines behind it, and
+    // what the pattern buys today is a RATCHET, since every call in sol is declared and a sixth
+    // caller is therefore red. The rows were only worth removing because they were blinding, and
+    // scoping the excuse to one pattern is what stops them blinding: the five rows stay, ISO-12's
+    // ratchet stays, and the literal is red in all 535 files rather than in 530 of them. That is the
+    // same correction the exclusion table itself took on 2026-12-01, one level in.
+    //
+    // THE FIRST ARGUMENT AND ONLY THE FIRST, because the SECOND is legitimately a literal almost
+    // everywhere: `qualifyBackofficeTable(schema, 'tenant_audit_logs')` names a relation, which is
+    // not a name the configuration owns. So the pattern anchors on the opening quote that follows
+    // the open parenthesis and reads nothing else, and the discrimination cases below hold both
+    // directions of that.
+    re: /\bqualifyBackofficeTable\s*\(\s*['"]/,
+    says:
+      'the shared schema handed to sol\'s own qualifier as a literal, so the one function that ' +
+      'exists to apply the configured name is given a baked one instead',
+  },
+  {
     id: 'raw-qualify',
     // ISO-12's first added subject. `qualifyBackofficeTable(` is the spelling the frozen monorepo
     // reached a shared-plane relation with in seven production files, and it is not a hardcoded name
@@ -283,9 +335,10 @@ export const PATTERNS = [
  * ISO-10 permits exactly this and no more, "every remaining exclusion is a declared entry with a
  * written reason", and the thing it replaces is the carried guard's four substring tests on a path,
  * which exempted `/tests/`, `/stubs/`, `examples/` and the test kit WHOLESALE and let the file the
- * invariant names by line straight through. Seven entries over eight (file, pattern) pairs, and rule
- * 6 holds the table against what the scan finds in BOTH directions, so a declared pair the scan no
- * longer produces is red: the list can only shrink.
+ * invariant names by line straight through. TEN entries over eleven (file, pattern) pairs as of
+ * 2026-12-03, where this line read seven over eight from the day it was written until the day the
+ * count was taken off a run instead, and rule 6 holds the table against what the scan finds in BOTH
+ * directions, so a declared pair the scan no longer produces is red: the list can only shrink.
  *
  * A path and not a glob, deliberately. A directory here would be the defect again.
  *
@@ -298,8 +351,9 @@ export const PATTERNS = [
  * went from a wrong-reason red to a SILENT GREEN. The sixth pattern could not close the finding it
  * came from without this change, which is the useful half: the blindness was two defects wearing one
  * symptom, a pattern that could not see the spelling and a table that could not scope the excuse.
- * Scoping it costs nothing measured, because not one of the seven entries needs `quoted-schema`, and
- * what it buys is that a hardcoded prefix is red in all 507 files rather than in 500 of them.
+ * Scoping it costs nothing measured, because no entry needs `quoted-schema` or `qualify-literal`, and
+ * what it buys is that a hardcoded prefix, and a literal handed to the qualifier, are red in all
+ * 535 files rather than in 525 of them.
  *
  * THE PATTERN SETS BELOW ARE MEASURED AND NOT DECLARED BY HAND. Each is the id set the scan actually
  * produces for that file on a clean tree, so a reader can re-derive the whole column by running the
@@ -644,8 +698,8 @@ export function judge(state, exclusions = EXCLUSIONS) {
       // sixth pattern on its own therefore moved that plant from red-for-the-wrong-reason to SILENT
       // GREEN, measured, which is strictly worse than the state it was meant to repair. Scoping the
       // entry to the id it was written for is what makes the pattern reach the file it was found in.
-      // Not one of the seven entries needs `quoted-schema`, so a hardcoded prefix is now red in all
-      // 507 files rather than in 500 of them.
+      // No entry needs `quoted-schema` or `qualify-literal`, so a hardcoded prefix and a literal
+      // schema handed to the qualifier are now red in all 535 files rather than in 525 of them.
       if (entry !== undefined && entry.patterns.includes(hit.id)) {
         let ids = excused.get(rel)
         if (ids === undefined) {
@@ -974,10 +1028,56 @@ export function selfTest() {
         false,
         'a REGEX whose dot is a metacharacter, which the first draft of the pattern fired on',
       ],
+
     ]
     for (const [line, want, why] of discrimination) {
       const got = scanText(line).length > 0
       say(`discrimination: ${why} is ${want ? 'flagged' : 'admitted'}`, got === want, JSON.stringify(line))
+    }
+
+    // ---- Attribution, which is what an any-hit assertion cannot see -----------------------------
+    // THE CASES ABOVE ASK WHETHER A LINE IS FLAGGED AND NEVER BY WHICH PATTERN, and for the
+    // qualifier that question has no useful answer: every spelling of
+    // `qualifyBackofficeTable(` fires `raw-qualify`, so a case written up there for the seventh
+    // pattern would have passed whether that pattern existed or not. That is the inert-witness shape
+    // this bundle keeps paying for, and it matters here precisely because the whole change is that
+    // ONE LINE can carry two different defects with two different excuses. So these cases name the
+    // id set, exactly, in both directions.
+    const attribution = [
+      [
+        "  const qualified = qualifyBackofficeTable('backoffice', table)",
+        ['qualify-literal', 'raw-qualify'],
+        'the planted literal carries BOTH ids, which is what lets one be excused and the other not',
+      ],
+      [
+        'return qualifyBackofficeTable(deps.schemaName, WORM_LEDGER_TABLE)',
+        ['raw-qualify'],
+        "every legitimate call in the package: ISO-12's id alone, which its row excuses",
+      ],
+      [
+        "const fn = qualifyBackofficeTable(schema, 'sol_audit_append')",
+        ['raw-qualify'],
+        'a literal RELATION name, which the configuration does not own, under a configured schema',
+      ],
+      [
+        "return qualifyBackofficeTable('renamed_plane', immutabilityFunctionName(table))",
+        ['qualify-literal', 'raw-qualify'],
+        'a baked schema that is not the default one, which no pattern keyed on `backoffice` can read',
+      ],
+      [
+        "const ref = qualifyBackofficeTable( 'backoffice' , table)",
+        ['qualify-literal', 'raw-qualify'],
+        'the same call spaced out, since the rule is the argument and not the spacing',
+      ],
+    ]
+    for (const [line, want, why] of attribution) {
+      const got = [...new Set(scanText(line).map((h) => h.id))].sort()
+      const wanted = [...want].sort()
+      say(
+        `attribution: ${why}`,
+        got.length === wanted.length && got.every((id, i) => id === wanted[i]),
+        `${JSON.stringify(line)} gave [${got.join(', ')}], wanted [${wanted.join(', ')}]`
+      )
     }
 
     // ---- A built package, with ISO-10's three planted fixtures ----------------------------------
@@ -1086,6 +1186,39 @@ export function selfTest() {
       !judge(state, excuse).violations.some((v) => v.rel === 'src/excused.ts' && v.id === 'schema'),
       JSON.stringify(judge(state, excuse).violations.map((v) => v.id))
     )
+
+    // THE SAME CASE FOR THE SEVENTH PATTERN, which is the blindness measured on 2026-12-03 and the
+    // one the exclusion table could not narrow its way out of, because both ids came from one
+    // pattern. The fixture is a DDL renderer's shape: the legitimate call declared, and the literal
+    // beside it. `raw-qualify` is excused and `qualify-literal` is not, on the same line as well as
+    // on another, since the planted call carries both ids at once.
+    const ddl = new Map([
+      [
+        'src/renderer.ts',
+        { patterns: ['raw-qualify'], why: 'a fixture renderer that cannot reach the choke' },
+      ],
+    ])
+    write(
+      'src/renderer.ts',
+      'const a = qualifyBackofficeTable(schema, table)\n' +
+        "const b = qualifyBackofficeTable('backoffice', table)\n"
+    )
+    state = readPackage(pkg)
+    say(
+      "an entry for ISO-12's call does NOT excuse ISO-10's literal in the same file",
+      judge(state, ddl).violations.some(
+        (v) => v.rel === 'src/renderer.ts' && v.id === 'qualify-literal' && v.line === 2
+      ),
+      JSON.stringify(judge(state, ddl).violations)
+    )
+    say(
+      'and the legitimate call one line above it is still excused, so the renderer is not made unwritable',
+      !judge(state, ddl).violations.some(
+        (v) => v.rel === 'src/renderer.ts' && v.id === 'raw-qualify'
+      ),
+      JSON.stringify(judge(state, ddl).violations.map((v) => `${v.id}:${v.line}`))
+    )
+    rmSync(join(pkg, 'src', 'renderer.ts'), { force: true })
 
     write('src/excused.ts', 'const schema = getConfig().backofficeSchemaName\n')
     state = readPackage(pkg)

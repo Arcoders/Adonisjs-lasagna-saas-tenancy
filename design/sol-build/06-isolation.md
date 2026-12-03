@@ -1463,6 +1463,29 @@ is this block's literal plus ISO-12's two spellings, so there is one scan over t
 spellings and not two, because a second scan over the same files would be the second statement this
 block exists to prevent.
 
+**A fifth literal use joined the pattern set on 2026-12-03, and it is here because sharing one scan
+with ISO-12 had a cost nobody had measured.** The paragraph above is still the right arrangement and
+the thing it got wrong is that two invariants can want two different rules at one SPELLING.
+`qualifyBackofficeTable(` is ISO-12's pattern, so a module that legitimately qualifies by hand
+carries a declared row for it, and five of sol's own modules do: the choke, the ledger writer and the
+three renderers whose DDL a migration runs with no configuration to read. A literal schema handed to
+that same call is not ISO-12's defect at all, it is this block's, and it was excused in all five
+files by the rows written for the other one. Measured by planting, not derived: both renderers in
+`src/audit/unpublished/immutability_trigger_ddl.ts` were given `qualifyBackofficeTable('backoffice',
+table)` and the scan exited 0 over 535 files with the same summary line as a clean tree, because
+`schema` needs a `:`, an `=` or a `"backoffice".` prefix and `quoted-schema` needs the schema quoted
+the way the engine quotes it. So the set gains the name handed to sol's own qualifier as a literal
+ARGUMENT, keyed on the first argument alone since the second is legitimately a relation name, and it
+carries no exclusion row anywhere, because no legitimate caller in this package passes a literal
+schema. The repair M13 of `_evidence/round-2026-11-03/kill-iso10-mutants.mjs` named for this was to
+NARROW ISO-12's pattern instead, which would have removed three of those rows; that was declined,
+because ISO-12's mechanism names the pattern and what it buys today is the ratchet that makes a sixth
+hand-qualifying caller red, and the rows were only worth removing because they were blinding. The
+mutant is un-withdrawn and points at the down renderer, whose statements no spec reads, so the scan
+is its only oracle. **The same collapse one level out is what the exclusion table was repaired for on
+2026-12-01**, an entry covering every pattern in the file it named; scoping an entry cannot separate
+what one pattern id has merged, which is the part worth carrying.
+
 *Additive or breaking.* Additive to the published surface. Behavioural for a new install's generated
 migration only, since an applied migration is a table state this changes nothing about.
 
