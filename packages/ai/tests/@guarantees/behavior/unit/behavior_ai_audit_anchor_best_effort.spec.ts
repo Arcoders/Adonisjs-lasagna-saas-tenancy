@@ -55,8 +55,16 @@ test.group('behavior: AI audit anchoring is best-effort', () => {
       getDestinations: async () =>
         registryOf({
           name: 'siem',
-          write(entry) {
+          async write(entry) {
             received.push(entry)
+            // WRM-06: a destination ANSWERS now. The receipt is what the kernel's contract requires
+            // and what this package's fan-out reads to decide whether the row is off the box, so a
+            // fake that returned nothing would no longer be a healthy destination.
+            return {
+              kind: 'accepted' as const,
+              through: { chain: { kind: 'platform' as const }, seq: '1', checksum: 'c'.repeat(64) },
+              remote: { id: 'remote-1' },
+            }
           },
         }),
       runExtension: runNow,

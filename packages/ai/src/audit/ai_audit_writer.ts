@@ -20,7 +20,7 @@ import {
   type SourceMac,
 } from './audit_seam.js'
 import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
-import type { AuditLogEntry } from '@adonisjs-lasagna/sol/audit'
+import type { AuditLogDestination, AuditLogEntry } from '@adonisjs-lasagna/sol/audit'
 
 /**
  * The append-only AI audit writer. Every chat / embedding /
@@ -47,14 +47,31 @@ export interface AuditDb {
 }
 
 /** One host audit destination (the kernel `AuditLogDestination` surface, narrowed). */
-export interface AuditAnchorDestination {
-  readonly name: string
-  write(entry: AuditLogEntry): Promise<void> | void
-}
+/**
+ * A host audit destination, which is the KERNEL's contract under this package's name rather than a
+ * second declaration of it.
+ *
+ * IT WAS A COPY UNTIL 2026-12-02 AND THE COPY WAS `13-audit-worm.md`'s WRM-06 FORK. This file
+ * declared `{ readonly name: string; write(entry: AuditLogEntry): Promise<void> | void }`, the
+ * kernel's v1 destination shape written out again, with its own docblock calling itself a narrowing;
+ * `boot/ai_provider.ts` then assigned sol's real `AuditLogDestinationRegistry` into it. So a change
+ * to the kernel's contract could not reach this package through a type, and WRM-06's change is
+ * exactly that: `write` returns an `AuditSinkReceipt` now, and the structural assignment stopped
+ * compiling, which is how the copy was found. An alias tracks the contract instead, so the next
+ * change arrives as a compile error here rather than as a shape that silently diverges.
+ */
+export type AuditAnchorDestination = AuditLogDestination
 
-/** The host audit destination registry (the kernel `AuditLogDestinationRegistry`, narrowed). */
+/**
+ * The host audit destination registry, narrowed to the one method this writer calls.
+ *
+ * THE NARROWING STAYS AND IS NOT THE FORK. What WRM-06 forbids outside sol is a second declaration
+ * of the destination CONTRACT, and a read-only view of `list()` is not one: it exists so this module
+ * does not value-import the kernel's registry class, which would drag its container binding into a
+ * writer that must stay constructible in a bare process. The member type is the kernel's.
+ */
 export interface AuditAnchorRegistry {
-  list(): readonly AuditAnchorDestination[]
+  list(): readonly AuditLogDestination[]
 }
 
 export interface AiAuditWriterDeps {
@@ -911,15 +928,43 @@ export default class AiAuditWriter {
     let failed = 0
     let timedOut = 0
     for (const result of settled) {
-      if (result.status !== 'rejected') continue
+      if (result.status === 'rejected') {
+        failed += 1
+        // The DEADLINE split is derivable rather than invented: the kernel's `executeExtension`
+        // rethrows a distinguishable `ExtensionTimeoutError`, and a name match is what this module
+        // can read without value-importing the eager core barrel.
+        if (isTimeoutRejection(result.reason)) timedOut += 1
+        continue
+      }
+      // A DESTINATION THAT ANSWERED AND DID NOT ACCEPT THE ROW HAS NOT ANCHORED IT, which is the
+      // next layer of the defect the comment above records. Counting a fulfilled promise as a
+      // success was correct while `write` returned `void`, because there was nothing else to read;
+      // `13-audit-worm.md`'s WRM-06 gives it a receipt, so a remote that REFUSED the row and one
+      // that stored it are different values and folding them together here would throw away the
+      // control the kernel just added, one package over. `deferred` counts as failed too, for this
+      // function's own purpose: it reports whether the row is off the box, and a row waiting for a
+      // retry is not.
+      if (receiptAccepted(result.value)) continue
       failed += 1
-      // The DEADLINE split is derivable rather than invented: the kernel's `executeExtension`
-      // rethrows a distinguishable `ExtensionTimeoutError`, and a name match is what this module
-      // can read without value-importing the eager core barrel.
-      if (isTimeoutRejection(result.reason)) timedOut += 1
     }
     return { attempted: destinations.length, failed, timedOut }
   }
+}
+
+/**
+ * Whether a destination's answer says the row reached the remote.
+ *
+ * IT READS THE VALUE STRUCTURALLY AND DOES NOT IMPORT THE KERNEL'S PARSER, which is a deliberate
+ * narrowness rather than a duplicate: `parseAuditSinkReceipt` decides WHICH non-acceptance a
+ * malformed answer is, and this function needs one bit, did it land. A host on plain JavaScript can
+ * still return anything, so the test is positive rather than negative: only an object whose `kind`
+ * is exactly `accepted` counts, and `undefined` or a string or a missing kind all read as not
+ * anchored, which is the fail-closed direction for a counter an operator alerts on.
+ */
+function receiptAccepted(value: unknown): boolean {
+  return (
+    value !== null && typeof value === 'object' && (value as { kind?: unknown }).kind === 'accepted'
+  )
 }
 
 /**

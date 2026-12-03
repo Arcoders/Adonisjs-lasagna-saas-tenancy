@@ -12,7 +12,10 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
-export const AUDIT_CONTRACT_VERSION = 1;
+export const AUDIT_CONTRACT_VERSION = 2;
+
+// @public
+export const AUDIT_SINK_REJECTIONS: readonly ["unreachable", "refused-by-remote", "unauthorized", "malformed-receipt"];
 
 // @public
 export type AuditActorType = 'admin' | 'system' | 'ai';
@@ -30,13 +33,12 @@ export interface AuditLogDestination {
     // (undocumented)
     readonly name: string;
     // (undocumented)
-    write(entry: AuditLogEntry): Promise<void> | void;
+    write(entry: AuditLogEntry): Promise<AuditSinkReceipt>;
 }
 
 // @public
 export class AuditLogDestinationRegistry extends ExtensionRegistry<string, AuditLogDestination> {
     list(): readonly AuditLogDestination[];
-    // (undocumented)
     register(destination: AuditLogDestination): this;
     // (undocumented)
     protected get surfaceContractVersion(): number;
@@ -98,6 +100,22 @@ export class AuditLogService {
     listForTenant(scope: ActiveTenantScope, page?: number, limit?: number, range?: AuditLogRange): Promise<TenantAuditLogPage>;
     log(options: LogOptions): Promise<AuditLogRow>;
 }
+
+// @public
+export type AuditSinkReceipt = {
+    readonly kind: 'accepted';
+    readonly through: WormAnchor;
+    readonly remote: RemoteAnchorRef;
+} | {
+    readonly kind: 'rejected';
+    readonly reason: AuditSinkRejection;
+} | {
+    readonly kind: 'deferred';
+    readonly retryAfterMs: number;
+};
+
+// @public
+export type AuditSinkRejection = (typeof AUDIT_SINK_REJECTIONS)[number];
 
 // @public
 export interface AuditStreamOptions extends AuditLogRange {
@@ -264,6 +282,9 @@ export interface LogOptions {
 }
 
 // @public
+export function parseAuditSinkReceipt(value: unknown): AuditSinkReceipt;
+
+// @public
 export function parseCanonicalFormat(raw: unknown): {
     readonly kind: 'known';
     readonly value: CanonicalFormat;
@@ -345,6 +366,12 @@ export type PlatformRefusal = (typeof PLATFORM_REFUSALS)[number];
 
 // @public
 export function refuseChainConstraintShape(verdict: ChainConstraintVerdict, table: string, throwing: (message: string) => never): void;
+
+// @public
+export interface RemoteAnchorRef {
+    readonly at?: string;
+    readonly id: string;
+}
 
 // @public
 export function renderAuditChainInstall(runtimeRoles?: readonly string[]): readonly string[];

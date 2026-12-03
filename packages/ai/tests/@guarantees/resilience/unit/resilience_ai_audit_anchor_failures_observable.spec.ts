@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/sol/types'
 import type { RunExtension } from '@adonisjs-lasagna/sol/sdk'
+import type { AuditSinkReceipt } from '@adonisjs-lasagna/sol/audit'
 import AiAuditWriter, {
   type AuditAnchorDestination,
   type AuditAnchorRegistry,
@@ -103,7 +104,7 @@ test.group('resilience: a broken audit destination is counted, not swallowed', (
               throw new Error('siem said no')
             },
           },
-          { name: 'worm', write: () => new Promise<void>(() => {}) }
+          { name: 'worm', write: () => new Promise<AuditSinkReceipt>(() => {}) }
         ),
       runExtension: runLikeExtension,
     })
@@ -173,7 +174,17 @@ test.group('resilience: a broken audit destination is counted, not swallowed', (
     const env = fakeAuditEnv()
     const writer = new AiAuditWriter({
       ...env.deps,
-      getDestinations: async () => registryOf({ name: 'siem', write: async () => {} }),
+      getDestinations: async () =>
+        registryOf({
+          name: 'siem',
+          // WRM-06: a HEALTHY destination is one that returns an `accepted` receipt. Before the
+          // receipt existed, "healthy" and "answered nothing" were the same fake.
+          write: async () => ({
+            kind: 'accepted' as const,
+            through: { chain: { kind: 'platform' as const }, seq: '1', checksum: 'c'.repeat(64) },
+            remote: { id: 'remote-1' },
+          }),
+        }),
       runExtension: runLikeExtension,
     })
 
@@ -210,7 +221,7 @@ test.group('resilience: a broken audit destination is counted, not swallowed', (
         registryOf({
           name: 'siem',
           write: () =>
-            new Promise<void>((_resolve, reject) => {
+            new Promise<AuditSinkReceipt>((_resolve, reject) => {
               setTimeout(() => reject(new Error('siem said no')), 20)
             }),
         }),

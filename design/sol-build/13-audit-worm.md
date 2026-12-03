@@ -498,6 +498,32 @@ sink rather than use it: `AiAuditReplicationSink` in the AI package's gateway se
 AuditSinkRejection } | { kind: 'deferred'; retryAfterMs: number }`, and `AUDIT_CONTRACT_VERSION` goes
 to `2`.
 
+**LANDED 2026-12-02, AND THE MUTANT FOUND THIS BLOCK WRONG ABOUT ITS OWN RUNTIME CONTROL.** The
+Mechanism field below says "`assertRegistrable`'s contract-version check refuses a destination
+declaring `1` at runtime for a host that is not type-checked", and it does not: `assertContractCompat`
+fails a declared version NEWER than the surface and **warns** on an older one, for the reason
+`sdk/contract_version.ts` gives in its own docblock, that the surface may have changed under an older
+extension which still runs degraded. The invariant's second mutant asked for the refusal, was planted,
+and came back GREEN, which is how the claim was found. The refusal is real now and it is an **override
+on this surface**, in `register`, with the argument written there: a MAJOR bump is the statement that
+the signature is incompatible, so a v1 destination returns `void`, cannot answer on any host, and
+admitting it with a warning means every row it is handed is reported as a malformed receipt for the
+life of the process. The shared rule is deliberately NOT changed, because `compareContractVersion` is
+published and reaches the isolation registry and the plugin API for a reason that is this surface's
+alone. An **undeclared** version stays a warning, also deliberately: refusing it would refuse a sink
+that returns a perfectly good receipt, and what catches one that does not is the parser below.
+
+**AND THE PARSER VALIDATES EVERY WRITE WHERE THIS BLOCK ASKS FOR THE FIRST ONE.** The field below says
+"the first write from each destination is therefore probed for a receipt shape", which costs one
+`typeof` per destination rather than per row. What landed checks every receipt, because a first-write
+probe cannot see the case that matters: a sink returning a well-formed receipt once and garbage
+afterwards passes the probe and is then read as `undefined.kind` for the life of the process, which is
+the exact silence the receipt exists to remove. The cost is a handful of property reads on a path that
+already awaited a network write under `executeExtension`'s timeout, so the cheaper version buys
+nothing measurable and gives up the case it was for. An `accepted` receipt is checked down to its
+anchor and its remote id, since folding a receipt that claims acceptance with no usable position into
+success would reintroduce the swallow one field in.
+
 *Altitude.* Replaces two forks and prevents the third. This is WRM-01's altitude argument one surface
 over, and the evidence is the same shape: two satellites independently rejected the published surface
 for the same reason, which is not two mistakes, it is one missing member on a return type. The
@@ -541,6 +567,36 @@ are the point. No anchor advances, so an off-box anchor that was never acknowled
 mistaken for one that was, and a high-severity Isthmus event fires per discipline rule six. The
 `deferred` member exists so a rate-limited remote is not reported as a rejection, which would be two
 paths and one status again.
+
+**THE SPLIT BETWEEN THE TWO ISTHMUS ROWS IS A DECISION THIS FIELD DOES NOT MAKE, taken 2026-12-02.**
+It asks for a high-severity event on a rejection and for the malformed case to have "its own metric",
+and what landed is ONE row for every answer that is not acceptance, `audit.sink_rejected`, carrying
+the reason in its metadata, plus a SEPARATE row for `deferred`. The reason is this field's own:
+`malformed-receipt` is a MEMBER of `AUDIT_SINK_REJECTIONS` rather than a fourth path, so a row of its
+own would turn one question, did this destination take the row, into two counters an operator has to
+add up, while `deferred` is not a rejection at all and an operator alerting on refused rows must not
+be woken by a throttle. `audit.sink_deferred` is `info` rather than `high` for the same reason, and it
+is emitted at all because sol advances no anchor for a deferral, so a chain of them is an off-box copy
+quietly falling behind.
+
+**AND SOL ADVANCES NO ANCHOR TODAY, which is measured rather than assumed.** Nothing in
+`packages/sol/src` holds a replication checkpoint, so `through`'s consumer is a host's or a
+satellite's. The field is still not decoration: leaving it out until sol had a checkpoint would break
+this surface twice, once for the receipt and once for the field a checkpoint needs. What sol does with
+the member is refuse to read a non-`accepted` receipt as success and report which one it got.
+
+**THE SURFACE HAD NO BEHAVIOURAL WITNESS IN THIS PACKAGE AT ALL, measured the same day.**
+`packages/sol/tests` held no spec naming `AuditLogDestination`, `AuditLogDestinationRegistry` or the
+fan-out, so a published extension surface a host wires its observability into was carried,
+typechecked and read by no test, which is the same hole the WORM writer had at the opening of this
+wave and has the same cause: wave 2's carry subject never included test files. **What that bullet
+said next was that the break therefore reached nothing in this repository, and the build refuted it
+the same hour**: see the fix order's re-point, where the correction belongs. The fan-out's own
+branches needed `reportSinkReceipt` to be EXPORTED to be reachable
+at all, because `#fanOut` resolves the registry through `app.container.make` and returns early in a
+unit process; that is WRM-04's `appendBypassRow` decision applied again, and a seam on the container
+was refused for the same reason, that it puts a test-only door in front of the one resolution whose
+failure must stay silent.
 
 *Mutant.* Register a destination whose `write` returns `void`: compile error. Null mutant: the same
 destination returning an `accepted` receipt registers. Runtime mutant, because a host may be plain
@@ -1602,7 +1658,30 @@ first cannot extend a scan a later wave introduces. **Re-pointed 2026-12-01 in t
 contract version is already published at `1`, so the MAJOR bump is one break and not the second of
 two. There are no two satellite forks to delete, because `packages/crypto` and Conto are not in this
 tree and the AI satellite's sinks are a different surface, six per-domain `append(event)` writers
-into its own chain rather than a registry of off-box destinations. And both clauses land in one wave,
+into its own chain rather than a registry of off-box destinations.
+
+**THE SECOND SENTENCE OF THAT RE-POINT WAS WRONG AND THE COMPILER SAID SO ON 2026-12-02, which makes
+it the sharpest thing WRM-06 measured.** There WAS a fork to delete and it was in the AI satellite:
+`packages/ai/src/audit/ai_audit_writer.ts` declared `AuditAnchorDestination` as
+`{ readonly name: string; write(entry: AuditLogEntry): Promise<void> | void }`, the kernel's v1
+destination contract written out again, exposed as `list(): readonly AuditAnchorDestination[]` under
+a docblock calling itself "the kernel `AuditLogDestinationRegistry`, narrowed", while
+`boot/ai_provider.ts:657` assigned the kernel's REAL registry into it. The re-point's scan looked for
+the writer, the checksum, the verdict and the relation name, which are four names, and this is a
+fifth; it is also a different surface from the six `append(event)` writers, which is what made the
+sentence read as covering it. What found it is `npm run build:all` failing in the AI package the
+moment the kernel's return type changed, which is this invariant's whole altitude argument arriving
+as a build error rather than as prose: a structural copy cannot track a contract, so a change to the
+contract either breaks it loudly or diverges from it quietly, and only the first of those is worth
+having. The fork is an ALIAS to the kernel's type now, in the same commit, which is where WRM-06's
+Additive-or-breaking field says the deletion belongs; `AuditAnchorRegistry` keeps its narrowing to
+`list()`, because a read-only view is not a second registry and the reason for it stands, that
+value-importing the kernel's registry class would drag a container binding into a writer the request
+path loads. **And the satellite's fan-out was counting a refusal as a successful anchor**, which was
+correct while `write` returned `void` and would have thrown away the control this invariant adds one
+package over, so it counts a non-`accepted` receipt as failed. Four fakes in two AI specs answered
+nothing and now answer a receipt, which is the same break reaching the only place in this repository
+that could see it. And both clauses land in one wave,
 this one, so the ordering between them is internal: the registry clause is written first and the
 checksum clause joins the same scan, with the AI chain's declared row beside them.
 
@@ -1735,7 +1814,17 @@ readers in sol are named in WRM-05's mechanism.
   the assertion that the two scans in this document do not fight.
 - A destination whose `write` returns `void` does not compile, one declaring
   `AUDIT_CONTRACT_VERSION` `1` is rejected at registration, and a plain-JavaScript sink returning
-  `undefined` records a malformed receipt on first write rather than advancing an anchor.
+  `undefined` records a malformed receipt on first write rather than advancing an anchor. **Met
+  2026-12-02, and the middle clause was FALSE of the mechanism this document named for it.** The
+  compile half is three `@ts-expect-error` claims in `audit_sink_types.spec.ts`, which is the only
+  form of that test that cannot rot, since a directive over a line that compiles is itself an error.
+  The registration half needed a refusal to be BUILT: the shared contract rule warns on an older
+  declared version rather than failing, so the mutant came back green and the refusal is now an
+  override in `register` with its argument there. The third half is the parser, which checks every
+  write and not the first, and whose malformed answer is a member of the rejection vocabulary rather
+  than a fourth path. **One acceptance this line does not ask for and the landing needed**: the
+  surface had no behavioural witness in this package at all, so `audit_sink_receipt.spec.ts` is the
+  first spec in `packages/sol/tests` to name `AuditLogDestination` or its registry.
 - Constructing `WormLedgerWriterDeps` without `activeScope` does not compile; an append under
   `{ kind: 'unscoped' }` with no acknowledgement flag is refused with
   `guard.worm_unscoped_append_refused` emitted; an append under `{ kind: 'bypass' }` is written with
@@ -1887,8 +1976,14 @@ readers in sol are named in WRM-05's mechanism.
   unscoped refusal turned into a pass, the emission deleted while the refusal stayed, `bypass` joined
   to the refused arm, the scoped comparison dropped, the seam's four questions reordered so the
   tenant is asked before the bypass, and `isCanonicalWormSeam` judged by name. Two of the seven are
-  killed by the scan alone and five by a test named in the plant script. WRM-01, WRM-03, WRM-05 and
-  WRM-06 have none.
+  killed by the scan alone and five by a test named in the plant script. **WRM-06 has eight as of the
+  same day**: the carried `void` signature restored, which dies by the typecheck because the compile
+  claims' directives go unused AND the null arm stops compiling; the contract version left at `1`,
+  which dies twice; the older-version refusal dropped; the parser trusting whatever a sink returned;
+  an `accepted` receipt taken at its word with no anchor; a deferral reported as a rejection; the
+  rejection emission deleted while the verdict stays; and the declared fork's ledger row renamed,
+  which fires BOTH of that ledger's directions at once, the undeclared fork and the row standing over
+  nothing. WRM-01, WRM-03 and WRM-05 have none.
 - The claim that the AI package's fork "at least accepts a checkpoint seed" is taken from the
   inventory and was not re-read.
 - **WRM-01 to WRM-04 were written before the demand ledger was routed, and at that moment five rows this
@@ -1899,11 +1994,12 @@ readers in sol are named in WRM-05's mechanism.
   ordering is worth a reader's attention rather than being tidied away, because the first four
   invariants were derived from reading core and the last five were derived from what two satellites
   said they needed, and those are different evidence with different failure modes.
-- **Nothing in WRM-05 to WRM-09 was compiled, run or measured, AND THE SET IS NOW WRM-05 AND WRM-06
-  as of 2026-12-02.** WRM-08 left it that day, WRM-09 left it with `c0c40d3`, which planted seven
-  mutants over it, and WRM-07 left it with the commit that landed the seam, which planted seven of
-  its own. For WRM-05 and WRM-06 the sentence stands: every anchor in them is
-  the demand ledger's or the conto context pack's, carried forward, and the mechanisms are proposals
+- **Nothing in WRM-05 to WRM-09 was compiled, run or measured, AND THE SET IS NOW WRM-05 ALONE as of
+  2026-12-02.** WRM-08 left it that day, WRM-09 left it with `c0c40d3`, which planted seven mutants
+  over it, WRM-07 left it with the commit that landed the seam, which planted seven of its own, and
+  WRM-06 left it with the commit that landed the receipt, which planted eight and found this document
+  wrong about its own runtime control. For WRM-05 the sentence stands: every anchor in it is the
+  demand ledger's or the conto context pack's, carried forward, and the mechanisms are proposals
   whose mutants nobody has planted. **WRM-08's two owed `tsc` checks are done and one of them
   refuted the reason it was asked for.** The `as const satisfies Record<keyof WormLedgerEntry,
   ChecksumDisposition>` compiles and its literal `kind` values do survive the `satisfies`, so the
@@ -1950,7 +2046,24 @@ readers in sol are named in WRM-05's mechanism.
   objects. What the receipt forbids is the silent one, and what catches the lying one is
   reconciliation against the remote, which this document does not specify. WRM-06's anti-fork scan clause
   also has no subject until a satellite package exists beside sol, so it cannot go red before that
-  wave, which is the same limit WRM-05's scan carries.
+  wave, which is the same limit WRM-05's scan carries. **THE SECOND HALF OF THAT IS NO LONGER TRUE
+  AND WAS MEASURED ON 2026-12-02.** Four satellites exist beside sol, so the clause is checkable
+  rather than hypothetical. `check-no-audit-forks.mjs` carries it with WRM-01's checksum clause, one
+  file as the fix order asks, and WRM-01's clause finds exactly one fork, the declared row in
+  `packages/sol/audit-forks.debt.json`. **Clause 1 found its subject on the day it landed, and it
+  took TWO repairs to the gate before it could see it, neither of which its own self-test caught.**
+  The fork is the one the fix order's re-point is corrected for above. First, the clause recognised
+  `Array<T>`, `Record<K, T>` and the other generic spellings and NOT `T[]`, which is the commoner
+  form in this corpus and the one the real fork used, so it reported nothing over 664 files and read
+  as "no satellite forks this contract". Second, and worse, the ledger was keyed by FILE while its
+  rows carry a `clause` field: the one row, admitted for clause 2 on `ai_audit_writer.ts`, silently
+  excused clause 1 in that same file, which is the file clause 1's violation was sitting in. So the
+  gate would have reported nothing about the one fork this invariant is about, in the one file it had
+  a row for, and a self-test case asserted that behaviour as if it were intended. The exemption is
+  per (file, clause) now, which is the correction ISO-10's ledger took on 2026-12-01 for the same
+  reason in the same words, and the repaired clause was watched going red on the fork before it was
+  repaired in the tree. The limit that survives is the one both invariants state and no scan can fix:
+  both clauses are name-shaped, so a chain calling its fields `digest` and `ancestor` is invisible.
 - **WRM-07 removes the omission and does not remove the echo.** A required seam cannot be left unwired, and
   a host can still answer `{ kind: 'scoped' }` with the row's own tenant, which makes the writer's
   comparison compare a value against itself: inert-guard form two, reproducing the anchor's "absent

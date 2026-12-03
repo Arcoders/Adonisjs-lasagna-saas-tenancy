@@ -541,6 +541,67 @@ export const ISTHMUS_REGISTRY = [
     reviewed: '2026-12-02',
     nextReview: '2027-06-02',
   },
+  {
+    // WRM-06'S REPORTED OUTCOME, AND THE REASON IT IS A ROW RATHER THAN A LOG LINE. The carried
+    // fan-out awaited `destination.write(entry)` and read only whether the promise rejected, which
+    // was all a `Promise<void> | void` could tell it: a sink whose remote REFUSED the row and a sink
+    // that stored it were the same outcome. The receipt makes them different values, and this row is
+    // what makes the difference reach an operator: an off-box anchor that was never acknowledged can
+    // no longer be mistaken for one that was, which is the whole of WRM-06's fail posture.
+    //
+    // `malformed-receipt` ARRIVES THROUGH THIS ROW AND NOT A SECOND ONE, with the reason in the
+    // metadata, because it IS a member of `AUDIT_SINK_REJECTIONS`: a plain-JavaScript sink returning
+    // `undefined` has not accepted the row, and giving it a row of its own would make one question,
+    // "did this destination take it", into two counters an operator has to add up. The invariant asks
+    // for "its own metric" and the metadata field is that, on one event an operator can alert on.
+    //
+    // `failMode: 'open'` AND THAT IS DECISION ONE. A rejected receipt does not fail the request that
+    // produced the row: an audit write that fails its own request converts an observability control
+    // into an availability risk, and the canonical database row is already written before any
+    // destination is called. What the rejection costs is the off-box copy, which is exactly what
+    // this event says.
+    id: 'audit.sink_rejected',
+    pillar: 'audit',
+    bugClass: 'unacknowledged-audit-sink',
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:audit:sink:rejected',
+    severity: 'high',
+    evidence: {
+      kind: 'invariant',
+      ref: 'a destination that did not accept the row reports WHY, over a closed rejection vocabulary, so a remote that refused it is distinguishable from one that stored it and from one that returned something that is not a receipt',
+    },
+    guardFile: 'src/audit/audit_log_service.ts',
+    reviewed: '2026-12-02',
+    nextReview: '2027-06-02',
+  },
+  {
+    // THE MEMBER THAT EXISTS SO A RATE LIMIT IS NOT REPORTED AS A REFUSAL. WRM-06's `deferred` is
+    // not a rejection: a remote saying "come back in 30 seconds" has not refused the row, and
+    // folding it into the row above would be two paths and one status again, which is the R6 shape
+    // this bundle counts 75 instances of in the old core. It is a separate row rather than a reason
+    // on the one above for the same argument read in the other direction: an operator alerting on
+    // refused rows does not want to be woken by a throttle.
+    //
+    // `info` AND NOT `high`, because nothing is wrong yet: the host's retry reads `retryAfterMs` and
+    // the canonical row is already written. What makes the event worth emitting at all is that sol
+    // advances no anchor for it, so a chain of deferrals is an off-box copy quietly falling behind,
+    // and the count is how that becomes visible before it becomes a gap.
+    id: 'audit.sink_deferred',
+    pillar: 'audit',
+    bugClass: 'unacknowledged-audit-sink',
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:audit:sink:deferred',
+    severity: 'info',
+    evidence: {
+      kind: 'invariant',
+      ref: 'a destination that asked to be retried is reported as deferred and never as a rejection, and no anchor advances for it, so a throttled remote falling behind is a count rather than a silence',
+    },
+    guardFile: 'src/audit/audit_log_service.ts',
+    reviewed: '2026-12-02',
+    nextReview: '2027-06-02',
+  },
 ] as const satisfies readonly IsthmusRegistryEntryShape[]
 
 /** Compile-time id union: emitIsthmusEvent(id) cannot reference an unregistered guard. */

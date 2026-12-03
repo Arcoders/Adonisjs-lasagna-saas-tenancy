@@ -3,6 +3,8 @@ import AuditLogDestinationRegistry, {
   type AuditLogEntry,
 } from './audit_log_destination_registry.js'
 import { executeExtension } from '../sdk/execute_extension.js'
+import { emitIsthmusEvent } from '../isthmus/audit.js'
+import { reportSinkReceipt } from './unpublished/sink_receipt_report.js'
 import { getConfig } from '../config.js'
 import { withBackofficeRls } from '../isolation/row_scope.js'
 import { acrossTenants } from '../models/across_tenants.js'
@@ -230,20 +232,36 @@ export default class AuditLogService {
       createdAt: row.createdAt,
     }
 
+    const destinations = registry.list()
     const results = await Promise.allSettled(
-      registry.list().map((destination) =>
+      destinations.map((destination) =>
         executeExtension(async (run) => run.complete(await destination.write(entry)), {
           label: `audit:${destination.name}`,
           timeoutMs: DESTINATION_TIMEOUT_MS,
         })
       )
     )
+
+    let rejected = 0
+    let deferred = 0
+    let malformed = 0
+    for (const [index, result] of results.entries()) {
+      const destination = destinations[index]
+      if (destination === undefined || result.status === 'rejected') continue
+      const receipt = reportSinkReceipt(destination.name, row, result.value)
+      if (receipt.kind === 'deferred') deferred += 1
+      else if (receipt.kind === 'rejected') {
+        rejected += 1
+        if (receipt.reason === 'malformed-receipt') malformed += 1
+      }
+    }
+
     const failed = results.filter((r) => r.status === 'rejected').length
-    if (failed > 0) {
+    if (failed > 0 || rejected > 0 || deferred > 0) {
       const logger = await lazyLogger()
       logger?.warn(
-        { action: row.action, failed, total: results.length },
-        'audit.log: some destinations failed (the canonical DB row is unaffected)'
+        { action: row.action, failed, rejected, deferred, malformed, total: results.length },
+        'audit.log: some destinations did not accept the row (the canonical DB row is unaffected)'
       )
     }
   }

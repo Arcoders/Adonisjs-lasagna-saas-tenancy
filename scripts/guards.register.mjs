@@ -520,6 +520,25 @@ export const REGISTER = [
     why: "runs every mutant campaign's --dry-run and holds the thirteen against a floor, so a campaign that has stopped measuring what it names is a red run rather than a line somebody reads. 32 self-test cases, and the three campaigns of 2026-10-31 gained the flag in the same commit",
   },
   {
+    file: 'check-no-audit-forks.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // ADDED RATHER THAN FLIPPED, AND THE COMMENT TWO SECTIONS DOWN SAID WHY IN ADVANCE. No document
+    // of the bundle writes a filename for this scan: WRM-01's mechanism says "a source scan" and
+    // WRM-06's says "a second clause on the scan WRM-01's wave introduces". So `65bcadb` deliberately
+    // left it with no AWAITED row, on ABI-03's precedent that a register inventing a name the design
+    // never wrote is holding nothing against it, and recorded that the row would arrive ACTIVE in the
+    // commit that chose the name. This is that commit.
+    //
+    // ITS LEDGER HAS A ROW ON THE DAY IT LANDS AND THAT IS THE DESIGN. WRM-01's deletion half went to
+    // wave 10 by the user's decision of 2026-12-01, on a measurement that reversed the altitude
+    // argument: the AI satellite's chain is the STRONGER of the two implementations, with eight
+    // invariants closed over it that sol's primitive does not carry, so deleting it here would delete
+    // the better one. The row makes that deferral visible instead of making the gate quiet, and the
+    // ledger is held in both directions so it only shrinks.
+    why: "WRM-06's and WRM-01's anti-fork scan, two clauses over `packages/` with sol excluded. Clause 1: no COLLECTION of audit destinations, meaning a Map, Set, array or Record of a member shape whose `write` takes an audit entry. The collection half is the whole distinction and it is the fix order's: a satellite is entitled to IMPLEMENT sol's published destination contract, and what WRM-06 forbids is a second REGISTRY of them, so a lone `write(entry: AuditLogEntry)` passes and a collection of that shape does not. Clause 2 is WRM-01's: no function computing a checksum over a previous-checksum parameter, in camelCase or snake_case, long or short. 16 self-test cases including both ledger directions. MEASURED ON ITS FIRST RUN over 664 files: clause 1 finds NOTHING, which is checkable rather than hypothetical now that four satellites exist, because the AI satellite's sinks are six per-domain `append(event)` writers into its own chain rather than a registry of off-box destinations; clause 2 finds exactly one, `packages/ai/src/audit/ai_audit_writer.ts`, which is the declared row. What it cannot do is what both invariants say: the clauses are name-shaped, so a chain calling its fields `digest` and `ancestor` is invisible, and neither clause is what stops a fork. Removing the reason to fork is, and these make the cheap version of it visible",
+  },
+  {
     file: 'check-worm-writer-scope-seam.mjs',
     state: ACTIVE,
     selfTest: true,
