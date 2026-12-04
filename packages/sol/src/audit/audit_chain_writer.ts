@@ -72,7 +72,8 @@ export default class AuditChainWriter {
       append: auditAppendFunction(deps.schemaName),
       chains: auditChainsFunction(deps.schemaName),
       tenantOf: (row) => row.tenantId,
-      canonical: (format, row, chain, seq) => canonicalAuditChainFields(format, { ...row, chain, seq }),
+      canonical: (format, row, chain, seq) =>
+        canonicalAuditChainFields(format, { ...row, chain, seq }),
       canonicalFromDb: (format, db, chain) =>
         canonicalAuditChainFields(format, canonicalAuditChainSourceFromDb(db, chain)),
       entryOf: (row, position) => ({ ...row, ...position }),

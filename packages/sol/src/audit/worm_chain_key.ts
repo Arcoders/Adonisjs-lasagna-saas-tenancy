@@ -18,6 +18,14 @@ import { assertNever } from '../sdk/assert_never.js'
  * not know which chain this is". That is `01-diagnosis.md`'s condition two taken out of a unique
  * index: the absence was being represented by the same thing as an answer.
  */
+// @sol-invariant WRM-10 exhaustive
+// WRM-10's closed value, which is the catalogue's second construct: the union has no member for "no
+// chain" and `renderChainKey` below is the one place a key becomes bytes, so a third chain kind stops
+// compiling at that `switch` rather than rendering as `undefined` into a `NOT NULL` column. The marker
+// arrives with wave 8's record and not with the commit that wrote this file, which is the row's own
+// lesson landing on the row: `anchor-debt.json` said "a file this wave writes" while the wave had
+// already written it, and a debt row cannot tell a path waiting for a step from a path waiting for a
+// marker nobody placed.
 export type WormChainKey =
   | { readonly kind: 'tenant'; readonly tenantId: string }
   | { readonly kind: 'platform' }
@@ -51,6 +59,7 @@ export function renderChainKey(chain: WormChainKey): string {
       return assertNever(chain, 'WORM chain key')
   }
 }
+// @sol-invariant-end WRM-10
 
 /**
  * The chain a row joins, derived from the tenant the row names and from NOTHING ELSE.

@@ -134,6 +134,21 @@ export const PROVENANCE_WINDOW = 400
  */
 export const NO_CLOSING_ROUND = [
   {
+    record: 'WAVE-8-2026-12-04-the-audit-floor.md',
+    reason:
+      'THE SECOND ROW HERE FOR A REASON OTHER THAN PREDATING THE RULE, under the same standing ' +
+      'decision of 2026-11-07 the row below it records, and its own section F says so rather than ' +
+      'leaving it to this field. What is worth a reader weighing is that this wave\'s substitute is ' +
+      "WEAKER than wave 5's and the record states it: wave 5 committed a campaign of 38 mutants, and " +
+      'wave 8 committed NONE. Sixty-five plants are counted in the messages of nine of its nineteen ' +
+      'commits and five more commits plant without a total, every one applied, watched, restored and ' +
+      'watched again, and not one of them is in the tree, which is why CAMPAIGN_FLOOR is unchanged at ' +
+      '22 and why no gate noticed. What a reader can re-run is the suites, the integration tier and ' +
+      'the six engine probes under design/sol-build/_evidence/wave8-2026-12-01/; for the plants the ' +
+      'evidence is a commit message. A later wave that commits that corpus, or that sits a round over ' +
+      'wave 8, deletes this row',
+  },
+  {
     record: 'WAVE-5-2026-12-01-the-plugin-platform.md',
     reason:
       'THE FIRST ROW HERE FOR A REASON OTHER THAN PREDATING THE RULE, which changes what this list ' +
@@ -376,6 +391,13 @@ export function validate({ records, docs, hashes = {}, editorial = [], exempt = 
   }
 
   for (const e of exempt) {
+    // THE LIST'S OWN DOCBLOCK PROMISES "each with the reason its absence is admitted" AND NOTHING
+    // HELD IT, which is prose standing in for a control inside the gate that mechanises discipline
+    // rule 15. A row with no reason is the quiet exemption this list exists to make loud, so it is a
+    // violation here rather than a convention somebody follows.
+    if (typeof e.reason !== 'string' || e.reason.trim() === '') {
+      v.push(`the exemption for ${e.record} carries no reason, and a row that says nothing is the exemption this list refuses`)
+    }
     if (!records.has(e.record)) {
       v.push(`the exemption list names ${e.record}, which this gate did not read`)
       continue
@@ -485,6 +507,16 @@ function selfTest() {
   const bodyA = 'It holds. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`).\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.'
   const bodyB = 'It holds. Extended 2026-09-14 by the audit (`AUDIT-2026-09-14.md`).\n\n*Mechanism.* A type.\n\n*Altitude.* Replaces a comment.'
   const hashFor = (body) => bodyHash(blocksOf(doc(body))[0].body)
+  // THE FIXTURES CARRY THEIR OWN EXEMPTION LIST, AND UNTIL 2026-12-04 THEY DID NOT. `validate`
+  // defaults `exempt` to the real `NO_CLOSING_ROUND`, so every case here was judged against
+  // production data: the list named one record the fixtures happen to carry, `AUDIT-2026-09-14.md`,
+  // and the day wave 5's close added a second, `76303db`, every case in this suite gained the
+  // violation "the exemption list names WAVE-5-... which this gate did not read" and 29 of the 32
+  // went red. Nobody saw it for three days, because nothing in the cadence runs a guard's own
+  // `--self-test`, and the real run stayed green throughout, which is the worst half: the gate was
+  // CORRECT about the tree and broken about itself. A fixture that reads a production constant is
+  // VRF-02's own rule broken one level up, where the planted input is the input and the constant is
+  // the filesystem, so the list is a fixture here and the real one is judged by a case of its own.
   const base = {
     records: new Map([
       ['REVIEW-2026-09-20-x.md', round()],
@@ -492,6 +524,7 @@ function selfTest() {
     ]),
     docs: new Map([['a.md', doc(bodyA)], ['b.md', doc(bodyB)]]),
     hashes: { 'AAA-01': hashFor(bodyA) },
+    exempt: [{ record: 'AUDIT-2026-09-14.md', reason: 'the fixture stands in for a record that predates the rule' }],
   }
   // Both documents carry AAA-01, so the ledger has one entry and the two bodies differ: b.md is the
   // fixture's own declared editorial entry, which is also the null case for that rule.
@@ -502,6 +535,7 @@ function selfTest() {
       docs: new Map(base.docs),
       hashes: { ...base.hashes },
       editorial: [...base.editorial],
+      exempt: [...base.exempt],
     }
     fn(s.records, s.docs, s)
     return s
@@ -543,6 +577,15 @@ function selfTest() {
       patch((r) => r.set('AUDIT-2026-09-14.md', round('2026-09-14'))), 1],
     ['an exemption naming a record the gate did not read fails, beside the invariant that names it',
       patch((r) => r.delete('AUDIT-2026-09-14.md')), 2],
+    ['an exemption carrying no reason fails, which the list promised in prose until 2026-12-04',
+      patch((r, d, s) => { s.exempt = [{ record: 'AUDIT-2026-09-14.md' }] }), 1],
+    ['an exemption whose reason is blank fails the same way, since a space is not a reason',
+      patch((r, d, s) => { s.exempt = [{ record: 'AUDIT-2026-09-14.md', reason: '   ' }] }), 1],
+    // THE CASE THAT KEEPS THE FIXTURES HERMETIC. Every row of the real list names a record this
+    // bundle carries and gives a reason, judged here against the rows themselves rather than by
+    // defaulting the fixtures to them, which is what went red for three days on 2026-12-01.
+    ['the production exemption list is well formed, judged without the fixtures inheriting it',
+      { records: new Map(NO_CLOSING_ROUND.map((e) => [e.record, 'A record with no round.\n'])), docs: new Map(), exempt: NO_CLOSING_ROUND }, 0],
     // Rule 3, the hash ledger: the blocking finding this version exists for.
     ['an invariant edited in place with no record and no editorial entry fails',
       patch((r, d, s) => reHash(s, 'a.md', 'It holds, and now it also permits something. *Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.')), 1],

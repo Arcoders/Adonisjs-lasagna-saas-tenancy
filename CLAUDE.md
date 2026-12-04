@@ -69,23 +69,49 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**THE STATE OF THE BUILD, 2026-12-01. SOL'S WAVE 5 IS CLOSED AND THE AI SATELLITE IS FINISHED.**
-Nothing is pushed and this repository has no remote. Read
-`design/sol-build/WAVE-5-2026-12-01-the-plugin-platform.md` first; it is the state of the build.
-`eff71b8` landed PLT-01 and `08bc66d` landed F26 with F81 on 2026-11-26, and the close on 2026-12-01
-lands PLT-02, PLT-03, one campaign of 38 mutants, thirteen anchors, the three guards the register had
-AWAITED with `wave: 5`, and the record. **PLT-04 is not in this wave and is not deferred by it**:
-`14-metering.md` owns it.
+**THE STATE OF THE BUILD, 2026-12-04. SOL'S WAVE 8 IS CLOSED AND THE AUDIT FLOOR IS THE WORK IT
+DID.** Nothing is pushed and this repository has no remote. Read
+`design/sol-build/WAVE-8-2026-12-04-the-audit-floor.md` first; it is the state of the build.
+Nineteen commits from `c19ca27` to `5081cd3` land all eleven invariants of `13-audit-worm.md`, the
+integration tier, six new guards and WRM-10's backfill, and the close on 2026-12-04 lands the record.
+**WRM-01's DELETION half is not in this wave and is not deferred by it**: the user routed it to wave
+10 on 2026-12-01, because the AI satellite's chain has since grown eight invariants sol's primitive
+carries none of.
 
-**CADENCE AT THE WAVE 5 CLOSE**: `build:all` and `typecheck` clean over five packages, `lint`,
-`knip:deps`, **32 goldens**, `gate -- sol` and `gate -- ai`, both carry gates against the frozen
-monorepo, the AI anchor generator, all **19** design gates, `npm run check` at **124 guards** with the
-one red by declared debt, sol at its declared floor of five over **896** tests with the five printed
-by name, and `npm run test:satellites` at **11 + 14 + 37 + 3201**. The anchor floor is **34** and
-`CAMPAIGN_FLOOR` is **22**. `wave-edits.json` carries **109** rows and `ai-wave-edits.json` **322**.
+**WHAT WAVE 8 WAS FOR, IN ONE LINE, BECAUSE IT IS NOT WHAT THE DOCUMENT PREDICTED**: three pieces of
+the audit floor were held in place by text no engine in this repository executed, and all three were
+defects the package had SHIPPED. No renderer emitted the owner-scoped `INSERT` policy, so on a
+default host row security refused every append to either chain table, `sol_audit_append`'s own
+included. Neither published stub ever emitted `ENABLE ALWAYS`, so a `replica` session rewrote a
+chained row with no trigger in the way. And `verify` answered `empty` over a chain it could not see
+and `intact` over one chain of however many exist.
 
-**WHAT IS NEXT IS SOL'S OWN WAVES 8, 9 AND 10**, since the AI satellite has no rail left and waves 11
-and 12 cannot be done in this tree. Nothing should be pushed without the user's word.
+**CADENCE AT THE WAVE 8 CLOSE**, measured 2026-12-04 and run as ONE script after the last edit:
+`lint`, `knip:deps`, `build:all` and `typecheck` clean over five packages, `gate -- sol` clean over
+all five, `npm run check` at **130 guards** with the one red by declared debt and exit 0, **37**
+awaited and 22 with no `--self-test` of their own, sol at its declared floor of five over **1117**
+tests with the five printed by name, `npm run test:integration` at **12 of 12** against PostgreSQL
+17.3, `npm run test:satellites` at **11 + 14 + 37 + 3201**, the **32 goldens**, all **19** design
+gates, `check-stubs-render.mjs` over 14 sol stubs and 12 AI ones, `check-mutant-campaigns.mjs` at 22
+and 22, `check-worktree-eol.mjs` over 2083 tracked files, and both carry gates against the frozen
+monorepo at `e861abd`. `anchor-debt.json` is down to **16** rows, `wave-edits.json` carries **114**,
+the anchor floor is **34** and `CAMPAIGN_FLOOR` is **22**.
+
+**AND RUNNING THAT CADENCE AS ONE SCRIPT IS WHAT FOUND TWO REDS IN `HEAD`, which is the argument for
+doing it that way.** `lint` was red on a line `5081cd3` wrote under a cadence line that says lint is
+clean, because a cadence line is a claim about the tree at the moment the command ran and nothing
+ties it to the commit it is written into. And `check-record-closing-round.mjs --self-test` had been
+failing **29 of its 37 cases since wave 5's own close**, because its fixtures default to the real
+`NO_CLOSING_ROUND` list and that close added a row naming a record the fixtures cannot see, while the
+REAL run stayed green the whole time. **Nothing in the cadence runs a guard's own `--self-test`**, and
+that is now measured twice in one wave, once in `scripts/` and once in a design gate.
+
+**WHAT IS NEXT IS SOL'S OWN WAVES 9 AND 10.** Wave 9 is sixteen invariants over three documents,
+eight EGR, four HLT and four BGD, less the byte ceiling of EGR-01 and EGR-02 that fell during the AI
+satellite's phase B; EGR-06 is the one wave 8 kept running into, since a module that throws `booted`
+in a bare process is why no spec here has ever run an ace command. Wave 10 is 62 `departs` rows over
+seven packages plus WRM-01's deletion and the compliance consumer of WRM-05's reader. Waves 11 and 12
+cannot be done in this tree. Nothing should be pushed without the user's word.
 
 **AND A RULE THE WAVE 5 CLOSE PAID FOR: A PLANTING GATE AND A TREE EDIT MUST NOT OVERLAP.**
 `check-ai-mutants.mjs` plants and reverts mutants in `packages/ai` while it runs, so a `npm run check`
@@ -900,10 +926,13 @@ through the cadence of `20-execution.md` section 5 rather than one by one: `npm 
 register), `npm run gate -- sol`, `npm test`, `npm run build:all && npm run typecheck`,
 `npm run lint`, `npm run knip:deps`.
 
-Every sol gate also takes `--self-test`, and that is the half worth running: it plants each violation
+Every sol gate also takes `--self-test`, and that is the half worth running: **nothing in the cadence
+runs one**, which is how `check-record-closing-round` came to be red for three days over wave 5's own
+exemption row while its real run stayed green, measured at the wave 8 close. It plants each violation
 against a patched input and asserts the run goes red. `check-crossrefs` has 29 cases,
 `check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 46, `build-demand-coverage` 20,
-`check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 32,
+`check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 40, which this line
+carried as 32 while the suite was 37,
 `check-inputs-adjudicated` 24, `check-evidence-corpus` 59, `build-abi-partition` 11,
 `build-carry-manifest` 138, a number this line carried as 43 from the day that generator landed while
 the rows, the panel and three rounds grew its suite, and `take-census` 61. `carry-readers.mjs` has 33 and `demand-readers.mjs`
@@ -917,11 +946,17 @@ them, so a module a scanner imports from outside `_evidence/` is tested or the f
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
 2026-09-27 no register ran it.
 
-**THE ENUMERATION BELOW NAMES 28 OF THE 124 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
-Measured on 2026-12-01: `ls scripts/check-*.mjs` gives 124 and `npm run check` runs 124, where this
-line said 86 on 2026-11-21 and 25 named, which is the gap widening by exactly the amount the file's
-opening section predicts. Three of the new ones are wave 5's and are named below; the rest is the AI
-rebuild's rails, which land a scan or two each. `scripts/guards.register.mjs` is the authority
+**THE ENUMERATION BELOW NAMES 28 OF THE 130 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
+Measured on 2026-12-04: `npm run check` runs 130, where this line said 124 on 2026-12-01 and 86 on
+2026-11-21, which is the gap widening by exactly the amount the file's opening section predicts. The
+six newest are wave 8's, `check-no-bare-sqlstate.mjs`, `check-no-audit-forks.mjs`,
+`check-no-trigger-catalog-query-outside-reader.mjs`, `check-worm-writer-scope-seam.mjs`,
+`check-audit-append-single-route.mjs` and `check-worktree-eol.mjs`, and each one's lesson is in
+`WAVE-8-2026-12-04-the-audit-floor.md` section E rather than here. Three of the ones named below are
+wave 5's; the rest is the AI rebuild's rails, which land a scan or two each. **AND A ROW'S OWN
+`N self-test cases` IS A HAND-WRITTEN NUMBER BESIDE ONE THE GUARD PRINTS**, which nothing compares:
+three were wrong at the wave 8 close and were corrected there, so read the row for the argument and
+run the guard for the count. `scripts/guards.register.mjs` is the authority
 and always was, because a guard cannot leave it without a row naming its wave and `npm run check`
 refuses a file in `scripts/` that has no row at all, which is how a guard parked there mid-rail gets
 noticed within one run. Read the register for the inventory; read what follows for the LESSONS, which
@@ -1243,6 +1278,25 @@ have no room to form, which is cheap on a first commit and expensive on a thousa
   2026-11-07 **backticks inside a `python -c` string were substituted as commands twice**, landing a
   guard-register entry and a code comment with words silently missing. That is the third pass in a row
   bitten by it. Write a `.py` or `.mjs` file, or use the editor.
+- **A SCRIPT THAT EDITS A TRACKED FILE OPENS `'rb'` AND WRITES `'wb'`.** On 2026-12-02 two ledger
+  edits went through `open(p, 'w', encoding='utf-8')`, which on Windows translates on the way out
+  after the read translated on the way in: a file that was LF came back CRLF ENTIRE. `git diff`
+  showed nothing but the intended insertions, because `.gitattributes` normalises at commit time, so
+  the committed state was always right and the diff always looked right. What broke was
+  `check-mutant-campaigns.mjs`, which anchors mutants on multi-line text containing `\n` and reads
+  the WORKING TREE: four live mutants reported MISSING over code that was present and unchanged. The
+  repair was 48 files short of the problem, and `check-worktree-eol.mjs` is what holds it now.
+- **A `$` IN THE REPLACEMENT OF `String.replace` IS A PATTERN AND NOT TEXT.** On 2026-12-04 a plant's
+  replacement ended in ``$` ``, which means "the portion before the match", and the engine inserted
+  the first 9026 characters of `worm_append.ts` into `worm_append.ts`. The round trip caught it and
+  caught it AFTER the damage, because the damage happens DURING the round trip. Replace by FUNCTION,
+  `text.replace(from, () => to)`, whose return is used literally.
+- **A DELETION MUTANT'S REPLACEMENT HAS TO BE LOCATABLE, AND A MUTANT'S DEATH HAS TO BE ITS OWN.** A
+  plant written `to: ''` applies and cannot be restored, because an empty needle has no position, so
+  the defect stays in the tree and every later run in the campaign carries a red that is not its own.
+  Put the mutant's number in a comment. And when a mutant dies, check it died by ITS oracle: in wave
+  8 three died by `tsc` or by a spec that reads imports while the mutant changed a call, and one was
+  reported ALIVE because the test its label named had been renamed. Read the label before the oracle.
 - **Restore a PLANT with the inverse edit, not with `git checkout --`**, whenever the repair it sits
   on is itself uncommitted. A panel lens is told to use `git checkout --` because every change of a
   lens is a plant; a repair pass's changes are not, and on 2026-11-07 that command reverted a finished
