@@ -19,8 +19,10 @@ export function boundedBody(response: Response, maxBytes: number): Response;
 export function classifyTransportFailure(err: Error & {
     code?: string;
     name?: string;
+    errors?: unknown;
+    cause?: unknown;
 }): {
-    code: string;
+    code: TransportFailureReason;
     retryable: boolean;
     kind: SafeFetchFailureKind;
 };
@@ -107,18 +109,18 @@ export function resolvePinnedInternalTarget(value: unknown, resolveHost?: HostRe
 export const SAFE_FETCH_FAILURE_KINDS: readonly ["refused", "transient", "tls", "aborted", "too-large"];
 
 // @public
+export const SAFE_FETCH_KIND_RETRYABLE: Record<SafeFetchFailureKind, boolean>;
+
+// @public
 export function safeFetch(url: string, opts: SafeFetchOptions): Promise<Response>;
 
 // @public
 export class SafeFetchError extends Error {
-    constructor(code: string, message: string, retryable?: boolean, options?: ErrorOptions & {
-        kind?: SafeFetchFailureKind;
-    });
+    constructor(code: string, message: string, kind: SafeFetchFailureKind, options?: ErrorOptions);
     // (undocumented)
     readonly code: string;
     // (undocumented)
     readonly kind: SafeFetchFailureKind;
-    // (undocumented)
     readonly retryable: boolean;
 }
 
@@ -141,6 +143,12 @@ export interface SafeFetchOptions {
     timeoutMs?: number;
     trustedHost?: boolean;
 }
+
+// @public
+export const TRANSPORT_FAILURE_REASONS: readonly ["request_aborted", "tls_error", "dns_failure", "connection_refused", "connection_reset", "connect_timeout", "host_unreachable", "request_malformed", "network_unclassified"];
+
+// @public
+export type TransportFailureReason = (typeof TRANSPORT_FAILURE_REASONS)[number];
 
 // @public
 export const TRUSTED_FETCH_HOSTS: ReadonlySet<string>;

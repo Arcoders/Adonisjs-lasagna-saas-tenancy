@@ -128,7 +128,7 @@ test.group('EmbeddingIngestionService: fail-closed pre-flight', () => {
         await new EmbeddingIngestionService(
           deps({
             fetch: async () => {
-              throw new SafeFetchError('blocked', 'link_local_metadata')
+              throw new SafeFetchError('blocked', 'link_local_metadata', 'refused')
             },
             quota: {
               async reserve() {

@@ -69,6 +69,16 @@ const F = { fetch: 'packages/sol/src/egress/safe_fetch.ts' }
  * stays in the tree and every later run in the campaign carries a red that is not its own: that is
  * section E item 11 of the wave 8 record, paid once already.
  */
+/**
+ * THREE OF THESE NEEDLES MOVED ON 2026-12-04 AND THE CAMPAIGN IS WHAT SAID SO. The `kind` repair
+ * split `classifyTransportFailure`'s body into `reasonOfAny`, so that it could walk a `cause`
+ * chain for F38, and mutants 2, 3 and 4 named lines that the split had renamed: the dry run
+ * reported `0 occurrence(s)` for each and planted nothing. That is the rule this file treats as a
+ * failure rather than a skip, arriving a second time within a day, and the defects themselves are
+ * unchanged: the honest arm folded into a real reason, the aggregate arm deleted, and the agreement
+ * relaxed to take-the-first. A re-pointed needle over the same defect is a campaign kept alive; a
+ * skipped mutant would have been a campaign that measures nothing while reading green.
+ */
 const MUTANTS = [
   {
     n: 1,
@@ -83,8 +93,8 @@ const MUTANTS = [
     n: 2,
     what: 'the honest arm folded into a recognised reason',
     file: F.fetch,
-    from: "  const code = reason ?? 'network_unclassified'",
-    to: "  const code = reason ?? 'connection_refused' // plant F99 mutant 2",
+    from: "  const code = reasonOfAny(err) ?? 'network_unclassified'",
+    to: "  const code = reasonOfAny(err) ?? 'connection_refused' // plant F99 mutant 2",
     caught: 'a code sol does not recognise is network_unclassified and not a guess',
     why: 'R6 in one token: an absence reported as a measurement. Node\'s codes are an open set somebody else owns, so the hole has to have a name, and this mutant gives it the name of a real failure instead',
   },
@@ -92,8 +102,8 @@ const MUTANTS = [
     n: 3,
     what: 'the aggregate arm deleted, which is every dual-stack host',
     file: F.fetch,
-    from: '  if (reason === undefined && Array.isArray(err.errors)) {',
-    to: '  if (false && Array.isArray(err.errors)) { // plant F99 mutant 3',
+    from: '  if (Array.isArray(shape.errors)) {',
+    to: '  if (false && Array.isArray(shape.errors)) { // plant F99 mutant 3',
     caught: 'an aggregate whose inner errors agree takes their reason',
     why: "Node's Happy-Eyeballs dial rejects with an `AggregateError` whose own `code` is undefined, so without this arm the commonest multi-address failure there is reads `network_unclassified`. The first version of the repair had exactly this hole",
   },
@@ -101,8 +111,8 @@ const MUTANTS = [
     n: 4,
     what: 'the aggregate agreement relaxed to "take the first"',
     file: F.fetch,
-    from: '    if (inner.size === 1) reason = [...inner][0]',
-    to: '    if (inner.size >= 1) reason = [...inner][0] // plant F99 mutant 4',
+    from: '    if (inner.size === 1) return [...inner][0]',
+    to: '    if (inner.size >= 1) return [...inner][0] // plant F99 mutant 4',
     caught: 'an aggregate whose inner errors disagree is unclassified, not the first one',
     why: 'an aggregate of a refusal and a timeout is neither of them, and picking the first makes the answer depend on DNS resolution order, which is a diagnosis that changes between runs on one host',
   },
@@ -115,8 +125,19 @@ const MUTANTS = [
     // `quoteProps: as-needed` to the verdict map, so `'dns_failure':` became `dns_failure:` and this
     // needle matched zero times. The campaign refused to plant anything and said so, which is the
     // rule that exists for it; a campaign without that rule would have reported a skip.
-    from: '  dns_failure: { retryable: true, kind: ',
-    to: '  dns_failure: { retryable: false, kind: /* plant F99 mutant 5 */ ',
+    //
+    // AND THEN THE MUTANT'S OWN DEFECT BECAME UNSPELLABLE, one commit later, which is the better
+    // reason it moved. This row used to be `{ retryable: ..., kind: ... }`, two answers over one
+    // axis, and the mutant flipped the boolean while leaving the kind correct. The `kind` repair
+    // derives `retryable` from the kind through `SAFE_FETCH_KIND_RETRYABLE`, so there is no column
+    // left to contradict and the planted state cannot be constructed. What survives is the
+    // argument, and it applies to the row as it is now: the total `Record` holds that every reason
+    // HAS a kind and never that the kind is right. So the mutant points at the kind instead, and
+    // the retry projection has a mutant of its own in `kill-f38-f97-kind-mutants.mjs`. A mutant
+    // whose defect a repair deleted is retired with its reason rather than kept to preserve a
+    // count.
+    from: "  dns_failure: 'transient',",
+    to: "  dns_failure: 'aborted', // plant F99 mutant 5",
     caught: 'every reason that used to collapse keeps kind transient and retryable true',
     why: 'the total `Record` is a real control and it holds only that every reason HAS a verdict. A row with the wrong verdict compiles, and this mutant is why the no-behaviour-change case is asserted rather than described',
   },

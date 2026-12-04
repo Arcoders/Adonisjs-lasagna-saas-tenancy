@@ -37,6 +37,22 @@
     "being discarded inside the engine."
   ],
   "edits": {
+    "tests/@guarantees/behavior/unit/behavior_ai_endpoint_probe.spec.ts": {
+      "node": "wave 9's F38, F97 and the required `kind` (sol, 15-egress.md section 1)",
+      "why": "Two fakes state the `kind` they had been implying. `SafeFetchError`'s third positional argument is the kind now and no longer an optional `retryable` boolean, because the default it used to carry, `retryable ? 'transient' : 'refused'`, classified a throw that forgot its kind instead of leaving it unclassified, and THREE total `Record`s in this package read that union. So this file's pin refusal says `'refused'` where it said `false`, and its two transport failures say `'transient'` where they said `true`. The verdicts are unchanged: the kernel derives `retryable` from the kind through `SAFE_FETCH_KIND_RETRYABLE`, and both of these fixtures were already consistent with it, which is the measurement that made the derivation safe to take."
+    },
+    "tests/@guarantees/behavior/unit/behavior_embedding_provider.spec.ts": {
+      "node": "wave 9's F38, F97 and the required `kind` (sol, 15-egress.md section 1)",
+      "why": "Same edit, and one of its two sites is the one that could not compile at all: `new SafeFetchError('blocked', 'private_ip')` passed TWO arguments, so under the old signature it was a refusal by default rather than by statement. It says `'refused'` now, and the ECONNREFUSED fake says `'transient'`. Nothing about the provider's behaviour moves: both fixtures assert on the AI code the dial is turned into, and the kernel's `egressHttpClassOf` reads `.kind`, which is the field these two now state."
+    },
+    "tests/@guarantees/behavior/unit/behavior_provider_failure_taxonomy.spec.ts": {
+      "node": "wave 9's F38, F97 and the required `kind` (sol, 15-egress.md section 1)",
+      "why": "THE HELPER LOST AN ARGUMENT AND THAT IS THE KERNEL'S REPAIR ARRIVING HERE. `safeFetchFailure(code, retryable, kind)` took the boolean and the kind as two arguments, which is what the class took, so a fixture in this file could construct `{ retryable: true, kind: 'refused' }` and assert on a failure the kernel cannot produce. Two inputs where one determines the other is `12-contracts.md`'s CTR-08 shape, and the kernel now derives the boolean, so the helper is `safeFetchFailure(code, kind)` and its eight call sites say the one thing that was ever theirs to say. Every assertion in the file is untouched, which is the point: this rail's subject is which AI code a dial becomes, and that is read off the kind."
+    },
+    "tests/@guarantees/security/unit/security_providers.spec.ts": {
+      "node": "wave 9's F38, F97 and the required `kind` (sol, 15-egress.md section 1)",
+      "why": "Two fakes, same edit, same reason. The pin refusal passed two arguments and now states `'refused'`; the transport failure passed `true` and now states `'transient'`. Worth noting about THIS file rather than the others: its subject is the security posture, that a private target is refused rather than dialled, and the fixture that was implying `'refused'` through a default is the one asserting that refusal. The field the assertion rests on is stated at the throw now instead of being computed from a boolean."
+    },
     "tests/@guarantees/behavior/unit/behavior_output_parser_conformance.spec.ts": {
       "node": "12-conformance-and-guards.md's K1 and K2 (D12-I1, D12-I2), 12-conformance-and-guards.md's K1 (D12-I1) witness",
       "landedCommit": "c68020141c3fce685fa22fd5e1d118e253d1884f",

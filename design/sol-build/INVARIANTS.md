@@ -134,14 +134,14 @@ keys on document names noticing.
 | `MTR-05` | `14-metering.md:216` | An absent meter is fail-closed on the money rail, and the posture is declared. | additive | closed | yes |
 | `MTR-06` | `14-metering.md:240` | `getLimit` does not fold an unknown quota name to unlimited. | breaking | both | yes |
 | `MTR-07` | `14-metering.md:288` | `getUsage` returns a verdict with a member for a value it read and a member for a value it could not read. | breaking | both | yes |
-| `EGR-01` | `15-egress.md:129` | A buffered read has a required ceiling. | breaking | closed | yes |
-| `EGR-02` | `15-egress.md:199` | The fifth failure kind lands before any satellite ships a total map over the union. | additive | other | **no: inexpressible, guard** |
-| `EGR-03` | `15-egress.md:222` | Every URL predicate the guard uses is published. | additive | other | yes |
-| `EGR-04` | `15-egress.md:256` | Cancellation is one vocabulary. | additive | open | **no: guard** |
-| `EGR-05` | `15-egress.md:277` | There is one decimal grammar, and running it is the only way to get its verdict. | additive | other | yes |
-| `EGR-06` | `15-egress.md:346` | A published entry point imports in a bare Node process, or the build is red. | additive | other | yes |
-| `EGR-07` | `15-egress.md:400` | An advisory lock key is minted from an allocated owner or it does not exist. | breaking | closed | yes |
-| `EGR-08` | `15-egress.md:502` | The keys sol does not own are declared too, and the deliberate collision is a rendezvous. | breaking | open | yes |
+| `EGR-01` | `15-egress.md:143` | A buffered read has a required ceiling. | breaking | closed | yes |
+| `EGR-02` | `15-egress.md:213` | The fifth failure kind lands before any satellite ships a total map over the union. | additive | other | **no: inexpressible, guard** |
+| `EGR-03` | `15-egress.md:236` | Every URL predicate the guard uses is published. | additive | other | yes |
+| `EGR-04` | `15-egress.md:270` | Cancellation is one vocabulary. | additive | open | **no: guard** |
+| `EGR-05` | `15-egress.md:291` | There is one decimal grammar, and running it is the only way to get its verdict. | additive | other | yes |
+| `EGR-06` | `15-egress.md:360` | A published entry point imports in a bare Node process, or the build is red. | additive | other | yes |
+| `EGR-07` | `15-egress.md:414` | An advisory lock key is minted from an allocated owner or it does not exist. | breaking | closed | yes |
+| `EGR-08` | `15-egress.md:516` | The keys sol does not own are declared too, and the deliberate collision is a rendezvous. | breaking | open | yes |
 | `HLT-01` | `16-health-doctor.md:65` | A readiness report distinguishes "everything passed" from "nothing ran". | breaking | closed | yes |
 | `HLT-02` | `16-health-doctor.md:93` | A doctor check reports what it exercised. | breaking | other | yes |
 | `HLT-03` | `16-health-doctor.md:117` | `health:check` exits non-zero when it could not measure. | breaking | closed | **no: guard** |
@@ -239,9 +239,9 @@ keys on document names noticing.
 - `MTR-03` (`14-metering.md:148`): `settle` returns a verdict with a member for not knowing.
 - `MTR-06` (`14-metering.md:240`): `getLimit` does not fold an unknown quota name to unlimited.
 - `MTR-07` (`14-metering.md:288`): `getUsage` returns a verdict with a member for a value it read and a member for a value it could not read.
-- `EGR-01` (`15-egress.md:129`): A buffered read has a required ceiling.
-- `EGR-07` (`15-egress.md:400`): An advisory lock key is minted from an allocated owner or it does not exist.
-- `EGR-08` (`15-egress.md:502`): The keys sol does not own are declared too, and the deliberate collision is a rendezvous.
+- `EGR-01` (`15-egress.md:143`): A buffered read has a required ceiling.
+- `EGR-07` (`15-egress.md:414`): An advisory lock key is minted from an allocated owner or it does not exist.
+- `EGR-08` (`15-egress.md:516`): The keys sol does not own are declared too, and the deliberate collision is a rendezvous.
 - `HLT-01` (`16-health-doctor.md:65`): A readiness report distinguishes "everything passed" from "nothing ran".
 - `HLT-02` (`16-health-doctor.md:93`): A doctor check reports what it exercised.
 - `HLT-03` (`16-health-doctor.md:117`): `health:check` exits non-zero when it could not measure.

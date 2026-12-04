@@ -271,7 +271,7 @@ test.group('wire budget: the transport ceiling has a code of its own', () => {
     // required. Both switches had four arms, so this fell through to a bare rethrow and
     // reached the gateway as a raw SafeFetchError carrying no AI code at all.
     const { deps } = fakeFetch(() => {
-      throw new SafeFetchError('EAI_TOO_LARGE', 'too large', false, { kind: 'too-large' })
+      throw new SafeFetchError('EAI_TOO_LARGE', 'too large', 'too-large')
     })
 
     const code = await refusalOf(
@@ -285,7 +285,7 @@ test.group('wire budget: the transport ceiling has a code of its own', () => {
     assert,
   }) => {
     const { deps } = fakeFetch(() => {
-      throw new SafeFetchError('EAI_TRANSIENT', 'unreachable', true, { kind: 'transient' })
+      throw new SafeFetchError('EAI_TRANSIENT', 'unreachable', 'transient')
     })
 
     const code = await refusalOf(

@@ -97,7 +97,7 @@ test.group('OpenAICompatibleEmbeddingProvider', () => {
     const { SafeFetchError } = await import('@adonisjs-lasagna/sol/egress')
     const deps = {
       async fetch() {
-        throw new SafeFetchError('blocked', 'private_ip')
+        throw new SafeFetchError('blocked', 'private_ip', 'refused')
       },
     }
     const provider = new OpenAICompatibleEmbeddingProvider(params, { apiKey: 'k' }, deps)
@@ -121,7 +121,7 @@ test.group('OpenAICompatibleEmbeddingProvider', () => {
     const { SafeFetchError } = await import('@adonisjs-lasagna/sol/egress')
     const deps = {
       async fetch() {
-        throw new SafeFetchError('network_error', 'ECONNREFUSED', true)
+        throw new SafeFetchError('network_error', 'ECONNREFUSED', 'transient')
       },
     }
     const provider = new OpenAICompatibleEmbeddingProvider(params, { apiKey: 'k' }, deps)

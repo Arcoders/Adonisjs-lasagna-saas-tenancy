@@ -92,9 +92,11 @@ export const DRY_RUN = '--dry-run'
  * Raising it is part of the diff that adds a campaign, and that is the point: a campaign joins the
  * gate in the same commit that writes it, rather than whenever somebody remembers. It read 13 when
  * this gate landed on 2026-11-03, against four committed documents that said ten, and 14 an hour
- * later when ISO-16 brought its own, and 15 when ISO-17 did.
+ * later when ISO-16 brought its own, and 15 when ISO-17 did. It was 22 through the whole of wave 8,
+ * which planted sixty-five mutants and committed none, and wave 9 is raising it one repair at a
+ * time: 23 with F99's campaign and 24 with F38's, F97's and the required `kind`.
  */
-export const CAMPAIGN_FLOOR = 23
+export const CAMPAIGN_FLOOR = 24
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -139,6 +141,10 @@ export const POSTURE = {
   // that wave counted 65 plants in nine commit messages and committed NONE, so for all 65 the
   // evidence is prose, this floor stayed at 22 and no gate noticed.
   'round-2026-12-04/kill-f99-mutants.mjs': 'tree',
+  // F38's, F97's and the required `kind`, wave 9. `tree`, one file, and the handlers are all four:
+  // its eight mutants sit in the module every outbound call in the workspace goes through, so an
+  // interrupted run leaves the egress seam mutated and the next thing anybody runs is red over it.
+  'round-2026-12-04/kill-f38-f97-kind-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */

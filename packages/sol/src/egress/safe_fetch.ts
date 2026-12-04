@@ -201,6 +201,35 @@ export const SAFE_FETCH_FAILURE_KINDS = [
 export type SafeFetchFailureKind = (typeof SAFE_FETCH_FAILURE_KINDS)[number]
 
 /**
+ * Whether another attempt is worth making, for each kind, total over the array.
+ *
+ * THIS IS THE REASON `retryable` IS NO LONGER AN ARGUMENT, and it is the fifth escape on this
+ * surface rather than one of the four `15-egress.md` names. The class took `retryable` and `kind`
+ * as two independent inputs over one axis, and `kind` defaulted to this map's inverse written as an
+ * expression, a ternary over `retryable`. Two inputs where one determines
+ * the other is `12-contracts.md`'s CTR-08 shape: `{ retryable: true, kind: 'refused' }` was
+ * constructible, said two contradictory things about one failure, and no gate could have seen it.
+ * Deriving the boolean is the construct that makes the contradiction unspellable, and it is cheap
+ * here because the projection is total and has no exception in either direction: a kind that
+ * answered the retry question differently in two places would be two kinds.
+ *
+ * MEASURED BEFORE TAKING THE FIELD OFF THE CONSTRUCTOR, because the alternative reading is that
+ * some caller needs to override it. No source file in any package of this workspace reads
+ * `SafeFetchError.retryable` at all: the AI satellite classifies on `.kind` through `egressHttpClassOf` and
+ * `base_provider.ts:306`, and the only other readers are this module and its own spec. So the field
+ * was `01-diagnosis.md`'s R4, resolved and documented and read by nobody, while being the one input
+ * that could disagree with the field everybody does read. It stays published and derived, because a
+ * host may ask the question and the answer is the same one sol acts on.
+ */
+export const SAFE_FETCH_KIND_RETRYABLE: Record<SafeFetchFailureKind, boolean> = {
+  'refused': false,
+  'transient': true,
+  'tls': false,
+  'aborted': false,
+  'too-large': false,
+}
+
+/**
  * Wrap a response body so it is abandoned the moment it passes `maxBytes`.
  *
  * This is the ceiling for the two routes that have no data loop of their own, the trusted-host and
@@ -237,8 +266,7 @@ export function boundedBody(response: Response, maxBytes: number): Response {
           new SafeFetchError(
             'response_too_large',
             `safeFetch: response exceeded maxBytes (${maxBytes}), read abandoned`,
-            false,
-            { kind: 'too-large' }
+            'too-large'
           )
         )
         return
@@ -288,8 +316,7 @@ export async function readBounded(response: Response, maxBytes: number): Promise
         throw new SafeFetchError(
           'response_too_large',
           `safeFetch: readBounded stopped at maxBytes (${maxBytes}) without truncating`,
-          false,
-          { kind: 'too-large' }
+          'too-large'
         )
       }
       chunks.push(value)
@@ -306,23 +333,41 @@ export async function readBounded(response: Response, maxBytes: number): Promise
 /**
  * Thrown when safeFetch refuses to make a request, or cannot complete one.
  *
- * `retryable` says whether another attempt is worth making. `kind` says what
- * happened, and is the field to branch on when the remedy differs; see
- * {@link SafeFetchFailureKind}. `kind` defaults to the pre-taxonomy meaning of
- * `retryable`, so every throw site that predates it keeps its exact behaviour.
+ * `kind` says what happened and is the field to branch on when the remedy differs; see
+ * {@link SafeFetchFailureKind}. `retryable` says whether another attempt is worth making and is
+ * DERIVED from `kind` through {@link SAFE_FETCH_KIND_RETRYABLE}, so the two can never disagree.
+ *
+ * ## `kind` IS A REQUIRED POSITIONAL ARGUMENT, AND THAT IS THE REPAIR
+ *
+ * It used to default, to `retryable ? 'transient' : 'refused'`, and that default was honest when it
+ * was written: the taxonomy was new, every throw site predated it, and the expression reproduced
+ * what each site had already said. What made it load-bearing is one package over. Three total
+ * `Record`s in the AI satellite are keyed on this union today, so a throw that forgot its `kind`
+ * was not unclassified, it was classified in silence as whichever of two kinds the boolean
+ * implied, and a reader of those maps saw a confident answer. An absence folded into a real value
+ * is `01-diagnosis.md`'s R6, and the construct that removes it is the optionality one: a throw with
+ * no kind does not compile.
+ *
+ * Requiring it cost six call sites in this module and eight fakes in the satellite's own tests,
+ * every one of which had to state what it had been implying. That is the whole price and it is
+ * paid once.
  */
 export class SafeFetchError extends Error {
   readonly kind: SafeFetchFailureKind
 
+  /** Whether another attempt is worth making, derived from `kind` and never set beside it. */
+  readonly retryable: boolean
+
   constructor(
     public readonly code: string,
     message: string,
-    public readonly retryable: boolean = false,
-    options?: ErrorOptions & { kind?: SafeFetchFailureKind }
+    kind: SafeFetchFailureKind,
+    options?: ErrorOptions
   ) {
     super(message, options)
     this.name = 'SafeFetchError'
-    this.kind = options?.kind ?? (retryable ? 'transient' : 'refused')
+    this.kind = kind
+    this.retryable = SAFE_FETCH_KIND_RETRYABLE[kind]
   }
 }
 
@@ -378,6 +423,21 @@ export const TRANSPORT_FAILURE_REASONS = [
   'connect_timeout',
   /** No route to the address at all, which is a network fact and not a service one. */
   'host_unreachable',
+  /**
+   * The dial was never attempted, because the request this module built was illegal.
+   *
+   * THE NINTH MEMBER, AND F97's MEASUREMENT PAID FOR IT. A synchronous throw out of
+   * `transport(...)` carries one of Node's own argument-validation codes, and before this reason
+   * existed the only honest answer for them was `network_unclassified`, whose kind is `transient`
+   * and whose retry answer is yes. So a method with a space in it, which will be illegal on every
+   * attempt until somebody edits the call, would have been reported as worth retrying. **Observed**
+   * on Node 24.15.0: a bad method throws `ERR_INVALID_HTTP_TOKEN` and an unescaped path throws
+   * `ERR_UNESCAPED_CHARACTERS`, both synchronously, both `TypeError`.
+   *
+   * It is the one reason here that is not about the network, which is why it is the one reason
+   * whose kind is `refused`.
+   */
+  'request_malformed',
   /** Sol did not recognise the code. Said out loud, never folded into one of the above. */
   'network_unclassified',
 ] as const
@@ -386,28 +446,50 @@ export const TRANSPORT_FAILURE_REASONS = [
 export type TransportFailureReason = (typeof TRANSPORT_FAILURE_REASONS)[number]
 
 /**
- * What each reason means for a retry and for the published `kind`, total over the reasons.
+ * What each reason publishes as its `kind`, total over the reasons.
  *
  * Total on purpose, per `00-foundation.md`'s discipline rule 12: a reason added to the array above
- * does not compile until somebody decides both of its answers here, which is the one question a new
- * socket code actually raises. Note what is NOT a behaviour change: every reason that used to reach
- * the collapsed `network_error` keeps `retryable: true` and `kind: 'transient'`, so F99's repair
- * moves the operator-facing `code` and nothing else. A reason whose retry answer differed from
- * today's would be a separate decision and is not smuggled in here.
+ * does not compile until somebody decides its kind here, which is the one question a new socket
+ * code actually raises. Note what is NOT a behaviour change: every reason that used to reach the
+ * collapsed `network_error` keeps `kind: 'transient'`, so F99's repair moves the operator-facing
+ * `code` and nothing else.
+ *
+ * IT CARRIED A `retryable` COLUMN UNTIL THE `kind` REPAIR AND THAT COLUMN WAS A SECOND AXIS.
+ * Every row's boolean was `SAFE_FETCH_KIND_RETRYABLE[kind]` written out by hand, so a row could
+ * contradict the kind beside it, which is exactly the state the campaign's fifth mutant planted.
+ * The column is gone and the retry answer comes off the kind, which is why that mutant could be
+ * re-pointed rather than kept: a mutant exists to document a defect that is reachable, and this one
+ * no longer is.
  */
-const TRANSPORT_FAILURE_VERDICTS: Record<
-  TransportFailureReason,
-  { readonly retryable: boolean; readonly kind: SafeFetchFailureKind }
-> = {
-  request_aborted: { retryable: false, kind: 'aborted' },
-  tls_error: { retryable: false, kind: 'tls' },
-  dns_failure: { retryable: true, kind: 'transient' },
-  connection_refused: { retryable: true, kind: 'transient' },
-  connection_reset: { retryable: true, kind: 'transient' },
-  connect_timeout: { retryable: true, kind: 'transient' },
-  host_unreachable: { retryable: true, kind: 'transient' },
-  network_unclassified: { retryable: true, kind: 'transient' },
+const TRANSPORT_FAILURE_VERDICTS: Record<TransportFailureReason, SafeFetchFailureKind> = {
+  request_aborted: 'aborted',
+  tls_error: 'tls',
+  dns_failure: 'transient',
+  connection_refused: 'transient',
+  connection_reset: 'transient',
+  connect_timeout: 'transient',
+  host_unreachable: 'transient',
+  request_malformed: 'refused',
+  network_unclassified: 'transient',
 }
+
+/**
+ * Node's own argument-validation codes, which mean this module built a request the library refused.
+ *
+ * SEPARATE FROM {@link SOCKET_CODE_REASONS} BECAUSE THAT MAP'S DOCBLOCK IS TRUE: those are socket
+ * codes, read off a dial that happened. These are raised before a packet is sent, so folding them
+ * into that map would make its one sentence wrong and would put a `transient` verdict on a call
+ * that cannot succeed. Node owns this set too, so the absence of a row here is still reported as
+ * `network_unclassified` rather than guessed at.
+ */
+const MALFORMED_REQUEST_CODES = new Set([
+  'ERR_INVALID_HTTP_TOKEN',
+  'ERR_UNESCAPED_CHARACTERS',
+  'ERR_INVALID_CHAR',
+  'ERR_HTTP_INVALID_HEADER_VALUE',
+  'ERR_INVALID_ARG_TYPE',
+  'ERR_INVALID_ARG_VALUE',
+])
 
 /**
  * Node's socket-level codes, mapped to the reason an operator can act on.
@@ -441,10 +523,57 @@ const SOCKET_CODE_REASONS: Readonly<Record<string, TransportFailureReason>> = {
  * disagree.
  */
 function reasonOfCode(err: { code?: string; name?: string }): TransportFailureReason | undefined {
-  if (err.name === 'AbortError' || err.code === 'ABORT_ERR') return 'request_aborted'
+  // `TimeoutError` is the name `AbortSignal.timeout` aborts with, and it reaches here on the two
+  // routes that call the global `fetch`, because undici rejects with the signal's own reason rather
+  // than with a socket error. Without it, `timeoutMs` elapsing on a trusted-host call answered
+  // `network_unclassified`, which is the one arm that means "sol did not recognise this".
+  if (err.name === 'AbortError' || err.name === 'TimeoutError' || err.code === 'ABORT_ERR') {
+    return 'request_aborted'
+  }
   if (err.code === undefined) return undefined
   if (TLS_FAILURE_CODES.has(err.code)) return 'tls_error'
+  if (MALFORMED_REQUEST_CODES.has(err.code)) return 'request_malformed'
   return SOCKET_CODE_REASONS[err.code]
+}
+
+/** How far down a `cause` chain the classifier will follow, so a cyclic cause cannot hang a dial. */
+const MAX_CAUSE_DEPTH = 4
+
+/**
+ * The reason an error names anywhere in the shape it arrived in: itself, its aggregate members, or
+ * its cause chain.
+ *
+ * THE CAUSE WALK IS WHAT MAKES F38's REPAIR REAL, and reading `err.code` alone is why the first
+ * draft of it was worth nothing. The global `fetch` does not reject with the socket error: undici
+ * wraps it in `TypeError: fetch failed` whose own `code` is `undefined` and whose `cause` carries
+ * the real one, so the two non-pinned routes would have classified every socket failure as
+ * `network_unclassified` while looking classified. A trusted-host call to a dead port would have
+ * said "sol did not recognise this code" about `ECONNREFUSED`, which is a worse answer than the
+ * `network_error` F99 removed, because it is wrong rather than coarse.
+ *
+ * The aggregate rule is unchanged and applies at every level: members are used only when they
+ * AGREE, since an aggregate of two different facts is neither of them.
+ */
+function reasonOfAny(err: unknown, depth = 0): TransportFailureReason | undefined {
+  if (err === null || typeof err !== 'object' || depth > MAX_CAUSE_DEPTH) return undefined
+  const shape = err as { code?: string; name?: string; errors?: unknown; cause?: unknown }
+
+  const direct = reasonOfCode(shape)
+  if (direct !== undefined) return direct
+
+  if (Array.isArray(shape.errors)) {
+    const inner = new Set<TransportFailureReason>()
+    for (const one of shape.errors) {
+      const found = reasonOfAny(one, depth + 1)
+      if (found !== undefined) inner.add(found)
+    }
+    if (inner.size === 1) return [...inner][0]
+    // Members that disagree are a decision and not a dead end: falling through to the cause chain
+    // here would let one wrapped sibling answer for a set this function has just declined to.
+    if (inner.size > 1) return undefined
+  }
+
+  return reasonOfAny(shape.cause, depth + 1)
 }
 
 /**
@@ -459,23 +588,50 @@ function reasonOfCode(err: { code?: string; name?: string }): TransportFailureRe
  * picking the first would make the answer depend on resolution order.
  */
 export function classifyTransportFailure(
-  err: Error & { code?: string; name?: string; errors?: unknown }
+  err: Error & { code?: string; name?: string; errors?: unknown; cause?: unknown }
 ): {
   code: TransportFailureReason
   retryable: boolean
   kind: SafeFetchFailureKind
 } {
-  let reason = reasonOfCode(err)
-  if (reason === undefined && Array.isArray(err.errors)) {
-    const inner = new Set<TransportFailureReason>()
-    for (const one of err.errors) {
-      const found = reasonOfCode((one ?? {}) as { code?: string; name?: string })
-      if (found !== undefined) inner.add(found)
-    }
-    if (inner.size === 1) reason = [...inner][0]
+  const code = reasonOfAny(err) ?? 'network_unclassified'
+  const kind = TRANSPORT_FAILURE_VERDICTS[code]
+  // `retryable` is returned because callers of this function have always read it, and it comes off
+  // the kind through the one derivation rather than out of a column beside it.
+  return { code, kind, retryable: SAFE_FETCH_KIND_RETRYABLE[kind] }
+}
+
+/**
+ * Turn whatever a route rejected with into a `SafeFetchError` that carries the taxonomy.
+ *
+ * THIS IS THE ONE SITE THAT CLASSIFIES, which is what F38 and F97 both turned out to be about.
+ * Before it, three routes out of this module rejected bare: the two non-pinned modes called the
+ * global `fetch` with no `try`, and the pinned mode handed `res.on('error', reject)` the raw error
+ * and let a synchronous throw out of `transport(...)` reject the promise as it stood. On those
+ * paths a caller received undici's `TypeError`, for which `instanceof SafeFetchError` is false,
+ * `isPinRefusal` is false and `.kind` is `undefined`, while this module's own class docblock said
+ * it carried all five kinds. For `trustedHost`, which is every billing call, that sentence was
+ * simply untrue.
+ *
+ * An error that is ALREADY a `SafeFetchError` passes through unchanged. That matters because the
+ * ceiling throws one from inside the data loop and from inside `boundedBody`'s stream, and
+ * re-classifying it would turn a `too-large` refusal into whatever its cause chain happened to say.
+ */
+function asSafeFetchError(err: unknown, url: string): SafeFetchError {
+  if (err instanceof SafeFetchError) return err
+  const shape = (err ?? new Error('unknown transport failure')) as Error & {
+    code?: string
+    name?: string
+    errors?: unknown
+    cause?: unknown
   }
-  const code = reason ?? 'network_unclassified'
-  return { code, ...TRANSPORT_FAILURE_VERDICTS[code] }
+  const { code, kind } = classifyTransportFailure(shape)
+  return new SafeFetchError(
+    code,
+    `safeFetch: ${redactUrl(url)} ${connectionFailureReason(shape)}`,
+    kind,
+    { cause: shape }
+  )
 }
 
 /**
@@ -717,7 +873,11 @@ export async function safeFetch(url: string, opts: SafeFetchOptions): Promise<Re
   if (opts.streaming && (opts.trustedHost || (opts.allowLoopback && !declared))) {
     throw new SafeFetchError(
       'streaming_unsupported_mode',
-      'safeFetch: streaming is only supported on the pinned paths, not with trustedHost/allowLoopback'
+      'safeFetch: streaming is only supported on the pinned paths, not with trustedHost/allowLoopback',
+      // The guard declining a combination of options, which is what `refused` means on this surface:
+      // the call will never work and no retry changes that. It is not `aborted`, which is about a
+      // request that started.
+      'refused'
     )
   }
   // The two non-pinned routes call the global `fetch` and have no data loop of their own, so the
@@ -755,17 +915,20 @@ export async function safeFetch(url: string, opts: SafeFetchOptions): Promise<Re
 async function declaredOriginFetch(url: string, opts: SafeFetchOptions): Promise<Response> {
   const target = await resolvePinnedInternalTarget(url)
   if (typeof target === 'string') {
-    // Same split as the public path: a DNS failure is transient and retryable,
-    // everything else is a structural refusal that will never succeed. Only the
-    // refusals trip the Isthmus; flaky resolution is not an intrusion signal.
-    const retryable = target === 'url_dns_failure'
-    if (!retryable) {
+    // Same split as the public path: a DNS failure is transient and revalidates on a retry,
+    // everything else is a structural refusal that will never succeed. Only the refusals trip the
+    // Isthmus; flaky resolution is not an intrusion signal. The transient kind is read off the
+    // taxonomy's own row for a resolver failure rather than written as a literal, so this seam and
+    // `classifyTransportFailure` cannot come to answer the same fact differently.
+    const kind: SafeFetchFailureKind =
+      target === 'url_dns_failure' ? TRANSPORT_FAILURE_VERDICTS.dns_failure : 'refused'
+    if (kind === 'refused') {
       emitIsthmusEvent('guard.outbound_fetch', { metadata: { reason: target } })
     }
     throw new SafeFetchError(
       target,
       `safeFetch: refusing to fetch declared origin ${redactUrl(url)} (${target})`,
-      retryable
+      kind
     )
   }
   const https = target.url.protocol === 'https:'
@@ -777,12 +940,13 @@ async function trustedHostFetch(url: string, opts: SafeFetchOptions): Promise<Re
   try {
     u = new URL(url)
   } catch {
-    throw new SafeFetchError('url_invalid', `safeFetch: invalid url ${redactUrl(url)}`)
+    throw new SafeFetchError('url_invalid', `safeFetch: invalid url ${redactUrl(url)}`, 'refused')
   }
   if (u.protocol !== 'https:') {
     throw new SafeFetchError(
       'url_must_be_https',
-      `safeFetch: trusted host must be https (${u.protocol})`
+      `safeFetch: trusted host must be https (${u.protocol})`,
+      'refused'
     )
   }
   if (!TRUSTED_FETCH_HOSTS.has(u.hostname.toLowerCase())) {
@@ -791,20 +955,74 @@ async function trustedHostFetch(url: string, opts: SafeFetchOptions): Promise<Re
     })
     throw new SafeFetchError(
       'host_not_trusted',
-      `safeFetch: ${u.hostname} is not in the trusted-host allowlist`
+      `safeFetch: ${u.hostname} is not in the trusted-host allowlist`,
+      'refused'
     )
   }
   // Not pinned (CDN/edge rotation must keep working), but still no auto-redirect
   // and a shared timeout. body is normalized so URLSearchParams works uniformly.
   // safe-fetch-ok: the one trusted-host fetch, host allowlisted + https-asserted above.
-  return fetch(url, nonPinnedInit(opts))
+  return classifiedFetch(url, nonPinnedInit(opts))
 }
 
 async function loopbackFetch(url: string, opts: SafeFetchOptions): Promise<Response> {
   // Explicit loopback escape hatch (test/dev in-process listeners). The target is
   // a trusted local listener, not an attacker-influenced host, so it is not
   // pinned. safe-fetch-ok: loopback opt-in, gated by the caller's policy flag.
-  return fetch(url, nonPinnedInit(opts))
+  return classifiedFetch(url, nonPinnedInit(opts))
+}
+
+/**
+ * The global `fetch`, with the taxonomy wrapped around it. F38, and the whole of it.
+ *
+ * The two routes above are the ones the audit of 2026-09-14 anchored: `trustedHostFetch` and
+ * `loopbackFetch` called `fetch` with no `try`, so on the modes that carry every Paddle and Lemon
+ * Squeezy call a dead port, a resolver that could not answer and a rejected certificate all
+ * rejected with undici's raw `TypeError: fetch failed`. No `kind`, no `retryable`,
+ * `instanceof SafeFetchError` false, `isPinRefusal` false. The remedy the ledger names is this one:
+ * the same `classifyTransportFailure` mapping the pinned path uses.
+ *
+ * WRITTEN ONCE FOR BOTH ROUTES rather than twice, for the reason `safeFetch`'s own ceiling comment
+ * gives about `boundedBody`: a control written at each of two call sites is how it comes to be read
+ * at one of them. There is no third caller and the function is private, so the choke is the
+ * function rather than a rule about it.
+ */
+async function classifiedFetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  } catch (error) {
+    throw asSafeFetchError(error, url)
+  }
+}
+
+/**
+ * The pinned dial's promise, with a synchronous throw out of the dial classified too.
+ *
+ * F97's SECOND HALF, and it is a hole of the promise constructor rather than of this module's
+ * logic: a throw out of the executor rejects with whatever was thrown, so `transport(...)`
+ * refusing a method with `ERR_INVALID_HTTP_TOKEN`, or `req.write(body)` refusing a body, reached a
+ * caller as a raw `TypeError` on the DEFAULT mode. Every other rejection from that promise carried
+ * a kind, which is what made this one hard to see: the arm that was missing is the one no test
+ * exercises, because it needs a malformed call rather than a malformed network.
+ *
+ * WHAT IT DOES NOT REACH, said here rather than papered over with a control for an unreachable
+ * state. A synchronous throw inside the response callback is not inside this `try`, because that
+ * callback runs from node's IO loop long after the executor returned. The only synchronous throwers
+ * in it are the `Headers.set` calls, over header names and values node's own parser has already
+ * refused on the way in, so there is no wire input that enters that state, and writing a catch for
+ * it would be `06-isolation.md`'s ISO-04 shape: a control whose state production cannot construct.
+ */
+function classifiedDial(
+  url: string,
+  dial: (resolve: (value: Response) => void, reject: (reason: unknown) => void) => void
+): Promise<Response> {
+  return new Promise<Response>((resolve, reject) => {
+    try {
+      dial(resolve, reject)
+    } catch (error) {
+      reject(asSafeFetchError(error, url))
+    }
+  })
 }
 
 async function pinnedFetch(url: string, opts: SafeFetchOptions): Promise<Response> {
@@ -813,15 +1031,16 @@ async function pinnedFetch(url: string, opts: SafeFetchOptions): Promise<Respons
     // url_dns_failure is transient (retry re-validates); everything else is a
     // structural/security rejection that must not be retried. Only the
     // security rejections trip the Isthmus. A flaky DNS is not an intrusion
-    // signal.
-    const retryable = target === 'url_dns_failure'
-    if (!retryable) {
+    // signal. Same derivation as the declared-origin path above, off the same row.
+    const kind: SafeFetchFailureKind =
+      target === 'url_dns_failure' ? TRANSPORT_FAILURE_VERDICTS.dns_failure : 'refused'
+    if (kind === 'refused') {
       emitIsthmusEvent('guard.outbound_fetch', { metadata: { reason: target } })
     }
     throw new SafeFetchError(
       target,
       `safeFetch: refusing to fetch ${redactUrl(url)} (${target})`,
-      retryable
+      kind
     )
   }
 
@@ -870,7 +1089,7 @@ function pinnedRequest(
   const signal = combinedSignal(opts)
   const transport = https ? httpsRequest : httpRequest
 
-  return new Promise<Response>((resolve, reject) => {
+  return classifiedDial(u.href, (resolve, reject) => {
     const req = transport(
       {
         host: hostname,
@@ -940,8 +1159,7 @@ function pinnedRequest(
               new SafeFetchError(
                 'response_too_large',
                 `safeFetch: response exceeded maxBytes (${opts.maxBytes}), socket destroyed`,
-                false,
-                { kind: 'too-large' }
+                'too-large'
               )
             )
             return
@@ -957,20 +1175,16 @@ function pinnedRequest(
           // caller decides (every caller treats a 3xx as a terminal failure).
           resolve(new Response(payload, { status, headers: outHeaders }))
         })
-        res.on('error', reject)
+        // F97's FIRST HALF. This was `res.on('error', reject)`, so an error raised AFTER the
+        // headers arrived rejected bare: a connection torn down at byte 900 of a 1 MB body is the
+        // commonest shape there is, and it reached a caller with no `kind` at all while the two
+        // arms above it carried one. The classifier is the same one the connect error uses, which
+        // is the point: a mid-body reset and a failed dial are both `connection_reset` territory
+        // and nothing about the phase they happen in changes the operator's next question.
+        res.on('error', (err) => reject(asSafeFetchError(err, u.href)))
       }
     )
-    req.on('error', (err) => {
-      const { code, retryable, kind } = classifyTransportFailure(err)
-      reject(
-        new SafeFetchError(
-          code,
-          `safeFetch: ${redactUrl(u.href)} ${connectionFailureReason(err)}`,
-          retryable,
-          { cause: err, kind }
-        )
-      )
-    })
+    req.on('error', (err) => reject(asSafeFetchError(err, u.href)))
     if (body !== undefined) req.write(body)
     req.end()
   })

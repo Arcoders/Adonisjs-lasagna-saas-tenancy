@@ -33,7 +33,21 @@ somewhere it cannot be imported from, and each is one commit away from having tw
   answer is outside the taxonomy, because `safeFetch` resolves the `Response`, and the docblock's
   "every caller treats a 3xx as a terminal failure" is enforced by nothing. This document handles
   none of the four. They are named open here rather than left implied, and wave 9 in
-  `20-execution.md` carries them as items beside the ceiling. One ordering follows from EGR-02: if
+  `20-execution.md` carries them as items beside the ceiling. **THREE OF THE FOUR ARE CLOSED AS OF
+  2026-12-04 and the sentence above is the document's statement rather than the tree's**, which is
+  what this bundle's own opening section says to expect of a count. F99 landed in `95802bb` with a
+  closed eight-member reason array and a committed campaign. F38 and F97 landed together, with the
+  `kind` repair below, because all three are one property: the taxonomy reaches every route out of
+  the module or it reaches none of them. `scripts/check-safe-fetch-classification.mjs` is what holds
+  it, and the half worth knowing is that the frozen monorepo's guard of that name was measured
+  INERT for F38 by the audit itself, because a rule that counts class checks in CALLERS cannot see a
+  seam that never throws the class. F117 is the one still open and section 7 carries the decision it
+  waits on. **AND A FIFTH ESCAPE WAS FOUND WHILE CLOSING THOSE TWO, which no document named**: the
+  `kind` argument was OPTIONAL, defaulting to a ternary over `retryable`, so a throw that forgot it
+  was not unclassified but classified in silence, and three total `Record`s in the AI satellite read
+  that union. It is required now, and `retryable` is derived from it rather than passed beside it,
+  on the measurement that no source file in any package of this workspace reads
+  `SafeFetchError.retryable` at all. One ordering follows from EGR-02: if
   the answer to F117 is a member of the union, it lands with the fifth member and not after it,
   because the two total records the satellites compile go red once per member added late.
 - **Pinned lookup**, `pinnedLookup` and `pinnedLookupAll`, so DNS rebinding between the check and the

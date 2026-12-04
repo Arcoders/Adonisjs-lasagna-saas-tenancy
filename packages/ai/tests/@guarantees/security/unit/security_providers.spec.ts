@@ -111,7 +111,7 @@ test.group('providers: SSRF boundary', () => {
     assert,
   }) => {
     const { deps } = fakeFetch(() => {
-      throw new SafeFetchError('url_blocks_private', 'refusing a private target')
+      throw new SafeFetchError('url_blocks_private', 'refusing a private target', 'refused')
     })
     const provider = new ClaudeProvider({ apiKey: 'k', baseUrl: 'https://internal.example' }, deps)
     try {
@@ -133,7 +133,7 @@ test.group('providers: SSRF boundary', () => {
     // retryability stopped retrying something that would have cleared by itself.
     for (const code of ['network_error', 'url_dns_failure']) {
       const { deps } = fakeFetch(() => {
-        throw new SafeFetchError(code, `safeFetch: ${code}`, true)
+        throw new SafeFetchError(code, `safeFetch: ${code}`, 'transient')
       })
       const provider = new ClaudeProvider({ apiKey: 'k' }, deps)
       try {

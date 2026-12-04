@@ -45,17 +45,21 @@ async function dialFailingWith(error: unknown): Promise<AIException> {
   throw new Error('expected the dial to fail')
 }
 
-const safeFetchFailure = (
-  code: string,
-  retryable: boolean,
-  kind: 'refused' | 'transient' | 'tls' | 'aborted'
-) => new SafeFetchError(code, `safeFetch: ${code}`, retryable, { kind })
+/**
+ * THE `retryable` ARGUMENT IS GONE AND THAT IS THE KERNEL'S REPAIR ARRIVING HERE. This fake took
+ * the boolean and the kind as two arguments, which is what the class took, so a fixture could
+ * construct `{ retryable: true, kind: 'refused' }` and assert on a failure that cannot happen. The
+ * kernel derives the boolean from the kind now, so there is one argument and the fixtures say the
+ * one thing that was ever theirs to say.
+ */
+const safeFetchFailure = (code: string, kind: 'refused' | 'transient' | 'tls' | 'aborted') =>
+  new SafeFetchError(code, `safeFetch: ${code}`, kind)
 
 test.group('a failed dial is attributed to the thing that actually failed', () => {
   test('the pin refusing is a fatal config fault, and not the provider being sick', async ({
     assert,
   }) => {
-    const failure = await dialFailingWith(safeFetchFailure('url_blocks_private', false, 'refused'))
+    const failure = await dialFailingWith(safeFetchFailure('url_blocks_private', 'refused'))
 
     assert.equal(failure.aiCode, 'byok_endpoint_blocked')
     assert.isFalse(failure.isRetryable())
@@ -69,7 +73,7 @@ test.group('a failed dial is attributed to the thing that actually failed', () =
     // The box answered. Reporting this as an outage told the operator to restart a
     // model server that was running, and told the client to retry a handshake that
     // cannot succeed until somebody changes a certificate.
-    const failure = await dialFailingWith(safeFetchFailure('tls_error', false, 'tls'))
+    const failure = await dialFailingWith(safeFetchFailure('tls_error', 'tls'))
 
     assert.equal(failure.aiCode, 'byok_endpoint_untrusted')
     assert.isFalse(failure.isRetryable(), 'a certificate is not fixed by asking again')
@@ -81,7 +85,7 @@ test.group('a failed dial is attributed to the thing that actually failed', () =
 
   test('a caller hang-up does not vote to open the circuit', async ({ assert }) => {
     // THE regression. This is an ordinary "stop" click.
-    const failure = await dialFailingWith(safeFetchFailure('request_aborted', false, 'aborted'))
+    const failure = await dialFailingWith(safeFetchFailure('request_aborted', 'aborted'))
 
     assert.equal(failure.aiCode, 'request_aborted')
     assert.isUndefined(
@@ -93,7 +97,7 @@ test.group('a failed dial is attributed to the thing that actually failed', () =
   test('ANTI-INERT: a real outage still IS recorded against the provider', async ({ assert }) => {
     // Without this the three assertions above would all pass on a breaker that had
     // stopped recording anything at all, which is the same bug pointing the other way.
-    const failure = await dialFailingWith(safeFetchFailure('network_error', true, 'transient'))
+    const failure = await dialFailingWith(safeFetchFailure('network_error', 'transient'))
 
     assert.equal(failure.aiCode, 'provider_unavailable')
     assert.isTrue(failure.isRetryable())
@@ -108,10 +112,10 @@ test.group('a failed dial is attributed to the thing that actually failed', () =
     // Stated as a set so that any future arm quietly reusing a neighbour's code is a
     // failure here, rather than something noticed the next time a circuit opens.
     const codes = await Promise.all([
-      dialFailingWith(safeFetchFailure('url_blocks_private', false, 'refused')),
-      dialFailingWith(safeFetchFailure('tls_error', false, 'tls')),
-      dialFailingWith(safeFetchFailure('request_aborted', false, 'aborted')),
-      dialFailingWith(safeFetchFailure('network_error', true, 'transient')),
+      dialFailingWith(safeFetchFailure('url_blocks_private', 'refused')),
+      dialFailingWith(safeFetchFailure('tls_error', 'tls')),
+      dialFailingWith(safeFetchFailure('request_aborted', 'aborted')),
+      dialFailingWith(safeFetchFailure('network_error', 'transient')),
     ]).then((failures) => failures.map((f) => f.aiCode))
 
     assert.equal(new Set(codes).size, 4, `four kinds must give four codes, got ${codes.join(', ')}`)

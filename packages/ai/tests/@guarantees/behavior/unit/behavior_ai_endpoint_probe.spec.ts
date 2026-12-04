@@ -87,7 +87,7 @@ test.group('the probe reports what answered', () => {
     // A config fault, permanently true until somebody edits the config, and the one
     // outcome where the remedy is a line in `selfHosted.origins` rather than a box.
     const { deps } = fakeFetch(() => {
-      throw new SafeFetchError('url_must_be_https', 'blocked', false)
+      throw new SafeFetchError('url_must_be_https', 'blocked', 'refused')
     })
     const result = await new DeepSeekProvider({ apiKey: 'k' }, deps).probe(signal())
 
@@ -104,7 +104,7 @@ test.group('the probe reports what answered', () => {
     // origin list when the fix was to start the model server.
     for (const code of ['network_error', 'url_dns_failure']) {
       const { deps } = fakeFetch(() => {
-        throw new SafeFetchError(code, `safeFetch: ${code}`, true)
+        throw new SafeFetchError(code, `safeFetch: ${code}`, 'transient')
       })
       const result = await new DeepSeekProvider({ apiKey: 'k' }, deps).probe(signal())
 
