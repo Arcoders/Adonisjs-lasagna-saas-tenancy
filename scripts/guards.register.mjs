@@ -1066,6 +1066,33 @@ export const REGISTER = [
     why: "EGR-01's scan over `packages/*/{src,providers}`, off the parse tree and never a grep, because this gate's own docblock and `safe_fetch.ts`'s both name all three buffering methods in prose and a text match reports its own explanation. It refuses `.arrayBuffer()`, `.text()` and `.json()` with no arguments on a receiver spelled like a response, outside the helper module that IS the second layer, and holds DECLARED_BUFFERED_READS in both directions so a declaration whose call has gone is red too. The exception list is EMPTY and the emptiness is the measurement. What it cannot tell is written in the docblock: it judges the CALL and not the data flow, so a response that never came from `safeFetch` is refused too and an alias it cannot follow is admitted, which is the same bargain `check-no-raw-transaction.mjs` struck on its own seam. 17 self-test cases, the last over the real workspace",
   },
   {
+    file: 'check-egress-predicates.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    // EGR-03's scan. The row exists to say what the SUBJECT is, because that is the whole mechanism
+    // and it is the half a reader would otherwise assume: the list of names is read off
+    // `safe_fetch.ts`'s own import declaration, so a predicate added to the guard tomorrow is in the
+    // subject tomorrow with no edit to this gate. A hand-written list of names here would be a second
+    // copy of the import list, which is `01-diagnosis.md`'s condition four and exactly the shape wave
+    // 8 found in `check-ai-invariant-7.mjs`: a rule pinning a spelling goes red on a refactor and
+    // green on the defect.
+    //
+    // RULE 3 IS THE ONE WORTH READING AND IT IS NOT ABOUT NAMES. The barrel publishes `url.ts` with
+    // `export * from './url.js'`, which is why a new predicate arrives already covered, the same
+    // property EGR-06's gate gets from reading the `exports` map rather than a copy of it. Replace
+    // that star with a named list and every other rule still passes while the property they rest on
+    // is gone, so the star is held directly. RULE 4 is here because an empty subject reads green: if
+    // the import declaration is renamed or split the derivation yields nothing, and a gate judging
+    // nothing exits 0 with a cheerful line, which is `check-no-audit-forks.mjs`'s wave-8 defect.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, restored by the inverse edit: `isQuarantinedUrl`
+    // declared unexported in `url.ts` and added to the guard's import list turned rules 1 and 2 red
+    // together, which is EGR-03's own mutant field, and the restore went green over 3 predicates and
+    // 1 type.
+    why: "EGR-03's scan, whose subject is DERIVED from `safe_fetch.ts`'s import of `./url.js` off the parse tree and never from a list of names. Rule 1 holds every value binding against the `/egress` golden and rule 1's type half holds the type bindings apart, because a published signature naming an unpublished type is ABI-08's class and `resolvePinnedHttpsTarget` returns one on this seam. Rule 2 holds that `url.ts` itself exports the name, so the barrel's star can reach it. Rule 3 holds the star line, which is what makes the other rules self-maintaining. Rule 4 refuses an EMPTY derivation rather than passing over it. There is no allowlist and no ledger, because a row could only ever say 'this predicate the guard branches on is not published', which is the violation. What it cannot tell is in the docblock: it judges the golden rather than what node resolves, leaning on `check-api-report.mjs` for that, and it says nothing about the eight predicates `url.ts` publishes that the guard does not import. 15 self-test cases, the last two over the real package",
+  },
+  {
     file: 'check-policy-matrix.mjs',
     state: ACTIVE,
     selfTest: true,

@@ -238,6 +238,19 @@ unable to name it, because the export set is derived from what the guard imports
 
 *Mutant.* Add a predicate to `safe_fetch.ts`'s imports without exporting it.
 
+*Guard.* `check-egress-predicates.mjs`, in `npm run check`, with four rules over the derived list and
+no allowlist of any kind. Rule 1 holds every value binding against the `/egress` golden and reports
+the type bindings apart, since a published signature naming an unpublished type is `03-abi.md`'s
+ABI-08 and `resolvePinnedHttpsTarget` returns one on this seam. Rule 2 holds that `url.ts` exports the
+name itself, so two homes for one predicate is red rather than invisible. **Rule 3 is the one that
+keeps this mechanism self-maintaining and it is not about names**: the barrel reaches `url.ts` with
+`export * from './url.js'`, which is why a predicate added tomorrow arrives already published, so a
+named list in that barrel is red even though every name it lists is still published. Rule 4 refuses an
+**empty** derivation, because a gate whose subject has gone exits 0 with a cheerful line, which is the
+defect `WAVE-8-2026-12-04-the-audit-floor.md` section E item 2 measures in `check-no-audit-forks.mjs`.
+Watched failing on the real package by this invariant's own mutant, an unexported `isQuarantinedUrl`
+added to the import list, which turned rules 1 and 2 red together and went green on the inverse edit.
+
 *Additive or breaking.* Additive.
 
 **EGR-04. Cancellation is one vocabulary.**
