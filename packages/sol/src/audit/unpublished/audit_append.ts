@@ -1,5 +1,6 @@
 import { qualifyBackofficeTable } from '../../isolation/backoffice_table.js'
 import { IMMUTABLE_TABLES } from '../immutable_tables.js'
+import { WORM_CHAIN_MOVED_SQLSTATE } from './worm_append.js'
 
 /**
  * WRM-11's append route, as the one name every caller and every migration spells the same way.
@@ -26,6 +27,52 @@ import { IMMUTABLE_TABLES } from '../immutable_tables.js'
 export const AUDIT_APPEND_FUNCTION_NAME = 'sol_audit_append'
 
 /**
+ * The SQLSTATE this chain's append raises when the chain moved under the caller.
+ *
+ * It is the LEDGER's constant re-exported under this chain's name rather than a second
+ * `'40001'`: serialization_failure is the engine's word for what happened and both chains mean
+ * the same thing by it, so a reader of either module meets one value. `worm_append.ts` declares
+ * it, because that is where the first of the two appends was written.
+ */
+export const AUDIT_CHAIN_MOVED_SQLSTATE = WORM_CHAIN_MOVED_SQLSTATE
+
+/** The bare name of this chain's tail read, unqualified. WRM-03 is why it exists. */
+export const AUDIT_TAIL_FUNCTION_NAME = 'sol_audit_tail'
+
+/** The bare name of this chain's roster, unqualified. WRM-02's sixth verdict is why it exists. */
+export const AUDIT_CHAINS_FUNCTION_NAME = 'sol_audit_chains'
+
+/**
+ * The append function's argument types, in order, as a `GRANT` and a `DROP` must spell them.
+ *
+ * THIRTEEN WHERE WAVE 4 HAD SIX, which is WRM-03 and is the one change in this module a host can be
+ * hurt by if it is done carelessly. `CREATE OR REPLACE FUNCTION` with a DIFFERENT argument list does
+ * not replace anything: PostgreSQL overloads on the argument types, so a host that took wave 4's
+ * migration and then this one would hold TWO functions of this name, and `audit_log_service.ts`'s
+ * old six-argument call would resolve to the one that writes a row with no chain columns at all.
+ * That is an unchained row in a chained table, written by the published service, with every gate
+ * green. So {@link AUDIT_APPEND_LEGACY_SIGNATURE} is dropped before this one is created, and the
+ * order is the whole correctness of `renderAuditChainInstall`.
+ */
+export const AUDIT_APPEND_SIGNATURE =
+  'uuid, uuid, text, bigint, text, text, text, text, text, text, jsonb, text, timestamptz'
+
+/**
+ * Wave 4's unchained append, by its argument types, so it can be dropped rather than shadowed.
+ *
+ * It is a CONSTANT and not a literal at the drop site because two places name it, the install and
+ * the down statements, and a signature spelled twice is discipline rule 3's axis declared twice in
+ * the one place where getting it wrong leaves a function nobody can see behind one everybody calls.
+ */
+export const AUDIT_APPEND_LEGACY_SIGNATURE = 'uuid, text, text, text, jsonb, text'
+
+/** The tail read's argument types, for the same reason. */
+export const AUDIT_TAIL_SIGNATURE = 'text'
+
+/** The roster takes no argument, which a `GRANT` and a `DROP` still have to spell. */
+export const AUDIT_CHAINS_SIGNATURE = ''
+
+/**
  * The qualified, quoted name of the append function in the given shared schema.
  *
  * It goes through {@link qualifyBackofficeTable} rather than interpolating, so the schema is checked
@@ -34,6 +81,16 @@ export const AUDIT_APPEND_FUNCTION_NAME = 'sol_audit_append'
  */
 export function auditAppendFunction(schema: string): string {
   return qualifyBackofficeTable(schema, AUDIT_APPEND_FUNCTION_NAME)
+}
+
+/** The qualified, quoted name of this chain's tail read in the given shared schema. */
+export function auditTailFunction(schema: string): string {
+  return qualifyBackofficeTable(schema, AUDIT_TAIL_FUNCTION_NAME)
+}
+
+/** The qualified, quoted name of this chain's roster in the given shared schema. */
+export function auditChainsFunction(schema: string): string {
+  return qualifyBackofficeTable(schema, AUDIT_CHAINS_FUNCTION_NAME)
 }
 
 /**
@@ -67,9 +124,15 @@ export function auditChainPrivilegeStatements(schema: string, runtimeRole: strin
   const table = qualifyBackofficeTable(schema, 'tenant_audit_logs')
   const fn = auditAppendFunction(schema)
   const role = quoteRole(runtimeRole)
+  const tail = auditTailFunction(schema)
+  const chains = auditChainsFunction(schema)
   return [
-    `REVOKE ALL ON FUNCTION ${fn}(uuid, text, text, text, jsonb, text) FROM PUBLIC`,
-    `GRANT EXECUTE ON FUNCTION ${fn}(uuid, text, text, text, jsonb, text) TO ${role}`,
+    `REVOKE ALL ON FUNCTION ${fn}(${AUDIT_APPEND_SIGNATURE}) FROM PUBLIC`,
+    `REVOKE ALL ON FUNCTION ${tail}(${AUDIT_TAIL_SIGNATURE}) FROM PUBLIC`,
+    `REVOKE ALL ON FUNCTION ${chains}(${AUDIT_CHAINS_SIGNATURE}) FROM PUBLIC`,
+    `GRANT EXECUTE ON FUNCTION ${fn}(${AUDIT_APPEND_SIGNATURE}) TO ${role}`,
+    `GRANT EXECUTE ON FUNCTION ${tail}(${AUDIT_TAIL_SIGNATURE}) TO ${role}`,
+    `GRANT EXECUTE ON FUNCTION ${chains}(${AUDIT_CHAINS_SIGNATURE}) TO ${role}`,
     `REVOKE ALL ON ${table} FROM PUBLIC`,
     `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ${table} FROM ${role}`,
     `GRANT SELECT ON ${table} TO ${role}`,
@@ -111,34 +174,132 @@ export function auditAppendFunctionDdl(schema: string): string {
   const fn = auditAppendFunction(schema)
   return [
     `CREATE OR REPLACE FUNCTION ${fn}(`,
+    `  p_id uuid,`,
     `  p_tenant_id uuid,`,
+    `  p_chain_key text,`,
+    `  p_seq bigint,`,
+    `  p_format text,`,
+    `  p_checksum text,`,
+    `  p_prev_checksum text,`,
     `  p_actor_type text,`,
     `  p_actor_id text,`,
     `  p_action text,`,
     `  p_metadata jsonb,`,
-    `  p_ip_address text`,
+    `  p_ip_address text,`,
+    `  p_created_at timestamptz`,
     `) RETURNS TABLE (`,
     `  id uuid,`,
     `  tenant_id uuid,`,
+    `  chain_key text,`,
+    `  seq bigint,`,
+    `  format text,`,
+    `  checksum text,`,
+    `  prev_checksum text,`,
     `  actor_type text,`,
     `  actor_id text,`,
     `  action text,`,
     `  metadata jsonb,`,
     `  ip_address text,`,
     `  created_at timestamptz`,
-    `) LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $sol_audit_append$`,
-    `  INSERT INTO ${table} (tenant_id, actor_type, actor_id, action, metadata, ip_address)`,
-    `  VALUES (p_tenant_id, p_actor_type, p_actor_id, p_action, p_metadata, p_ip_address)`,
-    `  RETURNING`,
+    `) LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $sol_audit_append$`,
+    `DECLARE`,
+    `  v_tail_seq bigint;`,
+    `  v_tail_checksum text;`,
+    `BEGIN`,
+    `  SELECT a.seq, a.checksum INTO v_tail_seq, v_tail_checksum`,
+    `    FROM ${table} a`,
+    `   WHERE a.chain_key = p_chain_key`,
+    `   ORDER BY a.seq DESC`,
+    `   LIMIT 1;`,
+    `  IF coalesce(v_tail_seq, 0) + 1 <> p_seq`,
+    `     OR coalesce(v_tail_checksum, '') <> coalesce(p_prev_checksum, '') THEN`,
+    `    RAISE EXCEPTION`,
+    `      'sol_audit_append: the chain % moved under this append. The caller read a tail of seq % with link % and the chain now holds seq % with link %. The row is NOT written, because a row whose prev_checksum names something that is no longer its predecessor verifies as a prev_link break for ever and is indistinguishable from tampering.',`,
+    `      p_chain_key, p_seq - 1, coalesce(p_prev_checksum, '(genesis)'), coalesce(v_tail_seq, 0), coalesce(v_tail_checksum, '(genesis)')`,
+    `      USING ERRCODE = '${AUDIT_CHAIN_MOVED_SQLSTATE}';`,
+    `  END IF;`,
+    `  RETURN QUERY`,
+    `  INSERT INTO ${table} (`,
+    `    id, tenant_id, chain_key, seq, format, checksum, prev_checksum,`,
+    `    actor_type, actor_id, action, metadata, ip_address, created_at`,
+    `  ) VALUES (`,
+    `    p_id, p_tenant_id, p_chain_key, p_seq, p_format, p_checksum, p_prev_checksum,`,
+    `    p_actor_type, p_actor_id, p_action, p_metadata, p_ip_address, p_created_at`,
+    `  ) RETURNING`,
     `    ${table}.id,`,
     `    ${table}.tenant_id,`,
+    `    ${table}.chain_key::text,`,
+    `    ${table}.seq,`,
+    `    ${table}.format::text,`,
+    `    ${table}.checksum::text,`,
+    `    ${table}.prev_checksum::text,`,
     `    ${table}.actor_type,`,
     `    ${table}.actor_id,`,
     `    ${table}.action,`,
     `    ${table}.metadata,`,
     `    ${table}.ip_address,`,
-    `    ${table}.created_at`,
-    `$sol_audit_append$`,
+    `    ${table}.created_at;`,
+    `END $sol_audit_append$`,
+  ].join('\n')
+}
+
+/**
+ * This chain's tail read, as one statement.
+ *
+ * THE SAME SHAPE AS THE LEDGER'S AND FOR THE SAME DECIDED REASON. Sol computes the checksum in
+ * TypeScript over a canonical text whose SECOND field is `seq`, so nobody can compute a checksum for
+ * a position the function has not chosen yet: the caller reads the tail through this function,
+ * computes, and appends through the other, which re-reads the tail and refuses with
+ * `${AUDIT_CHAIN_MOVED_SQLSTATE}` if the chain moved in between. The two options not taken are
+ * recorded in `worm_append.ts`'s header with their prices, and they are the same two here.
+ *
+ * IT RETURNS NO ROW CONTENTS, which bounds the leak exactly as the ledger's does: `seq` and
+ * `checksum` are the two values a caller needs to link the next row, and neither says anything about
+ * what any audit row records.
+ */
+export function auditTailFunctionDdl(schema: string): string {
+  const table = qualifyBackofficeTable(schema, 'tenant_audit_logs')
+  const fn = auditTailFunction(schema)
+  return [
+    `CREATE OR REPLACE FUNCTION ${fn}(p_chain_key text)`,
+    `RETURNS TABLE (seq bigint, checksum text)`,
+    `LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $sol_audit_tail$`,
+    `  SELECT a.seq, a.checksum::text`,
+    `    FROM ${table} a`,
+    `   WHERE a.chain_key = p_chain_key`,
+    `   ORDER BY a.seq DESC`,
+    `   LIMIT 1`,
+    `$sol_audit_tail$`,
+  ].join('\n')
+}
+
+/**
+ * This chain's roster: one row per chain, each carrying that chain's tail.
+ *
+ * WRM-02's sixth verdict is what it is for, and `worm_append.ts`'s sibling carries the measurement:
+ * `verify` reads its chain with a direct `SELECT`, which the row policy filters, so without a
+ * definer roster it cannot tell "no rows" from "no rows I may see" and answered `empty` over a
+ * populated chain. This relation needs it MORE than the ledger does, because its tenant column is
+ * nullable: a session carrying one tenant's claim sees neither the platform chain nor any other
+ * tenant's, so a fleet-wide walk over an audit log is the case the verdict was found on.
+ *
+ * `DISTINCT ON` AND NOT A `GROUP BY max(seq)`, because the tail's checksum has to come from the same
+ * ROW as the tail's seq, and `max(checksum)` is the largest hex string, which is a value no row need
+ * carry. The OUT columns are named `chain`, `tail_seq` and `tail_checksum` rather than after the
+ * table's own, because in a `LANGUAGE sql` function the OUT names are visible where the body's
+ * column references are and `chain_key` on both sides is an ambiguity the engine may refuse.
+ */
+export function auditChainsFunctionDdl(schema: string): string {
+  const table = qualifyBackofficeTable(schema, 'tenant_audit_logs')
+  const fn = auditChainsFunction(schema)
+  return [
+    `CREATE OR REPLACE FUNCTION ${fn}()`,
+    `RETURNS TABLE (chain text, tail_seq bigint, tail_checksum text)`,
+    `LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $sol_audit_chains$`,
+    `  SELECT DISTINCT ON (a.chain_key) a.chain_key::text, a.seq, a.checksum::text`,
+    `    FROM ${table} a`,
+    `   ORDER BY a.chain_key, a.seq DESC`,
+    `$sol_audit_chains$`,
   ].join('\n')
 }
 // @sol-invariant-end WRM-11

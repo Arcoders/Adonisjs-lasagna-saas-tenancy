@@ -259,6 +259,81 @@ the way any owner-run maintenance on a chain table must; and row deletion is not
 must not read its own `DELETE 0` as success. Erasure of a subject's payload is crypto-shredding the row's
 ciphertext, never deleting the chain row (panel 3, advocate-4).
 
+**LANDED 2026-12-04 IN TWO COMMITS, AND THE MECHANISM IS ONE CHAIN IMPLEMENTATION WITH TWO SUBJECTS
+RATHER THAN A SECOND WRITER.** The first commit extracted the mechanics, with the ledger as the only
+subject and nothing changed, which three oracles say: the carried nine-hundred-line writer suite at
+the suite's floor, WRM-08's byte golden untouched, and the integration tier green against PostgreSQL
+17.3. The second adds this relation as the second subject. WRM-01's altitude argument is why it had
+to be that shape, because writing the lock, the definer tail read, the sequence arithmetic, the link,
+the bounded retry, the roster reconciliation and the verification walk again for `tenant_audit_logs`
+would be the fork that invariant forbids, committed inside the package it is about. A subject names
+its relation, its three definer functions, its lock prefix, its constraint and its column order, and
+renders two things, the canonical text of a row at a position and of a stored row read back. It
+cannot choose a RULE, which is the property that keeps two subjects from becoming two
+implementations.
+
+**SEVEN THINGS ARE THIS TREE'S RATHER THAN THE STATEMENT'S, AND THREE WERE MEASURED RATHER THAN
+REASONED.**
+
+1. **THE MUTANT THIS BLOCK NAMES DOES NOT COMPILE AND HAS NOT SINCE WAVE 4.** "Write an audit row by
+   calling the model directly: the scan for `TenantAuditLog.create` outside the service goes red" was
+   written against a tree where that static existed; ISO-02 narrows every Lucid static that could
+   insert to `never` on a per-tenant shared-plane model, so the mutant is a type error at the call
+   site. The scan keeps the rule as its second, for the day the narrowing is loosened, and its FIRST
+   rule is the one with a subject the compiler cannot see: `auditAppendFunction` is published
+   machinery, so any module in sol could build its own thirteen-argument call and choose the `seq`,
+   the `checksum` and the `prev_checksum` itself, which writes a chained-LOOKING row that verifies
+   `broken` at that position for ever with every gate green. The route is three modules wide and held
+   in both directions.
+2. **`AuditLogService` DID NOT CALL `Model.create` EITHER, AND WHAT IT DID CALL IS THE REAL SUBJECT.**
+   It issued the definer function itself with six arguments and a row that joined no chain, which is
+   what this invariant removes: the writer is the dependency now. The writer is built PER CALL rather
+   than held, because nothing registers this service with a binding that could carry one and the
+   object holds no state between appends; a held writer would carry whatever the configuration said
+   at construction, which is ISO-10's defect one layer over.
+3. **THE `format` ID IS SCOPED TO ITS RELATION AND THAT HAD TO BE SAID OUT LOUD.** `CANONICAL_FORMATS`
+   is the shared vocabulary and each subject dispatches its own canonicaliser, so `'1'` names the
+   ledger's serialisation on `worm_ledger` and this one on `tenant_audit_logs`, over different
+   columns. That is what a per-table column means and it is coherent, since a row is only ever
+   recomputed by the relation it is in, but a reader who assumed the id was global would read two
+   rows as comparable when they are not. The byte golden is therefore per subject too, and the second
+   one's header says which relation it is.
+4. **`created_at` IS INSIDE THIS CHECKSUM AND THE LEDGER'S IS NOT.** The ledger carries `occurred_at`,
+   the event's own time, and leaves `created_at` to the database default and outside its chain; this
+   relation has ONE time column, so the writer supplies it and the row's time is covered. A column
+   the database fills cannot be inside a checksum the writer computes before the insert, and a chain
+   whose time is outside it is one a superuser can re-date without breaking.
+5. **EVERY NULLABLE FIELD RENDERS THROUGH `JSON.stringify` AND THE LEDGER'S TENANT DOES NOT.**
+   `worm_ledger.tenant_id` is `NOT NULL` so its value is always a string; this column is nullable,
+   because a row with no tenant is exactly the row this table exists for, and a bare render would
+   fold a null into the same bytes as an actor id whose value is the four characters `null`, which a
+   host's `resolveAdminActor` can return. That is condition two inside the serialisation WRM-08
+   exists to pin.
+6. **THE COLUMNS ARE NULLABLE ON THE MODEL AND THE WRITER NEVER PRODUCES ONE**, which is section 8's
+   decision 3 taken as recommended. The chain starts at the migration: a host that already holds rows
+   gets `chain_key` filled, because the key is DERIVED from that row's own tenant and is a fact
+   rather than an attestation, and `seq`, `format`, `checksum` and `prev_checksum` stay null on those
+   rows, because computing a checksum over rows nobody can attest to is a chain that proves nothing
+   while looking like one. The anchor row the backfill writes per chain is decision 3's "recorded
+   anchor saying so", carrying how many rows precede it.
+7. **DECISION 1 IS TAKEN IN THE HALF SOL CAN TAKE.** The recommendation is best-effort with a
+   high-severity event; what sol cannot do is swallow the failure in `log()`, which answers a row and
+   therefore has none to return, and the two shapes that would let it pretend otherwise are both
+   worse than a throw, since a nullable return makes every caller handle an absence nobody checks and
+   a fabricated row is evidence that does not exist. So the event fires on every audit append's
+   failure rather than on one caller's, and whether the audited REQUEST fails is the call site's,
+   which is where it belongs: `platform_audit_writer.ts` lets it propagate and `scope_bypass_audit.ts`
+   catches deliberately, which is WRM-04.
+
+**AND `CREATE OR REPLACE FUNCTION` WITH A DIFFERENT ARGUMENT LIST DOES NOT REPLACE ANYTHING**, which
+is the sharpest hazard in this landing and had no witness until a plant asked for one. PostgreSQL
+overloads on the argument types, so a host that took wave 4's six-argument append and then this
+migration would hold TWO functions of that name, and a six-argument call would resolve to the one
+that writes a row with no chain columns at all: an unchained row in a chained table, written by the
+published service, with every gate green. The install therefore DROPS the legacy signature before
+creating the chained one, the down statements drop both, and three cases hold the order, because the
+order is the whole correctness of it.
+
 **WRM-04. The sink's two failure conditions are distinguished.**
 
 *Statement.* `recordScopeBypass`'s catch separates "the container is not booted" from "the write
@@ -1918,7 +1993,33 @@ readers in sol are named in WRM-05's mechanism.
   and `ENABLE ALWAYS TRIGGER USER` is a syntax error, so the only statement that puts a table back
   into the state sol installs is the one sol renders. And the walk has to be made on a session that
   can SEE the rows, which is the finding section 7 now carries.
-- The three triggers still reject an `UPDATE` after WRM-03's columns are added.
+- The three triggers still reject an `UPDATE` after WRM-03's columns are added. **Met 2026-12-04**,
+  in `tests/@integration/fault_injection/audit_append_engine.spec.ts` against PostgreSQL 17.3 with
+  the five columns on the fixture's table: the runtime role's `UPDATE` is `42501`, a privilege
+  refusal before row security is consulted at all, and the owner's succeeds affecting ZERO rows,
+  because `FORCE` binds the owner and the renderer emits no policy applicable to an `UPDATE`, so no
+  row is visible and the trigger is never reached. The row survives both, which is asserted, and the
+  seed is asserted before either, because an `UPDATE` that matches no row never consults a row-level
+  trigger and reads exactly like one that permitted the write.
+- **WRM-03's own acceptance, added 2026-12-04 because this section had no line for the invariant that
+  gives the relation a chain at all.** `AuditLogService.log()` appends through a chain writer, every
+  row carries `chain_key`, `seq`, `format`, `checksum` and `prev_checksum`, a row naming no tenant
+  joins the platform chain, a row about tenant B written inside tenant A's claim joins B's, each
+  chain numbers from 1 independently, the second row of a chain links to the first, and the chain the
+  writer wrote verifies `intact` through a session that can see it. **Met against the engine** in the
+  integration tier, twelve claims including the three appends WRM-11 admits, and in
+  `audit_chain.spec.ts` over a fake for the shapes an engine cannot be made to produce. Six plants,
+  each killed by the oracle it names, and TWO of them found inert witnesses in those very specs: a
+  whole-text comparison that could not attribute a null-fold to a FIELD, and a lock-prefix assertion
+  reading the SQL when the key is a `?` binding, so the statement was identical whatever the prefix
+  was. Both are repaired per field and per binding.
+- **The install DROPS wave 4's six-argument append before creating the chained one, and the down
+  statements drop both. Added and met 2026-12-04, and this line exists because a plant asked for
+  it.** `CREATE OR REPLACE FUNCTION` with a different argument list does not replace anything:
+  PostgreSQL overloads on the argument types, so a host that took both migrations would hold two
+  functions of one name and a six-argument call would resolve to the one that writes a row with no
+  chain columns, which is an unchained row in a chained table written by the published service with
+  every gate green. The mutant that removes the drop is killed by the case that asserts the ORDER.
 - The generator emits `ENABLE ALWAYS` for every trigger on every member of `IMMUTABLE_TABLES`, the two
   published stubs render it rather than writing their own, running the install twice changes nothing,
   and a host whose triggers are the carried `'O'` is repaired by `sol:audit:harden` rather than
@@ -2171,7 +2272,27 @@ readers in sol are named in WRM-05's mechanism.
   not compile follows from that and was not compiled.
 - **WRM-03's failure-posture recommendation is a judgement**, and section 8 puts it to the user because
   the opposite case is real: an audit write that must succeed is a stronger guarantee and a worse
-  availability property.
+  availability property. **TAKEN IN THE HALF SOL CAN TAKE, 2026-12-04**, and the divergence is in the
+  block: `log()` answers a row, so a failed append has none to return, and the two shapes that would
+  let it swallow the failure are both worse than a throw. What the recommendation asked for and this
+  landing gives is that the failure is never SILENT, from every audit append rather than from one
+  caller, and whether the audited REQUEST fails is the call site's.
+- **THREE THINGS WRM-03's LANDING DOES NOT REACH, 2026-12-04.** A host that never runs the backfill
+  keeps an audit table with no chain columns, where the published service's append fails at the
+  database naming a column that does not exist: that is loud rather than silent, which is the right
+  posture, and it is not a working one. The pre-chain rows of a host that DOES run it are unchained
+  by decision 3, so the chain's guarantee begins at the anchor row and the rows before it are
+  protected by the triggers alone, which is the layering this invariant's altitude already describes
+  with one layer missing for that prefix. And the chain says nothing about a row that was never
+  written: a caller that swallows `log()`'s throw loses the row and keeps the event, which is why the
+  event exists, and nothing here can tell a row nobody tried to write from one nobody wanted.
+- **THE SCAN'S FIRST RULE IS NAME-SHAPED, which is the limit it shares with every scan in this
+  document.** A module that assembled the append function's name by concatenation reaches it
+  unseen. What answers that is the engine rather than the scan: the runtime role holds `EXECUTE` on
+  the function and no privilege on the relation, so a hand-rolled call still cannot write a row the
+  policies refuse, and what it CAN do is choose a position the chain never agreed to, which `verify`
+  then reports at that `seq` for ever. The scan makes the correct route the only spelled one and does
+  not make the other unrepresentable.
 - **Nothing here was verified by planting a mutant when this document was written**, including the
   claim that the triggers currently reject an UPDATE, which is still unplanted. What HAS been planted
   since, and is listed so this bullet stops being read as covering the whole document: WRM-04's five

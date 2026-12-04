@@ -101,15 +101,27 @@ export function createChainTable(schema: string, table: string): string {
       CONSTRAINT worm_ledger_chain_seq_uq UNIQUE (chain_key, seq)
     )`
   }
+  // WRM-03's FIVE CHAIN COLUMNS ARE HERE AS OF 2026-12-03, copied from the published stub exactly as
+  // the ledger's are, including `char(64)` on both checksums: w3 found `42804` because the definer
+  // functions declared those OUT columns `text` and `RETURN QUERY` compares a row type exactly, so a
+  // fixture using `text` would make that defect unreachable here as well as in the unit suite.
+  // `seq` is nullable, which is section 8's decision 3: a host's pre-chain rows carry a `chain_key`
+  // and no position, so the column the backfill cannot fill is the column that admits a null.
   return `CREATE TABLE ${ref} (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       tenant_id uuid,
+      chain_key text NOT NULL,
+      seq bigint,
+      format text,
+      checksum char(64),
+      prev_checksum char(64),
       actor_type text NOT NULL,
       actor_id text,
       action text NOT NULL,
       metadata jsonb,
       ip_address text,
-      created_at timestamptz NOT NULL DEFAULT now()
+      created_at timestamptz NOT NULL DEFAULT now(),
+      CONSTRAINT tenant_audit_logs_chain_seq_uq UNIQUE (chain_key, seq)
     )`
 }
 

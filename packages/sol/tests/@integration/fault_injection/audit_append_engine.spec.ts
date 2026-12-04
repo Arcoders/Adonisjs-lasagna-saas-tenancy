@@ -6,7 +6,54 @@ import {
   installChainTables,
   withClaim,
 } from '../../helpers/integration_chain.js'
-import { auditAppendFunction } from '../../../src/audit/unpublished/audit_append.js'
+import {
+  AUDIT_APPEND_SIGNATURE,
+  auditAppendFunction,
+} from '../../../src/audit/unpublished/audit_append.js'
+import AuditChainWriter from '../../../src/audit/audit_chain_writer.js'
+import { INTEGRATION_CONNECTION } from '../../helpers/integration_pg.js'
+import type { AuditChainRow } from '../../../src/audit/audit_chain_canonical.js'
+
+/**
+ * A writer over one fixture's runtime role, which is how every append below is made as of
+ * 2026-12-03.
+ *
+ * THE CLAIMS USED TO CALL `sol_audit_append` BY HAND WITH SIX ARGUMENTS and WRM-03 gave it
+ * thirteen, so four of them went red the moment the chain landed. Re-pointing them at the published
+ * writer is the repair rather than updating the argument list, for the reason ISO-13's guard field
+ * gives about renderers: a spec that spells a call the production path does not take is asserting a
+ * route nobody uses, and the whole value of this tier is that it drives what sol publishes.
+ */
+function auditWriter(fixture: {
+  schema: string
+  runtime: { client: never } | { client: unknown }
+}): AuditChainWriter {
+  const runtime = fixture.runtime as { client: never }
+  return new AuditChainWriter({
+    getDb: async () => ({ connection: () => runtime.client }),
+    connectionName: INTEGRATION_CONNECTION,
+    schemaName: fixture.schema,
+    // `unscoped` with the acknowledgement, which is the state every job, CLI command and migration
+    // is in and is the honest answer for a spec holding no request scope: `bypass` requires
+    // `released`, the tenant whose scoping was dropped, and nothing was dropped here.
+    activeScope: () => ({ kind: 'unscoped' as const }),
+    acknowledgeUnscopedAuditAppends: true,
+  })
+}
+
+/** One audit row as a caller writes it, with the fields a claim varies left to the caller. */
+function auditRow(overrides: Partial<AuditChainRow> = {}): AuditChainRow {
+  return {
+    tenantId: TENANT_A,
+    actorType: 'admin',
+    actorId: 'op-1',
+    action: 'seed',
+    metadata: null,
+    ipAddress: null,
+    createdAt: new Date().toISOString(),
+    ...overrides,
+  }
+}
 
 /**
  * WRM-11 against a real engine: the append route is the only route, and the privileges say so.
@@ -73,7 +120,7 @@ test.group('WRM-11 the append route against a real engine', () => {
   test('and EXECUTE on the append function, which PUBLIC does not', async ({ assert }) => {
     await withChainFixture('wrm11_exec', async (fixture) => {
       await installChainTables(fixture)
-      const signature = `${auditAppendFunction(fixture.schema)}(uuid, text, text, text, jsonb, text)`
+      const signature = `${auditAppendFunction(fixture.schema)}(${AUDIT_APPEND_SIGNATURE})`
       const { rows } = await fixture.runtime.client.rawQuery(
         `SELECT
            has_function_privilege($1, $2, 'EXECUTE') AS runtime_may,
@@ -87,39 +134,73 @@ test.group('WRM-11 the append route against a real engine', () => {
     })
   })
 
-  test('the three appends WRM-11 admits all go through the function', async ({ assert }) => {
+  test('the three appends WRM-11 admits all go through the writer', async ({ assert }) => {
     await withChainFixture('wrm11_appends', async (fixture) => {
       const installed = await installChainTables(fixture)
-      const fn = auditAppendFunction(fixture.schema)
-      const call = `SELECT tenant_id, action FROM ${fn}($1, 'admin', 'op-1', $2, $3::jsonb, NULL)`
+      const writer = auditWriter(fixture)
 
       // One: a row for tenant A written outside ANY claim, which is every CLI command and job.
-      const outside = await fixture.runtime.attempt(call, [TENANT_A, 'outside-any-claim', null])
-      assert.equal(outside.outcome, 'ok', outside.detail)
+      const outside = await writer.append(auditRow({ action: 'outside-any-claim' }))
+      assert.equal(outside.seq, '1', 'the first row of tenant A chain takes seq 1')
 
-      // Two: a row naming NO tenant, which is every scope bypass and every platform session row.
-      const noTenant = await fixture.runtime.attempt(call, [null, 'no-tenant', null])
-      assert.equal(noTenant.outcome, 'ok', noTenant.detail)
+      // Two: a row naming NO tenant, which is every scope bypass and every platform session row,
+      // and which joins the PLATFORM chain rather than no chain. That is WRM-10's whole subject:
+      // under `UNIQUE (tenant_id, seq)` two such rows both took seq 1 and the engine admitted both.
+      const noTenant = await writer.append(auditRow({ tenantId: null, action: 'no-tenant' }))
+      assert.deepEqual(
+        { chain: noTenant.chain, seq: noTenant.seq },
+        { chain: { kind: 'platform' }, seq: '1' }
+      )
 
       // Three: a row about tenant B written from inside tenant A's claim, which is the bypass row
       // WRM-10's own acceptance puts in B's chain. The claim is TRANSACTION-local, which is the
-      // posture ISO-09 installs on a request and the one `check-rls-scope-choke.mjs` rule 3 refused
-      // the session-level version in favour of, so there is no claim left behind for the count below.
+      // posture ISO-09 installs on a request and which `check-rls-scope-choke.mjs` rule 3 refused
+      // the session-level version in favour of.
       const otherTenant = await withClaim(
         fixture.runtime,
         installed.rowScopeGuc,
         TENANT_A,
-        async (trx) => {
-          const res = await trx.rawQuery(call, [TENANT_B, 'b-inside-a', null])
-          return res.rows.length
-        }
+        async () => writer.append(auditRow({ tenantId: TENANT_B, action: 'b-inside-a' }))
       )
-      assert.equal(otherTenant, 1, 'the third admitted append writes its row')
+      assert.deepEqual(
+        { chain: otherTenant.chain, seq: otherTenant.seq },
+        { chain: { kind: 'tenant', tenantId: TENANT_B }, seq: '1' },
+        "a row about B written inside A's claim joins B's chain"
+      )
 
       const counted = await fixture.owner.client.rawQuery(
         `SELECT count(*)::int AS n FROM "${fixture.schema}"."tenant_audit_logs"`
       )
       assert.deepEqual(counted.rows[0], { n: 3 })
+    })
+  })
+
+  test('and the chain the writer wrote verifies intact through the owner session', async ({
+    assert,
+  }) => {
+    await withChainFixture('wrm11_verify', async (fixture) => {
+      await installChainTables(fixture)
+      const writer = auditWriter(fixture)
+      await writer.append(auditRow({ action: 'one' }))
+      const second = await writer.append(auditRow({ action: 'two', metadata: { n: 2 } }))
+      assert.equal(second.seq, '2')
+
+      // THE ROUND TRIP IS THE CLAIM AND IT IS THIS RELATION'S OWN. The audit chain's canonical text
+      // covers an actor, an address and a nullable tenant where the ledger's covers a subject hash
+      // and a category, so `intact` here means the driver gave back values that canonicalise to the
+      // same bytes THIS canonicaliser hashed on the way in: the `bigint` as text, the `jsonb` with
+      // its keys in whatever order the engine chose, the nulls as nulls rather than as empty
+      // strings, and `created_at` through a `timestamptz` round trip.
+      const owned = new AuditChainWriter({
+        getDb: async () => ({ connection: () => fixture.owner.client as never }),
+        connectionName: INTEGRATION_CONNECTION,
+        schemaName: fixture.schema,
+        activeScope: () => ({ kind: 'unscoped' as const }),
+        acknowledgeUnscopedAuditAppends: true,
+      })
+      const verdict = await owned.verify({ budget: { rows: 100, ms: 10_000 } })
+      assert.equal(verdict.kind, 'intact')
+      assert.equal(verdict.kind === 'intact' ? verdict.checked : -1, 2)
     })
   })
 
@@ -144,20 +225,12 @@ test.group('WRM-11 the append route against a real engine', () => {
   }) => {
     await withChainFixture('wrm11_mutate', async (fixture) => {
       await installChainTables(fixture)
-      const fn = auditAppendFunction(fixture.schema)
       // THE SEED IS ASSERTED BEFORE ANYTHING IS CLAIMED ABOUT IT, which is w4's lesson paid
       // for a fourth time, in this file, on its first run. A `BEFORE UPDATE FOR EACH ROW`
       // trigger is not consulted about a statement that matches no row, so an UPDATE against
       // an empty table SUCCEEDS and reads exactly like a trigger that permitted the write.
-      const seeded = await fixture.runtime.attempt(
-        `SELECT id FROM ${fn}($1, 'admin', 'op-1', 'seed', NULL::jsonb, NULL)`,
-        [TENANT_A]
-      )
-      assert.deepEqual(
-        { outcome: seeded.outcome, rows: seeded.rows.length },
-        { outcome: 'ok', rows: 1 },
-        seeded.detail
-      )
+      const seeded = await auditWriter(fixture).append(auditRow())
+      assert.equal(seeded.seq, '1', 'the seed landed, so the claim below has a row to be about')
 
       // THE ACCEPTANCE LINE SAID "REFUSED" OF THREE COMMANDS AND IT IS TRUE OF ONE, which w2
       // measured and this claim keeps: row security raises on an `INSERT`, whose `WITH CHECK` fails,
@@ -188,16 +261,12 @@ test.group('WRM-11 the append route against a real engine', () => {
   }) => {
     await withChainFixture('wrm11_owner', async (fixture) => {
       await installChainTables(fixture)
-      const fn = auditAppendFunction(fixture.schema)
-      const seeded = await fixture.owner.attempt(
-        `SELECT id FROM ${fn}($1, 'admin', 'op-1', 'seed', NULL::jsonb, NULL)`,
-        [TENANT_A]
-      )
-      assert.deepEqual(
-        { outcome: seeded.outcome, rows: seeded.rows.length },
-        { outcome: 'ok', rows: 1 },
-        `the claim below is about a trigger refusing an UPDATE, and an UPDATE that matches no ` +
-          `row never consults a row-level trigger: ${seeded.detail}`
+      const seeded = await auditWriter(fixture).append(auditRow())
+      assert.equal(
+        seeded.seq,
+        '1',
+        'the claim below is about a trigger refusing an UPDATE, and an UPDATE that matches no row ' +
+          'never consults a row-level trigger, so the seed is asserted first'
       )
 
       // The owner holds every privilege on its own table, so what stands in the way is the

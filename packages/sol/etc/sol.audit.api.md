@@ -12,6 +12,71 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
+export const AUDIT_CANONICAL_FORMATS: readonly ["1"];
+
+// @public
+export const AUDIT_CHAIN_COLUMNS: readonly ["id", "tenant_id", "chain_key", "seq", "format", "checksum", "prev_checksum", "actor_type", "actor_id", "action", "metadata", "ip_address", "created_at"];
+
+// @public
+export const AUDIT_CHAIN_FIELDS: readonly ["tenantId", "seq", "actorType", "actorId", "action", "metadata", "ipAddress", "createdAt", "chain"];
+
+// @public
+export const AUDIT_CHECKSUM_DISPOSITION: {
+    readonly tenantId: {
+        readonly kind: "canonical";
+        readonly render: (e: AuditChainEntry) => string;
+    };
+    readonly seq: {
+        readonly kind: "canonical";
+        readonly render: (e: AuditChainEntry) => string;
+    };
+    readonly actorType: {
+        readonly kind: "canonical";
+        readonly render: (e: AuditChainEntry) => AuditActorType;
+    };
+    readonly actorId: {
+        readonly kind: "canonical";
+        readonly render: (e: AuditChainEntry) => string;
+    };
+    readonly action: {
+        readonly kind: "canonical";
+        readonly render: (e: AuditChainEntry) => string;
+    };
+    readonly metadata: {
+        readonly kind: "canonical";
+        readonly render: (e: AuditChainEntry) => string;
+    };
+    readonly ipAddress: {
+        readonly kind: "canonical";
+        readonly render: (e: AuditChainEntry) => string;
+    };
+    readonly createdAt: {
+        readonly kind: "canonical";
+        readonly render: (e: AuditChainEntry) => string;
+    };
+    readonly chain: {
+        readonly kind: "canonical";
+        readonly render: (e: AuditChainEntry) => string;
+    };
+    readonly id: {
+        readonly kind: "excluded";
+        readonly why: "a surrogate the writer mints per row, which carries no fact about the event and would make two otherwise identical rows differ for a reason no auditor can check";
+    };
+    readonly checksum: {
+        readonly kind: "excluded";
+        readonly why: "the output of this very serialisation, so including it is not a choice but a circularity";
+    };
+    readonly prevChecksum: {
+        readonly kind: "excluded";
+        readonly why: "the link is covered by being APPENDED to the canonical text rather than rendered inside it, which is what makes the chain a chain; rendering it here as well would hash the previous checksum twice and say nothing more";
+    };
+    readonly format: {
+        readonly kind: "excluded";
+        readonly why: "a stored id flipped to another member of CANONICAL_FORMATS already reports `broken`, because verification then recomputes the row under a different canonicaliser, and that is the correct answer for an edited stored row";
+    };
+};
+
+// @public
 export const AUDIT_CONTRACT_VERSION = 2;
 
 // @public
@@ -21,11 +86,64 @@ export const AUDIT_SINK_REJECTIONS: readonly ["unreachable", "refused-by-remote"
 export type AuditActorType = 'admin' | 'system' | 'ai';
 
 // @public
+export interface AuditChainEntry extends AuditChainRow {
+    readonly chain: WormChainKey;
+    // (undocumented)
+    readonly checksum: string;
+    // (undocumented)
+    readonly format: CanonicalFormat;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly prevChecksum: string | null;
+    readonly seq: string;
+}
+
+// @public
+export type AuditChainField = (typeof AUDIT_CHAIN_FIELDS)[number];
+
+// @public
 export function auditChainInstallSubject(): {
     readonly covered: readonly string[];
     readonly ownWriter: readonly string[];
     readonly declared: readonly string[];
 };
+
+// @public
+export interface AuditChainRow {
+    // (undocumented)
+    readonly action: string;
+    // (undocumented)
+    readonly actorId: string | null;
+    // (undocumented)
+    readonly actorType: AuditActorType;
+    readonly createdAt: string;
+    // (undocumented)
+    readonly ipAddress: string | null;
+    // (undocumented)
+    readonly metadata: Record<string, unknown> | null;
+    readonly tenantId: string | null;
+}
+
+// @public (undocumented)
+export class AuditChainWriter {
+    constructor(deps: AuditChainWriterDeps);
+    append(row: AuditChainRow): Promise<AuditChainEntry>;
+    static chainKeyFor(chain: WormChainKey): string;
+    verify(options: {
+        readonly budget: WormVerifyBudget;
+        readonly chain?: WormChainKey;
+    }): Promise<WormVerifyResult>;
+}
+
+// @public
+export interface AuditChainWriterDeps {
+    acknowledgeUnscopedAuditAppends: boolean;
+    activeScope: () => WormWriteScope;
+    connectionName: string;
+    getDb: () => Promise<WormDb>;
+    schemaName: string;
+}
 
 // @public
 export interface AuditLogDestination {
@@ -128,6 +246,15 @@ export const CANONICAL_FORMATS: readonly ["1"];
 
 // @public
 export const CANONICAL_WORM_FIELDS: readonly ["tenantId", "seq", "action", "subjectHash", "category", "reason", "metadata", "occurredAt", "chain"];
+
+// @public
+export function canonicalAuditChainFields(format: CanonicalFormat, source: CanonicalAuditSource): string;
+
+// @public
+export function canonicalAuditChainSourceFromDb(db: Record<string, unknown>, chain: WormChainKey): CanonicalAuditSource;
+
+// @public
+export type CanonicalAuditSource = Pick<AuditChainEntry, AuditChainField>;
 
 // @public
 export type CanonicalFormat = (typeof CANONICAL_FORMATS)[number];
@@ -239,9 +366,9 @@ export const CHECKSUM_DISPOSITION: {
 };
 
 // @public
-export type ChecksumDisposition = {
+export type ChecksumDisposition<Entry = WormLedgerEntry> = {
     readonly kind: 'canonical';
-    readonly render: (entry: WormLedgerEntry) => string;
+    readonly render: (entry: Entry) => string;
 } | {
     readonly kind: 'excluded';
     readonly why: string;
@@ -432,8 +559,13 @@ export class TenantAuditLog extends TenantBackofficeModel {
     actorId: string | null;
     // (undocumented)
     actorType: AuditActorType;
+    chainKey: string | null;
+    // (undocumented)
+    checksum: string | null;
     // (undocumented)
     createdAt: DateTime;
+    // (undocumented)
+    format: string | null;
     // (undocumented)
     id: string;
     // (undocumented)
@@ -443,6 +575,10 @@ export class TenantAuditLog extends TenantBackofficeModel {
     static platformRead: {
         readonly grant: "audit:read";
     };
+    // (undocumented)
+    prevChecksum: string | null;
+    // (undocumented)
+    seq: string | null;
     // (undocumented)
     static readonly table = "tenant_audit_logs";
     static tenantColumn: string;

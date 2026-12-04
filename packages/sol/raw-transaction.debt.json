@@ -41,13 +41,13 @@
     "seam": "Not a plane. The module IS the choke's implementation: it derives a tenant's connection name and opens it for a caller whose plane is decided elsewhere. Only legal under src/isolation/."
   },
   "sites": {
-    "src/audit/audit_log_service.ts": {
+    "src/audit/audit_chain_writer.ts": {
       "connection": {
-        "count": 1,
+        "count": 2,
         "planes": [
           "backoffice"
         ],
-        "why": "WRM-11's append is a call to one SECURITY DEFINER function and not a query, so there is nothing here for a scope to mint. The invariant says the engine admits the append whatever claim the writing transaction carries, because an audit row has to be writable from the paths that hold no tenant: a platform session's own outcome, a scope bypass recorded outside any scope, a CLI lifecycle command. ISO-02 narrows every static on this model that could issue an insert and WRM-11 takes the INSERT privilege away underneath them, so the function is the only route left and this is the one statement that reaches it. One statement needs no transaction of its own, which is why this file has a connection row and no transaction row. The integrity that replaces the claim is ownership, measured in _evidence/hardening-2026-09-17/engine/e2_chain_owner.txt cases E2-P9 to E2-P11, with E2-X18 naming what stays open: the runtime role appends a row attributed to any tenant it names, and cannot then change or remove it."
+        "why": "WRM-03's writer resolves the shared connection for its append and for its verify, which is the ledger writer's own arrangement and carries the same reason that row does: a chain writer takes its database through a two-method seam so it stays constructible in a process that booted no application, and the connection it is handed is the one the deps name. THE ROW MOVED HERE FROM src/audit/audit_log_service.ts ON 2026-12-03, where WRM-03 took the append out: that service called the definer function itself with six arguments and a row that joined no chain, and it holds a writer now, which is that invariant's mechanism in its own words. The reason the service's row carried is kept because it is still true of this call, one module along: WRM-11's append is a call to one SECURITY DEFINER function and not a query, so there is nothing here for a scope to mint. The invariant says the engine admits the append whatever claim the writing transaction carries, because an audit row has to be writable from the paths that hold no tenant: a platform session's own outcome, a scope bypass recorded outside any scope, a CLI lifecycle command. ISO-02 narrows every static on this model that could issue an insert and WRM-11 takes the INSERT privilege away underneath them, so the function is the only route left and this is the one statement that reaches it. One statement needs no transaction of its own, which is why this file has a connection row and no transaction row. The integrity that replaces the claim is ownership, measured in _evidence/hardening-2026-09-17/engine/e2_chain_owner.txt cases E2-P9 to E2-P11, with E2-X18 naming what stays open: the runtime role appends a row attributed to any tenant it names, and cannot then change or remove it."
       }
     },
     "src/audit/unpublished/chain_core.ts": {

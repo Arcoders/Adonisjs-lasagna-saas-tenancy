@@ -81,6 +81,38 @@ export default class TenantAuditLog extends TenantBackofficeModel {
 
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
+
+  /**
+   * WRM-03's five chain columns, which make this relation a chain rather than a log.
+   *
+   * THEY ARE NULLABLE ON THE MODEL AND `NOT NULL` ON NEW ROWS, which is section 8's decision 3 taken
+   * as recommended: the chain starts at the migration. A host that already holds audit rows cannot
+   * have them chained, because computing a checksum over rows nobody can attest to is a chain that
+   * proves nothing while looking like one, so the backfill fills `chain_key` for every existing row
+   * and leaves `seq`, `format`, `checksum` and `prev_checksum` null. Those rows are what
+   * `chain_tenant_audit_logs.stub` records an anchor for, and `verify` is told where the chain
+   * begins rather than reporting `broken` at row one.
+   *
+   * SO THE TYPES HERE ARE WIDER THAN THE WRITER'S, and that is the honest reading rather than a
+   * looseness: a row this model can hold is any row the TABLE can hold, which after a backfill
+   * includes the unchained prefix, while `AuditChainEntry` is the shape the writer produces and is
+   * narrow. A reader of a row off this model therefore has to ask whether it is chained, which is
+   * what the nullability says.
+   */
+  @column()
+  declare chainKey: string | null
+
+  @column()
+  declare seq: string | null
+
+  @column()
+  declare format: string | null
+
+  @column()
+  declare checksum: string | null
+
+  @column()
+  declare prevChecksum: string | null
 }
 
 /**

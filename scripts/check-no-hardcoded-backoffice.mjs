@@ -420,6 +420,26 @@ export const EXCLUSIONS = new Map([
     },
   ],
   [
+    'src/audit/audit_chain_writer.ts',
+    {
+      patterns: ['raw-qualify'],
+      why:
+        "WRM-03's writer, added 2026-12-03, on exactly the footing the ledger writer below it has " +
+        "and for the same two reasons. It is the second subject of the one chain implementation " +
+        "WRM-01 asks for, so it qualifies its own relation once in a constructor and hands the " +
+        "reference to `unpublished/chain_core.ts`; and it is barrel-free by design, taking its " +
+        "schema through injected deps rather than reading the config singleton, which is the " +
+        "arrangement `backoffice_table.ts`'s own docblock describes and the reason this module " +
+        "stays constructible in a process that booted no application. It cannot reach the choke for " +
+        "the reason the choke exists, since `qualifyBackofficeTable` returns a reference for a " +
+        "FILTERED read and an append admitted whatever claim the writing transaction carries is the " +
+        "opposite of that by invariant. WHAT THE ROW COSTS is bounded the way its sibling's is: the " +
+        "one relation it names is a literal the compiler holds against `ImmutableTable`, and the " +
+        "seventh pattern of this scan is what makes a LITERAL schema in this file red whatever this " +
+        "row says, which is the whole point of splitting the two uses apart.",
+    },
+  ],
+  [
     'src/audit/worm_ledger_writer.ts',
     {
       patterns: ['raw-qualify'],

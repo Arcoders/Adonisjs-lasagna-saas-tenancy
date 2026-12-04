@@ -301,6 +301,7 @@ export const PG_CATALOG: EngineCatalogReader;
 // @public
 export const PG_RETRYABLE_CONSTRAINTS: {
     readonly wormLedgerChainSeq: "worm_ledger_chain_seq_uq";
+    readonly tenantAuditLogsChainSeq: "tenant_audit_logs_chain_seq_uq";
 };
 
 // @public

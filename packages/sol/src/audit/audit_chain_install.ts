@@ -2,9 +2,17 @@ import { getConfig } from '../config.js'
 import { IMMUTABLE_TABLES } from './immutable_tables.js'
 import {
   AUDIT_APPEND_COVERS,
+  AUDIT_APPEND_LEGACY_SIGNATURE,
+  AUDIT_APPEND_SIGNATURE,
+  AUDIT_CHAINS_SIGNATURE,
+  AUDIT_TAIL_SIGNATURE,
   auditAppendFunction,
   auditAppendFunctionDdl,
   auditChainPrivilegeStatements,
+  auditChainsFunction,
+  auditChainsFunctionDdl,
+  auditTailFunction,
+  auditTailFunctionDdl,
   chainTablesWithOwnWriter,
 } from './unpublished/audit_append.js'
 import {
@@ -76,7 +84,17 @@ export function renderAuditChainInstall(runtimeRoles: readonly string[] = []): r
   // connection a host serves with. `sol_worm_chains` is what lets it answer `unreadable` instead,
   // and it is beside the tail read because it is the tail read enumerated.
   const out: string[] = [
+    // WAVE 4's UNCHAINED APPEND IS DROPPED BEFORE THIS ONE IS CREATED, and the order is the whole
+    // correctness of this function. `CREATE OR REPLACE FUNCTION` with a DIFFERENT argument list
+    // does not replace anything: PostgreSQL overloads on the argument types, so a host that took
+    // wave 4's migration and then this one would hold TWO functions of this name, and a
+    // six-argument call would resolve to the one that writes a row with no chain columns at all.
+    // That is an unchained row in a chained table, written by the published service, with every
+    // gate green. The drop is `IF EXISTS`, so a fresh host runs it against nothing.
+    `DROP FUNCTION IF EXISTS ${auditAppendFunction(schema)}(${AUDIT_APPEND_LEGACY_SIGNATURE})`,
     auditAppendFunctionDdl(schema),
+    auditTailFunctionDdl(schema),
+    auditChainsFunctionDdl(schema),
     wormTailFunctionDdl(schema),
     wormChainsFunctionDdl(schema),
     wormAppendFunctionDdl(schema),
@@ -101,7 +119,13 @@ export function renderAuditChainInstall(runtimeRoles: readonly string[] = []): r
 export function dropAuditChainInstall(): readonly string[] {
   const schema = getConfig().backofficeSchemaName
   return [
-    `DROP FUNCTION IF EXISTS ${auditAppendFunction(schema)}(uuid, text, text, text, jsonb, text)`,
+    `DROP FUNCTION IF EXISTS ${auditAppendFunction(schema)}(${AUDIT_APPEND_SIGNATURE})`,
+    // WAVE 4's SIGNATURE IS DROPPED HERE TOO, because a host that rolled this migration back after
+    // taking BOTH would otherwise be left with the unchained function alone, which is the one state
+    // worse than having neither: the service's call would resolve to it and write unchained rows.
+    `DROP FUNCTION IF EXISTS ${auditAppendFunction(schema)}(${AUDIT_APPEND_LEGACY_SIGNATURE})`,
+    `DROP FUNCTION IF EXISTS ${auditTailFunction(schema)}(${AUDIT_TAIL_SIGNATURE})`,
+    `DROP FUNCTION IF EXISTS ${auditChainsFunction(schema)}(${AUDIT_CHAINS_SIGNATURE})`,
     `DROP FUNCTION IF EXISTS ${wormAppendFunction(schema)}(${WORM_APPEND_SIGNATURE})`,
     `DROP FUNCTION IF EXISTS ${wormTailFunction(schema)}(${WORM_TAIL_SIGNATURE})`,
     `DROP FUNCTION IF EXISTS ${wormChainsFunction(schema)}(${WORM_CHAINS_SIGNATURE})`,

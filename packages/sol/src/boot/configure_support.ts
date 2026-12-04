@@ -87,6 +87,13 @@ export const OPT_IN_BUNDLES: Record<string, string[]> = {
   // backoffice satellite table, so it is opt-in (never auto-published) and
   // requested explicitly with `--with=maintenance`.
   'maintenance': ['add_maintenance_to_tenants_table'],
+  // WRM-03's BACKFILL, for a host whose audit table predates the chain. It is opt-in and NEVER in
+  // the default plan, because `create_tenant_audit_logs_table` carries the five chain columns and
+  // the unique constraint as of 2026-12-03: a host installing today is chained by step 1 of the
+  // plan and this migration would be a no-op it had to read to find that out. What it is for is the
+  // host that took the earlier stub, whose table holds rows that cannot be chained
+  // retroactively, which is section 8's decision 3. Request it with `--with=audit-chain`.
+  'audit-chain': ['chain_tenant_audit_logs'],
 }
 
 export const ALL_FEATURES = Object.keys(SATELLITE_BUNDLES)

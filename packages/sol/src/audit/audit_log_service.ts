@@ -8,7 +8,9 @@ import { reportSinkReceipt } from './unpublished/sink_receipt_report.js'
 import { getConfig } from '../config.js'
 import { withBackofficeRls } from '../isolation/row_scope.js'
 import { acrossTenants } from '../models/across_tenants.js'
-import { auditAppendFunction } from './unpublished/audit_append.js'
+import AuditChainWriter from './audit_chain_writer.js'
+import { solActiveScope } from './sol_active_scope.js'
+import type { WormDb } from './worm_ledger_writer.js'
 import type { ActiveTenantScope } from '../types/scope.js'
 import type { PlatformReadTransaction } from '../types/platform_session.js'
 
@@ -156,9 +158,50 @@ export default class AuditLogService {
    * role can append a row attributed to any tenant it names, and cannot then change or remove it.
    */
   async log(options: LogOptions): Promise<AuditLogRow> {
-    const row = await this.#append(options)
+    const row = await this.#appendReported(options)
     await this.#fanOut(row)
     return row
+  }
+
+  /**
+   * The append with section 8's decision 1 taken, which is the posture a CHAINED append forces.
+   *
+   * THE DECISION AND THE DIVERGENCE, both stated because the second is real. `13-audit-worm.md`
+   * section 8's decision 1 recommends "best-effort preserved, with the failure emitted as a
+   * high-severity Isthmus event", on the argument that an audit write which fails its own request
+   * converts an observability control into an availability risk, and the recommendation is taken in
+   * the half sol can take: the failure is never SILENT. What sol cannot do is swallow it here. This
+   * method answers `Promise<AuditLogRow>`, so a failed append has no row to return, and the two
+   * shapes that would let it pretend otherwise are both worse than a throw: a nullable return makes
+   * every caller handle an absence nobody checks, and a fabricated row is evidence that does not
+   * exist. So the event fires and the error propagates, and whether the audited REQUEST fails is the
+   * call site's, which is where it belongs: sol's own two callers are
+   * `unpublished/platform_audit_writer.ts`, where a session's outcome row failing should fail the
+   * session, and `unpublished/scope_bypass_audit.ts`, which is WRM-04 and catches deliberately so a
+   * legitimate `unscoped()` is never broken by auditing.
+   *
+   * THE EVENT IS `audit.sink_write_failed` AND NOT A NEW ROW, because WRM-04 already declared that
+   * row for exactly this condition one caller down, and a second id for "the audit write failed"
+   * would be two names for one fact in `isthmus/registry.ts`. What this adds is that the emission is
+   * no longer one caller's: every audit append in the package reports its own failure.
+   */
+  async #appendReported(options: LogOptions): Promise<AuditLogRow> {
+    try {
+      return await this.#append(options)
+    } catch (error) {
+      // NO `severity` IN THE CALL, which the compiler settled: `GuardEmitOptions` carries no such
+      // field, because the severity is the REGISTRY ROW's and not the emitter's. `audit.sink_write_failed`
+      // is declared `critical` at `isthmus/registry.ts` once, so two emitters of one id cannot
+      // disagree about how loud it is, which is the same arrangement WRM-04's own emission has.
+      emitIsthmusEvent('audit.sink_write_failed', {
+        metadata: {
+          action: options.action,
+          tenant: options.tenantId ?? null,
+          reason: error instanceof Error ? error.name : 'unknown',
+        },
+      })
+      throw error
+    }
   }
 
   /**
@@ -171,45 +214,65 @@ export default class AuditLogService {
    * an insert. The database service is imported lazily for the reason the logger above it is: this
    * module must stay loadable in a bare unit runner that never booted an application.
    */
+  /**
+   * The append itself, through WRM-03's writer rather than through a statement of its own.
+   *
+   * THIS METHOD USED TO ISSUE THE CALL AND THAT IS THE INVARIANT'S WHOLE SUBJECT. WRM-03's mechanism
+   * is composition, "`AuditLogService` takes the writer as a dependency rather than calling
+   * `Model.create`", and in this tree the model route was already gone, closed by ISO-02 narrowing
+   * every static that could insert: what was left was this service calling the definer function with
+   * six arguments and a row that joined no chain. The chain writer is the dependency now, so the
+   * lock, the tail read, the position, the link and the retry are the same code the ledger runs.
+   *
+   * THE WRITER IS BUILT PER CALL AND NOT HELD, which is a divergence from "takes the writer as a
+   * dependency" worth naming where a reader meets it. Nothing registers this service with a
+   * container binding that could carry a writer, the deps are three configuration reads and a lazy
+   * import, and the object holds no state between appends: the chain's state is in the database and
+   * the lock is per transaction. What the per-call build costs is one object; what holding it would
+   * cost is a service whose configuration is whatever it was at construction, which is the defect
+   * ISO-10 exists for one layer over.
+   *
+   * IT IS ALSO THE FIRST CONSTRUCTION OF A CHAIN WRITER INSIDE SOL, which gives rule 1 of
+   * `check-worm-writer-scope-seam.mjs` the subject that guard has declared absent since it landed:
+   * the seam must be `solActiveScope` by identity and nothing else, and a construction here passing
+   * an echo of the row's own tenant is what that rule exists to make red.
+   */
   async #append(options: LogOptions): Promise<AuditLogRow> {
     const config = getConfig()
-    const db = (await import('@adonisjs/lucid/services/db')).default
-    const fn = auditAppendFunction(config.backofficeSchemaName)
-    // THE CLIENT IS NARROWED TO THE ONE METHOD THIS CALL USES, which is `worm_ledger_writer.ts`'s own
-    // arrangement and is here for the same reason: Lucid types a binding as `StrictValues`, which has
-    // no `null` member, while a null tenant, actor or address is the ordinary case for an audit row
-    // and the driver binds it correctly. Narrowing the surface says what this module actually depends
-    // on instead of asserting something about the values.
-    const client = db.connection(config.backofficeConnectionName) as unknown as AuditQueryClient
-    // safe-sql: the function name is qualified and identifier-checked by auditAppendFunction; every
-    // value is a ? bind.
-    const result = (await client.rawQuery(
-      'SELECT id, tenant_id, actor_type, actor_id, action, metadata, ip_address, created_at ' +
-        `FROM ${fn}(?, ?, ?, ?, ?::jsonb, ?)`,
-      [
-        options.tenantId ?? null,
-        options.actorType ?? 'system',
-        options.actorId ?? null,
-        options.action,
-        JSON.stringify(options.metadata ?? null),
-        options.ipAddress ?? null,
-      ]
-    )) as { rows?: readonly Record<string, unknown>[] }
+    const writer = new AuditChainWriter({
+      // The database service is imported lazily for the reason the logger above it is: this module
+      // must stay loadable in a bare unit runner that never booted an application.
+      getDb: async () => (await import('@adonisjs/lucid/services/db')).default as unknown as WormDb,
+      connectionName: config.backofficeConnectionName,
+      schemaName: config.backofficeSchemaName,
+      activeScope: solActiveScope,
+      acknowledgeUnscopedAuditAppends: config.acknowledgeUnscopedAuditAppends === true,
+    })
 
-    const written = result.rows?.[0]
-    if (!written) {
-      // A WRITE THAT RETURNED NO ROW IS A FAILED WRITE, not a quiet success. The function returns the
-      // row it appended, so an empty result means the append did not happen, and `log()`'s callers
-      // decide what to do about it. Folding this into a resolved promise is the R6 shape this bundle
-      // is named after: "I could not write the evidence" would come back as "the evidence is
-      // written".
-      throw new Error(
-        `The audit append function ${fn} returned no row, so nothing was written to the chain. ` +
-          `That is a failed append and not an empty one: the function is declared to return the row ` +
-          `it inserted.`
-      )
+    const entry = await writer.append({
+      tenantId: options.tenantId ?? null,
+      actorType: options.actorType ?? 'system',
+      actorId: options.actorId ?? null,
+      action: options.action,
+      metadata: options.metadata ?? null,
+      ipAddress: options.ipAddress ?? null,
+      // THE TIME IS SUPPLIED HERE AND NOT LEFT TO THE DATABASE, which is what puts it inside the
+      // checksum. A column the database fills cannot be covered by a checksum the writer computes
+      // before the insert, and a chain whose time is outside it is one a superuser can re-date
+      // without breaking: `audit_chain_canonical.ts` carries the argument.
+      createdAt: new Date().toISOString(),
+    })
+
+    return {
+      id: entry.id,
+      tenantId: entry.tenantId,
+      actorType: entry.actorType,
+      actorId: entry.actorId,
+      action: entry.action,
+      metadata: entry.metadata,
+      ipAddress: entry.ipAddress,
+      createdAt: entry.createdAt,
     }
-    return rowOf(written)
   }
 
   /**

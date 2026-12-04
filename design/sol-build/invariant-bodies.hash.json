@@ -35,6 +35,11 @@
  ],
  "editorial": [
   {
+   "id": "WRM-03",
+   "hash": "747f5f22ce392f88",
+   "reason": "the block records that it landed on 2026-12-04 in two commits and carries seven things that are this tree's rather than its own, three of them measured. Nothing the invariant REQUIRES moves: the table gains its columns, the service holds a writer, the triggers are unchanged. What the addition records is that the MUTANT it names does not compile and has not since ISO-02 narrowed every inserting static to never, so the scan keeps that rule for the day the narrowing is loosened and its first rule is the one with a subject the compiler cannot see, a fourth module reaching the append function and choosing a position the chain never agreed to; that the service did not call Model.create either but issued the definer function itself with six arguments and an unchained row, which is the real subject; that the format id is scoped to its RELATION so the byte golden is per subject; that created_at is inside this checksum where the ledger leaves it out, because this relation has one time column and the writer supplies it; that every nullable field renders through JSON.stringify, since a bare render folds a null into an actor id whose value is the text null; that the columns are nullable and the writer never produces one, which is section 8 decision 3 taken as recommended with the backfill anchor row saying where each chain begins; and that decision 1 is taken in the half sol can take, the event firing on every append failure while the throw stays, because a method answering a row cannot swallow a failure and the two shapes that would let it pretend are worse. It also records the hazard a plant found: CREATE OR REPLACE FUNCTION with a different argument list overloads rather than replaces, so the install drops wave 4 signature first"
+  },
+  {
    "id": "WRM-02",
    "hash": "e8fe50466e36f69d",
    "reason": "the block records a SIXTH verdict kind, `unreadable`, observed in the integration tier's first run on 2026-12-03 and repaired the same day. Nothing the invariant REQUIRES moves: its altitude argument is that the return type had no room for 'I could not measure' so the reassuring value stood in for it, and this is that same argument reaching a state the member list did not cover. `verify` reads its chain with a direct SELECT and ISO-13 gives a member of IMMUTABLE_TABLES a tenant policy FOR SELECT, so a walk on the connection a host serves with, outside any claim, saw no row and returned `empty`: the value meaning the chain has no rows was standing in for I could not see. The worse half was a session carrying ONE claim, which read that chain end to end and returned `intact` over one chain of however many exist, which is why the detection is a definer ROSTER (`sol_worm_chains`, the tail read enumerated, with W3-09's leak and no wider) rather than a flag on the empty arm. The statement block above is left as it was written, with the addition recorded under it, because the four members it lists are still the four it specified and the fifth and sixth both arrived from measurement"
@@ -437,7 +442,7 @@
    "provenance": null
   },
   "WRM-03": {
-   "hash": "77633b70f526288b",
+   "hash": "747f5f22ce392f88",
    "provenance": "2026-09-16"
   },
   "WRM-04": {

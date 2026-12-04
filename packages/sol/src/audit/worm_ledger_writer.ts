@@ -371,7 +371,7 @@ function canonicalSourceFromDb(
 
 export default class WormLedgerWriter {
   /**
-   * The ledger as a {@link ChainSubject}, which is what makes this class a HOLDER rather than a
+   * The ledger as a `ChainSubject`, which is what makes this class a HOLDER rather than a
    * second chain implementation.
    *
    * WRM-01's altitude argument is that the platform has "ONE hash-chain implementation, not a fork

@@ -639,7 +639,7 @@ export interface ScopedTransactionScope {
 export type ScopeEntryKind = (typeof SCOPE_ENTRY_KINDS)[number];
 
 // @public
-export const SOL_MIGRATIONS: readonly ["add_maintenance_to_tenants_table", "create_audit_chain_append", "create_platform_session_ledger", "create_platform_plane_functions", "create_tenant_audit_logs_table", "create_tenants_table", "create_worm_ledger_table", "enable_rls_backoffice_isolation", "enable_rls_tenant_isolation"];
+export const SOL_MIGRATIONS: readonly ["add_maintenance_to_tenants_table", "chain_tenant_audit_logs", "create_audit_chain_append", "create_platform_session_ledger", "create_platform_plane_functions", "create_tenant_audit_logs_table", "create_tenants_table", "create_worm_ledger_table", "enable_rls_backoffice_isolation", "enable_rls_tenant_isolation"];
 
 // @public
 export const TENANT_NULL_MEANINGS: readonly ["not-null", "unattributed", "shared-default"];

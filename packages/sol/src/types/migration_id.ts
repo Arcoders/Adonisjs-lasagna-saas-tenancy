@@ -40,6 +40,11 @@
  */
 export const SOL_MIGRATIONS = [
   'add_maintenance_to_tenants_table',
+  // WRM-03's BACKFILL, for a host whose audit table predates the chain. It is sorted here by name
+  // and not by order of arrival, which is what `plane_row_scope.spec.ts` holds against the disk in
+  // both directions: a stub added with no entry here could never be named by an `installedBy`, and
+  // an entry that outlived its stub is the direction a hand-written list never fails in.
+  'chain_tenant_audit_logs',
   // WRM-11's append route: the one SECURITY DEFINER function a row reaches `tenant_audit_logs`
   // through, and the revoke that makes it the only route. It is the CHAIN OWNER's migration, so it
   // carries the grants the shared plane's own migration deliberately omits.

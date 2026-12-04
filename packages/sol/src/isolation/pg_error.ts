@@ -142,6 +142,16 @@ export function retryOnConstraint(error: unknown, constraint: PgConstraintName):
 export const PG_RETRYABLE_CONSTRAINTS = {
   /** The ledger's chain position, `UNIQUE (chain_key, seq)`, which WRM-10 keys. */
   wormLedgerChainSeq: 'worm_ledger_chain_seq_uq',
+  /**
+   * The audit log's chain position, the same shape on the other chained relation.
+   *
+   * It joined on 2026-12-03 with WRM-03, and the COMPILER is what required it rather than a reader:
+   * `ChainSubject.constraint` is `PgConstraintName`, so a second chained relation cannot pass its
+   * own spelling in and has to join this vocabulary in the same diff as its subject. That was an
+   * accident of the first draft, which declared the field `string` and did not compile, and it is a
+   * better rule than the one intended.
+   */
+  tenantAuditLogsChainSeq: 'tenant_audit_logs_chain_seq_uq',
 } as const
 
 /** One of {@link PG_RETRYABLE_CONSTRAINTS}'s values. */

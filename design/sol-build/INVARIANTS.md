@@ -119,14 +119,14 @@ keys on document names noticing.
 | `WRM-01` | `13-audit-worm.md:101` | There is one chain implementation, and it is published. | breaking | other | **no: guard** |
 | `WRM-02` | `13-audit-worm.md:124` | Verification returns a verdict with a member for "I did not finish". | breaking | other | yes |
 | `WRM-03` | `13-audit-worm.md:209` | Sol's own audit rows are chained, and the triggers stay. | additive | other | yes |
-| `WRM-04` | `13-audit-worm.md:262` | The sink's two failure conditions are distinguished. | additive | open | yes |
-| `WRM-05` | `13-audit-worm.md:310` | Sol publishes a reader that reports immutability-trigger enablement per table and per trigger over a closed vocabulary, so no consumer can report satisfied from a name. | additive | closed | yes |
-| `WRM-06` | `13-audit-worm.md:603` | An audit destination acknowledges, and a sink that returns nothing is unregistrable. | breaking | open | yes |
-| `WRM-07` | `13-audit-worm.md:736` | The chain writer's tenancy-scope seam is required, and "no active scope" is a value the host states rather than an omission. | breaking | closed | yes |
-| `WRM-08` | `13-audit-worm.md:936` | The canonical serialisation is pinned by bytes, every column is dispositioned, and a row this build cannot render is unverifiable rather than broken. | breaking | other | yes |
-| `WRM-09` | `13-audit-worm.md:1112` | The unique-violation retry names the constraint it retries, and an unrecognised 23505 is surfaced rather than retried. | additive | closed | yes |
-| `WRM-10` | `13-audit-worm.md:1261` | A chained row names the chain it joins as a closed value, and a nullable column is never a chain key. | breaking | other | yes |
-| `WRM-11` | `13-audit-worm.md:1389` | A row reaches a chain table through one append function the table's owner defines, the runtime role holds no write privilege on the table, and the engine admits the append whatever claim the writing transaction carries. | breaking | both | yes |
+| `WRM-04` | `13-audit-worm.md:337` | The sink's two failure conditions are distinguished. | additive | open | yes |
+| `WRM-05` | `13-audit-worm.md:385` | Sol publishes a reader that reports immutability-trigger enablement per table and per trigger over a closed vocabulary, so no consumer can report satisfied from a name. | additive | closed | yes |
+| `WRM-06` | `13-audit-worm.md:678` | An audit destination acknowledges, and a sink that returns nothing is unregistrable. | breaking | open | yes |
+| `WRM-07` | `13-audit-worm.md:811` | The chain writer's tenancy-scope seam is required, and "no active scope" is a value the host states rather than an omission. | breaking | closed | yes |
+| `WRM-08` | `13-audit-worm.md:1011` | The canonical serialisation is pinned by bytes, every column is dispositioned, and a row this build cannot render is unverifiable rather than broken. | breaking | other | yes |
+| `WRM-09` | `13-audit-worm.md:1187` | The unique-violation retry names the constraint it retries, and an unrecognised 23505 is surfaced rather than retried. | additive | closed | yes |
+| `WRM-10` | `13-audit-worm.md:1336` | A chained row names the chain it joins as a closed value, and a nullable column is never a chain key. | breaking | other | yes |
+| `WRM-11` | `13-audit-worm.md:1464` | A row reaches a chain table through one append function the table's owner defines, the runtime role holds no write privilege on the table, and the engine admits the append whatever claim the writing transaction carries. | breaking | both | yes |
 | `MTR-01` | `14-metering.md:86` | A reservation is a discriminated union, and the inert case is a member. | breaking | other | yes |
 | `MTR-02` | `14-metering.md:120` | The parser lives beside the type and is total. | additive | closed | yes |
 | `MTR-03` | `14-metering.md:148` | `settle` returns a verdict with a member for not knowing. | breaking | open | yes |
@@ -230,11 +230,11 @@ keys on document names noticing.
 - `CTR-09` (`12-contracts.md:714`): A tenant-scoped cache read states the staleness it accepts, and the shared-only read has no local layer to hit.
 - `WRM-01` (`13-audit-worm.md:101`): There is one chain implementation, and it is published.
 - `WRM-02` (`13-audit-worm.md:124`): Verification returns a verdict with a member for "I did not finish".
-- `WRM-06` (`13-audit-worm.md:603`): An audit destination acknowledges, and a sink that returns nothing is unregistrable.
-- `WRM-07` (`13-audit-worm.md:736`): The chain writer's tenancy-scope seam is required, and "no active scope" is a value the host states rather than an omission.
-- `WRM-08` (`13-audit-worm.md:936`): The canonical serialisation is pinned by bytes, every column is dispositioned, and a row this build cannot render is unverifiable rather than broken.
-- `WRM-10` (`13-audit-worm.md:1261`): A chained row names the chain it joins as a closed value, and a nullable column is never a chain key.
-- `WRM-11` (`13-audit-worm.md:1389`): A row reaches a chain table through one append function the table's owner defines, the runtime role holds no write privilege on the table, and the engine admits the append whatever claim the writing transaction carries.
+- `WRM-06` (`13-audit-worm.md:678`): An audit destination acknowledges, and a sink that returns nothing is unregistrable.
+- `WRM-07` (`13-audit-worm.md:811`): The chain writer's tenancy-scope seam is required, and "no active scope" is a value the host states rather than an omission.
+- `WRM-08` (`13-audit-worm.md:1011`): The canonical serialisation is pinned by bytes, every column is dispositioned, and a row this build cannot render is unverifiable rather than broken.
+- `WRM-10` (`13-audit-worm.md:1336`): A chained row names the chain it joins as a closed value, and a nullable column is never a chain key.
+- `WRM-11` (`13-audit-worm.md:1464`): A row reaches a chain table through one append function the table's owner defines, the runtime role holds no write privilege on the table, and the engine admits the append whatever claim the writing transaction carries.
 - `MTR-01` (`14-metering.md:86`): A reservation is a discriminated union, and the inert case is a member.
 - `MTR-03` (`14-metering.md:148`): `settle` returns a verdict with a member for not knowing.
 - `MTR-06` (`14-metering.md:240`): `getLimit` does not fold an unknown quota name to unlimited.

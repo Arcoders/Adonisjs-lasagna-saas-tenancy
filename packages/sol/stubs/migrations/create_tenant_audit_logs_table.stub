@@ -29,6 +29,35 @@ export default class extends BaseSchema {
       table.string('ip_address').nullable()
       table.timestamp('created_at', { useTz: true }).notNullable().defaultTo(this.now())
 
+      // WRM-03's CHAIN, and the five columns are what make this relation evidence rather than a log.
+      // The immutability triggers above stop tampering by anything short of a superuser; the chain
+      // makes tampering BY a superuser detectable, which is the layering that invariant's altitude
+      // argues for and the reason both halves exist.
+      //
+      // \`chain_key\` IS WRM-10's AND IT IS WHY THIS TABLE COULD NOT BE CHAINED BEFORE IT. The tenant
+      // column above is NULLABLE, because a row with no tenant is exactly the row this table exists
+      // for: a scope bypass, an admin action with no tenant, and since SCP-05 every platform
+      // session's opening, refusal and closing. Under \`UNIQUE(tenant_id, seq)\` two such rows both
+      // take seq 1 and the engine admits both, since a null is distinct from a null in a unique
+      // index, so those rows were not one chain but NO chain. The null leaves the key and becomes a
+      // declared value, \`tenant:<id>\` or \`platform\`, rendered by one function.
+      table.string('chain_key').notNullable()
+      table.bigInteger('seq').notNullable()
+      // WRM-08's format id: which canonicaliser this row's checksum was computed under, so a build
+      // that cannot render a stored row answers "I cannot verify this" instead of "this row was
+      // tampered with". The id is scoped to THIS relation, since each chained table dispatches its
+      // own canonicaliser, which \`audit_chain_canonical.ts\` states where a reader meets it.
+      table.string('format').notNullable().defaultTo('1')
+      table.specificType('checksum', 'char(64)').notNullable()
+      table.specificType('prev_checksum', 'char(64)').nullable()
+
+      // The chain is per CHAIN KEY, so the tail read and the verify sweep both filter by it, and the
+      // unique index serves the lookup AND guarantees no two rows share a (chain_key, seq). WRM-09's
+      // boot check finds this constraint by its COLUMNS and its type read from pg_constraint, never
+      // by this name, because a host's table may carry an older constraint under whatever name its
+      // own migration shipped.
+      table.unique(['chain_key', 'seq'], 'tenant_audit_logs_chain_seq_uq')
+
       // Composite index for the canonical access pattern: filter by tenant_id,
       // order by created_at desc (AuditLogService.listForTenant). A bare
       // tenant_id index would still force a sort per page; (tenant_id,

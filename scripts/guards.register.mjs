@@ -539,6 +539,29 @@ export const REGISTER = [
     why: "WRM-06's and WRM-01's anti-fork scan, two clauses over `packages/` with sol excluded. Clause 1: no COLLECTION of audit destinations, meaning a Map, Set, array or Record of a member shape whose `write` takes an audit entry. The collection half is the whole distinction and it is the fix order's: a satellite is entitled to IMPLEMENT sol's published destination contract, and what WRM-06 forbids is a second REGISTRY of them, so a lone `write(entry: AuditLogEntry)` passes and a collection of that shape does not. Clause 2 is WRM-01's: no function computing a checksum over a previous-checksum parameter, in camelCase or snake_case, long or short. 16 self-test cases including both ledger directions. MEASURED ON ITS FIRST RUN over 664 files: clause 1 finds NOTHING, which is checkable rather than hypothetical now that four satellites exist, because the AI satellite's sinks are six per-domain `append(event)` writers into its own chain rather than a registry of off-box destinations; clause 2 finds exactly one, `packages/ai/src/audit/ai_audit_writer.ts`, which is the declared row. What it cannot do is what both invariants say: the clauses are name-shaped, so a chain calling its fields `digest` and `ancestor` is invisible, and neither clause is what stops a fork. Removing the reason to fork is, and these make the cheap version of it visible",
   },
   {
+    file: 'check-audit-append-single-route.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // WRM-03's scan, and its two rules are worth different amounts, which is the only reason this
+    // comment is longer than the row.
+    //
+    // RULE 1 IS THE ONE WITH A SUBJECT THE COMPILER CANNOT SEE. The invariant's "why the pattern
+    // becomes inexpressible" is that the service holds a writer rather than a model, which is true
+    // of the service and says nothing about the next module: `auditAppendFunction` is published
+    // machinery, so any module in sol could build its own thirteen-argument call and choose the
+    // `seq`, the `checksum` and the `prev_checksum` itself. That writes a chained-LOOKING row which
+    // `verify` reports `broken` at for ever, with every gate green and nothing for the compiler to
+    // object to. The route is therefore three modules wide: the one that declares the name, the one
+    // that installs it, and the writer.
+    //
+    // RULE 2 IS THE INVARIANT'S OWN MUTANT AND THE COMPILER ALREADY REFUSES IT. `TenantAuditLog.create`
+    // is `never` on a per-tenant shared-plane model since ISO-02, so the mutant WRM-03 names does
+    // not compile in this tree at all. The rule costs one regex and is kept for the day that
+    // narrowing is loosened; it must not be read as the mechanism, which is what this paragraph is
+    // for.
+    why: "WRM-03's scan, three rules over `packages/sol/src`. Rule 1: the audit append function is reachable only from the three modules that play a role in its route, the one that DECLARES its name, the one that INSTALLS it and WRM-03's chain writer, so no fourth module can build its own thirteen-argument call and choose a position and a link the chain never agreed to, which is a row that verifies `broken` at that seq for ever with nothing for the compiler to say. It matches the qualifier, the exported constant AND the bare function name inside a string, because `rawQuery('SELECT * FROM sol_audit_append(...)')` is precisely the hand-rolled call the rule exists for. Rule 2 is the invariant's own mutant, a write through the MODEL, which ISO-02's narrowing already makes a type error: it is kept for the day that narrowing is loosened and is not the mechanism. Rule 3 holds the admitted set in the OTHER direction, so an admitted module that stops reaching the function is an exemption standing over nothing rather than a list that only grows, which is the ratchet every ledger here has. 16 self-test cases, the real package last. What it cannot do: a name assembled by concatenation is invisible, which the engine answers rather than this file, since the runtime role holds EXECUTE on the function and no privilege on the table; it reaches sol's own package and no further, so a satellite calling the function is WRM-01's subject; and it says nothing about a CORRECT caller passing a wrong `seq`, which the function's own re-read refuses with 40001",
+  },
+  {
     file: 'check-worm-writer-scope-seam.mjs',
     state: ACTIVE,
     selfTest: true,

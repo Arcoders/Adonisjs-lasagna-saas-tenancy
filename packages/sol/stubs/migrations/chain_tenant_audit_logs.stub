@@ -1,0 +1,162 @@
+{{{
+  exports({ to: app.migrationsPath(`${Date.now()}_chain_tenant_audit_logs.ts`) })
+}}}
+import { BaseSchema } from '@adonisjs/lucid/schema'
+import { getConfig } from '@adonisjs-lasagna/sol'
+import {
+  dropImmutabilityTriggers,
+  renderImmutabilityTriggers,
+} from '@adonisjs-lasagna/sol/audit'
+
+/**
+ * WRM-03's backfill: give \`tenant_audit_logs\` its chain on a host that already holds rows.
+ *
+ * TAKE THIS MIGRATION ONLY IF YOUR TABLE PREDATES THE CHAIN. A host that ran
+ * \`create_tenant_audit_logs_table\` after 2026-12-03 already has the five columns and the unique
+ * constraint, and this file is a no-op for it: every statement below is \`IF NOT EXISTS\` or guarded
+ * by a read, so taking it twice changes nothing. What it exists for is the host whose table was
+ * created by the earlier stub.
+ *
+ * SECTION 8's DECISION 3, TAKEN AS RECOMMENDED: THE CHAIN STARTS HERE AND THE OLD ROWS ARE NOT
+ * BACKFILLED. \`chain_key\` is filled for every existing row, because the key is DERIVED from that
+ * row's own tenant and is therefore a fact rather than an attestation. \`seq\`, \`format\`, \`checksum\`
+ * and \`prev_checksum\` are left NULL on those rows, because computing a checksum over rows nobody
+ * can attest to is a chain that proves nothing while looking like one: it would make every row
+ * before today verify against a link this migration invented, which is worse than saying the chain
+ * begins now. The anchor row below is what says where it begins, so a verifier reports \`intact\` from
+ * that point rather than \`broken\` at row one.
+ *
+ * THE COLUMNS ARRIVE NULLABLE AND STAY NULLABLE, which is the correction the cross-tenant review's
+ * panel made to its own first version on 2026-09-16: a \`NOT NULL\` column cannot simply be added to
+ * a table that already holds rows. WRM-03's extension asks for \`chain_key\` to be filled and then
+ * set \`NOT NULL\`, and that is only possible for the key, since it is derivable; the four chain
+ * fields cannot be, so they keep a null that MEANS "written before the chain" and the writer never
+ * produces one.
+ *
+ * AND THE FILL HAS TO TURN \`FORCE\` OFF AND DISABLE THE TRIGGERS AROUND ITSELF, which the review's
+ * THIRD panel found by running it. This migration runs as the table's OWNER, \`FORCE ROW LEVEL
+ * SECURITY\` binds the owner (WRM-11), and the rendered policies admit a read only under a tenant's
+ * claim, so the fill \`UPDATE\` sees NO row through them and silently changes nothing: the later
+ * \`SET NOT NULL\` then fails with \`23502\` on every host whose table holds rows. Both are restored
+ * in the same transaction, which is the only way any owner-run maintenance on a chain table can
+ * work, and the triggers are restored through sol's own renderer because \`ENABLE ALWAYS TRIGGER\`
+ * takes a trigger NAME and \`ENABLE TRIGGER USER\` would leave them \`'O'\`, which is the carried state
+ * WRM-05's hardening half repaired.
+ *
+ * RUN IT ON THE PROVISIONING CONNECTION, like every other migration that touches a chain table's
+ * shape: the owner is the role that created the table, and ISO-15 reads at boot that the role the
+ * application serves with is not that one.
+ */
+export default class extends BaseSchema {
+  protected tableName = 'tenant_audit_logs'
+
+  async up() {
+    const schema = getConfig().backofficeSchemaName
+    const table = \`"\${schema}"."\${this.tableName}"\`
+
+    // The columns first, all nullable, so a host with rows can take them at all. \`IF NOT EXISTS\`
+    // makes the file a no-op on a table the newer stub created.
+    this.defer(async (db) => {
+      await db.rawQuery(\`ALTER TABLE \${table} ADD COLUMN IF NOT EXISTS chain_key text\`)
+      await db.rawQuery(\`ALTER TABLE \${table} ADD COLUMN IF NOT EXISTS seq bigint\`)
+      await db.rawQuery(\`ALTER TABLE \${table} ADD COLUMN IF NOT EXISTS format text\`)
+      await db.rawQuery(\`ALTER TABLE \${table} ADD COLUMN IF NOT EXISTS checksum char(64)\`)
+      await db.rawQuery(\`ALTER TABLE \${table} ADD COLUMN IF NOT EXISTS prev_checksum char(64)\`)
+
+      // THE FILL, INSIDE THE WINDOW THE PANEL MEASURED. \`NO FORCE\` and the disabled triggers are
+      // both restored below, in this same deferred block, which runs inside the migration's own
+      // transaction: an operator who kills this migration mid-flight gets a rollback and not a
+      // chain table with its triggers off.
+      await db.rawQuery(\`ALTER TABLE \${table} NO FORCE ROW LEVEL SECURITY\`)
+      for (const statement of dropImmutabilityTriggers('tenant_audit_logs')) {
+        await db.rawQuery(statement)
+      }
+
+      // The key is DERIVED from the row's own tenant and from nothing else, which is WRM-10's whole
+      // rule: a row that names a tenant joins that tenant's chain whichever writer wrote it, and a
+      // row that names no tenant joins the platform chain. The \`WHERE\` makes a second run cheap.
+      await db.rawQuery(
+        \`UPDATE \${table}
+            SET chain_key = CASE WHEN tenant_id IS NULL THEN 'platform'
+                                 ELSE 'tenant:' || tenant_id::text END
+          WHERE chain_key IS NULL\`
+      )
+      await db.rawQuery(\`ALTER TABLE \${table} ALTER COLUMN chain_key SET NOT NULL\`)
+
+      // THE ANCHOR ROW, which is decision 3's "with a recorded anchor saying so". It is an ordinary
+      // audit row, written by this migration through a plain INSERT because the append function
+      // cannot be used for it: that function numbers the chain from its own tail, and this row IS
+      // the genesis of each chain. One row per chain that holds unchained rows, carrying how many
+      // precede it, so a verifier and an operator both learn where the chain begins from the table
+      // itself rather than from a migration's name.
+      await db.rawQuery(
+        \`INSERT INTO \${table}
+            (id, tenant_id, chain_key, seq, format, checksum, prev_checksum,
+             actor_type, actor_id, action, metadata, ip_address, created_at)
+          SELECT gen_random_uuid(),
+                 NULL,
+                 old.chain_key,
+                 0,
+                 '1',
+                 repeat('0', 64),
+                 NULL,
+                 'system',
+                 NULL,
+                 'sol:audit:chain-started',
+                 jsonb_build_object('unchainedRowsBefore', old.n, 'chain', old.chain_key),
+                 NULL,
+                 now()
+            FROM (
+              SELECT chain_key, count(*)::bigint AS n
+                FROM \${table}
+               WHERE seq IS NULL
+               GROUP BY chain_key
+            ) AS old
+           WHERE NOT EXISTS (
+             SELECT 1 FROM \${table} anchor
+              WHERE anchor.chain_key = old.chain_key AND anchor.seq = 0
+           )\`
+      )
+
+      await db.rawQuery(\`ALTER TABLE \${table} FORCE ROW LEVEL SECURITY\`)
+      for (const statement of renderImmutabilityTriggers('tenant_audit_logs')) {
+        await db.rawQuery(statement)
+      }
+
+      // The uniqueness last, because the anchor rows above take seq 0 of each chain and a
+      // constraint added first would have to admit the fill's intermediate states.
+      await db.rawQuery(
+        \`DO $sol_chain_uq$ BEGIN
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_constraint
+               WHERE conname = 'tenant_audit_logs_chain_seq_uq'
+            ) THEN
+              EXECUTE format(
+                'ALTER TABLE %s ADD CONSTRAINT tenant_audit_logs_chain_seq_uq UNIQUE (chain_key, seq)',
+                '\${table}'
+              );
+            END IF;
+          END $sol_chain_uq$\`
+      )
+    })
+  }
+
+  async down() {
+    const schema = getConfig().backofficeSchemaName
+    const table = \`"\${schema}"."\${this.tableName}"\`
+    // THE COLUMNS GO AND THE ROWS STAY, which is the only safe direction: dropping the chain columns
+    // leaves every audit row readable and unchained, and an operator rolling this back is asking to
+    // stop chaining rather than to lose the evidence. The anchor rows are deleted with the
+    // constraint they sit under, because a row that records where a chain began is noise once there
+    // is no chain, and \`DELETE\` on this table is refused by the immutability trigger, so the drop
+    // of the columns is what removes them from view rather than a statement the trigger would stop.
+    this.defer(async (db) => {
+      await db.rawQuery(
+        \`ALTER TABLE \${table} DROP CONSTRAINT IF EXISTS tenant_audit_logs_chain_seq_uq\`
+      )
+      for (const column of ['prev_checksum', 'checksum', 'format', 'seq', 'chain_key']) {
+        await db.rawQuery(\`ALTER TABLE \${table} DROP COLUMN IF EXISTS \${column}\`)
+      }
+    })
+  }
+}

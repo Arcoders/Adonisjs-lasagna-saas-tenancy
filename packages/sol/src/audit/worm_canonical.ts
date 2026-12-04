@@ -42,9 +42,18 @@ export type CanonicalFormat = (typeof CANONICAL_FORMATS)[number]
  */
 export const CURRENT_CANONICAL_FORMAT: CanonicalFormat = '1'
 
-/** How one key of {@link WormLedgerEntry} relates to the checksum. */
-export type ChecksumDisposition =
-  | { readonly kind: 'canonical'; readonly render: (entry: WormLedgerEntry) => string }
+/**
+ * How one key of a chained entry relates to the checksum.
+ *
+ * IT TOOK A TYPE PARAMETER ON 2026-12-03, with `WormLedgerEntry` as the default, because WRM-03
+ * gives sol a SECOND chained relation whose columns are its own: `tenant_audit_logs` carries an
+ * actor, an address and no subject hash, so its disposition map is over its keys and not over the
+ * ledger's. The default is what keeps the change off every existing reader, including a host writing
+ * `ChecksumDisposition` by name, and the construct is unchanged: a `Record<keyof I, V>` with a
+ * set-equality assertion over an ordered array, applied twice to two closed key sources.
+ */
+export type ChecksumDisposition<Entry = WormLedgerEntry> =
+  | { readonly kind: 'canonical'; readonly render: (entry: Entry) => string }
   | { readonly kind: 'excluded'; readonly why: string }
 
 /**

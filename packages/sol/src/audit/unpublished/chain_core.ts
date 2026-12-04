@@ -63,7 +63,16 @@ export interface ChainPosition {
   readonly prevChecksum: string | null
 }
 
-/** One chained relation, as the values and the two renderings the mechanics need. */
+/**
+ * One chained relation, as the values and the two renderings the mechanics need.
+ *
+ * IT IS NOT PUBLISHED AND THE TWO WRITERS' DOCBLOCKS NAME IT IN BACKTICKS RATHER THAN LINKING TO IT,
+ * which api-extractor is what required: `{@link ChainSubject}` from a published module reports
+ * `ae-unresolved-link`, because MFT-07 keeps `unpublished/` out of every entry and the package
+ * therefore has no such export. That is the gate working rather than an inconvenience: a published
+ * signature or docblock that reaches for a name a host cannot import is ABI-08's subject, and the
+ * chain's internals are deliberately not a surface a host builds against.
+ */
 export interface ChainSubject<Row, Entry> {
   /** The relation, which is a member of `IMMUTABLE_TABLES` by construction. */
   readonly table: ImmutableTable
