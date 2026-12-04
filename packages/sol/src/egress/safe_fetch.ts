@@ -344,22 +344,138 @@ const TLS_FAILURE_CODES = new Set([
 ])
 
 /**
- * Turn a transport-level failure into the taxonomy. Everything used to collapse
- * into a retryable `network_error`, which made a self-signed certificate and an
- * aborted request indistinguishable from a dead port.
+ * Why a transport-level failure happened, as the operator's next question rather than as one word.
+ *
+ * THIS IS F99, the third of the four escapes the audit of 2026-09-14 anchored on this surface and
+ * `15-egress.md` section 1 names open. Every socket-level code used to collapse into a retryable
+ * `network_error`, so a dead port, broken DNS and a reset at byte 900 of a 1 MB body were one
+ * incident with one message, and the remedies are three different things: start the service, fix the
+ * resolver, look at what closed the connection. `kind` is deliberately NOT what separates them,
+ * because all five are the same answer to "is another attempt worth making"; the whole point of the
+ * four-member `kind` taxonomy is that `retryable` could not express the difference between a pin
+ * refusal and a TLS rejection, and this is that argument one level down, where `kind` cannot express
+ * the difference between the reasons a dial did not complete.
+ *
+ * `network_unclassified` IS A MEMBER AND IT IS THE LOAD-BEARING ONE. Node's error codes are an open
+ * set, so a map over them is a map with a hole, and the hole has to have a name: folding an
+ * unrecognised code into `connection_refused` would be an absence reported as a measurement, which
+ * is `01-diagnosis.md`'s condition R6 and the shape this document's own failure taxonomy exists to
+ * avoid. An operator reading `network_unclassified` has been told that sol did not recognise the
+ * code, and the raw code travels in the message through {@link connectionFailureReason}.
  */
-export function classifyTransportFailure(err: Error & { code?: string; name?: string }): {
-  code: string
+export const TRANSPORT_FAILURE_REASONS = [
+  /** Our own signal or `timeoutMs` cut the request. Nobody failed. */
+  'request_aborted',
+  /** A listener accepted the connection and the certificate did not validate. The box IS up. */
+  'tls_error',
+  /** The name did not resolve. Nothing was dialled, so nothing can be said about the box. */
+  'dns_failure',
+  /** The address answered and nothing is listening on the port. The host is up, the service is not. */
+  'connection_refused',
+  /** The connection was established and then torn down, which may be mid-body. */
+  'connection_reset',
+  /** The dial did not complete in time at the socket level, below our own `timeoutMs`. */
+  'connect_timeout',
+  /** No route to the address at all, which is a network fact and not a service one. */
+  'host_unreachable',
+  /** Sol did not recognise the code. Said out loud, never folded into one of the above. */
+  'network_unclassified',
+] as const
+
+/** Why a dial did not produce a response, as the element type of {@link TRANSPORT_FAILURE_REASONS}. */
+export type TransportFailureReason = (typeof TRANSPORT_FAILURE_REASONS)[number]
+
+/**
+ * What each reason means for a retry and for the published `kind`, total over the reasons.
+ *
+ * Total on purpose, per `00-foundation.md`'s discipline rule 12: a reason added to the array above
+ * does not compile until somebody decides both of its answers here, which is the one question a new
+ * socket code actually raises. Note what is NOT a behaviour change: every reason that used to reach
+ * the collapsed `network_error` keeps `retryable: true` and `kind: 'transient'`, so F99's repair
+ * moves the operator-facing `code` and nothing else. A reason whose retry answer differed from
+ * today's would be a separate decision and is not smuggled in here.
+ */
+const TRANSPORT_FAILURE_VERDICTS: Record<
+  TransportFailureReason,
+  { readonly retryable: boolean; readonly kind: SafeFetchFailureKind }
+> = {
+  request_aborted: { retryable: false, kind: 'aborted' },
+  tls_error: { retryable: false, kind: 'tls' },
+  dns_failure: { retryable: true, kind: 'transient' },
+  connection_refused: { retryable: true, kind: 'transient' },
+  connection_reset: { retryable: true, kind: 'transient' },
+  connect_timeout: { retryable: true, kind: 'transient' },
+  host_unreachable: { retryable: true, kind: 'transient' },
+  network_unclassified: { retryable: true, kind: 'transient' },
+}
+
+/**
+ * Node's socket-level codes, mapped to the reason an operator can act on.
+ *
+ * NOT total over anything and it cannot be, which is why `network_unclassified` exists: this is a
+ * map over an open set that somebody else owns. Adding a row is how sol learns a code; the absence
+ * of a row is reported rather than guessed.
+ */
+const SOCKET_CODE_REASONS: Readonly<Record<string, TransportFailureReason>> = {
+  ECONNREFUSED: 'connection_refused',
+  ENOTFOUND: 'dns_failure',
+  EAI_AGAIN: 'dns_failure',
+  EAI_NODATA: 'dns_failure',
+  EAI_NONAME: 'dns_failure',
+  ECONNRESET: 'connection_reset',
+  EPIPE: 'connection_reset',
+  ECONNABORTED: 'connection_reset',
+  ETIMEDOUT: 'connect_timeout',
+  ESOCKETTIMEDOUT: 'connect_timeout',
+  EHOSTUNREACH: 'host_unreachable',
+  ENETUNREACH: 'host_unreachable',
+  EHOSTDOWN: 'host_unreachable',
+  ENETDOWN: 'host_unreachable',
+}
+
+/**
+ * The reason a single error names, or `undefined` when it names none this map knows.
+ *
+ * Separate from {@link classifyTransportFailure} because the aggregate case below asks the same
+ * question of each inner error, and asking it twice in two expressions is how the two come to
+ * disagree.
+ */
+function reasonOfCode(err: { code?: string; name?: string }): TransportFailureReason | undefined {
+  if (err.name === 'AbortError' || err.code === 'ABORT_ERR') return 'request_aborted'
+  if (err.code === undefined) return undefined
+  if (TLS_FAILURE_CODES.has(err.code)) return 'tls_error'
+  return SOCKET_CODE_REASONS[err.code]
+}
+
+/**
+ * Turn a transport-level failure into the taxonomy.
+ *
+ * THE AGGREGATE ARM IS NOT DECORATION. Node's Happy-Eyeballs dial rejects with an `AggregateError`
+ * whose own `code` is undefined and whose `errors` carry the real ones, which is the shape every
+ * dual-stack host produces, so reading `err.code` alone reported `network_unclassified` on the
+ * commonest multi-address failure there is. The inner reasons are read and used only when they
+ * AGREE: four addresses all refusing is `connection_refused`, and a refusal beside a timeout is
+ * `network_unclassified`, because an aggregate of two different facts is not either of them and
+ * picking the first would make the answer depend on resolution order.
+ */
+export function classifyTransportFailure(
+  err: Error & { code?: string; name?: string; errors?: unknown }
+): {
+  code: TransportFailureReason
   retryable: boolean
   kind: SafeFetchFailureKind
 } {
-  if (err.name === 'AbortError' || err.code === 'ABORT_ERR') {
-    return { code: 'request_aborted', retryable: false, kind: 'aborted' }
+  let reason = reasonOfCode(err)
+  if (reason === undefined && Array.isArray(err.errors)) {
+    const inner = new Set<TransportFailureReason>()
+    for (const one of err.errors) {
+      const found = reasonOfCode((one ?? {}) as { code?: string; name?: string })
+      if (found !== undefined) inner.add(found)
+    }
+    if (inner.size === 1) reason = [...inner][0]
   }
-  if (err.code !== undefined && TLS_FAILURE_CODES.has(err.code)) {
-    return { code: 'tls_error', retryable: false, kind: 'tls' }
-  }
-  return { code: 'network_error', retryable: true, kind: 'transient' }
+  const code = reason ?? 'network_unclassified'
+  return { code, ...TRANSPORT_FAILURE_VERDICTS[code] }
 }
 
 /**

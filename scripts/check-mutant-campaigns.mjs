@@ -94,7 +94,7 @@ export const DRY_RUN = '--dry-run'
  * this gate landed on 2026-11-03, against four committed documents that said ten, and 14 an hour
  * later when ISO-16 brought its own, and 15 when ISO-17 did.
  */
-export const CAMPAIGN_FLOOR = 22
+export const CAMPAIGN_FLOOR = 23
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -134,6 +134,11 @@ export const POSTURE = {
   // all three: it mutates eighteen files across two packages, including a manifest and two guards,
   // so an interrupted run leaves more behind than any campaign before it.
   'round-2026-11-26/kill-plt-mutants.mjs': 'tree',
+  // F99's, wave 9. The first campaign of this wave and it lands with the repair it measures rather
+  // than at the wave's close, which is section F of `WAVE-8-2026-12-04-the-audit-floor.md` answered:
+  // that wave counted 65 plants in nine commit messages and committed NONE, so for all 65 the
+  // evidence is prose, this floor stayed at 22 and no gate noticed.
+  'round-2026-12-04/kill-f99-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */
