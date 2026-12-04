@@ -5,7 +5,11 @@ import {
   type SafeFetchFailureKind,
   type SafeFetchOptions,
 } from '@adonisjs-lasagna/sol/egress'
-import { classifyEgressFailure, classifyThrownEgressFailure } from '../egress_outcome.js'
+import {
+  classifyEgressFailure,
+  classifyThrownEgressFailure,
+  egressHttpClassOf,
+} from '../egress_outcome.js'
 import { AI_CONTRACT_VERSION } from '../../runtime/contract_version.js'
 import { WireBudget, type BudgetedByteSource } from '../wire/wire_budget.js'
 import {
@@ -224,7 +228,7 @@ export abstract class HttpAiProvider implements AIProviderContract {
   async *stream(request: AIStreamRequest, signal: AbortSignal): AsyncIterable<StreamFragment> {
     const model = this.resolveModel(request)
     const res = await this.post(request, model, signal)
-    if (res.status < 200 || res.status >= 300) {
+    if (egressHttpClassOf(res.status) !== 'ok') {
       // Before the throw, never after: the classification below ends this call and
       // nothing downstream holds the body. See {@link discardBody}.
       await discardBody(res)

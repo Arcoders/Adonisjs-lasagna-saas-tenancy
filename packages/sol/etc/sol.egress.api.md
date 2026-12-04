@@ -37,6 +37,15 @@ export function connectionFailureReason(err: Error & {
 }): string;
 
 // @public
+export const EGRESS_HTTP_CLASSES: readonly ["ok", "timeout", "rate_limited", "client", "server"];
+
+// @public
+export type EgressHttpClass = (typeof EGRESS_HTTP_CLASSES)[number];
+
+// @public
+export function egressHttpClassOf(status: number): EgressHttpClass;
+
+// @public
 export interface HostForms {
     readonly match: string;
     readonly resolve: string;

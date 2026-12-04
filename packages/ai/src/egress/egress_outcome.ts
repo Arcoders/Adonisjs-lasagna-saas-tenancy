@@ -1,4 +1,10 @@
-import { SafeFetchError, type SAFE_FETCH_FAILURE_KINDS } from '@adonisjs-lasagna/sol/egress'
+import {
+  EGRESS_HTTP_CLASSES,
+  egressHttpClassOf,
+  SafeFetchError,
+  type EgressHttpClass,
+  type SAFE_FETCH_FAILURE_KINDS,
+} from '@adonisjs-lasagna/sol/egress'
 import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import { AI_PROVIDER_AUTH_REJECTED_METRIC } from '../config/constants.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
@@ -42,28 +48,25 @@ import type { AIProbeReason } from '../config/ai_provider_contract.js'
  * killed is that it fires on the defect and stays silent on every legitimate vendor-vocabulary
  * literal, so it needs no exemption list to hollow it out.
  */
-export const EGRESS_HTTP_CLASSES = ['ok', 'timeout', 'rate_limited', 'client', 'server'] as const
-
-export type EgressHttpClass = (typeof EGRESS_HTTP_CLASSES)[number]
-
 /**
- * Which class a status belongs to, and the only place a number becomes a word.
+ * THE VOCABULARY AND THE CLASSIFIER ARE THE KERNEL'S NOW, AND THIS IS THE WRAPPER.
  *
- * 408 is its own class rather than part of `client`, because a request timeout is the one 4xx that
- * says nothing about the request: the server ran out of time, which may clear on the next attempt
- * and is therefore the one 4xx that stays a health code. 429 is its own for the opposite reason: it
- * is the provider telling us the rate, which is health information with a remedy of its own.
+ * This package built them, and sol's `15-egress.md` F117 is the same question one layer down: a
+ * non-2xx answer had no vocabulary in the kernel at all, so `safeFetch`'s own docblock claimed
+ * every caller treats a 3xx as terminal and nothing enforced it. The user's decision of 2026-12-04
+ * is that the kernel owns the word and this package keeps its names, which is the arrangement
+ * `15-egress.md`'s EGR-05 states for the decimal grammar.
  *
- * A status outside 100 to 599 is `server`, which is the fail-closed reading: a transport that hands
- * back 0 or 999 is not something to tell the caller they can fix.
+ * The five classes are unchanged, because they had to be: `HTTP_VERDICTS` below is total over them
+ * and a kernel vocabulary with a sixth member would have reddened this package for a word it has
+ * no row for. So this is a re-export and not a translation, and the argument for each class now
+ * lives where the function does.
  */
-export function egressHttpClassOf(status: number): EgressHttpClass {
-  if (status >= 200 && status < 300) return 'ok'
-  if (status === 408) return 'timeout'
-  if (status === 429) return 'rate_limited'
-  if (status >= 400 && status < 500) return 'client'
-  return 'server'
-}
+// Imported above for this module's own use and re-exported here, because a bare
+// `export ... from` would publish the names without binding them in scope, and
+// `HTTP_VERDICTS` below is keyed on the type while `classifyEgressFailure` calls the
+// function.
+export { EGRESS_HTTP_CLASSES, egressHttpClassOf, type EgressHttpClass }
 
 /** Whatever just failed on the wire, in the four shapes this package can meet. */
 export type EgressFailure =

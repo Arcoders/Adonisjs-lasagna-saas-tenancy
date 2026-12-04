@@ -7,7 +7,7 @@ import {
 import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 import { AI_CONTRACT_VERSION } from '../../runtime/contract_version.js'
 import AIException from '../../runtime/ai_exception.js'
-import { classifyEgressFailure } from '../egress_outcome.js'
+import { classifyEgressFailure, egressHttpClassOf } from '../egress_outcome.js'
 import { assertModelAllowed } from './model_allowlist.js'
 import { defaultAiProviderDeps, type AIProviderDeps } from './base_provider.js'
 import { parseOpenAiEmbeddings } from '../wire/openai_embeddings.js'
@@ -120,7 +120,7 @@ export default class OpenAICompatibleEmbeddingProvider implements AIEmbeddingPro
   async embed(request: AIEmbeddingRequest, signal: AbortSignal): Promise<AIEmbeddingResult> {
     const model = this.#resolveModel(request)
     const res = await this.#post(model, request.input, signal)
-    if (res.status < 200 || res.status >= 300) {
+    if (egressHttpClassOf(res.status) !== 'ok') {
       // The SAME expression that stood in `base_provider.stream`, written twice: W2 counted
       // two of its seven locations as one expression under a comment saying they must not
       // diverge, and this was the other half of it. One classifier now, so a vendor 400 on an

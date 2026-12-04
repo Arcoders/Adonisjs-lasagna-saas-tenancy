@@ -43,6 +43,40 @@ export const REGISTER = [
   },
   { file: 'check-api-entry-coverage.mjs', state: ACTIVE, selfTest: true },
   {
+    file: 'check-egress-http-class.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    why:
+      "F117's scan, and it holds the one thing publishing a vocabulary cannot: a status becomes a word in ONE place. " +
+      'F117 is the fourth escape `15-egress.md` section 1 names and the only one that is not about a dial failing. ' +
+      '`safeFetch` RESOLVES a non-2xx on purpose, because the status is the destination answer, so every caller ' +
+      'decided for itself what a 404, a 429 and a 302 meant while the transport own docblock claimed that every ' +
+      'caller treats a 3xx as terminal. The decision of 2026-12-04 is that the kernel publishes the vocabulary ' +
+      'WITHOUT a sixth failure kind and the satellite copy becomes a re-export, which is EGR-05 arrangement for ' +
+      'the decimal grammar arriving first for this one. PUBLISHING IT FORCES NOTHING, which is why this gate ' +
+      'exists: the two satellite call sites that compared `res.status < 200 || res.status >= 300` were CORRECT, ' +
+      'and so is the next one somebody writes by hand, right up to the first author who writes `>= 400` instead ' +
+      'and silently reclassifies every 3xx. RULE 1 IS IN TWO HALVES AND THE SECOND IS DERIVED, which the first ' +
+      'run paid for: written as any status compared to a literal, it reported the satellite 401/403 arm, a ' +
+      'distinction finer than the five classes carry and decided by that package D1 rail, which is the ' +
+      'allowlist-on-day-one shape `check-no-bare-sqlstate.mjs` was narrowed out of in wave 8. So rule 1a is a ' +
+      'RANGE comparison, which is the band decision itself, and rule 1b is an equality against a status the ' +
+      'classifier singles out, read off its own equality arms so a sixth single-status class joins the rule the ' +
+      'day it lands. An identifier named `status` counts as well as a property read, because this gate own ' +
+      'anti-inert half reported ZERO admitted comparisons on its first run, `egressHttpClassOf` comparing its ' +
+      'PARAMETER, and the same blindness is the cheapest way around rule 1 through a destructuring a reviewer ' +
+      'reads past. Rule 2 is the half a ban cannot reach, that the vocabulary is total over the classifier arms ' +
+      'in both directions, since the last arm takes everything and an unreachable class is invisible to the ' +
+      'compiler. Rule 3 forbids a second copy by SHAPE rather than by filename, an array holding every class the ' +
+      'kernel publishes. Rule 4 is anti-inert in two halves. WHAT IT CANNOT TELL, declared rather than left to ' +
+      'be found: a status compared against a named constant passes, and so does `status === 500 || status === ' +
+      '502`, which re-derives a band through equalities this rule admits; the forms that have been written here ' +
+      'are a band comparison and a named special case, and a rule catching the third would have to report the ' +
+      'second. 25 self-test cases, the last two over the real workspace, plus four mutants in ' +
+      '`_evidence/round-2026-12-04/kill-f117-mutants.mjs` whose oracle is this gate rather than the suite',
+  },
+  {
     file: 'check-barrel-covers-modules.mjs',
     state: ACTIVE,
     selfTest: true,
