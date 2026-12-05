@@ -2,7 +2,13 @@ import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import app from '@adonisjs/core/services/app'
 import DoctorService from '../health/doctor_service.js'
-import type { DiagnosisSeverity, DoctorRunResult, DoctorRunStatus } from '../health/types.js'
+import type {
+  DiagnosisSeverity,
+  DoctorOutcome,
+  DoctorRunResult,
+  DoctorRunStatus,
+} from '../health/types.js'
+import { DOCTOR_OUTCOME_LABEL } from '../health/types.js'
 import { HEALTH_EXIT_CODE } from '../health/types.js'
 
 const SEVERITY_COLOR: Record<DiagnosisSeverity, 'cyan' | 'yellow' | 'red'> = {
@@ -345,7 +351,17 @@ export default class TenantDoctor extends BaseCommand {
         '  ' +
         this.colors.red(`error: ${totals.error}`) +
         '  ' +
-        this.colors.dim(`fixable: ${totals.fixable}`)
+        this.colors.dim(`fixable: ${totals.fixable}`) +
+        // THE LINE THAT MAKES NINE UNCHECKED THINGS VISIBLE, which is HLT-02's fail posture in the
+        // place an operator reads: "a doctor run that could not check nine things does not look
+        // like a clean bill". Before this the count did not exist, so a run where every check threw
+        // printed a Totals line of zeroes.
+        (totals.couldNotCheck > 0
+          ? '  ' + this.colors.red(`could not check: ${totals.couldNotCheck}`)
+          : '') +
+        (totals.notApplicable > 0
+          ? '  ' + this.colors.dim(`not applicable: ${totals.notApplicable}`)
+          : '')
     )
   }
 
@@ -369,8 +385,16 @@ export default class TenantDoctor extends BaseCommand {
         this.colors.bold(`▸ ${report.check}`) + this.colors.dim(`  (${report.durationMs}ms)`)
       )
 
-      if (report.error) {
-        this.logger.log('  ' + this.colors.red(`Check threw: ${report.error}`))
+      // HLT-02. The outcome is a field now, so what a reader is told comes from the one
+      // `Record` over the vocabulary rather than from an `if` per state: an outcome added to the
+      // array does not compile until somebody decides what this line says, and the arm that gets
+      // forgotten in an `if` chain is the one that prints nothing, which reads as a pass.
+      if (report.outcome !== 'ran') {
+        const label = DOCTOR_OUTCOME_LABEL[report.outcome as DoctorOutcome]
+        const colour = report.outcome === 'could-not-check' ? this.colors.red : this.colors.yellow
+        this.logger.log(
+          '  ' + colour(`${label}: ${report.why ?? report.error ?? 'no reason given'}`)
+        )
         continue
       }
 

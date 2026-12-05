@@ -126,6 +126,7 @@ export const EXEMPT = [
   { doc: '12-contracts.md', tokens: ['F26', 'F81'], reason: "FINDINGS.md row ids, the two callback families CTR-05's guard field does not reach per audit finding 28" },
   { doc: '14-metering.md', tokens: ['F3', 'F4'], reason: 'FINDINGS.md row ids, the two critical rows MTR-06 and MTR-07 close' },
   { doc: '15-egress.md', tokens: ['F7', 'F38', 'F97', 'F99', 'F117'], reason: 'FINDINGS.md row ids, the buffered pinned path and the four escapes from the failure taxonomy per audit finding 27' },
+  { doc: '15-egress.md', tokens: ['D9'], reason: "design/ai-rebuild/15-async-idempotency.md's rail, cited by EGR-05 for check-ai-no-count-cast.mjs's correction about blanking quote forms before a match, on the same footing as 07-lifecycle.md's G5 and G6. FOUND IN HEAD by the first whole-cadence run of wave 9 rather than by the commit that wrote it, which is the third red this wave has found that way" },
   { doc: '20-execution.md', tokens: ['F31', 'F32', 'F94', 'F85', 'F86', 'F87', 'F88', 'F89', 'F26', 'F81', 'F38', 'F97', 'F99', 'F117', 'F65'], reason: 'FINDINGS.md row ids carried as wave items per audit findings 26, 27 and 28' },
   { doc: '21-demand-coverage.md', tokens: ['F94'], reason: 'FINDINGS.md row id, the explicit-client route SCP-04 closes, named in section 6 to say why the map has no row for it' },
   // Added on 2026-09-16 by the cross-tenant review. ISO-13, ISO-14, ISO-15 and SCP-05 cite each engine

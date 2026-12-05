@@ -90,7 +90,154 @@ export interface DoctorCheck {
   readonly name: string
   /** Short description shown in `--help` style listings. */
   readonly description: string
-  run(ctx: DoctorContext): Promise<DiagnosisIssue[]> | DiagnosisIssue[]
+  /**
+   * Exercise the subject and return what was found, or a {@link DoctorInconclusive} saying why it
+   * could not be exercised. HLT-02.
+   *
+   * The inconclusive arm is a WIDENING, so a check that returns issues is unchanged. What it adds
+   * is that both states a check can be in are named by the contract, and the alternative measured
+   * on the shipped code is the one to remember: a check that threw set an `error` string nothing
+   * aggregated, so a run in which every check failed reported `ok`.
+   */
+  run(
+    ctx: DoctorContext
+  ): Promise<DiagnosisIssue[] | DoctorInconclusive> | DiagnosisIssue[] | DoctorInconclusive
+}
+
+/**
+ * What a doctor check DID, which is a different axis from what it found.
+ *
+ * ## HLT-02, AND THE DEFECT IS A FALSE GREEN THAT NO DOCUMENT NAMES
+ *
+ * **Observed 2026-12-05**: a run in which every registered check THREW reported
+ * `status: 'ok'` with every total at zero. The per-check report carried the error string, so a
+ * human reading the rendered output saw it, and the verdict the run returned and the exit code the
+ * command answered both said the system was fine. A doctor that could not reach the database at all
+ * said nothing was wrong with it. That is this document's own sentence about `could-not-check`,
+ * "a doctor run that could not check nine things does not look like a clean bill", and it was true
+ * of the shipped code in the worst direction.
+ *
+ * ## WHY THESE THREE AND NOT THE FOUR THE INVARIANT LISTS
+ *
+ * HLT-02's statement writes the union as `pass | fail | not-applicable | could-not-check`. `pass`
+ * and `fail` are not members here, and the reason is that they are not facts about what the check
+ * DID: a check reports a list of `DiagnosisIssue`, which can be empty, and whether that reads as a
+ * pass or a failure is the severity and scope of what is in it, which is what the totals and the
+ * run's status already derive. Folding them in would have given the reporter two places to decide
+ * the same thing. What was MISSING is the other two, and they are missing in the same way: there
+ * was no representation at all for "I did not look", so not looking was indistinguishable from
+ * looking and finding nothing.
+ *
+ * ## A CHECK SAYS THIS BY RETURNING IT OR BY THROWING IT, and the divergence from the invariant's
+ * ## own shape is recorded rather than hidden
+ *
+ * The invariant's mechanism is a RETURNED object union replacing `DiagnosisIssue[]` outright. That
+ * is a BREAKING change to the `run` signature of every check, which is 22 modules in sol and 20
+ * more in the AI satellite, and each of the latter would owe a declared carry edit: 42
+ * implementations rewritten. What it would buy over this arrangement is nothing the type system can
+ * see, because its stated inexpressibility, "pass is only constructible after exercising", is not
+ * delivered by a returned `{ kind: 'pass' }` either. A check that read a config key constructs one
+ * just as easily. **What actually delivers that half is already true in this tree and is worth
+ * stating because it means the breaking change was never where the invariant's value was**:
+ * {@link DoctorContext} hands a check `tenants`, `repo` and the two permission flags and NO config,
+ * so the family the Altitude field names cannot form through this seam, and the one instance it
+ * names by hand, `readOnlyConfigured`, was replaced by `12-plugins.md`'s PLT-03 in wave 5.
+ *
+ * So the return type is WIDENED rather than replaced, and both routes exist on purpose:
+ *
+ * - **Returning** a {@link DoctorInconclusive} is the route that makes the two states DISCOVERABLE.
+ *   A check author reading `Promise<DiagnosisIssue[]>` had no way to learn that `not-applicable`
+ *   exists, which is the one real thing a thrown-only design loses, and a state nobody can find is
+ *   a state nobody reports. The widening is additive, so all 42 implementations still compile.
+ * - **Throwing** {@link DoctorCheckInconclusive} is the route a check needs when it discovers four
+ *   frames down a helper that it cannot look. Returning would mean threading the fact back up
+ *   through every intermediate signature, which is how a check comes to swallow it instead.
+ *
+ * Two routes for one fact is the shape this bundle normally punishes, and what makes it payable is
+ * that they NORMALISE AT ONE CHOKE: `doctor_service.ts` maps both into the same `outcome` field,
+ * which is the only place either is read. Nothing downstream can tell which route a check took.
+ */
+export const DOCTOR_OUTCOMES = ['ran', 'not-applicable', 'could-not-check'] as const
+
+/** What a check did, as the element type of {@link DOCTOR_OUTCOMES}. */
+export type DoctorOutcome = (typeof DOCTOR_OUTCOMES)[number]
+
+/**
+ * How each outcome is announced, total over the vocabulary.
+ *
+ * HLT-02's Guard field in one declaration: "A `Record` over the closed kind array in the reporter".
+ * An outcome added to the array does not compile until somebody decides what a reader is told about
+ * it, which is the half a reporter cannot be trusted to remember: the arm that gets forgotten is
+ * the one that prints nothing, and a check whose line is missing reads as a check that passed.
+ *
+ * `ran` carries an empty label on purpose. Its line is the issues the check found, which the
+ * reporter already renders, and a label there would be a word on every clean line.
+ */
+export const DOCTOR_OUTCOME_LABEL: Record<DoctorOutcome, string> = {
+  'ran': '',
+  'not-applicable': 'not applicable here',
+  'could-not-check': 'COULD NOT CHECK',
+}
+
+/**
+ * RETURNED by a check that cannot report on its subject, in place of the issues it would have found.
+ *
+ * This is the half of HLT-02 that the signature carries, so the two states are discoverable from
+ * the contract rather than from a docblock: a check author writing against
+ * `Promise<DiagnosisIssue[] | DoctorInconclusive>` is told that not looking is a thing one reports.
+ *
+ * `why` is REQUIRED, which is the point: "I did not look" with no reason is the absence this
+ * invariant exists to make unreportable. `outcome` excludes `ran` by construction, because a check
+ * that ran returns its issues and has nothing to say here, and a `ran` with a `why` would be a
+ * third way to spell a clean pass.
+ */
+export interface DoctorInconclusive {
+  readonly outcome: Exclude<DoctorOutcome, 'ran'>
+  readonly why: string
+}
+
+/**
+ * Whether a check's return value is a {@link DoctorInconclusive} rather than its issues.
+ *
+ * The narrowing the normalisation choke reads. It tests the FIELD and not `Array.isArray`, which
+ * is the same judgement from the other side and would call any non-array inconclusive, including a
+ * check that returned `undefined` by falling off the end of its function. That one is a mistake and
+ * must land as `could-not-check` through the choke's own else arm, with a reason saying so, rather
+ * than being read as a deliberate report.
+ */
+export function isDoctorInconclusive(value: unknown): value is DoctorInconclusive {
+  if (typeof value !== 'object' || value === null) return false
+  const outcome = (value as { outcome?: unknown }).outcome
+  return (
+    typeof outcome === 'string' &&
+    outcome !== 'ran' &&
+    (DOCTOR_OUTCOMES as readonly string[]).includes(outcome) &&
+    typeof (value as { why?: unknown }).why === 'string'
+  )
+}
+
+/**
+ * Thrown by a check that cannot report on its subject, naming WHICH of the two states it is in.
+ *
+ * `not-applicable` is a check whose subject does not exist on this host: a pgvector check on a host
+ * with no vector extension has nothing to say and saying nothing is correct. `could-not-check` is a
+ * check whose subject exists and could not be read: the database was unreachable, a permission was
+ * missing, a probe was not granted. The difference matters to the person reading the report, which
+ * is why it is a field and not a message.
+ *
+ * `why` is REQUIRED, which is the whole point of the class: "I did not look" with no reason is the
+ * absence this invariant exists to make unreportable.
+ */
+export class DoctorCheckInconclusive extends Error {
+  readonly outcome: Exclude<DoctorOutcome, 'ran'>
+  readonly why: string
+
+  constructor(outcome: Exclude<DoctorOutcome, 'ran'>, why: string) {
+    super(`${outcome}: ${why}`)
+    this.name = 'DoctorCheckInconclusive'
+    this.outcome = outcome
+    this.why = why
+  }
 }
 
 /**
@@ -106,6 +253,16 @@ export interface DiagnosisReport {
   durationMs: number
   issues: DiagnosisIssue[]
   error?: string
+  /**
+   * What the check DID, which is HLT-02's member and is required.
+   *
+   * It is not optional, and that is the mechanism: every report carries it, so a reporter cannot
+   * read past a check that did not run, and a check that threw is `could-not-check` rather than a
+   * clean line with an `error` string nothing aggregates.
+   */
+  outcome: DoctorOutcome
+  /** Why the check did not run, present exactly when the `outcome` above is not `ran`. */
+  why?: string
 }
 
 /**
@@ -247,5 +404,14 @@ export interface DoctorRunResult {
     platformError: number
     /** Error-severity issues scoped to a single tenant (drive `degraded`). */
     tenantError: number
+    /**
+     * Checks that could not look at their subject, which DRIVE the verdict rather than decorate it.
+     *
+     * HLT-02. Before this the count did not exist and a throwing check contributed no issue, so a
+     * run where every check failed to reach the database returned `ok` and exited 0.
+     */
+    couldNotCheck: number
+    /** Checks whose subject does not exist on this host, which are not a fault and not a pass. */
+    notApplicable: number
   }
 }

@@ -1,12 +1,51 @@
 import type { HealthStatus } from './types.js'
 /**
- * The binary outcome of a single health check, either `'pass'` or `'fail'`. It is
- * the status field carried by `CheckResult` and the public `PublicCheckResult`,
- * and `readiness()` aggregates these per-check values into the report's overall
- * `'ok' | 'degraded' | 'fail'` status. A check that throws or times out is
- * recorded as `'fail'`.
+ * What a single health check answered, as a closed array so a reader can be held total over it.
+ *
+ * ## `not-applicable` IS HLT-01's HOLE FOUND ONE LEVEL DOWN, and HLT-02's widening is what found it
+ *
+ * This was the binary `'pass' | 'fail'` until 2026-12-05, and the third member is the same defect
+ * HLT-01 closed in the aggregate, at the per-check level where nothing had looked for it.
+ * `readReplicasCheck` reused the `replica_lag` doctor check, whose own comment at
+ * `unpublished/replica_lag_check.ts` read "No replicas configured, nothing to check; not an issue"
+ * above a `return []`, so the readiness probe reported `read_replicas: pass` on a host that has no
+ * read replicas. A check that looked at nothing was spelled exactly like a check that looked and
+ * was satisfied, which is the absence-folded-into-a-value shape this design is built against, and
+ * it was ADMITTED in a comment rather than hidden.
+ *
+ * **A `not-applicable` check leaves the aggregate alone rather than passing it**: it is excluded
+ * from both the numerator and the denominator in `readiness()`, so it cannot manufacture an `ok`.
+ * That matters in the direction nobody would check: making it `fail` instead would 503 every
+ * single-node host for not having a replica, and making it `pass` is the defect. What falls out for
+ * free is the honest answer to a host where NOTHING was applicable: the denominator reaches zero
+ * and HLT-01's first arm answers `unconfigured`, not `ok`.
  */
-export type CheckStatus = 'pass' | 'fail'
+export const CHECK_STATUSES = ['pass', 'fail', 'not-applicable'] as const
+
+/**
+ * What each status DOES to the readiness arithmetic, total over the vocabulary.
+ *
+ * The aggregation read `status !== 'not-applicable'` and `status === 'pass'` directly, which is
+ * correct today and silent tomorrow: a fourth member would land in "applicable and not passed"
+ * without anybody choosing that, and an `unknown` or `skipped` added here would quietly degrade
+ * every host carrying one. Three roles, named, so a new status is a compile error until somebody
+ * says which of them it is.
+ *
+ * `abstains` is the one that needs the word: it is out of the numerator AND the denominator, so it
+ * cannot manufacture an `ok` and cannot degrade a host for a dependency it does not use.
+ */
+export const CHECK_STATUS_ROLE: Record<CheckStatus, 'passes' | 'fails' | 'abstains'> = {
+  'pass': 'passes',
+  'fail': 'fails',
+  'not-applicable': 'abstains',
+}
+
+/**
+ * What a single health check answered, as the element type of {@link CHECK_STATUSES}. It is the
+ * status field carried by `CheckResult` and the public `PublicCheckResult`. A check that throws or
+ * times out is recorded as `'fail'`, because a check that crashed is not a check that abstained.
+ */
+export type CheckStatus = (typeof CHECK_STATUSES)[number]
 
 /**
  * Describes the outcome of running a single registered health check. It carries
@@ -191,8 +230,18 @@ export default class HealthService {
       })
     )
 
-    const total = entries.length
-    const passed = Object.values(results).filter((r) => r.status === 'pass').length
+    // A check that abstained is out of BOTH the numerator and the denominator, which is the whole
+    // content of `not-applicable` and is why `total` is no longer `entries.length`. Counting it as
+    // registered-but-not-passed would degrade every host that does not use an optional dependency;
+    // counting it as passed is the defect {@link CHECK_STATUSES} records.
+    //
+    // Both numbers come off {@link CHECK_STATUS_ROLE} rather than comparing the status here, so a
+    // status member added without a role decided for it does not compile.
+    const applicable = Object.values(results).filter(
+      (r) => CHECK_STATUS_ROLE[r.status] !== 'abstains'
+    )
+    const total = applicable.length
+    const passed = applicable.filter((r) => CHECK_STATUS_ROLE[r.status] === 'passes').length
     const criticalFailed = entries.some(
       ([name, { critical }]) => critical && results[name]!.status === 'fail'
     )

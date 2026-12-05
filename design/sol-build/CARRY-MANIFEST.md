@@ -104,7 +104,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/suspend_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/suspend_tenant.ts` | unpublished | carried |  |  |
 | `src/commands/tenant_audit_export.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_audit_export.ts` | unpublished | carried |  | wave 4 |
 | `src/commands/tenant_compliance_report.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |  |
-| `src/commands/tenant_doctor.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_doctor.ts` | unpublished | rewritten | formatting |  |
+| `src/commands/tenant_doctor.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_doctor.ts` | unpublished | rewritten | formatting | wave 9 |
 | `src/commands/tenant_exec.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_exec.ts` | unpublished | carried |  | wave 3 |
 | `src/commands/tenant_feature_flag_delete.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |  |
 | `src/commands/tenant_feature_flag_get.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |  |
@@ -188,12 +188,12 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/freshness.ts` | `.`, `./services` | `packages/sol/src/sdk/freshness.ts` | `/sdk` | rewritten | doc-comment |  |
 | `src/health/assert_metrics_guarded.ts` | internal, 1 entry import it | `packages/sol/src/health/unpublished/assert_metrics_guarded.ts` | unpublished | carried |  |  |
 | `src/health/default_checks.ts` | `./health` | `packages/sol/src/health/unpublished/default_checks.ts` | unpublished | carried |  | wave 6 |
-| `src/health/health_controller.ts` | `./health` | `packages/sol/src/health/unpublished/health_controller.ts` | unpublished | carried |  |  |
-| `src/health/health_service.ts` | `./health` | `packages/sol/src/health/health_service.ts` | `/health` | carried |  |  |
+| `src/health/health_controller.ts` | `./health` | `packages/sol/src/health/unpublished/health_controller.ts` | unpublished | carried |  | wave 9 |
+| `src/health/health_service.ts` | `./health` | `packages/sol/src/health/health_service.ts` | `/health` | carried |  | wave 9 |
 | `src/health/index.ts` | `./health` |  | unpublished | dropped |  |  |
 | `src/health/metrics_collector.ts` | `./health` | `packages/sol/src/health/unpublished/metrics_collector.ts` | unpublished | rewritten | imports-departing | wave 4 |
 | `src/health/metrics_exporter.ts` | `./health` | `packages/sol/src/health/unpublished/metrics_exporter.ts` | unpublished | carried |  | wave 4 |
-| `src/health/routes.ts` | `./health` | `packages/sol/src/health/routes.ts` | `/health` | carried |  |  |
+| `src/health/routes.ts` | `./health` | `packages/sol/src/health/routes.ts` | `/health` | carried |  | wave 9 |
 | `src/health/satellite_metrics.ts` | `./health` | `packages/sol/src/health/satellite_metrics.ts` | `/health` | rewritten | seam |  |
 | `src/helpers/index.ts` | `.` |  | unpublished | dropped |  |  |
 | `src/helpers/tenant_worker_options.ts` | `.` |  | unpublished | dropped |  |  |
@@ -206,7 +206,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/jobs/index.ts` | `./jobs` |  | unpublished | dropped |  |  |
 | `src/jobs/install_tenant.ts` | `./jobs` | `packages/sol/src/jobs/install_tenant.ts` | `/jobs` | rewritten | forced-export | wave 3 |
 | `src/jobs/tenant_job.ts` | `./jobs` | `packages/sol/src/jobs/unpublished/tenant_job.ts` | unpublished | carried |  | wave 3 |
-| `src/jobs/tenant_scheduler_tick_job.ts` | `./jobs` | `packages/sol/src/jobs/unpublished/tenant_scheduler_tick_job.ts` | unpublished | carried |  |  |
+| `src/jobs/tenant_scheduler_tick_job.ts` | `./jobs` | `packages/sol/src/jobs/unpublished/tenant_scheduler_tick_job.ts` | unpublished | carried |  | wave 9 |
 | `src/jobs/uninstall_tenant.ts` | `./jobs` | `packages/sol/src/jobs/uninstall_tenant.ts` | `/jobs` | rewritten | forced-export | wave 3 |
 | `src/middleware/central_only_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/unpublished/central_only_middleware.ts` | unpublished | carried |  |  |
 | `src/middleware/custom_domain_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/custom_domain_middleware.ts` | `/middleware` | carried |  |  |
@@ -245,7 +245,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/providers/assert_host_trust.ts` | internal, 3 entries import it | `packages/sol/src/boot/assert_host_trust.ts` | unpublished | carried |  |  |
 | `src/providers/assert_plugin_limits.ts` | internal, 1 entry import it | `packages/sol/src/boot/assert_plugin_limits.ts` | unpublished | carried |  |  |
 | `src/providers/installers/audit_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/audit_wiring.ts` | unpublished | rewritten | imports-departing | wave 8 |
-| `src/providers/installers/diagnostics_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/diagnostics_wiring.ts` | unpublished | rewritten | imports-departing |  |
+| `src/providers/installers/diagnostics_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/diagnostics_wiring.ts` | unpublished | rewritten | imports-departing | wave 9 |
 | `src/providers/installers/foundation_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/foundation_wiring.ts` | unpublished | rewritten | old-name | wave 6 |
 | `src/providers/installers/http_extensions_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/http_extensions_wiring.ts` | unpublished | carried |  |  |
 | `src/providers/installers/index.ts` | internal, 1 entry import it | `packages/sol/src/boot/installers.ts` | unpublished | carried |  |  |
@@ -322,16 +322,16 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/doctor/checks/pgvector_extension_check.ts` | `.`, `./services` | `packages/sol/src/health/pgvector_extension_check.ts` | `/health` | carried |  |  |
 | `src/services/doctor/checks/provisioning_stalled_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/provisioning_stalled_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/queue_stuck_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/queue_stuck_check.ts` | unpublished | carried |  | wave 6 |
-| `src/services/doctor/checks/replica_lag_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/replica_lag_check.ts` | unpublished | carried |  |  |
+| `src/services/doctor/checks/replica_lag_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/replica_lag_check.ts` | unpublished | carried |  | wave 9 |
 | `src/services/doctor/checks/schema_drift_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/schema_drift_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/tenant_lifecycle_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/tenant_lifecycle_check.ts` | unpublished | carried |  |  |
-| `src/services/doctor/doctor_service.ts` | `.`, `./services` | `packages/sol/src/health/doctor_service.ts` | `/health` | carried |  |  |
+| `src/services/doctor/doctor_service.ts` | `.`, `./services` | `packages/sol/src/health/doctor_service.ts` | `/health` | carried |  | wave 9 |
 | `src/services/doctor/health_lattice.ts` | orphan, nothing reaches it | `packages/sol/src/health/unpublished/health_lattice.ts` | unpublished | carried |  |  |
 | `src/services/doctor/index.ts` | `.`, `./services` |  | unpublished | dropped |  |  |
 | `src/services/doctor/safe_fix_registry.ts` | orphan, nothing reaches it | `packages/sol/src/health/unpublished/safe_fix_registry.ts` | unpublished | carried |  |  |
-| `src/services/doctor/tenant_ledger_reconcile.ts` | internal, 3 entries import it | `packages/sol/src/health/unpublished/tenant_ledger_reconcile.ts` | unpublished | carried |  |  |
+| `src/services/doctor/tenant_ledger_reconcile.ts` | internal, 3 entries import it | `packages/sol/src/health/unpublished/tenant_ledger_reconcile.ts` | unpublished | carried |  | wave 9 |
 | `src/services/doctor/tenant_state_matrix.ts` | orphan, nothing reaches it | `packages/sol/src/health/unpublished/tenant_state_matrix.ts` | unpublished | carried |  | wave 3 |
-| `src/services/doctor/types.ts` | `.`, `./services` | `packages/sol/src/health/types.ts` | `/health` | carried |  |  |
+| `src/services/doctor/types.ts` | `.`, `./services` | `packages/sol/src/health/types.ts` | `/health` | carried |  | wave 9 |
 | `src/services/evaluation_strategy_registry.ts` | `.`, `./services` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |  |
 | `src/services/extension_registry.ts` | internal, 10 entries import it | `packages/sol/src/sdk/extension_registry.ts` | `/sdk` | rewritten | doc-comment |  |
 | `src/services/extensions/execute_extension.ts` | `.`, `./services` | `packages/sol/src/sdk/execute_extension.ts` | `/sdk` | rewritten | doc-comment, abi-rigor | wave 6 |
@@ -430,7 +430,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/utils/safe_fetch.ts` | `./safe-fetch` | `packages/sol/src/egress/safe_fetch.ts` | `/egress` | carried |  | wave 9 |
 | `src/utils/secret_at_rest.ts` | `.` | `packages/sol/src/secrets/secret_at_rest.ts` | `/secrets` | rewritten | doc-comment | wave 4 |
 | `src/utils/secrets_rotation.ts` | chained, only through 1 named file, one of them `src/commands/tenant_secrets_reencrypt.ts` | `packages/sol/src/secrets/unpublished/secrets_rotation.ts` | unpublished | carried |  |  |
-| `src/utils/signals.ts` | `./signals` | `packages/sol/src/egress/signals.ts` | `/egress` | carried |  |  |
+| `src/utils/signals.ts` | `./signals` | `packages/sol/src/egress/signals.ts` | `/egress` | carried |  | wave 9 |
 | `src/utils/soft_delete.ts` | internal, 3 entries import it | `packages/sol/src/lifecycle/soft_delete.ts` | unpublished | carried |  |  |
 | `src/utils/sql_splitter.ts` | `./internal` | `packages/sol/src/isolation/sql_splitter.ts` | `/isolation` | rewritten | doc-comment |  |
 | `src/utils/url.ts` | `./internal`, `./safe-fetch` | `packages/sol/src/egress/url.ts` | `/egress` | rewritten | doc-comment |  |

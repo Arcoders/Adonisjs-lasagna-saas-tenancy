@@ -1,6 +1,6 @@
 import { getConfig } from '../../config.js'
 import { isDevOrTestNodeEnv } from '../../sdk/env.js'
-import type { DoctorCheck, DiagnosisIssue } from '../types.js'
+import type { DoctorCheck, DiagnosisIssue, DoctorInconclusive } from '../types.js'
 
 const DEFAULT_WARN_SECONDS = 30
 const DEFAULT_ERROR_SECONDS = 120
@@ -26,12 +26,20 @@ const replicaLagCheck: DoctorCheck = {
   description:
     'Measures streaming replication lag against each configured PostgreSQL read replica.',
 
-  async run(_ctx): Promise<DiagnosisIssue[]> {
+  async run(_ctx): Promise<DiagnosisIssue[] | DoctorInconclusive> {
     const cfg = getConfig()
     const replicas = cfg.tenantReadReplicas
     if (!replicas || replicas.hosts.length === 0) {
-      // No replicas configured, nothing to check; not an issue.
-      return []
+      // HLT-02, AND THIS IS THE LINE THE INVARIANT EXISTS FOR. It read "No replicas configured,
+      // nothing to check; not an issue" above a `return []`, which is true as a sentence and wrong
+      // as a representation: an empty issue list is how this check reports that it looked at every
+      // replica and they were all healthy. So a host with no replicas was spelled exactly like a
+      // host whose replication is fine, and `readReplicasCheck` turned that into `read_replicas:
+      // pass` on the readiness probe. The comment admitted the fold; nothing could act on it.
+      return {
+        outcome: 'not-applicable',
+        why: 'no read replicas are configured on this host',
+      }
     }
 
     const db = await lazyDb()

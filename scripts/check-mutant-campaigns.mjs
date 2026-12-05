@@ -102,7 +102,7 @@ export const DRY_RUN = '--dry-run'
  * EGR-07's and EGR-08's, which run the same pair over the advisory allocator, and 30 with
  * HLT-01's and HLT-03's, whose fifth mutant answers to a gate because no spec can reach a command.
  */
-export const CAMPAIGN_FLOOR = 30
+export const CAMPAIGN_FLOOR = 31
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -181,6 +181,13 @@ export const POSTURE = {
   // services from the container and the unit tier has no application: the shape HLT-03 deleted at
   // seven sites is reachable by no spec in this repository.
   'round-2026-12-04/kill-hlt01-hlt03-mutants.mjs': 'tree',
+  // HLT-02's, wave 9. `tree`, five files, which is the widest of the wave and is the finding rather
+  // than an accident: the defect sat at three layers, the doctor's verdict, the readiness bridge
+  // and the check that knew its subject was absent, and a campaign that planted at only the first
+  // would have been green over the `/readyz` false green. Its null arm went RED once on the
+  // documented floor flake, which is the first time that has reached a campaign here, so the arm
+  // now NAMES the sixth failure instead of reporting a bare red.
+  'round-2026-12-04/kill-hlt02-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */

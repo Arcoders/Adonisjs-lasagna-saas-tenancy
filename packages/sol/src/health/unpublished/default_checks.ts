@@ -3,6 +3,7 @@ import { breaker } from '../../observability/breaker.js'
 import { collectTenantPoolStats } from './connection_pool_check.js'
 import replicaLagCheck from './replica_lag_check.js'
 import type { DoctorContext } from '../types.js'
+import { isDoctorInconclusive } from '../types.js'
 import type HealthService from '../health_service.js'
 import type { HealthCheckFn, CheckResult } from '../health_service.js'
 
@@ -89,7 +90,19 @@ export const tenantPoolsCheck: HealthCheckFn = async (): Promise<CheckResult> =>
  * when no replicas are configured (nothing to check).
  */
 export const readReplicasCheck: HealthCheckFn = async (): Promise<CheckResult> => {
-  const issues = await replicaLagCheck.run(EMPTY_DOCTOR_CTX)
+  const returned = await replicaLagCheck.run(EMPTY_DOCTOR_CTX)
+  // HLT-02 REACHING THE SECOND CONSUMER, which is the one that made the fold visible. This is a
+  // readiness check reusing a DOCTOR check, so it runs outside `DoctorService` and outside its
+  // normalisation choke, and it is the only such site in the package. An inconclusive answer is
+  // carried across rather than flattened: `not-applicable` leaves the aggregate alone, and a check
+  // that could not look reports `fail`, because on the readiness path "I cannot tell whether the
+  // replicas are healthy" is not a reason to admit traffic.
+  if (isDoctorInconclusive(returned)) {
+    return returned.outcome === 'not-applicable'
+      ? { status: 'not-applicable', durationMs: 0, meta: { why: returned.why } }
+      : { status: 'fail', durationMs: 0, message: returned.why }
+  }
+  const issues = returned
   const errors = issues.filter((i) => i.severity === 'error')
   if (errors.length === 0) {
     return { status: 'pass', durationMs: 0, meta: { warnings: issues.length } }

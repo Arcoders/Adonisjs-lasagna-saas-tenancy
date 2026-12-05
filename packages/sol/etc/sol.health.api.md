@@ -16,6 +16,12 @@ export interface AddCheckOptions {
 export const builtInChecks: DoctorCheck[];
 
 // @public
+export const CHECK_STATUS_ROLE: Record<CheckStatus, 'passes' | 'fails' | 'abstains'>;
+
+// @public
+export const CHECK_STATUSES: readonly ["pass", "fail", "not-applicable"];
+
+// @public
 export interface CheckResult {
     critical?: boolean;
     // (undocumented)
@@ -29,7 +35,7 @@ export interface CheckResult {
 }
 
 // @public
-export type CheckStatus = 'pass' | 'fail';
+export type CheckStatus = (typeof CHECK_STATUSES)[number];
 
 // @public
 export function clearSatelliteMetrics(satellite?: string): void;
@@ -73,6 +79,8 @@ export interface DiagnosisReport {
     error?: string;
     // (undocumented)
     issues: DiagnosisIssue[];
+    outcome: DoctorOutcome;
+    why?: string;
 }
 
 // @public
@@ -82,11 +90,25 @@ export type DiagnosisScope = 'platform' | 'tenant';
 export type DiagnosisSeverity = 'info' | 'warn' | 'error';
 
 // @public
+export const DOCTOR_OUTCOME_LABEL: Record<DoctorOutcome, string>;
+
+// @public
+export const DOCTOR_OUTCOMES: readonly ["ran", "not-applicable", "could-not-check"];
+
+// @public
 export interface DoctorCheck {
     readonly description: string;
     readonly name: string;
+    run(ctx: DoctorContext): Promise<DiagnosisIssue[] | DoctorInconclusive> | DiagnosisIssue[] | DoctorInconclusive;
+}
+
+// @public
+export class DoctorCheckInconclusive extends Error {
+    constructor(outcome: Exclude<DoctorOutcome, 'ran'>, why: string);
     // (undocumented)
-    run(ctx: DoctorContext): Promise<DiagnosisIssue[]> | DiagnosisIssue[];
+    readonly outcome: Exclude<DoctorOutcome, 'ran'>;
+    // (undocumented)
+    readonly why: string;
 }
 
 // @public
@@ -98,6 +120,17 @@ export interface DoctorContext {
     repo: TenantRepositoryContract;
     tenants: TenantModelContract[];
 }
+
+// @public
+export interface DoctorInconclusive {
+    // (undocumented)
+    readonly outcome: Exclude<DoctorOutcome, 'ran'>;
+    // (undocumented)
+    readonly why: string;
+}
+
+// @public
+export type DoctorOutcome = (typeof DOCTOR_OUTCOMES)[number];
 
 // @public
 export interface DoctorRunOptions {
@@ -124,6 +157,8 @@ export interface DoctorRunResult {
         fixable: number;
         platformError: number;
         tenantError: number;
+        couldNotCheck: number;
+        notApplicable: number;
     };
 }
 
@@ -185,6 +220,9 @@ export class HealthService {
 
 // @public
 export type HealthStatus = (typeof HEALTH_STATUSES)[number];
+
+// @public
+export function isDoctorInconclusive(value: unknown): value is DoctorInconclusive;
 
 // @public
 export const KERNEL_METRIC_PREFIX = "multitenancy";

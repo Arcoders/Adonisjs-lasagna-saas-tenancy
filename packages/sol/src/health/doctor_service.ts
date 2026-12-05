@@ -10,6 +10,7 @@ import type {
   DiagnosisScope,
 } from './types.js'
 import type { HealthStatus } from './types.js'
+import { DoctorCheckInconclusive, isDoctorInconclusive } from './types.js'
 
 /**
  * The effective scope of an issue: an explicit `scope` wins; otherwise infer
@@ -121,6 +122,8 @@ export default class DoctorService {
       fixable: 0,
       platformError: 0,
       tenantError: 0,
+      couldNotCheck: 0,
+      notApplicable: 0,
     }
 
     for (const check of checks) {
@@ -130,10 +133,25 @@ export default class DoctorService {
         description: check.description,
         durationMs: 0,
         issues: [],
+        // `ran` until something says otherwise, which is the only default that cannot lie: a check
+        // that completes HAS run, and every other outcome is set from a throw below.
+        outcome: 'ran',
       }
 
       try {
-        const issues = await check.run(ctx)
+        const returned = await check.run(ctx)
+        // THE NORMALISATION CHOKE, which is what makes HLT-02's two routes payable. A check either
+        // returns a `DoctorInconclusive` or throws `DoctorCheckInconclusive`, and both land in the
+        // same `outcome` field here, which is the only place either is read. Nothing downstream can
+        // tell which route a check took, so the second route costs a reader nothing.
+        if (isDoctorInconclusive(returned)) {
+          report.outcome = returned.outcome
+          report.why = returned.why
+          if (returned.outcome === 'could-not-check') totals.couldNotCheck++
+          else totals.notApplicable++
+          continue
+        }
+        const issues = returned
         report.issues = issues
         for (const issue of issues) {
           totals[issue.severity]++
@@ -145,6 +163,28 @@ export default class DoctorService {
         }
       } catch (error: any) {
         report.error = error?.message ?? 'check threw'
+        // HLT-02. A throw used to set that string and nothing else: no issue was added, so the
+        // totals did not move and a run in which EVERY check threw returned `ok` and exited 0. The
+        // outcome is a field now and it feeds the verdict below.
+        //
+        // A check that threw `DoctorCheckInconclusive` said which state it is in and why; anything
+        // else that escaped is `could-not-check` with the thrown message as the reason, because a
+        // check that crashed did not look at its subject whatever it meant to do. Folding the two
+        // into one would lose the difference between "there is nothing here to check" and "I could
+        // not read what is here", which are the two an operator acts on differently.
+        if (error instanceof DoctorCheckInconclusive) {
+          report.outcome = error.outcome
+          report.why = error.why
+        } else {
+          report.outcome = 'could-not-check'
+          // `report.error` is optional on the type and `exactOptionalPropertyTypes` refuses the
+          // assignment, which is the compiler being right rather than in the way: the reason is
+          // REQUIRED on a non-`ran` outcome, so an absent message has to become a sentence here and
+          // not an empty field a reader would have to interpret.
+          report.why = report.error ?? 'the check threw with no message'
+        }
+        if (report.outcome === 'could-not-check') totals.couldNotCheck++
+        else totals.notApplicable++
       } finally {
         report.durationMs = Date.now() - start
         reports.push(report)
@@ -162,12 +202,18 @@ export default class DoctorService {
     // nothing to act on. A run that executed NOTHING is not a clean bill, and `--check=` naming a
     // filter that matches no registered check is the way an operator reaches it without touching
     // the registry at all.
+    // AND A CHECK THAT COULD NOT LOOK KEEPS THE RUN OFF `ok`, which is HLT-02 reaching the
+    // verdict. It degrades rather than failing, and the distinction is the one this surface already
+    // makes: a platform error is a fact about the platform being broken, while a check that could
+    // not read its subject is an absence of information, which is not the same claim and must not
+    // borrow its severity. What it must not be is `ok`, because `ok` is the answer a monitoring
+    // system stops reading.
     const status: HealthStatus =
       reports.length === 0
         ? 'unconfigured'
         : totals.platformError > 0
           ? 'fail'
-          : totals.tenantError > 0
+          : totals.tenantError > 0 || totals.couldNotCheck > 0
             ? 'degraded'
             : 'ok'
 

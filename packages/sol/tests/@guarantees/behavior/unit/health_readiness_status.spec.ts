@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import HealthService from '../../../../src/health/health_service.js'
+import { CHECK_STATUSES, CHECK_STATUS_ROLE } from '../../../../src/health/health_service.js'
 import DoctorService from '../../../../src/health/doctor_service.js'
 import {
   HEALTH_EXIT_CODE,
@@ -97,6 +98,51 @@ test.group('HLT-01: readiness says when nothing ran', () => {
     assert.equal((await svc.readiness()).status, 'ok')
     svc.removeCheck('db')
     assert.equal((await svc.readiness()).status, 'unconfigured')
+  })
+})
+
+test.group('HLT-02: a check that abstained is out of the readiness arithmetic', () => {
+  // HLT-01's hole one level down, found by HLT-02's widening. `readReplicasCheck` reused the
+  // `replica_lag` doctor check, whose comment said "No replicas configured, nothing to check" above
+  // a `return []`, so `/readyz` answered `read_replicas: pass` on a host with no read replicas.
+  test('a not-applicable check cannot manufacture an ok', async ({ assert }) => {
+    const svc = new HealthService()
+    svc.addCheck('absent', () => ({ status: 'not-applicable', durationMs: 0 }))
+    const report = await svc.readiness()
+    // Nothing applicable ran, so the denominator is zero and HLT-01's first arm answers.
+    assert.equal(report.status, 'unconfigured')
+    assert.notEqual(report.status, 'ok')
+  })
+
+  test('it is excluded from BOTH sides, so it neither passes nor degrades a run', async ({
+    assert,
+  }) => {
+    // The direction nobody would check: counted as registered-but-not-passed, every single-node
+    // host would read `degraded` for ever over a replica it deliberately does not have.
+    const svc = new HealthService()
+    svc.addCheck('real', () => ({ status: 'pass', durationMs: 0 }))
+    svc.addCheck('absent', () => ({ status: 'not-applicable', durationMs: 0 }))
+    const report = await svc.readiness()
+    assert.equal(report.status, 'ok')
+  })
+
+  test('every per-check status has a declared ROLE in the arithmetic', ({ assert }) => {
+    // The aggregation compared the status directly, which is correct today and silent tomorrow: a
+    // fourth member would land in "applicable and not passed" with nobody having chosen that. The
+    // compiler holds the Record total; this holds that it is the thing the arithmetic reads, and
+    // that no row was given a role outside the three.
+    for (const status of CHECK_STATUSES) {
+      assert.oneOf(CHECK_STATUS_ROLE[status], ['passes', 'fails', 'abstains'], status)
+    }
+    assert.deepEqual(Object.keys(CHECK_STATUS_ROLE).sort(), [...CHECK_STATUSES].sort())
+  })
+
+  test('and it does not hide a real failure beside it', async ({ assert }) => {
+    const svc = new HealthService()
+    svc.addCheck('absent', () => ({ status: 'not-applicable', durationMs: 0 }))
+    svc.addCheck('broken', () => ({ status: 'fail', durationMs: 0 }))
+    const report = await svc.readiness()
+    assert.equal(report.status, 'fail')
   })
 })
 

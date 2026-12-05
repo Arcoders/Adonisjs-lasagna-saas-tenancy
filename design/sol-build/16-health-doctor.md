@@ -109,27 +109,69 @@ does not exist.
 
 **HLT-02. A doctor check reports what it exercised.**
 
-*Statement.* A check returns `{ kind: 'pass' } | { kind: 'fail'; ... } | { kind: 'not-applicable';
-why } | { kind: 'could-not-check'; why }`. Reading a config key and reporting on it is not a check.
+*Statement.* A check returns the issues it found or a `DoctorInconclusive` naming which of
+`not-applicable | could-not-check` it means and why, and may throw `DoctorCheckInconclusive` to say
+the same from inside a helper. Every `DiagnosisReport` carries a required `outcome` over the closed
+`DOCTOR_OUTCOMES`, and a run that could not check its subjects does not report `ok`. Reading a
+config key and reporting on it is not a check.
 
 *Altitude.* Replaces `plugin_doctor`'s `readOnlyConfigured` and every check of that shape, which the
-inventory counts as a family rather than an instance.
+inventory counts as a family rather than an instance. **TWO THIRDS OF THAT ALTITUDE WAS ALREADY
+CLOSED WHEN THIS LANDED, measured 2026-12-05, and saying so is the point.** The named instance was
+replaced by `10-platform.md`'s PLT-03 in wave 5, and the family cannot re-form through this seam
+because `DoctorContext` hands a check `tenants`, `repo` and two permission flags and NO config. What
+was still open is the half nobody had looked at: a check whose subject is ABSENT or UNREADABLE had no
+way to say so, so both were spelled as the empty issue list that also means "I looked and all is
+well".
 
-*Mechanism.* The object union, plus a `DoctorCheck` signature that gives the check what it needs to
-exercise the thing, rather than giving it the config.
+*Mechanism.* The widened return type, so both states are named by the contract a check author reads;
+the thrown sentinel, for the check that learns four frames down that it cannot look; and ONE
+normalisation choke in `doctor_service.ts` that maps both routes into the same `outcome` field, which
+is the only place either is read. Two routes for one fact is the shape this bundle normally punishes,
+and what makes it payable is that nothing downstream can tell which one a check took.
 
-*Why the pattern becomes inexpressible.* A check cannot report `pass` from reading a value, because
-`pass` is only constructible after exercising, and what it is handed is not the config.
+*Why the pattern becomes inexpressible.* **It does not, and the invariant as written overstated it,
+which is corrected here rather than inherited.** "A check cannot report `pass` from reading a value,
+because `pass` is only constructible after exercising" is not delivered by a returned
+`{ kind: 'pass' }` either, since a check that read a config key constructs one just as easily. What
+delivers that half is the shape of `DoctorContext`, and it was already true. What the types DO make
+inexpressible is narrower and real: a report with no `outcome`, an abstention with no reason, a
+reporter that has not decided what to print for a state, and a per-check status with no declared
+role in the readiness arithmetic.
 
-*Fail posture.* `could-not-check` is neither pass nor fail and is reported as its own line, so a
-doctor run that could not check nine things does not look like a clean bill.
+*Fail posture.* `could-not-check` is neither pass nor fail and is reported as its own line AND in its
+own total, so a doctor run that could not check nine things does not look like a clean bill. It
+degrades a run rather than failing it, because an absence of information is not a platform fault;
+what it must not be is `ok`. On the readiness path an abstention is excluded from both sides of the
+arithmetic, so it can neither manufacture an `ok` nor degrade a host that does not use an optional
+dependency, and a host where NOTHING was applicable reaches HLT-01's `unconfigured` rather than `ok`.
 
-*Mutant.* Make a check's subject unreachable and assert `could-not-check`, not `pass`.
+*Mutant.* `_evidence/round-2026-12-04/kill-hlt02-mutants.mjs`, nine mutants and a null arm, each
+dead by the case it names. They are the defect at its three layers plus the two judgements that hold
+it: the root (`replica_lag_check` returning `[]` for an absent subject, under a comment admitting the
+fold), the bridge (`readReplicasCheck` flattening the abstention to `pass`), the verdict (the outcome
+kept and taken out of the status), the narrowing judged by shape instead of by field, and the
+readiness arithmetic counting an abstention into the denominator, which is the direction that would
+degrade every single-node host. **Mutant 5's first plant was wrong in a way the campaign's own rule
+would have hidden**: it made the narrowing THROW on `undefined` rather than misjudge it, so the
+defect arrived as a crash the choke converts to `could-not-check`, which is the right answer by the
+wrong route, with the case green.
 
-*Guard.* A `Record` over the closed kind array in the reporter.
+*Guard.* `DOCTOR_OUTCOME_LABEL` and `CHECK_STATUS_ROLE`, two total `Record`s that are a compile error
+for a vocabulary member with no row, plus `tests/@guarantees/behavior/unit/doctor_outcome.spec.ts`
+and `tests/@guarantees/behavior/unit/readiness_not_applicable.spec.ts`. **The Record is weak in the
+one direction section 5 names and that has not changed**: it cannot see a reporter that stops reading
+it. What the second spec adds is the half a hand-written fake cannot witness, that the two REAL
+modules produce an abstention, because the arithmetic can be correct over a status no check in the
+package ever returns.
 
-*Additive or breaking.* Breaking for the check signature. `DoctorCheck` is in the demand set at 16
-import sites across `ai` and `backup`, so it is a crosswalk row with real consumers.
+*Additive or breaking.* **Additive for the 42 check implementations and breaking for the two
+callers, which is the inverse of what this row predicted.** The widening leaves every `run` that
+returns issues untouched, so the AI satellite's twenty checks owe no edit and `DoctorCheck`'s
+crosswalk row has no consumer to migrate. What broke was the two sites that CONSUME a result, and
+finding the first of them, `readReplicasCheck`, is what uncovered the false green on `/readyz`. The
+mechanism this row originally specified, replacing `DiagnosisIssue[]` with an object union outright,
+would have been breaking for all 42 and bought nothing the type system can see.
 
 **HLT-03. `health:check` exits non-zero when it could not measure.**
 
