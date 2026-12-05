@@ -1,5 +1,6 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 export interface AiSemanticCacheCheckDeps {
   /** The live `ai` config, read at run time so the check reports the current posture. */
@@ -31,7 +32,7 @@ export interface AiSemanticCacheCheckDeps {
  * It reports the DISTANCE and never a cached question or answer. The cache's whole risk is that it
  * carries one tenant's text, so a doctor report pasted into a ticket must not be a sample of it.
  */
-export function aiSemanticCacheCheck(deps: AiSemanticCacheCheckDeps): DoctorCheck {
+export function aiSemanticCacheCheck(deps: AiSemanticCacheCheckDeps): AiDoctorCheck {
   return {
     name: 'ai_semantic_cache',
     description:

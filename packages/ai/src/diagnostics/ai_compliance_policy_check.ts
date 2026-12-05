@@ -1,7 +1,8 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import { capabilityById, resolveCapabilityId } from '../compliance/capabilities.js'
 import { isInForce } from '../compliance/evaluate.js'
 import type { AIComplianceConfig } from '../compliance/types.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /**
  * The `ai_compliance_policy` doctor check: the two ways a regulatory profile stops
@@ -22,7 +23,7 @@ import type { AIComplianceConfig } from '../compliance/types.js'
  */
 export function aiCompliancePolicyCheck(
   getCompliance: () => AIComplianceConfig | undefined
-): DoctorCheck {
+): AiDoctorCheck {
   return {
     name: 'ai_compliance_policy',
     description:

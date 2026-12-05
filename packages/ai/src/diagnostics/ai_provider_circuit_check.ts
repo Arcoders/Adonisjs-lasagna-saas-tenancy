@@ -1,6 +1,7 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
 import type { ProviderCircuitSample } from '../egress/provider_circuit.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 export interface AiProviderCircuitCheckDeps {
   /** The live `ai` config, read at run time so the check reports the current posture. */
@@ -26,7 +27,7 @@ export interface AiProviderCircuitCheckDeps {
  * The samples carry the opaque `ctok_` circuit tag, never a key fingerprint, so a doctor
  * report that gets pasted into a ticket is not a list of the credentials this box holds.
  */
-export function aiProviderCircuitCheck(deps: AiProviderCircuitCheckDeps): DoctorCheck {
+export function aiProviderCircuitCheck(deps: AiProviderCircuitCheckDeps): AiDoctorCheck {
   return {
     name: 'ai_provider_circuit',
     description:

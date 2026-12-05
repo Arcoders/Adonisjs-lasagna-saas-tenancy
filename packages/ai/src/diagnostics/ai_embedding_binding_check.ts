@@ -1,4 +1,4 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { AiConfig } from '../config/define_config.js'
 import {
@@ -7,6 +7,7 @@ import {
   AI_EMBEDDING_BINDING_CONSTRAINT,
 } from '../config/constants.js'
 import { embeddingTenantBinding } from '../retrieval/embedding_binding.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /** The minimal raw-query surface the probe needs. */
 export interface BindingProbeClient {
@@ -54,7 +55,7 @@ function rowsOf(res: unknown): Array<Record<string, unknown>> {
  * is a migration, and a doctor that silently runs DDL is a worse problem than the
  * one it solves.
  */
-export function aiEmbeddingBindingCheck(deps: AiEmbeddingBindingCheckDeps): DoctorCheck {
+export function aiEmbeddingBindingCheck(deps: AiEmbeddingBindingCheckDeps): AiDoctorCheck {
   return {
     name: 'ai_embedding_binding',
     description:

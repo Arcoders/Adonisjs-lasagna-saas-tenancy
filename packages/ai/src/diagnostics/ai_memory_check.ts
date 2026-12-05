@@ -1,5 +1,6 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /** A memory posture: an issue naming the caveat, or null when nothing to report. */
 export interface AiMemoryPosture {
@@ -42,7 +43,7 @@ export function aiMemoryPosture(ai: AiConfig | undefined): AiMemoryPosture | nul
  * silently stateless. Config is read through the injected getter at RUN time, so
  * the check reports the live posture and unit-tests without an app.
  */
-export function aiMemoryCheck(getAiConfig: () => AiConfig | undefined): DoctorCheck {
+export function aiMemoryCheck(getAiConfig: () => AiConfig | undefined): AiDoctorCheck {
   return {
     name: 'ai_memory',
     description:

@@ -1,8 +1,9 @@
-import type { DiagnosisIssue, DoctorCheck } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
 import type { ModelCatalogEntry } from '../config/model_catalog.js'
 import { resolveModelCatalog, resolveModelCatalogSettings } from '../egress/model_catalog.js'
 import { jobHostSeamScope } from '../runtime/host_seam.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 export interface AiModelSunsetCheckDeps {
   /** The live `ai` config, read at run time so the check reports the current posture. */
@@ -37,7 +38,7 @@ export interface AiModelSunsetCheckDeps {
  * list: **a diagnosis silent about a population reads exactly like one that found nothing wrong
  * with it**, which is the sentence this whole invariant exists to stop being true.
  */
-export function aiModelSunsetCheck(deps: AiModelSunsetCheckDeps): DoctorCheck {
+export function aiModelSunsetCheck(deps: AiModelSunsetCheckDeps): AiDoctorCheck {
   return {
     name: 'ai_model_sunset',
     description:

@@ -1,4 +1,4 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 // Imported for its side effect on the TYPE GRAPH and for nothing else: the quotas
 // satellite augments sol's `SatelliteConfigRegistry` with the `plans` block, and that
@@ -11,6 +11,7 @@ import type {} from '@adonisjs-lasagna/quotas'
 import { AI_COST_QUOTA } from '../config/constants.js'
 import AIException from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /** A cost-governance posture: an issue naming the risk, or null when healthy. */
 export interface AiCostBudgetPosture {
@@ -126,7 +127,7 @@ export function assertAiCostBudgetOrAbort(config: MultitenancyConfigWithAi | und
  */
 export function aiCostBudgetCheck(
   getConfig: () => MultitenancyConfigWithAi | undefined
-): DoctorCheck {
+): AiDoctorCheck {
   return {
     name: 'ai_cost_budget',
     description:

@@ -5,7 +5,22 @@
 ```ts
 
 import type { DateTime } from 'luxon';
+import type { HttpContext } from '@adonisjs/core/http';
+import type { HttpRequest } from '@adonisjs/core/http';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
+
+// @public
+export const ACKNOWLEDGEMENT_LINE: Record<AnyAcknowledgementFlag, string>;
+
+// @public
+export interface AcknowledgementLine {
+    readonly flag: AnyAcknowledgementFlag;
+    readonly level: 'root' | 'isolation';
+    readonly waives: string;
+}
+
+// @public
+export function acknowledgementLines(): AcknowledgementLine[];
 
 // @public
 export interface AddCheckOptions {
@@ -146,6 +161,8 @@ export interface DoctorRunOptions {
 
 // @public
 export interface DoctorRunResult {
+    acknowledgements: AcknowledgementLine[];
+    neverRan: string[];
     // (undocumented)
     reports: DiagnosisReport[];
     status: DoctorRunStatus;
@@ -189,6 +206,12 @@ export const HEALTH_EXIT_CODE: Record<HealthStatus, number>;
 export const HEALTH_HTTP_STATUS: Record<HealthStatus, number>;
 
 // @public
+export const HEALTH_STATUS_LABEL: Record<HealthStatus, string>;
+
+// @public
+export const HEALTH_STATUS_TONE: Record<HealthStatus, 'green' | 'yellow' | 'red'>;
+
+// @public
 export const HEALTH_STATUSES: readonly ["ok", "degraded", "unconfigured", "fail"];
 
 // @public
@@ -198,6 +221,7 @@ export type HealthCheckFn = () => Promise<CheckResult> | CheckResult;
 export interface HealthReport {
     // (undocumented)
     checks: Record<string, CheckResult>;
+    neverRan: string[];
     status: HealthStatus;
     // (undocumented)
     uptime: number;
@@ -209,6 +233,7 @@ export class HealthService {
     // (undocumented)
     hasCheck(name: string): boolean;
     isCritical(name: string): boolean;
+    lastRunAt(name: string): number | undefined;
     liveness(): {
         status: 'ok';
         uptime: number;

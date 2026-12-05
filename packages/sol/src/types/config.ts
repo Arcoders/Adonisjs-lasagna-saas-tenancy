@@ -422,6 +422,35 @@ export interface PluginReadOnlyConfig {
  */
 export type AcknowledgementFlag = Extract<keyof MultitenancyConfig, `acknowledge${string}`>
 
+/**
+ * The same derivation over the `isolation` block, which is HLT-04's extension of 2026-09-17.
+ *
+ * **THE COST THIS CLOSES IS STATED IN `isolation_config.ts`'s OWN DOCBLOCK**, which says of
+ * `acknowledgeUnhardenedAuditTriggers` that it "is therefore NOT a member of
+ * `AcknowledgementFlag`, which reads top-level keys", that two sibling flags are in the same
+ * position, and that the cost "is worth stating: the refusal names this key as a string, so nothing
+ * ties the name to the field the way `keyof` ties the four top-level ones". Three flags were
+ * outside the only type that holds a flag name against the config, because
+ * `11-config-boot.md` adjudicated their PLACEMENT against the field budget, and a budget deciding
+ * where a flag lives should not also decide whether it is checkable.
+ *
+ * So the derivation follows the flags rather than the flags following the derivation, which is the
+ * extension's own wording. Seven flags today, four here and three in the block.
+ */
+export type IsolationAcknowledgementFlag = Extract<
+  keyof NonNullable<MultitenancyConfig['isolation']>,
+  `acknowledge${string}`
+>
+
+/**
+ * Every acknowledgement flag a host can set, at either level, as ONE union.
+ *
+ * This is what HLT-04's report is keyed on, and the reason it is a union of two derivations rather
+ * than one is that the two levels are two interfaces. A flag added to either and not to the report
+ * is a compile error.
+ */
+export type AnyAcknowledgementFlag = AcknowledgementFlag | IsolationAcknowledgementFlag
+
 export interface MultitenancyConfig extends SatelliteConfigRegistry {
   backofficeSchemaName: string
   backofficeConnectionName: string

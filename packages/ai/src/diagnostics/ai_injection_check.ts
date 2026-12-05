@@ -1,5 +1,6 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /** The injection-posture reading, shared by the doctor check (info-only, no boot warning). */
 export interface InjectionPosture {
@@ -51,7 +52,7 @@ export function aiInjectionPosture(ai: AiConfig | undefined): InjectionPosture |
  * getter at RUN time, so it reports the live posture and unit-tests without an app.
  * Info-only by design: no posture here is a failure.
  */
-export function aiInjectionCheck(getAiConfig: () => AiConfig | undefined): DoctorCheck {
+export function aiInjectionCheck(getAiConfig: () => AiConfig | undefined): AiDoctorCheck {
   return {
     name: 'ai_injection',
     description:

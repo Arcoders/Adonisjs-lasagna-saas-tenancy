@@ -1,6 +1,7 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
 import { readOsActor } from '../compliance/commands/purge_intent.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /**
  * The `ai_purge_attribution` doctor check: whether an erasure run on this deployment can
@@ -31,7 +32,7 @@ import { readOsActor } from '../compliance/commands/purge_intent.js'
  * a different container, and an operator who always passes `--actor` is unaffected either
  * way, which is why the unreadable-and-acknowledged case is `info` rather than silence.
  */
-export function aiPurgeAttributionCheck(getAiConfig: () => AiConfig | undefined): DoctorCheck {
+export function aiPurgeAttributionCheck(getAiConfig: () => AiConfig | undefined): AiDoctorCheck {
   return {
     name: 'ai_purge_attribution',
     description:

@@ -1,4 +1,4 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
 import type { AiConfig } from '../config/define_config.js'
 import type { AuditDb } from '../audit/ai_audit_writer.js'
@@ -8,6 +8,7 @@ import {
   AI_AUDIT_TABLE,
 } from '../config/constants.js'
 import { replicationStanding, type ReplicationPosition } from '../audit/audit_replication.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 export interface AiAuditCheckDeps {
   /** The live `ai` config, read at run time so the check reflects the current posture. */
@@ -45,7 +46,7 @@ function rowsOf(res: unknown): Array<Record<string, unknown>> {
  * Returns nothing when audit is disabled (`config.ai.audit.enabled === false`) or
  * `config.ai` is absent. Config + db are injected, so it unit-tests without an app.
  */
-export function aiAuditCheck(deps: AiAuditCheckDeps): DoctorCheck {
+export function aiAuditCheck(deps: AiAuditCheckDeps): AiDoctorCheck {
   return {
     name: 'ai_audit',
     description:

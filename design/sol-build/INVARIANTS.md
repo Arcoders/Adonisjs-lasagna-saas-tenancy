@@ -145,7 +145,7 @@ keys on document names noticing.
 | `HLT-01` | `16-health-doctor.md:74` | A readiness report distinguishes "everything passed" from "nothing ran". | breaking | closed | yes |
 | `HLT-02` | `16-health-doctor.md:110` | A doctor check reports what it exercised. | additive | other | yes |
 | `HLT-03` | `16-health-doctor.md:176` | `health:check` exits non-zero when it could not measure. | breaking | closed | yes |
-| `HLT-04` | `16-health-doctor.md:212` | A check that has never run is visible. | additive | other | **no: mutant, guard** |
+| `HLT-04` | `16-health-doctor.md:212` | A check that has never run is visible. | additive | other | yes |
 | `BGD-01` | `17-background.md:49` | A background entry declares its kind, and the kind reaches the refusal. | breaking | other | **no: guard** |
 | `BGD-02` | `17-background.md:70` | A job's refusal carries its permanence, and the queue reads it. | additive | closed | yes |
 | `BGD-03` | `17-background.md:99` | Scheduled tick concurrency is derived from the connection ceiling. | breaking | closed | **no: guard** |
@@ -264,8 +264,8 @@ since been filled fails the run too, so this list can only shrink.
 | altitude | **3**: `BND-01`, `BND-02`, `BND-03` |
 | inexpressible | **2**: `EGR-02`, `TST-05` |
 | posture | **1**: `CTR-03` |
-| mutant | **4**: `GRD-04`, `CTR-03`, `HLT-04`, `VRF-03` |
-| guard | **42**: `BND-01`, `BND-02`, `BND-03`, `ABI-01`, `ABI-02`, `ABI-03`, `ABI-04`, `ABI-05`, `ABI-06`, `ABI-07`, `XWK-01`, `XWK-02`, `XWK-03`, `IDN-02`, `IDN-03`, `SCP-03`, `GRD-01`, `GRD-02`, `GRD-03`, `GRD-04`, `CFG-01`, `CFG-02`, `CFG-03`, `CFG-04`, `CTR-03`, `CTR-04`, `WRM-01`, `EGR-02`, `HLT-04`, `BGD-01`, `BGD-03`, `TST-02`, `TST-03`, `TST-04`, `TST-05`, `TST-06`, `TST-07`, `VRF-01`, `VRF-02`, `VRF-03`, `VRF-04`, `VRF-05` |
+| mutant | **3**: `GRD-04`, `CTR-03`, `VRF-03` |
+| guard | **41**: `BND-01`, `BND-02`, `BND-03`, `ABI-01`, `ABI-02`, `ABI-03`, `ABI-04`, `ABI-05`, `ABI-06`, `ABI-07`, `XWK-01`, `XWK-02`, `XWK-03`, `IDN-02`, `IDN-03`, `SCP-03`, `GRD-01`, `GRD-02`, `GRD-03`, `GRD-04`, `CFG-01`, `CFG-02`, `CFG-03`, `CFG-04`, `CTR-03`, `CTR-04`, `WRM-01`, `EGR-02`, `BGD-01`, `BGD-03`, `TST-02`, `TST-03`, `TST-04`, `TST-05`, `TST-06`, `TST-07`, `VRF-01`, `VRF-02`, `VRF-03`, `VRF-04`, `VRF-05` |
 
 Anchors declared: **35** of 140, against a floor of 35 that never falls.
 `23-invariant-anchors.md` owns what an anchor is and when an invariant must carry one.

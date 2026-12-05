@@ -1,5 +1,6 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /** The retrieval-posture reading shared by the boot warning and the doctor check. */
 export interface RetrievalGatePosture {
@@ -62,7 +63,7 @@ export function aiRetrievalGatePosture(ai: AiConfig | undefined): RetrievalGateP
  * - Acknowledged tenant-wide opt-in: an `info` issue, so the accepted risk stays
  *   on the operator's radar without failing a diagnosis run.
  */
-export function aiRetrievalGateCheck(getAiConfig: () => AiConfig | undefined): DoctorCheck {
+export function aiRetrievalGateCheck(getAiConfig: () => AiConfig | undefined): AiDoctorCheck {
   return {
     name: 'ai_retrieval_gate',
     description:

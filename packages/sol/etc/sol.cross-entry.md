@@ -40,6 +40,7 @@
 | `./exceptions` | `RefusalPermanence` | `src/types/lifecycle.ts` | `./types` | signature |
 | `./exceptions` | `ScopeAdmission` | `src/types/scope.ts` | `./types` | signature |
 | `./exceptions` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |
+| `./health` | `AnyAcknowledgementFlag` | `src/types/config.ts` | `./types` | signature |
 | `./health` | `TenantModelContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./health` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./isolation` | `AdvisoryForeignKey` | `src/sdk/advisory_lock_key.ts` | `./sdk` | signature |

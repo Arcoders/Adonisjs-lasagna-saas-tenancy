@@ -98,6 +98,20 @@ export interface AddCheckOptions {
  */
 export interface HealthReport {
   /**
+   * Registered checks that have NOT run in this process, named rather than assumed.
+   *
+   * HLT-04. Its altitude is "the assumption that a registered check is a running check", and its
+   * own weakness is stated in the invariant: this makes an omission VISIBLE, it does not prevent
+   * one. What makes it worth having is that the alternative is silence, and silence here reads as
+   * health: a registry holding a check nobody runs looks exactly like a registry whose checks all
+   * pass.
+   *
+   * It is empty after any `readiness()` call, because that call runs every registered check. The
+   * state it reports is a process that has registered checks and never been probed, which is the
+   * one a host notices through `/health/report` rather than through `/readyz`.
+   */
+  neverRan: string[]
+  /**
    * What the run concluded, over the one closed vocabulary this surface has.
    *
    * It was `'ok' | 'degraded' | 'fail'` written out here, which is where HLT-01's defect lived: the
@@ -181,6 +195,8 @@ interface RegisteredCheck {
 export default class HealthService {
   readonly #startedAt = Date.now()
   readonly #checks = new Map<string, RegisteredCheck>()
+  /** When each registered check last ran in this process. HLT-04's last-run timestamp. */
+  readonly #lastRunAt = new Map<string, number>()
 
   /**
    * Register a custom readiness check. The function should resolve with a
@@ -195,7 +211,15 @@ export default class HealthService {
 
   removeCheck(name: string): this {
     this.#checks.delete(name)
+    // The timestamp goes with the check. Keeping it would make a re-registered check look like one
+    // that had already run, which is the assumption this invariant exists to remove.
+    this.#lastRunAt.delete(name)
     return this
+  }
+
+  /** When the named check last ran in this process, or `undefined` if it never has. */
+  lastRunAt(name: string): number | undefined {
+    return this.#lastRunAt.get(name)
   }
 
   hasCheck(name: string): boolean {
@@ -226,6 +250,10 @@ export default class HealthService {
     await Promise.all(
       entries.map(async ([name, { fn, critical }]) => {
         const result = await this.#runWithTimeout(fn, timeoutMs)
+        // HLT-04's timestamp, written after the run and not before it: a check that was STARTED and
+        // timed out has run, and one the runner never reached has not, which is the distinction the
+        // never-run line carries.
+        this.#lastRunAt.set(name, Date.now())
         results[name] = critical ? { ...result, critical: true } : result
       })
     )
@@ -264,7 +292,12 @@ export default class HealthService {
               ? 'fail'
               : 'degraded'
 
-    return { status, uptime: this.#uptime(), checks: results }
+    return {
+      status,
+      uptime: this.#uptime(),
+      checks: results,
+      neverRan: [...this.#checks.keys()].filter((name) => !this.#lastRunAt.has(name)),
+    }
   }
 
   async #runWithTimeout(fn: HealthCheckFn, timeoutMs: number): Promise<CheckResult> {

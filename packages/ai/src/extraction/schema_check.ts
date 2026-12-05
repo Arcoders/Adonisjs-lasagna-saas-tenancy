@@ -136,13 +136,22 @@ const IGNORED_KEYWORDS = new Set([
  * the surface that is exposed and forty is this package's number rather than a property of decimal
  * notation.
  *
- * What this signature keeps is everything a caller sees: the name, the one argument, and the
- * boolean. What it GAINS is the narrowing, since the kernel's predicate answers
- * `text is ExactNumeral`, and nothing here has to react to that because a wider return type is what
- * every call site was already treating it as. The bound travels unchanged, so no value this package
- * accepted yesterday is refused today.
+ * What this signature keeps is the one argument and the boolean, and the bound travels unchanged,
+ * so no value this package accepted yesterday is refused today.
+ *
+ * **THE NAME DID NOT SURVIVE, AND A GATE IS WHY.** This read `isExactNumeral` when EGR-05 wrapped
+ * it, on the argument that keeping the name kept every call site unchanged, which is a migration
+ * argument wearing a design argument's clothes. `scripts/check-satellite-contract-debt.mjs` went
+ * red: sol's `/sdk` golden now declares `isExactNumeral`, this package declared a second one, and
+ * `contract-debt.json` had no row. The ledger's own history is the precedent for which way to
+ * resolve that, because `quotas` has already been here: a row is admitted only WHILE the kernel
+ * does not own the name, and when the kernel arrives the row and the local declaration go together.
+ * The kernel owns it now. So the wrapper is renamed rather than declared, which also ends a real
+ * ambiguity: `isExactNumeral` meant "under whatever ceiling you pass" in sol and "under this
+ * package's forty" here, and two readings of one name in one workspace is the fold this design is
+ * built against, arriving in a function name instead of a type.
  */
-export function isExactNumeral(text: string): boolean {
+export function isAiExactNumeral(text: string): boolean {
   return solIsExactNumeral(text, { maxDigits: MAX_AI_EXACT_NUMERAL_DIGITS })
 }
 
@@ -405,7 +414,7 @@ function assertExactSchema(node: Record<string, unknown>, path: string): void {
 /** The leaf rule for a declared-string node: a marked field must be a numeral. */
 function checkExactValue(node: Record<string, unknown>, value: string, path: string): void {
   if (!isExactNode(node)) return
-  if (!isExactNumeral(value)) {
+  if (!isAiExactNumeral(value)) {
     throw new SchemaCheckError(
       `${path} is marked ${EXACT_KEYWORD} and must be a plain decimal numeral of at most ` +
         `${MAX_AI_EXACT_NUMERAL_DIGITS} digits (no exponent, no separators, no leading zeros)`,
@@ -456,7 +465,7 @@ function auditNode(
         `${path} is marked ${EXACT_KEYWORD} and arrived as a JSON number, so its precision was ` +
           `already lost in the parse; an exact field must be written as a string`
       )
-    } else if (typeof value === 'string' && !isExactNumeral(value)) {
+    } else if (typeof value === 'string' && !isAiExactNumeral(value)) {
       problems.push(
         `${path} is marked ${EXACT_KEYWORD} and is not a plain decimal numeral of at most ` +
           `${MAX_AI_EXACT_NUMERAL_DIGITS} digits`

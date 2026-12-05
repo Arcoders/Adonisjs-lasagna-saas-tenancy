@@ -1,5 +1,6 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig, AIToolHostDefinition } from '../config/define_config.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /** A tool-calling posture reading: an issue naming the caveat, or null when nothing to report. */
 export interface AiToolsPosture {
@@ -68,7 +69,7 @@ export function aiToolsPosture(ai: AiConfig | undefined): AiToolsPosture | null 
  * `requiresConfirmation` off), and an honest `info` when they can. A `resolveTools`
  * hook is per-request and cannot be boot-checked, so only the static registry is read.
  */
-export function aiToolsCheck(getAiConfig: () => AiConfig | undefined): DoctorCheck {
+export function aiToolsCheck(getAiConfig: () => AiConfig | undefined): AiDoctorCheck {
   return {
     name: 'ai_tools',
     description:

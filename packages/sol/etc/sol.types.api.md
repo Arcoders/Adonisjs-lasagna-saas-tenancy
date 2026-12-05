@@ -26,6 +26,9 @@ export interface ActiveTenantScope {
 }
 
 // @public
+export type AnyAcknowledgementFlag = AcknowledgementFlag | IsolationAcknowledgementFlag;
+
+// @public
 export interface BackupMetadata {
     // (undocumented)
     file: string;
@@ -118,6 +121,9 @@ export const ISOLATION_DRIVERS: readonly ["schema-pg", "database-pg", "rowscope-
 
 // @public
 export const ISOLATION_PLANES: readonly ["tenant", "backoffice", "central"];
+
+// @public
+export type IsolationAcknowledgementFlag = Extract<keyof NonNullable<MultitenancyConfig['isolation']>, `acknowledge${string}`>;
 
 // @public (undocumented)
 export interface IsolationConfig {

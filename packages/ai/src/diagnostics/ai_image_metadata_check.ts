@@ -1,6 +1,7 @@
 import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
 import { BUILTIN_AI_IMAGE_MEDIA_TYPES } from '../config/constants.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /**
  * The `ai_image_metadata` doctor check: what this deployment does about the metadata on an image
@@ -32,7 +33,7 @@ import { BUILTIN_AI_IMAGE_MEDIA_TYPES } from '../config/constants.js'
 export function aiImageMetadataCheck(deps: {
   /** The live `ai` config, read at run time so the check reports the current posture. */
   readonly getAiConfig: () => AiConfig | undefined
-}): DoctorCheck {
+}): AiDoctorCheck {
   return {
     name: 'ai_image_metadata',
     description:

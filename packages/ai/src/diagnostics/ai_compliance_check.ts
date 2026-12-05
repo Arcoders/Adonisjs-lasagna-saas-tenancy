@@ -1,7 +1,8 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import { readKeyPrefix } from '../compliance/readings.js'
 import type { AiConfig } from '../config/define_config.js'
 import type { AiRedisProbe } from '../runtime/redis_seam.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 export interface AiComplianceCheckDeps {
   getAiConfig: () => AiConfig | undefined
@@ -34,7 +35,7 @@ export interface AiComplianceCheckDeps {
  * {@link AiRedisProbe} as well, so the two-state read cannot be written here again: it is
  * TS2339 now.
  */
-export function aiComplianceCheck(deps: AiComplianceCheckDeps): DoctorCheck {
+export function aiComplianceCheck(deps: AiComplianceCheckDeps): AiDoctorCheck {
   return {
     name: 'ai_compliance',
     description:

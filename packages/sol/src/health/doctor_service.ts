@@ -11,6 +11,8 @@ import type {
 } from './types.js'
 import type { HealthStatus } from './types.js'
 import { DoctorCheckInconclusive, isDoctorInconclusive } from './types.js'
+import { acknowledgementLines } from './acknowledgement_report.js'
+import type { AcknowledgementLine } from './acknowledgement_report.js'
 
 /**
  * The effective scope of an issue: an explicit `scope` wins; otherwise infer
@@ -217,7 +219,27 @@ export default class DoctorService {
             ? 'degraded'
             : 'ok'
 
-    return { reports, status, totals }
+    // HLT-04, the two reporting-only halves. `neverRan` is every registered check this pass did
+    // NOT execute, which a `--check=` filter produces on every targeted run and which a report
+    // listing only what ran cannot be distinguished from a complete pass. It is derived by
+    // difference from the registry rather than tracked, because the doctor runs its whole
+    // selection in one pass: a timestamp per check would carry no fact this subtraction does not.
+    const executed = new Set(reports.map((r) => r.check))
+    const neverRan = [...this.#checks.keys()].filter((name) => !executed.has(name))
+
+    // And the acknowledgement lines. A read, not a check: it reports a posture the host CHOSE, so
+    // it carries no pass and cannot fail a run. A failure to read the config is swallowed here on
+    // purpose and that is the one place in this method where swallowing is right: the lines are a
+    // decoration on a report whose checks have already run, and a doctor that refuses to print
+    // because it could not list waivers is worse than one that prints the checks.
+    let acknowledgements: AcknowledgementLine[] = []
+    try {
+      acknowledgements = acknowledgementLines()
+    } catch {
+      acknowledgements = []
+    }
+
+    return { reports, status, totals, neverRan, acknowledgements }
   }
 }
 

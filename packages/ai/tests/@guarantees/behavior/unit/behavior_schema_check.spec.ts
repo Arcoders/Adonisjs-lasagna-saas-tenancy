@@ -3,7 +3,7 @@ import {
   auditExactness,
   deepFreeze,
   deepSanitize,
-  isExactNumeral,
+  isAiExactNumeral,
   SchemaCheckError,
   validateAgainstSchema,
 } from '../../../../src/extraction/schema_check.js'
@@ -180,7 +180,7 @@ test.group('behavior: exactness, so a cent survives the round trip', () => {
 
   test('refuses a numeral longer than the digit bound', ({ assert }) => {
     assert.throws(() => check(exact, '1'.repeat(41)), /plain decimal numeral/)
-    assert.isTrue(isExactNumeral('1'.repeat(40)))
+    assert.isTrue(isAiExactNumeral('1'.repeat(40)))
   })
 
   test('refuses a schema that marks a non-string field exact', ({ assert }) => {

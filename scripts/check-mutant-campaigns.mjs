@@ -102,7 +102,7 @@ export const DRY_RUN = '--dry-run'
  * EGR-07's and EGR-08's, which run the same pair over the advisory allocator, and 30 with
  * HLT-01's and HLT-03's, whose fifth mutant answers to a gate because no spec can reach a command.
  */
-export const CAMPAIGN_FLOOR = 31
+export const CAMPAIGN_FLOOR = 32
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -188,6 +188,13 @@ export const POSTURE = {
   // documented floor flake, which is the first time that has reached a campaign here, so the arm
   // now NAMES the sixth failure instead of reporting a bare red.
   'round-2026-12-04/kill-hlt02-mutants.mjs': 'tree',
+  // HLT-04's, wave 9. `tree`, five files, and the only campaign in this wave with TWO oracles on
+  // its null arm: its third mutant is judged by `check-acknowledgement-derivation.mjs` rather than
+  // the suite, because dropping a union member is a TYPE error and `tsx` transpiles without
+  // checking types, so a null arm asking only the suite would leave the gate free to be red for a
+  // reason nobody looked at. Its sixth mutant is not HLT-04's at all: it reproduces the verdict
+  // chain that printed `unconfigured` as a green OK, found in passing and repaired in that commit.
+  'round-2026-12-04/kill-hlt04-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */

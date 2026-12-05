@@ -1,7 +1,8 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
 import { resolveCompanionSettings } from '../config/companion_settings.js'
 import { aiCompanionGateRisk } from '../boot/mount_gate.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /**
  * The `ai_companion_gate` doctor check: what authorizes the one AI route that runs
@@ -20,7 +21,7 @@ import { aiCompanionGateRisk } from '../boot/mount_gate.js'
  * serving pod was degraded. The signal for that is a metric every pod exports,
  * `ai_companion_bus`, and it is in the runbook rather than in a check.
  */
-export function aiCompanionCheck(getAiConfig: () => AiConfig | undefined): DoctorCheck {
+export function aiCompanionCheck(getAiConfig: () => AiConfig | undefined): AiDoctorCheck {
   return {
     name: 'ai_companion_gate',
     description:

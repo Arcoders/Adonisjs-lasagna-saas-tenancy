@@ -1,3 +1,4 @@
+export * from './acknowledgement_report.js'
 export * from './built_in_checks.js'
 export * from './doctor_service.js'
 export * from './health_service.js'

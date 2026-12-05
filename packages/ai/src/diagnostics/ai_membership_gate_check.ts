@@ -1,6 +1,7 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
 import { aiMembershipGateRisk } from '../boot/mount_gate.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /**
  * The `ai_membership_gate` doctor check: keeps the AI authorization posture
@@ -16,7 +17,7 @@ import { aiMembershipGateRisk } from '../boot/mount_gate.js'
  * - Neither hook nor acknowledgement: a `warn` issue naming the consequence
  *   (the mount gate refuses this posture at deploy time).
  */
-export function aiMembershipGateCheck(getAiConfig: () => AiConfig | undefined): DoctorCheck {
+export function aiMembershipGateCheck(getAiConfig: () => AiConfig | undefined): AiDoctorCheck {
   return {
     name: 'ai_membership_gate',
     description:

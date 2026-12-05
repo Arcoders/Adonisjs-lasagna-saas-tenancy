@@ -1,5 +1,6 @@
-import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
+import type { DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { AiConfig } from '../config/define_config.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 /**
  * The `ai_idempotency_shared_tier` doctor check: where this deployment's durable AI answers live,
@@ -46,7 +47,7 @@ import type { AiConfig } from '../config/define_config.js'
 export function aiIdempotencySharedTierCheck(
   getAiConfig: () => AiConfig | undefined,
   hasSharedTier: () => Promise<boolean>
-): DoctorCheck {
+): AiDoctorCheck {
   return {
     name: 'ai_idempotency_shared_tier',
     description:

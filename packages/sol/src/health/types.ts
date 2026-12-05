@@ -1,4 +1,5 @@
 import type { TenantModelContract, TenantRepositoryContract } from '../types/contracts.js'
+import type { AcknowledgementLine } from './acknowledgement_report.js'
 
 /**
  * String-literal union classifying the seriousness of a doctor diagnosis issue, with three
@@ -370,6 +371,43 @@ export const HEALTH_EXIT_CODE: Record<HealthStatus, number> = {
 }
 
 /**
+ * The word a human reads for each status, and the tone to print it in.
+ *
+ * ## FOUND IN PASSING WHILE HLT-04 LANDED, AND IT IS HLT-01's OWN CLASS
+ *
+ * **Observed 2026-12-05**, in `tenant_doctor.ts`'s verdict line: it read
+ * `status === 'fail' ? FAIL : status === 'degraded' ? DEGRADED : OK`, so `unconfigured` fell
+ * through the chain and printed a green **OK**, on the same run whose exit code
+ * {@link HEALTH_EXIT_CODE} had just made 1. An operator saw "Verdict OK" from a command that
+ * failed, which is worse than either answer alone, because the two disagree in the one place a
+ * human is looking.
+ *
+ * HLT-01 added `unconfigured` to the vocabulary and HLT-03 put both numeric mappings behind total
+ * `Record`s, and this chain of `===` survived both because no `Record` reaches a renderer: it is
+ * the exact weakness `scripts/check-health-exit-codes.mjs` exists for, one surface over. A `Record`
+ * here is a compile error for a status with no word, and that is the whole repair.
+ */
+export const HEALTH_STATUS_LABEL: Record<HealthStatus, string> = {
+  ok: 'OK',
+  degraded: 'DEGRADED',
+  unconfigured: 'UNCONFIGURED',
+  fail: 'FAIL',
+}
+
+/**
+ * How each status is coloured, as a word rather than a function, so this module stays free of the
+ * command's `colors` object and the table can be read by any consumer. `unconfigured` is yellow
+ * rather than red: nothing is broken, nothing was measured, and an operator needs to tell those
+ * apart at a glance from a run that found real failures.
+ */
+export const HEALTH_STATUS_TONE: Record<HealthStatus, 'green' | 'yellow' | 'red'> = {
+  ok: 'green',
+  degraded: 'yellow',
+  unconfigured: 'yellow',
+  fail: 'red',
+}
+
+/**
  * The verdict of a whole doctor run, which is {@link HealthStatus} and no longer its own union.
  *
  * It used to be declared here as `'ok' | 'degraded' | 'fail'` under a docblock saying it mirrors
@@ -414,4 +452,22 @@ export interface DoctorRunResult {
     /** Checks whose subject does not exist on this host, which are not a fault and not a pass. */
     notApplicable: number
   }
+  /**
+   * Registered checks this run did NOT execute, named rather than left to inference.
+   *
+   * HLT-04. A `--check=` filter, or a registry a satellite half-populated, leaves checks that
+   * exist and did not run, and a report listing only what ran reads identically to a report of a
+   * complete pass. Its own weakness is stated in the invariant: this makes an omission visible, it
+   * does not prevent one.
+   */
+  neverRan: string[]
+  /**
+   * Every acknowledgement flag the host has set, with what each one waives.
+   *
+   * HLT-04's extension of 2026-09-14, widened on 2026-09-17 to both config levels. Each flag is a
+   * deliberate waiver of a guarantee sol would otherwise refuse to boot without, and the reason it
+   * belongs in a report is that a waiver set during an incident outlives the incident while
+   * nothing on a running host says it is still set.
+   */
+  acknowledgements: AcknowledgementLine[]
 }

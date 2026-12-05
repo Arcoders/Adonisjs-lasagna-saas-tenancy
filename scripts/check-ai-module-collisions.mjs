@@ -108,6 +108,28 @@ export function checkWiredByBoot(members, bootImports, otherImports) {
   return violations
 }
 
+/**
+ * Whether a module exports anything that EXISTS at runtime.
+ *
+ * `export type`, `export interface` and `export type { ... }` all erase, so a module carrying only
+ * those cannot be a doctor check that nobody wired: there is no value for `boot/` to import. A
+ * `const` used purely as a compile-time assertion does not count either, which is why the test is
+ * on the export keyword rather than on the presence of a `const` anywhere in the file.
+ */
+export function hasRuntimeExport(relative, readSource = undefined) {
+  const text = readSource ? readSource(relative) : readFileSync(join(PKG, relative)).toString('utf8')
+  const clean = text
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, ' ')
+  if (/^\s*export\s+(async\s+)?function\s/m.test(clean)) return true
+  if (/^\s*export\s+(const|let|var|class|enum)\s/m.test(clean)) return true
+  if (/^\s*export\s+default\s/m.test(clean)) return true
+  // `export { a, b }` is a value re-export unless it says `export type { ... }`.
+  if (/^\s*export\s*\{/m.test(clean)) return true
+  if (/^\s*export\s+\*/m.test(clean)) return true
+  return false
+}
+
 /** Every `.ts` file under a directory, as paths relative to `packages/ai`. */
 function filesUnder(relative) {
   const out = []
@@ -151,7 +173,17 @@ function main(argv) {
   const directories = directoriesOf(PKG)
   const r1 = checkProvidersHome(directories)
 
-  const members = filesUnder(`src/${WIRED_BY_BOOT}`)
+  // THE SUBJECT IS A DOCTOR CHECK AND THE DIRECTORY IS A PROXY FOR IT, which was exact until a
+  // TYPE module landed in there on 2026-12-05 and this rule reported it as "a check that was
+  // written and never wired". `diagnostics/ai_doctor_check.ts` declares `AiDoctorCheck`, the
+  // narrowing the nineteen factories return, and nothing in `boot/` imports it because there is
+  // nothing to import at runtime: it erases.
+  //
+  // The filter is DERIVED and not an allowlist, which is the difference that matters. A module
+  // exporting no runtime value cannot be a check nobody wired, because there is no value to wire,
+  // so the rule's own sentence is false of it. An allowlist would have admitted this one file and
+  // left the next type module to be discovered the same way.
+  const members = filesUnder(`src/${WIRED_BY_BOOT}`).filter((f) => hasRuntimeExport(f))
   const bootImports = new Set()
   for (const file of filesUnder('src/boot')) for (const target of importsOf(file)) bootImports.add(target)
   const otherImports = new Set()
@@ -227,6 +259,51 @@ function selfTest() {
     'rule 2 refuses a check reached from outside boot/',
     checkWiredByBoot(members, new Set(members), new Set(['src/diagnostics/a.ts'])),
     'only `boot/` may reach'
+  )
+
+  // The subject filter, which is what keeps rule 2's sentence true of everything it judges. Added
+  // 2026-12-05 after a type module in `diagnostics/` was reported as a check nobody wired.
+  const source = (text) => () => text
+  ok(
+    'a factory is a runtime export, so it stays in the subject',
+    hasRuntimeExport('x.ts', source('export function aiThingCheck(): DoctorCheck {\n  return x\n}\n'))
+  )
+  ok(
+    'a const check is a runtime export too',
+    hasRuntimeExport('x.ts', source("const c = {}\nexport const aiThingCheck = c\n"))
+  )
+  ok(
+    'a default export is a runtime export',
+    hasRuntimeExport('x.ts', source('const c = {}\nexport default c\n'))
+  )
+  ok(
+    'a value re-export is a runtime export',
+    hasRuntimeExport('x.ts', source("export { aiThingCheck } from './y.js'\n"))
+  )
+  ok(
+    'a star re-export is a runtime export',
+    hasRuntimeExport('x.ts', source("export * from './y.js'\n"))
+  )
+  ok(
+    'a type-only module is NOT in the subject, which is the case that forced this filter',
+    !hasRuntimeExport(
+      'x.ts',
+      source('export interface AiDoctorCheck {\n  run(): void\n}\nexport type X = string\n')
+    )
+  )
+  ok(
+    'a type-only module with a compile-time assertion const is still not in the subject',
+    !hasRuntimeExport(
+      'x.ts',
+      source('export type X = string\ntype C = X extends string ? true : never\nconst _c: C = true\nvoid _c\n')
+    )
+  )
+  ok(
+    'an export keyword inside a COMMENT does not put a type module in the subject',
+    !hasRuntimeExport(
+      'x.ts',
+      source('/**\n * export function looksLikeOne() {}\n */\nexport type X = string\n')
+    )
   )
 
   // The directory reader, driven with a fixture tree and no disk.

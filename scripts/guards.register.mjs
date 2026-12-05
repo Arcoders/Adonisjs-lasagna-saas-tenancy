@@ -43,6 +43,36 @@ export const REGISTER = [
   },
   { file: 'check-api-entry-coverage.mjs', state: ACTIVE, selfTest: true },
   {
+    file: 'check-acknowledgement-derivation.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    why:
+      "HLT-04's scan, and the one thing it holds is the one thing its `Record` cannot. " +
+      '`ACKNOWLEDGEMENT_LINE` is total over `AnyAcknowledgementFlag`, so a flag added to either ' +
+      'config level is a compile error until somebody writes what it waives, and this gate does not ' +
+      'duplicate that, which is the redundant device this bundle punishes. What the compiler cannot ' +
+      'see is the DERIVATION being replaced: both halves of that union are ' +
+      '`Extract<keyof ..., `acknowledge${string}`>`, and rewriting either as a literal union of the ' +
+      'names that exist today typechecks cleanly, keeps every current row, and silently stops ' +
+      'covering the next flag, which is exactly the hand-written list HLT-04 exists to replace. ' +
+      '**AND THAT IS THE STATE THE INVARIANT FOUND, not a hypothetical**: `AcknowledgementFlag` read ' +
+      '`keyof MultitenancyConfig` only, so the three flags in the `isolation` block were outside the ' +
+      'one type that ties a flag name to the config, and `types/isolation_config.ts` says so about ' +
+      'itself, that nothing "ties the name to the field the way `keyof` ties the four top-level ' +
+      'ones". Three of seven waivers a host can set were uncovered, for a reason that had nothing to ' +
+      'do with the guarantees: `11-config-boot.md` adjudicated their PLACEMENT against a top-level ' +
+      'field budget. So the rules are that both derivations are an `Extract<keyof ...>` over a ' +
+      'template literal, that the union names both levels, and that the declared fields and the ' +
+      'table bind in BOTH directions, since a row naming a field no interface declares explains a ' +
+      'waiver no host can set. It re-derives the fields from the SOURCE text rather than from the ' +
+      'types, so it still answers on a tree that does not typecheck. Anti-inert in two halves, an ' +
+      'empty field set and a renamed table, and comments are blanked so a commented-out flag is not ' +
+      'a declaration. 13 self-test cases, 7 declared flags over two levels, and mutant 3 of ' +
+      '`_evidence/round-2026-12-04/kill-hlt04-mutants.mjs` is planted against THIS gate rather than ' +
+      'the suite, because dropping a union member is a type error and `tsx` does not check types',
+  },
+  {
     file: 'check-health-exit-codes.mjs',
     state: ACTIVE,
     selfTest: true,
@@ -1839,7 +1869,7 @@ export const REGISTER = [
     // an edge. A spec written over an edge list answers an absence only by accident, and section 4's
     // own reason is a measurement: the fourteen checks "have zero consumers in `src/` today and
     // nothing would notice a fifteenth that was written and never wired".
-    why: 'the two name collisions of the AI module map, held from outside the suite. Rule 1: no directory named `providers` exists outside `src/egress/`, tested on the PARENT rather than on a prefix, so `egress/providers` is the one home and `egress/wire/providers` is not. Rule 2: `boot/` imports every file of `src/diagnostics/` and nothing outside `boot/` imports any, which catches a doctor check written and never wired, a thing no module graph can see because it is the absence of an edge. It REFUSES rather than passing when `src/diagnostics/` is empty, since rule 2 would then hold over nothing. Static imports only, which is the same bound the layering spec declares. 10 self-test cases',
+    why: 'the two name collisions of the AI module map, held from outside the suite. Rule 1: no directory named `providers` exists outside `src/egress/`, tested on the PARENT rather than on a prefix, so `egress/providers` is the one home and `egress/wire/providers` is not. Rule 2: `boot/` imports every doctor check of `src/diagnostics/` and nothing outside `boot/` imports any, which catches a doctor check written and never wired, a thing no module graph can see because it is the absence of an edge. It REFUSES rather than passing when `src/diagnostics/` is empty, since rule 2 would then hold over nothing. Static imports only, which is the same bound the layering spec declares. **ITS SUBJECT WAS THE DIRECTORY LISTING UNTIL 2026-12-05 AND THAT WAS A PROXY, not the rule**: wave 9 put a TYPE module in there, `ai_doctor_check.ts`, which declares the narrowing the nineteen factories return, and the gate reported it as "a check that was written and never wired" when nothing in `boot/` imports it because there is nothing to import at runtime. The subject is now every member with a RUNTIME export, derived through `hasRuntimeExport` rather than through an allowlist, because a module that exports no value cannot be a check nobody wired and the rule\'s own sentence is false of it; an allowlist would have admitted that one file and left the next type module to be found the same way. 18 self-test cases, eight of them over the filter, including an `export` keyword inside a comment',
   },
   {
     file: 'check-ai-wire-bound.mjs',

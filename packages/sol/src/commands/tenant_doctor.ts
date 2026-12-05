@@ -8,7 +8,8 @@ import type {
   DoctorRunResult,
   DoctorRunStatus,
 } from '../health/types.js'
-import { DOCTOR_OUTCOME_LABEL } from '../health/types.js'
+import { DOCTOR_OUTCOME_LABEL, HEALTH_STATUS_LABEL, HEALTH_STATUS_TONE } from '../health/types.js'
+import type { AcknowledgementLine } from '../health/acknowledgement_report.js'
 import { HEALTH_EXIT_CODE } from '../health/types.js'
 
 const SEVERITY_COLOR: Record<DiagnosisSeverity, 'cyan' | 'yellow' | 'red'> = {
@@ -372,7 +373,17 @@ export default class TenantDoctor extends BaseCommand {
     table.render()
   }
 
-  #renderReports(result: { reports: any[]; totals: any; status?: DoctorRunStatus }) {
+  #renderReports(result: {
+    reports: any[]
+    totals: any
+    status?: DoctorRunStatus
+    // HLT-04's two reporting-only members, OPTIONAL here and required on `DoctorRunResult`. The
+    // difference is deliberate: this renderer is also called with the plugin doctor's narrower
+    // result, which has no registry to subtract and no config to read, so requiring them would
+    // force that caller to invent two empty fields.
+    neverRan?: string[]
+    acknowledgements?: AcknowledgementLine[]
+  }) {
     const { reports, totals } = result
     if (reports.length === 0) {
       this.logger.info('No checks registered.')
@@ -427,14 +438,23 @@ export default class TenantDoctor extends BaseCommand {
     this.logger.log(this.colors.bold('Summary  ') + summary)
 
     if (result.status) {
-      // Tri-state verdict, mirroring /readyz and the health report: FAIL only on a
-      // platform-scoped error; a lone tenant error is DEGRADED (the platform is fine).
+      // The verdict, mirroring /readyz and the health report: FAIL only on a platform-scoped
+      // error; a lone tenant error is DEGRADED (the platform is fine); `unconfigured` when nothing
+      // ran.
+      //
+      // IT WAS A CHAIN OF `===` AND THAT CHAIN WAS WRONG, found in passing on 2026-12-05 while
+      // HLT-04 landed. `status === 'fail' ? FAIL : status === 'degraded' ? DEGRADED : OK` let
+      // `unconfigured` fall through to a green OK, on the very run whose exit code HLT-03 had just
+      // made 1, so this line disagreed with the number the same command returned. Both words now
+      // come off total `Record`s, which is a compile error for a status with no row.
+      const tone = HEALTH_STATUS_TONE[result.status]
+      const word = HEALTH_STATUS_LABEL[result.status]
       const verdict =
-        result.status === 'fail'
-          ? this.colors.red('FAIL')
-          : result.status === 'degraded'
-            ? this.colors.yellow('DEGRADED')
-            : this.colors.green('OK')
+        tone === 'red'
+          ? this.colors.red(word)
+          : tone === 'yellow'
+            ? this.colors.yellow(word)
+            : this.colors.green(word)
       const split =
         totals.platformError !== undefined
           ? this.colors.dim(
@@ -442,6 +462,39 @@ export default class TenantDoctor extends BaseCommand {
             )
           : ''
       this.logger.log(this.colors.bold('Verdict  ') + verdict + split)
+    }
+
+    // HLT-04, the never-run lines. A report listing only what ran reads identically to a report of
+    // a complete pass, which is the assumption this invariant replaces: that a registered check is
+    // a running check. `--check=` produces this state on every targeted run.
+    const neverRan: string[] = result.neverRan ?? []
+    if (neverRan.length > 0) {
+      this.logger.log('')
+      this.logger.log(
+        this.colors.bold('Not run  ') +
+          this.colors.yellow(`${neverRan.length} registered check(s) did not execute`)
+      )
+      for (const name of neverRan) {
+        this.logger.log('  ' + this.colors.dim(`never ran: ${name}`))
+      }
+    }
+
+    // HLT-04's acknowledgement lines. These are NOT checks in HLT-02's sense and carry no pass:
+    // they report a posture the host chose. The reason they belong on a report an operator reads
+    // is that a waiver set during an incident outlives the incident, and nothing else on a running
+    // host says it is still set.
+    const acknowledgements: AcknowledgementLine[] = result.acknowledgements ?? []
+    if (acknowledgements.length > 0) {
+      this.logger.log('')
+      this.logger.log(
+        this.colors.bold('Waived   ') +
+          this.colors.yellow(`${acknowledgements.length} acknowledgement flag(s) set`)
+      )
+      for (const line of acknowledgements) {
+        const where = line.level === 'isolation' ? `isolation.${line.flag}` : line.flag
+        this.logger.log('  ' + this.colors.yellow(where))
+        this.logger.log('    ' + this.colors.dim(line.waives))
+      }
     }
 
     if (!this.fix && totals.fixable > 0) {

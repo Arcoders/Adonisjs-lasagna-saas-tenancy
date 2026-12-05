@@ -4,6 +4,7 @@ import { AI_PROBE_DEADLINE_MS } from '../config/constants.js'
 import { runHostCallback, type HostCallFailure } from '../runtime/host_deadline.js'
 import type { AiConfig, AIProviderName } from '../config/define_config.js'
 import type { AIProviderContract, AIProviderProbe } from '../config/ai_provider_contract.js'
+import type { AiDoctorCheck } from './ai_doctor_check.js'
 
 export interface AiEndpointCheckDeps {
   /** The live `ai` config, read at run time so the check reflects the current posture. */
@@ -113,7 +114,7 @@ const GATEWAY_STATUSES = new Set([502, 503, 504])
  * because a check whose green means "I looked at nothing" is the kind this repo has
  * been bitten by.
  */
-export function aiEndpointCheck(deps: AiEndpointCheckDeps): DoctorCheck {
+export function aiEndpointCheck(deps: AiEndpointCheckDeps): AiDoctorCheck {
   return {
     name: 'ai_model_endpoint',
     description:

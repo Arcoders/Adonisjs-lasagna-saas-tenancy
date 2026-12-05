@@ -330,7 +330,43 @@ honest strength and `00-foundation.md` says a weak mechanism is usable when it s
 
 *Fail posture.* Reporting only.
 
+*Mutant.* `_evidence/round-2026-12-04/kill-hlt04-mutants.mjs`, six mutants and a null arm with two
+oracles. **None of them asserts that a registered check runs**, because nothing makes it and a
+mutant whose oracle does not exist is a ticket; each one breaks a SILENCE instead, which is the
+whole claim. The third is the state this invariant actually found and its oracle is the GATE rather
+than the suite: dropping `IsolationAcknowledgementFlag` from the union makes the three extra table
+rows a type error, and `tsx` transpiles without checking types, so the suite cannot see it. The
+sixth is not HLT-04's at all and is here because this commit repaired it, the verdict chain that
+printed `unconfigured` as a green `OK`.
+
+*Guard.* `ACKNOWLEDGEMENT_LINE`, a `Record` total over `AnyAcknowledgementFlag`, so a flag added to
+`MultitenancyConfig` or to its `isolation` block is a compile error until somebody writes what it
+waives; `HEALTH_STATUS_LABEL` and `HEALTH_STATUS_TONE` for the verdict word; the witness
+`tests/@guarantees/behavior/unit/never_ran_and_waivers.spec.ts`; and
+`scripts/check-acknowledgement-derivation.mjs`, 13 self-test cases, which holds the ONE thing the
+`Record` cannot see. **That gap is not hypothetical, it is the state the invariant was written
+against**: rewriting either `Extract<keyof ...>` as a literal union of the names that exist today
+typechecks cleanly, keeps every current row, and silently stops covering the next flag, which is
+precisely the hand-written list the extension of 2026-09-17 exists to replace. The scan holds both
+derivations, holds the union naming both levels, and binds the declared fields against the table in
+both directions, since a row naming a field no interface declares explains a waiver no host can set.
+
 *Additive or breaking.* Additive.
+
+**WHAT LANDED ON 2026-12-05 AND WHERE IT DIVERGES FROM THE EXTENSIONS ABOVE.** Two of the
+mechanisms are in, the last-run visibility and the acknowledgement lines over both config levels,
+and the derived lines the three later passes accrete are NOT: those read the provisioning
+connection, ISO-05's record, ISO-17's derivation and the session ledger, and each is its own
+subject rather than this invariant's. **The 2026-09-15 extension naming the framework's
+`HealthChecks` as the registry and its `finishedAt` as the last-run fact was NOT taken, and the
+reason is measured rather than preferred**: adopting that runner loses both the per-check catch and
+the per-check timeout bound `HealthService` carries, so the timestamp is sol's own `Map` and
+section 7's decision 4 stays the user's. The waiver half found the state worth recording: seven
+flags exist, `AcknowledgementFlag` reached four, and `types/isolation_config.ts` already said so
+about itself, that the flag "is therefore NOT a member of `AcknowledgementFlag`, which reads
+top-level keys" and that nothing "ties the name to the field the way `keyof` ties the four
+top-level ones". Three of seven waivers were outside the mechanism meant to cover them because a
+top-level field budget had decided where they live.
 
 ## 4. Fix order
 
