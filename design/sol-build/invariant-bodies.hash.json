@@ -36,8 +36,8 @@
  "editorial": [
   {
    "id": "EGR-08",
-   "hash": "54d265684032ce48",
-   "reason": "the block records that the RENAME landed on 2026-12-04 and that the `pg_locks` observation its guard field describes is OWED rather than written, which is this invariant's own distinction between the control that fires on every call and the floor carried for a table that will grow, applied to its own evidence. What landed is the pair of differently named mints: `rendezvousLock` is the doctor's only route to Lucid's key, the row carries the statement and the space as a discriminant, and deleting the row makes that call fail to RESOLVE rather than pass as a no-op, all of which the unit cases hold. What the unit cases cannot hold is the assumption EGR-07 rests on, that PostgreSQL's single-key and two-key spaces are disjoint, because only an engine can answer it: that is exactly what the two observations in the guard field are for, and saying they are owed is the difference between a verified assumption and a stated one. Nothing else in the block moves: the boot overlap assertion is still inert for the reason the block already gives, the foreign table still has one row, and that row is still in the single-key space."
+   "hash": "f9a1692ea7a73ad4",
+   "reason": "the block records that the RENAME landed on 2026-12-04 and that the `pg_locks` observation its guard field describes is OWED rather than written, which is this invariant's own distinction between the control that fires on every call and the floor carried for a table that will grow, applied to its own evidence. What landed is the pair of differently named mints: `rendezvousLock` is the doctor's only route to Lucid's key, the row carries the statement and the space as a discriminant, and deleting the row makes that call fail to RESOLVE rather than pass as a no-op, all of which the unit cases hold. What the unit cases cannot hold is the assumption EGR-07 rests on, that PostgreSQL's single-key and two-key spaces are disjoint, because only an engine can answer it: that is exactly what the two observations in the guard field are for, and saying they are owed is the difference between a verified assumption and a stated one. Nothing else in the block moves: the boot overlap assertion is still inert for the reason the block already gives, the foreign table still has one row, and that row is still in the single-key space. **AND THE BLOCK GAINED ITS ANCHORS ON 2026-12-05**, two of them, which is a second move in the same wave and is recorded here rather than left to a second row: the spec that observes the two advisory spaces landed in the integration tier, so the block declares it, and `check-anchors.mjs` then REFUSED the declaration because every anchor on a breaking invariant was an observing one. A spec is not a mechanism, which is the gate's own sentence and is right, so the choke row names `rendezvousLock` beside it and the marker sits on that function. The anchor floor rises by one in the same commit, which is the only way it stays honest."
   },
   {
    "id": "EGR-07",
@@ -564,7 +564,7 @@
    "provenance": null
   },
   "EGR-08": {
-   "hash": "54d265684032ce48",
+   "hash": "f9a1692ea7a73ad4",
    "provenance": null
   },
   "HLT-01": {

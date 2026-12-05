@@ -30,7 +30,7 @@ keys on document names noticing.
 | `CTR` | Library seams, failure vocabularies and the cache contract | `12-contracts.md` | 10 | 7 | 4 |
 | `WRM` | The audit chain, its sinks and its immutability triggers | `13-audit-worm.md` | 11 | 7 | 2 |
 | `MTR` | The quota rail sol publishes and does not implement | `14-metering.md` | 7 | 4 | 1 |
-| `EGR` | Outbound calls, ceilings, cancellation and advisory locks | `15-egress.md` | 8 | 3 | 1 |
+| `EGR` | Outbound calls, ceilings, cancellation and advisory locks | `15-egress.md` | 8 | 3 | 2 |
 | `HLT` | Readiness, the doctor, and telling 'passed' from 'never ran' | `16-health-doctor.md` | 4 | 3 | 0 |
 | `BGD` | Jobs, scheduled ticks and lifecycle-driven refusal | `17-background.md` | 4 | 2 | 0 |
 | `TST` | Coverage floors, the guarantee tree and what a spec certifies | `18-testing.md` | 7 | 0 | 0 |
@@ -268,5 +268,5 @@ since been filled fails the run too, so this list can only shrink.
 | mutant | **4**: `GRD-04`, `CTR-03`, `HLT-04`, `VRF-03` |
 | guard | **43**: `BND-01`, `BND-02`, `BND-03`, `ABI-01`, `ABI-02`, `ABI-03`, `ABI-04`, `ABI-05`, `ABI-06`, `ABI-07`, `XWK-01`, `XWK-02`, `XWK-03`, `IDN-02`, `IDN-03`, `SCP-03`, `GRD-01`, `GRD-02`, `GRD-03`, `GRD-04`, `CFG-01`, `CFG-02`, `CFG-03`, `CFG-04`, `CTR-03`, `CTR-04`, `WRM-01`, `EGR-02`, `HLT-03`, `HLT-04`, `BGD-01`, `BGD-03`, `TST-02`, `TST-03`, `TST-04`, `TST-05`, `TST-06`, `TST-07`, `VRF-01`, `VRF-02`, `VRF-03`, `VRF-04`, `VRF-05` |
 
-Anchors declared: **34** of 140, against a floor of 34 that never falls.
+Anchors declared: **35** of 140, against a floor of 35 that never falls.
 `23-invariant-anchors.md` owns what an anchor is and when an invariant must carry one.

@@ -223,6 +223,7 @@ export async function withAdvisoryLock<T>(
  * It is issued with `try`, by the row's own statement, so losing is an OUTCOME and not an exception:
  * the doctor's reconcile exists to lose this race with a running migration.
  */
+// @sol-invariant EGR-08 choke
 export async function rendezvousLock(
   client: AdvisoryLockClient,
   row: AdvisoryForeignKey
@@ -236,6 +237,8 @@ export async function rendezvousLock(
     return { status: 'unavailable', reason: (error as Error)?.message ?? 'rendezvous failed' }
   }
 }
+
+// @sol-invariant-end EGR-08
 
 /** The `ok` column of a one-row result, whatever shape the driver hands back. */
 function firstOk(result: unknown): boolean | undefined {

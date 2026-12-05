@@ -695,6 +695,25 @@ result is `contended` and not `acquired`. The `objsubid` column is the one that 
 spaces, and a spec that omitted it would read the same for "we met" and "we passed each other in
 adjacent key spaces".
 
+*Anchors.*
+- `choke` `packages/sol/src/isolation/advisory_lock.ts` must contain `rendezvousLock`
+- `spec` `packages/sol/tests/@integration/fault_injection/advisory_lock_spaces.spec.ts` must contain `objsubid`
+
+**THE CHOKE ROW IS HERE BECAUSE `check-anchors.mjs` REFUSED A SPEC ALONE, and the refusal is right.**
+The first version of this field declared the spec and nothing else, and the gate answered that an
+invariant whose verdict is breaking and whose every anchor is OBSERVING rests on nothing: a spec is
+not a mechanism. What forces EGR-08 is the pair of differently named mints, so the choke row names
+the function that emits a declared row's statement, and deleting it is what makes the doctor's call
+fail to resolve rather than pass as a no-op. The observing row stands beside it rather than instead
+of it.
+
+**The anchors are declared on 2026-12-05, the day the spec they name landed, and the spec row names
+`objsubid` on purpose.** That column is the whole of what separates the two advisory spaces, so an anchor on the
+file alone would survive a spec that asserted a successful acquisition and nothing about WHICH key
+was taken, which is the difference this invariant's guard field spends a paragraph on. It is the one
+anchor either of these two blocks carries, because the rest of what they claim is held by the choke
+scan and by the unit cases, and an anchor into a file a gate already reads is a second fence.
+
 *Additive or breaking.* Breaking for the doctor's single call site, and deliberately so: the rename
 is what forces the intent to be restated rather than inherited. Additive as a table. The order of
 those two sentences is load-bearing, because `build-invariants.mjs` classifies the block on the first
