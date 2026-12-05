@@ -101,8 +101,15 @@ export const DRY_RUN = '--dry-run'
  * with EGR-05's, which runs two oracles and expects its null arm green in both, and 29 with
  * EGR-07's and EGR-08's, which run the same pair over the advisory allocator, and 30 with
  * HLT-01's and HLT-03's, whose fifth mutant answers to a gate because no spec can reach a command.
+ * 31 with HLT-02's, the widest of the wave at five files because the defect sat at three layers,
+ * and 32 with HLT-04's, whose null arm reads TWO oracles because one of its mutants is a type
+ * error that `tsx` does not check. 33 with BGD-01's, which is four-fifths a gate campaign because
+ * two of its three sinks sit inside a call needing a booted application, and 34 with BGD-02's,
+ * whose mutants 2 and 3 are the constructs the invariant specified before measurement refuted
+ * them: a gate holding an ABSENCE needs its plants more than one holding a mechanism, because
+ * nothing else in the tree would notice the construct arriving.
  */
-export const CAMPAIGN_FLOOR = 32
+export const CAMPAIGN_FLOOR = 34
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -195,6 +202,17 @@ export const POSTURE = {
   // reason nobody looked at. Its sixth mutant is not HLT-04's at all: it reproduces the verdict
   // chain that printed `unconfigured` as a green OK, found in passing and repaired in that commit.
   'round-2026-12-04/kill-hlt04-mutants.mjs': 'tree',
+  // BGD-01's, wave 9. `tree`, four files, and FOUR of its five mutants are judged by the gate
+  // rather than by the suite, which is the widest gate share of the wave and is forced: three of
+  // the four are declarations or literals inside `runWithTenant`, which needs a booted application.
+  // Its one spec-judged mutant dies by its own case. The campaign header carries why the span
+  // cannot be witnessed from the unit tier, which is the inert draft it replaced.
+  'round-2026-12-04/kill-bgd01-mutants.mjs': 'tree',
+  // BGD-02's, wave 9, and the only campaign in this wave whose mutants 2 and 3 are the constructs
+  // the invariant ITSELF specified: both were refuted by measurement, so the gate holds an absence
+  // and the plants are what make the refutation falsifiable. Mutant 4 is the one that paid for
+  // itself immediately, finding the rule's first version inert against the exact edit it names.
+  'round-2026-12-04/kill-bgd02-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */

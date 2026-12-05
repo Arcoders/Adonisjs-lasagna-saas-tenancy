@@ -80,23 +80,33 @@ export async function run<T>(
   // attributed. CTR-02: the trace is a `node:diagnostics_channel` publication now and not an
   // OpenTelemetry span, so when nothing is subscribed, which is every host that has not wired a
   // bridge, this costs a property read and a branch.
-  return tracer.withSpan('tenancy.run', { 'tenant.id': tenant.id }, async () => {
-    // LIF-02. Classify before anything opens: a refused tenant must not get a pool, a bootstrapper or
-    // a log scope, so this is the first statement and not a check layered over a connection.
-    const scope = admitTenantScope({
-      tenant,
-      entry: options.entry,
-      accepts: options.accepts,
-      // `exactOptionalPropertyTypes` refuses a present key holding `undefined`, so the field is
-      // omitted rather than passed as one.
-      ...(options.horizonMs === undefined ? {} : { horizonMs: options.horizonMs }),
-    })
-    await ensureTenantConnected(
-      scope,
-      options.bypassSoftCap === undefined ? {} : { bypassSoftCap: options.bypassSoftCap }
-    )
-    return bindTenantScope(scope, { tenant }, fn)
-  })
+  // BGD-01's third sink, and it was the one of the three that was missing. The entry kind already
+  // reached the refusal event (`guard.background_refused` carries `entry` in its metadata) and the
+  // log context (`tenantEntry` in `tenant_log_context.ts`), and `options.entry` is two statements
+  // below, so the span was the gap: a trace could say which tenant was active and not which of the
+  // four doors opened it, which is the distinction the invariant exists for. Four callers looked
+  // identical to everything downstream, and a trace is the downstream an operator reaches for first.
+  return tracer.withSpan(
+    'tenancy.run',
+    { 'tenant.id': tenant.id, 'tenant.entry': options.entry },
+    async () => {
+      // LIF-02. Classify before anything opens: a refused tenant must not get a pool, a bootstrapper or
+      // a log scope, so this is the first statement and not a check layered over a connection.
+      const scope = admitTenantScope({
+        tenant,
+        entry: options.entry,
+        accepts: options.accepts,
+        // `exactOptionalPropertyTypes` refuses a present key holding `undefined`, so the field is
+        // omitted rather than passed as one.
+        ...(options.horizonMs === undefined ? {} : { horizonMs: options.horizonMs }),
+      })
+      await ensureTenantConnected(
+        scope,
+        options.bypassSoftCap === undefined ? {} : { bypassSoftCap: options.bypassSoftCap }
+      )
+      return bindTenantScope(scope, { tenant }, fn)
+    }
+  )
 }
 
 /**

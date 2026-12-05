@@ -64,23 +64,63 @@ an operator reading a refusal event always knows which of the four it was.
 
 *Mutant.* Add a fifth kind and assert every transport map fails to compile.
 
+*Guard.* `scripts/check-entry-kind-reaches-sinks.mjs` for the three sinks and the derived
+vocabulary, plus `tests/@guarantees/behavior/unit/entry_kind_sinks.spec.ts` for the refusal event
+over all four kinds. **The division between them is forced and is written out in both files rather
+than implied.** The compiler holds the mechanism above, a required field over a closed array, and
+neither control duplicates it; what neither the compiler nor the suite can see is a sink that stops
+READING the field, because all three sinks are plain object literals and deleting a key from one is
+a clean compile. The spec reaches the refusal event, which needs no connection. It cannot reach the
+span or the log bindings: both are inside `runWithTenant`, which opens a tenant connection and needs
+a booted application, so the scan reads those two literals statically. **A first draft of the spec
+asserted the span by calling `tracer.withSpan` with the attributes written out in the test, and that
+witness was inert**: it asserted that the tracer publishes what it is handed and would have stayed
+green with the attribute deleted from the real call site, which is the one thing it existed to
+catch.
+
 *Additive or breaking.* Breaking at all 36 entries. They are being touched by
 `07-lifecycle.md`'s LIF-03 anyway, so this lands in the same edit.
 
+*What landing it measured, 2026-12-05.* **Two of the three sinks already carried the kind and the
+third had never carried it**, which is this wave's pattern rather than this invariant's accident:
+LIF-02 and LIF-04 needed `entry` in the refusal event's metadata and in the log bindings, so both
+landed in wave 3 with no BGD row claiming them. The SPAN did not, with `options.entry` sitting two
+statements below the `withSpan` call, so a trace said which tenant was active and not which of the
+four doors opened it. The one sink an operator reaches for first was the one carrying the defect
+this invariant names, and the whole code change is one attribute.
+
 **BGD-02. A job's refusal carries its permanence, and the queue reads it.**
 
-*Statement.* A job that refuses for a lifecycle reason throws a typed refusal carrying a
-`SolErrorCode`, and its permanence is derived from `SOL_ERROR_META[code].permanence` rather than set
-beside the code. The worker's retry decision reads that derived value rather than counting attempts.
-The permanence vocabulary is `ERROR_PERMANENCE`, declared in `12-contracts.md`'s CTR-07 module and
-imported from there, so this document owns the retry decision and not a second copy of the axis.
+*Statement.* A job that refuses for a lifecycle reason throws a typed refusal carrying its
+permanence as a field, and the worker's retry decision reads that field through a total `Record`
+rather than counting attempts. **The permanence vocabulary is `REFUSAL_PERMANENCE`, published from
+`/types`, and there is exactly one of it in the package.** The permanence is derived from the
+TENANT'S STATE and not from the error code.
+
+**THE SENTENCE THIS REPLACES SPECIFIED `SOL_ERROR_META[code].permanence` AND A SECOND ARRAY CALLED
+`ERROR_PERMANENCE`, AND BOTH WERE REFUTED BY MEASUREMENT ON 2026-12-05**, which is why the statement
+moved rather than the code. A lifecycle refusal's permanence is not a property of its code:
+`middleware/unpublished/tenant_lifecycle_disposition.ts` assigns it six times from the tenant's
+state, and **all six carry the same code**, `E_TENANT_LIFECYCLE_REFUSED`. `soft-deleted`,
+`suspended` and `deleted-status` are permanent; `provisioning`, `failed` and `unrecognised-status`
+are retryable. So a per-code table has one answer to give and is wrong in both directions whichever
+it gives: it dead-letters a provisioning tenant's job, which is a race that resolves itself in
+seconds, or it retries a suspended tenant's job for ever, which is a host configuration problem an
+operator has to be shown. The second array was refuted on its own terms as well, and the arithmetic
+is short: `REFUSAL_PERMANENCE` already exists with the same two members, is published, and is the
+key of three total `Record`s, so `ERROR_PERMANENCE` would be the second copy of the axis that this
+very statement forbids in words, while `error_codes.ts` cannot import the existing one without
+giving up the empty import graph `12-contracts.md`'s CTR-07 requires of it. The two requirements
+cannot both be met by a new array, and CTR-07's own fallback, "ship the array alone", is therefore
+the permanent outcome rather than a scheduling one.
 
 *Altitude.* Replaces the queue's uniform retry policy applied to three different failure classes.
 
-*Mechanism.* A typed exception plus a `Record` over `ERROR_PERMANENCE` in the worker's retry decision,
-so a new permanence is a compile error there, and the catalogue's seventh construct for the coupling:
-the refusal has no permanence setter, so a refusal whose permanence disagrees with its code is
-unconfigurable rather than merely discouraged. `12-contracts.md`'s CTR-07 owns the table this reads.
+*Mechanism.* A typed exception carrying `permanence` as a readonly field with no setter, plus a total
+`Record<RefusalPermanence, JobRefusalOutcome>` in the worker's retry decision, so a third permanence
+is a compile error at every transport rather than a silently missing branch at the one nobody was
+looking at. The one-vocabulary half cannot be a type, because the thing to prevent is a SECOND
+DECLARATION and no type refuses one, so it is a scan.
 
 *Why the pattern becomes inexpressible.* A permanent refusal cannot consume a retry budget, because
 the retry decision reads a field rather than a counter.
@@ -90,11 +130,39 @@ unrecognised error keeps today's behaviour, which is retry with backoff, because
 default for unknown errors is a separate decision this invariant should not smuggle in.
 
 *Mutant.* Suspend a tenant with a job enqueued: the job dead-letters on the first attempt with the
-reason attached, rather than after exhausting its budget.
+reason attached, rather than after exhausting its budget. **And the mutant that measures the
+refutation**, which is the one the campaign leads with: flip `provisioning` to permanent, the
+collapse a per-code table forces, and watch the case that asserts a provisioning refusal is
+retryable go red.
 
-*Guard.* The `Record`, plus a fault-injection spec.
+*Guard.* The three total `Record`s, held by the compiler, plus
+`scripts/check-one-permanence-vocabulary.mjs` for the half the compiler cannot hold and
+`tests/@guarantees/behavior/unit/behavior_lifecycle_door.spec.ts`'s permanence cases for the
+behaviour. **The scan's subject is an ABSENCE, which is the shape that rots quietly**: that there is
+one `as const` array over the axis and it is in its published home, that `ERROR_PERMANENCE` is
+declared nowhere, that no `SOL_ERROR_META` exists, and that the transports keying on
+`RefusalPermanence` meet a floor held in BOTH directions, so one that stops reading the axis is red
+and a new one raises the floor in the same diff. A later wave reading only the first version of this
+block would write `ERROR_PERMANENCE` in good faith, and the gate is what makes that go red with the
+measurement attached rather than landing a second copy of a two-member vocabulary that breaks
+nothing on the day it lands. If a wave wants a per-code table deliberately, rule 3 is the place that
+says so out loud rather than the place to delete quietly.
 
-*Additive or breaking.* Additive to the exception type, breaking for a host that wrote its own worker.
+*Additive or breaking.* **Neither, which inverts the verdict this field carried.** It read "additive
+to the exception type, breaking for a host that wrote its own worker", and both halves assumed a
+construct that is not being built: nothing is added to the exception type, because
+`TenantLifecycleRefusedException` has carried `permanence` and `reason` as readonly fields since
+LIF-02, and no host worker breaks, because no signature moves. What lands is a scan over an absence
+and a correction to this block.
+
+*What landing it measured, 2026-12-05.* The paragraph in `exceptions/error_codes.ts` that justified
+shipping the array alone said the reader "was wave 8's and is not in this tree", and **both halves
+were wrong**: the retry decision belongs to this document, which is wave NINE, and the reader was
+already in the tree and always had been, `jobs/unpublished/job_refusal.ts`'s `JOB_REFUSAL` read at
+`tenant_job.ts:90` under LIF-02. So the edit that paragraph was waiting for had already happened,
+under another invariant's name, and the wave it blamed does not own it. Two stale facts in the one
+sentence that justified an absence is the cheapest possible instance of what `CLAUDE.md`'s opening
+section is about, and the fix is that the absence now has a gate instead of a paragraph.
 
 **BGD-03. Scheduled tick concurrency is derived from the connection ceiling.**
 

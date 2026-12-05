@@ -73,6 +73,66 @@ export const REGISTER = [
       'the suite, because dropping a union member is a type error and `tsx` does not check types',
   },
   {
+    file: 'check-entry-kind-reaches-sinks.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    why:
+      "BGD-01's scan, and what it holds is the half the compiler is blind to. `ScopeEntryOptions.entry` " +
+      'is REQUIRED and typed over the closed `SCOPE_ENTRY_KINDS`, so a scope cannot be opened without ' +
+      'saying what opened it and a fifth kind is a compile error at every transport `Record`; this ' +
+      'gate does not duplicate that. What no compiler notices is a SINK that stops reading the field, ' +
+      'because all three sinks are plain object literals and deleting a key from one compiles ' +
+      'cleanly. **AND THAT IS THE STATE THE INVARIANT FOUND**: two of the three already carried the ' +
+      'kind, because LIF-02 and LIF-04 needed it in the refusal event and the log bindings, while the ' +
+      'SPAN had never carried it, with `options.entry` two statements below the `withSpan` call. A ' +
+      'trace said which tenant was active and not which of the four doors opened it, which is the ' +
+      '"four callers looking identical to everything downstream" this invariant replaces, surviving ' +
+      'in the sink an operator reaches for FIRST. So the rules are one per sink plus the vocabulary: ' +
+      'the array is `as const` with exactly the four members and `ScopeEntryKind` derives from it ' +
+      'rather than being written out, the `tenancy.run` span attribute literal names the kind, the ' +
+      '`guard.background_refused` metadata carries it, and the log bindings carry it. THE SPAN AND ' +
+      'THE LOG RULES ARE A DECLARED DIVISION AND NOT A PREFERENCE: both literals are inside ' +
+      '`runWithTenant`, which opens a tenant connection and needs a booted application, so the unit ' +
+      'tier cannot drive them, and the first draft of the spec that pretended to assert the span was ' +
+      'INERT, asserting that the tracer publishes what it is handed. Anti-inert per sink, so a ' +
+      'renamed span channel or event id reports a violation rather than passing over nothing. What it ' +
+      'cannot do: a FOURTH sink an operator reads is invisible here, because no scan enumerates the ' +
+      'sinks nobody has written yet. 12 self-test cases, and five mutants in ' +
+      '`_evidence/round-2026-12-04/kill-bgd01-mutants.mjs` of which four are planted against THIS ' +
+      'gate for the reason above',
+  },
+  {
+    file: 'check-one-permanence-vocabulary.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    why:
+      "BGD-02's scan, and its subject is an ABSENCE, which is why it is a guard and not a type: the " +
+      'thing to prevent is a SECOND DECLARATION and no type refuses one. BGD-02 asked for ' +
+      '`ERROR_PERMANENCE` beside `SOL_ERROR_CODES` and for a permanence derived from ' +
+      '`SOL_ERROR_META[code]`, and **both were refuted by measurement on 2026-12-05**: ' +
+      "`tenant_lifecycle_disposition.ts` assigns permanence from the TENANT'S STATE six times and " +
+      'all six carry one code, so a per-code table collapses `provisioning`, a race that resolves ' +
+      'itself, into `suspended`, a host configuration problem, and is wrong in both directions ' +
+      'whichever verdict it gives. The second array fails on its own terms too, since ' +
+      '`REFUSAL_PERMANENCE` already exists with the same two members, is published from `/types` and ' +
+      'keys three total `Record`s, while `error_codes.ts` cannot import it without giving up the ' +
+      'empty import graph CTR-07 requires. So the rules are that exactly one `as const` array over ' +
+      'the axis exists and it is in its published home under its published name, that ' +
+      '`ERROR_PERMANENCE` is declared nowhere, that no `SOL_ERROR_META` exists, and that the ' +
+      'transports keying on `RefusalPermanence` meet `TRANSPORT_FLOOR` in BOTH directions. **THAT ' +
+      'LAST RULE WAS INERT IN ITS FIRST VERSION AND THE CAMPAIGN IS WHAT FOUND IT**: it asked for at ' +
+      'least the two the design NAMES while the tree had three, so the plant that widens ' +
+      "`JOB_REFUSAL`'s key to `string` left two and passed over the loss it exists to see. It reads " +
+      'declarations textually with comments blanked, so a vocabulary assembled at runtime is ' +
+      "invisible, and it cannot judge whether a `Record` is TOTAL, which is the compiler's job. If a " +
+      'later wave wants a per-code table deliberately, rule 3 is where it says so rather than the ' +
+      'rule to delete quietly. 14 self-test cases, one vocabulary and three transports in the real ' +
+      'package, and four of the five mutants in ' +
+      '`_evidence/round-2026-12-04/kill-bgd02-mutants.mjs` are planted against this gate',
+  },
+  {
     file: 'check-health-exit-codes.mjs',
     state: ACTIVE,
     selfTest: true,

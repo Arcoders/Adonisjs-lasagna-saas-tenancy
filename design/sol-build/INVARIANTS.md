@@ -146,10 +146,10 @@ keys on document names noticing.
 | `HLT-02` | `16-health-doctor.md:110` | A doctor check reports what it exercised. | additive | other | yes |
 | `HLT-03` | `16-health-doctor.md:176` | `health:check` exits non-zero when it could not measure. | breaking | closed | yes |
 | `HLT-04` | `16-health-doctor.md:212` | A check that has never run is visible. | additive | other | yes |
-| `BGD-01` | `17-background.md:49` | A background entry declares its kind, and the kind reaches the refusal. | breaking | other | **no: guard** |
-| `BGD-02` | `17-background.md:70` | A job's refusal carries its permanence, and the queue reads it. | additive | closed | yes |
-| `BGD-03` | `17-background.md:99` | Scheduled tick concurrency is derived from the connection ceiling. | breaking | closed | **no: guard** |
-| `BGD-04` | `17-background.md:120` | The queue stays lazily imported. | neither | closed | deferred |
+| `BGD-01` | `17-background.md:49` | A background entry declares its kind, and the kind reaches the refusal. | breaking | other | yes |
+| `BGD-02` | `17-background.md:92` | A job's refusal carries its permanence, and the queue reads it. | neither | closed | yes |
+| `BGD-03` | `17-background.md:167` | Scheduled tick concurrency is derived from the connection ceiling. | breaking | closed | **no: guard** |
+| `BGD-04` | `17-background.md:188` | The queue stays lazily imported. | neither | closed | deferred |
 | `TST-01` | `18-testing.md:141` | Uncovered source is reported, and the number only falls. | additive | other | yes |
 | `TST-02` | `18-testing.md:168` | The three uncovered clusters are covered before sol carries the platform. | additive | other | **no: guard** |
 | `TST-03` | `18-testing.md:187` | A spec that moves keeps its mutant red. | additive | other | **no: guard** |
@@ -245,7 +245,7 @@ keys on document names noticing.
 - `HLT-01` (`16-health-doctor.md:74`): A readiness report distinguishes "everything passed" from "nothing ran".
 - `HLT-03` (`16-health-doctor.md:176`): `health:check` exits non-zero when it could not measure.
 - `BGD-01` (`17-background.md:49`): A background entry declares its kind, and the kind reaches the refusal.
-- `BGD-03` (`17-background.md:99`): Scheduled tick concurrency is derived from the connection ceiling.
+- `BGD-03` (`17-background.md:167`): Scheduled tick concurrency is derived from the connection ceiling.
 - `MFT-01` (`22-manifest.md:162`): Migration directories reach a consumer only as a resolved plan, and there is exactly one resolver.
 - `MFT-02` (`22-manifest.md:215`): The manifest's field set and its parser are one declaration, so a field nobody reads cannot be added and a key nobody declared cannot be ignored.
 - `MFT-03` (`22-manifest.md:279`): The publisher takes a declared intent, and neither the manifest nor the intent can be assembled by a caller.
@@ -265,7 +265,7 @@ since been filled fails the run too, so this list can only shrink.
 | inexpressible | **2**: `EGR-02`, `TST-05` |
 | posture | **1**: `CTR-03` |
 | mutant | **3**: `GRD-04`, `CTR-03`, `VRF-03` |
-| guard | **41**: `BND-01`, `BND-02`, `BND-03`, `ABI-01`, `ABI-02`, `ABI-03`, `ABI-04`, `ABI-05`, `ABI-06`, `ABI-07`, `XWK-01`, `XWK-02`, `XWK-03`, `IDN-02`, `IDN-03`, `SCP-03`, `GRD-01`, `GRD-02`, `GRD-03`, `GRD-04`, `CFG-01`, `CFG-02`, `CFG-03`, `CFG-04`, `CTR-03`, `CTR-04`, `WRM-01`, `EGR-02`, `BGD-01`, `BGD-03`, `TST-02`, `TST-03`, `TST-04`, `TST-05`, `TST-06`, `TST-07`, `VRF-01`, `VRF-02`, `VRF-03`, `VRF-04`, `VRF-05` |
+| guard | **40**: `BND-01`, `BND-02`, `BND-03`, `ABI-01`, `ABI-02`, `ABI-03`, `ABI-04`, `ABI-05`, `ABI-06`, `ABI-07`, `XWK-01`, `XWK-02`, `XWK-03`, `IDN-02`, `IDN-03`, `SCP-03`, `GRD-01`, `GRD-02`, `GRD-03`, `GRD-04`, `CFG-01`, `CFG-02`, `CFG-03`, `CFG-04`, `CTR-03`, `CTR-04`, `WRM-01`, `EGR-02`, `BGD-03`, `TST-02`, `TST-03`, `TST-04`, `TST-05`, `TST-06`, `TST-07`, `VRF-01`, `VRF-02`, `VRF-03`, `VRF-04`, `VRF-05` |
 
 Anchors declared: **35** of 140, against a floor of 35 that never falls.
 `23-invariant-anchors.md` owns what an anchor is and when an invariant must carry one.

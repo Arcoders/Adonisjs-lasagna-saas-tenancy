@@ -25,17 +25,37 @@
  * another package owns into sol's own vocabulary would be publishing a promise about somebody else's
  * failure, and the day Lucid renamed it sol's array would be wrong with every gate green.
  *
- * THERE IS NO PERMANENCE TABLE HERE YET, and that is CTR-07's own stated fallback rather than a
- * shortcut. The block specifies `ERROR_PERMANENCE` and a `SOL_ERROR_META` record over the codes, and
- * it says in its `Guard` field where that stands or falls: "the permanence column's named production
- * reader is BGD-02's worker retry decision... If that edit is dropped, the column has no reader and
- * the fallback in section 8's decision 7 applies, which is to ship the array alone." The DOCUMENT
- * half of that edit has landed: `17-background.md`'s BGD-02 already derives a refusal's permanence
- * from `SOL_ERROR_META[code].permanence` and already imports the vocabulary from here rather than
- * declaring its own. The CODE half is that worker, which is wave 8's and is not in this tree. So a
- * permanence column shipped now would be 39 hand-assigned verdicts with no reader to validate any of
- * them, which is the R4 shape this bundle is named after, and wave 8 would have to re-judge all 39
- * anyway. It lands with its reader, in one commit, which is the same discipline BGD-02 asks of itself.
+ * THERE IS NO PERMANENCE TABLE HERE AND THERE IS NOT GOING TO BE ONE. CTR-07's fallback, section 8's
+ * decision 7, "ship the array alone", is the outcome, and as of wave 9 it is the outcome for a
+ * MEASURED reason rather than a scheduling one.
+ *
+ * **THE PARAGRAPH THIS REPLACES SAID THE READER WAS "wave 8's and is not in this tree", AND BOTH
+ * HALVES WERE WRONG.** BGD-02's worker retry decision belongs to `17-background.md`, which is wave
+ * NINE, and the reader is in this tree and always was: `jobs/unpublished/job_refusal.ts`'s
+ * `JOB_REFUSAL` is a total `Record<RefusalPermanence, JobRefusalOutcome>` and
+ * `jobs/unpublished/tenant_job.ts` reads it at `JOB_REFUSAL[error.permanence]`. So the edit this
+ * paragraph was waiting for had already happened, under LIF-02, and the wave it named does not own
+ * it. That is two stale facts in the sentence that justified an absence.
+ *
+ * **AND THE DERIVATION CTR-07 AND BGD-02 BOTH SPECIFY IS REFUTED BY THE CODE IT WOULD GOVERN**,
+ * measured 2026-12-05, which is why the fallback is now permanent rather than pending. Both blocks
+ * ask that a refusal's permanence be derived from `SOL_ERROR_META[code].permanence` so that "a
+ * refusal whose permanence disagrees with its code is unconfigurable". A lifecycle refusal's
+ * permanence is not a property of its code: `middleware/unpublished/tenant_lifecycle_disposition.ts`
+ * assigns it from the TENANT'S STATE, six times, and all six carry the same code. `soft-deleted`,
+ * `suspended` and `deleted-status` are permanent; `provisioning`, `failed` and `unrecognised-status`
+ * are retryable. A per-code table would collapse all six into one verdict, and it is wrong in both
+ * directions: it would dead-letter a provisioning tenant's job, which is a race that resolves
+ * itself, or retry a suspended tenant's job for ever, which is a host configuration problem an
+ * operator has to see. The tree's arrangement is the correct one and that module argues it in place,
+ * that "the permanence and the reason travel as DATA, so a transport switches on `permanence`
+ * through a total `Record`".
+ *
+ * So the coupling CTR-07's seventh construct wants is satisfied by there being NO per-code
+ * permanence for a refusal to disagree with, and the one-vocabulary half is satisfied by
+ * `REFUSAL_PERMANENCE` being the only permanence array in the package. `ERROR_PERMANENCE` is NOT
+ * declared here, and declaring it would be the second copy of the axis that BGD-02's own statement
+ * forbids in words. `scripts/check-one-permanence-vocabulary.mjs` is what holds that from here on.
  *
  * WHAT IS NOT CONSTRAINED, said plainly because CTR-07 asks for it and this wave did not take it.
  * The block's mechanism is that "a class declares `static readonly code: SolErrorCode`, which makes a
