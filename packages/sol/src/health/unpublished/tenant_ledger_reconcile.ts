@@ -3,6 +3,12 @@ import { assertSafeIdentifier } from '../../sdk/guarded_identifier.js'
 import { PGVECTOR_EXTENSION_SCHEMA } from '../../isolation/pgvector.js'
 import type { TenantModelContract, TenantRepositoryContract } from '../../types/contracts.js'
 import type { ResolvedMigrationAlias } from '../../sdk/configure_kit.js'
+import {
+  advisoryLockKey,
+  legacyAdvisoryKey,
+  ADVISORY_FOREIGN_KEYS,
+} from '../../sdk/advisory_lock_key.js'
+import { rendezvousLock, takeAdvisoryLock } from '../../isolation/advisory_lock.js'
 
 /**
  * The bulletproof, physically-verified, fail-closed ledger reconcile.
@@ -327,20 +333,29 @@ export async function reconcileTenantLedger(
   const trx = await deps.central.transaction({ isolationLevel: 'repeatable read' })
   try {
     // Gate 2 — transaction-scoped advisory locks (auto-released at commit/rollback, so
-    // they never leak across a pooled connection). Lucid's global migration lock uses
-    // the single-key form `pg_advisory_lock('1')`; we contend on the SAME key so a
-    // concurrent migrate blocks us (and we it). The tenant lock uses the two-key form
-    // (a distinct lock space) keyed on the tenant. A loser is benign contention.
-    const gLock = await trx.rawQuery(`SELECT pg_try_advisory_xact_lock(1) AS ok`)
-    if (rowsOf(gLock)[0]?.ok !== true) {
+    // they never leak across a pooled connection). A loser is benign contention.
+    //
+    // EGR-08's RENDEZVOUS is the first of the two, and the rename is the point: meeting a key sol
+    // does not own is a different call with a different name from minting one. Lucid's global
+    // migration lock is a SINGLE-key lock, which is why `ADVISORY_FOREIGN_KEYS` carries the space
+    // as a discriminant and why this is not expressible as an allocated key: the two-key form would
+    // never contend with it, would always report acquired, and would let reconciliation run beside
+    // a migration with no observable difference from success. Deleting the row makes this call fail
+    // to RESOLVE rather than pass as a no-op.
+    const rendezvous = await rendezvousLock(trx, ADVISORY_FOREIGN_KEYS.lucidMigration)
+    if (rendezvous.status !== 'acquired') {
       await trx.rollback()
       return refuse(from, to, 'contention')
     }
-    const tLock = await trx.rawQuery(`SELECT pg_try_advisory_xact_lock(?, hashtext(?)) AS ok`, [
-      RECONCILE_LOCK_CLASS,
-      tenantId,
-    ])
-    if (rowsOf(tLock)[0]?.ok !== true) {
+    // EGR-07's allocated key for the per-tenant half. Its class MOVED: it was
+    // `RECONCILE_LOCK_CLASS = 0x4c41`, which is outside both bands, so every deployment taking this
+    // lock changes key when this lands, and the `legacy` carrier takes the old one first for one
+    // release so a rolling deploy still excludes itself.
+    const tenantLock = await takeAdvisoryLock(trx, advisoryLockKey('ledger_reconcile', tenantId), {
+      contention: 'try',
+      legacy: { kind: 'key', value: legacyAdvisoryKey('ledgerReconcileOldClass', tenantId) },
+    })
+    if (tenantLock.status !== 'acquired') {
       await trx.rollback()
       return refuse(from, to, 'contention')
     }

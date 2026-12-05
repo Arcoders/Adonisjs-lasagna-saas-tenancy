@@ -42,6 +42,9 @@
 | `./exceptions` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |
 | `./health` | `TenantModelContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./health` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
+| `./isolation` | `AdvisoryForeignKey` | `src/sdk/advisory_lock_key.ts` | `./sdk` | signature |
+| `./isolation` | `AdvisoryLegacy` | `src/sdk/advisory_lock_key.ts` | `./sdk` | signature |
+| `./isolation` | `AdvisoryLockKey` | `src/sdk/advisory_lock_key.ts` | `./sdk` | signature |
 | `./isolation` | `ExtensionRegistry` | `src/sdk/extension_registry.ts` | `./sdk` | signature |
 | `./isolation` | `AcknowledgementFlag` | `src/types/config.ts` | `./types` | signature |
 | `./isolation` | `PluginReadOnlyConfig` | `src/types/config.ts` | `./types` | signature |

@@ -1,4 +1,5 @@
 export * from './active_driver.js'
+export * from './advisory_lock.js'
 export * from './backoffice_table.js'
 export * from './driver.js'
 export * from './engine_baselines.js'

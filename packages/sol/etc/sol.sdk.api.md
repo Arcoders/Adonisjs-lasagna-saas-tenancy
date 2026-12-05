@@ -11,6 +11,60 @@ import { Exception } from '@adonisjs/core/exceptions';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
+export function __resetSatelliteAdvisoryOwnersForTests(): void;
+
+// @public
+export const ADVISORY_CLASSES: Record<AdvisoryOwner, number>;
+
+// @public
+export const ADVISORY_FOREIGN_KEYS: {
+    readonly lucidMigration: {
+        readonly space: "single";
+        readonly owner: "lucid";
+        readonly why: "the global migration lock Lucid takes while it runs migrations";
+        readonly statement: "SELECT pg_try_advisory_xact_lock(1) AS ok";
+    };
+};
+
+// @public
+export const ADVISORY_LOCK_OWNERS: readonly ["audit_chain", "ledger_reconcile"];
+
+// @public
+export function advisoryAllocations(): ReadonlyArray<{
+    owner: string;
+    classId: number;
+}>;
+
+// @public
+export type AdvisoryForeignKey = (typeof ADVISORY_FOREIGN_KEYS)[keyof typeof ADVISORY_FOREIGN_KEYS];
+
+// @public
+export type AdvisoryLegacy = {
+    kind: 'none';
+} | {
+    kind: 'key';
+    value: LegacyAdvisoryKey;
+};
+
+// @public
+export interface AdvisoryLockKey {
+    // (undocumented)
+    readonly [ADVISORY_LOCK_KEY]: true;
+    readonly classId: number;
+    readonly owner: string;
+    readonly scope: string;
+}
+
+// @public
+export function advisoryLockKey(owner: string, scope: string): AdvisoryLockKey;
+
+// @public
+export type AdvisoryOwner = (typeof ADVISORY_LOCK_OWNERS)[number];
+
+// @public
+export function assertAdvisoryOwnersDisjoint(): void;
+
+// @public
 export function assertContractCompat(declared: number | undefined, current: number, label: string, onWarn?: (message: string) => void): void;
 
 // @public
@@ -324,6 +378,21 @@ export const ISTHMUS_BUDGETS: {
 export function isUuidV4(value: string): boolean;
 
 // @public
+export type LegacyAdvisoryKey = {
+    readonly [LEGACY_ADVISORY_KEY]: true;
+    readonly space: 'single';
+    readonly text: string;
+} | {
+    readonly [LEGACY_ADVISORY_KEY]: true;
+    readonly space: 'two';
+    readonly text: string;
+    readonly classId: number;
+};
+
+// @public
+export function legacyAdvisoryKey(row: keyof typeof RETIRING_ADVISORY_KEYS, text: string): LegacyAdvisoryKey;
+
+// @public
 export function listExistingMigrations(dir: string): Promise<string[]>;
 
 // @public
@@ -447,6 +516,9 @@ export function readBooleanEnvFlag(name: string): boolean;
 export function readSatelliteManifest(pkgJson: unknown, onWarn?: (message: string) => void): SatelliteManifest | null;
 
 // @public
+export function registerSatelliteAdvisoryOwner(owner: string, classId: number): void;
+
+// @public
 export function registerSatelliteInRcFile(codemods: CodemodsLike, manifest: SatelliteManifest): Promise<void>;
 
 // @public
@@ -468,10 +540,31 @@ export function resolveTenantRepository<TMeta extends object = TenantMetadata>(r
 }): Promise<TenantRepositoryContract<TMeta>>;
 
 // @public
+export const RETIRING_ADVISORY_KEYS: {
+    readonly auditChainSingleKey: {
+        readonly space: "single";
+        readonly why: "the chain writer own single-key spelling, over hashtext of the prefix and the chain key, taken until the allocator landed in wave 9";
+        readonly retiresAfter: "the release that follows the one EGR-07 lands in";
+    };
+    readonly ledgerReconcileOldClass: {
+        readonly space: "two";
+        readonly classId: 19521;
+        readonly why: "the reconcile doctor two-key lock under RECONCILE_LOCK_CLASS = 0x4c41, which is outside both bands";
+        readonly retiresAfter: "the release that follows the one EGR-07 lands in";
+    };
+};
+
+// @public
 export type RunExtension = <T>(body: (run: ExtensionRun) => Promise<ExtensionResult<T>>, options: ExecuteExtensionOptions) => Promise<T>;
 
 // @public
 export const SAFE_IDENT: RegExp;
+
+// @public
+export const SATELLITE_ADVISORY_CLASS_BAND: {
+    readonly min: 1279393792;
+    readonly max: 1279459327;
+};
 
 // @public
 export const SATELLITE_API_VERSION = 1;
@@ -561,6 +654,12 @@ export function scheduleName(raw: string): ScheduleName;
 
 // @public
 export function snapshotMigrationDir(dir: string): Promise<Set<string>>;
+
+// @public
+export const SOL_ADVISORY_CLASS_BAND: {
+    readonly min: 1279328256;
+    readonly max: 1279393791;
+};
 
 // @public
 export function staleDays(asOf: string | null, now: string): number | null;

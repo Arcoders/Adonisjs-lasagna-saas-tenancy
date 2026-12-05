@@ -37,6 +37,7 @@ import {
 import { setConfig } from '../../../../src/config.js'
 import { __resetConfigForTests } from '../../../../src/testing/config_reset.js'
 import type { MultitenancyConfig } from '../../../../src/types/config.js'
+import { ADVISORY_CLASSES } from '../../../../src/sdk/advisory_lock_key.js'
 
 /**
  * WRM-03's chain, as the behaviour of the second subject over the one implementation.
@@ -101,6 +102,17 @@ class FakeAuditChain {
    * fail. Recording the bindings is what makes that case a witness.
    */
   lockKeys: string[] = []
+  /**
+   * Every advisory lock the append took, as the statement and its bindings.
+   *
+   * `lockKeys` above records `bindings[0]`, which was the key text while the chain took ONE
+   * single-key lock. EGR-07's allocator makes that two for one release, the retiring single-key
+   * spelling and the allocated two-key one, and their first bindings are different kinds of thing:
+   * the old one's is the key text and the new one's is the 32-bit class. A recorder that kept
+   * reading `bindings[0]` would compare a number against a prefix, so the whole call is recorded
+   * and the case below reads the part it is about.
+   */
+  lockCalls: Array<{ sql: string; bindings: readonly unknown[] }> = []
   /** Chains the DIRECT read hides while the roster still names them: the row policy, modelled. */
   hidden = new Set<string>()
 
@@ -115,6 +127,9 @@ class FakeAuditChain {
         self.statements.push(sql)
         if (sql.includes('pg_advisory_xact_lock')) {
           self.lockKeys.push(String(bindings[0]))
+          self.lockCalls.push({ sql, bindings })
+          // `AS ok` is the allocated form's column and the writer reads it on a `try`; this chain
+          // takes the `wait` form, which answers nothing, so an empty row set is what both get.
           return { rows: [] }
         }
         if (sql.includes(AUDIT_CHAINS_FUNCTION_NAME)) {
@@ -273,12 +288,38 @@ test.group('WRM-03, sol own audit rows are chained', () => {
     // THE KEY AND NOT THE STATEMENT, which is this case's own repair: the first version read the
     // SQL, the key is a `?` binding, and the text is identical whatever the prefix is. A mutant
     // pointing this chain at `worm_ledger:` left it green.
-    assert.lengthOf(fake.lockKeys, 1)
+    //
+    // TWO LOCKS PER APPEND FOR ONE RELEASE, which is EGR-07's transition and the reason this case
+    // is written against each lock's own binding rather than against a count. The allocated key
+    // carries the class and the chain key; the retiring single-key spelling carries the prefixed
+    // text. When the `legacy` carrier is deleted in the release after, the second assertion below
+    // goes with it and the first one does not move, which is why they are separate.
+    const allocated = fake.lockCalls.filter((c) => c.sql.includes('?, hashtext(?)'))
+    const retiring = fake.lockCalls.filter((c) => !c.sql.includes('?, hashtext(?)'))
+    assert.lengthOf(allocated, 1)
+    assert.equal(allocated[0]?.bindings[0], ADVISORY_CLASSES.audit_chain)
     assert.isTrue(
-      fake.lockKeys[0]?.startsWith('tenant_audit_logs:'),
-      `the lock key was ${String(fake.lockKeys[0])}`
+      String(allocated[0]?.bindings[1]).length > 0,
+      'the allocated lock carries the chain key as its scope'
     )
-    assert.notInclude(String(fake.lockKeys[0]), 'worm_ledger')
+    assert.notInclude(String(allocated[0]?.bindings[1]), 'worm_ledger')
+
+    assert.lengthOf(retiring, 1)
+    assert.isTrue(
+      String(retiring[0]?.bindings[0]).startsWith('tenant_audit_logs:'),
+      `the retiring lock key was ${String(retiring[0]?.bindings[0])}`
+    )
+    assert.notInclude(String(retiring[0]?.bindings[0]), 'worm_ledger')
+
+    // THE ORDER IS THE TRANSITION'S WHOLE VALUE: the old key is taken FIRST, so a node that has not
+    // been restarted still blocks and is still blocked. Taken in the other order, a new node holds
+    // the new key, waits on the old one, and an old node holding the old key waits on nothing: both
+    // believe they hold the section.
+    assert.isBelow(
+      fake.lockCalls.findIndex((c) => !c.sql.includes('?, hashtext(?)')),
+      fake.lockCalls.findIndex((c) => c.sql.includes('?, hashtext(?)')),
+      'the retiring key must be taken before the allocated one'
+    )
   })
 })
 

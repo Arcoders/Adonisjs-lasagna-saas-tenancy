@@ -911,8 +911,13 @@ test.group('WRM-09, the retry reports the one arm that could regress in silence'
     })
     const w = writer(ledger)
     await assert.rejects(() => w.append(row()), /could not be written/)
+    // COUNTED ON THE ALLOCATED FORM, which is one per attempt, and that is a repair EGR-07's
+    // transition forced: for one release every append takes TWO advisory locks, the retiring
+    // single-key spelling and the allocated two-key one, so a filter on `pg_advisory_xact_lock`
+    // counts six and the number this case is about is three. The allocated form is the one that
+    // survives the carrier's deletion, so this assertion does not move again.
     assert.lengthOf(
-      ledger.statements.filter((sql) => sql.includes('pg_advisory_xact_lock')),
+      ledger.statements.filter((sql) => sql.includes('pg_advisory_xact_lock(?, hashtext(?))')),
       3,
       'the collision on its own constraint was not retried'
     )

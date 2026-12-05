@@ -3,6 +3,7 @@ import { assertConfigBounds } from './assert_config_bounds.js'
 import { assertConfigVocabularies } from './assert_config_vocabularies.js'
 import type { MultitenancyConfig } from '../types/config.js'
 import type { InstallerContext, ProviderInstaller } from './installer.js'
+import { assertAdvisoryOwnersDisjoint } from '../sdk/advisory_lock_key.js'
 
 /**
  * Asserts the shape that the rest of the package treats as load-bearing.
@@ -80,6 +81,16 @@ export const foundationWiring: ProviderInstaller = {
     assertConfigShape(config)
     assertConfigBounds(config, { inDevOrTest: ctx.app.inDev || ctx.app.inTest })
     assertConfigVocabularies(config)
+    // EGR-07's boot assertion, and it is an ASSERTION rather than a construct, which the invariant
+    // says in its own words: what it holds is injectivity over a union assembled at runtime from
+    // sol's own closed array and whatever satellites registered. The total `Record` beside that
+    // array forces only that every owner HAS a class, so without this a second owner could carry
+    // the first one's number and their scopes would share one lock space, which is an
+    // over-serialisation nobody can see rather than a refusal. It runs HERE, in the first
+    // installer's boot, because a satellite registers during its own `register` or `boot` and the
+    // kernel's foundation boots before any of them: a check that ran later would be a check a
+    // satellite could pass by registering after it.
+    assertAdvisoryOwnersDisjoint()
     setConfig(config, { inProduction: ctx.app.inProduction })
   },
 }

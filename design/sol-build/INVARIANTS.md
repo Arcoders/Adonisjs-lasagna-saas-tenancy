@@ -141,7 +141,7 @@ keys on document names noticing.
 | `EGR-05` | `15-egress.md:324` | There is one decimal grammar, and running it is the only way to get its verdict. | additive | other | yes |
 | `EGR-06` | `15-egress.md:417` | A published entry point imports in a bare Node process, or the build is red. | additive | other | yes |
 | `EGR-07` | `15-egress.md:511` | An advisory lock key is minted from an allocated owner or it does not exist. | breaking | closed | yes |
-| `EGR-08` | `15-egress.md:613` | The keys sol does not own are declared too, and the deliberate collision is a rendezvous. | breaking | open | yes |
+| `EGR-08` | `15-egress.md:634` | The keys sol does not own are declared too, and the deliberate collision is a rendezvous. | breaking | open | yes |
 | `HLT-01` | `16-health-doctor.md:65` | A readiness report distinguishes "everything passed" from "nothing ran". | breaking | closed | yes |
 | `HLT-02` | `16-health-doctor.md:93` | A doctor check reports what it exercised. | breaking | other | yes |
 | `HLT-03` | `16-health-doctor.md:117` | `health:check` exits non-zero when it could not measure. | breaking | closed | **no: guard** |
@@ -241,7 +241,7 @@ keys on document names noticing.
 - `MTR-07` (`14-metering.md:288`): `getUsage` returns a verdict with a member for a value it read and a member for a value it could not read.
 - `EGR-01` (`15-egress.md:143`): A buffered read has a required ceiling.
 - `EGR-07` (`15-egress.md:511`): An advisory lock key is minted from an allocated owner or it does not exist.
-- `EGR-08` (`15-egress.md:613`): The keys sol does not own are declared too, and the deliberate collision is a rendezvous.
+- `EGR-08` (`15-egress.md:634`): The keys sol does not own are declared too, and the deliberate collision is a rendezvous.
 - `HLT-01` (`16-health-doctor.md:65`): A readiness report distinguishes "everything passed" from "nothing ran".
 - `HLT-02` (`16-health-doctor.md:93`): A doctor check reports what it exercised.
 - `HLT-03` (`16-health-doctor.md:117`): `health:check` exits non-zero when it could not measure.

@@ -98,9 +98,10 @@ export const DRY_RUN = '--dry-run'
  * whose oracle is a GUARD rather than the suite because its repair is a vocabulary plus a choke,
  * and 26 with EGR-04's, which reads BOTH oracles for the one mutant two controls cover, and 27
  * with EGR-06's, which REBUILDS as part of each plant because its gate judges `build/`, and 28
- * with EGR-05's, which runs two oracles and expects its null arm green in both.
+ * with EGR-05's, which runs two oracles and expects its null arm green in both, and 29 with
+ * EGR-07's and EGR-08's, which run the same pair over the advisory allocator.
  */
-export const CAMPAIGN_FLOOR = 28
+export const CAMPAIGN_FLOOR = 29
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -169,6 +170,11 @@ export const POSTURE = {
   // relaxing the grammar changes no text: a campaign with one oracle would have reported two
   // kills it had not earned.
   'round-2026-12-04/kill-egr05-mutants.mjs': 'tree',
+  // EGR-07's and EGR-08's, wave 9. `tree`, three files across the mint, the choke and one caller.
+  // Two oracles for the reason the invariant's own mutant list has two kinds: a raw lock in a
+  // template literal and a cast into the brand change no behaviour any spec can observe, while
+  // the transition's ORDER, the boot assertion and the session release are behaviour.
+  'round-2026-12-04/kill-egr07-egr08-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */

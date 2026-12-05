@@ -43,6 +43,37 @@ export const REGISTER = [
   },
   { file: 'check-api-entry-coverage.mjs', state: ACTIVE, selfTest: true },
   {
+    file: 'check-advisory-lock-choke.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    why:
+      "EGR-07's choke scan, over THREE holes with a closer each and none of them a second fence for " +
+      'another. A number is not an `AdvisoryLockKey`, so an unallocated key has no unbranded spelling ' +
+      'and the COMPILER closes that; a lock taken as a string in a raw query is invisible to the ' +
+      'compiler and rule 1 closes it; a cast or a hand-written type predicate reaches the brand with ' +
+      'no owner and is invisible to both, which rule 2 closes. RULE 1 MATCHES CASE-INSENSITIVELY ON ' +
+      '`pg_(try_)?advisory`, which is what catches `pg_try_advisory_xact_lock`, the spelling sol own ' +
+      'code wrote and which the literal `pg_advisory` does not contain: an earlier draft keyed on ' +
+      'that literal would have been inert on the one statement the reconcile doctor had. The subject ' +
+      "is sol's compiled source and its migrations, `.ts`, `.js` and `.sql` under `src` and " +
+      '`database`, and NOT the design documents, which carry the literal by the dozen. RULE 1 ADMITS ' +
+      'THE ALLOCATION TABLE ONLY INSIDE A DECLARED ROW `statement:` PROPERTY, which this gate own ' +
+      'first run decided: EGR-08 asks each foreign row to carry the exact statement that meets it, ' +
+      "so Lucid's migration lock is DATA in the pure module, and a rule that admitted the whole file " +
+      'would admit a raw lock hiding beside it. Rule 3 is the half rule 1 cannot state, that the ' +
+      'choke emits at least one lock, because a tree where NOTHING emits one passes a ban and is ' +
+      'either a deleted choke or a renamed one with every serialisation gone. MEASURED AND RECORDED ' +
+      'RATHER THAN SMUGGLED IN: `packages/ai` takes three single-key advisory locks no document ' +
+      'names, at `audit/ai_audit_writer.ts:812` and `retrieval/vector_store_service.ts:263` and ' +
+      '`:530`, so the collision this invariant is about is live between that package and sol until ' +
+      'it adopts the allocator, and widening this subject today would open a red this wave cannot ' +
+      'close. What it cannot tell: a statement assembled from fragments, and a key minted under the ' +
+      'WRONG owner, which is a judgement rather than a scan. 16 self-test cases, the last three over ' +
+      'the real package, and six mutants in ' +
+      '`_evidence/round-2026-12-04/kill-egr07-egr08-mutants.mjs` of which two answer to this gate',
+  },
+  {
     file: 'check-no-exact-numeral-cast.mjs',
     state: ACTIVE,
     selfTest: true,

@@ -602,7 +602,28 @@ both rows.
 
 *Guard.* The choke scan, the boot-time injectivity assertion over the union of the allocation table
 and the registered satellite owners, and the `pg_locks` integration spec EGR-08's guard describes. Plus a
-corpus mutant naming the scan.
+corpus mutant naming the scan. **Landed 2026-12-04 as `scripts/check-advisory-lock-choke.mjs`, 16
+self-test cases, with the assertion called from `foundation_wiring`'s `boot` and 20 cases in
+`tests/@guarantees/isolation/unit/advisory_lock_allocator.spec.ts`.** Four things the landing
+measured, each where a reader meets it. The assertion runs in the FIRST installer's boot rather than
+anywhere later, because a satellite registers during its own register or boot and the kernel's
+foundation boots before any of them: a check that ran later is a check a satellite could pass by
+registering after it. Rule 1 admits the allocation table only inside a declared row's `statement:`
+property, which this gate's own first run forced: EGR-08 asks each foreign row to carry the exact
+statement that meets it, so Lucid's lock is DATA in the pure module, and a rule that admitted the
+whole file would admit a raw lock hiding beside it. Rule 3 is the half rule 1 cannot state, that the
+choke emits at least one lock, since a tree where NOTHING emits one passes a ban and is either a
+deleted choke or a renamed one with every caller's serialisation gone. And **the inventory is wider
+than this document's**: section 2 names two core sites and sol had THREE statements, the chain's
+single-key lock, the rendezvous and the two-key reconcile lock, while `packages/ai` takes three more
+that no document names, at `audit/ai_audit_writer.ts:812` and `retrieval/vector_store_service.ts:263`
+and `:530`. The scan's subject is sol, which is what this invariant states and what its honesty bound
+settles, so those three are the satellite's adoption and are named in the wave record rather than
+closed here; until they move, the collision this invariant is about is live between that package and
+sol. The CORPUS mutant is still owed for CFG-05's reason, `tests/@architecture/mutants/` not
+existing, and `_evidence/round-2026-12-04/kill-egr07-egr08-mutants.mjs` stands in its place with six
+mutants over two oracles, because a raw lock and a cast change no behaviour any spec can observe
+while the transition's order, the boot assertion and the session release are behaviour.
 
 *Additive or breaking.* Breaking, and breaking in the way the compiler cannot see. Both existing keys
 change value: the WORM chain lock leaves the single-key space, and the reconcile class moves inside
@@ -657,7 +678,13 @@ block calls it a floor: declare a foreign row in the two-key space whose class f
 band and boot fails naming both. Null mutant: declare the same row outside the band and boot
 succeeds.
 
-*Guard.* The boot assertion, plus an integration spec written as two observations a try-lock can
+*Guard.* **The rename landed 2026-12-04 and the `pg_locks` observation below is OWED rather than
+written**, which is this block's own distinction between the control that fires on every call and the
+floor carried for a table that will grow: `rendezvousLock` is the doctor's only route to Lucid's key
+now, the row carries the statement and the space, and deleting the row makes that call fail to
+resolve, all of which the unit cases hold. What they cannot hold is that the two spaces are really
+disjoint, which is the assumption EGR-07 rests on and which only an engine can answer. The boot
+assertion, plus an integration spec written as two observations a try-lock can
 actually produce, because a failed `pg_try_advisory_*` neither waits nor registers and therefore
 leaves no `pg_locks` row to compare. First: a fixture session takes Lucid's key in the single-key
 form and the spec records the `classid`, `objid` and `objsubid` triple; the fixture releases; the

@@ -23,6 +23,8 @@ import type {
   WormVerifyBudget,
   WormVerifyResult,
 } from '../worm_ledger_writer.js'
+import { advisoryLockKey, legacyAdvisoryKey } from '../../sdk/advisory_lock_key.js'
+import { takeAdvisoryLock } from '../../isolation/advisory_lock.js'
 
 /**
  * The chain, once, with the relation it is a chain OF as a parameter.
@@ -203,14 +205,34 @@ export async function appendToChain<Row, Entry>(
         // the engine refuses on, so a lock keyed on anything else serialises the wrong set. Keyed
         // on the tenant, as it was, every platform row in the deployment carried the SAME key, the
         // empty one, which happened to serialise them correctly by accident and would have stopped
-        // doing so the moment a tenant's id was the empty string. The single-key spelling is the
-        // old writer's own, kept until `15-egress.md`'s EGR-07 allocator lands in wave 9, which is
-        // where every advisory lock in this package goes through one derivation.
+        // doing so the moment a tenant's id was the empty string.
         const chain = chainKeyOf(subject.tenantOf(row))
         const chainKey = renderChainKey(chain)
-        await trx.rawQuery('SELECT pg_advisory_xact_lock(hashtext(?))', [
-          `${subject.lockPrefix}${chainKey}`,
-        ])
+        // EGR-07's ALLOCATOR, which is what the paragraph above used to promise for wave 9: the key
+        // is minted from an allocated owner, so it is in the two-key space under `audit_chain`'s
+        // class and cannot collide with any other owner's scopes whatever `hashtext` does. The
+        // `legacy` argument is the transition and it is REQUIRED: a changed advisory key is
+        // invisible to the compiler and fatal across a rolling deploy, because a node on the old
+        // key and a node on the new one do not exclude each other while both believe they hold the
+        // section. For one release both are taken, the old one first, and the table that makes the
+        // old spelling spellable is deleted with the argument in the release after.
+        const lock = await takeAdvisoryLock(trx, advisoryLockKey('audit_chain', chainKey), {
+          contention: 'wait',
+          legacy: {
+            kind: 'key',
+            value: legacyAdvisoryKey('auditChainSingleKey', `${subject.lockPrefix}${chainKey}`),
+          },
+        })
+        if (lock.status !== 'acquired') {
+          // A `wait` acquisition answers two members and this is the other one. It is not
+          // contention, which a blocking call cannot report: it is the lock statement itself
+          // failing, and appending without the serialisation it names would be the collision
+          // `UNIQUE (chain_key, seq)` exists to refuse, arriving as a constraint violation on a
+          // row somebody else already wrote.
+          throw new Error(
+            `audit chain append: could not take the chain lock for ${chainKey} (${lock.status})`
+          )
+        }
         // THE TAIL READ GOES THROUGH WRM-11's DEFINER FUNCTION AND NOT THROUGH A DIRECT `SELECT`,
         // which is the ledger half wave 4 declared and did not land. A direct read is a read the
         // ROW POLICY sees, so under the default install it returns the tail only when the writing
