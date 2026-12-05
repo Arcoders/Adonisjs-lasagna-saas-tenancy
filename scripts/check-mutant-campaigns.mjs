@@ -94,10 +94,11 @@ export const DRY_RUN = '--dry-run'
  * this gate landed on 2026-11-03, against four committed documents that said ten, and 14 an hour
  * later when ISO-16 brought its own, and 15 when ISO-17 did. It was 22 through the whole of wave 8,
  * which planted sixty-five mutants and committed none, and wave 9 is raising it one repair at a
- * time: 23 with F99's campaign, 24 with F38's, F97's and the required `kind`, and 25 with F117's,
- * whose oracle is a GUARD rather than the suite because its repair is a vocabulary plus a choke.
+ * time: 23 with F99's campaign, 24 with F38's, F97's and the required `kind`, 25 with F117's,
+ * whose oracle is a GUARD rather than the suite because its repair is a vocabulary plus a choke,
+ * and 26 with EGR-04's, which reads BOTH oracles for the one mutant two controls cover.
  */
-export const CAMPAIGN_FLOOR = 25
+export const CAMPAIGN_FLOOR = 26
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -151,6 +152,11 @@ export const POSTURE = {
   // scratch copy is not a git tree with these files tracked and the gate would judge nothing
   // there, which is its own rule 4. It plants in three files across two packages.
   'round-2026-12-04/kill-f117-mutants.mjs': 'tree',
+  // EGR-04's, wave 9. `tree`, two files, and the handlers are all four. It is the first campaign
+  // here to read two oracles in one run, the sol suite and `check-safe-fetch-classification.mjs`,
+  // because its first mutant is the one defect two independent controls cover: the spec reads the
+  // signal's reason and the gate reads the seam's source.
+  'round-2026-12-04/kill-egr04-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */

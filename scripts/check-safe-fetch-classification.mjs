@@ -69,6 +69,12 @@ const ROOT = resolve(import.meta.dirname, '..')
 /** The seam: the one module in this workspace that leaves the process. */
 export const SEAM_MODULE = 'packages/sol/src/egress/safe_fetch.ts'
 
+/** The cancellation module, whose disconnect tag rule 6 holds. */
+export const SIGNALS_MODULE = 'packages/sol/src/egress/signals.ts'
+
+/** EGR-04's disconnect tag: a class, so the attribution is an `instanceof` and not a match. */
+export const DISCONNECT_TAG = 'RequestDisconnected'
+
 /** The helper rule 2 requires every global `fetch` call to sit inside. */
 export const CLASSIFIED_HELPER = 'classifiedFetch'
 
@@ -138,7 +144,7 @@ function enclosingFunctionName(node) {
  * Returns the findings AND the counts, because rule 4 judges the counts: a walk that found no
  * handouts and no dials has stopped reading its subject, whatever it reports.
  */
-export function judgeSeam(source) {
+export function judgeSeam(source, signalsSource = '') {
   const violations = []
   const sourceFile = ts.createSourceFile(SEAM_MODULE, source, ts.ScriptTarget.Latest, true)
 
@@ -255,6 +261,67 @@ export function judgeSeam(source) {
     )
   }
 
+  // RULE 6: EGR-04's attribution is by IDENTITY and never by a message.
+  //
+  // The abort reason is derived from which signal aborted, because sol minted the timeout and was
+  // handed the caller's, and a disconnect is recognised by `instanceof RequestDisconnected`. The
+  // version of that which READS A STRING is the one that gets written: the seam used to abort with
+  // `new Error('client_disconnect')` and matching that message would have been a control deleted by
+  // a reworded message, which is `00-foundation.md`'s rule about prose applied to a tag. So the
+  // rule has two halves and both are about the SHAPE rather than about the words:
+  //
+  //   6a. Neither module compares a `.message` against anything. A message is for a person.
+  //   6b. The disconnect tag is a class, so `signals.ts` declares it and the seam aborts with a
+  //       `new` of it. A bare `new Error(` inside `onRequestDisconnect` is the regression.
+  const abortSubjects = [
+    { path: SEAM_MODULE, code: source },
+    { path: SIGNALS_MODULE, code: signalsSource },
+  ]
+  for (const subject of abortSubjects) {
+    if (subject.code === '') continue
+    const file = ts.createSourceFile(subject.path, subject.code, ts.ScriptTarget.Latest, true)
+    const walk = (node) => {
+      if (
+        ts.isBinaryExpression(node) &&
+        (node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+          node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsToken) &&
+        [node.left, node.right].some(
+          (side) => ts.isPropertyAccessExpression(side) && side.name.text === 'message'
+        )
+      ) {
+        const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1
+        violations.push(
+          `rule 6: ${subject.path}:${line} compares a \`.message\`, so an abort or a failure is ` +
+            `attributed from text. A message is for a person; the control has to read a class or a ` +
+            `signal.`
+        )
+      }
+      ts.forEachChild(node, walk)
+    }
+    walk(file)
+  }
+
+  if (signalsSource !== '') {
+    if (!signalsSource.includes(`class ${DISCONNECT_TAG} extends Error`)) {
+      violations.push(
+        `rule 6: ${SIGNALS_MODULE} does not declare \`class ${DISCONNECT_TAG} extends Error\`, so a ` +
+          `client disconnect has no identity and the only thing left to attribute it by is its text.`
+      )
+    }
+    if (!signalsSource.includes(`new ${DISCONNECT_TAG}()`)) {
+      violations.push(
+        `rule 6: ${SIGNALS_MODULE} declares \`${DISCONNECT_TAG}\` and never aborts with it, so the ` +
+          `tag exists and the seam does not carry it, which reads exactly like the repair.`
+      )
+    }
+    if (!source.includes(`instanceof ${DISCONNECT_TAG}`)) {
+      violations.push(
+        `rule 6: ${SEAM_MODULE} never asks \`instanceof ${DISCONNECT_TAG}\`, so nothing reads the ` +
+          `tag and every disconnect is reported as the caller's own signal.`
+      )
+    }
+  }
+
   return { violations, handouts, dials, declaredKinds }
 }
 
@@ -365,8 +432,8 @@ export function judgeReach(corpus, seam, mustReach) {
   return violations
 }
 
-export function judge({ seamSource, corpus, mustReach }) {
-  const seam = judgeSeam(seamSource)
+export function judge({ seamSource, signalsSource = '', corpus, mustReach }) {
+  const seam = judgeSeam(seamSource, signalsSource)
   return {
     seam,
     violations: [
@@ -442,13 +509,29 @@ function selfTest() {
     "    reject(new SafeFetchError('code', 'message', 'refused'))",
     '  })',
     '}',
+    'function attribute(reason) {',
+    '  return reason instanceof RequestDisconnected ? 1 : 2',
+    '}',
     'function wrap(response) {',
     "  controller.error(new SafeFetchError('code', 'message', 'too-large'))",
     '}',
   ].join('\n')
 
+  // EGR-04's half of the fixture: the tag, the seam that aborts with it, and the reader.
+  const cleanSignals = [
+    'export class RequestDisconnected extends Error {',
+    "  readonly abortReason = 'client-disconnect' as const",
+    '}',
+    'export function onRequestDisconnect(ctx) {',
+    '  const onClose = () => {',
+    '    if (!res.writableEnded) controller.abort(new RequestDisconnected())',
+    '  }',
+    '}',
+  ].join('\n')
+
   const base = {
     seamSource: cleanSeam,
+    signalsSource: cleanSignals,
     corpus: [
       { path: 'packages/sol/src/x.ts', code: 'if (e instanceof SafeFetchError) isPinRefusal(e)' },
       { path: 'packages/ai/src/y.ts', code: "if (e instanceof SafeFetchError && e.kind === 'tls') {}" },
@@ -686,6 +769,61 @@ function selfTest() {
     red({ seamSource: 'function classifiedFetch(u, i) { return fetch(u, i) }\nreject(new SafeFetchError())' }, 'rule 5')
   )
 
+  // RULE 6, EGR-04's attribution. The first mutant is the state the seam actually shipped in.
+  say(
+    "the disconnect aborting with a bare Error is red, which is the spelling that was there",
+    red(
+      {
+        signalsSource: cleanSignals.replace(
+          'new RequestDisconnected()',
+          "new Error('client_disconnect')"
+        ),
+      },
+      'never aborts with it'
+    )
+  )
+  say(
+    'a seam that never reads the tag is red, because every disconnect becomes the caller signal',
+    red(
+      {
+        seamSource: cleanSeam
+          .split('\n')
+          .filter((line) => !line.includes('instanceof RequestDisconnected'))
+          .join('\n'),
+      },
+      'never asks'
+    )
+  )
+  say(
+    'a tag that is not a class is red',
+    red(
+      { signalsSource: cleanSignals.replace('class RequestDisconnected extends Error', 'const RequestDisconnected = 1') },
+      'does not declare'
+    )
+  )
+  say(
+    'attributing from a message is red in the seam',
+    red(
+      { seamSource: `${base.seamSource}\nif (err.message === 'client_disconnect') return 1\n` },
+      'rule 6'
+    )
+  )
+  say(
+    'attributing from a message is red in the cancellation module too',
+    red(
+      { signalsSource: `${cleanSignals}\nconst d = reason.message === 'client_disconnect'\n` },
+      'compares a `.message`'
+    )
+  )
+  say(
+    'a message that is merely BUILT is not a comparison',
+    green({ seamSource: `${base.seamSource}\nconst m = err.message + ' extra'\n` })
+  )
+  say(
+    'rule 6 is silent when there is no cancellation module to read, so a partial tree is not red',
+    green({ signalsSource: '' })
+  )
+
   // Comments are prose about the rule and never a use of it.
   say(
     'prose naming `instanceof SafeFetchError` in a comment is not a class check',
@@ -708,6 +846,7 @@ function selfTest() {
   } else {
     const real = judge({
       seamSource: readFileSync(seamPath, 'utf8'),
+      signalsSource: readFileSync(join(ROOT, SIGNALS_MODULE), 'utf8'),
       corpus: realCorpus(),
       mustReach: MUST_REACH,
     })
@@ -737,15 +876,18 @@ if (import.meta.main) {
   if (process.argv.includes('--self-test')) process.exit(selfTest())
 
   const seamPath = join(ROOT, SEAM_MODULE)
-  if (!existsSync(seamPath)) {
-    console.error(
-      `check-safe-fetch-classification: refusing, ${SEAM_MODULE} is missing, so there is no seam to judge`
-    )
-    process.exit(2)
+  for (const required of [SEAM_MODULE, SIGNALS_MODULE]) {
+    if (!existsSync(join(ROOT, required))) {
+      console.error(
+        `check-safe-fetch-classification: refusing, ${required} is missing, so there is nothing to judge`
+      )
+      process.exit(2)
+    }
   }
 
   const result = judge({
     seamSource: readFileSync(seamPath, 'utf8'),
+    signalsSource: readFileSync(join(ROOT, SIGNALS_MODULE), 'utf8'),
     corpus: realCorpus(),
     mustReach: MUST_REACH,
   })

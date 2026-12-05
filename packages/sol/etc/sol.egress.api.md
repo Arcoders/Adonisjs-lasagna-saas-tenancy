@@ -8,6 +8,21 @@ import type { HttpContext } from '@adonisjs/core/http';
 import type { LookupFunction } from 'node:net';
 
 // @public
+export const ABORT_REASONS: readonly ["caller-signal", "timeout", "client-disconnect", "unknown"];
+
+// @public
+export type AbortReason = (typeof ABORT_REASONS)[number];
+
+// @public
+export function abortReasonOf(sources: AbortSources | undefined): AbortReason;
+
+// @public
+export interface AbortSources {
+    readonly caller: AbortSignal | undefined;
+    readonly timeout: AbortSignal | undefined;
+}
+
+// @public
 export function allAddressesInternal(addresses: ReadonlyArray<{
     address: string;
 }>): boolean;
@@ -109,6 +124,13 @@ export function pinnedLookupAll(addresses: ReadonlyArray<{
 export function readBounded(response: Response, maxBytes: number): Promise<string>;
 
 // @public
+export class RequestDisconnected extends Error {
+    constructor();
+    // (undocumented)
+    readonly abortReason: "client-disconnect";
+}
+
+// @public
 export function resolvePinnedHttpsTarget(value: unknown, resolveHost?: HostResolver): Promise<PinnedHttpsTarget | string>;
 
 // @public
@@ -125,7 +147,11 @@ export function safeFetch(url: string, opts: SafeFetchOptions): Promise<Response
 
 // @public
 export class SafeFetchError extends Error {
-    constructor(code: string, message: string, kind: SafeFetchFailureKind, options?: ErrorOptions);
+    constructor(code: string, message: string, kind: 'aborted', options: ErrorOptions & {
+        abortReason: AbortReason;
+    });
+    constructor(code: string, message: string, kind: Exclude<SafeFetchFailureKind, 'aborted'>, options?: ErrorOptions);
+    readonly abortReason: AbortReason | undefined;
     // (undocumented)
     readonly code: string;
     // (undocumented)

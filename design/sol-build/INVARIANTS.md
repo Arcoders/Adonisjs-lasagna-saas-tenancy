@@ -137,11 +137,11 @@ keys on document names noticing.
 | `EGR-01` | `15-egress.md:143` | A buffered read has a required ceiling. | breaking | closed | yes |
 | `EGR-02` | `15-egress.md:213` | The fifth failure kind lands before any satellite ships a total map over the union. | additive | other | **no: inexpressible, guard** |
 | `EGR-03` | `15-egress.md:236` | Every URL predicate the guard uses is published. | additive | other | yes |
-| `EGR-04` | `15-egress.md:270` | Cancellation is one vocabulary. | additive | open | **no: guard** |
-| `EGR-05` | `15-egress.md:291` | There is one decimal grammar, and running it is the only way to get its verdict. | additive | other | yes |
-| `EGR-06` | `15-egress.md:360` | A published entry point imports in a bare Node process, or the build is red. | additive | other | yes |
-| `EGR-07` | `15-egress.md:414` | An advisory lock key is minted from an allocated owner or it does not exist. | breaking | closed | yes |
-| `EGR-08` | `15-egress.md:516` | The keys sol does not own are declared too, and the deliberate collision is a rendezvous. | breaking | open | yes |
+| `EGR-04` | `15-egress.md:270` | Cancellation is one vocabulary. | additive | open | yes |
+| `EGR-05` | `15-egress.md:324` | There is one decimal grammar, and running it is the only way to get its verdict. | additive | other | yes |
+| `EGR-06` | `15-egress.md:393` | A published entry point imports in a bare Node process, or the build is red. | additive | other | yes |
+| `EGR-07` | `15-egress.md:447` | An advisory lock key is minted from an allocated owner or it does not exist. | breaking | closed | yes |
+| `EGR-08` | `15-egress.md:549` | The keys sol does not own are declared too, and the deliberate collision is a rendezvous. | breaking | open | yes |
 | `HLT-01` | `16-health-doctor.md:65` | A readiness report distinguishes "everything passed" from "nothing ran". | breaking | closed | yes |
 | `HLT-02` | `16-health-doctor.md:93` | A doctor check reports what it exercised. | breaking | other | yes |
 | `HLT-03` | `16-health-doctor.md:117` | `health:check` exits non-zero when it could not measure. | breaking | closed | **no: guard** |
@@ -240,8 +240,8 @@ keys on document names noticing.
 - `MTR-06` (`14-metering.md:240`): `getLimit` does not fold an unknown quota name to unlimited.
 - `MTR-07` (`14-metering.md:288`): `getUsage` returns a verdict with a member for a value it read and a member for a value it could not read.
 - `EGR-01` (`15-egress.md:143`): A buffered read has a required ceiling.
-- `EGR-07` (`15-egress.md:414`): An advisory lock key is minted from an allocated owner or it does not exist.
-- `EGR-08` (`15-egress.md:516`): The keys sol does not own are declared too, and the deliberate collision is a rendezvous.
+- `EGR-07` (`15-egress.md:447`): An advisory lock key is minted from an allocated owner or it does not exist.
+- `EGR-08` (`15-egress.md:549`): The keys sol does not own are declared too, and the deliberate collision is a rendezvous.
 - `HLT-01` (`16-health-doctor.md:65`): A readiness report distinguishes "everything passed" from "nothing ran".
 - `HLT-02` (`16-health-doctor.md:93`): A doctor check reports what it exercised.
 - `HLT-03` (`16-health-doctor.md:117`): `health:check` exits non-zero when it could not measure.
@@ -266,7 +266,7 @@ since been filled fails the run too, so this list can only shrink.
 | inexpressible | **2**: `EGR-02`, `TST-05` |
 | posture | **1**: `CTR-03` |
 | mutant | **4**: `GRD-04`, `CTR-03`, `HLT-04`, `VRF-03` |
-| guard | **44**: `BND-01`, `BND-02`, `BND-03`, `ABI-01`, `ABI-02`, `ABI-03`, `ABI-04`, `ABI-05`, `ABI-06`, `ABI-07`, `XWK-01`, `XWK-02`, `XWK-03`, `IDN-02`, `IDN-03`, `SCP-03`, `GRD-01`, `GRD-02`, `GRD-03`, `GRD-04`, `CFG-01`, `CFG-02`, `CFG-03`, `CFG-04`, `CTR-03`, `CTR-04`, `WRM-01`, `EGR-02`, `EGR-04`, `HLT-03`, `HLT-04`, `BGD-01`, `BGD-03`, `TST-02`, `TST-03`, `TST-04`, `TST-05`, `TST-06`, `TST-07`, `VRF-01`, `VRF-02`, `VRF-03`, `VRF-04`, `VRF-05` |
+| guard | **43**: `BND-01`, `BND-02`, `BND-03`, `ABI-01`, `ABI-02`, `ABI-03`, `ABI-04`, `ABI-05`, `ABI-06`, `ABI-07`, `XWK-01`, `XWK-02`, `XWK-03`, `IDN-02`, `IDN-03`, `SCP-03`, `GRD-01`, `GRD-02`, `GRD-03`, `GRD-04`, `CFG-01`, `CFG-02`, `CFG-03`, `CFG-04`, `CTR-03`, `CTR-04`, `WRM-01`, `EGR-02`, `HLT-03`, `HLT-04`, `BGD-01`, `BGD-03`, `TST-02`, `TST-03`, `TST-04`, `TST-05`, `TST-06`, `TST-07`, `VRF-01`, `VRF-02`, `VRF-03`, `VRF-04`, `VRF-05` |
 
 Anchors declared: **34** of 140, against a floor of 34 that never falls.
 `23-invariant-anchors.md` owns what an anchor is and when an invariant must carry one.

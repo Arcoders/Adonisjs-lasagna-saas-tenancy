@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { SafeFetchError } from '@adonisjs-lasagna/sol/egress'
+import { SafeFetchError, type AbortReason } from '@adonisjs-lasagna/sol/egress'
 import { DeepSeekProvider } from '../../../../src/egress/providers/openai_compatible_provider.js'
 import { aiProviderDeps } from '../../../../src/egress/providers/base_provider.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
@@ -52,8 +52,21 @@ async function dialFailingWith(error: unknown): Promise<AIException> {
  * kernel derives the boolean from the kind now, so there is one argument and the fixtures say the
  * one thing that was ever theirs to say.
  */
-const safeFetchFailure = (code: string, kind: 'refused' | 'transient' | 'tls' | 'aborted') =>
+const safeFetchFailure = (code: string, kind: 'refused' | 'transient' | 'tls') =>
   new SafeFetchError(code, `safeFetch: ${code}`, kind)
+
+/**
+ * THE ABORTED ARM HAS A DOOR OF ITS OWN NOW, which is the kernel's EGR-04 arriving here.
+ *
+ * `kind: 'aborted'` cannot be constructed without saying WHO cut the request short: the
+ * kernel's constructor has two overloads and the one that takes `'aborted'` requires an
+ * `abortReason`. Three facts used to arrive as one word, and on this surface they are three
+ * different incidents: a person pressing stop, sol's own `timeoutMs` being too tight for this
+ * destination, and a browser navigating away mid-stream. None of them is the provider failing,
+ * which is what this group is about, so the fixtures say which one they mean.
+ */
+const safeFetchAbort = (code: string, abortReason: AbortReason) =>
+  new SafeFetchError(code, `safeFetch: ${code}`, 'aborted', { abortReason })
 
 test.group('a failed dial is attributed to the thing that actually failed', () => {
   test('the pin refusing is a fatal config fault, and not the provider being sick', async ({
@@ -84,8 +97,9 @@ test.group('a failed dial is attributed to the thing that actually failed', () =
   })
 
   test('a caller hang-up does not vote to open the circuit', async ({ assert }) => {
-    // THE regression. This is an ordinary "stop" click.
-    const failure = await dialFailingWith(safeFetchFailure('request_aborted', 'aborted'))
+    // THE regression. This is an ordinary "stop" click, which is `caller-signal` now that the
+    // kernel makes the fixture name its source: the caller's own signal fired, nobody failed.
+    const failure = await dialFailingWith(safeFetchAbort('request_aborted', 'caller-signal'))
 
     assert.equal(failure.aiCode, 'request_aborted')
     assert.isUndefined(
@@ -114,7 +128,7 @@ test.group('a failed dial is attributed to the thing that actually failed', () =
     const codes = await Promise.all([
       dialFailingWith(safeFetchFailure('url_blocks_private', 'refused')),
       dialFailingWith(safeFetchFailure('tls_error', 'tls')),
-      dialFailingWith(safeFetchFailure('request_aborted', 'aborted')),
+      dialFailingWith(safeFetchAbort('request_aborted', 'client-disconnect')),
       dialFailingWith(safeFetchFailure('network_error', 'transient')),
     ]).then((failures) => failures.map((f) => f.aiCode))
 

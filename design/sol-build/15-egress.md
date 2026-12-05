@@ -276,7 +276,15 @@ client disconnecting.
 *Altitude.* Replaces a caller inspecting an `AbortError` to work out who cancelled, which is the
 same defect as the failure taxonomy this surface already fixed, one level down.
 
-*Mechanism.* An `abortReason` field on the error, typed as a closed union.
+*Mechanism.* An `abortReason` field on the error, typed as a closed union. **Landed 2026-12-04, and
+the requiredness is a pair of CONSTRUCTOR OVERLOADS rather than a fourth parameter.** A single
+signature cannot say "required when the third argument is `'aborted'`": it needs either a generic
+class, which puts a type parameter on every signature naming this error, or a union of argument
+tuples the implementation then discriminates by hand. An overload pair says it directly and
+`new SafeFetchError(code, message, 'aborted')` matches neither, which is what made the satellite's
+own fixtures state which abort they meant. **And the publication half of this statement was already
+true**: `composeSignals` and `onRequestDisconnect` were carried into `/egress` by wave 2 and the
+golden records both, so the only part of EGR-04 that was ever owed is the reason.
 
 *Why the pattern becomes inexpressible.* "Something aborted" cannot be reported without saying what,
 because the field is required on that kind.
@@ -284,9 +292,34 @@ because the field is required on that kind.
 *Fail posture.* Fail-open on the reason: an abort with no identifiable source reports `'unknown'`,
 which is a member, rather than being reported as a timeout.
 
-*Mutant.* Abort via the caller's signal and assert the reason is not `'timeout'`.
+*Mutant.* Abort via the caller's signal and assert the reason is not `'timeout'`. **Extended
+2026-12-04 with the three the repair's own shape produces**, in
+`_evidence/round-2026-12-04/kill-egr04-mutants.mjs`: the disconnect tag back to a bare `Error`,
+which is the spelling that shipped and which the gate catches as well as the spec; the timeout
+attributed from its EXISTENCE rather than from its firing, which reads correct and reports a timeout
+for a call the caller cut short; and the clean-end check deleted, which turns every completed
+streamed response into a client disconnect. Two more rows are declared NOT PLANTED with their
+reasons, one because the fold it would plant is unreachable without an ambiguous needle and is held
+by the exported derivation instead, and one because the compiler kills it.
 
-*Additive or breaking.* Additive.
+*Guard.* `scripts/check-safe-fetch-classification.mjs` rule 6, in `npm run check`, plus the witness
+`tests/@guarantees/behavior/unit/egress_abort_reason.spec.ts` and the campaign above. **The rule is
+about IDENTITY and it exists because the alternative is what gets written**: the attribution reads
+which signal aborted, and a disconnect is recognised by `instanceof RequestDisconnected`, so rule 6
+refuses a `.message` comparison in either module and holds that the tag is a class, that the seam
+aborts with it and that the seam READS it. The first version of that seam aborted with
+`new Error('client_disconnect')`, and attributing on that string would have been a control a
+reworded message deletes. What the rule cannot do is see an attribution assembled some other way,
+and what the compiler cannot do is reach the `unknown` arm, which is why `abortReasonOf` is exported
+on the same footing `connectionFailureReason` already stands on: an arm no test can construct
+through the public seam would have shipped with no witness, which is ISO-04's shape read from the
+inside.
+
+*Additive or breaking.* Additive. **Corrected 2026-12-04: breaking for one construction shape**, and
+only for code that constructs this error rather than reading it. The `aborted` kind now needs its
+reason, which reached ten fixture sites across two packages through the required `kind` of the same
+wave and two more here; nothing that reads `.kind`, `.retryable` or `.code` changes, and no
+production caller outside this module constructs a `SafeFetchError` at all.
 
 **EGR-05. There is one decimal grammar, and running it is the only way to get its verdict.**
 

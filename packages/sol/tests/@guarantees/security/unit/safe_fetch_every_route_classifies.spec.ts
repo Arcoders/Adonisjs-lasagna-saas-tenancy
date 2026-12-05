@@ -208,7 +208,14 @@ test.group('security: retryable is a projection of kind and cannot disagree with
     // asserts is that the CLASS reads the map rather than carrying a second opinion, which is what
     // the removed constructor argument used to allow.
     for (const kind of SAFE_FETCH_FAILURE_KINDS) {
-      const failure = new SafeFetchError('any_code', 'message', kind)
+      // THE ABORTED ARM TAKES ITS OWN DOOR, which is EGR-04's overload reaching this loop. The
+      // constructor cannot be given `'aborted'` without a reason, so a spec that iterates the
+      // whole union has to say which abort it means, and this is the smallest demonstration that
+      // "something aborted" is unspellable rather than discouraged.
+      const failure =
+        kind === 'aborted'
+          ? new SafeFetchError('any_code', 'message', kind, { abortReason: 'unknown' })
+          : new SafeFetchError('any_code', 'message', kind)
       assert.equal(
         failure.retryable,
         SAFE_FETCH_KIND_RETRYABLE[kind],

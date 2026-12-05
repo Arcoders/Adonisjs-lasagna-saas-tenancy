@@ -88,7 +88,9 @@ const MUTANTS = [
     n: 1,
     what: 'F38 as it shipped: the non-pinned routes hand the raw error out',
     file: F.fetch,
-    from: '    throw asSafeFetchError(error, url)',
+    // Re-pointed the same day for the same reason as mutant 4: EGR-04 threads the abort sources
+    // into the classifier, so this call gained a third argument. The planted defect is unchanged.
+    from: '    throw asSafeFetchError(error, url, sources)',
     to: '    throw error // plant F38/F97 mutant 1',
     caught: 'F38: the loopback hatch classifies a refused connection instead of rejecting bare',
     why: 'this IS the defect as it shipped on two of the four modes: undici\'s raw `TypeError`, for which `instanceof SafeFetchError` is false, `isPinRefusal` is false and `.kind` is undefined, on the modes that carry every billing call',
@@ -106,7 +108,8 @@ const MUTANTS = [
     n: 3,
     what: "F97's first half as it shipped: `res.on('error', reject)`",
     file: F.fetch,
-    from: "        res.on('error', (err) => reject(asSafeFetchError(err, u.href)))",
+    // Re-pointed the same day, third of three: the handler now passes the abort sources through.
+    from: "        res.on('error', (err) => reject(asSafeFetchError(err, u.href, sources)))",
     to: "        res.on('error', reject) // plant F38/F97 mutant 3",
     caught: 'F97: a connection torn down mid-body is a classified reset',
     why: 'a connection torn down at byte 900 of a 1 MB body is the commonest failure a large response has, and this arm handed it to a caller raw while the two arms beside it carried a kind. The new guard\'s rule 1b catches this mutant too, which is two independent controls on one defect rather than a duplicate',
@@ -115,7 +118,12 @@ const MUTANTS = [
     n: 4,
     what: "F97's second half as it shipped: a synchronous throw out of the dial",
     file: F.fetch,
-    from: '  return classifiedDial(u.href, (resolve, reject) => {',
+    // THE NEEDLE MOVED ON 2026-12-04, hours after it was written, and the campaign refused to
+    // plant and said so for the second time in one day. EGR-04 gave `classifiedDial` a third
+    // parameter, the abort sources, because the attribution happens in the catch. The defect this
+    // mutant plants is unchanged: a promise constructor in place of the helper, so a synchronous
+    // throw out of the dial rejects with whatever the library threw.
+    from: '  return classifiedDial(u.href, sources, (resolve, reject) => {',
     to: '  return new Promise<Response>((resolve, reject) => { // plant F38/F97 mutant 4',
     caught: 'F97: a synchronous throw out of the dial is classified, and is not retryable',
     why: 'a throw out of a promise executor rejects with whatever was thrown, so a malformed method or path reached a caller as a raw `TypeError` on the DEFAULT mode. It is the arm no network test exercises, because it needs a malformed call rather than a malformed network',

@@ -9,7 +9,7 @@ import {
   resolvePinnedInternalTarget,
   type PinnedHttpsTarget,
 } from './url.js'
-import { composeSignals } from './signals.js'
+import { composeSignals, RequestDisconnected, type AbortReason } from './signals.js'
 
 // Re-exported from the seam rather than from `url.ts` directly, because the
 // callers who need it are the ones configuring THIS: a satellite validating a
@@ -358,16 +358,48 @@ export class SafeFetchError extends Error {
   /** Whether another attempt is worth making, derived from `kind` and never set beside it. */
   readonly retryable: boolean
 
+  /**
+   * Who cut the request short, present exactly when `kind` is `aborted`.
+   *
+   * EGR-04, and the typing is what makes it unforgettable rather than documented: the overload
+   * that admits `'aborted'` requires an `abortReason` in its options, and the one that does not
+   * admit it has no parameter for a reason, so "something aborted" has no spelling and neither has
+   * "refused, and here is who aborted it".
+   */
+  readonly abortReason: AbortReason | undefined
+
+  /**
+   * TWO OVERLOADS, AND THEY ARE EGR-04's MECHANISM. The invariant asks for a field "required on
+   * that kind", and a single signature cannot say that: a fourth parameter whose requiredness
+   * depends on the third needs either a generic class, which would put a type parameter on every
+   * signature that mentions this error, or a union of argument tuples, which the implementation
+   * then has to discriminate by hand. An overload pair says it directly, the compiler checks the
+   * call against both, and `new SafeFetchError(code, message, 'aborted')` matches NEITHER. So
+   * "something aborted" has no spelling, which is the construct and not a convention.
+   */
+  constructor(
+    code: string,
+    message: string,
+    kind: 'aborted',
+    options: ErrorOptions & { abortReason: AbortReason }
+  )
+  constructor(
+    code: string,
+    message: string,
+    kind: Exclude<SafeFetchFailureKind, 'aborted'>,
+    options?: ErrorOptions
+  )
   constructor(
     public readonly code: string,
     message: string,
     kind: SafeFetchFailureKind,
-    options?: ErrorOptions
+    options?: ErrorOptions & { abortReason?: AbortReason }
   ) {
     super(message, options)
     this.name = 'SafeFetchError'
     this.kind = kind
     this.retryable = SAFE_FETCH_KIND_RETRYABLE[kind]
+    this.abortReason = options?.abortReason
   }
 }
 
@@ -461,7 +493,7 @@ export type TransportFailureReason = (typeof TRANSPORT_FAILURE_REASONS)[number]
  * re-pointed rather than kept: a mutant exists to document a defect that is reachable, and this one
  * no longer is.
  */
-const TRANSPORT_FAILURE_VERDICTS: Record<TransportFailureReason, SafeFetchFailureKind> = {
+const TRANSPORT_FAILURE_VERDICTS = {
   request_aborted: 'aborted',
   tls_error: 'tls',
   dns_failure: 'transient',
@@ -471,7 +503,12 @@ const TRANSPORT_FAILURE_VERDICTS: Record<TransportFailureReason, SafeFetchFailur
   host_unreachable: 'transient',
   request_malformed: 'refused',
   network_unclassified: 'transient',
-}
+  // `as const satisfies` AND NOT AN ANNOTATION, which is a smaller decision with a reason. An
+  // annotated `Record` gives every value the whole union's type, so a reader of one row cannot be
+  // narrowed and the two pinned refusals below had to write `'transient'` as a literal to satisfy
+  // EGR-04's overload, which is the second copy this table exists to delete. With `satisfies` the
+  // totality check is unchanged and each row keeps its literal type.
+} as const satisfies Record<TransportFailureReason, SafeFetchFailureKind>
 
 /**
  * Node's own argument-validation codes, which mean this module built a request the library refused.
@@ -617,7 +654,7 @@ export function classifyTransportFailure(
  * ceiling throws one from inside the data loop and from inside `boundedBody`'s stream, and
  * re-classifying it would turn a `too-large` refusal into whatever its cause chain happened to say.
  */
-function asSafeFetchError(err: unknown, url: string): SafeFetchError {
+function asSafeFetchError(err: unknown, url: string, sources?: AbortSources): SafeFetchError {
   if (err instanceof SafeFetchError) return err
   const shape = (err ?? new Error('unknown transport failure')) as Error & {
     code?: string
@@ -626,12 +663,18 @@ function asSafeFetchError(err: unknown, url: string): SafeFetchError {
     cause?: unknown
   }
   const { code, kind } = classifyTransportFailure(shape)
-  return new SafeFetchError(
-    code,
-    `safeFetch: ${redactUrl(url)} ${connectionFailureReason(shape)}`,
-    kind,
-    { cause: shape }
-  )
+  const message = `safeFetch: ${redactUrl(url)} ${connectionFailureReason(shape)}`
+  // EGR-04. The abort arm is the only one that needs a second fact, and it is the only one whose
+  // overload demands it, so this branch is where the classifier's verdict meets the signals the
+  // dial was waiting on. Every other kind takes the door that cannot be given a reason.
+  if (kind === 'aborted') {
+    const abortReason = abortReasonOf(sources)
+    return new SafeFetchError(code, `${message} (${abortReason})`, 'aborted', {
+      cause: shape,
+      abortReason,
+    })
+  }
+  return new SafeFetchError(code, message, kind, { cause: shape })
 }
 
 /**
@@ -783,13 +826,78 @@ export function pinnedLookupAll(
   }) as LookupFunction
 }
 
-function combinedSignal(opts: SafeFetchOptions): AbortSignal | undefined {
+/**
+ * The signals a dial is waiting on, kept apart so an abort can be attributed afterwards.
+ *
+ * EGR-04's derivation rests on IDENTITY and not on inspecting the error: sol knows which signal
+ * object it created for `timeoutMs`, and the caller's is the one it was handed. A composed signal
+ * cannot answer "who fired" on its own, because `AbortSignal.any` propagates the reason and not the
+ * source, so the two members are carried separately to the throw site.
+ */
+export interface AbortSources {
+  /** The signal sol minted for `timeoutMs`, when the caller asked for one. */
+  readonly timeout: AbortSignal | undefined
+  /** The caller's own signal, which may itself be composed and may carry a disconnect. */
+  readonly caller: AbortSignal | undefined
+}
+
+function combinedSignal(opts: SafeFetchOptions): {
+  signal: AbortSignal | undefined
+  sources: AbortSources
+} {
   // Reuse the kernel's single composition point (utils/signals.ts) so safeFetch
   // and executeExtension never drift in how they compose caller + timeout signals.
-  return composeSignals([
-    opts.signal,
-    opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined,
-  ])
+  const timeout = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined
+  return {
+    signal: composeSignals([opts.signal, timeout]),
+    sources: { timeout, caller: opts.signal },
+  }
+}
+
+/**
+ * Who cut the request short, read off the signals rather than out of the error.
+ *
+ * ## THE ORDER IS A DECISION AND NOT AN ACCIDENT
+ *
+ * The timeout is asked first because it is the one source sol OWNS: it minted that signal, so an
+ * aborted timeout is a fact rather than an inference. Two signals aborting in the same tick is
+ * possible and unobservable, so a simultaneous abort is reported as the one sol can be certain
+ * about, which is stated here rather than discovered by somebody reading two incident reports.
+ *
+ * ## THE DISCONNECT IS IDENTIFIED BY CLASS
+ *
+ * `RequestDisconnected` is the reason {@link onRequestDisconnect} aborts with, so this reads an
+ * `instanceof` and never a message. The first version of that seam aborted with
+ * `new Error('client_disconnect')`, and attributing on that string would have been a control a
+ * reworded message deletes. It is checked on the CALLER's signal because that is where a host
+ * composes its disconnect latch in, and `AbortSignal.any` hands the reason through.
+ *
+ * ## AND `unknown` IS REACHED, which is why it is a member
+ *
+ * An `AbortError` can arrive from the socket layer with no signal of ours aborted at all. Reporting
+ * that as a timeout would be an absence folded into a measurement, which is EGR-04's own fail
+ * posture in its own words.
+ *
+ * ## EXPORTED SO IT CAN BE TESTED WITHOUT A SOCKET, which is this module's own precedent
+ *
+ * `connectionFailureReason` is exported for exactly this reason and says so: a branch that only a
+ * particular machine reaches is a branch no suite on another machine covers. The `unknown` arm is
+ * that branch here. Reaching it through `safeFetch` needs an abort raised with no signal of ours
+ * holding anything, which no test can construct through the public seam, so an arm that is real in
+ * production would have shipped with no witness at all, which is `06-isolation.md`'s ISO-04 shape
+ * read from the inside. Exporting the pure function is what makes the fourth member of the
+ * vocabulary assertable, and being exported it is public surface and documented as such rather
+ * than described as internal.
+ */
+export function abortReasonOf(sources: AbortSources | undefined): AbortReason {
+  if (sources === undefined) return 'unknown'
+  if (sources.timeout?.aborted === true) return 'timeout'
+  if (sources.caller?.aborted === true) {
+    return sources.caller.reason instanceof RequestDisconnected
+      ? 'client-disconnect'
+      : 'caller-signal'
+  }
+  return 'unknown'
 }
 
 /**
@@ -800,15 +908,22 @@ function combinedSignal(opts: SafeFetchOptions): AbortSignal | undefined {
  * `exactOptionalPropertyTypes` the compiler refuses `undefined` on `RequestInit`'s
  * optional members, so we omit them explicitly.
  */
-function nonPinnedInit(opts: SafeFetchOptions): RequestInit {
+function nonPinnedInit(opts: SafeFetchOptions): {
+  init: RequestInit
+  sources: AbortSources
+} {
   const init: RequestInit = { redirect: 'manual' }
   if (opts.method !== undefined) init.method = opts.method
   if (opts.headers !== undefined) init.headers = opts.headers
   const body = normalizeBody(opts.body)
   if (body !== undefined) init.body = body
-  const signal = combinedSignal(opts)
+  // The sources travel beside the init, because EGR-04's attribution happens in the CATCH and the
+  // composed signal cannot say which of its members fired. Returning a pair rather than reaching
+  // for `combinedSignal` a second time in the catch is the same argument this module makes about
+  // the ceiling: a value computed twice is a value that comes to differ.
+  const { signal, sources } = combinedSignal(opts)
   if (signal !== undefined) init.signal = signal
-  return init
+  return { init, sources }
 }
 
 /**
@@ -920,7 +1035,10 @@ async function declaredOriginFetch(url: string, opts: SafeFetchOptions): Promise
     // Isthmus; flaky resolution is not an intrusion signal. The transient kind is read off the
     // taxonomy's own row for a resolver failure rather than written as a literal, so this seam and
     // `classifyTransportFailure` cannot come to answer the same fact differently.
-    const kind: SafeFetchFailureKind =
+    // NARROWED TO THE KINDS THIS DOOR ADMITS, which is EGR-04's overload arriving at a caller.
+    // A refusal is never an abort, so the local says so and the compiler holds the constructor's
+    // first overload out of reach rather than the author remembering it does not apply.
+    const kind: Exclude<SafeFetchFailureKind, 'aborted'> =
       target === 'url_dns_failure' ? TRANSPORT_FAILURE_VERDICTS.dns_failure : 'refused'
     if (kind === 'refused') {
       emitIsthmusEvent('guard.outbound_fetch', { metadata: { reason: target } })
@@ -962,14 +1080,16 @@ async function trustedHostFetch(url: string, opts: SafeFetchOptions): Promise<Re
   // Not pinned (CDN/edge rotation must keep working), but still no auto-redirect
   // and a shared timeout. body is normalized so URLSearchParams works uniformly.
   // safe-fetch-ok: the one trusted-host fetch, host allowlisted + https-asserted above.
-  return classifiedFetch(url, nonPinnedInit(opts))
+  const { init, sources } = nonPinnedInit(opts)
+  return classifiedFetch(url, init, sources)
 }
 
 async function loopbackFetch(url: string, opts: SafeFetchOptions): Promise<Response> {
   // Explicit loopback escape hatch (test/dev in-process listeners). The target is
   // a trusted local listener, not an attacker-influenced host, so it is not
   // pinned. safe-fetch-ok: loopback opt-in, gated by the caller's policy flag.
-  return classifiedFetch(url, nonPinnedInit(opts))
+  const { init, sources } = nonPinnedInit(opts)
+  return classifiedFetch(url, init, sources)
 }
 
 /**
@@ -987,11 +1107,15 @@ async function loopbackFetch(url: string, opts: SafeFetchOptions): Promise<Respo
  * at one of them. There is no third caller and the function is private, so the choke is the
  * function rather than a rule about it.
  */
-async function classifiedFetch(url: string, init: RequestInit): Promise<Response> {
+async function classifiedFetch(
+  url: string,
+  init: RequestInit,
+  sources: AbortSources
+): Promise<Response> {
   try {
     return await fetch(url, init)
   } catch (error) {
-    throw asSafeFetchError(error, url)
+    throw asSafeFetchError(error, url, sources)
   }
 }
 
@@ -1014,13 +1138,14 @@ async function classifiedFetch(url: string, init: RequestInit): Promise<Response
  */
 function classifiedDial(
   url: string,
+  sources: AbortSources,
   dial: (resolve: (value: Response) => void, reject: (reason: unknown) => void) => void
 ): Promise<Response> {
   return new Promise<Response>((resolve, reject) => {
     try {
       dial(resolve, reject)
     } catch (error) {
-      reject(asSafeFetchError(error, url))
+      reject(asSafeFetchError(error, url, sources))
     }
   })
 }
@@ -1032,7 +1157,10 @@ async function pinnedFetch(url: string, opts: SafeFetchOptions): Promise<Respons
     // structural/security rejection that must not be retried. Only the
     // security rejections trip the Isthmus. A flaky DNS is not an intrusion
     // signal. Same derivation as the declared-origin path above, off the same row.
-    const kind: SafeFetchFailureKind =
+    // NARROWED TO THE KINDS THIS DOOR ADMITS, which is EGR-04's overload arriving at a caller.
+    // A refusal is never an abort, so the local says so and the compiler holds the constructor's
+    // first overload out of reach rather than the author remembering it does not apply.
+    const kind: Exclude<SafeFetchFailureKind, 'aborted'> =
       target === 'url_dns_failure' ? TRANSPORT_FAILURE_VERDICTS.dns_failure : 'refused'
     if (kind === 'refused') {
       emitIsthmusEvent('guard.outbound_fetch', { metadata: { reason: target } })
@@ -1086,10 +1214,10 @@ function pinnedRequest(
     'host': u.host,
   }
   const body = normalizeBody(opts.body)
-  const signal = combinedSignal(opts)
+  const { signal, sources } = combinedSignal(opts)
   const transport = https ? httpsRequest : httpRequest
 
-  return classifiedDial(u.href, (resolve, reject) => {
+  return classifiedDial(u.href, sources, (resolve, reject) => {
     const req = transport(
       {
         host: hostname,
@@ -1181,10 +1309,10 @@ function pinnedRequest(
         // arms above it carried one. The classifier is the same one the connect error uses, which
         // is the point: a mid-body reset and a failed dial are both `connection_reset` territory
         // and nothing about the phase they happen in changes the operator's next question.
-        res.on('error', (err) => reject(asSafeFetchError(err, u.href)))
+        res.on('error', (err) => reject(asSafeFetchError(err, u.href, sources)))
       }
     )
-    req.on('error', (err) => reject(asSafeFetchError(err, u.href)))
+    req.on('error', (err) => reject(asSafeFetchError(err, u.href, sources)))
     if (body !== undefined) req.write(body)
     req.end()
   })
