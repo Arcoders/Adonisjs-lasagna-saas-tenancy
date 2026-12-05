@@ -3,16 +3,52 @@ import { connectionCeiling } from './process_connection_budget.js'
 
 /**
  * The OPERATIONAL connection budget: how many connections the bulk/parallel
- * operational paths (the F1 migration worker pool, the F2 warm pool,
- * satellite-migration temp clones) may hold open at once.
+ * operational paths may hold open at once.
  *
  * Operational work is bursty and must never crowd out request-serving
  * connections, so the default is small. It is bounded [1, {@link
- * MAX_OPERATIONAL_CONNECTION_BUDGET}] at boot (via `numeric_config_fields`) and,
- * more importantly, clamped at RUNTIME to the absolute, unbypassable
- * `maxTenantConnectionsHardCeiling` (S2). That clamp is the real invariant: a
- * parallel/warm pool draws only from this budget, so it can never push the pool
- * past the ceiling, and the ceiling can never exhaust PostgreSQL.
+ * MAX_OPERATIONAL_CONNECTION_BUDGET}] at boot (via `numeric_config_fields`) and
+ * clamped at RUNTIME to the absolute, unbypassable
+ * `maxTenantConnectionsHardCeiling` (S2), through {@link connectionCeiling} and
+ * never off the config field, so the clamp follows the one answer the process
+ * has about its ceiling.
+ *
+ * **WHAT THIS BUDGET IS AND IS NOT, corrected by BGD-03's measurement of
+ * 2026-12-05, because the paragraph here claimed more than the mechanism
+ * delivers and a dishonest strong mechanism is worse than a weak one stated
+ * plainly.** It read that the bulk paths' "COMBINED open connections can never
+ * exceed the operational budget, even when a caller fans work out without its
+ * own clamp", and named three of them: the F1 migration worker pool, the F2 warm
+ * pool and satellite-migration temp clones. Measured, this budget is consumed in
+ * THREE different shapes across four call sites, only one of which is the
+ * process-wide bound the sentence promised, and the third name on that list is
+ * not a third path at all: a satellite's per-tenant migration directories are
+ * handed to the SAME runner by `commands/tenant_migrate.ts`, so they are the
+ * first path with a longer directory list.
+ *
+ *  - A PERMIT, process-wide. `isolation/unpublished/tenant_migration_runner.ts`
+ *    wraps its work in {@link runWithinOperationalBudget}, so every holder counts
+ *    against every other holder. This is the only shape the sentence described.
+ *  - A WIDTH, local. `isolation/unpublished/warm_pool_service.ts` reads the
+ *    NUMBER and passes it to `mapWithConcurrency`. It takes no permit, so two
+ *    bounded fan-outs running at once can hold twice the budget between them,
+ *    which is exactly the case the old sentence said could not arise.
+ *  - A CLAMP on an operator's flag, local. `commands/run_tenant_migrations.ts`
+ *    and `commands/tenant_heal.ts` pass `--concurrency` through
+ *    {@link resolveMigrationConcurrency}, which bounds it into `[1, budget]`.
+ *    Each unit of their fan-out then takes a permit through the runner above, so
+ *    this shape composes with the first one rather than escaping it.
+ *
+ * The one real gap is the second shape, and in practice it does not overlap the
+ * first: warming is awaited in a `starting` hook before the server listens, while
+ * a bulk migration runs from a command. That is an argument about today's call
+ * sites and not a property of this module, which is why it is written here rather
+ * than asserted away. **The bound that actually holds for all three is
+ * `connect()`'s ceiling check**, which refuses with
+ * `TenantConnectionLimitException` whoever asks, and that is what keeps the
+ * process from exhausting PostgreSQL. This budget is a politeness bound on burst
+ * width, held per holder. `scripts/check-tick-fanout-derived.mjs` is what keeps
+ * the reader set from growing a fourth call site without a decision.
  */
 export const DEFAULT_OPERATIONAL_CONNECTION_BUDGET = 4
 
@@ -41,10 +77,12 @@ export function resolveOperationalConnectionBudget(): number {
   return Math.max(1, effective)
 }
 
-// FIFO counting semaphore state, process-wide. Bulk/parallel operational paths
-// that each open a real connection run inside runWithinOperationalBudget, so
-// their COMBINED open connections can never exceed the operational budget (itself
-// clamped to the ceiling), even when a caller fans work out without its own clamp.
+// FIFO counting semaphore state, process-wide. The PERMIT HOLDERS' combined open
+// connections can never exceed the operational budget (itself clamped to the
+// ceiling); a caller that reads the budget as a local width instead holds its own
+// share beside theirs, which the module docblock measures and names. So this is a
+// bound over `runWithinOperationalBudget`'s callers and not over every path that
+// has read the number.
 let permitsInUse = 0
 const waiters: Array<() => void> = []
 

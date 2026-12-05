@@ -73,6 +73,68 @@ export const REGISTER = [
       'the suite, because dropping a union member is a type error and `tsx` does not check types',
   },
   {
+    file: 'check-tick-fanout-derived.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    why:
+      "BGD-03's scan, and the invariant's named subject DOES NOT EXIST, which is the measurement " +
+      'this gate rests on. It asked that the scheduler fan-out be bounded by a number computed from ' +
+      'the connection ceiling "not configured independently", and measured on 2026-12-05 there is no ' +
+      'such number and no such connection: `TenantSchedule` declares nine fields and not one is a ' +
+      'width, and `runTick` fans out through `repo.each`, awaiting each callback, so its width is ONE ' +
+      'while each iteration only `queue.dispatch`es. The per-tenant connection belongs to whichever ' +
+      "worker claims the job, under the host's own `queue:work` concurrency, which is not sol's " +
+      'number to derive. So rules 1 and 2 hold the ABSENCE, a width on the schedule type over seven ' +
+      'spellings and a connection-opening call inside the tick, and rule 4 holds the derivation that ' +
+      'does exist for the paths that open connections, the clamp reaching the ceiling through ' +
+      '`connectionCeiling()` rather than off `maxTenantConnectionsHardCeiling`. **RULE 3 EXISTS ' +
+      'BECAUSE A COMMENT WAS FALSE**: the semaphore claimed the bulk paths\' combined connections can ' +
+      'never exceed the budget "even when a caller fans work out without its own clamp", and there ' +
+      'are three CONSUMPTION SHAPES over four call sites, only one of them the process-wide bound. ' +
+      'The migration runner takes a permit, the warm pool reads the number as a local ' +
+      '`mapWithConcurrency` width and takes none, and two commands clamp an operator flag whose ' +
+      'units take permits anyway. So every call site is a declared row carrying its shape, in both ' +
+      'directions. **AND THAT RULE WAS INERT ON ITS FIRST RUN, which its own campaign found**: ' +
+      "mutant 6 of `_evidence/round-2026-12-04/kill-bgd03-bgd04-mutants.mjs` adds a fifth consumer " +
+      'in a NEW module and SURVIVED, because the real corpus was a list of seven named files and the ' +
+      'gate never opened it, while the self-test case for exactly that violation passed the whole ' +
+      'time, since a self-test hands `validate` whatever corpus it likes. The corpus is the whole of ' +
+      '`packages/sol/src` now and two cases assert the SUBJECT rather than a violation. What it ' +
+      'cannot do: tell whether two permit-less fan-outs actually overlap at runtime, which is a fact ' +
+      'about call sites and is why the module states it in prose instead of claiming it away. 24 ' +
+      'self-test cases',
+  },
+  {
+    file: 'check-queue-stays-lazy.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    why:
+      "BGD-04's direct assertion, which exists because the spec that block named does not. BGD-04 is " +
+      'one of the three DEFERRALS and so is not guard debt, but its mechanism said ' +
+      '`jobs_lazy_import_queue.spec.ts` "stays as the direct assertion" and **there is no such file ' +
+      'anywhere in this tree and it was never carried**, which is the second phantom spec of wave 9 ' +
+      "after HLT-01's. A deferral may defer a mechanism; it cannot defer to a witness that does not " +
+      'exist. The statement itself is TRUE of the tree, so nothing is repaired: `bullmq` is named by ' +
+      'one module, its top-level import is `import type`, which the compiler erases, and the ' +
+      'constructor comes from a memoized `import(\'bullmq\').then(...).catch(() => null)`. What had no ' +
+      'mechanism is that it STAYS that way, and every way it stops is a one-token edit that compiles: ' +
+      'dropping `type`, adding a second importer, letting the contract name the library. The ' +
+      'laziness is load-bearing because the peer is OPTIONAL, so an eager import turns the published ' +
+      'queue binding into a module that throws on a host which dispatches no jobs, taking its whole ' +
+      "entry with it, which is EGR-06's class in this same wave. **ITS SUBJECT IS THE BARE SPECIFIER " +
+      'AND NOT THE STRING, which the real package refuted on the first run**: `observability/queue.ts` ' +
+      "imports `'../adapters/queue_bullmq.js'`, sol's own module, whose FILENAME contains the " +
+      'library name, so a substring test reported the one legitimate consumer of the adapter as a ' +
+      'second importer of the peer. That is the spelling-instead-of-a-rule class two of D4\'s guards ' +
+      'were measured on, arriving from the direction where the spelling is a path, and the quotes are ' +
+      'what make it exact. Rule 4 holds that the contract module imports NOTHING AT ALL rather than ' +
+      "nothing from bullmq, because CTR-02's empty graph is what lets a host typecheck against the " +
+      'queue with no peer installed. 15 self-test cases, and two mutants in ' +
+      '`_evidence/round-2026-12-04/kill-bgd03-bgd04-mutants.mjs`',
+  },
+  {
     file: 'check-entry-kind-reaches-sinks.mjs',
     state: ACTIVE,
     selfTest: true,

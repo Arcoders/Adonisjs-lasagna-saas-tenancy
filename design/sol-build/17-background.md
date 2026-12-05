@@ -166,36 +166,91 @@ section is about, and the fix is that the absence now has a gate instead of a pa
 
 **BGD-03. Scheduled tick concurrency is derived from the connection ceiling.**
 
-*Statement.* The scheduler's per-tenant fan-out is bounded by a number computed from the isolation
-driver's connection ceiling, not configured independently.
+*Statement.* **There is no independently configured tick fan-out, and the bulk paths that do open
+per-tenant connections take their width from the connection ceiling rather than from a second
+number.** `TenantSchedule` declares no width, the tick's fan-out is serial and dispatch-only, and
+`resolveOperationalConnectionBudget` reaches the ceiling through `connectionCeiling()`.
+
+**THE SENTENCE THIS REPLACES NAMED A SUBJECT THAT DOES NOT EXIST**, which is why the statement moved
+and no code did. It read that "the scheduler's per-tenant fan-out is bounded by a number computed
+from the isolation driver's connection ceiling, not configured independently", and measured on
+2026-12-05 the scheduler has no such number and opens no such connection. `TenantSchedule` declares
+nine fields and not one of them is a width, so there is nothing to configure independently and the
+two-numbers-that-must-agree condition cannot arise. `TenantSchedulerService.runTick` fans out
+through `repo.each`, awaiting each callback, so its width is ONE, and each iteration calls
+`queue.dispatch`, which enqueues: the per-tenant database connection is opened later by whichever
+worker claims the job, under the host's own `queue:work` concurrency, which is not sol's number to
+derive. Section 6 was right to record that this invariant "may be solving a problem that does not
+occur"; what it could not know is that the problem has no subject rather than a low frequency.
 
 *Altitude.* Replaces two numbers that must agree and are configured separately, which is the
 condition for them to disagree.
 
-*Mechanism.* Boot-time derivation, `00-foundation.md`'s seventh construct. The scheduler reads the
-ceiling rather than taking its own bound.
+*Mechanism.* The absence of a width on the schedule type, plus the boot-time derivation
+`00-foundation.md`'s seventh construct asks for, which already exists for the paths that do open
+connections: `isolation/unpublished/operational_budget.ts` clamps the configured budget through
+`connectionCeiling()` and not off `maxTenantConnectionsHardCeiling`, so the clamp follows the one
+answer the process has about its ceiling rather than becoming a second opinion.
 
-*Why the pattern becomes inexpressible.* A tick fan-out exceeding the pool is unconfigurable, because
-the fan-out is computed from the pool.
+*Why the pattern becomes inexpressible.* A tick fan-out exceeding the pool is unconfigurable,
+because there is no fan-out to configure and the tick opens no connection.
 
-*Fail posture.* Fail-closed: the fan-out is capped, and ticks queue rather than opening connections
-that will be evicted mid-work.
+*Fail posture.* Fail-closed, and the fail-closed thing is not this invariant's: `connect()` refuses
+with `TenantConnectionLimitException` at the absolute ceiling whoever asks, which is what actually
+bounds every bulk path. The budget above is a politeness bound on burst width, held per permit
+holder, and its module says so in those words.
 
-*Mutant.* Configure a small ceiling and assert the fan-out drops with it.
+*Mutant.* Add a `concurrency` field to `TenantSchedule` and assert the guard goes red; and put a
+connection-opening call inside `runTick`, which is the edit that would make this invariant have a
+subject again.
 
-*Additive or breaking.* Breaking for a host that configured a fan-out.
+*Guard.* `scripts/check-tick-fanout-derived.mjs`. Rule 1 refuses a width on the schedule type over
+seven spellings, rule 2 refuses a connection-opening call inside `runTick` while requiring that it
+still dispatches, rule 3 holds every call site of the operational budget as a declared row carrying
+its CONSUMPTION SHAPE in both directions, and rule 4 holds the clamp's indirection through
+`connectionCeiling()`.
+
+*Additive or breaking.* **Neither, which inverts the verdict this field carried.** It read "breaking
+for a host that configured a fan-out", and no host can have configured one: the field has never
+existed on `TenantSchedule`, so the breaking change this field priced has no population.
+
+*What landing it measured, 2026-12-05, and it is a claim rather than a defect.* Rule 3 exists
+because the semaphore's own comment was false. It said the bulk paths' combined open connections
+"can never exceed the operational budget, even when a caller fans work out without its own clamp",
+and named three paths. There are three CONSUMPTION SHAPES over four call sites and only one is the
+process-wide bound: `tenant_migration_runner.ts` takes a permit; `warm_pool_service.ts` reads the
+NUMBER and uses it as a local `mapWithConcurrency` width, taking no permit; and
+`run_tenant_migrations.ts` and `tenant_heal.ts` clamp an operator's `--concurrency` flag into
+`[1, budget]`, whose units then take permits anyway and so compose with the first. Two permit-less
+fan-outs hold twice the budget between them, which is exactly the case that sentence said could not
+arise. The third name on its list was not a third path at all: a satellite's per-tenant migration
+directories are handed to the SAME runner by `commands/tenant_migrate.ts`. **The repair is the
+module saying what it holds**, because the absolute bound that does hold for all three is
+`connect()`'s ceiling check, and an honest weak mechanism is usable where a dishonest strong one is
+how the old corpus got here. In practice the two do not overlap, since warming is awaited in a
+`starting` hook before the server listens while a bulk migration runs from a command, and that is
+an argument about today's call sites which is now written down rather than asserted away.
 
 **BGD-04. The queue stays lazily imported.**
 
-*Statement.* Unchanged from today. `jobs_lazy_import_queue.spec.ts` carries across, and
-`12-contracts.md`'s CTR-02 puts sol's own queue contract in front of `bullmq`, so the laziness becomes
-structural rather than conventional.
+*Statement.* Unchanged from today, and measured true on 2026-12-05: `bullmq` is named by exactly one
+module, `adapters/queue_bullmq.ts`, its top-level import is `import type`, which the compiler
+erases, and the constructor is reached through a memoized
+`import('bullmq').then((m) => m.Queue ?? null).catch(() => null)`. `12-contracts.md`'s CTR-02 puts
+sol's own queue contract in front of the library, so the laziness is structural rather than
+conventional.
+
+**WHAT THIS STATEMENT USED TO REST ON DOES NOT EXIST.** It said `jobs_lazy_import_queue.spec.ts`
+"carries across", and the `Mechanism` field below said that spec "stays as the direct assertion".
+**There is no such file anywhere in this tree and it was never carried**, which is the second time in
+wave 9 that a block rested on a named spec that is not here, HLT-01's being the first. A deferral may
+defer a mechanism; it cannot defer to a witness that does not exist, so the direct assertion is now a
+scan.
 
 *Altitude.* None. Recorded so no wave proposes eager imports for convenience.
 
-*Mechanism.* See `12-contracts.md`. CTR-02's two-file split makes the adapter the only importer, and ABI-03's
-golden scan fails when a `bullmq` identifier reaches a published signature. The existing spec stays as
-the direct assertion.
+*Mechanism.* See `12-contracts.md`. CTR-02's two-file split makes the adapter the only importer, and
+ABI-03's golden scan fails when a `bullmq` identifier reaches a published signature.
 
 *Why the pattern becomes inexpressible.* After CTR-02 there is no eager import to add, because the
 contract module imports nothing and the adapter is loaded through `import()`.
@@ -203,8 +258,22 @@ contract module imports nothing and the adapter is loaded through `import()`.
 *Fail posture.* See `12-contracts.md`: `TenantQueue` is the one fail-closed contract of the four, and
 it fails at the first `dispatch()` rather than at boot.
 
-*Mutant.* Add a top-level `import { Queue } from 'bullmq'` to the contract module: the existing spec
-goes red and the golden scan goes red, which is the null-mutant control that both halves work.
+*Mutant.* Add a top-level `import { Queue } from 'bullmq'` to the contract module: the golden scan
+goes red and so does the guard below, which is the null-mutant control that both halves work. And
+the cheaper one, which is the edit a reviewer actually makes: drop the word `type` from the
+adapter's own import, one token, which compiles and ships and turns a missing optional peer from a
+refusal at the first `dispatch()` into a failure at import.
+
+*Guard.* `scripts/check-queue-stays-lazy.mjs`, because the spec this block named does not exist.
+One module names the library, every top-level `from 'bullmq'` is an `import type`, a dynamic
+`import('bullmq')` is present so the rule cannot pass over an adapter that stopped reaching the
+library at all, and the contract module's import graph is EMPTY, which is what lets a host
+typecheck against the queue with no peer installed. **Its subject is the bare SPECIFIER and not the
+string**, which the real package refuted on the first run: `observability/queue.ts` imports
+`'../adapters/queue_bullmq.js'`, sol's own module, whose filename contains the library's name, so a
+substring test reported the one legitimate consumer of the adapter as a second importer of the
+peer. That is the spelling-instead-of-a-rule class the AI rebuild's tools rail measured in two
+guards of its own, reached from the direction where the spelling is a path.
 
 *Additive or breaking.* Neither.
 
@@ -235,9 +304,21 @@ BGD-03 independently.
 - **Gap four is a reading with no measurement.** No tick concurrency was compared against any pool
   ceiling, and BGD-03 may be solving a problem that does not occur. It is included because the two numbers
   exist independently, which is the condition, not because a collision was observed.
+  **MEASURED ON 2026-12-05 AND THE HEDGE WAS TOO GENEROUS TO ITSELF: the two numbers do not exist.**
+  `TenantSchedule` declares no width, so there is no tick concurrency to compare against anything,
+  and `runTick` is serial and dispatch-only, so it holds no connection to compare. What the
+  measurement did find is a different gap one layer down, in the operational budget's own claim
+  about itself, and BGD-03's closing paragraph carries it.
 - **BGD-02's claim about the queue's current retry behaviour is read** from the job base class, not
   observed by watching a job dead-letter.
-- Nothing here was verified by planting a mutant.
+  **AND THE CLAIM UNDER IT WAS REFUTED ON 2026-12-05**: permanence does not come from the code, so
+  the construct that reading was in service of cannot exist. BGD-02's own block carries the six
+  assignments and the one code they share. The retry behaviour is now observed, by a case in
+  `behavior_lifecycle_door.spec.ts` that a mutant is watched failing against.
+- Nothing here was verified by planting a mutant. **That is no longer true of the four invariants
+  above**: BGD-01 and BGD-02 landed with eleven mutants over two campaigns on 2026-12-05, and
+  BGD-03 and BGD-04 with their own. It is left in place because it is what this document knew when
+  it was written, and because the four paragraphs it governs were right to say so.
 
 ## 7. Open decisions owned by the user
 

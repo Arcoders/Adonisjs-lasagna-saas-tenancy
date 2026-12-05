@@ -107,9 +107,13 @@ export const DRY_RUN = '--dry-run'
  * two of its three sinks sit inside a call needing a booted application, and 34 with BGD-02's,
  * whose mutants 2 and 3 are the constructs the invariant specified before measurement refuted
  * them: a gate holding an ABSENCE needs its plants more than one holding a mechanism, because
- * nothing else in the tree would notice the construct arriving.
+ * nothing else in the tree would notice the construct arriving. 35 with BGD-03's and BGD-04's,
+ * which is the first campaign here whose every arm answers to a GATE and whose null arm is the one
+ * place the suite is consulted, because both invariants govern DECLARATIONS and a declaration is
+ * not a behaviour. It is also the campaign that found its own gate inert, which is the argument for
+ * these files in one line.
  */
-export const CAMPAIGN_FLOOR = 34
+export const CAMPAIGN_FLOOR = 35
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -213,6 +217,13 @@ export const POSTURE = {
   // and the plants are what make the refutation falsifiable. Mutant 4 is the one that paid for
   // itself immediately, finding the rule's first version inert against the exact edit it names.
   'round-2026-12-04/kill-bgd02-mutants.mjs': 'tree',
+  // BGD-03's and BGD-04's, wave 9. `tree`, six files PLUS ONE CREATION, which is new here: mutant 6
+  // adds a module rather than editing one, so the restore handler unlinks it instead of rewriting
+  // it, because a plant that adds a file leaves one behind and every later run in the campaign
+  // would carry it. Every arm answers to a gate and each mutant's report names the OTHER gate's
+  // verdict too, so a death by something wider than its own rule is visible, which is wave 8's
+  // read-the-label-before-the-oracle finding applied to a campaign with two.
+  'round-2026-12-04/kill-bgd03-bgd04-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */
