@@ -69,9 +69,47 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**THE STATE OF THE BUILD, 2026-12-04. SOL'S WAVE 8 IS CLOSED AND THE AUDIT FLOOR IS THE WORK IT
+**THE STATE OF THE BUILD, 2026-12-05. SOL'S WAVE 9 IS CLOSED AND THE EGRESS FLOOR IS THE WORK IT
 DID.** Nothing is pushed and this repository has no remote. Read
-`design/sol-build/WAVE-8-2026-12-04-the-audit-floor.md` first; it is the state of the build.
+`design/sol-build/WAVE-9-2026-12-05-the-egress-floor.md` first; it is the state of the build.
+Fourteen commits from `a100db4` to `2dd23eb` close all sixteen invariants of `15-egress.md`,
+`16-health-doctor.md` and `17-background.md`, plus five escapes, F38, F97, F99, F117 and a fifth no
+document names, `SafeFetchError`'s `kind` default. **WHAT WAVE 9 WAS FOR, IN ONE LINE, AND IT IS THE
+ONE THING TO CARRY INTO WAVE 10**: six of its sixteen invariants had their statement ALREADY
+SATISFIED, by wave 2's carry or by a wave-3 invariant that needed the same thing for its own
+reasons, under an acceptance line that was FALSE on the day it was written. So the gap was the
+mechanism and not the behaviour, and writing the repair first produces a diff that changes nothing
+and a guard nobody has watched fail. Three shipped defects were found anyway, all three in the
+health surface: the doctor answered `ok` with zero totals when every check threw, `/readyz` reported
+`read_replicas: pass` on a host with no replicas and said so in a comment, and the verdict line
+printed a green `OK` beside an exit code of 1. **WHAT IS NEXT IS WAVE 10**, 62 `departs` rows over
+seven packages plus WRM-01's deletion and the compliance consumer of WRM-05's reader; waves 11 and 12
+cannot be done in this tree.
+
+**CADENCE AT THE WAVE 9 CLOSE**, measured 2026-12-05 and run as ONE script after the last edit:
+`lint`, `knip:deps`, `build:all` and `typecheck` clean over five packages, `gate -- sol` clean,
+`npm run check` at **142 guards** with the one red by declared debt and exit 0, **36** awaited and 22
+with no `--self-test` of their own, sol at its declared floor of five over **1250** tests with the
+five printed by name, `npm run test:integration` at **18 of 18** against PostgreSQL 17.3,
+`npm run test:satellites` at **11 + 14 + 37 + 3201**, the **32 goldens**, all **19** design gates,
+`check-stubs-render.mjs` over 14 sol stubs and 12 AI ones, `check-mutant-campaigns.mjs` at **35 and
+35**, `check-worktree-eol.mjs` over **2130** tracked files, and both carry gates against the frozen
+monorepo at `e861abd`. `anchor-debt.json` holds **16** rows, `wave-edits.json` **125**, the anchor
+floor is **35** and `CAMPAIGN_FLOOR` is **35**. The declared-gap list is **48**, of which 39 are
+`guard`.
+
+**AND THE ONE NON-ZERO EXIT IN THAT RUN IS `npm test`, WHICH IS CORRECT AND IS WHY A FLOOR IS READ
+BY NAME AND NEVER BY EXIT CODE.** The suite exits 1 on every run because five of its failures are
+deliberate, so a script reading that code as a verdict reports a clean wave as red and a deleted
+guarantee tier as green, which is a probe this repository actually wrote in November. Wave 9 also
+committed **thirteen campaigns** where wave 8 committed none, which was the explicit ask of wave 8's
+section F, and two of them are findings rather than confirmations: a mutant SURVIVED and proved its
+own gate inert, because the gate's real corpus was a list of files it never opened while the
+self-test for that exact violation passed throughout.
+
+**THE WAVE 8 PARAGRAPHS BELOW ARE KEPT FOR THEIR ARGUMENTS.** Read
+`design/sol-build/WAVE-8-2026-12-04-the-audit-floor.md` second; it was the state of the build until
+2026-12-05.
 Nineteen commits from `c19ca27` to `5081cd3` land all eleven invariants of `13-audit-worm.md`, the
 integration tier, six new guards and WRM-10's backfill, and the close on 2026-12-04 lands the record.
 **WRM-01's DELETION half is not in this wave and is not deferred by it**: the user routed it to wave
@@ -106,10 +144,17 @@ failing **29 of its 37 cases since wave 5's own close**, because its fixtures de
 REAL run stayed green the whole time. **Nothing in the cadence runs a guard's own `--self-test`**, and
 that is now measured twice in one wave, once in `scripts/` and once in a design gate.
 
-**WHAT IS NEXT IS SOL'S OWN WAVES 9 AND 10.** Wave 9 is sixteen invariants over three documents,
-eight EGR, four HLT and four BGD, less the byte ceiling of EGR-01 and EGR-02 that fell during the AI
-satellite's phase B; EGR-06 is the one wave 8 kept running into, since a module that throws `booted`
-in a bare process is why no spec here has ever run an ace command. Wave 10 is 62 `departs` rows over
+**THIS PARAGRAPH WAS WAVE 8's VIEW OF WAVE 9 AND IS KEPT BECAUSE OF WHAT IT GOT RIGHT AND WRONG.**
+It read: wave 9 is sixteen invariants over three documents, eight EGR, four HLT and four BGD, less
+the byte ceiling of EGR-01 and EGR-02 that fell during the AI satellite's phase B; EGR-06 is the one
+wave 8 kept running into, since a module that throws `booted` in a bare process is why no spec here
+has ever run an ace command. The count and the layering were exact. **What it could not see is that
+six of those sixteen were already satisfied**, which is the finding at the top of this file, and that
+EGR-06 would close with ZERO exceptions, the `/commands` hatch deleted by the user's decision of
+2026-12-04. Its last clause is still live and is now a decision rather than an obstacle: EGR-06
+removed the module-level `booted` throw, so what stands between this repository and a spec that runs
+an ace command is the HARNESS and no longer the modules, and three of wave 9's mutants answer to a
+gate for exactly that reason. Wave 10 is 62 `departs` rows over
 seven packages plus WRM-01's deletion and the compliance consumer of WRM-05's reader. Waves 11 and 12
 cannot be done in this tree. Nothing should be pushed without the user's word.
 
@@ -946,13 +991,26 @@ them, so a module a scanner imports from outside `_evidence/` is tested or the f
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
 2026-09-27 no register ran it.
 
-**THE ENUMERATION BELOW NAMES 28 OF THE 130 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
-Measured on 2026-12-04: `npm run check` runs 130, where this line said 124 on 2026-12-01 and 86 on
-2026-11-21, which is the gap widening by exactly the amount the file's opening section predicts. The
-six newest are wave 8's, `check-no-bare-sqlstate.mjs`, `check-no-audit-forks.mjs`,
+**THE ENUMERATION BELOW NAMES 28 OF THE 142 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
+Measured on 2026-12-05: `npm run check` runs 142, where this line said 130 on 2026-12-04, 124 on
+2026-12-01 and 86 on 2026-11-21, which is the gap widening by exactly the amount the file's opening
+section predicts. The twelve newest are wave 9's and their lessons are in
+`WAVE-9-2026-12-05-the-egress-floor.md` section E; the four worth naming here are
+`check-entry-kind-reaches-sinks.mjs`, `check-one-permanence-vocabulary.mjs`,
+`check-tick-fanout-derived.mjs` and `check-queue-stays-lazy.mjs`, because two of them were WRONG
+FIRST in ways that read as covered: one keyed on the string `bullmq` where the rule is about a
+specifier, so `observability/queue.ts` importing sol's own `queue_bullmq.js` was reported as a second
+importer of an optional peer, and the other's rule 3 was INERT because its real corpus was a list of
+seven named files it never opened, which its own campaign found by a mutant SURVIVING while the
+self-test case for that exact violation passed throughout. Before wave 9, the
+six newest were wave 8's, `check-no-bare-sqlstate.mjs`, `check-no-audit-forks.mjs`,
 `check-no-trigger-catalog-query-outside-reader.mjs`, `check-worm-writer-scope-seam.mjs`,
 `check-audit-append-single-route.mjs` and `check-worktree-eol.mjs`, and each one's lesson is in
-`WAVE-8-2026-12-04-the-audit-floor.md` section E rather than here. Three of the ones named below are
+`WAVE-8-2026-12-04-the-audit-floor.md` section E rather than here. **AND `scripts/` IS NOT
+PRETTIER-OWNED, which wave 9 measured by breaking it**: all 142 files there are prettier-red at
+`HEAD`, `check.mjs` included, and `npm run lint` is `eslint packages`, so a `prettier --write` on a
+tracked guard reformats committed code nobody asked about. It buried two content edits in 161 lines
+of churn, and the repair was restoring both files to their `HEAD` bytes and re-applying the edits. Three of the ones named below are
 wave 5's; the rest is the AI rebuild's rails, which land a scan or two each. **AND A ROW'S OWN
 `N self-test cases` IS A HAND-WRITTEN NUMBER BESIDE ONE THE GUARD PRINTS**, which nothing compares:
 three were wrong at the wave 8 close and were corrected there, so read the row for the argument and

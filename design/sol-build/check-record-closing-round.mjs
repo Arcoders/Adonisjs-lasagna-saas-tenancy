@@ -134,6 +134,24 @@ export const PROVENANCE_WINDOW = 400
  */
 export const NO_CLOSING_ROUND = [
   {
+    record: 'WAVE-9-2026-12-05-the-egress-floor.md',
+    reason:
+      'THE THIRD ROW HERE FOR A REASON OTHER THAN PREDATING THE RULE, under the same standing ' +
+      'decision of 2026-11-07 the two rows below it record, and its own section F says so rather ' +
+      'than leaving it to this field. **WHAT A READER SHOULD WEIGH IS THAT THIS SUBSTITUTE IS ' +
+      "STRONGER THAN WAVE 8's IN THE ONE WAY THAT WAVE'S OWN RECORD CALLED ITSELF WEAK.** Wave 8 " +
+      'committed NO campaign and counted sixty-five plants in its commit messages, so for those ' +
+      'sixty-five measurements the evidence was a message. Wave 9 commits THIRTEEN campaigns and ' +
+      'takes CAMPAIGN_FLOOR from 22 to 35, so every plant in its record is one a reader can re-run ' +
+      'with `--only N`, and two of them are findings rather than confirmations: mutant 6 of ' +
+      '`kill-bgd03-bgd04-mutants.mjs` SURVIVED and proved its own gate inert, and the null arm of ' +
+      "`kill-hlt02-mutants.mjs` went red on this repository's documented floor flake. That was the " +
+      "explicit lesson of wave 8's section F and it is the one thing in this close done because the " +
+      'previous record asked for it. What is still missing is a reader: sixteen invariants, five ' +
+      'escapes and three shipped defects rest on a witness and a dead mutant each, not on a lens. A ' +
+      'later wave that sits a round over wave 9 deletes this row',
+  },
+  {
     record: 'WAVE-8-2026-12-04-the-audit-floor.md',
     reason:
       'THE SECOND ROW HERE FOR A REASON OTHER THAN PREDATING THE RULE, under the same standing ' +

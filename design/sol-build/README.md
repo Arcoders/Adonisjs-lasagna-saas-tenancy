@@ -49,8 +49,16 @@ have shown it.
 The dated records sit beside the documents and are read after them, newest last, and each one
 corrects the one before it in at least one place. There is no count here on purpose: it was six for
 long enough to be wrong by four, and `check-record-closing-round.mjs` prints how many there are on
-every run. **The newest, `DECISION-2026-09-29-carry-rows.md`, is the one to read first if you are about to
-execute**: it takes the 368 rows of `CARRY-MANIFEST.md` against a layout it had to correct first, and every
+every run. **The newest is `WAVE-9-2026-12-05-the-egress-floor.md` and it is the one to read first if
+you are about to execute**: it closes `15-egress.md`, `16-health-doctor.md` and `17-background.md`,
+and its section A carries the one finding a reader needs before touching wave 10, that six of
+sixteen invariants had their statement ALREADY SATISFIED with an acceptance line that was false on
+the day it was written. **AND THIS SENTENCE NAMED A SEPTEMBER RECORD AS THE NEWEST UNTIL
+2026-12-05**, through nine wave records, which is the second time this one paragraph has gone stale
+in exactly the way it admits to below and the reason the next person to add a record should edit it
+here rather than trust it. Below the wave records,
+`DECISION-2026-09-29-carry-rows.md` takes the 368 rows of `CARRY-MANIFEST.md` against a layout it
+had to correct first, and every
 `rewritten` row names why. Below it, `HARDENING-2026-09-29-crosswalk-destinations.md` repairs the crosswalk
 the rows are judged against, and `HARDENING-2026-09-28-demand-census.md` and
 `HARDENING-2026-09-27-census-provenance.md` re-derive the demand census and pin every census to the
