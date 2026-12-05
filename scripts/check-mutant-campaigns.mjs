@@ -99,9 +99,10 @@ export const DRY_RUN = '--dry-run'
  * and 26 with EGR-04's, which reads BOTH oracles for the one mutant two controls cover, and 27
  * with EGR-06's, which REBUILDS as part of each plant because its gate judges `build/`, and 28
  * with EGR-05's, which runs two oracles and expects its null arm green in both, and 29 with
- * EGR-07's and EGR-08's, which run the same pair over the advisory allocator.
+ * EGR-07's and EGR-08's, which run the same pair over the advisory allocator, and 30 with
+ * HLT-01's and HLT-03's, whose fifth mutant answers to a gate because no spec can reach a command.
  */
-export const CAMPAIGN_FLOOR = 29
+export const CAMPAIGN_FLOOR = 30
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -175,6 +176,11 @@ export const POSTURE = {
   // template literal and a cast into the brand change no behaviour any spec can observe, while
   // the transition's ORDER, the boot assertion and the session release are behaviour.
   'round-2026-12-04/kill-egr07-egr08-mutants.mjs': 'tree',
+  // HLT-01's and HLT-03's, wave 9. `tree`, four files. Its fifth mutant is planted against
+  // `check-health-exit-codes.mjs` rather than the suite, because an ace command resolves its
+  // services from the container and the unit tier has no application: the shape HLT-03 deleted at
+  // seven sites is reachable by no spec in this repository.
+  'round-2026-12-04/kill-hlt01-hlt03-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */

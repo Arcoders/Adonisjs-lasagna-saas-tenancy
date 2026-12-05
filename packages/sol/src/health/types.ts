@@ -145,13 +145,84 @@ export interface DoctorRunOptions {
 }
 
 /**
- * The tri-state verdict of a whole doctor run, mirroring `/readyz`: `ok` (nothing
- * to act on), `degraded` (one or more tenant-scoped errors, but the platform is
- * healthy), or `fail` (at least one platform-scoped error). It is what lets
- * `/admin/health/report` answer 200-degraded for a lone tenant's problem and
- * reserve 503 for genuine infrastructure failure.
+ * What a health or diagnosis run concluded, as ONE closed vocabulary.
+ *
+ * ## HLT-01 AND HLT-03, AND THE SECOND MAPPING THEY DELETE IS NOT WHERE THE DOCUMENT SAID
+ *
+ * HLT-03's altitude is "a second, independent mapping from health to an outcome, which is how the
+ * command and the probe came to disagree", and it names `health:check` as the command. **Measured
+ * 2026-12-05: that command is a SUPPLY-CHAIN audit.** `lasagna:health-check` runs `npm audit` and
+ * flags native addons and install scripts; it never reads `HealthService` at all, and the frozen
+ * monorepo's copy is the same file. The inventory's claim about its exit code, which
+ * `16-health-doctor.md` gap three carries as "read from the inventory, not re-observed", is about a
+ * command whose name matched.
+ *
+ * The second mapping is real and it was in the DOCTOR. `DoctorRunStatus` was declared separately as
+ * `'ok' | 'degraded' | 'fail'` with a docblock saying it mirrors `/readyz`, two vocabularies over
+ * one axis with nothing holding them level, and SEVEN sites in `tenant_doctor.ts` and
+ * `plugin_doctor.ts` derived an exit code from `totals.error > 0` without reading that status at
+ * all. So the aggregate a run computed and the number an operator's CI read were two answers to one
+ * question.
+ *
+ * ## `unconfigured` IS THE MEMBER, AND IT CLOSES THE SAME DEFECT IN TWO PLACES
+ *
+ * `HealthService.readiness()` had `total === 0 ||` in the branch that answers `ok`, so a process
+ * that registered no checks, or whose registration failed at boot, served 200 from `/readyz` and a
+ * load balancer routed traffic to it. **And the doctor had it too**: its aggregate reads
+ * `platformError > 0 ? 'fail' : tenantError > 0 ? 'degraded' : 'ok'`, which answers `ok` over ZERO
+ * checks, on the surface whose own spec calls that shape false-green and closed it once already.
+ * One vocabulary with one honest member closes both.
  */
-export type DoctorRunStatus = 'ok' | 'degraded' | 'fail'
+export const HEALTH_STATUSES = ['ok', 'degraded', 'unconfigured', 'fail'] as const
+
+/** What a health or diagnosis run concluded, as the element type of {@link HEALTH_STATUSES}. */
+export type HealthStatus = (typeof HEALTH_STATUSES)[number]
+
+/**
+ * The HTTP status the unauthenticated probe answers with, total over the vocabulary.
+ *
+ * A status added later is a compile error HERE rather than a silent 200, which is HLT-01's
+ * mechanism. `degraded` stays 200 because one tenant's problem is not an unready pod, which is the
+ * distinction `/admin/health/report` exists to make; `unconfigured` is 503 because an unconfigured
+ * probe is the one state where the reassuring answer is produced by the ABSENCE of information
+ * rather than by information, and removing the instance from rotation is the safe direction.
+ *
+ * The flag section 7's first decision recommends, `acknowledgeNoReadinessChecks`, is NOT here: that
+ * decision is still the user's, so what landed is its recommended default and not its hatch.
+ */
+export const HEALTH_HTTP_STATUS: Record<HealthStatus, number> = {
+  ok: 200,
+  degraded: 200,
+  unconfigured: 503,
+  fail: 503,
+}
+
+/**
+ * The process exit code a command answers with, total over the same vocabulary.
+ *
+ * ONE DERIVATION, TWO CONSUMERS, which is HLT-03's mechanism in four words. `degraded` is 1 because
+ * that is what the seven hand-written ternaries already produced for a tenant-scoped error, so no
+ * host's CI changes meaning; `unconfigured` is 1 because a run that measured nothing is not a pass,
+ * which is HLT-03's statement.
+ */
+export const HEALTH_EXIT_CODE: Record<HealthStatus, number> = {
+  ok: 0,
+  degraded: 1,
+  unconfigured: 1,
+  fail: 1,
+}
+
+/**
+ * The verdict of a whole doctor run, which is {@link HealthStatus} and no longer its own union.
+ *
+ * It used to be declared here as `'ok' | 'degraded' | 'fail'` under a docblock saying it mirrors
+ * `/readyz`, and "mirrors" is the word that made it a second vocabulary: nothing held the two
+ * level, and a member added to one was a member missing from the other. The name stays, because it
+ * is what the golden publishes and what `tenant_doctor.ts` reads, and what it means now is the one
+ * vocabulary above. It gains `unconfigured` with it, which is additive in form and is the whole
+ * point: a doctor run over zero registered checks answered `ok`.
+ */
+export type DoctorRunStatus = HealthStatus
 
 /**
  * Aggregated outcome returned by the doctor service after a diagnostic run completes. It holds

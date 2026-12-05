@@ -1,3 +1,4 @@
+import type { HealthStatus } from './types.js'
 /**
  * The binary outcome of a single health check, either `'pass'` or `'fail'`. It is
  * the status field carried by `CheckResult` and the public `PublicCheckResult`,
@@ -57,7 +58,15 @@ export interface AddCheckOptions {
  * projects down before exposure on unauthenticated probes.
  */
 export interface HealthReport {
-  status: 'ok' | 'degraded' | 'fail'
+  /**
+   * What the run concluded, over the one closed vocabulary this surface has.
+   *
+   * It was `'ok' | 'degraded' | 'fail'` written out here, which is where HLT-01's defect lived: the
+   * union had no room for "nothing ran", so `total === 0` was folded into `ok`. The vocabulary is
+   * `HEALTH_STATUSES` now, shared with the doctor's own verdict, and the probe's HTTP mapping and
+   * every command's exit code are total `Record`s over it.
+   */
+  status: HealthStatus
   uptime: number
   checks: Record<string, CheckResult>
 }
@@ -187,13 +196,24 @@ export default class HealthService {
     const criticalFailed = entries.some(
       ([name, { critical }]) => critical && results[name]!.status === 'fail'
     )
-    const status: HealthReport['status'] = criticalFailed
-      ? 'fail'
-      : total === 0 || passed === total
-        ? 'ok'
-        : passed === 0
+    // HLT-01. `total === 0` used to sit in the arm that answers `ok`, so an application that
+    // registered no checks, or whose registration failed at boot, served 200 from `/readyz` and a
+    // load balancer routed traffic to it. `ok` is now unreachable with an empty map, because the
+    // branch that produced it IS the `unconfigured` branch, and the probe maps that to 503.
+    //
+    // IT IS FIRST, ahead of the critical check, and the order is not arbitrary: with no checks
+    // registered there is no critical one to have failed, so the two arms cannot both apply, and
+    // reading the honest one first is what makes the empty case impossible to reach by accident.
+    const status: HealthStatus =
+      total === 0
+        ? 'unconfigured'
+        : criticalFailed
           ? 'fail'
-          : 'degraded'
+          : passed === total
+            ? 'ok'
+            : passed === 0
+              ? 'fail'
+              : 'degraded'
 
     return { status, uptime: this.#uptime(), checks: results }
   }

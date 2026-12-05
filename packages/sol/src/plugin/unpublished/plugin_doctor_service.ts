@@ -2,6 +2,7 @@ import { checkSatelliteApiCompat, SATELLITE_API_VERSION } from '../../sdk/api_ve
 import { assertNever } from '../../sdk/assert_never.js'
 import type { DiagnosisIssue } from '../../health/types.js'
 import type { FirewallProbeResult } from './plugin_firewall_probe.js'
+import type { HealthStatus } from '../../health/types.js'
 
 /** A satellite as the plugin doctor sees it, the slice of its manifest that matters. */
 export interface PluginDoctorSatellite {
@@ -47,6 +48,17 @@ export interface PluginDoctorInput {
 export interface PluginDoctorReport {
   readonly issues: readonly DiagnosisIssue[]
   readonly totals: { readonly info: number; readonly warn: number; readonly error: number }
+  /**
+   * What the run concluded, over the one vocabulary this surface has.
+   *
+   * HLT-03. Its command used to derive an exit code from `totals.error > 0` at TWO sites, and the
+   * tenant doctor did the same at five, so the number an operator's CI read was a seventh
+   * independent answer to a question the services already answer. `unconfigured` is unreachable
+   * here and that is worth saying: this doctor has no registry, it runs its own five rules every
+   * time, so there is no empty-population state for it to be honest about. `degraded` is
+   * unreachable too, because none of its issues carries a tenant.
+   */
+  readonly status: HealthStatus
 }
 
 /**
@@ -89,13 +101,19 @@ export default class PluginDoctorService {
         message: `${input.satellites.length} installed satellite(s); no plugin-platform posture issue found.`,
       })
     }
+    const errors = issues.filter((i) => i.severity === 'error').length
     return {
       issues,
       totals: {
         info: issues.filter((i) => i.severity === 'info').length,
         warn: issues.filter((i) => i.severity === 'warn').length,
-        error: issues.filter((i) => i.severity === 'error').length,
+        error: errors,
       },
+      // HLT-03. The verdict is the service's rather than the command's, so the exit code can be
+      // read off the one table instead of re-derived from a count. Every issue here is
+      // platform-scoped, because none of them carries a tenant, so an error is `fail` and there is
+      // no `degraded` arm to write: an arm no caller can reach is how a vocabulary rots.
+      status: errors > 0 ? 'fail' : 'ok',
     }
   }
 

@@ -128,7 +128,7 @@ export interface DoctorRunResult {
 }
 
 // @public
-export type DoctorRunStatus = 'ok' | 'degraded' | 'fail';
+export type DoctorRunStatus = HealthStatus;
 
 // @public
 export class DoctorService {
@@ -148,14 +148,22 @@ export class DoctorService {
 export const FORBIDDEN_SATELLITE_LABEL = "tenant_id";
 
 // @public
+export const HEALTH_EXIT_CODE: Record<HealthStatus, number>;
+
+// @public
+export const HEALTH_HTTP_STATUS: Record<HealthStatus, number>;
+
+// @public
+export const HEALTH_STATUSES: readonly ["ok", "degraded", "unconfigured", "fail"];
+
+// @public
 export type HealthCheckFn = () => Promise<CheckResult> | CheckResult;
 
 // @public
 export interface HealthReport {
     // (undocumented)
     checks: Record<string, CheckResult>;
-    // (undocumented)
-    status: 'ok' | 'degraded' | 'fail';
+    status: HealthStatus;
     // (undocumented)
     uptime: number;
 }
@@ -174,6 +182,9 @@ export class HealthService {
     // (undocumented)
     removeCheck(name: string): this;
 }
+
+// @public
+export type HealthStatus = (typeof HEALTH_STATUSES)[number];
 
 // @public
 export const KERNEL_METRIC_PREFIX = "multitenancy";

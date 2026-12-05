@@ -52,7 +52,16 @@ Closing the defect requires **deleting a passing spec**, which is the hardest ki
 through review and the reason this one has survived.
 
 **Three: `health:check` exits `0` on an unmeasured system.** Read from the inventory, not
-re-observed. Same shape, in the place an operator's CI reads it.
+re-observed. Same shape, in the place an operator's CI reads it. **RE-OBSERVED 2026-12-05 AND THE
+COMMAND IS NOT THIS ONE.** `lasagna:health-check` is a SUPPLY-CHAIN audit: it runs `npm audit` over
+the dependency tree, flags each installed satellite that ships a native addon or an install
+lifecycle script, and exits 1 on a high or critical advisory. It never reads `HealthService` at all,
+and the frozen monorepo's copy is the same file, so the inventory's claim is about a command whose
+name matched. **The gap is real and it was in the DOCTOR**: `DoctorService.run` derived its verdict
+as `platformError > 0 ? 'fail' : tenantError > 0 ? 'degraded' : 'ok'`, which answers `ok` over ZERO
+executed checks, and SEVEN sites in `tenant_doctor.ts` and `plugin_doctor.ts` derived an exit code
+from `totals.error > 0` without reading that verdict, so the aggregate a run computed and the number
+an operator's CI read were two answers to one question.
 
 **Four: the doctor reports configuration where it should report reachability.**
 `plugin_doctor.ts:55` answers `readOnlyConfigured: config.plugins?.readOnly !== undefined`.
@@ -88,7 +97,15 @@ the safe direction, and the message says the checks map is empty so the operator
 
 *Additive or breaking.* **Breaking, and it requires deleting a passing spec.** That deletion is the
 deliverable and it lands in its own commit with the reason in the message, so it is visible in
-history rather than folded into a larger change.
+history rather than folded into a larger change. **MEASURED 2026-12-05: THERE IS NO SPEC TO DELETE
+IN THIS TREE, so the hardest part of this invariant costs nothing here.** The spec is real,
+`behavior_health_service.spec.ts` in the frozen monorepo carries a group named "HealthService:
+readiness with no checks" asserting `report.status === 'ok'` against an empty map, and it was never
+carried: wave 2's carry subject was `src`, `configure.ts` and `stubs/`, so no test file of that
+package is in this repository and `CARRY-MANIFEST.md` has no row for one. What is owed instead is a
+witness in the other direction, because the defect had none either way, and the reason this landed
+with HLT-03 rather than in a commit of its own is that the deletion which justified the separation
+does not exist.
 
 **HLT-02. A doctor check reports what it exercised.**
 
@@ -129,9 +146,26 @@ the same table.
 
 *Fail posture.* Non-zero, which for a CI gate is fail-closed.
 
-*Mutant.* Run the command with no checks registered and assert a non-zero exit.
+*Mutant.* Run the command with no checks registered and assert a non-zero exit. **Not planted as
+written, and the reason is in the campaign**: an ace command resolves its services from the
+container, so running one needs a booted application and the unit tier has none.
+`_evidence/round-2026-12-04/kill-hlt01-hlt03-mutants.mjs` plants the four shapes a spec CAN see, the
+empty registry folded into `ok` in both services and the two `Record` rows given the reassuring
+number, and plants the seventh ternary's shape against a gate instead.
 
-*Additive or breaking.* Breaking for anyone scripting against exit `0`.
+*Guard.* The two total `Record`s, which are a compile error at the probe and at every command for a
+status with no row, plus `scripts/check-health-exit-codes.mjs` and the witness
+`tests/@guarantees/behavior/unit/health_readiness_status.spec.ts`. **The scan is here because the
+`Record` cannot see a site that stops reading it**: `totals.error > 0 ? 1 : 0` compiles, it is what
+the seven sites said, and no spec in this repository can reach it. The rule is a shape that admits a
+numeric LITERAL, because most commands answer `this.exitCode = 1` on their own failure and that is
+not a health verdict, and refuses a value derived from anything else.
+
+*Additive or breaking.* Breaking for anyone scripting against exit `0`. **Measured 2026-12-05: no
+exit code this package already produced changes.** `degraded` maps to 1 because that is what
+`totals.error > 0 ? 1 : 0` already answered for a tenant-scoped error, so a host's CI keeps the
+meaning it had; what is new is that `unconfigured` is non-zero, which is the state no command could
+reach before because no service could report it.
 
 **HLT-04. A check that has never run is visible.**
 

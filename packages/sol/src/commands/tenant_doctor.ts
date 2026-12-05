@@ -3,6 +3,7 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
 import app from '@adonisjs/core/services/app'
 import DoctorService from '../health/doctor_service.js'
 import type { DiagnosisSeverity, DoctorRunResult, DoctorRunStatus } from '../health/types.js'
+import { HEALTH_EXIT_CODE } from '../health/types.js'
 
 const SEVERITY_COLOR: Record<DiagnosisSeverity, 'cyan' | 'yellow' | 'red'> = {
   info: 'cyan',
@@ -124,12 +125,17 @@ export default class TenantDoctor extends BaseCommand {
 
     if (this.json) {
       this.logger.log(JSON.stringify(result, null, 2))
-      this.exitCode = result.totals.error > 0 ? 1 : 0
+      // HLT-03: one derivation, two consumers. The number was `totals.error > 0 ? 1 : 0` at five
+      // sites in this file and two in `plugin_doctor.ts`, none of which read the status the run had
+      // just computed, so a run that concluded `degraded` and a command that exited 1 agreed by
+      // coincidence. `unconfigured` is why it matters now: a run that executed nothing used to
+      // answer `ok` and exit 0.
+      this.exitCode = HEALTH_EXIT_CODE[result.status]
       return
     }
 
     this.#renderReports(result)
-    this.exitCode = result.totals.error > 0 ? 1 : 0
+    this.exitCode = HEALTH_EXIT_CODE[result.status]
   }
 
   async #runWatch(doctor: DoctorService) {
@@ -205,7 +211,7 @@ export default class TenantDoctor extends BaseCommand {
     const fixable = detect.reports.filter((r) => r.issues.some((i) => i.fixable))
     if (fixable.length === 0) {
       this.logger.info('Nothing fixable.')
-      this.exitCode = detect.totals.error > 0 ? 1 : 0
+      this.exitCode = HEALTH_EXIT_CODE[detect.status]
       return
     }
 
@@ -218,7 +224,7 @@ export default class TenantDoctor extends BaseCommand {
 
     if (confirmed.length === 0) {
       this.logger.info('No fixes applied.')
-      this.exitCode = detect.totals.error > 0 ? 1 : 0
+      this.exitCode = HEALTH_EXIT_CODE[detect.status]
       return
     }
 
@@ -238,7 +244,13 @@ export default class TenantDoctor extends BaseCommand {
     const unconfirmedErrors = detect.reports
       .filter((r) => !confirmedSet.has(r.check))
       .reduce((sum, r) => sum + r.issues.filter((i) => i.severity === 'error').length, 0)
-    this.exitCode = unconfirmedErrors + result.totals.error > 0 ? 1 : 0
+    // THE ONE SITE WHOSE PREDICATE IS NOT A RUN'S STATUS, and it reads the table anyway. What it
+    // measures is the RESIDUAL after fixes were applied, errors from checks nobody confirmed plus
+    // whatever the re-run still found, which is a fact about this command's own pass rather than
+    // about either run's verdict. So the predicate stays here, where a reader can see what it
+    // counts, and the mapping from a verdict to an exit code comes from the one place that owns it.
+    this.exitCode =
+      HEALTH_EXIT_CODE[unconfirmedErrors + result.totals.error > 0 ? 'degraded' : 'ok']
   }
 
   #sleep(ms: number, isCancelled: () => boolean): Promise<void> {

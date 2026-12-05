@@ -9,6 +9,7 @@ import type {
   DiagnosisIssue,
   DiagnosisScope,
 } from './types.js'
+import type { HealthStatus } from './types.js'
 
 /**
  * The effective scope of an issue: an explicit `scope` wins; otherwise infer
@@ -150,11 +151,25 @@ export default class DoctorService {
       }
     }
 
-    // Tri-state verdict, mirroring /readyz: a platform error fails the whole run;
-    // a tenant error alone only degrades it; warnings/infos leave it ok. This is
-    // what lets /admin/health/report answer 200-degraded for one tenant's problem
-    // and reserve 503 for genuine infrastructure failure.
-    const status = totals.platformError > 0 ? 'fail' : totals.tenantError > 0 ? 'degraded' : 'ok'
+    // The verdict, over the ONE vocabulary this surface has rather than a union of its own: a
+    // platform error fails the whole run; a tenant error alone only degrades it; warnings and infos
+    // leave it ok. That is what lets /admin/health/report answer 200-degraded for one tenant's
+    // problem and reserve 503 for genuine infrastructure failure.
+    //
+    // AND `unconfigured` IS HERE FOR THE SAME REASON IT IS IN `readiness()`, which is HLT-01's
+    // defect found a second time, on the surface whose own spec calls this shape false-green. With
+    // no checks registered the ternary below answered `ok`: no platform error, no tenant error,
+    // nothing to act on. A run that executed NOTHING is not a clean bill, and `--check=` naming a
+    // filter that matches no registered check is the way an operator reaches it without touching
+    // the registry at all.
+    const status: HealthStatus =
+      reports.length === 0
+        ? 'unconfigured'
+        : totals.platformError > 0
+          ? 'fail'
+          : totals.tenantError > 0
+            ? 'degraded'
+            : 'ok'
 
     return { reports, status, totals }
   }

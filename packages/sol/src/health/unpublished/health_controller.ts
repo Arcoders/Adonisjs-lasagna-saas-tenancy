@@ -3,6 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import HealthService, { toPublicHealthReport } from '../health_service.js'
 import { collectSnapshot } from './metrics_collector.js'
 import { renderPrometheus } from './metrics_exporter.js'
+import { HEALTH_HTTP_STATUS } from '../types.js'
 
 /**
  * The default check set (backoffice_db, redis, circuit_breakers) is
@@ -25,8 +26,11 @@ export default class HealthController {
     // `meta`/`message` would leak OPEN-circuit tenant ids and raw DB/Redis errors
     // to an anonymous caller. Detail stays behind the admin `/health/report` surface.
     const publicReport = toPublicHealthReport(report)
-    if (report.status === 'fail') return response.serviceUnavailable(publicReport)
-    return response.ok(publicReport)
+    // HLT-01's mechanism, and the reason it is a `Record` rather than a comparison: a status added
+    // to the vocabulary is a compile error HERE, where a chain of `===` would simply fall through
+    // to 200. The two arms it replaced were `fail` and everything else, which is how
+    // `unconfigured` would have been served as healthy on the day it landed.
+    return response.status(HEALTH_HTTP_STATUS[report.status]).send(publicReport)
   }
 
   async healthz(ctx: HttpContext) {

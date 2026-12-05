@@ -43,6 +43,32 @@ export const REGISTER = [
   },
   { file: 'check-api-entry-coverage.mjs', state: ACTIVE, selfTest: true },
   {
+    file: 'check-health-exit-codes.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    why:
+      "HLT-03's scan, and it exists because the one shape that invariant deletes is reachable by no " +
+      'spec in this repository. The mechanism is `HEALTH_EXIT_CODE[status]`, one derivation with two ' +
+      'consumers, and a status with no row does not compile; what the compiler cannot see is a site ' +
+      'that stops reading the table at all. The seven sites HLT-03 unified were each ' +
+      '`totals.error > 0 ? 1 : 0`, which compiles perfectly, is what somebody writes again, and ' +
+      'cannot be driven by a case: an ace command resolves its services from the container, so a ' +
+      'spec would need a booted application and the unit tier has none. The campaign for HLT-03 ' +
+      'declares that mutant NOT PLANTED for that reason and plants it against THIS gate instead. ' +
+      'THE RULE IS A SHAPE AND IT ADMITS THE LITERAL, because most commands in this package answer ' +
+      '`this.exitCode = 1` on their own failure, which is not a health verdict: an assignment is ' +
+      'admitted when it is a numeric literal or when its value comes from `HEALTH_EXIT_CODE`, and ' +
+      'refused when it is DERIVED from anything else, a ternary, a comparison or a count. It is read ' +
+      'off the parse tree, so an assignment to a different property is not the subject. Anti-inert ' +
+      'in two halves, an empty corpus and a corpus with no `this.exitCode =` at all, the second ' +
+      'being the one that would happen quietly through a rename or a move. What it cannot tell: a ' +
+      'command that computes a status by hand and indexes the table with it passes, because the rule ' +
+      'is about where the NUMBER comes from and the status is held by the services that derive it. ' +
+      '13 self-test cases, the last two over the real package, 34 command modules and 44 ' +
+      'assignments, and one mutant in `_evidence/round-2026-12-04/kill-hlt01-hlt03-mutants.mjs`',
+  },
+  {
     file: 'check-advisory-lock-choke.mjs',
     state: ACTIVE,
     selfTest: true,

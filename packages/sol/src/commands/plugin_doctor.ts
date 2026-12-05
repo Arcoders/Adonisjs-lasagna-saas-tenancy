@@ -8,6 +8,7 @@ import { probeTenantPlaneFirewall } from '../plugin/unpublished/plugin_firewall_
 import { unnamedInvocations } from '../plugin/unpublished/plugin_capabilities.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
 import type { DiagnosisSeverity } from '../health/types.js'
+import { HEALTH_EXIT_CODE } from '../health/types.js'
 
 const SEVERITY_COLOR: Record<DiagnosisSeverity, 'cyan' | 'yellow' | 'red'> = {
   info: 'cyan',
@@ -81,7 +82,7 @@ export default class PluginDoctor extends BaseCommand {
 
     if (this.json) {
       this.logger.log(JSON.stringify(report, null, 2))
-      this.exitCode = report.totals.error > 0 ? 1 : 0
+      this.exitCode = HEALTH_EXIT_CODE[report.status]
       return
     }
 
@@ -98,6 +99,6 @@ export default class PluginDoctor extends BaseCommand {
         '  ' +
         this.colors.red(`error: ${report.totals.error}`)
     )
-    this.exitCode = report.totals.error > 0 ? 1 : 0
+    this.exitCode = HEALTH_EXIT_CODE[report.status]
   }
 }

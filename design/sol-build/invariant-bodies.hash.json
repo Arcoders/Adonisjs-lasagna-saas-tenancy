@@ -35,6 +35,16 @@
  ],
  "editorial": [
   {
+   "id": "HLT-03",
+   "hash": "4a8f064d082733f6",
+   "reason": "the block gained the `*Guard.*` field it was carrying as declared debt in `invariant-debt.json`, and that row is deleted in the same commit, so the list shrinks the way its own header says it only can. It also records that its ALTITUDE was right about the defect and wrong about where it lived. The statement names `health:check` as the second mapping, and that command is a SUPPLY-CHAIN audit: it runs `npm audit`, flags native addons and install scripts, and never reads `HealthService` at all, in this tree and in the frozen monorepo alike, so the inventory's claim about its exit code is about a command whose name matched. The second mapping is real and it was in the doctor: `DoctorRunStatus` was its own union under a docblock saying it mirrors `/readyz`, two vocabularies over one axis with nothing holding them level, and SEVEN sites derived an exit code from `totals.error > 0` without reading the verdict the run had just computed. One vocabulary and one `Record` replace both. The guard field records why a SCAN is needed beside the `Record`: the `Record` cannot see a site that stops reading it, `totals.error > 0 ? 1 : 0` compiles, and no spec in this repository can reach a command because an ace command resolves its services from the container and the unit tier has no application. The mutant field says the same thing about its own first mutant, which is declared NOT PLANTED as written and planted against the gate instead. And the verdict records that no exit code this package already produced changes: `degraded` maps to 1 because that is what the seven ternaries already answered for a tenant-scoped error, so what is new is only the state no service could report before."
+  },
+  {
+   "id": "HLT-01",
+   "hash": "20c6b7e85860c5ad",
+   "reason": "the block records that it landed on 2026-12-05 and that its VERDICT was wrong about this tree, which is the one thing a reader should carry. Nothing the invariant requires moves: the member on the closed status union, the total `Record` for the HTTP mapping, the fail-closed 503 and the message naming an empty map are the shapes it specified. What the verdict said is that the deliverable is DELETING a passing spec, in its own commit, because that is the hardest kind of change to get through review and the reason the defect survived. The spec is real and it was NEVER CARRIED: wave 2's carry subject was `src`, `configure.ts` and `stubs/`, so no test file of the frozen package is in this repository and `CARRY-MANIFEST.md` has no row for one. So the defect had no witness in either direction, the deletion costs nothing, and what is owed instead is a witness, which is why this landed with HLT-03 rather than alone: the separation existed to make a deletion visible and there is none. The block also records that the SAME defect was in the doctor, which no document says: its aggregate answered `ok` over zero executed checks, on the surface whose own spec calls that shape false-green and closed it once already, and `--check=` naming a filter that matches no registered check is how an operator reaches it. And it records the reachability measurement that keeps this invariant off ISO-04's shape: `registerDefaultChecks` registers three checks unconditionally at boot, so an empty map is not the default state, and the two routes to it are `removeCheck` down to zero and a host constructing `HealthService` itself, both of which the witness drives."
+  },
+  {
    "id": "EGR-08",
    "hash": "f9a1692ea7a73ad4",
    "reason": "the block records that the RENAME landed on 2026-12-04 and that the `pg_locks` observation its guard field describes is OWED rather than written, which is this invariant's own distinction between the control that fires on every call and the floor carried for a table that will grow, applied to its own evidence. What landed is the pair of differently named mints: `rendezvousLock` is the doctor's only route to Lucid's key, the row carries the statement and the space as a discriminant, and deleting the row makes that call fail to RESOLVE rather than pass as a no-op, all of which the unit cases hold. What the unit cases cannot hold is the assumption EGR-07 rests on, that PostgreSQL's single-key and two-key spaces are disjoint, because only an engine can answer it: that is exactly what the two observations in the guard field are for, and saying they are owed is the difference between a verified assumption and a stated one. Nothing else in the block moves: the boot overlap assertion is still inert for the reason the block already gives, the foreign table still has one row, and that row is still in the single-key space. **AND THE BLOCK GAINED ITS ANCHORS ON 2026-12-05**, two of them, which is a second move in the same wave and is recorded here rather than left to a second row: the spec that observes the two advisory spaces landed in the integration tier, so the block declares it, and `check-anchors.mjs` then REFUSED the declaration because every anchor on a breaking invariant was an observing one. A spec is not a mechanism, which is the gate's own sentence and is right, so the choke row names `rendezvousLock` beside it and the marker sits on that function. The anchor floor rises by one in the same commit, which is the only way it stays honest."
@@ -568,7 +578,7 @@
    "provenance": null
   },
   "HLT-01": {
-   "hash": "85cf9bd9f10866c9",
+   "hash": "20c6b7e85860c5ad",
    "provenance": null
   },
   "HLT-02": {
@@ -576,7 +586,7 @@
    "provenance": null
   },
   "HLT-03": {
-   "hash": "19f978fa76b77569",
+   "hash": "4a8f064d082733f6",
    "provenance": null
   },
   "HLT-04": {
