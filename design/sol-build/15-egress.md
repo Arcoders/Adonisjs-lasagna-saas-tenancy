@@ -383,7 +383,31 @@ exponent row.
 *Guard.* The scan over the three spellings, a table spec over the forms the grammar refuses
 (exponent, thousands separator, leading plus, bare trailing dot, leading zero, and a numeral one
 digit over the bound), and a corpus mutant naming the scan, per `00-foundation.md`'s discipline rule
-8.
+8. **Landed 2026-12-04 as `scripts/check-no-exact-numeral-cast.mjs` with 18 self-test cases, and
+three things about it are measurements rather than restatements.** The brand is declared with a
+`unique symbol` of its OWN rather than through `sdk/brands.ts`'s exported `Branded`, which is what
+keeps the forbidden set at three spellings: `Branded<'ExactNumeral'>` would be a fourth name for the
+same type that the scan does not match, so the private key is what makes the three exhaustive.
+Comments and all three quote forms are blanked before the match, which is
+`check-ai-no-count-cast.mjs`'s correction from D9 arriving here before it could cost anything: a
+mutant corpus writes a forbidden spelling out as DATA, and a gate that read inside quotes would go
+red over the row that proves it works. And a third rule holds the ONE admitted file against the fact
+that justifies admitting it, that it declares the type and carries the predicate, so moving the brand
+and leaving the exemption behind is red rather than a silent hole. The CORPUS mutant discipline rule 8
+asks for is still owed for CFG-05's reason, since `packages/sol/tests/@architecture/mutants/` does
+not exist and is declared anchor debt from wave 2; the campaign at
+`_evidence/round-2026-12-04/kill-egr05-mutants.mjs` stands in its place, and it reads TWO oracles
+because the invariant's three mutants do not answer to the same thing: a cast and a second predicate
+change no behaviour at all and only the scan sees them, while a grammar relaxed to admit `1e3`
+changes no text and only the table sees it. A campaign with one oracle would have reported two kills
+it had not earned.
+
+*What the landing measured about the satellite's copy.* The AI package's `isExactNumeral` is a
+wrapper now, one line, as this block's statement says it becomes. Two facts about that are worth
+having: its bound travels as the ARGUMENT this invariant asked for, so no value it accepted
+yesterday is refused today, and its published signature is unchanged, so no call site reacted. The
+grammar's characters are the ones that module had, carried rather than rewritten, which is what makes
+this a move instead of a second implementation with the same name.
 
 *Additive or breaking.* Additive. The AI package keeps its own signature and its behaviour and gains
 a narrower return type, which no existing caller has to react to. Breaking only for the second

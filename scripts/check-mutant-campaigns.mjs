@@ -97,9 +97,10 @@ export const DRY_RUN = '--dry-run'
  * time: 23 with F99's campaign, 24 with F38's, F97's and the required `kind`, 25 with F117's,
  * whose oracle is a GUARD rather than the suite because its repair is a vocabulary plus a choke,
  * and 26 with EGR-04's, which reads BOTH oracles for the one mutant two controls cover, and 27
- * with EGR-06's, which REBUILDS as part of each plant because its gate judges `build/`.
+ * with EGR-06's, which REBUILDS as part of each plant because its gate judges `build/`, and 28
+ * with EGR-05's, which runs two oracles and expects its null arm green in both.
  */
-export const CAMPAIGN_FLOOR = 27
+export const CAMPAIGN_FLOOR = 28
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -163,6 +164,11 @@ export const POSTURE = {
   // the source back and left a mutated build would leave every later gate and spec in this tree
   // reading a barrel that throws while the source looked innocent.
   'round-2026-12-04/kill-egr06-mutants.mjs': 'tree',
+  // EGR-05's, wave 9. `tree`, two files. Its first two mutants answer to a SCAN and its last two
+  // to the suite, because reaching a brand without running the grammar changes no behaviour and
+  // relaxing the grammar changes no text: a campaign with one oracle would have reported two
+  // kills it had not earned.
+  'round-2026-12-04/kill-egr05-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */

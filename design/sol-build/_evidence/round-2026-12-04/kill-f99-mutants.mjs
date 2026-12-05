@@ -177,8 +177,29 @@ function apply(rel, from, to) {
  * reporter and therefore after the printer crash. A run with no tally means the suite did not run,
  * which is reported rather than counted as a kill.
  */
+/**
+ * Read the suite's output with an explicit buffer, which is a PRECAUTION and not a measured defect.
+ *
+ * This note is the corrected version of one written on 2026-12-05 that claimed the opposite, and the
+ * correction is the part worth keeping. EGR-05's null mutant reported "the runner printed no tally",
+ * the obvious reading was `spawnSync`'s 1 MB default `maxBuffer` against a run whose five floor
+ * failures each carry a stack, and that reading was WRONG: the real cause was a broken plant, one
+ * that named two symbols its module did not import, so the runner threw at ESM load and never
+ * reached a summary. The buffer had nothing to do with it, and the captured output was 15 KB.
+ *
+ * The explicit buffer stays, because the default cap is real and a planted run does print stacks,
+ * and the honest statement is that no run here has been observed reaching it. What the hour
+ * actually bought is the no-tally branch below: it carries the exit status and the tail of what it
+ * captured, so the next one is diagnosed from the suite's own last words instead of from whichever
+ * cause looks likeliest.
+ */
 function runSpecs() {
-  const out = spawnSync('npm', ['test', '--silent'], { cwd: PKG, encoding: 'utf8', shell: true })
+  const out = spawnSync('npm', ['test', '--silent'], {
+    cwd: PKG,
+    encoding: 'utf8',
+    shell: true,
+    maxBuffer: 1 << 28,
+  })
   const text = `${out.stdout ?? ''}${out.stderr ?? ''}`
   const tally = /sol test harness: (\d+) tests, (\d+) passed, (\d+) failed/.exec(text)
   if (!tally) {

@@ -100,6 +100,11 @@ export interface DiscoveredSatellite {
 export function discoverSatellites(hostRoot: string, onWarn?: (message: string) => void): Promise<DiscoveredSatellite[]>;
 
 // @public
+export type ExactNumeral = string & {
+    readonly [EXACT_NUMERAL]: true;
+};
+
+// @public
 export function executeExtension<T>(fn: (run: ExtensionRun) => Promise<ExtensionResult<T>>, options: ExecuteExtensionOptions): Promise<T>;
 
 // @public (undocumented)
@@ -291,6 +296,11 @@ export function indexSatellites(satellites: DiscoveredSatellite[]): Map<string, 
 export function isDevOrTestNodeEnv(): boolean;
 
 // @public
+export function isExactNumeral(text: string, options: {
+    maxDigits: number;
+}): text is ExactNumeral;
+
+// @public
 export function isProductionNodeEnv(): boolean;
 
 // @public
@@ -364,6 +374,9 @@ export interface MapTenantsResult<T> {
 
 // @public
 export function mapWithConcurrency<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]>;
+
+// @public
+export const MAX_EXACT_NUMERAL_DIGITS = 64;
 
 // @public
 export const MAX_ISTHMUS_METADATA_KEYS = 16;

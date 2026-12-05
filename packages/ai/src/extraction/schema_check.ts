@@ -37,6 +37,7 @@
  * not going to; what it does is decline to destroy precision on the way
  * through, which is the one thing only it can do.
  */
+import { isExactNumeral as solIsExactNumeral } from '@adonisjs-lasagna/sol/sdk'
 import { MAX_AI_EXACT_NUMERAL_DIGITS } from '../config/constants.js'
 import { nextDepth, WALK_ROOT, WalkTooDeepError, type WalkDepth } from './walk_depth.js'
 
@@ -125,25 +126,24 @@ const IGNORED_KEYWORDS = new Set([
 ])
 
 /**
- * A canonical decimal numeral: an optional minus, an integer part with no
- * leading zeros, and an optional fractional part.
+ * Whether `text` is a numeral this package will hand to a host as an exact value.
  *
- * Deliberately narrower than what `Number()` accepts. An exponent is where
- * precision goes to die and no ledger writes one; a thousands separator is a
- * locale leaking into data; a leading plus and a bare trailing dot are the model
- * improvising. Every one of them is a string a host's decimal library would
- * either reject later or, worse, coerce.
+ * THE GRAMMAR IS THE KERNEL'S NOW, AND THIS IS THE WRAPPER EGR-05 ASKS FOR. The regular expression
+ * and the digit walk lived here, in a module this package does not publish, so a second consumer
+ * could not import them and the only move available to one was a second copy of the same characters:
+ * two grammars for one thing, one character apart, on the path where money enters. `15-egress.md`'s
+ * EGR-05 moves them to `/sdk` with the digit bound as an ARGUMENT, because the ceiling belongs to
+ * the surface that is exposed and forty is this package's number rather than a property of decimal
+ * notation.
+ *
+ * What this signature keeps is everything a caller sees: the name, the one argument, and the
+ * boolean. What it GAINS is the narrowing, since the kernel's predicate answers
+ * `text is ExactNumeral`, and nothing here has to react to that because a wider return type is what
+ * every call site was already treating it as. The bound travels unchanged, so no value this package
+ * accepted yesterday is refused today.
  */
-const EXACT_NUMERAL = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/
-
-/** Whether `text` is a numeral this package will hand to a host as an exact value. */
 export function isExactNumeral(text: string): boolean {
-  if (!EXACT_NUMERAL.test(text)) return false
-  let digits = 0
-  for (const char of text) {
-    if (char >= '0' && char <= '9') digits += 1
-  }
-  return digits > 0 && digits <= MAX_AI_EXACT_NUMERAL_DIGITS
+  return solIsExactNumeral(text, { maxDigits: MAX_AI_EXACT_NUMERAL_DIGITS })
 }
 
 /**

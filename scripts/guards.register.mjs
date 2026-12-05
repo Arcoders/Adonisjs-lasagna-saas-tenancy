@@ -43,6 +43,39 @@ export const REGISTER = [
   },
   { file: 'check-api-entry-coverage.mjs', state: ACTIVE, selfTest: true },
   {
+    file: 'check-no-exact-numeral-cast.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    why:
+      "EGR-05's scan: the only way to obtain an `ExactNumeral` is to run the predicate. The brand key is " +
+      'a `unique symbol` declared inside `sdk/exact_numeral.ts` and not exported, so no other module ' +
+      'can WRITE the type, which leaves exactly three ways to reach it from outside and each is a ' +
+      'different mistake: `as ExactNumeral`, the assertion; `<ExactNumeral>`, the same assertion in ' +
+      'the spelling an `as` scan passes straight over; and `is ExactNumeral`, A SECOND TYPE ' +
+      'PREDICATE, which the invariant calls out as the sharp case because it is a legal second mint ' +
+      'that no cast scan sees and it reads like the real thing. ZERO EXEMPTIONS, which this gate can ' +
+      'afford precisely because narrowing through the published predicate is the one legitimate way ' +
+      'to obtain the brand, so a row here could only ever say "this module reached the brand without ' +
+      'running the grammar", which is the violation itself. The brand is declared with its OWN ' +
+      "symbol rather than through `brands.js`'s exported `Branded`, and that is what keeps the " +
+      "forbidden set at three: `Branded<'ExactNumeral'>` would be a fourth spelling of the same type " +
+      'that this gate does not match. COMMENTS AND ALL THREE QUOTE FORMS ARE BLANKED, which is ' +
+      "`check-ai-no-count-cast.mjs`'s D9 correction one package over: a mutant corpus writes a " +
+      'forbidden spelling out as DATA, and a gate that read inside quotes would be red over the row ' +
+      'that proves it works, since the compiler reads six words of text and a cast inside a string ' +
+      'literal is not a cast anywhere. The strip preserves line numbers, so a report points at the ' +
+      'line somebody has to open. Rule 3 holds the ONE admitted file against the fact that justifies ' +
+      'it, that it declares the type and carries the predicate, so moving the brand and leaving the ' +
+      'exemption behind is red rather than a hole. The TESTS are in the corpus, because a fixture ' +
+      'can launder a value as well as a reader can. WHAT IT CANNOT TELL, declared rather than ' +
+      'discovered: a value of type `any` is assignable to the brand with no cast at all, which is ' +
+      "EGR-05's own honesty bound, and `const amount: ExactNumeral = JSON.parse(body).amount` " +
+      'compiles with nothing to see. 18 self-test cases, the last two over the real workspace, and ' +
+      'four mutants in `_evidence/round-2026-12-04/kill-egr05-mutants.mjs` where the first two ' +
+      'answer to this gate and the last two to the suite',
+  },
+  {
     file: 'check-entry-bare-import.mjs',
     state: ACTIVE,
     selfTest: true,
