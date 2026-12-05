@@ -1,6 +1,6 @@
 import { Job } from '@adonisjs/queue'
 import app from '@adonisjs/core/services/app'
-import logger from '@adonisjs/core/services/logger'
+import { jobLogger } from './unpublished/job_logger.js'
 import { getConfig } from '../config.js'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import { admitTenantScope } from '../scope/active_tenant_scope.js'
@@ -31,6 +31,11 @@ export default class InstallTenant extends Job<InstallTenantPayload> {
 
   async execute(): Promise<void> {
     const { tenantId } = this.payload
+    // The logger is acquired HERE and not imported at the top of this module, which is EGR-06:
+    // `@adonisjs/core/services/logger` awaits `app.booted` at ITS top level, so importing it in
+    // a process with no application throws and took the whole `/jobs` entry with it. One line
+    // per method, so every call site below reads exactly as it did.
+    const logger = await jobLogger()
     // LIF-02. The store is the branded scope now, so this job cannot bind a context from a bare
     // tenant id any more: it has to resolve the tenant and be admitted first. That inversion is
     // the invariant working, and this is one of the ten sites `07-lifecycle.md` section 2
@@ -148,6 +153,11 @@ export default class InstallTenant extends Job<InstallTenantPayload> {
   }
 
   async failed(error: Error): Promise<void> {
+    // The logger is acquired HERE and not imported at the top of this module, which is EGR-06:
+    // `@adonisjs/core/services/logger` awaits `app.booted` at ITS top level, so importing it in
+    // a process with no application throws and took the whole `/jobs` entry with it. One line
+    // per method, so every call site below reads exactly as it did.
+    const logger = await jobLogger()
     logger.error(
       { tenantId: this.payload.tenantId, error: error.message },
       'Failed to install tenant'

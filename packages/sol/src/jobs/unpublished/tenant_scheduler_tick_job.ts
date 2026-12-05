@@ -1,6 +1,6 @@
 import { Job } from '@adonisjs/queue'
 import app from '@adonisjs/core/services/app'
-import logger from '@adonisjs/core/services/logger'
+import { jobLogger } from './job_logger.js'
 import TenantSchedulerService from './tenant_scheduler_service.js'
 import { SCHEDULER_TICK_JOB_NAME } from './plugin_keys.js'
 
@@ -33,6 +33,11 @@ export default class TenantSchedulerTickJob extends Job<TenantSchedulerTickPaylo
   static options = { name: SCHEDULER_TICK_JOB_NAME, maxRetries: 3 }
 
   async execute(): Promise<void> {
+    // The logger is acquired HERE and not imported at the top of this module, which is EGR-06:
+    // `@adonisjs/core/services/logger` awaits `app.booted` at ITS top level, so importing it in
+    // a process with no application throws and took the whole `/jobs` entry with it. One line
+    // per method, so every call site below reads exactly as it did.
+    const logger = await jobLogger()
     const { scheduleName } = this.payload
     const scheduler = await app.container.make(TenantSchedulerService)
     const result = await scheduler.runTick(scheduleName)
@@ -44,6 +49,11 @@ export default class TenantSchedulerTickJob extends Job<TenantSchedulerTickPaylo
   }
 
   async failed(error: Error): Promise<void> {
+    // The logger is acquired HERE and not imported at the top of this module, which is EGR-06:
+    // `@adonisjs/core/services/logger` awaits `app.booted` at ITS top level, so importing it in
+    // a process with no application throws and took the whole `/jobs` entry with it. One line
+    // per method, so every call site below reads exactly as it did.
+    const logger = await jobLogger()
     logger.error(
       { schedule: this.payload.scheduleName, error: error.message },
       'Tenant scheduler tick failed'

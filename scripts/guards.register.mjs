@@ -43,6 +43,43 @@ export const REGISTER = [
   },
   { file: 'check-api-entry-coverage.mjs', state: ACTIVE, selfTest: true },
   {
+    file: 'check-entry-bare-import.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 9,
+    why:
+      "EGR-06's gate, and it is an EXECUTION rather than a parse: every key of sol's `exports` map is " +
+      'imported in a fresh Node process with no application and no container. It answers, once and ' +
+      'for every entry, the question the demand ledger asks four separate times in rows 4, 30 and 31 ' +
+      'and again about `/exceptions`, and which no mechanism had ever answered. The subject is the ' +
+      'map itself, which ABI-01 already made the api gate subject, so a new entry arrives already ' +
+      'covered and the list cannot drift from a copy of it. THREE OUTCOMES, because a gate specified ' +
+      'as fails-on-a-throw would HANG on the third: a clean exit is green, a throw is red naming the ' +
+      'entry and the error, and no exit within the deadline is red naming the deadline. WATCHED RED ' +
+      'FIRST over the real package on two entries of nineteen, `/health` and `/jobs`, both ' +
+      "`TypeError: Cannot read properties of undefined (reading 'booted')`, which is a module whose " +
+      'top level imports an AdonisJS service whose OWN top level awaits `app.booted`. IT LANDED WITH ' +
+      'ZERO EXCEPTIONS, where the invariant reserves one for `/commands`: that entry imports cleanly ' +
+      'because `commands/main.ts` resolves through `commands.json` with `await import()` at call ' +
+      'time, and the row it would have taken is the one the document own honesty bound predicted ' +
+      'would be abused. AND IT CORRECTS THE INVARIANT ABOUT ITS OWN THIRD OUTCOME: measured on Node ' +
+      '24.15.0, a top level awaiting a promise nothing settles is DETECTED, warned about as an ' +
+      'unsettled top-level await and exited 13, so it is red by exit code and names its own cause, ' +
+      'while the deadline needs a module that holds the event loop OPEN as well. Exit 13 therefore ' +
+      'gets a message of its own rather than reading as `exit 13`. It REFUSES with exit 2 when the ' +
+      'build is absent, because the map points at `build/` and a run with none would be a wall of ' +
+      'red that says nothing about the source. 21 self-test cases, SIX OF WHICH SPAWN, against three ' +
+      'real modules in a scratch directory, because a gate whose runner is asserted only through ' +
+      'fixtures has never been watched doing the one thing it does, and that is the only way the ' +
+      'deadline branch is exercised at all. Four mutants in ' +
+      '`_evidence/round-2026-12-04/kill-egr06-mutants.mjs`, where the BUILD is part of the plant and ' +
+      'a mutant dies by its own entry and its own outcome. What it cannot see, by design: a lazy ' +
+      '`await import()` inside a function body, which is the correct answer, since a lazily loaded ' +
+      'dependency is exactly the shape that makes an entry bare-safe. Its subject is sol own map, so ' +
+      "the AI satellite's `/routes` entry, which throws the same TypeError, is outside it and belongs " +
+      'to that package wave',
+  },
+  {
     file: 'check-egress-http-class.mjs',
     state: ACTIVE,
     selfTest: true,

@@ -96,9 +96,10 @@ export const DRY_RUN = '--dry-run'
  * which planted sixty-five mutants and committed none, and wave 9 is raising it one repair at a
  * time: 23 with F99's campaign, 24 with F38's, F97's and the required `kind`, 25 with F117's,
  * whose oracle is a GUARD rather than the suite because its repair is a vocabulary plus a choke,
- * and 26 with EGR-04's, which reads BOTH oracles for the one mutant two controls cover.
+ * and 26 with EGR-04's, which reads BOTH oracles for the one mutant two controls cover, and 27
+ * with EGR-06's, which REBUILDS as part of each plant because its gate judges `build/`.
  */
-export const CAMPAIGN_FLOOR = 26
+export const CAMPAIGN_FLOOR = 27
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -157,6 +158,11 @@ export const POSTURE = {
   // because its first mutant is the one defect two independent controls cover: the spec reads the
   // signal's reason and the gate reads the seam's source.
   'round-2026-12-04/kill-egr04-mutants.mjs': 'tree',
+  // EGR-06's, wave 9. `tree`, and the one campaign here whose restore also REBUILDS: its gate
+  // judges `build/`, so a plant has to reach the emitted output, and an interrupted run that put
+  // the source back and left a mutated build would leave every later gate and spec in this tree
+  // reading a barrel that throws while the source looked innocent.
+  'round-2026-12-04/kill-egr06-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */

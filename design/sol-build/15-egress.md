@@ -400,7 +400,19 @@ hypothetical and it is why the gate cannot be specified as "fails on a throw": a
 level awaits a promise nothing will settle, because nothing booted the application, neither throws
 nor lets the process exit. `/commands` is the one declared exception, with its reason named in the
 gate: nothing imports it, ace resolves it by path after boot, and `18-testing.md:50` records that the
-command module graph top-level awaits `app.booted`. Core today has the opposite property where it
+command module graph top-level awaits `app.booted`. **LANDED 2026-12-04 WITH NO EXCEPTION AT ALL, and
+the row this statement reserves is the one its own honesty bound predicted would be abused.**
+`/commands` imports cleanly: `commands/main.ts` resolves command modules through `commands.json` with
+`await import()` at call time, which is the lazy shape the inexpressibility field below calls
+invisible on purpose. So there is no exception list, no allowlist and no ledger, by the user's
+decision of that day, and adding the first row is a decision somebody has to defend in a diff.
+**AND THE THIRD OUTCOME IS REAL BUT NOT FOR THE CAUSE THIS PARAGRAPH GIVES**, measured on Node
+24.15.0 while the gate's own suite was being written: a top level that awaits a promise nothing
+settles is DETECTED by node, warned about as `Detected unsettled top-level await`, and exited **13**,
+so it is red on the exit code and names its own cause. The deadline is reached by a module that holds
+the event loop OPEN as well, with a timer or a listener, so the detector never fires. Both are red,
+which is why this statement's verdict survives its prediction being wrong, and both are fixtures in
+the gate's suite. Core today has the opposite property where it
 hurts most: the `/services` barrel top-level loads `@adonisjs/redis` through `metrics_service.ts:1-2`,
 which is the reason `14-metering.md`'s MTR-02 gives for the AI package hand-rolling a parser rather than
 importing one, and the reason demand 30 asks for a subpath and not merely for a symbol.
@@ -433,16 +445,44 @@ shape that makes an entry point bare-safe.
 top-level `await` on a promise nothing settles, and the gate is red on the deadline, naming the
 deadline, rather than hanging the run. Null mutant: `async function load() { await
 import('@adonisjs/redis/services/main') }` in the same barrel, which parses, does not execute at
-import time, and stays green.
+import time, and stays green. **Corrected and extended 2026-12-04**, in
+`_evidence/round-2026-12-04/kill-egr06-mutants.mjs`, where all three are planted against the real
+package and the second is planted TWICE. The shape written above is red by EXIT CODE and not by the
+deadline, for the reason the statement now records, so the campaign carries it as written AND carries
+the shape that actually hangs, a top level that starts a timer before it awaits. The null mutant is
+planted as written and stays green. A fourth puts `@adonisjs/core/services/router` back at the top of
+`health/routes.ts`, which is the regression this invariant exists to catch in the file it was found
+in, and a mutant here dies by its own ENTRY and its own OUTCOME, because a gate with three verdicts
+reporting the wrong one is a defect in the gate.
 
-*Guard.* The gate itself, in `npm run check`, plus a corpus mutant naming it.
+*Guard.* The gate itself, in `npm run check`, plus a corpus mutant naming it. **The gate landed on
+2026-12-04 with 21 self-test cases, six of which SPAWN**, because a gate whose runner is asserted
+only through fixtures has never been watched doing the one thing it does: the three outcomes are
+exercised against three real modules in a scratch directory, which is also the only way the deadline
+branch is reached at all. The corpus mutant is still owed and for the reason VRF-01 already carries:
+`packages/sol/tests/@architecture/mutants/` does not exist, it is CFG-05's declared anchor debt from
+wave 2, so the campaign above is what stands in its place.
 
 *Additive or breaking.* Additive as a script. It may be red on day one for `.` if sol's activation
 barrel follows Adonis's `services/main` idiom of a top-level `await app.booted`, and under the
 deadline rule that day-one prediction is checkable rather than a hang somebody triages as CI flake.
 That is a design consequence to resolve by putting the accessor behind a call, not an exception to
 grant, and resolving it is what makes `getConfig`, the second most imported symbol in the platform,
-reachable from a unit runner.
+reachable from a unit runner. **Measured on 2026-12-04: `.` is GREEN and two others were not.** The
+day-one reds were `/health` and `/jobs`, and the prediction's remedy is the one that was taken, with
+the accessor behind a call in both. For `/jobs` that is a dynamic import inside a function,
+`jobLogger()`, acquired once per method so no call site moved. For `/health` it could not be, because
+`multitenancyRoutes()` is synchronous and a host calls it at the top level of its routes file, so the
+router is PUSHED into a seam by the provider's diagnostics installer instead, on the shape
+`config_store.ts` already uses and for its measured reason about the `build/` and `src/` copies of one
+module. **The script is additive and one of its repairs is not**: a host calling that helper with
+sol's provider unregistered used to get three routes that mounted and failed at request time, and now
+gets a refusal at the call naming the provider to register, which is the same fact discovered at boot
+rather than by a probe. The plan of 2026-10-01 that predicted this named four modules, of which
+`services/tenant_logger.ts` is a false positive, since `services/app` is two lines with no top-level
+await, and it missed `tenant_scheduler_tick_job.ts`. The real axis is not "imports a service" but
+"imports a service whose own top level awaits `app.booted`", which is `services/logger`,
+`services/router` and `lucid/services/db`.
 
 **EGR-07. An advisory lock key is minted from an allocated owner or it does not exist.**
 

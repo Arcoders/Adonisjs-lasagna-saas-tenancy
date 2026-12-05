@@ -1,5 +1,5 @@
-import router from '@adonisjs/core/services/router'
 import HealthController from './unpublished/health_controller.js'
+import { healthRouter } from './unpublished/router_seam.js'
 import { assertMetricsGuarded } from './unpublished/assert_metrics_guarded.js'
 // The Stripe webhook route (`multitenancyBillingRoutes`) moved to
 // `@adonisjs-lasagna/billing`.
@@ -71,6 +71,14 @@ export function multitenancyRoutes(options: MultitenancyRoutesOptions = {}): voi
   // `router.get` runs (fail fast) and stays unit-testable. Mirrors
   // `multitenancyAdminRoutes`.
   assertMetricsGuarded(metrics, metricsMiddleware)
+
+  // EGR-06. The router is READ here rather than imported at the top of this module, because
+  // `@adonisjs/core/services/router` awaits `app.booted` at its own top level and importing it made
+  // `/health` an entry that could not be imported in a bare Node process at all. This function is
+  // synchronous and has to stay so, since a host calls it at the top level of its routes file, so
+  // the service is pushed into a seam by the provider rather than pulled in by a dynamic import.
+  // See `unpublished/router_seam.ts` for why that is a seam and not a fallback.
+  const router = healthRouter()
 
   const controller = new HealthController()
 

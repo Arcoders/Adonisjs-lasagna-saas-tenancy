@@ -1,6 +1,6 @@
 import { Job } from '@adonisjs/queue'
 import app from '@adonisjs/core/services/app'
-import logger from '@adonisjs/core/services/logger'
+import { jobLogger } from './unpublished/job_logger.js'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
 import { MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
@@ -28,6 +28,11 @@ export default class UninstallTenant extends Job<UninstallTenantPayload> {
   static options = { name: 'lasagna.UninstallTenant' }
 
   async execute(): Promise<void> {
+    // The logger is acquired HERE and not imported at the top of this module, which is EGR-06:
+    // `@adonisjs/core/services/logger` awaits `app.booted` at ITS top level, so importing it in
+    // a process with no application throws and took the whole `/jobs` entry with it. One line
+    // per method, so every call site below reads exactly as it did.
+    const logger = await jobLogger()
     const { tenantId } = this.payload
     // LIF-02, the same inversion as `install_tenant.ts`: resolve, be admitted, then bind.
     const repo = await resolveTenantRepository()
@@ -127,6 +132,11 @@ export default class UninstallTenant extends Job<UninstallTenantPayload> {
   }
 
   async failed(error: Error): Promise<void> {
+    // The logger is acquired HERE and not imported at the top of this module, which is EGR-06:
+    // `@adonisjs/core/services/logger` awaits `app.booted` at ITS top level, so importing it in
+    // a process with no application throws and took the whole `/jobs` entry with it. One line
+    // per method, so every call site below reads exactly as it did.
+    const logger = await jobLogger()
     logger.error(
       { tenantId: this.payload.tenantId, error: error.message },
       'Failed to uninstall tenant'
