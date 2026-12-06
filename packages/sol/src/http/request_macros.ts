@@ -207,8 +207,15 @@ export async function resolveTenant(request: HttpRequest): Promise<TenantResolve
  * Every id it returns has already passed the UUID border in the resolvers (a
  * non-UUID header/subdomain/path value never becomes an attribution key) and is
  * lowercase-canonical, so the sync attribution decision and the routed connection
- * agree on exactly one id. Exposed on the root barrel as the package's single
- * helper from request to tenant id.
+ * agree on exactly one id.
+ *
+ * THIS DOCBLOCK USED TO SAY IT WAS "exposed on the root barrel as the package's
+ * single helper from request to tenant id", AND THAT WAS FALSE for as long as it
+ * was written: no line of `src/index.ts` reaches this module and no golden
+ * declared the name, so every importer was inside sol. `tenancy.ts` declares the
+ * published helper and delegates here, because `.` owns `src` non-recursively and
+ * a bare re-export from `src/http/` is the side door ABI-08 refuses. What is
+ * published is that declaration; this is the implementation it calls.
  */
 export function resolveTenantId(request: HttpRequest): string | undefined {
   const result = syncResolverRegistry().resolveSync(request)

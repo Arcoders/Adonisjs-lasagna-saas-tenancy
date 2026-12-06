@@ -6,9 +6,10 @@ import type { BootstrapperContext } from './types/bootstrapper.js'
 import { runAsPlatform as openPlatformSession } from './scope/platform_session.js'
 import { operatorRequestOf as lookUpOperatorRequest } from './http/operator_request.js'
 import { resolveTenantRepository } from './sdk/resolve_tenant_repository.js'
+import { resolveTenantId as resolveTenantIdSync } from './http/request_macros.js'
 import type { TenantMetadata, TenantModelContract } from './types/contracts.js'
 import type { ActiveTenantScope, ScopeAdmissionSet, ScopeEntryKind } from './types/scope.js'
-import type { HttpContext } from '@adonisjs/core/http'
+import type { HttpContext, HttpRequest } from '@adonisjs/core/http'
 import type {
   OperatorRequestLookup,
   PlatformSession,
@@ -218,6 +219,31 @@ export function runAsPlatform<T>(
  */
 export function operatorRequestOf(ctx: HttpContext): OperatorRequestLookup {
   return lookUpOperatorRequest(ctx)
+}
+
+/**
+ * The tenant id for a request, resolved SYNCHRONOUSLY through the same chain routing serves.
+ *
+ * It is the attribution helper, and the distinction from `request.tenant()` is the whole reason it is
+ * published: `request.tenant()` is async because a `domain` hit needs a repository lookup, while an
+ * attribution decision sits on a hot path and takes the sync answer, degrading to `undefined` rather
+ * than awaiting. Sol's own rate-limit middleware attributes by it, and
+ * `boot/resolution_wiring.ts` names metrics attribution beside it as the second consumer, which is
+ * what this publication serves: wave 10's `track_metrics_middleware` row is that consumer arriving in
+ * a satellite, and the frozen body reached into `src/extensions/request.ts` for it.
+ *
+ * DECLARED HERE AND DELEGATING, for the reason {@link runAsPlatform} above gives at length: `.` owns
+ * `src` non-recursively, so `src/http/` is a directory this entry does not own and a bare re-export
+ * is a side door past MFT-07. Giving `.` ownership of `src/http/` would publish the five
+ * `__*ForTests` hatches of `request_macros.ts` along with its error mappers, eighteen names for the
+ * one that was asked for, which is measured rather than feared.
+ *
+ * Until 2026-12-06 the implementation's own docblock claimed it was already "exposed on the root
+ * barrel as the package's single helper from request to tenant id", and no barrel line and no golden
+ * carried it. The claim is true as of this declaration; it was prose standing in for a control.
+ */
+export function resolveTenantId(request: HttpRequest): string | undefined {
+  return resolveTenantIdSync(request)
 }
 
 export const tenancy = {

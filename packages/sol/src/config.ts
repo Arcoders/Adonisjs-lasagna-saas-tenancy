@@ -1,12 +1,30 @@
 import type { MultitenancyConfig, ResolvedMultitenancyConfig } from './types/config.js'
 import type { WarmPoolConfig } from './types/isolation_config.js'
 import { isProductionNodeEnv } from './sdk/env.js'
+import { DEFAULT_SOFT_DELETE_RETENTION_DAYS as SOFT_DELETE_RETENTION_DEFAULT } from './lifecycle/soft_delete.js'
 import { getStore } from './boot/config_store.js'
 import { isResolvedBySol, resolveConfig } from './boot/config_defaults.js'
 import {
   hasRecordedDeclaredIsolationFields,
   recordDeclaredIsolationFields,
 } from './boot/unpublished/declared_config_seam.js'
+
+/**
+ * How many days a soft-deleted tenant is kept before `tenant:purge-expired` may remove it, when the
+ * host sets no `softDelete.retentionDays`.
+ *
+ * It is published because a SECOND package reports on it. The compliance satellite's data-retention
+ * control states a host's retention posture, and a control that reports one number while sol purges
+ * by another is the absence-conflated-with-a-value shape this kernel exists to refuse: two constants
+ * nobody ties together, where the one module whose job is not to lie about the posture is the one
+ * holding the copy. One number, one owner, and `config.softDelete.retentionDays` overrides it.
+ *
+ * Declared here and assigned from `lifecycle/soft_delete.ts` rather than re-exported, for the reason
+ * `tenancy.ts`'s `runAsPlatform` gives: no entry owns `src/lifecycle/`, so a bare re-export is a
+ * side door past MFT-07. An assignment cannot drift from its source the way a second signature can,
+ * so this is the cheaper half of that trade.
+ */
+export const DEFAULT_SOFT_DELETE_RETENTION_DAYS = SOFT_DELETE_RETENTION_DEFAULT
 
 /**
  * Recursively freeze the config so a consumer cannot mutate the shared singleton

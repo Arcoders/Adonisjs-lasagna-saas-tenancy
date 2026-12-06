@@ -25,6 +25,9 @@ export function currentId(): string | undefined;
 export function currentScope(): ActiveTenantScope | undefined;
 
 // @public
+export const DEFAULT_SOFT_DELETE_RETENTION_DAYS = 30;
+
+// @public
 export function defineConfig(config: MultitenancyConfig): ResolvedMultitenancyConfig;
 
 // @public
@@ -51,6 +54,9 @@ export function operatorRequestOf(ctx: HttpContext): OperatorRequestLookup;
 
 // @public
 export function primeTenancy(logCtx: TenantLogContext): void;
+
+// @public
+export function resolveTenantId(request: HttpRequest): string | undefined;
 
 // @public
 export type RouterScopeMacro = (callback: RouteScopeCallback) => RouteGroup;
