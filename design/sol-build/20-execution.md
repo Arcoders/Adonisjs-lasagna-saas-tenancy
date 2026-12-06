@@ -698,6 +698,17 @@ had moved read exactly like a row that had not. That is the pattern section A of
 own section G predicted it would, and the rule it gives is the one this wave runs on. Verify the tree
 before carrying anything, and expect the gap to be the mechanism rather than the behaviour.
 
+**Added 2026-12-06 by `DECISION-2026-12-06-satellite-layout.md`, and it is the second commit of this
+wave rather than a row.** The paragraphs above order the packages and say nothing about where a file
+lands inside one, which the kernel's carry could leave to `24-layout.md` and this wave cannot: a
+frozen path moves to another package AND to another path within it, so the destination is a decision
+per row in the way the user's decision of 2026-09-22 already settled for sol. That record decides all
+62 rows as five placement rules under three decisions taken that day, and the rules are enforced by
+rule 9 of `scripts/check-satellite-carried-diff.mjs`, which derives a destination rather than reading
+one off the row. The paragraph above about `entry-directories.json` is NOT discharged by it and
+remains due at the first new entry: ABI-08's layout table says which directory an entry owns, and
+that record's says where a file goes.
+
 So this wave's first commit is the instrument and not a row. `design/sol-build/satellite-carry-ledger.json`
 carries one row per departing file and `scripts/check-satellite-carried-diff.mjs` holds it, with the
 ordering argued where it is written: the kernel's carry landed its 279 files and its gate two commits

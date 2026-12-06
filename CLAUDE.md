@@ -83,6 +83,23 @@ do not (`webhooks` 8, `feature-flags` 8, `impersonation` 5, `branding` 4). The u
 2026-12-06 is to open it by the **three that exist**, which validates the recipe against packages that
 already have entries, goldens and an owner map before paying for four new ones.
 
+**AND ITS SECOND COMMIT IS THE LAYOUT, WHICH WAS THE BLOCKING ITEM AND IS NOW A RULE RATHER THAN A
+PARAGRAPH.** Read `design/sol-build/DECISION-2026-12-06-satellite-layout.md` before touching a row.
+It decides where all **62** rows land INSIDE their package as **five placement rules**, under the
+user's three decisions of 2026-12-06: kind directories for the four kinds a FRAMEWORK addresses
+(`commands`, `events`, `middleware`, `models`) with everything else flat, `./commands` as the only new
+published entry and no `./middleware` because `PluginSpec.middleware` wires it by declaration, and a
+`configure.ts` plus `stubs/` per satellite because all four stub rows are backoffice-plane tables. The
+split by rule is 8, 20, 8, 6 and 20. **What makes it a control is rule 9 of the gate**, which DERIVES
+each destination and never reads it off the row: rule 3 asked only that the path exist inside the
+right package, so until that rule a compliance control could have landed anywhere under
+`packages/compliance/src/` with every gate green, which mutant 9 of the campaign now measures. The
+price was one landed row moving, `compliance/src/tenant_anonymized.ts` into `src/events/`, and the one
+divergence no rule over a path can derive is declared on its row: `metrics_validation.ts` was ABSORBED
+into `metrics_service.ts`. **The next thing is the first row**, and the gap named rather than left is
+that `check-model-declarations.mjs` judges `packages/sol` alone, so the commit landing the first
+satellite model widens ISO-01's subject.
+
 **AND THE MEASUREMENT THAT CHANGED THE WAVE'S FIRST COMMIT IS SECTION A OF WAVE 9 ARRIVING WHERE ITS
 SECTION G SAID IT WOULD.** The three minimal satellites of 2026-11-11 already answer **seven** of the
 37, and until 2026-12-06 nothing anywhere recorded that: `CARRY-MANIFEST.md` reads `departs` for all
@@ -1065,7 +1082,10 @@ Measured on 2026-12-06: `npm run check` runs 143, where this line said 142 on 20
 the file's opening section predicts. The number is `RUN_STATES` of `check.mjs`, which is `active`
 plus `cadence` plus `awaiting-subject`, so it is three more than the active rows alone and reading
 the register's active count instead is how this line has been off by one. The 143rd is wave 10's
-`check-satellite-carried-diff.mjs`. The twelve before it are wave 9's and their lessons are in
+`check-satellite-carried-diff.mjs`, whose own lesson is that **its rule 9 had a real subject the hour
+it was written and went RED on two of the seven landed rows**, which is the opposite of its rules 1
+and 6 and the reason the layout is a rule there rather than a paragraph in a record. The twelve
+before it are wave 9's and their lessons are in
 `WAVE-9-2026-12-05-the-egress-floor.md` section E; the four worth naming here are
 `check-entry-kind-reaches-sinks.mjs`, `check-one-permanence-vocabulary.mjs`,
 `check-tick-fanout-derived.mjs` and `check-queue-stays-lazy.mjs`, because two of them were WRONG

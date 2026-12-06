@@ -5,7 +5,7 @@
  * ## WHY THIS CAMPAIGN IS THE WHOLE EVIDENCE FOR THAT GATE, AND NOT A SUPPLEMENT TO IT
  *
  * The gate landed green on its first real run, which is the state this repository distrusts most.
- * Its 53 self-test cases prove its PREDICATE against planted fixtures, and wave 9 measured in
+ * Its 75 self-test cases prove its PREDICATE against planted fixtures, and wave 9 measured in
  * `check-tick-fanout-derived.mjs` what that is worth on its own: rule 3 of that gate was INERT
  * because its real corpus was a list of seven files it never opened, while the self-test case for
  * that exact violation passed throughout. A self-test hands `validate` whatever corpus it likes. So
@@ -31,6 +31,17 @@
  * its own rule prints, the run asserts that substring, and the other rules that fired are REPORTED
  * beside it. A mutant that reddens four rules is not a cleaner kill than one that reddens its own;
  * it is a kill whose cause has to be read.
+ *
+ * ## MUTANTS 9 TO 11 ARRIVED WITH THE LAYOUT, AND MUTANT 9 IS WHAT RULE 3 WAS WORTH ALONE
+ *
+ * `DECISION-2026-12-06-satellite-layout.md` decides where each of the 62 rows lands INSIDE its
+ * package, and rule 9 derives that destination instead of reading it off the row. Mutant 9 is the
+ * measurement of the hole it closes: it moves a landed row to another path that EXISTS inside the
+ * same package, so rule 3's two questions, presence and package, are both satisfied, and rule 5
+ * reads the package's whole tree rather than that file, so it is green too. Before rule 9 the layout
+ * could have been contradicted by any row with no red run anywhere, which is prose standing in for a
+ * control. Mutants 10 and 11 hold the declared divergence from both sides, deleted on the one row
+ * entitled to it and invented on a row that is not.
  *
  * ## WHAT HAS NO MUTANT HERE, NAMED RATHER THAN LEFT OUT
  *
@@ -149,6 +160,35 @@ const MUTANTS = [
     to: '// plant null mutant 8\nexport function assertMetricValue(value: number): void {',
     nullArm: true,
     why: 'a campaign where everything is red proves nothing. The gate reads declarations through `declaredNames`, which strips comments, so this edit must leave it green. It also guards the direction mutant 1 cannot: a rule that went red on any edit to a satellite source would be a rule about files changing rather than about names, and it would be reverted within a week',
+  },
+  {
+    n: 9,
+    what: "a landed row moved to another EXISTING path inside its own package",
+    file: F.ledger,
+    from: '    "to": "packages/quotas/src/keys.ts",',
+    to: '    "to": "packages/quotas/src/types.ts",',
+    expect: 'the layout puts it at packages/quotas/src/keys.ts',
+    why: "THE MUTANT RULE 9 EXISTS FOR, and the one that shows what rule 3 is worth on its own. Both paths exist, both are inside the package the manifest names, and the name census reads the package's whole tree rather than this file, so rules 3 and 5 are both GREEN over it. Until 2026-12-06 that was the whole of the gate's opinion about a destination, which means the layout of `DECISION-2026-12-06-satellite-layout.md` could have been contradicted by any row without a red run anywhere: prose standing in for a control, in a repository named after that shape",
+  },
+  {
+    n: 10,
+    what: "the declared divergence deleted from the one row that has one",
+    file: F.ledger,
+    from: '    "layoutWhy": "The layout puts this at `src/metrics_validation.ts`',
+    to: '    "layoutWhyPlant10": "The layout puts this at `src/metrics_validation.ts`',
+    expect: 'src/services/metrics_validation.ts lands at packages/metrics/src/metrics_service.ts and the layout puts it at',
+    why: "the declaration is load-bearing or it is decoration, and this is the edit that tells the two apart. `src/services/metrics_validation.ts` is the one row of the 62 whose subject was ABSORBED into another module, which no rule over a path can derive, so without its reason the row reads exactly like a row that landed in the wrong place. Renaming the key rather than deleting the value is deliberate: a plant with an empty replacement cannot be located to restore, which is the deletion-mutant trap `CLAUDE.md` carries",
+  },
+  {
+    n: 11,
+    what: 'an exception declared on a row the layout already agrees with',
+    file: F.ledger,
+    from: '  "src/services/quota_service.ts": {\n    "to": "packages/quotas/src/quota_service.ts",',
+    to:
+      '  "src/services/quota_service.ts": {\n    "to": "packages/quotas/src/quota_service.ts",\n' +
+      '    "layoutWhy": "plant mutant 11: a reason long enough to clear the floor, on a row that lands exactly where the five placement rules already put it.",',
+    expect: 'records a divergence that does not exist',
+    why: "rule 6 of this gate applied to a different artefact, and the reason it is a violation rather than harmless noise is the reader. An invented pair makes rule 1 green while recording nothing; an invented exception makes rule 9 green while telling a reader there is an argument here to weigh, so the next person to touch `quota_service.ts` goes looking for a divergence that does not exist. A vocabulary where the cautious annotation is always safe is the same failure as a verdict vocabulary where the cautious word is free, which is rule 5's own argument",
   },
 ]
 

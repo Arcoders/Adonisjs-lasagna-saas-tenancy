@@ -134,6 +134,26 @@ export const PROVENANCE_WINDOW = 400
  */
 export const NO_CLOSING_ROUND = [
   {
+    record: 'DECISION-2026-12-06-satellite-layout.md',
+    reason:
+      'THE FOURTH ROW HERE FOR A REASON OTHER THAN PREDATING THE RULE, under the same standing ' +
+      'decision of 2026-11-07 the three rows below it record, and its own section I says so rather ' +
+      'than leaving it to this field. **WHAT A READER SHOULD WEIGH IS THAT THIS RECORD CHANGES NO ' +
+      'BEHAVIOUR AT ALL, which is the first time that is true of a row here.** It lands a layout, a ' +
+      'rule in `scripts/check-satellite-carried-diff.mjs` that derives a destination rather than ' +
+      'reading one off the row, and one file moved inside `packages/compliance` whose golden is ' +
+      'byte-identical after the move because api-extractor reports declarations and not the modules ' +
+      'they came from. No published signature moved, no engine statement changed and no row of the ' +
+      'thirty still pending was carried. The substitute for a lens is that the layout is a CONTROL ' +
+      'and not this document: rule 9 was watched going red on two of the seven landed rows before ' +
+      'either was repaired, and its fourteen self-test cases include the three ways the rule could ' +
+      'have been written inert, an exception with no reason, one shorter than an argument, and one ' +
+      'on a row the layout already agrees with. What is missing is the only thing a lens could have ' +
+      'given: nobody has argued that these five placement rules produce a package a maintainer ' +
+      'navigates worse than the flat tree of 2026-11-11, which section I states as the open ' +
+      'question. A later wave that sits that round deletes this row',
+  },
+  {
     record: 'WAVE-9-2026-12-05-the-egress-floor.md',
     reason:
       'THE THIRD ROW HERE FOR A REASON OTHER THAN PREDATING THE RULE, under the same standing ' +

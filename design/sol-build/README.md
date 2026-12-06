@@ -49,11 +49,15 @@ have shown it.
 The dated records sit beside the documents and are read after them, newest last, and each one
 corrects the one before it in at least one place. There is no count here on purpose: it was six for
 long enough to be wrong by four, and `check-record-closing-round.mjs` prints how many there are on
-every run. **The newest is `WAVE-9-2026-12-05-the-egress-floor.md` and it is the one to read first if
-you are about to execute**: it closes `15-egress.md`, `16-health-doctor.md` and `17-background.md`,
-and its section A carries the one finding a reader needs before touching wave 10, that six of
-sixteen invariants had their statement ALREADY SATISFIED with an acceptance line that was false on
-the day it was written. **AND THIS SENTENCE NAMED A SEPTEMBER RECORD AS THE NEWEST UNTIL
+every run. **The newest is `DECISION-2026-12-06-satellite-layout.md` and it is the one to read first if you are
+about to touch a wave-10 row**: it decides where all 62 `departs` rows land inside their package as
+five placement rules, and what makes it a control rather than a paragraph is rule 9 of
+`scripts/check-satellite-carried-diff.mjs`, which derives each destination instead of reading it off
+the row. Below it, **`WAVE-9-2026-12-05-the-egress-floor.md` is the one to read first if you are
+about to execute a kernel wave**: it closes `15-egress.md`, `16-health-doctor.md` and
+`17-background.md`, and its section A carries the one finding a reader needs before touching wave 10,
+that six of sixteen invariants had their statement ALREADY SATISFIED with an acceptance line that was
+false on the day it was written. **AND THIS SENTENCE NAMED A SEPTEMBER RECORD AS THE NEWEST UNTIL
 2026-12-05**, through nine wave records, which is the second time this one paragraph has gone stale
 in exactly the way it admits to below and the reason the next person to add a record should edit it
 here rather than trust it. Below the wave records,

@@ -13,8 +13,11 @@
  * clause, that what the late landing cost is the ordering and not that tree.
  *
  * The satellites' carry is in a worse state than either was, and that is this gate's subject. The
- * three minimal satellites of 2026-11-11 already answer eleven of the 62 `departs` rows, in whole
- * or in part, and NOTHING anywhere records that they do. There is no ledger to read, so the class
+ * three minimal satellites of 2026-11-11 already answer seven of the 62 `departs` rows, and NOTHING
+ * anywhere records that they do. This paragraph read "eleven of the 62, in whole or in part" from
+ * the commit that wrote it until 2026-12-06, which was the count before the census held with
+ * `declaredNames` corrected four rows, while rule 8's own comment eleven lines below said seven:
+ * one number in this file outliving its measurement, in the file whose subject is that exact shape. There is no ledger to read, so the class
  * of defect the kernel's gate exists to catch cannot even be stated here: a satellite body has no
  * frozen anchor, a verdict has no word, and a row that has moved reads exactly like a row that has
  * not.
@@ -129,6 +132,16 @@
  *      say so rather than report green.
  *   8. THE PENDING CEILING, a ratchet in this file's own source. `PENDING_CEILING` below is a number
  *      a commit has to lower, so a row cannot quietly go back to `pending` once it has landed.
+ *   9. THE LAYOUT, DERIVED AND NEVER READ OFF THE ROW. A row's `to` is held against the placement
+ *      rules of `DECISION-2026-12-06-satellite-layout.md`, which {@link expectedDestination}
+ *      computes from the frozen path and the destination package. Rule 3 asks only that the
+ *      destination exist and sit in the right package, so until this rule a row could land a
+ *      compliance control at `packages/compliance/src/whatever.ts` and read correctly, and the
+ *      layout would have been prose. A row that lands elsewhere declares `layoutWhy` over a floor,
+ *      which is the absorbed-module case: `src/services/metrics_validation.ts` landed INSIDE
+ *      `metrics_service.ts` on 2026-11-11 and no derivation gives that. A `layoutWhy` on a row that
+ *      lands exactly where the layout puts it is red too, for rule 6's reason: it records a
+ *      divergence that does not exist, and a reader would go looking for one.
  *
  * ## WHAT IT CANNOT DO, in the words this bundle asks for
  *
@@ -137,6 +150,11 @@
  * That is weaker than the frozen monorepo and this file does not pretend otherwise: pass `--corpus`
  * and rule 7 says which root it ran against. It is the same footing `invariant-bodies.hash.json`,
  * `census-derivations.json` and `check-isthmus-pillar.mjs` already stand on.
+ *
+ * And rule 9 judges a ROW's claim and never the tree, which is the limit to know before trusting it.
+ * A file sitting at a path the layout forbids, with no ledger row naming it, is invisible to this
+ * rule: the subject is the 62 rows and a satellite's own code is not carried from anywhere. What
+ * holds the layout for a file nobody carried is review, and this gate does not pretend otherwise.
  *
  * And rule 5 compares NAMES, so it holds the ARRIVAL of a subject and never the FIDELITY of the
  * substitute, which is the limit `check-satellite-contract-debt.mjs` states about itself in the same
@@ -465,6 +483,115 @@ export function checkCeiling(counts, ceiling = PENDING_CEILING) {
   return { violations, pending: counts.pending, ceiling }
 }
 
+/**
+ * The four kinds that keep a directory inside a satellite, and the line between them and everything
+ * else is a FRAMEWORK ROLE rather than a member count. ace loads a command, the HTTP kernel stacks a
+ * middleware, Lucid maps a model and the emitter dispatches an event: each of the four is addressed
+ * by something outside the package, so the directory names a role a reader of AdonisJS already
+ * knows. `exceptions/` and `types/` are not such roles, which is why every satellite here carries
+ * one flat `src/types.ts` and why `src/types/impersonation.ts` will land in it rather than in a
+ * `src/types/` of its own.
+ *
+ * A member count was the alternative and it is worse in a way this repository has paid for: `metrics`
+ * departs one middleware and `quotas` two, so a rule keyed on the count leaves `metrics/src/` with
+ * its middleware flat while `quotas/src/middleware/` exists, and the rule a reader infers from the
+ * tree is then a number rather than a reason. That is the "pin a spelling rather than a rule" shape
+ * `CLAUDE.md` records in two guards.
+ */
+const KIND_DIRECTORIES = ['commands', 'events', 'middleware', 'models']
+
+/**
+ * Where a frozen path lands inside its satellite, DERIVED. The five clauses are the placement rules
+ * of `DECISION-2026-12-06-satellite-layout.md` in the order that record states them, and they decide
+ * all 62 `departs` rows, not only the 37 of the three packages that exist.
+ *
+ * `departs` is passed because clause 4 reads it: whether a group keeps its directory depends on
+ * whether the group's own barrel is itself a departing row of the same package, which is a fact
+ * about the manifest and needs no frozen tree. That is deliberate, so this rule is live under
+ * `npm run check`, which passes no corpus: rule 5's first version was one undivided rule needing the
+ * corpus and was therefore inert on the one run anybody makes.
+ */
+export function expectedDestination(path, pkg, departs = {}) {
+  const base = `packages/${pkg}/`
+  const parts = String(path).split('/')
+  const file = parts[parts.length - 1]
+
+  // 1. A stub keeps its whole path, because what reads it is `configure.ts`, by that path.
+  if (parts[0] === 'stubs') return base + path
+
+  // 2. A framework role keeps its directory.
+  if (parts.length === 3 && parts[0] === 'src' && KIND_DIRECTORIES.includes(parts[1]))
+    return `${base}src/${parts[1]}/${file}`
+
+  // 3. `src/models/satellites/` loses the `satellites/` segment. It is sol's word for "this model
+  // belongs to a satellite", which inside the satellite says nothing at all.
+  if (parts.length === 4 && parts[0] === 'src' && parts[1] === 'models' && parts[2] === 'satellites')
+    return `${base}src/models/${file}`
+
+  // 4. A group two or more levels below `src/services/` keeps its directory name when it carries its
+  // own barrel. The DEPTH is what separates a group from the subsystem root, and the subsystem root
+  // is the package itself: `src/services/compliance/` becomes `src/`, so its barrel becomes the
+  // package's own `src/index.ts` and its modules sit beside it. One level deeper, `controls/` holds a
+  // barrel that DECLARES a name of its own, `builtInControls`, where the subsystem barrel declares
+  // nothing and only re-exports. That measured difference is the argument; the mechanism here is the
+  // depth and the barrel's presence, both of which this gate can read without the frozen tree.
+  if (parts[0] === 'src' && parts[1] === 'services' && parts.length >= 5) {
+    const group = parts[parts.length - 2]
+    const barrel = [...parts.slice(0, -1), 'index.ts'].join('/')
+    if (departs[barrel] === pkg) return `${base}src/${group}/${file}`
+  }
+
+  // 5. Everything else flattens to its basename beside the package's own modules.
+  return `${base}src/${file}`
+}
+
+/**
+ * Rule 9's floor for a declared divergence, in the spirit of {@link WHY_FLOOR} and lower than it: the
+ * subject is one path and not a whole verdict, so the argument is shorter while still being an
+ * argument rather than a word.
+ */
+const LAYOUT_WHY_FLOOR = 80
+
+/** Rule 9. */
+export function checkLayout(departs, ledger) {
+  const violations = []
+  let judged = 0
+  let exceptions = 0
+  for (const [path, row] of Object.entries(ledger)) {
+    const pkg = departs[path]
+    if (!row.to || !pkg) {
+      if (row.layoutWhy)
+        violations.push(
+          `rule 9: ${path} declares a layout exception and names no destination the layout could disagree with`
+        )
+      continue
+    }
+    const want = expectedDestination(path, pkg, departs)
+    if (row.to === want) {
+      judged++
+      if (row.layoutWhy)
+        violations.push(
+          `rule 9: ${path} declares a layout exception while landing exactly where the layout puts it, ${want}, so the row records a divergence that does not exist`
+        )
+      continue
+    }
+    if (!row.layoutWhy) {
+      violations.push(
+        `rule 9: ${path} lands at ${row.to} and the layout puts it at ${want}, with nothing declaring the divergence`
+      )
+      continue
+    }
+    if (String(row.layoutWhy).length < LAYOUT_WHY_FLOOR) {
+      violations.push(
+        `rule 9: ${path} diverges from the layout and its layoutWhy is ${String(row.layoutWhy).length} characters, under the floor of ${LAYOUT_WHY_FLOOR}`
+      )
+      continue
+    }
+    exceptions++
+  }
+  return { violations, judged, exceptions }
+}
+
 /** The `departs` rows of the generated manifest, as path to package. */
 export function readDeparts(manifestText) {
   const out = {}
@@ -489,9 +616,10 @@ export function validate(corpus) {
   const r1 = checkReversal(ledger, bodyOf)
   const r5 = checkCensus(ledger, packageNamesOf, departs)
   const r8 = checkCeiling(r4.counts, corpus.ceiling)
+  const r9 = checkLayout(departs, ledger)
   const r7 = frozenBlobs ? checkFrozen(ledger, frozenBlobs) : null
   const r7b = frozenBlobs ? checkCensusAgainstFrozen(ledger, frozenSourceOf) : null
-  for (const r of [r1, r2, r3, r4, r5, r6, r8]) violations.push(...r.violations)
+  for (const r of [r1, r2, r3, r4, r5, r6, r8, r9]) violations.push(...r.violations)
   for (const r of [r7, r7b]) if (r) violations.push(...r.violations)
   return {
     violations,
@@ -504,6 +632,8 @@ export function validate(corpus) {
     censusCompleted: r7b ? r7b.judged : null,
     pending: r8.pending,
     ceiling: r8.ceiling,
+    layoutJudged: r9.judged,
+    layoutExceptions: r9.exceptions,
   }
 }
 
@@ -1010,6 +1140,113 @@ function selfTest() {
     })()
   )
 
+  // Rule 9, the layout. The derivation cases name the real frozen paths they came from, because a
+  // fixture path proves the arithmetic and a real one proves the arithmetic is about this wave.
+  const LAYOUT_DEPARTS = {
+    'src/commands/tenant_metrics_flush.ts': 'metrics',
+    'src/events/metric_recorded.ts': 'metrics',
+    'src/models/satellites/tenant_metric.ts': 'metrics',
+    'src/rollup.ts': 'metrics',
+    'src/services/metrics/flusher.ts': 'metrics',
+    'src/services/doctor/checks/metrics_freshness_check.ts': 'metrics',
+    'stubs/migrations/create_tenant_metrics_table.stub': 'metrics',
+    'src/services/compliance/index.ts': 'compliance',
+    'src/services/compliance/types.ts': 'compliance',
+    'src/services/compliance/controls/index.ts': 'compliance',
+    'src/services/compliance/controls/data_retention_control.ts': 'compliance',
+  }
+  const dest = (p) => expectedDestination(p, LAYOUT_DEPARTS[p], LAYOUT_DEPARTS)
+  say(
+    'rule 1 of the layout: a stub keeps its whole path, because configure.ts copies it by that path',
+    dest('stubs/migrations/create_tenant_metrics_table.stub') ===
+      'packages/metrics/stubs/migrations/create_tenant_metrics_table.stub'
+  )
+  say(
+    'rule 2: a framework role keeps its directory',
+    dest('src/commands/tenant_metrics_flush.ts') === 'packages/metrics/src/commands/tenant_metrics_flush.ts' &&
+      dest('src/events/metric_recorded.ts') === 'packages/metrics/src/events/metric_recorded.ts'
+  )
+  say(
+    "rule 3: `models/satellites/` loses the segment that says \"belongs to a satellite\" inside the satellite",
+    dest('src/models/satellites/tenant_metric.ts') === 'packages/metrics/src/models/tenant_metric.ts'
+  )
+  say(
+    'rule 4: a group below the subsystem keeps its directory when it carries its own barrel',
+    dest('src/services/compliance/controls/data_retention_control.ts') ===
+      'packages/compliance/src/controls/data_retention_control.ts' &&
+      dest('src/services/compliance/controls/index.ts') === 'packages/compliance/src/controls/index.ts'
+  )
+  say(
+    'rule 4 is the BARREL and not the depth alone: `doctor/checks/` is just as deep and has no barrel row, so it flattens',
+    dest('src/services/doctor/checks/metrics_freshness_check.ts') ===
+      'packages/metrics/src/metrics_freshness_check.ts'
+  )
+  say(
+    'and the subsystem root is the package, so ITS barrel becomes the package barrel rather than a `src/compliance/`',
+    dest('src/services/compliance/index.ts') === 'packages/compliance/src/index.ts' &&
+      dest('src/services/compliance/types.ts') === 'packages/compliance/src/types.ts'
+  )
+  say(
+    'rule 5: everything else flattens to its basename',
+    dest('src/rollup.ts') === 'packages/metrics/src/rollup.ts' &&
+      dest('src/services/metrics/flusher.ts') === 'packages/metrics/src/flusher.ts'
+  )
+  const layoutRow = (over) => ({
+    departs: { 'src/services/metrics/flusher.ts': 'metrics' },
+    ledger: { 'src/services/metrics/flusher.ts': { verdict: 'reimplemented', to: 'packages/metrics/src/flusher.ts', ...over } },
+  })
+  say(
+    'a row landing where the layout puts it is judged rather than merely accepted',
+    (() => {
+      const r = checkLayout(layoutRow({}).departs, layoutRow({}).ledger)
+      return r.violations.length === 0 && r.judged === 1 && r.exceptions === 0
+    })()
+  )
+  say(
+    'a row landing somewhere else with nothing declaring it is red, which is the whole reason this rule exists beside rule 3',
+    (() => {
+      const row = layoutRow({ to: 'packages/metrics/src/whatever.ts' })
+      return checkLayout(row.departs, row.ledger).violations.some((v) => v.startsWith('rule 9'))
+    })()
+  )
+  say(
+    'a declared divergence under the floor is red, so the exception is an argument and not a word',
+    (() => {
+      const row = layoutRow({ to: 'packages/metrics/src/whatever.ts', layoutWhy: 'because' })
+      return checkLayout(row.departs, row.ledger).violations.some((v) => v.includes('under the floor'))
+    })()
+  )
+  say(
+    'a declared divergence over the floor passes and is COUNTED as an exception rather than disappearing',
+    (() => {
+      const row = layoutRow({
+        to: 'packages/metrics/src/whatever.ts',
+        layoutWhy:
+          'the module was absorbed into another on 2026-11-11 and no derivation over a path can give that, so the row names the file it landed inside',
+      })
+      const r = checkLayout(row.departs, row.ledger)
+      return r.violations.length === 0 && r.exceptions === 1 && r.judged === 0
+    })()
+  )
+  say(
+    'an INVENTED exception is red, for rule 6 of this gate\'s reason: it sends a reader looking for a divergence that is not there',
+    (() => {
+      const row = layoutRow({
+        layoutWhy:
+          'a reason long enough to clear the floor, on a row that lands exactly where the layout already puts it',
+      })
+      return checkLayout(row.departs, row.ledger).violations.some((v) => v.includes('does not exist'))
+    })()
+  )
+  say(
+    'a pending row that declares a layout exception is red, since it names no destination to diverge from',
+    (() => {
+      const departs = { 'src/rollup.ts': 'metrics' }
+      const ledger = { 'src/rollup.ts': { verdict: 'pending', layoutWhy: 'a reason long enough to clear the floor on a row that has not landed anything at all yet' } }
+      return checkLayout(departs, ledger).violations.some((v) => v.includes('names no destination'))
+    })()
+  )
+
   // The real tree, which is where the last cases belong.
   const corpusDir = corpusFrom(process.argv)
   const real = validate(realCorpus(corpusDir))
@@ -1022,6 +1259,10 @@ function selfTest() {
   say(
     'anti-inert: the real run judged at least one body and at least one census',
     real.reversed + real.counts.reimplemented > 0 && real.counts.reimplemented > 0
+  )
+  say(
+    'anti-inert for rule 9: the real run DERIVED a destination for every row that claims one, so the layout is held in this tree and not only in the fixtures above',
+    real.layoutJudged + real.layoutExceptions === real.counts.carried + real.counts.rewritten + real.counts.reimplemented
   )
 
   console.log(`check-satellite-carried-diff --self-test: ${cases} case(s), ${failures} failure(s)`)
@@ -1047,6 +1288,9 @@ if (import.meta.main) {
       out.frozenHeld === null
         ? 'check-satellite-carried-diff: rule 7 NOT RUN in both halves, no frozen corpus given, so no frozenBlob was held and no census was completed'
         : `check-satellite-carried-diff: rule 7 held ${out.frozenHeld} frozenBlob(s) and completed ${out.censusCompleted} census/censuses against ${FROZEN_PACKAGE} at ${FROZEN_COMMIT}`
+    )
+    console.log(
+      `check-satellite-carried-diff: rule 9 derived the destination of ${out.layoutJudged} row(s) from the layout and ${out.layoutExceptions} declared a divergence with its reason`
     )
     console.log(
       "check-satellite-carried-diff: rules 1 and 6 have NO SUBJECT until a row is applied by a tool, which this gate's docblock declares rather than leaves to be found"

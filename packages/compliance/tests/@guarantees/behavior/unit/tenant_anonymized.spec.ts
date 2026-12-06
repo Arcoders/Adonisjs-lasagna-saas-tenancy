@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
 import { buildTestTenant } from '@adonisjs-lasagna/sol/testing'
-import TenantAnonymized, { TenantAnonymized as Named } from '../../../../src/tenant_anonymized.js'
+import TenantAnonymized, {
+  TenantAnonymized as Named,
+} from '../../../../src/events/tenant_anonymized.js'
 
 test.group('compliance | the anonymization event', () => {
   test('carries the tenant and the details a listener fans out on', ({ assert }) => {

@@ -69,7 +69,7 @@
     "verdict": "pending"
   },
   "src/events/tenant_anonymized.ts": {
-    "to": "packages/compliance/src/tenant_anonymized.ts",
+    "to": "packages/compliance/src/events/tenant_anonymized.ts",
     "frozenBlob": "20d7dad8f985b368e005be34f34dca0e761e378f",
     "verdict": "reimplemented",
     "why": "A hand wrote this event beside the frozen one on 2026-11-11 rather than applying it, so the row cannot claim a reversal: nine of the frozen file's ten code lines survive verbatim, measured 2026-12-06, and the tenth is the payload's import of the kernel's own tenant type. What makes it reimplemented rather than rewritten is the author and not the distance, because a hand-typed pair sequence proves only that its author was consistent with itself.",
@@ -214,6 +214,7 @@
     "frozenBlob": "75ba7959c769f5b4a9d21786ab9e450a8f3e1d23",
     "verdict": "reimplemented",
     "why": "The frozen module's subject landed INSIDE another module rather than as a file of its own, which is why its destination is the metrics service and not a path of its own name. Both assertions are there verbatim and are called directly at `metrics_service.ts:106` and `:107`, where the frozen service called the wrapper. Ten of the frozen file's eighteen code lines survive, measured 2026-12-06.",
+    "layoutWhy": "The layout puts this at `src/metrics_validation.ts` and there is no such file, because the subject was ABSORBED into `metrics_service.ts` on 2026-11-11. No placement rule over a path can produce that destination: the layout answers where a file goes and this row answers that the file did not arrive as a file at all, which is the one shape rule 9 cannot derive and the reason it admits a declared divergence rather than demanding the layout be bent around it. The only row of the 62 in this position today.",
     "names": {
       "kept": [
         "assertMetricName",
