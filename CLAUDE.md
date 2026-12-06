@@ -200,8 +200,20 @@ cannot be done in this tree. Nothing should be pushed without the user's word.
 `check-ai-mutants.mjs` plants and reverts mutants in `packages/ai` while it runs, so a `npm run check`
 that overlaps an edit can come back red over a collision rather than a defect, which is exactly what
 happened and cost a diagnosis. It is the sibling of the rule about never putting a campaign behind a
-`timeout`, nothing enforces it and nothing can, and the practice is to re-run a red from a gate that
+`timeout`, nothing PREVENTS it and nothing can, and the practice is to re-run a red from a gate that
 was running during an edit before believing it.
+
+**AND IT WAS PAID AGAIN ON 2026-12-06, WHICH IS WHAT CORRECTS THE SENTENCE ABOVE: SOMETHING DOES
+DETECT IT, AND WHAT IT SAYS SENDS YOU TO THE WRONG PLACE.** Tracked files were edited while
+`check-ai-mutants.mjs` ran in the background, and the run came back with one problem, **rule 8**, the
+worktree not byte-identical after the run. So the overlap is detected rather than silent, and the
+correction is in the other direction: the message reads "a plant here is a string operation over a
+source already in memory and must never reach the disk, so something wrote where it had no business
+writing", which blames the GATE'S OWN PLANTS and is the sentence you would act on. Nothing in it can
+tell a leaked plant from an unrelated edit, because rule 8 compares two hashes and a hash has no
+author. The tell is that the files you touched are not under `packages/ai`: re-run it with the tree
+still, and in that re-run the gate printed **173 mutants over 95 patterns, 72 caught by a named
+guard, 10 null arms silent and 3 patterns still owing one**, clean.
 
 **EVERYTHING BELOW THIS LINE IS HISTORY KEPT FOR ITS ARGUMENTS, and the paragraphs about the AI rails
 are the ones most worth reading and least worth trusting as counts.**
