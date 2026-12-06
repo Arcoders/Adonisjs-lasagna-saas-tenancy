@@ -96,9 +96,49 @@ right package, so until that rule a compliance control could have landed anywher
 `packages/compliance/src/` with every gate green, which mutant 9 of the campaign now measures. The
 price was one landed row moving, `compliance/src/tenant_anonymized.ts` into `src/events/`, and the one
 divergence no rule over a path can derive is declared on its row: `metrics_validation.ts` was ABSORBED
-into `metrics_service.ts`. **The next thing is the first row**, and the gap named rather than left is
-that `check-model-declarations.mjs` judges `packages/sol` alone, so the commit landing the first
-satellite model widens ISO-01's subject.
+into `metrics_service.ts`. The gap named rather than left is that `check-model-declarations.mjs`
+judges `packages/sol` alone, so the commit landing the first satellite model widens ISO-01's subject.
+
+**AND ITS THIRD COMMIT IS THE APPLY TOOL PLUS THE FIRST ROW, AND WHAT THE ROW BOUGHT IS HALF OF WHAT
+IT WAS EXPECTED TO BUY.** `design/sol-build/satellite-carry-apply.mjs` is the third apply tool in this
+repository and it owns no layout: it IMPORTS `expectedDestination` and `readDeparts` from the gate, so
+the tool that writes a file and the rule that judges where it went cannot disagree, which is the round
+of 2026-09-28's finding about a second weaker reader beside a tested one. It has no `--all` and
+refuses with exit 2 without `--row`, because a batch of 62 rows is a diff nobody reads and this
+repository has paid for that ordering twice. `src/rollup.ts` landed at
+`packages/metrics/src/rollup.ts` BYTE-IDENTICAL, blob `db260abb`, the tree's first `carried` row, so
+the ceiling is **54**. **RULE 1 NOW HAS A SUBJECT AND RULE 6 STILL DOES NOT**, and that is the
+correction worth carrying: a byte-identical row records ZERO pairs, so rule 6's loop never runs over
+it, and a row with no pairs is the strongest subject rule 1 can have and none at all for the rule
+beside it. The gate's closing line COUNTS both now instead of asserting them, because the sentence it
+replaced went false inside one commit. Rule 6 becomes live on the first row whose specifier actually
+moves, and that is rarer than it reads: flattening a group leaves many sibling specifiers already
+correct, so `src/services/quota/plan_storage.ts` reaches `./keys.js` frozen and `./keys.js` landed.
+
+**FOUR THINGS THAT COMMIT MEASURED AND THAT A LATER ROW SHOULD NOT RE-DISCOVER.** The gate's verdict
+table promised that `carried` admits **the named export MFT-07 forces beside a default binding** and
+its rule 4 never admitted it, since `carried` is decided by `specifierOnly` and an appended export is
+not a change inside a string literal; **51 of the 62 frozen bodies carry a default binding**, which is
+measured and is not the 20 a first estimate over the 37 rows of the three existing packages gave, and
+the decision falls due in the commit that first lets a satellite BARREL publish one, because
+`check-barrel-covers-modules.mjs` skips a package with no `entry-directories.json` and sol's is the
+only owner map in the tree. **The house voice makes `carried` unreachable for ten of the 62**, which
+carry an em dash, an en dash or an arrow in their prose and therefore need `docblock-rewrite`; none of the 62
+carries a CRLF ending or a NUL byte, so no latin-1 round trip is needed here and the bytes go from
+git to disk as a Buffer. **The tool REFUSES rather than guessing** where a specifier has to become a
+call on one of sol's published entries, because which entry is a decision per declaration and that is
+the `kernel-api` reason, a hand's. And **the reversal's dangerous direction is the NEW text and not
+the old**: `reverse` replaces every occurrence of a pair's replacement, so a frozen path already
+written as the LANDED specifier breaks it while one written as the frozen specifier is harmless. The
+self-test case for that was written the wrong way round first and passed. What catches it in any case
+is that the tool runs the gate's own `reverse` over what it just wrote and demands `frozenBlob` back
+before recording anything, so a bad pair is a refusal at apply time rather than a false row at review
+time. **The row also needed a WITNESS**, in
+`packages/metrics/tests/@guarantees/behavior/unit/rollup.spec.ts`: both of its real consumers are
+rows this wave has not landed, so without a spec the module is reachable from nothing and knip reports
+it, and the two cheap repairs are both wrong, publishing surface with no measured demand or silencing
+a module nobody can call. It brings `luxon` and `@types/luxon` as `metrics`'s first dependency line
+past the kernel.
 
 **AND THE MEASUREMENT THAT CHANGED THE WAVE'S FIRST COMMIT IS SECTION A OF WAVE 9 ARRIVING WHERE ITS
 SECTION G SAID IT WOULD.** The three minimal satellites of 2026-11-11 already answer **seven** of the
@@ -120,9 +160,14 @@ file and the gate printed that seven censuses had been held. Mutant 3 of
 `_evidence/round-2026-12-06/kill-satellite-carry-mutants.mjs` SURVIVED and found it. The mutant was
 written to tell a tree walk from a hard-coded list, which is wave 9's finding about
 `check-tick-fanout-derived.mjs`, and it found a third reading underneath both: **the git index is not
-the tree either.** Also still true and declared on every run: that gate's **rules 1 and 6 have no
-subject** until the first row is applied by a tool, so the commit that writes the satellite apply tool
-owes the campaign two more mutants.
+the tree either.** The clause this paragraph carried about that gate's **rules 1 and 6 having no
+subject** is half false since the first row landed, and the campaign is **thirteen** mutants now:
+mutant 12 is rule 1's, a DOCBLOCK word changed in the one carried body, chosen because nothing else
+here can see it, no spec reads a comment and `declaredNames` strips them; mutant 13 is rule 6's, an
+invented pair equal on both sides, over which every other rule stays green. Read 12 beside null
+mutant 8, which makes the same kind of edit to `metrics_service.ts` and must stay GREEN because that
+row is `reimplemented` and has no frozen body to hold. That pair is what the two verdict words
+actually mean.
 
 **THE STATE OF THE BUILD, 2026-12-05. SOL'S WAVE 9 IS CLOSED AND THE EGRESS FLOOR IS THE WORK IT
 DID.** Nothing is pushed and this repository has no remote. Read

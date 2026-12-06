@@ -116,6 +116,16 @@ The split by rule is 8 rows on rule 1, 20 on rule 2, 8 on rule 3, 6 on rule 4 an
 the 37 of the three packages that exist it is 4, 12, 4, 6 and 11. The tables below are generated from
 the same function the gate runs, so the document and the control cannot disagree about a path.
 
+**THE `State` COLUMN IS A READING OF 2026-12-06 AND THE LEDGER IS THE AUTHORITY, which is declared
+once here rather than corrected 62 times.** The `Lands at` and `Rule` columns are derived and cannot
+drift, because `expectedDestination` produced them and rule 9 re-derives them on every run. `State`
+is the one column that moves with every landing commit, and a record that chases it is a record whose
+numbers outlive their measurement, which is what the opening section of `CLAUDE.md` is about.
+`design/sol-build/satellite-carry-ledger.json` carries the live verdict for all 62 rows and
+`node scripts/check-satellite-carried-diff.mjs` prints the split; where this column disagrees with
+that run, the run is right. The first row to make it stale was `src/rollup.ts`, applied on
+2026-12-06 by `design/sol-build/satellite-carry-apply.mjs` and reading `pending` below.
+
 ### metrics, 16 rows
 
 | Frozen path | Lands at | Rule | State |

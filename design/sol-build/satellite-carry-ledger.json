@@ -123,7 +123,10 @@
     "verdict": "pending"
   },
   "src/rollup.ts": {
-    "verdict": "pending"
+    "to": "packages/metrics/src/rollup.ts",
+    "frozenBlob": "db260abbef4c2e2e1a75c5e50a5faf942e1e9ba1",
+    "verdict": "carried",
+    "rewrites": []
   },
   "src/services/branding_service.ts": {
     "verdict": "pending"

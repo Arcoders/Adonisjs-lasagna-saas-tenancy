@@ -58,7 +58,9 @@
   "peerDependencies": {
     "@adonisjs-lasagna/sol": ">=0.0.0 <1.0.0",
     "@adonisjs/core": "^7.0.0",
-    "@adonisjs/redis": "^10.0.0"
+    "@adonisjs/redis": "^10.0.0",
+    "@types/luxon": "^3.0.0",
+    "luxon": "^3.0.0"
   },
   "peerDependenciesMeta": {
     "@adonisjs/redis": {
@@ -68,6 +70,8 @@
   "devDependencies": {
     "@adonisjs-lasagna/sol": "*",
     "@adonisjs/core": "^7.0.0",
-    "@adonisjs/redis": "^10.0.0"
+    "@adonisjs/redis": "^10.0.0",
+    "@types/luxon": "^3.0.0",
+    "luxon": "^3.0.0"
   }
 }

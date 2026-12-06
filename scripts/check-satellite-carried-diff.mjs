@@ -36,10 +36,21 @@
  * `rewritten` would be exactly the R6 shape this repository is named after, an absence recorded as
  * a value:
  *
- *   `carried`        The body lands and the only differences are inside module specifiers, plus the
- *                    named export MFT-07 forces beside a default binding. A frozen sibling path
- *                    becoming an import of sol's published entry is such a difference and does not
- *                    make a row `rewritten`, because the specifier is the whole of the change.
+ *   `carried`        The body lands and the only differences are inside module specifiers. A frozen
+ *                    sibling path becoming an import of sol's published entry is such a difference
+ *                    and does not make a row `rewritten`, because the specifier is the whole of the
+ *                    change. THIS ENTRY SAID "plus the named export MFT-07 forces beside a default
+ *                    binding" UNTIL 2026-12-06, and rule 4 never admitted it: `carried` is decided
+ *                    by `specifierOnly`, and an appended export is not a change inside a string
+ *                    literal, so the promise was one this gate refuses. 51 of the 62 frozen bodies
+ *                    carry a default binding, and what the append is owed by is NOT this verdict
+ *                    table. It falls due in the commit that first lets a satellite BARREL publish
+ *                    such a module, because `export *` does not re-export a default and nothing
+ *                    before that point needs the name: `check-barrel-covers-modules.mjs` skips a
+ *                    package with no `entry-directories.json`, and sol's is the only owner map in
+ *                    the tree. That commit decides whether the vocabulary gains a word or rule 4
+ *                    gains a clause. `satellite-carry-apply.mjs` NOTES the default binding and
+ *                    never appends, so no row can arrive needing a decision nobody took.
  *   `rewritten`      The body lands and changes past that, for a reason from the closed vocabulary
  *                    below. It still reverses to `frozenBlob`.
  *   `reimplemented`  The SUBJECT lands and the body does not. The satellite answers the same demand
@@ -68,13 +79,27 @@
  * author's arithmetic. The percentage belongs in the row's `why`, where a reader can see how much was
  * borrowed; it does not buy the row a word that claims a mechanism it does not have.
  *
- * So the first state of this ledger is seven `reimplemented` rows and no `carried` or `rewritten`
- * ones, which means RULES 1 AND 6 HAVE NO SUBJECT IN THIS TREE YET. That is declared here rather
- * than left for somebody to discover, because a rule whose corpus is empty while its self-test
- * passes is exactly what wave 9 measured in `check-tick-fanout-derived.mjs`: the self-test proves
- * the predicate and only a real corpus proves the rule is reachable. They become live in the commit
- * that applies the first row with a tool, which is where the satellite apply tool belongs, and not
- * here, where it would have nothing to apply.
+ * So the first state of this ledger was seven `reimplemented` rows and no `carried` or `rewritten`
+ * one, which meant RULES 1 AND 6 HAD NO SUBJECT IN THIS TREE. That was declared here rather than
+ * left for somebody to discover, because a rule whose corpus is empty while its self-test passes is
+ * exactly what wave 9 measured in `check-tick-fanout-derived.mjs`: the self-test proves the
+ * predicate and only a real corpus proves the rule is reachable.
+ *
+ * ## HALF OF THAT CLOSED ON 2026-12-06 AND THE OTHER HALF IS STILL OPEN, AND THE RUN SAYS WHICH
+ *
+ * `design/sol-build/satellite-carry-apply.mjs` landed with `src/rollup.ts`, this wave's first
+ * applied row, so RULE 1 HAS A SUBJECT: one body, held against its frozen blob, and a hand's edit
+ * to `packages/metrics/src/rollup.ts` is red. RULE 6 DOES NOT. That row lands BYTE-IDENTICAL,
+ * because the frozen file has no relative specifier and imports only luxon, so it records ZERO
+ * pairs and rule 6's loop never runs over it. A byte-identical row is the strongest subject rule 1
+ * can have and no subject at all for rule 6, which is the opposite of what the row was expected to
+ * buy. Rule 6 becomes live on the first row whose specifier actually MOVES, and the measurement
+ * worth carrying there is that flattening a group leaves many sibling specifiers already correct:
+ * `src/services/quota/plan_storage.ts` reaches `./keys.js` frozen and `./keys.js` landed.
+ *
+ * None of that is asserted in the closing report any more. The run COUNTS `reversed` and the pairs
+ * it held and prints which rule has no subject, so this paragraph cannot outlive the tree the way
+ * the sentence it replaced did within one commit.
  *
  * ## `reimplemented` IS THE CAUTIOUS WORD, SO IT IS THE EXPENSIVE ONE
  *
@@ -187,10 +212,11 @@ const FROZEN_COMMIT = 'e861abd'
 const FROZEN_PACKAGE = 'packages/core'
 
 /**
- * Rule 8's ratchet. A commit that lands a row lowers this in the same diff. It starts at 55, which
- * is the 62 departs rows less the seven the three minimal satellites already answer.
+ * Rule 8's ratchet. A commit that lands a row lowers this in the same diff. It started at 55, which
+ * is the 62 departs rows less the seven the three minimal satellites already answer, and it is 54
+ * since `src/rollup.ts` landed on 2026-12-06 as this wave's first applied row.
  */
-const PENDING_CEILING = 55
+const PENDING_CEILING = 54
 
 const VERDICTS = ['carried', 'rewritten', 'reimplemented', 'pending']
 const BODY_VERDICTS = ['carried', 'rewritten', 'reimplemented']
@@ -434,8 +460,10 @@ const SWALLOW_SHARE = 0.9
 /** Rule 6. */
 export function checkPairs(ledger, bodyOf) {
   const violations = []
+  let held = 0
   for (const [path, row] of Object.entries(ledger)) {
     const pairs = row.rewrites ?? []
+    held += pairs.length
     const landed = pairs.length ? bodyOf(row.to) : null
     for (const [i, pair] of pairs.entries()) {
       if (!Array.isArray(pair) || pair.length !== 2) {
@@ -452,7 +480,7 @@ export function checkPairs(ledger, bodyOf) {
         )
     }
   }
-  return { violations }
+  return { violations, held }
 }
 
 /** Rule 7. */
@@ -634,6 +662,7 @@ export function validate(corpus) {
     ceiling: r8.ceiling,
     layoutJudged: r9.judged,
     layoutExceptions: r9.exceptions,
+    pairsHeld: r6.held,
   }
 }
 
@@ -1257,8 +1286,16 @@ function selfTest() {
     real.departs === real.rows && real.departs > 0
   )
   say(
-    'anti-inert: the real run judged at least one body and at least one census',
-    real.reversed + real.counts.reimplemented > 0 && real.counts.reimplemented > 0
+    'anti-inert for rule 1: the real run REVERSED at least one applied body, which was false until 2026-12-06 and is what the first applied row bought',
+    real.reversed > 0 && real.counts.carried + real.counts.rewritten === real.reversed
+  )
+  say(
+    'anti-inert for rule 5: the real run held at least one name census',
+    real.counts.reimplemented > 0 && real.censusJudged === real.counts.reimplemented
+  )
+  say(
+    'and rule 6 is reported by its COUNT rather than by a sentence, so the day a pair lands this stops reading as a declaration',
+    typeof real.pairsHeld === 'number' && real.pairsHeld === Object.values(realCorpus(corpusDir).ledger).reduce((n, r) => n + (r?.rewrites?.length ?? 0), 0)
   )
   say(
     'anti-inert for rule 9: the real run DERIVED a destination for every row that claims one, so the layout is held in this tree and not only in the fixtures above',
@@ -1292,8 +1329,19 @@ if (import.meta.main) {
     console.log(
       `check-satellite-carried-diff: rule 9 derived the destination of ${out.layoutJudged} row(s) from the layout and ${out.layoutExceptions} declared a divergence with its reason`
     )
+    // This line was a SENTENCE until 2026-12-06 and it said that rules 1 and 6 have no subject
+    // until a row is applied by a tool. The commit that applied the first row made half of it
+    // false, in the file whose whole subject is a number outliving its measurement, so what it
+    // prints now is DERIVED from the run: `reversed` is rule 1's real subject and `pairsHeld` is
+    // rule 6's. A reader gets a count and not a claim, and the declaration only appears while the
+    // count that justifies it is zero.
+    const noSubject = []
+    if (out.reversed === 0) noSubject.push('1')
+    if (out.pairsHeld === 0) noSubject.push('6')
     console.log(
-      "check-satellite-carried-diff: rules 1 and 6 have NO SUBJECT until a row is applied by a tool, which this gate's docblock declares rather than leaves to be found"
+      noSubject.length === 0
+        ? `check-satellite-carried-diff: rule 1 held ${out.reversed} applied body/bodies and rule 6 held ${out.pairsHeld} pair(s), so both have a subject in this tree`
+        : `check-satellite-carried-diff: rule ${noSubject.join(' and rule ')} ${noSubject.length > 1 ? 'have' : 'has'} NO SUBJECT in this tree, measured here and not declared: ${out.reversed} applied body/bodies and ${out.pairsHeld} recorded pair(s). A rule covered only by its own fixtures is covered by its predicate and not by its reach.`
     )
   }
   process.exit(out.violations.length === 0 ? 0 : 1)

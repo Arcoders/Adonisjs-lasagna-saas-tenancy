@@ -77,6 +77,7 @@ const F = {
   ledger: 'design/sol-build/satellite-carry-ledger.json',
   metrics: 'packages/metrics/src/metrics_service.ts',
   keys: 'packages/quotas/src/keys.ts',
+  rollup: 'packages/metrics/src/rollup.ts',
 }
 
 /** The mutant that ADDS a file, so it is removed rather than restored. */
@@ -189,6 +190,24 @@ const MUTANTS = [
       '    "layoutWhy": "plant mutant 11: a reason long enough to clear the floor, on a row that lands exactly where the five placement rules already put it.",',
     expect: 'records a divergence that does not exist',
     why: "rule 6 of this gate applied to a different artefact, and the reason it is a violation rather than harmless noise is the reader. An invented pair makes rule 1 green while recording nothing; an invented exception makes rule 9 green while telling a reader there is an argument here to weigh, so the next person to touch `quota_service.ts` goes looking for a divergence that does not exist. A vocabulary where the cautious annotation is always safe is the same failure as a verdict vocabulary where the cautious word is free, which is rule 5's own argument",
+  },
+  {
+    n: 12,
+    what: 'a DOCBLOCK word changed in the one carried body, which no other control in this repository can see',
+    file: F.rollup,
+    from: ' * Pure helpers for the monthly metrics rollup. Dependency-free (luxon only) so',
+    to: ' * Pure helpers for the monthly metrics rollup. It depends on luxon alone, so', // plant mutant 12
+    expect: 'src/rollup.ts reverses to',
+    why: "RULE 1's FIRST REAL SUBJECT, and the edit is chosen so that the gate is the ONLY thing in the way. `packages/metrics/src/rollup.ts` landed byte-identical on 2026-12-06 as this wave's first applied row, and this plant is the likeliest hand edit a carried body will ever meet: somebody tidies a parenthetical into the house voice. No spec reads a comment, the typecheck is indifferent, the module is published by no barrel so no golden moves, and `declaredNames` strips comments so rule 5 cannot see it either. The frozen anchor would simply be gone. Read it beside null mutant 8, which makes the SAME kind of edit to `metrics_service.ts` and must stay GREEN: that row is `reimplemented` and has no frozen body to hold. The pair is what the two verdict words actually mean, measured rather than argued",
+  },
+  {
+    n: 13,
+    what: 'an INVENTED pair on the carried row, equal on both sides',
+    file: F.ledger,
+    from: '    "rewrites": []',
+    to: '    "rewrites": [["\'./plant-mutant-13.js\'", "\'./plant-mutant-13.js\'"]]',
+    expect: 'pair 0 has equal sides, so it records an edit that never happened',
+    why: "rule 6 with a landed row underneath it at last, and the reason it needs its own rule is that EVERY OTHER RULE IS GREEN OVER THIS EDIT. Reversing a pair whose sides are equal is a no-op, so rule 1 still reaches the frozen blob; blanking the strings leaves both sides identical, so rule 4 still reads the row as carried; and the replacement is 24 characters against a 4518-character body, so the restatement clause does not fire either. What the pair does is tell a reader that an edit was made and reversed, which is a claim nothing but this rule can contradict. It is deliberately NOT a rule-6 kill with a specifier that moved, because this tree has no such row yet: the first row whose specifier moves is what gives rule 6 a subject in the wider sense, and this mutant proves the predicate is reachable on the row that exists",
   },
 ]
 

@@ -231,8 +231,14 @@ export const POSTURE = {
   // verdict too, so a death by something wider than its own rule is visible, which is wave 8's
   // read-the-label-before-the-oracle finding applied to a campaign with two.
   'round-2026-12-04/kill-bgd03-bgd04-mutants.mjs': 'tree',
-  // Wave 10's first, over `check-satellite-carried-diff.mjs`. `tree`, three files plus one
-  // CREATION, and the handlers are all four. The created file is why: mutant 3 writes a module into
+  // Wave 10's first, over `check-satellite-carried-diff.mjs`. `tree`, FOUR files plus one
+  // CREATION, and the handlers are all four. The fourth file arrived on 2026-12-06 with the wave's
+  // first applied row: mutants 12 and 13 are rule 1's and rule 6's, which had no subject at all
+  // until a tool wrote `packages/metrics/src/rollup.ts`, and mutant 12 is the one worth reading
+  // beside null mutant 8. Both make the same kind of edit, a comment nobody's spec reads, and 8
+  // must stay GREEN while 12 is red, because 8's row is `reimplemented` and has no frozen body to
+  // hold while 12's is `carried` and does. The created file is why the handlers matter: mutant 3
+  // writes a module into
   // `packages/quotas/src`, so an interrupted run leaves a source file nobody wrote in a published
   // package, which is worse than a mutated line because it is not in any diff a reviewer is
   // reading. It is also the mutant that earned the campaign: it SURVIVED the gate's first version,
