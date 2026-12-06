@@ -3,6 +3,11 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  declaredCommandName,
+  declaredDescription,
+  readManifest,
+} from '../../../helpers/command_manifest.js'
 
 /**
  * Every row of `commands.json` names a module that exists and a class that agrees with it.
@@ -42,53 +47,16 @@ import { fileURLToPath } from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const COMMANDS_DIR = resolve(HERE, '..', '..', '..', '..', 'src', 'commands')
 
-interface ManifestRow {
-  readonly commandName: string
-  readonly filePath: string
-  readonly description: string
-}
-
-function manifest(): readonly ManifestRow[] {
-  const raw = readFileSync(join(COMMANDS_DIR, 'commands.json'), 'utf-8')
-  return JSON.parse(raw).commands as readonly ManifestRow[]
-}
-
-/** The `static readonly commandName = '...'` a command class declares, or `undefined`. */
-function declaredCommandName(source: string): string | undefined {
-  return /static\s+readonly\s+commandName\s*=\s*'([^']+)'/.exec(source)?.[1]
-}
-
 /**
- * The `static readonly description` a command class declares, as one string.
- *
- * "I COULD NOT PARSE IT" IS ITS OWN ANSWER AND NOT A DISAGREEMENT, which the first cut of this
- * function got wrong in the direction that reads as a finding. It matched single-quoted parts only,
- * so three commands whose description is written in DOUBLE quotes came back `undefined` and were
- * reported as drift against a manifest that agreed with them perfectly. Folding "no description
- * found" into "the descriptions differ" is the R6 shape this repository counts instances of, one
- * instrument deep, so the two are separate members now and the caller says which it got.
- *
- * It reads the declaration's TEXT because no spec in this tree can import a command module at all:
- * every one value-imports `@adonisjs/lucid/services/db`, which runs `await app.booted(...)` at module
- * scope and throws in a bare process.
+ * THE THREE READERS MOVED TO `tests/helpers/command_manifest.ts` IN WAVE 10, and the reason is in
+ * that file: the compliance satellite gains a manifest of its own, and a parser copied into a
+ * second package is the second weaker reader this bundle has paid for twice. What stays here is the
+ * convention, because sol's manifest sits BESIDE the modules it names and the AI package's does
+ * not.
  */
-type DescriptionParse =
-  | { readonly kind: 'found'; readonly value: string }
-  | { readonly kind: 'unparsed' }
+const manifest = () => readManifest(COMMANDS_DIR)
 
-function declaredDescription(source: string): DescriptionParse {
-  const match =
-    /static\s+readonly\s+description\s*=\s*([\s\S]*?)\n\s*(?:static|@|declare|async|\})/.exec(
-      source
-    )
-  if (match === null || match[1] === undefined) return { kind: 'unparsed' }
-  // A description is one literal or several joined with `+` across lines, in either quote style, so
-  // it reduces to the concatenation of its quoted parts.
-  const parts = [...match[1].matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"/g)].map((m) =>
-    (m[1] ?? m[2] ?? '').replace(/\\(['"])/g, '$1')
-  )
-  return parts.length === 0 ? { kind: 'unparsed' } : { kind: 'found', value: parts.join('') }
-}
+const sourceOf = (filePath: string) => join(COMMANDS_DIR, filePath.replace(/\.js$/, '.ts'))
 
 test.group('sol command manifest', () => {
   test('the manifest has rows, so a parse that silently emptied it is red', ({ assert }) => {
@@ -112,7 +80,12 @@ test.group('sol command manifest', () => {
 
   test("every row's commandName matches the class it names", ({ assert }) => {
     for (const row of manifest()) {
-      const source = readFileSync(join(COMMANDS_DIR, row.filePath.replace(/\.js$/, '.ts')), 'utf-8')
+      // A ROW WHOSE MODULE IS NOT THERE IS THE CASE ABOVE, and the skip was measured on the
+      // satellite's copy of this file in wave 10: pointing one row at a file that does not exist
+      // reddened FOUR of these five cases, because this loop and the next died of ENOENT before
+      // asserting anything. A case that fails by crashing reports a defect it cannot name.
+      if (!existsSync(sourceOf(row.filePath))) continue
+      const source = readFileSync(sourceOf(row.filePath), 'utf-8')
       // THE TWO SPELLINGS ARE THE REAL SUBJECT. A row whose module exists and whose `commandName`
       // disagrees with the class's own is worse than a missing file: ace lists the manifest's name
       // and dispatches through the class, so the command an operator types and the command that runs
@@ -132,8 +105,8 @@ test.group('sol command manifest', () => {
     const drift: string[] = []
     const unparsed: string[] = []
     for (const row of manifest()) {
-      const source = readFileSync(join(COMMANDS_DIR, row.filePath.replace(/\.js$/, '.ts')), 'utf-8')
-      const declared = declaredDescription(source)
+      if (!existsSync(sourceOf(row.filePath))) continue
+      const declared = declaredDescription(readFileSync(sourceOf(row.filePath), 'utf-8'))
       if (declared.kind === 'unparsed') unparsed.push(row.commandName)
       else if (declared.value !== row.description) {
         drift.push(`${row.commandName}: manifest "${row.description}" vs class "${declared.value}"`)

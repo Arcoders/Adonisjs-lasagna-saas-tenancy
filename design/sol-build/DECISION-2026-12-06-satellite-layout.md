@@ -69,6 +69,18 @@ case where an entry is forced, because a host hands `adonisrc.ts` a module to im
 `MFT-07`'s measured finding is that `export *` does not re-export a default binding, which all four
 command modules have.
 
+**THAT LAST CLAUSE IS THE WRONG REASON AND THE DECISION IS RIGHT ANYWAY, measured on 2026-12-06
+while the entry was being landed.** What a host hands `adonisrc.ts` is ace's LOADER, which sol
+publishes as `src/commands/main.ts` and the AI satellite as `src/boot/main.ts`, two byte-identical
+copies of `getMetaData()` plus a `getCommand()` that reads `commands.json` and imports the row's
+`filePath`. So the entry's exports target is a module and not an `index.js`, which makes it a MODULE
+entry: rule 5 of `scripts/check-barrel-covers-modules.mjs` is the only rule that runs over one, and
+its whole content is that the directory carries no `index.ts`. No `export *` line names a command
+module in this repository at all, `etc/sol.commands.api.md` is fourteen lines holding two functions
+and not one command class, and the default binding is what ace itself imports. So MFT-07 costs the
+eleven command rows of the 62 nothing, and the entry is forced by ace needing a module to import
+rather than by the star's blindness to a default.
+
 **3. Each satellite gets its own `configure.ts` and `stubs/migrations/`.** Four rows are migration
 stubs, three in `metrics` and one in `quotas`, and none of the three packages has either file today.
 This is sol's route and the AI satellite's, and the alternative is a per-tenant seam that does not fit
@@ -233,7 +245,11 @@ applied to a different artefact: the invented pair and the invented exception ar
 ## G. What it costs, measured
 
 - **Two published entries and two goldens**, `metrics/./commands` and `compliance/./commands`, taking
-  the tree from 32 goldens to 34, each with its own `api-extractor.commands.json`.
+  the tree from 32 goldens to 34, each with its own `api-extractor.commands.json`. Compliance's
+  landed on 2026-12-06 and the tree is at 33: metrics departs two commands whose bodies call
+  `flush`, `flushCustomMetrics` and `recomputeMonthlyRollup` on a service that answers none of the
+  three yet, since those methods live in rows this wave has not landed, so an entry there today
+  would publish a loader over an empty manifest.
 - **Three `configure.ts` hooks and four stubs**, with `scripts/check-stubs-render.mjs` widened past
   its current 14 sol stubs and 12 AI ones. Its rule 4 COMPILES every rendered migration and found
   three shipped defects the first time it ran, so the four satellite stubs are judged rather than
@@ -251,6 +267,25 @@ applied to a different artefact: the invented pair and the invented exception ar
   golden. That table is a different artefact from this record, which decides where a FILE goes while
   ABI-08's decides which DIRECTORY an entry owns, and the two sharing the phrase "layout table" is
   the kind of collision worth naming once in writing.
+
+  **THE SECOND HALF OF THAT BULLET IS CORRECTED BY THE COMMIT THAT LANDED `./commands`, and the
+  correction is the difference between possible and present.** A cross-entry reference became
+  POSSIBLE with the second entry and no golden carries one: `etc/compliance.commands.api.md` is two
+  functions returning `any`, exactly as sol's is, so the escape the bullet itself names is the one
+  the tree is in. `scripts/check-api-report.mjs` judges ABI-08 and ABI-09 only over a package that
+  commits the map, says so by name on every run, and the compliance package's three configs
+  verified green with no map on 2026-12-06. So the owner maps are their own commit by the user's
+  decision of that day, and what they cost was measured first rather than left for that commit to
+  discover: given a hypothetical `entry-directories.json` per package, with `.` owning `src` and
+  `./provider` owning `providers`, MFT-07's scan returns three violations and none of them is about
+  a default binding. `packages/metrics/src/rollup.ts`, this wave's first carried row, sits in a
+  directory `.` owns with no `export *` line naming it. `packages/compliance/src/index.ts:3`
+  re-exports `./events/tenant_anonymized.js`, which `.` does not own, and that line is one THIS
+  record's decision 1 wrote. And `packages/quotas/src/keys.ts` is deliberately unpublished with a
+  five-line argument in its own barrel. Each one is a decision between publishing surface the
+  decision of 2026-09-22 withdraws and moving the module to the `src/unpublished/` that
+  `24-layout.md` section 5 established and that these five placement rules do not derive, so each
+  move owes a `layoutWhy` on its row or a sixth rule.
 - **A gap in a guard's subject, named rather than left**: `scripts/check-model-declarations.mjs` is
   ISO-01's scan and its `PACKAGE_DEFAULT` is `packages/sol`, while no row in
   `scripts/guards.register.mjs` passes an argument to any guard. So the four models this layout places

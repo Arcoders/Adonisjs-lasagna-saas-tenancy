@@ -64,16 +64,19 @@
  *
  * ## TWO THINGS IT DELIBERATELY DOES NOT DECIDE, NAMED SO THEY ARE NOT RE-DISCOVERED
  *
- * **MFT-07's named export beside a default binding.** 51 of the 62 frozen bodies carry a default
- * binding, measured over the whole departs set rather than over the 37 rows of the three packages
- * that exist, and `export *` does not re-export one, so a module a barrel publishes needs a named
- * export added. This tool does not add it, it NOTES it, for two measured reasons. The scan that
- * holds MFT-07, `scripts/check-barrel-covers-modules.mjs`, does not judge these packages at all:
- * it skips a package with no `entry-directories.json` and says so by name, and the only owner map
- * in the tree is sol's. And rule 4 of the gate decides `carried` by `specifierOnly`, so an appended
- * export is NOT admitted on a `carried` row however the gate's verdict table reads. Whether the
- * barrel publishes a module is the landing commit's decision, and the commit that first publishes
- * a default-binding row is where both of those fall due.
+ * **MFT-07's named export beside a default binding.** 43 of the 62 frozen bodies carry a default
+ * binding, measured over the whole departs set with three predicates that agree, and `export *`
+ * does not re-export one, so a module a BARREL publishes needs a named export added. This tool
+ * does not add it, it NOTES it, and what the note is for changed on 2026-12-06 without the code
+ * changing. The user decided that day that rule 4 of the gate gains a clause rather than the
+ * verdict vocabulary gaining a word, in the kernel's own shape: a `namedExport` held as the exact
+ * tail of the landed body, which is what `CARRY-MANIFEST.md` has promised for the kernel since the
+ * user's decision of 2026-09-25. It is not implemented, because the class is still empty, and the
+ * `./commands` entry of the same day is not what fills it: a module entry is exempt from rules 1 to
+ * 4 of `scripts/check-barrel-covers-modules.mjs`, that scan judges none of these three packages
+ * anyway for want of an `entry-directories.json`, and ace reaches a command through `commands.json`
+ * and its default binding rather than through a star. So the note stays a note until a satellite
+ * barrel publishes one of these modules, and the commit that does it appends and records.
  *
  * **AND THE DEFAULT BINDING HAS A SECOND DIRECTION, WHICH THIS DOCBLOCK ONLY HAD HALF OF.** The
  * paragraph above is the EXPORT side, whether a barrel publishing a module needs a named export
@@ -320,7 +323,7 @@ function main(argv) {
     for (const [from, into] of result.row.rewrites) console.log(`    ${from} to ${into}`)
     if (result.note)
       console.log(
-        `    note: the frozen body exports ${result.note} as a default binding. If the barrel publishes this module, MFT-07 wants a named export beside it, which rule 4 does not admit on a carried row. That is the landing commit's decision and this tool does not take it.`
+        `    note: the frozen body exports ${result.note} as a default binding. A BARREL entry owning this module's directory would need a named export beside it, since export * re-exports no default; a module entry such as ./commands would not, because ace imports the default through commands.json. Rule 4 gains the clause that admits the append when the first such row lands, by the user's decision of 2026-12-06, and this tool still never appends.`
       )
     // The in-memory ledger moves whether or not this run writes, so the ceiling the summary names is
     // the one a reader has to put in the gate rather than the one already there. The first version

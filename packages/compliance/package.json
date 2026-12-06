@@ -35,6 +35,10 @@
       "types": "./build/src/index.d.ts",
       "import": "./build/src/index.js"
     },
+    "./commands": {
+      "types": "./build/src/commands/main.d.ts",
+      "import": "./build/src/commands/main.js"
+    },
     "./provider": {
       "types": "./build/providers/compliance_provider.d.ts",
       "import": "./build/providers/compliance_provider.js"
@@ -52,7 +56,7 @@
     "provider": "@adonisjs-lasagna/compliance/provider"
   },
   "scripts": {
-    "build": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "build": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"require('fs').cpSync('src/commands/commands.json','build/src/commands/commands.json')\"",
     "typecheck": "tsc --noEmit",
     "test": "tsx bin/test.ts"
   },

@@ -27,7 +27,23 @@
     "PENDING_CEILING comes down in the same diff."
   ],
   "src/commands/tenant_compliance_report.ts": {
-    "verdict": "pending"
+    "to": "packages/compliance/src/commands/tenant_compliance_report.ts",
+    "frozenBlob": "b56f832d570b6bdc8b1dba856be43dcb39ec278e",
+    "verdict": "carried",
+    "rewrites": [
+      [
+        "'../services/compliance/compliance_report_service.js'",
+        "'../compliance_report_service.js'"
+      ],
+      [
+        "'../services/compliance/types.js'",
+        "'../types.js'"
+      ],
+      [
+        "'deploys the software — this report shows the controls Lasagna gives you evidence for.'",
+        "'deploys the software. This report shows the controls Lasagna gives you evidence for.'"
+      ]
+    ]
   },
   "src/commands/tenant_feature_flag_delete.ts": {
     "verdict": "pending"

@@ -1,0 +1,20 @@
+{
+  "commands": [
+    {
+      "commandName": "tenant:compliance:report",
+      "description": "Report compliance posture (SOC2/GDPR/ISO/HIPAA controls) by introspecting config and database state",
+      "help": "",
+      "namespace": "tenant",
+      "aliases": [],
+      "flags": [
+        { "name": "framework", "flagName": "framework", "required": false, "type": "string", "description": "Filter controls by framework: soc2 | gdpr | iso | hipaa | all" },
+        { "name": "control", "flagName": "control", "required": false, "type": "array", "description": "Run only the named control(s); pass --control=list to print available controls" },
+        { "name": "json", "flagName": "json", "required": false, "type": "boolean", "description": "Emit a JSON report on stdout instead of the table" },
+        { "name": "strict", "flagName": "strict", "required": false, "type": "boolean", "description": "Exit 1 when any control reports action-needed (for CI gating)" }
+      ],
+      "args": [],
+      "options": { "startApp": true },
+      "filePath": "tenant_compliance_report.js"
+    }
+  ]
+}

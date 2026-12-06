@@ -1,0 +1,26 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // The golden for the ./commands entry of the compliance satellite, a module entry with no barrel.
+  // Messages are NOT silenced, so a diagnostic is visible where it is produced and ABI-02 refuses a
+  // golden carrying one. The one quiet id is ae-missing-release-tag, under 03-abi.md section 9's
+  // decision 4, for the reason the kernel gives: this package publishes @public only, and its
+  // addToApiReportFile is untouched.
+
+  "mainEntryPointFilePath": "<projectFolder>/build/src/commands/main.d.ts",
+
+  "apiReport": {
+    "enabled": true,
+    "reportFolder": "<projectFolder>/etc/",
+    "reportTempFolder": "<projectFolder>/temp/",
+    "reportFileName": "compliance.commands.api.md"
+  },
+  "docModel": { "enabled": false },
+  "dtsRollup": { "enabled": false },
+  "tsdocMetadata": { "enabled": false },
+  "messages": {
+    "extractorMessageReporting": {
+      "ae-missing-release-tag": { "logLevel": "none" }
+    }
+  }
+}

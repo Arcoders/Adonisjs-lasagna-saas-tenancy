@@ -42,15 +42,27 @@
  *                    change. THIS ENTRY SAID "plus the named export MFT-07 forces beside a default
  *                    binding" UNTIL 2026-12-06, and rule 4 never admitted it: `carried` is decided
  *                    by `specifierOnly`, and an appended export is not a change inside a string
- *                    literal, so the promise was one this gate refuses. 51 of the 62 frozen bodies
- *                    carry a default binding, and what the append is owed by is NOT this verdict
- *                    table. It falls due in the commit that first lets a satellite BARREL publish
- *                    such a module, because `export *` does not re-export a default and nothing
- *                    before that point needs the name: `check-barrel-covers-modules.mjs` skips a
- *                    package with no `entry-directories.json`, and sol's is the only owner map in
- *                    the tree. That commit decides whether the vocabulary gains a word or rule 4
- *                    gains a clause. `satellite-carry-apply.mjs` NOTES the default binding and
- *                    never appends, so no row can arrive needing a decision nobody took.
+ *                    literal, so the promise was one this gate refuses. 43 of the 62 frozen bodies
+ *                    carry a default binding, which this entry read as 51 until three predicates
+ *                    were run over the frozen tree on 2026-12-06 and agreed on 43 of the 54 that
+ *                    are TypeScript at all. THE USER DECIDED ON 2026-12-06 THAT RULE 4 GAINS THE
+ *                    CLAUSE and the vocabulary gains nothing, which is the reading
+ *                    `CARRY-MANIFEST.md` has carried for the kernel since the user's decision of
+ *                    2026-09-25, so the two carries keep one word for one edit. The shape is the
+ *                    kernel's as well: `check-carried-diff.mjs` holds a row's `namedExport` as the
+ *                    EXACT TAIL of the landed body and strips it before reversing the specifiers,
+ *                    so one appended line is admitted and an export anywhere else is not, and the
+ *                    name is derivable from the frozen default binding rather than accepted.
+ *                    IT IS NOT IMPLEMENTED HERE, because the class is still empty and a rule with
+ *                    no subject is what this file's own rules 1 and 6 cost to declare. It falls due
+ *                    in the commit that first lets a satellite BARREL publish such a module, and
+ *                    the `./commands` commit of 2026-12-06 is not that one: a module entry is
+ *                    exempt from rules 1 to 4 of `check-barrel-covers-modules.mjs`, which skips
+ *                    these three packages entirely anyway for having no `entry-directories.json`,
+ *                    and ace reaches a command through `commands.json` and its default binding
+ *                    while no `export *` line names it. `satellite-carry-apply.mjs` NOTES the
+ *                    default binding and never appends, so no row can arrive needing a decision
+ *                    nobody took.
  *   `rewritten`      The body lands and changes past that, for a reason from the closed vocabulary
  *                    below. It still reverses to `frozenBlob`.
  *   `reimplemented`  The SUBJECT lands and the body does not. The satellite answers the same demand
@@ -148,8 +160,15 @@
  *      be located at all, which is the deletion-mutant trap `CLAUDE.md` carries. And a pair whose
  *      replacement spans essentially the whole landed body is a RESTATEMENT rather than a rewrite:
  *      it would make rule 1's hash green while recording nothing a reader can check, which is the
- *      one way a `rewritten` row could be written by a hand and still reverse. All three are red
- *      here so that rule 1's hash is not the only thing a reader gets.
+ *      one way a `rewritten` row could be written by a hand and still reverse. And a pair whose
+ *      replacement is NOWHERE IN THE LANDED BODY records an edit nobody made, which is the fourth
+ *      form and the one this gate shipped without: found on 2026-12-06 while writing the campaign's
+ *      mutant for the first row with real pairs, by reverting that row's house-voice repair in the
+ *      body and leaving its pair on the row. Reversing an absent replacement is a no-op, so the
+ *      body was then CLOSER to frozen and rule 1 reached the blob, the em dash was back in the tree,
+ *      and nothing in `scripts/` scans `packages/` for one. The kernel's `check-carried-diff.mjs`
+ *      never had this hole, because it consumes pairs in site order and reports the first it cannot
+ *      find. All four are red here so that rule 1's hash is not the only thing a reader gets.
  *   7. THE FROZEN TREE, widened by `--corpus <dir of the repository at e861abd>` or SOL_FROZEN_CORPUS,
  *      in two halves. Every `frozenBlob` is held against `git ls-tree`'s answer for the frozen
  *      commit, and every `reimplemented` row's census is held COMPLETE against the frozen file's own
@@ -217,10 +236,11 @@ const FROZEN_PACKAGE = 'packages/core'
 
 /**
  * Rule 8's ratchet. A commit that lands a row lowers this in the same diff. It started at 55, which
- * is the 62 departs rows less the seven the three minimal satellites already answer, and it is 54
- * since `src/rollup.ts` landed on 2026-12-06 as this wave's first applied row.
+ * is the 62 departs rows less the seven the three minimal satellites already answer, it was 54 with
+ * `src/rollup.ts`, this wave's first applied row, and it is 53 since
+ * `src/commands/tenant_compliance_report.ts` landed with the `./commands` entry on 2026-12-06.
  */
-const PENDING_CEILING = 54
+const PENDING_CEILING = 53
 
 const VERDICTS = ['carried', 'rewritten', 'reimplemented', 'pending']
 const BODY_VERDICTS = ['carried', 'rewritten', 'reimplemented']
@@ -524,6 +544,10 @@ export function checkPairs(ledger, bodyOf) {
       if (from === to) violations.push(`rule 6: ${path} pair ${i} has equal sides, so it records an edit that never happened`)
       if (to === '')
         violations.push(`rule 6: ${path} pair ${i} replaces with nothing, which has no position and cannot be reversed`)
+      if (landed !== null && to !== '' && !landed.includes(to))
+        violations.push(
+          `rule 6: ${path} pair ${i} replaces ${JSON.stringify(to)}, which the landed body does not contain, so the row records an edit nobody made`
+        )
       if (landed !== null && to !== '' && to.length >= SWALLOW_SHARE * landed.length)
         violations.push(
           `rule 6: ${path} pair ${i} replaces ${to.length} of the landed body's ${landed.length} characters, which is a restatement and not a rewrite`
@@ -1164,6 +1188,28 @@ function selfTest() {
       ledger: { 'src/a.ts': { ...base.ledger['src/a.ts'], rewrites: [["from '../../x.js'", '']] } },
       bodyOf: () => FROZEN,
     }).violations.some((v) => v.includes('has no position'))
+  )
+  say(
+    'a pair whose replacement is nowhere in the landed body is red, so a row cannot claim an edit nobody made',
+    run({
+      ledger: {
+        'src/a.ts': {
+          ...base.ledger['src/a.ts'],
+          rewrites: [...SPEC_PAIR, ["'the frozen prose'", "'the prose nobody wrote'"]],
+        },
+      },
+    }).violations.some((v) => v.includes('the landed body does not contain'))
+  )
+  say(
+    'and rule 1 is GREEN over that row, which is why the clause is rule 6 and not a hash',
+    !run({
+      ledger: {
+        'src/a.ts': {
+          ...base.ledger['src/a.ts'],
+          rewrites: [...SPEC_PAIR, ["'the frozen prose'", "'the prose nobody wrote'"]],
+        },
+      },
+    }).violations.some((v) => v.startsWith('rule 1'))
   )
   say(
     'a malformed pair is reported rather than crashing the run',

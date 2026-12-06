@@ -65,10 +65,18 @@
  *
  * Nothing, as of 2026-12-06, and this paragraph used to say rules 1 and 6 had no subject at all.
  * The first applied row closed rule 1's half with mutant 12, and mutant 13 proves rule 6's predicate
- * on the one carried row that exists. What is still missing is narrower and the gate COUNTS it
- * rather than leaving it here: no row in this tree has a pair whose specifier actually moves, so
- * rule 6 reaches only an invented pair and not a real one. The gate's closing line prints that from
- * `pairsHeld`, so it cannot outlive its measurement the way this paragraph did.
+ * on the one carried row that exists.
+ *
+ * ## AND THE PARAGRAPH THAT STOOD HERE WAS OUTLIVED BY THE SAME DAY, WHICH IS WHY MUTANT 17 EXISTS
+ *
+ * It said no row in this tree had a pair whose specifier actually moved, so rule 6 reached an
+ * invented pair and never a real one. `src/commands/tenant_compliance_report.ts` landed hours later
+ * with two moving specifiers and a house-voice repair inside a string literal, and writing the
+ * mutant for it found that rule 6 was missing a form: a pair whose replacement is NOWHERE in the
+ * landed body passed every rule, because reversing an absent replacement is a no-op and leaves the
+ * body closer to frozen. That is mutant 17, the clause landed with it, and the lesson is the one
+ * this campaign was built on from the other side: the self-test proves the predicate, and only an
+ * edit to the real tree finds the form nobody wrote a predicate for.
  *
  * Run:      node design/sol-build/_evidence/round-2026-12-06/kill-satellite-carry-mutants.mjs
  * Targets:  node design/sol-build/_evidence/round-2026-12-06/kill-satellite-carry-mutants.mjs --dry-run
@@ -97,6 +105,7 @@ const F = {
   keys: 'packages/quotas/src/keys.ts',
   rollup: 'packages/metrics/src/rollup.ts',
   compliance: 'packages/compliance/src/compliance_report_service.ts',
+  command: 'packages/compliance/src/commands/tenant_compliance_report.ts',
 }
 
 /** The mutant that ADDS a file, so it is removed rather than restored. */
@@ -258,6 +267,15 @@ const MUTANTS = [
       '// plant null mutant 16\nexport default amtKey',
     nullArm: true,
     why: "the null arm that keeps rules 5 and 7 about the FROZEN declaration and not about default bindings in general. `src/services/quota/keys.ts` is a reimplemented row whose frozen body declares no default, so its census names none and neither rule has anything to say when the landed module grows one: rule 5's branch runs only on a census that mentions the name, and rule 7 compares against what the frozen file declared. A version that went red here would be a rule about new surface rather than about a census, and it would refuse an ordinary addition to a satellite module. Read it beside mutant 14, which is the same edit in the opposite direction on a row that DOES claim the name",
+  },
+  {
+    n: 17,
+    what: "the house-voice repair REVERTED in the landed body, with its pair left on the row",
+    file: F.command,
+    from: "'deploys the software. This report shows the controls Lasagna gives you evidence for.'",
+    to: "'deploys the software \u2014 this report shows the controls Lasagna gives you evidence for.'", // plant mutant 17
+    expect: 'the landed body does not contain',
+    why: "THE MUTANT THAT FOUND A HOLE RATHER THAN CONFIRMING A RULE, and it is here because `src/commands/tenant_compliance_report.ts` is the first row in this tree with pairs that actually moved. Rule 6 had three forms of an invented pair and not the fourth: a pair whose replacement is NOWHERE in the landed body. Written as a rule-6 kill, this plant first came back GREEN on the whole gate. Reversing an absent replacement is a no-op, so the body is then CLOSER to the frozen bytes and rule 1 reaches the blob; the em dash is back in a tracked file and nothing in `scripts/` scans `packages/` for one; the row goes on claiming a repair that is no longer there. The kernel's `check-carried-diff.mjs` never had the hole, since it consumes pairs in site order and reports the first it cannot find, so this is one carry gate shipping without a control its sibling already had. The clause landed with this mutant, which is the ordering `CLAUDE.md` asks for in the other direction too: a guard nobody has watched fail is not a guard",
   },
 ]
 

@@ -118,8 +118,9 @@ correct, so `src/services/quota/plan_storage.ts` reaches `./keys.js` frozen and 
 **FOUR THINGS THAT COMMIT MEASURED AND THAT A LATER ROW SHOULD NOT RE-DISCOVER.** The gate's verdict
 table promised that `carried` admits **the named export MFT-07 forces beside a default binding** and
 its rule 4 never admitted it, since `carried` is decided by `specifierOnly` and an appended export is
-not a change inside a string literal; **51 of the 62 frozen bodies carry a default binding**, which is
-measured and is not the 20 a first estimate over the 37 rows of the three existing packages gave, and
+not a change inside a string literal; **43 of the 62 frozen bodies carry a default binding**, a number
+this file, that gate and the apply tool all carried as 51 until three predicates were run over the
+frozen tree on 2026-12-06 and agreed on 43 of the 54 rows that are TypeScript at all, and
 the decision falls due in the commit that first lets a satellite BARREL publish one, because
 `check-barrel-covers-modules.mjs` skips a package with no `entry-directories.json` and sol's is the
 only owner map in the tree. **The house voice makes `carried` unreachable for ten of the 62**, which
@@ -139,6 +140,41 @@ rows this wave has not landed, so without a spec the module is reachable from no
 it, and the two cheap repairs are both wrong, publishing surface with no measured demand or silencing
 a module nobody can call. It brings `luxon` and `@types/luxon` as `metrics`'s first dependency line
 past the kernel.
+
+**ITS FOURTH AND FIFTH COMMITS ARE `93c14a2` AND `0cda983`**, and one line each is enough here because
+`project_sol_wave10_census_and_roots` carries them: rule 7 of the carry gate filtered the name
+`default` out of the frozen declarations, so three services had DROPPED their default binding under a
+census reading `dropped: []`, which is the only name every frozen consumer of them imports; and sol
+publishes `resolveTenantId` and `DEFAULT_SOFT_DELETE_RETENTION_DAYS` from the root entry, the fifth
+and sixth roots found inside a satellite wave, one of them making a docblock TRUE that had asserted
+the publication for weeks. The twelve `kernel-api` decisions behind thirteen rows are answered there.
+
+**AND ITS SIXTH COMMIT IS `./commands`, WHICH ANSWERS THE MFT-07 QUESTION BY DISSOLVING IT AND THEN
+FINDS A HOLE IN THE GATE'S OWN RULE 6.** The entry the compliance satellite now publishes is a MODULE
+entry and not a barrel: its target is `src/commands/main.ts`, ace's loader, byte-identical to sol's
+and the AI's, which reads `commands.json` and imports the row's `filePath` for its default binding.
+Rule 5 of `check-barrel-covers-modules.mjs` is the only rule that runs over such an entry and its
+whole content is that the directory carries no `index.ts`, so **the eleven command rows of the 62 owe
+MFT-07 nothing** and `etc/sol.commands.api.md` proves it in fourteen lines that name two functions and
+no command class. What DOES owe the append is a row landing in a directory a BARREL entry owns, and
+the user's decision of 2026-12-06 is that **rule 4 gains the clause rather than the vocabulary gaining
+a word**, in the kernel's shape, a `namedExport` held as the exact tail, which is the reading
+`CARRY-MANIFEST.md` has carried since the user's decision of 2026-09-25. It is decided and NOT
+implemented, because the class is still empty.
+
+**THE HOLE IS WORTH MORE THAN THE ENTRY.** `src/commands/tenant_compliance_report.ts` is the first row
+with pairs that MOVE, so it finally gave rule 6 a subject, and writing its mutant found that a pair
+whose replacement is nowhere in the landed body passed every rule: reversing an absent replacement is
+a no-op, the body is then CLOSER to frozen so rule 1 reaches the blob, and the em dash that pair
+claims to have repaired is back in a tracked file with nothing in `scripts/` scanning `packages/` for
+one. The kernel's `check-carried-diff.mjs` never had the hole, because it consumes pairs in site order
+and reports the first it cannot find. The clause and mutant 17 landed together, the campaign is
+**seventeen** mutants with 0 alive, the gate's self-test is **86** cases and the ceiling is **53**.
+**AND THE OWNER MAP IS NOT DUE WITH THIS COMMIT**, measured rather than assumed: a package with no
+`entry-directories.json` is not judged for ABI-08 or ABI-09, what makes one due is a cross-entry
+reference in a golden and the loader's golden has none. Given one, MFT-07's scan returns **three**
+violations over the three packages and none is about a default binding, which
+`DECISION-2026-12-06-satellite-layout.md` section G now names row by row.
 
 **AND THE MEASUREMENT THAT CHANGED THE WAVE'S FIRST COMMIT IS SECTION A OF WAVE 9 ARRIVING WHERE ITS
 SECTION G SAID IT WOULD.** The three minimal satellites of 2026-11-11 already answer **seven** of the
