@@ -1415,6 +1415,17 @@ have no room to form, which is cheap on a first commit and expensive on a thousa
   `check-mutant-campaigns.mjs`, which anchors mutants on multi-line text containing `\n` and reads
   the WORKING TREE: four live mutants reported MISSING over code that was present and unchanged. The
   repair was 48 files short of the problem, and `check-worktree-eol.mjs` is what holds it now.
+- **AND "USE A SCRIPT" IS NOT THE WHOLE RULE, measured on 2026-12-06 on a file outside this
+  repository.** The editor converted a 114-line file's endings WHOLESALE, 113 of 114 lines, and then
+  two scripts written to repair something else in it preserved the damage without a sign, because
+  `readFileSync(p, 'utf8')` followed by `split('\n')` leaves a `\r` at the end of every line and
+  `join('\n')` puts it straight back. So a Buffer write is necessary and not sufficient: a script
+  that round-trips a file through `split('\n')` is CRLF-preserving by construction, which reads as
+  faithful. Measure the bytes rather than trusting the method, and never with a shell quoting dance,
+  because `grep -c $'\r'` reported every line as CRLF on a file that had none. The cheap probe is
+  `for (let i = 1; i < b.length; i++) if (b[i] === 10 && b[i - 1] === 13) crlf++` over a Buffer. The
+  file in question was `~/.claude`'s memory index, where there is no `.gitattributes` to normalise it
+  at commit time and therefore nothing downstream to catch it either.
 - **A `$` IN THE REPLACEMENT OF `String.replace` IS A PATTERN AND NOT TEXT.** On 2026-12-04 a plant's
   replacement ended in ``$` ``, which means "the portion before the match", and the engine inserted
   the first 9026 characters of `worm_append.ts` into `worm_append.ts`. The round trip caught it and
