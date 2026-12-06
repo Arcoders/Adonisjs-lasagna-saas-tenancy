@@ -76,10 +76,36 @@
     "verdict": "pending"
   },
   "src/events/metric_recorded.ts": {
-    "verdict": "pending"
+    "to": "packages/metrics/src/events/metric_recorded.ts",
+    "frozenBlob": "1a9bff28b5177be1c8285456f4fa65d26dc69538",
+    "verdict": "rewritten",
+    "rewrites": [
+      [
+        "/**\n * Emitted by `MetricsService.emitMetric()` after a custom named metric is\n * recorded to Redis. Other satellites and host code can subscribe\n * (`emitter.on(MetricRecorded, …)`) to react to domain metrics, e.g. to mirror\n * a value into another store or trigger an alert. Emission is best-effort: a\n * throwing listener never breaks the caller.\n */",
+        "/**\n * The event a drain dispatches once a custom named metric is recorded, which host code and other\n * satellites subscribe to with `emitter.on(MetricRecorded, handler)` in order to mirror a value\n * into another store or to raise an alert. Emission is best-effort wherever it happens: a throwing\n * listener never breaks the caller.\n *\n * NOTHING IN THIS TREE DISPATCHES IT, AND THAT IS WHY THE FROZEN SENTENCE HAD TO GO. The kernel's\n * version of this docblock said the event was emitted by `MetricsService.emitMetric()`, and the\n * reimplementation of 2026-11-11 is the SINK: it writes a counter that expires in forty eight\n * hours and dispatches nothing, which its own docblock says in those words. The drain, which is\n * the flush command and the rollup, are rows this wave has not landed. A class carrying a sentence\n * about a dispatcher that does not exist is prose standing in for a control, which the opening\n * convention of `CLAUDE.md` refuses, so the claim is written as the debt it is. It is the shape\n * `events/tenant_anonymized.ts` already carries in the compliance satellite, written there on\n * 2026-11-11 for the same reason and about a command of this same wave.\n */"
+      ]
+    ],
+    "why": [
+      "docblock-rewrite"
+    ]
   },
   "src/events/metrics_flushed.ts": {
-    "verdict": "pending"
+    "to": "packages/metrics/src/events/metrics_flushed.ts",
+    "frozenBlob": "72673643825eb2504190deb3a7d4e0ec9a526c95",
+    "verdict": "rewritten",
+    "rewrites": [
+      [
+        "/**\n * Describes the data carried by the MetricsFlushed event that the `tenant:metrics:flush`\n * command emits once counters are written to the backoffice tables. It records the flushed\n * period bucket as a UTC `YYYY-MM-DD` string and, when the command computed it, the count of\n * distinct tenants written in that flush so read-side listeners can react to fresh data.\n */",
+        "/**\n * The data a `MetricsFlushed` event carries: the flushed period bucket as a UTC `YYYY-MM-DD`\n * string and, when the flush computed it, the count of distinct tenants written, so a read-side\n * listener can react to fresh data rather than re-deriving what was written.\n */"
+      ],
+      [
+        "/**\n * Emitted by the `tenant:metrics:flush` command after BOTH the built-in and custom\n * counters have been flushed to the backoffice tables. Lets read-side caches react\n * to fresh data. The `reporting` satellite optionally subscribes to clear its\n * dashboard cache. Best-effort: a throwing listener never fails the flush.\n */",
+        "/**\n * The event the `tenant:metrics:flush` command dispatches once BOTH the built-in and the custom\n * counters are written to the backoffice tables, which is what lets a read-side cache react to\n * fresh data. Best-effort: a throwing listener never fails the flush.\n *\n * NEITHER HALF OF THE FROZEN SENTENCE SURVIVED A MEASUREMENT, AND BOTH HALVES ARE ROWS RATHER THAN\n * DESIGN. `src/commands/tenant_metrics_flush.ts` is a pending `departs` row of this wave whose\n * frozen body calls `flush`, `flushCustomMetrics` and `recomputeMonthlyRollup` on a service that\n * answers none of the three, so the dispatcher lands with the drain and not before this class. And\n * the frozen docblock named a `reporting` satellite as the subscriber that clears its dashboard\n * cache: there is no such package in this repository and none among the seven that\n * `CARRY-MANIFEST.md` names, so a reader following that sentence was sent to a tree that does not\n * exist, which is the one thing `CLAUDE.md` opens by forbidding.\n */"
+      ]
+    ],
+    "why": [
+      "docblock-rewrite"
+    ]
   },
   "src/events/quota_tracked.ts": {
     "verdict": "pending"

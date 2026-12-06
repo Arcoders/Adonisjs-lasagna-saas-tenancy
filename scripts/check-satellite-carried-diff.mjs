@@ -238,10 +238,11 @@ const FROZEN_PACKAGE = 'packages/core'
  * Rule 8's ratchet. A commit that lands a row lowers this in the same diff. It started at 55, which
  * is the 62 departs rows less the seven the three minimal satellites already answer, it was 54 with
  * `src/rollup.ts`, this wave's first applied row, 53 with
- * `src/commands/tenant_compliance_report.ts` and the `./commands` entry, and it is 50 since the three
- * built-in compliance controls that read only the resolved config landed as a group on 2026-12-06.
+ * `src/commands/tenant_compliance_report.ts` and the `./commands` entry, 50 with the three built-in
+ * compliance controls that read only the resolved config, and it is 48 since the two metrics events
+ * landed on 2026-12-06 as the first `rewritten` rows of this carry.
  */
-const PENDING_CEILING = 50
+const PENDING_CEILING = 48
 
 const VERDICTS = ['carried', 'rewritten', 'reimplemented', 'pending']
 const BODY_VERDICTS = ['carried', 'rewritten', 'reimplemented']
@@ -261,7 +262,15 @@ const REASONS = {
   'string-paths': 'a frozen path written as a string moves with its file or leaves with it',
   're-exports': 'a re-export the satellite entry does not publish, dropped, because the barrel publishes',
   'kernel-api': "a frozen reach into the kernel's internals becomes a call on sol's published surface, which changes the shape and not only the specifier",
-  'docblock-rewrite': 'the prose is rewritten past what api-extractor forces, under the house voice',
+  // THE SECOND CLAUSE ARRIVED WITH THE FIRST TWO ROWS TO USE THIS WORD, on 2026-12-06, and it is a
+  // widening of the gloss rather than of the vocabulary. The word was written for the house voice,
+  // which is where ten of the 62 rows were expected to need it. What the two metrics event rows
+  // needed it for is narrower and worse: the frozen prose asserted a dispatcher this tree does not
+  // have and, in one of them, a satellite package that exists nowhere in this repository. A reason
+  // word whose gloss cannot say that would have been used anyway, silently, which is how a closed
+  // vocabulary stops meaning anything.
+  'docblock-rewrite':
+    'the prose is rewritten past what api-extractor forces, under the house voice or because it asserted something this tree does not do',
 }
 
 const WHY_FLOOR = 120
