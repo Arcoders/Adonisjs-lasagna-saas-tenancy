@@ -39,7 +39,16 @@ export interface PlanDefinition {
  * host could set `'auto'`, typecheck clean, boot clean and get nothing. Re-declaring it here
  * before the table exists would rebuild that trap inside the package that caused it. So this
  * satellite has exactly one resolution mode, `getPlan` then `defaultPlan`, and it is not a mode
- * the host selects. `emitTracked` is left out with the `QuotaTracked` event it announces.
+ * the host selects.
+ *
+ * `emitTracked` STAYS OUT NOW THAT THE EVENT HAS LANDED, which is a measurement rather than the
+ * same omission. On 2026-11-11 this line read that the field was left out "with the `QuotaTracked`
+ * event it announces", and that event is `src/events/quota_tracked.ts` as of 2026-12-06. What is
+ * still absent is the DISPATCH: the landed rail is `reserve`, `settle` and `release`, where the
+ * frozen prose named `track` and `consume`, so a host setting `emitTracked: true` would turn on
+ * nothing. That is a published config key with no reader, which
+ * `scripts/check-config-has-reader.mjs` refuses by name, so the field arrives with the dispatch and
+ * not with the class.
  */
 export interface PlansConfig {
   /** The plan every tenant gets when `getPlan` returns nothing. Must be a key of `definitions`. */

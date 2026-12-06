@@ -108,7 +108,22 @@
     ]
   },
   "src/events/quota_tracked.ts": {
-    "verdict": "pending"
+    "to": "packages/quotas/src/events/quota_tracked.ts",
+    "frozenBlob": "9e0febb43dd0a44faa08cfcb99b7187a934c6528",
+    "verdict": "rewritten",
+    "why": [
+      "docblock-rewrite"
+    ],
+    "rewrites": [
+      [
+        "'../types/contracts.js'",
+        "'@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "/**\n * Emitted by `QuotaService.track` and `QuotaService.consume` (only on the\n * allowed branch) when `config.plans.emitTracked === true`. Disabled by\n * default to keep the hot path overhead-free.\n *\n * Powers the metered-billing auto-bridge: `BillingService` listens, filters\n * by `config.billing.usageMapping`, and batch-reports to Stripe meters.\n * Hosts can also subscribe directly for analytics or custom integrations.\n */",
+        "/**\n * The event a metered rail dispatches when a tenant's usage of one quota moves, carrying the\n * tenant, the quota name, the amount and the new total, so a listener can report usage without\n * re-reading the counter the rail just wrote.\n *\n * NOTHING DISPATCHES IT, AND THE FLAG THAT WOULD TURN IT ON IS DELIBERATELY ABSENT. The frozen\n * docblock named `QuotaService.track` and `QuotaService.consume` as the dispatchers and\n * `config.plans.emitTracked` as the switch. The landed rail is `reserve`, `settle` and\n * `release`: `track` never landed and `consume` is a DECLARED drop in that row's census.\n * `src/types.ts` leaves `emitTracked` out and says so where it is written, and adding the field\n * with no dispatcher would be a published config field with no reader, which\n * `scripts/check-config-has-reader.mjs` refuses by name. So the switch arrives with the dispatch\n * rather than with the class.\n *\n * AND THE SUBSCRIBER THE FROZEN PROSE PROMISED IS NOT HERE AT ALL. It named a `BillingService`\n * filtering by `config.billing.usageMapping` and batch-reporting to Stripe meters. Billing is\n * deferred by the user's decision of 2026-10-31: there is no such service and no such config block\n * in this repository, so that sentence sent a reader to a tree that does not exist.\n */"
+      ]
+    ]
   },
   "src/events/tenant_anonymized.ts": {
     "to": "packages/compliance/src/events/tenant_anonymized.ts",
@@ -124,7 +139,22 @@
     }
   },
   "src/events/tenant_quota_exceeded.ts": {
-    "verdict": "pending"
+    "to": "packages/quotas/src/events/tenant_quota_exceeded.ts",
+    "frozenBlob": "4a04cd728fa598070de0e5bb3cea320a9c11976e",
+    "verdict": "rewritten",
+    "why": [
+      "docblock-rewrite"
+    ],
+    "rewrites": [
+      [
+        "'../types/contracts.js'",
+        "'@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "/**\n * AdonisJS event dispatched when a tenant breaches one of its configured usage quotas. It extends\n * BaseEvent and carries the offending tenant model along with the quota name, its allowed limit,\n * the current usage, and the value that was attempted, letting listeners react to or report the overage.\n *\n * @property tenant - the tenant model that exceeded the quota\n * @property quota - the name of the quota that was exceeded\n * @property limit - the configured maximum allowed for the quota\n * @property current - the current usage recorded before the attempt\n * @property attempted - the usage value that triggered the breach\n */",
+        "/**\n * The event dispatched when a tenant breaches one of its configured usage quotas. It carries the\n * offending tenant model with the quota name, the limit the plan allows, the usage recorded before\n * the attempt and the value that triggered the breach, so a listener can report the overage\n * without re-reading what the rail already knew.\n *\n * WHAT THE LANDED RAIL DOES INSTEAD IS THROW, WHICH IS WHY NOTHING HERE DISPATCHES THIS CLASS. A\n * refused reservation raises sol's `QuotaExceededException` from `@adonisjs-lasagna/sol/metering`\n * and the caller handles it on the spot. An event is the opposite posture: it tells somebody else,\n * later, and refuses nothing. Both are wanted, the throw for the caller and the event for the\n * fleet, and only the throw landed on 2026-11-11. The class is here so that the dispatch, when it\n * is wired, is a wiring decision over a shape already agreed rather than a new vocabulary.\n */"
+      ]
+    ]
   },
   "src/exceptions/impersonation_invalid_exception.ts": {
     "verdict": "pending"

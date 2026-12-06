@@ -239,10 +239,11 @@ const FROZEN_PACKAGE = 'packages/core'
  * is the 62 departs rows less the seven the three minimal satellites already answer, it was 54 with
  * `src/rollup.ts`, this wave's first applied row, 53 with
  * `src/commands/tenant_compliance_report.ts` and the `./commands` entry, 50 with the three built-in
- * compliance controls that read only the resolved config, and it is 48 since the two metrics events
- * landed on 2026-12-06 as the first `rewritten` rows of this carry.
+ * compliance controls that read only the resolved config, 48 with the two metrics events as the
+ * first `rewritten` rows of this carry, 47 with the retention control a hand wrote, and it is 45
+ * since the two quotas events landed on 2026-12-06.
  */
-const PENDING_CEILING = 47
+const PENDING_CEILING = 45
 
 const VERDICTS = ['carried', 'rewritten', 'reimplemented', 'pending']
 const BODY_VERDICTS = ['carried', 'rewritten', 'reimplemented']
