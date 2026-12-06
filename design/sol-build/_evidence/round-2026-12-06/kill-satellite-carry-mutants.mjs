@@ -43,14 +43,32 @@
  * control. Mutants 10 and 11 hold the declared divergence from both sides, deleted on the one row
  * entitled to it and invented on a row that is not.
  *
+ * ## MUTANTS 14 TO 16 ARRIVED WITH THE CENSUS'S BLIND SPOT, WHICH WAS A SHIPPED DEFECT
+ *
+ * Rule 7 used to filter the name `default` out of the frozen declarations before holding a census
+ * complete against them. One clause, and the cost was measured on 2026-12-06: FOUR censuses in this
+ * tree read `dropped: []` while three of their modules had dropped the default binding, which is the
+ * one name every frozen consumer of those services imports. The ledger said nothing had been lost
+ * about the only loss that stopped a row from carrying, and the four pending rows that import those
+ * services by default could not have been carried at all.
+ *
+ * Mutant 14 is the one to read, because it is the LOCATOR mutant. Rule 5 judges the default binding
+ * against the row's own landed module and never against the package, and the two readings are
+ * indistinguishable until this edit: `packages/compliance` declares a `default` in
+ * `src/events/tenant_anonymized.ts`, so a package-wide answer stays yes for every module in the
+ * package once any one of them carries one. That is wave 9's "a counter is not a locator" arriving
+ * here. Mutant 15 is rule 7's half, the census losing the name again, and it needs the corpus.
+ * Mutant 16 is the null arm that keeps the rule about the FROZEN declaration rather than about any
+ * default anywhere, which a cruder version would have been.
+ *
  * ## WHAT HAS NO MUTANT HERE, NAMED RATHER THAN LEFT OUT
  *
- * Rules 1 and 6 are the reversal and the invented pair, and they have NO SUBJECT in this tree: the
- * ledger's first state is seven `reimplemented` rows and no `carried` or `rewritten` one, because
- * no row has yet been applied by a tool. They are covered by fixtures in the gate's self-test and by
- * nothing here, and that is a real gap rather than an oversight. It closes in the commit that
- * applies the first row, which is where the satellite apply tool belongs, and that commit owes this
- * campaign two more mutants.
+ * Nothing, as of 2026-12-06, and this paragraph used to say rules 1 and 6 had no subject at all.
+ * The first applied row closed rule 1's half with mutant 12, and mutant 13 proves rule 6's predicate
+ * on the one carried row that exists. What is still missing is narrower and the gate COUNTS it
+ * rather than leaving it here: no row in this tree has a pair whose specifier actually moves, so
+ * rule 6 reaches only an invented pair and not a real one. The gate's closing line prints that from
+ * `pairsHeld`, so it cannot outlive its measurement the way this paragraph did.
  *
  * Run:      node design/sol-build/_evidence/round-2026-12-06/kill-satellite-carry-mutants.mjs
  * Targets:  node design/sol-build/_evidence/round-2026-12-06/kill-satellite-carry-mutants.mjs --dry-run
@@ -78,6 +96,7 @@ const F = {
   metrics: 'packages/metrics/src/metrics_service.ts',
   keys: 'packages/quotas/src/keys.ts',
   rollup: 'packages/metrics/src/rollup.ts',
+  compliance: 'packages/compliance/src/compliance_report_service.ts',
 }
 
 /** The mutant that ADDS a file, so it is removed rather than restored. */
@@ -208,6 +227,37 @@ const MUTANTS = [
     to: '    "rewrites": [["\'./plant-mutant-13.js\'", "\'./plant-mutant-13.js\'"]]',
     expect: 'pair 0 has equal sides, so it records an edit that never happened',
     why: "rule 6 with a landed row underneath it at last, and the reason it needs its own rule is that EVERY OTHER RULE IS GREEN OVER THIS EDIT. Reversing a pair whose sides are equal is a no-op, so rule 1 still reaches the frozen blob; blanking the strings leaves both sides identical, so rule 4 still reads the row as carried; and the replacement is 24 characters against a 4518-character body, so the restatement clause does not fire either. What the pair does is tell a reader that an edit was made and reversed, which is a claim nothing but this rule can contradict. It is deliberately NOT a rule-6 kill with a specifier that moved, because this tree has no such row yet: the first row whose specifier moves is what gives rule 6 a subject in the wider sense, and this mutant proves the predicate is reachable on the row that exists",
+  },
+  {
+    n: 14,
+    what: 'the default binding removed from a landed module whose census KEEPS it',
+    file: F.compliance,
+    from: 'export default ComplianceReportService',
+    to: '// plant mutant 14: export default ComplianceReportService',
+    expect:
+      'keeps the default binding and packages/compliance/src/compliance_report_service.ts declares none',
+    why: "THE LOCATOR MUTANT, and the one that says what rule 5's package-wide set is worth on this one name. `packages/compliance` declares a `default` in `src/events/tenant_anonymized.ts`, so the question `does the package declare default` answers YES however many modules have dropped theirs: the cheap reading of this rule is green over this edit and over the real defect it reproduces, which three services had SHIPPED. Rule 5 therefore reads the row's own `to` instead, and the edit is the likeliest one in practice, since a default binding with no local caller reads exactly like surface nobody asked for. What makes it load-bearing is `src/commands/tenant_compliance_report.ts`, a pending row whose frozen body imports this module by default and which cannot be carried without it",
+  },
+  {
+    n: 15,
+    what: 'the default binding dropped from a census while the module still declares one',
+    file: F.ledger,
+    from: '        "ComplianceReportService",\n        "default"',
+    to: '        "ComplianceReportService"',
+    expect: 'declares default in the frozen tree and the census neither keeps nor drops it',
+    needsCorpus: true,
+    why: "rule 7's half of the same hole, and it is the EXACT state this tree was in until 2026-12-06: the frozen file declares a default binding, the census neither keeps nor drops it, and a filter on the name made that unsayable. Removing one census entry is how the state comes back, because `default` is the entry a hand leaves out first, being the one that is not an identifier and reads like noise beside real names. It needs the corpus for rule 7's reason rather than its own, and the campaign reports it SKIPPED rather than alive without one, since an oracle that was not consulted did not pass",
+  },
+  {
+    n: 16,
+    what: 'a default binding ADDED to a module whose frozen body never declared one',
+    file: F.keys,
+    from: 'export const DEFAULT_RESERVATION_TTL_MS = 120_000',
+    to:
+      'export const DEFAULT_RESERVATION_TTL_MS = 120_000\n\n' +
+      '// plant null mutant 16\nexport default amtKey',
+    nullArm: true,
+    why: "the null arm that keeps rules 5 and 7 about the FROZEN declaration and not about default bindings in general. `src/services/quota/keys.ts` is a reimplemented row whose frozen body declares no default, so its census names none and neither rule has anything to say when the landed module grows one: rule 5's branch runs only on a census that mentions the name, and rule 7 compares against what the frozen file declared. A version that went red here would be a rule about new surface rather than about a census, and it would refuse an ordinary addition to a satellite module. Read it beside mutant 14, which is the same edit in the opposite direction on a row that DOES claim the name",
   },
 ]
 

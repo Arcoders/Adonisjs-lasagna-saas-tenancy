@@ -75,7 +75,8 @@
     "why": "A hand wrote this event beside the frozen one on 2026-11-11 rather than applying it, so the row cannot claim a reversal: nine of the frozen file's ten code lines survive verbatim, measured 2026-12-06, and the tenth is the payload's import of the kernel's own tenant type. What makes it reimplemented rather than rewritten is the author and not the distance, because a hand-typed pair sequence proves only that its author was consistent with itself.",
     "names": {
       "kept": [
-        "TenantAnonymized"
+        "TenantAnonymized",
+        "default"
       ],
       "dropped": []
     }
@@ -138,7 +139,8 @@
     "why": "Fifty one of the frozen file's sixty nine code lines survive verbatim, measured 2026-12-06, and the satellite adds a `ComplianceContextResolver` seam and a `NO_CONTEXT_MESSAGE` refusal the frozen service had no need for, because the frozen one reached into the container for its config and database while this one is handed them. The class name and the report shape are the frozen ones; the way it obtains a context is not, which is why no pair sequence reaches the frozen bytes.",
     "names": {
       "kept": [
-        "ComplianceReportService"
+        "ComplianceReportService",
+        "default"
       ],
       "dropped": []
     }
@@ -207,7 +209,8 @@
     "why": "The clearest reimplementation of the seven: twenty four of the frozen file's hundred and twenty five code lines survive verbatim, measured 2026-12-06. The satellite imports neither Redis nor Lucid nor a model, takes a `MetricCounterStore` seam where the frozen service reached for the container, and its own docblock says what it keeps from the frozen kernel is a NUMBER, the forty eight hour counter TTL. The frozen flush, rollup and read paths are not here at all; they are five pending rows of this same wave, `src/services/metrics/flusher.ts`, `src/rollup.ts` and the three models under `src/models/satellites/`.",
     "names": {
       "kept": [
-        "MetricsService"
+        "MetricsService",
+        "default"
       ],
       "dropped": []
     }
@@ -276,7 +279,8 @@
     "why": "The frozen service carries fifteen public methods and the satellite landed three of them, `reserve`, `settle` and `release`, which is the reservation seam the AI satellite's streaming cost path needs and nothing else. A hundred and seventy seven of its four hundred and fifty five code lines survive verbatim, measured 2026-12-06, which is the LUA plumbing rather than the plan, usage and check paths. Those paths are the pending rows `src/services/quota/plan_storage.ts`, `src/models/satellites/tenant_plan.ts` and the two middleware.",
     "names": {
       "kept": [
-        "QuotaService"
+        "QuotaService",
+        "default"
       ],
       "dropped": [
         {

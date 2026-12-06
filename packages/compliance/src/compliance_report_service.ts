@@ -133,3 +133,18 @@ export class ComplianceReportService {
     }
   }
 }
+
+/**
+ * The default binding the frozen service declared, restored on 2026-12-06. The reimplementation of
+ * 2026-11-11 kept the class under its own name and dropped the default, and nothing recorded the
+ * loss: rule 7 of `scripts/check-satellite-carried-diff.mjs` filtered the name `default` out of the
+ * frozen declarations, so the row's census read `dropped: []` for the one name every frozen consumer
+ * of this module imports. Here that consumer is `src/commands/tenant_compliance_report.ts`, a
+ * pending row of wave 10 whose frozen body opens `import ComplianceReportService from` this path, so
+ * without this line a `carried` row of it does not compile.
+ *
+ * It adds no published surface. The package barrel reaches this module with `export *`, which does
+ * not re-export a default binding, and that is MFT-07's own measured finding rather than an
+ * assumption made here.
+ */
+export default ComplianceReportService

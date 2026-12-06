@@ -75,6 +75,18 @@
  * barrel publishes a module is the landing commit's decision, and the commit that first publishes
  * a default-binding row is where both of those fall due.
  *
+ * **AND THE DEFAULT BINDING HAS A SECOND DIRECTION, WHICH THIS DOCBLOCK ONLY HAD HALF OF.** The
+ * paragraph above is the EXPORT side, whether a barrel publishing a module needs a named export
+ * beside its default. The IMPORT side is what actually stopped rows from carrying, and it was
+ * measured on 2026-12-06: four pending rows import a landed service by DEFAULT, and the
+ * reimplementations of 2026-11-11 had dropped the default binding from all three of those services
+ * while their ledger censuses read `dropped: []`, because rule 7 of the gate filtered the name out
+ * of the frozen declarations. The three services declare it again, their censuses record it, and
+ * rule 5 now judges that one name against the row's own landed module. What is left for a hand is
+ * that THIS TOOL does not read a target's exports: it rewrites a specifier and never asks whether
+ * what sits at the other end still declares what the frozen body imports. A row that gets that
+ * wrong is caught by `npm run typecheck` and not here, which is a real control and a later one.
+ *
  * **A `rewritten` row.** The verdict vocabulary's other three words are a hand's: `rewritten` needs
  * a reason from a closed list, `reimplemented` needs a name census, and `pending` claims nothing.
  * This tool emits `carried` or it refuses. A row that needs a hand gets the frozen body and the

@@ -140,7 +140,9 @@
  *      The names come from `declaredNames` of `carry-readers.mjs` and not from an expression written
  *      here, which is the one thing the round of 2026-09-28 asks for by name: a second, weaker
  *      reader beside a tested one this bundle already ships is how a census stopped reproducing with
- *      the gate green.
+ *      the gate green. The `default` binding is the one name judged against the row's own landed
+ *      module rather than the package, because a package-wide set cannot tell which module carries
+ *      one; {@link DEFAULT_BINDING} carries the measurement that forced the split.
  *   6. AN INVENTED PAIR. A pair whose two sides are equal records an edit that never happened, and
  *      rule 1 cannot see it because reversing it is a no-op. A pair with an empty replacement cannot
  *      be located at all, which is the deletion-mutant trap `CLAUDE.md` carries. And a pair whose
@@ -154,7 +156,9 @@
  *      declarations, so a name the frozen file declares and the row neither keeps nor drops is red.
  *      Without the corpus both halves print NOT RUN and the run still exits 0, which is the posture
  *      the kernel's gate takes and the reason is the same: a rule that cannot see its baseline must
- *      say so rather than report green.
+ *      say so rather than report green. The completeness half no longer filters `default` out of the
+ *      frozen declarations, which is the clause that let three services drop their default binding
+ *      under a census reading `dropped: []`.
  *   8. THE PENDING CEILING, a ratchet in this file's own source. `PENDING_CEILING` below is a number
  *      a commit has to lower, so a row cannot quietly go back to `pending` once it has landed.
  *   9. THE LAYOUT, DERIVED AND NEVER READ OFF THE ROW. A row's `to` is held against the placement
@@ -400,6 +404,22 @@ export function checkVerdicts(ledger) {
 }
 
 /**
+ * The census's one entry that is not an identifier. `export default` declares a binding the
+ * IMPORTING module names, so `declaredNames` reports it as `default`, and it is also the name every
+ * frozen consumer of these services imports. It therefore cannot be left out of the census, and it
+ * cannot be judged the way every other name is: a PACKAGE-WIDE name set cannot answer for it,
+ * because every module carrying a default export contributes the same `default`, and one anywhere in
+ * the package would answer yes for all of them. Rule 5 judges this name against the row's OWN
+ * landed module and every other name against the package.
+ *
+ * Until 2026-12-06 rule 7 filtered this name out instead, and the cost was measured rather than
+ * argued: four censuses in this tree read `dropped: []` while three of their modules had dropped
+ * the default binding, which is the one name their frozen consumers import. The ledger said nothing
+ * was lost about the only loss that stopped a row from carrying.
+ */
+const DEFAULT_BINDING = 'default'
+
+/**
  * Rule 5, the half that needs NO frozen tree: the census against the destination package. This is
  * the split the first version did not have, and it mattered. Reading the frozen declarations is the
  * only part of the census that needs the corpus, so a single rule left a bare run with rule 5
@@ -407,29 +427,59 @@ export function checkVerdicts(ledger) {
  * without an argument nothing in `npm run check` passes. The expensive half is this one, because it
  * is the half a word cannot fake: it reads the tree a reviewer edits.
  */
-export function checkCensus(ledger, packageNamesOf, departs) {
+export function checkCensus(ledger, packageNamesOf, departs, bodyOf) {
   const violations = []
   let judged = 0
+  let defaults = 0
   for (const [path, row] of Object.entries(ledger)) {
     if (row.verdict !== 'reimplemented' || !row.names) continue
     const kept = row.names.kept ?? []
     const dropped = (row.names.dropped ?? []).map((d) => d.name)
     const inPackage = packageNamesOf(departs[path])
     for (const n of kept)
-      if (!inPackage.has(n))
+      if (n !== DEFAULT_BINDING && !inPackage.has(n))
         violations.push(`rule 5: ${path} keeps ${n} and the ${departs[path]} package declares no such name`)
     for (const n of dropped)
-      if (inPackage.has(n))
+      if (n !== DEFAULT_BINDING && inPackage.has(n))
         violations.push(`rule 5: ${path} drops ${n} and the ${departs[path]} package declares it, so the census is stale`)
+    const keepsDefault = kept.includes(DEFAULT_BINDING)
+    const dropsDefault = dropped.includes(DEFAULT_BINDING)
+    if (keepsDefault || dropsDefault) {
+      const landed = bodyOf ? bodyOf(row.to) : null
+      if (landed === null) {
+        violations.push(
+          `rule 5: ${path} ${keepsDefault ? 'keeps' : 'drops'} the default binding and ${row.to} has no body to read it from`
+        )
+      } else {
+        const declaresDefault = declaredNames(landed).includes(DEFAULT_BINDING)
+        if (keepsDefault && !declaresDefault)
+          violations.push(
+            `rule 5: ${path} keeps the default binding and ${row.to} declares none, so a frozen consumer importing it by default does not compile`
+          )
+        if (dropsDefault && declaresDefault)
+          violations.push(
+            `rule 5: ${path} drops the default binding and ${row.to} declares one, so the census is stale`
+          )
+        defaults++
+      }
+    }
     judged++
   }
-  return { violations, judged }
+  return { violations, judged, defaults }
 }
 
 /**
  * Rule 7's second half: the census is COMPLETE over the frozen file's declarations. It widens with
  * the corpus for the same reason rule 7's first half does, and a bare run says NOT RUN rather than
  * reporting green over a census it could not read.
+ *
+ * IT USED TO FILTER `default` OUT OF THE FROZEN DECLARATIONS BY NAME, and that one clause is what
+ * let three services drop their default binding with every gate green. The filter was not careless:
+ * `default` is ambiguous in rule 5's package-wide set, so admitting it there would have reported a
+ * genuine drop as stale whenever any sibling module carried one. What was wrong was the remedy.
+ * Silencing the name in the rule that reads the FROZEN file hid the loss at its source, when the
+ * place to pay was rule 5, which now judges this one name against the row's own landed module. See
+ * {@link DEFAULT_BINDING}.
  */
 export function checkCensusAgainstFrozen(ledger, frozenSourceOf) {
   const violations = []
@@ -441,7 +491,7 @@ export function checkCensusAgainstFrozen(ledger, frozenSourceOf) {
       violations.push(`rule 7: ${path} is reimplemented and its frozen body is unreadable, so the census cannot be completed`)
       continue
     }
-    const declared = declaredNames(frozen).filter((n) => n !== 'default')
+    const declared = declaredNames(frozen)
     const listed = new Set([...(row.names.kept ?? []), ...(row.names.dropped ?? []).map((d) => d.name)])
     for (const n of declared)
       if (!listed.has(n))
@@ -642,7 +692,7 @@ export function validate(corpus) {
   const r4 = checkVerdicts(ledger)
   const r6 = checkPairs(ledger, bodyOf)
   const r1 = checkReversal(ledger, bodyOf)
-  const r5 = checkCensus(ledger, packageNamesOf, departs)
+  const r5 = checkCensus(ledger, packageNamesOf, departs, bodyOf)
   const r8 = checkCeiling(r4.counts, corpus.ceiling)
   const r9 = checkLayout(departs, ledger)
   const r7 = frozenBlobs ? checkFrozen(ledger, frozenBlobs) : null
@@ -656,6 +706,7 @@ export function validate(corpus) {
     counts: r4.counts,
     reversed: r1.reversed,
     censusJudged: r5.judged,
+    censusDefaults: r5.defaults,
     frozenHeld: r7 ? r7.held : null,
     censusCompleted: r7b ? r7b.judged : null,
     pending: r8.pending,
@@ -1028,21 +1079,73 @@ function selfTest() {
     'and a bare run reports the completeness half as not run rather than green',
     validate({ ...reimplBase, frozenBlobs: null }).censusCompleted === null
   )
+  // Rule 5 and rule 7 over the DEFAULT BINDING. Until 2026-12-06 rule 7 filtered this name out of
+  // the frozen declarations, and the single case that lived here passed BECAUSE of that filter: its
+  // census keeps `ctl` and says nothing at all about the default binding its own fixture declares.
+  // The cost in this tree was four censuses reading `dropped: []` while three of their modules had
+  // dropped the one name their frozen consumers import. These cases hold both directions of the
+  // claim and, in the last one, the mechanism, since a package-wide set would pass it.
+  const DEFAULT_FROZEN = 'const ctl = {}\nexport default ctl\n'
+  const DEFAULT_BLOB = blobId(Buffer.from(DEFAULT_FROZEN, 'utf8'))
+  const WITH_DEFAULT = 'const ctl = {}\nexport default ctl\n'
+  const WITHOUT_DEFAULT = 'export const ctl = {}\n'
+  const defaultCase = (over = {}, names = { kept: ['ctl', 'default'], dropped: [] }) => ({
+    ...reimplBase,
+    ledger: reimpl({ frozenBlob: DEFAULT_BLOB, names }),
+    frozenSourceOf: () => DEFAULT_FROZEN,
+    packageNamesOf: () => new Set(['ctl']),
+    frozenBlobs: new Map([['src/a.ts', DEFAULT_BLOB]]),
+    bodyOf: () => WITH_DEFAULT,
+    ...over,
+  })
+  const DROPS_DEFAULT = {
+    kept: ['ctl'],
+    dropped: [{ name: 'default', because: 'the only consumer that imported it by default departed too' }],
+  }
   say(
-    'the census reads DEFAULT exports too, so a default-exported control is judgeable',
-    (() => {
-      const frozen = 'const ctl = {}\nexport default ctl\n'
-      const b = blobId(Buffer.from(frozen, 'utf8'))
-      return (
-        validate({
-          ...reimplBase,
-          ledger: reimpl({ frozenBlob: b, names: { kept: ['ctl'], dropped: [] } }),
-          frozenSourceOf: () => frozen,
-          packageNamesOf: () => new Set(['ctl']),
-          frozenBlobs: new Map([['src/a.ts', b]]),
-        }).violations.length === 0
-      )
-    })()
+    'a row KEEPING the default binding against a landed module that declares one passes',
+    validate(defaultCase()).violations.length === 0
+  )
+  say(
+    'and the default claim is COUNTED, so the rule cannot go inert without the count saying so',
+    validate(defaultCase()).censusDefaults === 1
+  )
+  say(
+    'a frozen default binding the census neither keeps nor drops is red, which the old filter made invisible',
+    validate(defaultCase({}, { kept: ['ctl'], dropped: [] })).violations.some((v) =>
+      v.includes('neither keeps nor drops it')
+    )
+  )
+  say(
+    'a row keeping the default binding whose landed module declares none is red, which is the shape three services shipped',
+    validate(defaultCase({ bodyOf: () => WITHOUT_DEFAULT })).violations.some((v) =>
+      v.includes('declares none')
+    )
+  )
+  say(
+    'a row DROPPING the default binding whose landed module declares none passes, so the honest drop is recordable',
+    validate(defaultCase({ bodyOf: () => WITHOUT_DEFAULT }, DROPS_DEFAULT)).violations.length === 0
+  )
+  say(
+    'a row dropping the default binding whose landed module declares one is red, so that census cannot go stale either',
+    validate(defaultCase({}, DROPS_DEFAULT)).violations.some((v) =>
+      v.includes('declares one, so the census is stale')
+    )
+  )
+  say(
+    "the default binding is judged against the ROW'S OWN module and never the package, which is the half a package-wide set cannot answer",
+    validate(
+      defaultCase({
+        bodyOf: () => WITHOUT_DEFAULT,
+        packageNamesOf: () => new Set(['ctl', 'default']),
+      })
+    ).violations.some((v) => v.includes('declares none'))
+  )
+  say(
+    'a default claim whose landed body cannot be read is reported rather than passed over',
+    validate(defaultCase({ bodyOf: () => null })).violations.some((v) =>
+      v.includes('has no body to read it from')
+    )
   )
 
   // Rule 6
@@ -1319,7 +1422,7 @@ if (import.meta.main) {
       `check-satellite-carried-diff: ${out.rows} row(s) over ${out.departs} departs row(s), ${c.carried} carried, ${c.rewritten} rewritten, ${c.reimplemented} reimplemented, ${c.pending} pending (ceiling ${out.ceiling})`
     )
     console.log(
-      `check-satellite-carried-diff: ${out.reversed} body/bodies reversed to their frozen blob, ${out.censusJudged} name census/censuses held against the tree`
+      `check-satellite-carried-diff: ${out.reversed} body/bodies reversed to their frozen blob, ${out.censusJudged} name census/censuses held against the tree, ${out.censusDefaults} of them claiming a default binding judged against the row's own module`
     )
     console.log(
       out.frozenHeld === null

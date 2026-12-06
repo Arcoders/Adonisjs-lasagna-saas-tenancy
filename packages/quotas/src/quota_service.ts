@@ -511,3 +511,19 @@ export class QuotaService implements MeteringRail {
     return { name: resolved, plan }
   }
 }
+
+/**
+ * The default binding the frozen service declared, restored on 2026-12-06 with the other two, for
+ * the reason recorded in `packages/compliance/src/compliance_report_service.ts`.
+ *
+ * The two pending rows that import it by default are `src/middleware/enforce_quota_middleware.ts`
+ * and `src/middleware/enforce_rate_limit_middleware.ts`, and here the binding is the smaller half of
+ * what they need by some distance. The frozen middleware speaks `consume` and `track`, while this
+ * service speaks `reserve`, `settle` and `release`, and `consume` is a DECLARED DROP on the row's
+ * own census. So those two rows are a change of protocol wearing a carry's clothes, and neither is
+ * a `carried` row waiting on this line.
+ *
+ * The barrel reaches this module with `export *`, which does not re-export a default, so no
+ * published surface moves.
+ */
+export default QuotaService

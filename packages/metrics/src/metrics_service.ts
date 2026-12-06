@@ -122,3 +122,20 @@ export class MetricsService {
     }
   }
 }
+
+/**
+ * The default binding the frozen service declared, restored on 2026-12-06 for the same reason as
+ * the one in `packages/compliance/src/compliance_report_service.ts`: the reimplementation dropped
+ * it and the census could not say so, because rule 7 of
+ * `scripts/check-satellite-carried-diff.mjs` filtered the name out of the frozen declarations.
+ *
+ * Two pending rows of wave 10 import this module by default, `src/commands/tenant_metrics_flush.ts`
+ * and `src/commands/tenant_metrics_rollup.ts`. Neither can be carried on this line alone, and that
+ * is worth knowing here rather than discovering twice: both call methods this service does not
+ * have, `flush`, `flushCustomMetrics` and `recomputeMonthlyRollup`, whose paths are themselves
+ * pending rows. The binding removes one obstacle of two.
+ *
+ * The barrel reaches this module with `export *`, which does not re-export a default, so no
+ * published surface moves.
+ */
+export default MetricsService
