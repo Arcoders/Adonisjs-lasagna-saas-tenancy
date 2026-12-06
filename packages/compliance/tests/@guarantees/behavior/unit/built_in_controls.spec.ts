@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
+import { DEFAULT_SOFT_DELETE_RETENTION_DAYS } from '@adonisjs-lasagna/sol'
 import type { MultitenancyConfig } from '@adonisjs-lasagna/sol/types'
 import accessAuthorizationControl from '../../../../src/controls/access_authorization_control.js'
+import dataRetentionControl from '../../../../src/controls/data_retention_control.js'
 import secretEncryptionControl from '../../../../src/controls/secret_encryption_control.js'
 import tenantIsolationControl from '../../../../src/controls/tenant_isolation_control.js'
 import type { ComplianceContext } from '../../../../src/types.js'
@@ -13,12 +15,12 @@ import type { ComplianceContext } from '../../../../src/types.js'
  *
  * WHY THE ROWS OWE A SPEC, which is wave 10's first row's argument arriving for a second reason.
  * `knip.json` makes `tests/**` an entry of this package, and nothing else in the tree reaches these
- * three modules: their barrel, `src/controls/index.ts`, is a pending row of this wave because it
- * imports the fifth control, whose frozen body reaches into the kernel for
- * `DEFAULT_SOFT_DELETE_RETENTION_DAYS` and is therefore a hand's row. So without this file the
- * three modules are reachable from nothing, and the two cheap repairs are both wrong: publishing
- * them from the package barrel is surface with no measured demand, which the user's decision of
- * 2026-09-22 withdraws, and silencing knip hides a control nobody can call.
+ * four modules: their barrel, `src/controls/index.ts`, is a pending row of this wave, and it stays
+ * pending because it imports the fifth control, `audit_immutability_control.ts`, which waits for
+ * the compliance consumer of WRM-05's reader. So without this file the four modules are reachable
+ * from nothing, and the two cheap repairs are both wrong: publishing them from the package barrel
+ * is surface with no measured demand, which the user's decision of 2026-09-22 withdraws, and
+ * silencing knip hides a control nobody can call.
  *
  * AND THE ASSERTIONS ARE NOT THE FROZEN SUITE'S, UNLIKE THE FIRST ROW'S, BECAUSE THERE WERE NONE.
  * The frozen package carries three compliance specs:
@@ -208,8 +210,65 @@ test.group('compliance | the tenant isolation control names what each driver buy
   })
 })
 
+test.group('compliance | the data retention control reports the window sol purges on', () => {
+  test('a configured window is satisfied and the evidence carries the number', async ({
+    assert,
+  }) => {
+    const detection = await dataRetentionControl.detect(ctx({ softDelete: { retentionDays: 90 } }))
+
+    assert.equal(detection.status, 'satisfied')
+    assert.match(detection.evidence, /softDelete\.retentionDays = 90/)
+  })
+
+  test('an unset window is info rather than action-needed, because the default works', async ({
+    assert,
+  }) => {
+    // The one control of the four whose absence arm is advisory: a host that set nothing still gets
+    // a retention window, so reporting action-needed would ask for work that changes no behaviour.
+    const detection = await dataRetentionControl.detect(ctx({}))
+
+    assert.equal(detection.status, 'info')
+    assert.isUndefined(detection.remediation)
+  })
+
+  test('the default it reports is the one sol purges on and never a copy', async ({ assert }) => {
+    // THIS IS THE WITNESS FOR THE SECOND ROOT OF `0cda983`, and it is why that commit published
+    // the constant from sol's root entry rather than letting this package carry its own. Two
+    // packages inform a host about one number: the control states the posture and
+    // `tenant:purge-expired` acts on it. A hard-coded 30 here would pass every other assertion in
+    // this file and start lying the day sol's default moved, which is the
+    // absence-conflated-with-a-value shape with the copy standing in for the value.
+    //
+    // AND THIS ASSERTION IS THE WEAKER HALF, SAID IN THOSE WORDS. It cannot see a copy that is
+    // CURRENTLY RIGHT: with sol's default at 30, a literal 30 here passes. What refuses that today
+    // is rule 1 of `scripts/check-satellite-carried-diff.mjs`, because this row is `carried` and
+    // its body is held against the frozen blob with one recorded specifier pair, so any edit to it
+    // is a red run. The two together are a floor and a ratchet: the gate holds the import, this
+    // holds the number a host reads.
+    const detection = await dataRetentionControl.detect(ctx({}))
+
+    assert.include(detection.evidence, String(DEFAULT_SOFT_DELETE_RETENTION_DAYS))
+    assert.match(detection.evidence, /tenant:purge-expired/)
+  })
+
+  test('a window of zero days is explicit and not absent', async ({ assert }) => {
+    // `typeof configured === 'number'` is what separates them, and zero is a real posture: purge on
+    // the next run. Read by truthiness it would report the default while the host purges at once,
+    // which is the one direction a reader of the report cannot check.
+    const detection = await dataRetentionControl.detect(ctx({ softDelete: { retentionDays: 0 } }))
+
+    assert.equal(detection.status, 'satisfied')
+    assert.match(detection.evidence, /softDelete\.retentionDays = 0/)
+  })
+})
+
 test.group('compliance | every framework token is one a run can filter by', () => {
-  const controls = [accessAuthorizationControl, secretEncryptionControl, tenantIsolationControl]
+  const controls = [
+    accessAuthorizationControl,
+    secretEncryptionControl,
+    tenantIsolationControl,
+    dataRetentionControl,
+  ]
 
   test('each token is a framework prefix and a reference, which is what a run splits on', ({
     assert,
@@ -230,7 +289,12 @@ test.group('compliance | every framework token is one a run can filter by', () =
   test('the three ids are distinct, because the registry replaces by id', ({ assert }) => {
     const ids = controls.map((control) => control.id)
 
-    assert.deepEqual(ids, ['access-authorization', 'secret-encryption', 'tenant-isolation'])
+    assert.deepEqual(ids, [
+      'access-authorization',
+      'secret-encryption',
+      'tenant-isolation',
+      'data-retention',
+    ])
     assert.lengthOf(new Set(ids), ids.length)
   })
 })

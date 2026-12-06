@@ -242,7 +242,7 @@ const FROZEN_PACKAGE = 'packages/core'
  * compliance controls that read only the resolved config, and it is 48 since the two metrics events
  * landed on 2026-12-06 as the first `rewritten` rows of this carry.
  */
-const PENDING_CEILING = 48
+const PENDING_CEILING = 47
 
 const VERDICTS = ['carried', 'rewritten', 'reimplemented', 'pending']
 const BODY_VERDICTS = ['carried', 'rewritten', 'reimplemented']

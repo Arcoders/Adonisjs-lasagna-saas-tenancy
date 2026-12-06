@@ -197,7 +197,15 @@
     "verdict": "pending"
   },
   "src/services/compliance/controls/data_retention_control.ts": {
-    "verdict": "pending"
+    "to": "packages/compliance/src/controls/data_retention_control.ts",
+    "frozenBlob": "9c5d56281b9054f2a94f322880eafd31dd5757cf",
+    "verdict": "carried",
+    "rewrites": [
+      [
+        "'../../../utils/soft_delete.js'",
+        "'@adonisjs-lasagna/sol'"
+      ]
+    ]
   },
   "src/services/compliance/controls/index.ts": {
     "verdict": "pending"
