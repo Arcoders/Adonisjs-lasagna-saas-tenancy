@@ -237,10 +237,11 @@ const FROZEN_PACKAGE = 'packages/core'
 /**
  * Rule 8's ratchet. A commit that lands a row lowers this in the same diff. It started at 55, which
  * is the 62 departs rows less the seven the three minimal satellites already answer, it was 54 with
- * `src/rollup.ts`, this wave's first applied row, and it is 53 since
- * `src/commands/tenant_compliance_report.ts` landed with the `./commands` entry on 2026-12-06.
+ * `src/rollup.ts`, this wave's first applied row, 53 with
+ * `src/commands/tenant_compliance_report.ts` and the `./commands` entry, and it is 50 since the three
+ * built-in compliance controls that read only the resolved config landed as a group on 2026-12-06.
  */
-const PENDING_CEILING = 53
+const PENDING_CEILING = 50
 
 const VERDICTS = ['carried', 'rewritten', 'reimplemented', 'pending']
 const BODY_VERDICTS = ['carried', 'rewritten', 'reimplemented']

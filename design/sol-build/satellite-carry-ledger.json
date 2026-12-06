@@ -162,7 +162,10 @@
     }
   },
   "src/services/compliance/controls/access_authorization_control.ts": {
-    "verdict": "pending"
+    "to": "packages/compliance/src/controls/access_authorization_control.ts",
+    "frozenBlob": "a228a94a68b7dab9663376ce279fc53ff171fc38",
+    "verdict": "carried",
+    "rewrites": []
   },
   "src/services/compliance/controls/audit_immutability_control.ts": {
     "verdict": "pending"
@@ -174,10 +177,26 @@
     "verdict": "pending"
   },
   "src/services/compliance/controls/secret_encryption_control.ts": {
-    "verdict": "pending"
+    "to": "packages/compliance/src/controls/secret_encryption_control.ts",
+    "frozenBlob": "6ab0091745aa03f63565101e781271341db09b0b",
+    "verdict": "carried",
+    "rewrites": [
+      [
+        "'This covers SECRETS only — not arbitrary application/tenant data, and not '",
+        "'This covers SECRETS only, not arbitrary application/tenant data, and not '"
+      ]
+    ]
   },
   "src/services/compliance/controls/tenant_isolation_control.ts": {
-    "verdict": "pending"
+    "to": "packages/compliance/src/controls/tenant_isolation_control.ts",
+    "frozenBlob": "3815b5fb3bdb662133aa9f52f05dd855a109f28b",
+    "verdict": "carried",
+    "rewrites": [
+      [
+        "'Driver \"database-pg\": each tenant gets its own PostgreSQL database — OS/process-level '",
+        "'Driver \"database-pg\": each tenant gets its own PostgreSQL database, with OS/process-level '"
+      ]
+    ]
   },
   "src/services/compliance/index.ts": {
     "verdict": "pending"
