@@ -1,0 +1,302 @@
+#!/usr/bin/env node
+/**
+ * The mutant campaign for `scripts/check-satellite-carried-diff.mjs`, wave 10's instrument.
+ *
+ * ## WHY THIS CAMPAIGN IS THE WHOLE EVIDENCE FOR THAT GATE, AND NOT A SUPPLEMENT TO IT
+ *
+ * The gate landed green on its first real run, which is the state this repository distrusts most.
+ * Its 53 self-test cases prove its PREDICATE against planted fixtures, and wave 9 measured in
+ * `check-tick-fanout-derived.mjs` what that is worth on its own: rule 3 of that gate was INERT
+ * because its real corpus was a list of seven files it never opened, while the self-test case for
+ * that exact violation passed throughout. A self-test hands `validate` whatever corpus it likes. So
+ * the only thing that can show this gate's rules are REACHABLE is an edit to the real tree.
+ *
+ * ## MUTANT 3 IS THE ONE THAT MATTERS, AND IT IS HERE BECAUSE OF THAT FINDING
+ *
+ * Rule 5 is the gate's one expensive rule today, and it asks whether the destination package
+ * declares a name. The cheap way to write it is to read the files the ledger names. Mutant 3 adds a
+ * dropped name back in a FILE THE LEDGER HAS NEVER HEARD OF, `packages/quotas/src/legacy_keys.ts`,
+ * which is exactly how a name comes back in practice: somebody needs `tenantKeyPattern`, does not
+ * find it, and writes it somewhere new. If rule 5's corpus were a list, this mutant would live and
+ * the gate would keep printing that seven censuses were held. It is the sibling of mutant 2, which
+ * makes the same edit inside a file the ledger does name, and the pair is what distinguishes a
+ * corpus that walks the tree from one that reads a list.
+ *
+ * ## WHY THE ORACLE IS ASSERTED BY ITS VIOLATION TEXT AND NOT BY REDNESS
+ *
+ * Every mutant here reddens the same single gate, so `status !== 0` would say nothing about WHICH
+ * rule killed it. Wave 8's finding was that three mutants died by `tsc` or by a spec reading
+ * imports while the mutant changed a call, and one was reported alive because the test its label
+ * named had been renamed: read the label before the oracle. So each mutant declares the substring
+ * its own rule prints, the run asserts that substring, and the other rules that fired are REPORTED
+ * beside it. A mutant that reddens four rules is not a cleaner kill than one that reddens its own;
+ * it is a kill whose cause has to be read.
+ *
+ * ## WHAT HAS NO MUTANT HERE, NAMED RATHER THAN LEFT OUT
+ *
+ * Rules 1 and 6 are the reversal and the invented pair, and they have NO SUBJECT in this tree: the
+ * ledger's first state is seven `reimplemented` rows and no `carried` or `rewritten` one, because
+ * no row has yet been applied by a tool. They are covered by fixtures in the gate's self-test and by
+ * nothing here, and that is a real gap rather than an oversight. It closes in the commit that
+ * applies the first row, which is where the satellite apply tool belongs, and that commit owes this
+ * campaign two more mutants.
+ *
+ * Run:      node design/sol-build/_evidence/round-2026-12-06/kill-satellite-carry-mutants.mjs
+ * Targets:  node design/sol-build/_evidence/round-2026-12-06/kill-satellite-carry-mutants.mjs --dry-run
+ * One:      ... --only 3
+ * Rule 7:   ... --corpus 'C:\multitenancy-package'
+ */
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
+import process from 'node:process'
+
+if (import.meta.main === undefined) {
+  console.error(
+    `this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`
+  )
+  process.exit(2)
+}
+
+const ROOT = join(import.meta.dirname, '..', '..', '..', '..')
+const GATE = 'check-satellite-carried-diff.mjs'
+const OTHER = 'check-satellite-contract-debt.mjs'
+
+const F = {
+  ledger: 'design/sol-build/satellite-carry-ledger.json',
+  metrics: 'packages/metrics/src/metrics_service.ts',
+  keys: 'packages/quotas/src/keys.ts',
+}
+
+/** The mutant that ADDS a file, so it is removed rather than restored. */
+const NEW_FILE = 'packages/quotas/src/legacy_keys.ts'
+
+const MUTANTS = [
+  {
+    n: 1,
+    what: 'a name the census KEEPS, renamed in the satellite',
+    file: F.metrics,
+    from: 'export function assertMetricName(name: string): void {',
+    to: 'export function assertMetricNameChecked(name: string): void { // plant mutant 1',
+    expect: 'keeps assertMetricName and the metrics package declares no such name',
+    why: "the edit that makes a census stale in the direction nobody watches. `src/services/metrics_validation.ts` is a reimplemented row whose census says both assertions landed, and a rename here is an ordinary refactor: the two call sites move with it, the package compiles, every spec passes, and the row now claims a name the package does not have. Before this gate nothing read the claim at all, so the row would have gone on saying the frozen module's subject was answered by a name that no longer existed",
+  },
+  {
+    n: 2,
+    what: 'a name the census DROPS, written back into a file the ledger names',
+    file: F.keys,
+    from: 'export const ROLLING_TTL_SECONDS = 60 * 60 * 48',
+    to:
+      '/** plant mutant 2 */\nexport function tenantKeyPattern(tenantId: string): string {\n' +
+      '  return `quota:${tenantId}:*`\n}\n\n' +
+      'export const ROLLING_TTL_SECONDS = 60 * 60 * 48',
+    expect: 'drops tenantKeyPattern and the quotas package declares it, so the census is stale',
+    why: "the other direction, and the row this one falsifies argues itself: `tenantKeyPattern` is dropped BECAUSE its only caller is the frozen `reset()` at `src/services/quota_service.ts:732`, which did not land. Writing the glob back without the sweep is how a scan over a tenant's keyspace arrives with nobody having read the isolation rules, and the ledger row is the only place that argument is written down. The gate is what makes the argument load-bearing instead of prose",
+  },
+  {
+    n: 3,
+    what: 'the same dropped name, written back in a file the ledger has NEVER heard of',
+    file: NEW_FILE,
+    create:
+      '/**\n * plant mutant 3: a module the ledger does not name, declaring a name a census dropped.\n */\n' +
+      'export function tenantKeyPattern(tenantId: string): string {\n' +
+      '  return `quota:${tenantId}:*`\n}\n',
+    expect: 'drops tenantKeyPattern and the quotas package declares it, so the census is stale',
+    why: "THE MUTANT THIS CAMPAIGN EXISTS FOR. Rule 5's corpus has to be the package's whole tree and not the files the ledger names, and the two readings are indistinguishable until this edit. It is also the realistic one: a name comes back in a NEW module far more often than in the one it left, because whoever needs it did not find it and wrote it where they were working. Wave 9's `check-tick-fanout-derived.mjs` had precisely this hole, its self-test green over it, and the mutant that found it is the one that added a consumer in a new module",
+  },
+  {
+    n: 4,
+    what: 'a ledger key renamed off the departs set',
+    file: F.ledger,
+    from: '  "src/rollup.ts": {',
+    to: '  "src/rollup_moved.ts": {',
+    expect: 'src/rollup.ts departs and no ledger row names it',
+    why: 'rule 2 in both directions from one edit, which is why this is the shape to plant: the row stops covering the departs row it was written for AND starts naming a file the manifest does not send away. A gate holding only the first direction would pass a ledger that had quietly grown rows for files nobody decided about, which is how the kernel carry census came to be wrong about thirteen files',
+  },
+  {
+    n: 5,
+    what: 'a landed row put back to pending',
+    file: F.ledger,
+    from: '    "frozenBlob": "20d7dad8f985b368e005be34f34dca0e761e378f",\n    "verdict": "reimplemented",',
+    to: '    "verdict": "pending",',
+    expect: 'rule 8',
+    why: "the ratchet. A row that has landed cannot go back, because `pending` is the one verdict that claims nothing and is therefore the one a tired hand reaches for when a row stops being convenient. `PENDING_CEILING` is a number in the gate's own source that a landing commit lowers, so this edit has to argue with a constant rather than with a reviewer's memory. It reddens rules 3 and 4 as well, since the row keeps a destination and a census it is no longer entitled to, and the run reports that rather than hiding it",
+  },
+  {
+    n: 6,
+    what: "a row landing its file in another satellite's package",
+    file: F.ledger,
+    from: '    "to": "packages/compliance/src/types.ts",',
+    to: '    "to": "packages/metrics/src/types.ts",',
+    expect: 'which is another package',
+    why: 'the manifest names the destination PACKAGE for every departing file and the ledger names the destination PATH, and nothing but rule 3 holds the two together. Both files exist, so a check for presence alone passes this; what fails it is the row being read against the column that decided where the file goes. Seven satellites and 62 rows is where this mistake becomes cheap to make and expensive to find',
+  },
+  {
+    n: 7,
+    what: 'a frozenBlob with one hex digit changed',
+    file: F.ledger,
+    from: '"frozenBlob": "65dec88e12372e1028eb16af2a15e3c0f739bfee"',
+    to: '"frozenBlob": "65dec88e12372e1028eb16af2a15e3c0f739bfef"',
+    expect: 'rule 7',
+    needsCorpus: true,
+    why: "the anchor to the frozen tree, and the one mutant here that a bare run cannot kill. Without `--corpus` rule 7 prints NOT RUN, so this edit is invisible, which is the honest cost of a baseline that lives outside the repository and is why the gate says which root it ran against. The campaign reports this mutant as SKIPPED rather than alive when it has no corpus, because an oracle that was not consulted is not an oracle that passed",
+  },
+  {
+    n: 8,
+    what: 'a comment added to a satellite source, which changes no declaration',
+    file: F.metrics,
+    from: 'export function assertMetricValue(value: number): void {',
+    to: '// plant null mutant 8\nexport function assertMetricValue(value: number): void {',
+    nullArm: true,
+    why: 'a campaign where everything is red proves nothing. The gate reads declarations through `declaredNames`, which strips comments, so this edit must leave it green. It also guards the direction mutant 1 cannot: a rule that went red on any edit to a satellite source would be a rule about files changing rather than about names, and it would be reverted within a week',
+  },
+]
+
+const read = (rel) => readFileSync(join(ROOT, rel)).toString('utf8')
+const write = (rel, text) => writeFileSync(join(ROOT, rel), Buffer.from(text, 'utf8'))
+
+function apply(m) {
+  if (m.create !== undefined) {
+    if (existsSync(join(ROOT, m.file))) {
+      return { ok: false, detail: `${m.file} already exists, refusing to overwrite it` }
+    }
+    write(m.file, m.create)
+    return { ok: true }
+  }
+  const text = read(m.file)
+  const occurrences = text.split(m.from).length - 1
+  if (occurrences !== 1) return { ok: false, detail: `${occurrences} occurrence(s) of the target` }
+  // Replaced by FUNCTION, never by a replacement string: a `$` in the replacement is a pattern, and
+  // on 2026-12-04 a trailing ``$` `` inserted the first 9026 characters of a file into itself. Every
+  // mutant here whose replacement contains `${` would hit that, and three of them do.
+  write(m.file, text.replace(m.from, () => m.to))
+  return { ok: true }
+}
+
+const corpus = (() => {
+  const i = process.argv.indexOf('--corpus')
+  if (i >= 0 && process.argv[i + 1]) return process.argv[i + 1]
+  return process.env.SOL_FROZEN_CORPUS ?? null
+})()
+
+function runGate(script) {
+  const args = [join(ROOT, 'scripts', script)]
+  if (script === GATE && corpus) args.push('--corpus', corpus)
+  const out = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 })
+  return { red: out.status !== 0, text: `${out.stdout ?? ''}${out.stderr ?? ''}` }
+}
+
+/** Which of the gate's rules reported anything, so a wider death is read rather than assumed. */
+const rulesFired = (text) =>
+  [...new Set([...text.matchAll(/rule (\d+):/g)].map((m) => Number(m[1])))].sort((a, b) => a - b)
+
+const only = process.argv.includes('--only')
+  ? Number(process.argv[process.argv.indexOf('--only') + 1])
+  : undefined
+const selected = only === undefined ? MUTANTS : MUTANTS.filter((m) => m.n === only)
+
+const missing = []
+for (const m of MUTANTS) {
+  if (m.create !== undefined) {
+    if (existsSync(join(ROOT, m.file)))
+      missing.push(`mutant ${m.n}: ${m.file} already exists, so its plant would overwrite a real file`)
+    continue
+  }
+  const text = read(m.file)
+  const n = text.split(m.from).length - 1
+  if (n !== 1) missing.push(`mutant ${m.n}: ${n} occurrence(s) of its target in ${m.file}`)
+}
+if (missing.length > 0) {
+  console.error('kill-satellite-carry-mutants: drifted off the code it names, nothing planted:')
+  for (const line of missing) console.error(`  ${line}`)
+  process.exit(1)
+}
+if (process.argv.includes('--dry-run')) {
+  console.log(
+    `kill-satellite-carry-mutants --dry-run: ${MUTANTS.length} mutant(s), every target present across ${Object.keys(F).length} file(s) plus one creation`
+  )
+  process.exit(0)
+}
+
+const originals = new Map()
+for (const rel of Object.values(F)) originals.set(rel, read(rel))
+const restoreAll = () => {
+  for (const [rel, text] of originals) write(rel, text)
+  // The created module is removed rather than restored: a plant that ADDS a file leaves one behind,
+  // and a leftover module under a published package is a defect every later run would carry.
+  if (existsSync(join(ROOT, NEW_FILE))) unlinkSync(join(ROOT, NEW_FILE))
+}
+process.on('exit', restoreAll)
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    restoreAll()
+    process.exit(130)
+  })
+}
+process.on('uncaughtException', (error) => {
+  restoreAll()
+  console.error('kill-satellite-carry-mutants: restored after an uncaught error')
+  console.error(error)
+  process.exit(1)
+})
+
+const findings = []
+let alive = 0
+let skipped = 0
+console.log(
+  `kill-satellite-carry-mutants: ${selected.length} mutant(s), oracle = ${GATE}${corpus ? ` with --corpus ${corpus}` : ' with NO corpus, so rule 7 is NOT RUN'}, second opinion = ${OTHER}`
+)
+for (const m of selected) {
+  if (m.needsCorpus && !corpus) {
+    skipped += 1
+    console.log(`  skip  mutant ${m.n}  its rule needs the frozen corpus and none was given: ${m.what}`)
+    continue
+  }
+  const applied = apply(m)
+  if (!applied.ok) {
+    findings.push(`mutant ${m.n} could not be planted: ${applied.detail}`)
+    restoreAll()
+    continue
+  }
+
+  const gate = runGate(GATE)
+  const other = runGate(OTHER)
+  restoreAll()
+  const fired = rulesFired(gate.text)
+
+  if (m.nullArm) {
+    const ok = !gate.red && !other.red
+    console.log(
+      `  null  mutant ${m.n}  ${ok ? 'GREEN' : 'RED'}  (${GATE} ${gate.red ? `RED, rules ${fired.join(', ')}` : 'green'}; ${OTHER} ${other.red ? 'RED' : 'green'}) ${m.what}`
+    )
+    if (!ok)
+      findings.push(
+        `the null mutant went red (${GATE} ${gate.red ? `red on rules ${fired.join(', ')}` : 'green'}; ${OTHER} ${other.red ? 'red' : 'green'})`
+      )
+    continue
+  }
+
+  const named = gate.text.includes(m.expect)
+  const ok = gate.red && named
+  console.log(
+    `  ${ok ? 'dead ' : 'ALIVE'} mutant ${m.n}  (${GATE} ${gate.red ? 'red' : 'GREEN'}, rules ${fired.join(', ') || 'none'}; ${OTHER} ${other.red ? 'red too' : 'green'}) ${m.what}`
+  )
+  if (!gate.red) {
+    alive += 1
+    findings.push(`mutant ${m.n} SURVIVED ${GATE}: ${m.what}. Expected "${m.expect}"`)
+  } else if (!named) {
+    alive += 1
+    findings.push(
+      `mutant ${m.n} reddened ${GATE} but NOT by its own rule: expected "${m.expect}", rules that fired were ${fired.join(', ') || 'none'}. A death by a wider rule is not this mutant's evidence`
+    )
+  }
+  if (other.red)
+    findings.push(`mutant ${m.n} reddened ${OTHER} as well, so its death is not necessarily this gate's: ${m.what}`)
+}
+
+restoreAll()
+console.log(
+  `kill-satellite-carry-mutants: ${selected.length} mutant(s), ${alive} alive, ${skipped} skipped, ${findings.length} finding(s)`
+)
+for (const line of findings) console.error(`FINDING  ${line}`)
+process.exit(alive > 0 || findings.length > 0 ? 1 : 0)

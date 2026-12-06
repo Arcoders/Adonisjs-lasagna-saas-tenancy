@@ -27,8 +27,13 @@ to re-measure it:
 So there is a workspace root with five packages, 32 committed api-extractor goldens, and the kernel is
 carried rather than owed. What is still machinery rather than product is the AI satellite's rebuild,
 which is what `design/ai-rebuild` is for; its 183 confirmed defects are measured and anchored, and
-**131 of them are still open** while 52 are closed and 18 more were repaired in place without their
-anchored line moving, a distinction only the rows' reasons carry.
+**22 of them are genuinely still open**, which is the reading of 2026-12-06 and the FOURTH time this
+section's own numbers have outlived themselves. It said 131 open and 52 closed, and
+`node scripts/check-ai-location-anchors.mjs` now prints **113 closed, 70 open and 48 of those 70
+repaired in place** without their anchored line moving, so 70 minus 48 is what is left. Read the
+instrument rather than this sentence, and note that the distinction between the three numbers is
+carried only by the rows' reasons: a closed count cannot see a repair that leaves its line alone,
+which is why the open count is the one that reads high.
 
 The rule this paragraph has always carried survives all three corrections and is the reason to keep
 it: do not describe, plan against, or reference code that does not exist here. What changed is the
@@ -68,6 +73,39 @@ the document owning its surface; five rows declare one, each with a reason the g
 
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
+
+**THE STATE OF THE BUILD, 2026-12-06. WAVE 10 IS OPEN AND ITS FIRST COMMIT IS AN INSTRUMENT RATHER
+THAN A ROW, BECAUSE SEVEN OF ITS 62 ROWS HAD ALREADY MOVED AND NOTHING RECORDED IT.** Read
+`design/sol-build/satellite-carry-ledger.json` and `scripts/check-satellite-carried-diff.mjs`. Wave
+10 is the satellite boundary arriving: **62** `departs` rows of `CARRY-MANIFEST.md` over seven
+packages, of which three exist (`metrics` 16, `compliance` 12, `quotas` 9, which is 37 rows) and four
+do not (`webhooks` 8, `feature-flags` 8, `impersonation` 5, `branding` 4). The user's decision of
+2026-12-06 is to open it by the **three that exist**, which validates the recipe against packages that
+already have entries, goldens and an owner map before paying for four new ones.
+
+**AND THE MEASUREMENT THAT CHANGED THE WAVE'S FIRST COMMIT IS SECTION A OF WAVE 9 ARRIVING WHERE ITS
+SECTION G SAID IT WOULD.** The three minimal satellites of 2026-11-11 already answer **seven** of the
+37, and until 2026-12-06 nothing anywhere recorded that: `CARRY-MANIFEST.md` reads `departs` for all
+62 and its verdicts never move again by design, so a row that had moved read exactly like a row that
+had not. The honest census of those seven, measured with `declaredNames` rather than by grepping text,
+is that **four keep most of the frozen body** (`compliance/types.ts` 31 code lines of 32,
+`quota/keys.ts` 150 of 167, `events/tenant_anonymized.ts` 9 of 10, `compliance_report_service.ts` 51
+of 69) and **three are independent** (`metrics_service.ts` 24 of 125, `quota_service.ts` 177 of 455,
+`metrics_validation.ts` absorbed into another module). All seven are `reimplemented` anyway, which is
+the ledger's fourth verdict and neither other carry needed it: a `carried` or `rewritten` row records
+what an APPLY TOOL did to a frozen body, and hand-typed pairs would make the gate's rule 1 "prove only
+that a hand had been consistent with itself", which is `ai-carry-apply.mjs`'s own sentence about the
+three rows it refused to put in its ledger.
+
+**A FIRST-RUN WARNING THAT COST A DEFECT AND IS THE REASON THAT GATE HAS A CAMPAIGN.** Its rule 5 built
+its corpus from `git ls-files`, so a name the ledger says was DROPPED could come back in an untracked
+file and the gate printed that seven censuses had been held. Mutant 3 of
+`_evidence/round-2026-12-06/kill-satellite-carry-mutants.mjs` SURVIVED and found it. The mutant was
+written to tell a tree walk from a hard-coded list, which is wave 9's finding about
+`check-tick-fanout-derived.mjs`, and it found a third reading underneath both: **the git index is not
+the tree either.** Also still true and declared on every run: that gate's **rules 1 and 6 have no
+subject** until the first row is applied by a tool, so the commit that writes the satellite apply tool
+owes the campaign two more mutants.
 
 **THE STATE OF THE BUILD, 2026-12-05. SOL'S WAVE 9 IS CLOSED AND THE EGRESS FLOOR IS THE WORK IT
 DID.** Nothing is pushed and this repository has no remote. Read
@@ -357,10 +395,16 @@ for itself. One mutant has a real guard rather than a ticket, and it was verifie
 than by reading, which is what section 8's honesty bound asks for and what no claim in that bundle had
 yet received.
 
-**THE NUMBERS IN THAT PARAGRAPH ARE WAVE 0's AND THE ARGUMENT IS WHAT SURVIVES.** Measured at
-`3b1f4c2`: the corpus is **81 mutants over 45 patterns**, 30 of them caught by a named guard, with
+**THE NUMBERS IN THAT PARAGRAPH ARE WAVE 0's AND THE ARGUMENT IS WHAT SURVIVES, AND THE NUMBERS IN
+THIS ONE ARE `3b1f4c2`'s, WHICH A READER SCANNING FOR THE CEILING KEPT TAKING AS TODAY'S.** The
+ceiling is not 52 and has not been for weeks: `node scripts/check-ai-mutants.mjs` is the authority and
+the reading this file already carries higher up, from 2026-12-01, is **173 mutants over 95 patterns
+with three still owing one**. Re-run it rather than reading either number here, and give it room,
+because it plants all 173 in `packages/ai` and takes longer than any other gate in the repository.
+What follows is the measurement at `3b1f4c2` and it is kept for the argument it makes, not for its
+figures: the corpus was **81 mutants over 45 patterns**, 30 of them caught by a named guard, with
 **52 patterns still owing one** and four null arms held silent. So the ceiling has fallen from 95 to
-52 exactly as the rule predicts, one rail at a time, and the paragraph's claim is confirmed rather
+52 and then to 3 exactly as the rule predicts, one rail at a time, and the paragraph's claim is confirmed rather
 than dated: every one of those 43 patterns got its mutant from the rail that repaired it, in the
 commit after the repair, because **`closedBy` names a commit and a commit cannot name itself**, which
 is the one thing the rule as written cannot ask for, measured by D1-I1 and true of every rail since.
@@ -955,16 +999,28 @@ node design/check-inputs-adjudicated.mjs
 node design/conto-universal-monetization/check-traceability.mjs --sources=<dir>
 ```
 
-Three more need the frozen monorepo and therefore run beside the carry gates rather than in the list
-above, with the quotes, because bash eats the backslash and the gate refuses with exit 2. This line
-said "two" over three commands from the day the AI carry gate was added, which is the cheapest
-instance in this file of the staleness its opening section is about:
+**Four** more want the frozen monorepo and therefore run beside the carry gates rather than in the
+list above, with the quotes, because bash eats the backslash and the gate refuses with exit 2. This
+line said "two" over three commands from the day the AI carry gate was added, which is the cheapest
+instance in this file of the staleness its opening section is about, and it said "three" over four
+from 2026-12-06:
 
 ```bash
 node design/ai-rebuild/build-location-anchors.mjs --check --corpus 'C:\multitenancy-package'
 node scripts/check-carried-diff.mjs --corpus 'C:\multitenancy-package'
 node scripts/check-ai-carried-diff.mjs --corpus 'C:\multitenancy-package'
+node scripts/check-satellite-carried-diff.mjs --corpus 'C:\multitenancy-package'
 ```
+
+**The fourth one is in `npm run check` as well, and the difference is worth the sentence.** The first
+three refuse or report nothing without the corpus, so a bare run of them buys nothing. The satellites'
+carry gate exits 0 without it and holds six of its eight rules anyway, because the expensive one, the
+name census of a `reimplemented` row, reads the destination package's own tree and needs no baseline.
+What `--corpus` adds is rule 7's two halves, every `frozenBlob` against `git ls-tree e861abd` and every
+census held COMPLETE against the frozen file's declarations, and without it the gate prints NOT RUN for
+both rather than reporting green. The first version of that gate had rule 5 undivided and therefore
+inert under `npm run check`, which passes no corpus, so its one live rule checked nothing on the one
+run anybody makes.
 
 Since wave 1 the repository also has the code gates, which need `npm install` first and are run
 through the cadence of `20-execution.md` section 5 rather than one by one: `npm run check` (the guard
@@ -991,10 +1047,13 @@ them, so a module a scanner imports from outside `_evidence/` is tested or the f
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
 2026-09-27 no register ran it.
 
-**THE ENUMERATION BELOW NAMES 28 OF THE 142 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
-Measured on 2026-12-05: `npm run check` runs 142, where this line said 130 on 2026-12-04, 124 on
-2026-12-01 and 86 on 2026-11-21, which is the gap widening by exactly the amount the file's opening
-section predicts. The twelve newest are wave 9's and their lessons are in
+**THE ENUMERATION BELOW NAMES 28 OF THE 143 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
+Measured on 2026-12-06: `npm run check` runs 143, where this line said 142 on 2026-12-05, 130 on
+2026-12-04, 124 on 2026-12-01 and 86 on 2026-11-21, which is the gap widening by exactly the amount
+the file's opening section predicts. The number is `RUN_STATES` of `check.mjs`, which is `active`
+plus `cadence` plus `awaiting-subject`, so it is three more than the active rows alone and reading
+the register's active count instead is how this line has been off by one. The 143rd is wave 10's
+`check-satellite-carried-diff.mjs`. The twelve before it are wave 9's and their lessons are in
 `WAVE-9-2026-12-05-the-egress-floor.md` section E; the four worth naming here are
 `check-entry-kind-reaches-sinks.mjs`, `check-one-permanence-vocabulary.mjs`,
 `check-tick-fanout-derived.mjs` and `check-queue-stays-lazy.mjs`, because two of them were WRONG

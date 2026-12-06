@@ -685,6 +685,30 @@ only when it commits an owner map held against a layout table, and a package wit
 11 carries, either has no cross-entry reference and needs neither, or gains its `entry-directories.json`
 and the layout table its design names in the commit that lands it, before its first golden.
 
+**Added 2026-12-06, and it changes what this wave's first commit is.** The paragraphs above describe
+a wave that starts from nothing, and it does not. Measured before any row moved: the three minimal
+satellites of 2026-11-11 already answer seven of the 62 `departs` rows, `src/events/tenant_anonymized.ts`,
+`src/services/compliance/compliance_report_service.ts`, `src/services/compliance/types.ts`,
+`src/services/metrics_service.ts`, `src/services/metrics_validation.ts`, `src/services/quota/keys.ts`
+and `src/services/quota_service.ts`, and until that date nothing anywhere recorded that they do.
+`CARRY-MANIFEST.md` reads `departs` for all 62 and its verdicts never move again by design, which is
+the right rule for the kernel's carry and leaves this wave with no instrument of its own: a row that
+had moved read exactly like a row that had not. That is the pattern section A of
+`WAVE-9-2026-12-05-the-egress-floor.md` found six times in sixteen invariants, reaching the wave its
+own section G predicted it would, and the rule it gives is the one this wave runs on. Verify the tree
+before carrying anything, and expect the gap to be the mechanism rather than the behaviour.
+
+So this wave's first commit is the instrument and not a row. `design/sol-build/satellite-carry-ledger.json`
+carries one row per departing file and `scripts/check-satellite-carried-diff.mjs` holds it, with the
+ordering argued where it is written: the kernel's carry landed its 279 files and its gate two commits
+later, and in between a closing round rewrote a carried security guard so that `isSafeIdentifier`
+accepted any string with every gate green. The ledger has a fourth verdict neither other carry needed,
+`reimplemented`, because a body a hand wrote beside the frozen file is not a body an apply tool carried
+and recording a hand-typed reversal for it would prove only that its author was consistent with
+itself, which is `design/ai-rebuild/ai-carry-apply.mjs`'s own argument about the three rows it refused
+to put in its ledger. The pending count is a ceiling in the gate's source that each landing commit
+lowers, so it reaches zero exactly when this wave is done.
+
 ### Wave 11: the consumer migration
 
 `04-crosswalk.md`'s ordering: `admin` first, then `benchmarks` and `satellite-template`, then

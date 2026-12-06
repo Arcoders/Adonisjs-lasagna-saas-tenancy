@@ -1652,6 +1652,50 @@ export const REGISTER = [
     why: 'the ledger of contracts a satellite declares that another package owns. Rule 1 requires every row to carry owner, entry, golden, declaredIn, wave and a `why` over a floor of 120 characters, because the row is the only place the decision is argued. Rule 2 requires the declaration the row excuses to still be in the named file, so a row cannot outlive it. Rule 3 is the retirement: the owning golden must NOT declare the name, so the arrival of the real contract is what turns the run red. Rule 4 is the other direction and catches what nobody decided, a name a satellite declares that a golden elsewhere already publishes with no row for it. One row today, `QuotaReservation` in the quotas satellite, owed to wave 7. 35 self-test cases, the last four over the real tree',
   },
   {
+    file: 'check-satellite-carried-diff.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // ADDED rather than flipped, on the same footing as `check-satellite-contract-debt.mjs` two rows
+    // above: no AWAITED row ever carried this name and no numbered document names it, so the
+    // register could not have told anybody it was owed. It exists because of a MEASUREMENT taken on
+    // 2026-12-06, before wave 10's first row moved. The three minimal satellites of 2026-11-11
+    // already answer SEVEN of the 62 `departs` rows of `CARRY-MANIFEST.md`, and nothing anywhere
+    // recorded that they do. That manifest reads `departs` for all 62 and its verdicts never move
+    // again by design, so a row that had moved read exactly like a row that had not, which is the
+    // pattern section A of `WAVE-9-2026-12-05-the-egress-floor.md` found six times in sixteen
+    // invariants: the statement already satisfied and no mechanism holding it there.
+    //
+    // THE ORDERING IS THE WHOLE POINT AND THIS REPOSITORY HAS PAID FOR THE OTHER ONE TWICE. The
+    // kernel's carry landed 279 files and its gate landed two commits later, and in between a
+    // closing round rewrote a carried security guard so that `isSafeIdentifier` accepted any string
+    // with every gate green. `check-ai-carried-diff.mjs` took the opposite ordering on purpose and
+    // says so in its first paragraph. This gate lands before wave 10's first row.
+    //
+    // A FOURTH VERDICT, `reimplemented`, WHICH NEITHER OTHER CARRY NEEDED. `carried` and `rewritten`
+    // describe what an APPLY TOOL did to a frozen body it had just written, and both reverse to
+    // `frozenBlob`. All seven landed rows here are `reimplemented` instead, INCLUDING the four that
+    // keep most of the frozen text, and the argument is `ai-carry-apply.mjs`'s own about the three
+    // rows it refused to put in its ledger: hand-written pairs would make rule 1 "prove only that a
+    // hand had been consistent with itself". The word is priced by a NAME CENSUS held against the
+    // tree in both directions, because a cautious word that is always safe counts nothing, which is
+    // rule 5 of the AI gate reaching this one.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE, and the campaign found a defect rather than confirming
+    // one. Mutant 3 of `_evidence/round-2026-12-06/kill-satellite-carry-mutants.mjs` adds a dropped
+    // name back in a file the ledger has never heard of, and it SURVIVED the first version: rule 5
+    // built its corpus from `git ls-files`, so an UNTRACKED declaration was invisible while the run
+    // printed that seven censuses had been held. The corpus walks the disk now. The mutant was
+    // written to tell a tree walk from a hard-coded list, which is wave 9's finding about
+    // `check-tick-fanout-derived.mjs`, and it found a third reading underneath both.
+    //
+    // RULES 1 AND 6 HAVE NO SUBJECT IN THIS TREE and the gate prints that on every run. The ledger's
+    // first state is seven `reimplemented` rows and no `carried` or `rewritten` one, so the reversal
+    // and the invented-pair rules are held by fixtures and by nothing else. They become live in the
+    // commit that applies the first row with a tool, and that commit owes the campaign two mutants.
+    wave: 10,
+    why: "the satellites' carry, held rather than merely asserted. Its subject is DERIVED from the `departs` column of `CARRY-MANIFEST.md` and never listed, which is the posture `check-departed-relations.mjs` already takes over the same column, because a gate carrying its own copy of a generated list goes green when the list grows. Rule 1 reverses a row's recorded rewrites on the landed body and demands the frozen blob back; rule 2 holds the ledger's keys against the departs set in both directions, so an unrowed departs row and a row naming a file the manifest keeps are both red; rule 3 holds each destination against the PACKAGE the manifest names beside the row, which presence alone passes; rule 4 judges the verdict word rather than accepting it, including that a `rewritten` row changing nothing but a specifier is the cautious word taken for free; rule 5 holds every `reimplemented` row's name census against the destination package's whole tree, kept names present and dropped names absent, and needs NO corpus on purpose, which is a correction to the first version that left the one live rule inert under `npm run check`; rule 6 refuses an equal-sided pair, an empty replacement and a replacement that restates the whole body, which is the one way a hand-typed reversal could satisfy rule 1; rule 7 widens with `--corpus` into two halves, every `frozenBlob` against `git ls-tree e861abd` and every census against the frozen file's own declarations, and prints NOT RUN in both without it; rule 8 is the pending ceiling, a ratchet in the gate's own source that a landing commit lowers. 62 rows today, 7 reimplemented and 55 pending, 61 self-test cases, the last eleven over the real tree",
+  },
+  {
     file: 'check-bench-paths.mjs',
     state: AWAITED,
     wave: 'J',

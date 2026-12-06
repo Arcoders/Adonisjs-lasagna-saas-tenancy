@@ -1,0 +1,330 @@
+{
+  "_": [
+    "The satellites' carry, one row per `departs` row of `CARRY-MANIFEST.md`, read by",
+    "scripts/check-satellite-carried-diff.mjs.",
+    "",
+    "WHY THIS FILE EXISTS, AND IT IS A MEASUREMENT RATHER THAN A PRINCIPLE. The three minimal",
+    "satellites of 2026-11-11 already answer seven of these 62 rows, and until 2026-12-06 nothing",
+    "anywhere recorded that they do. CARRY-MANIFEST.md reads `departs` for all 62, which is what",
+    "wave 2 decided and never moves again, so a row that had moved read exactly like a row that had",
+    "not. That is the shape wave 9 found six times in sixteen invariants: the statement already",
+    "satisfied and no mechanism holding it there.",
+    "",
+    "THE FOUR VERDICTS. `carried` and `rewritten` describe what an APPLY TOOL did to a frozen body it",
+    "had just written, and both reverse to `frozenBlob` through their recorded pairs. `reimplemented`",
+    "says the SUBJECT landed and the body did not, so there is no reversal and the row does not",
+    "pretend there is; it pays for the word with a name census the gate holds against the tree in",
+    "both directions. `pending` says nothing landed, and that list only shrinks, against a ceiling",
+    "in the gate's own source.",
+    "",
+    "ALL SEVEN LANDED ROWS ARE `reimplemented`, INCLUDING THE FOUR THAT KEEP MOST OF THE FROZEN TEXT.",
+    "The reason is `design/ai-rebuild/ai-carry-apply.mjs`'s own, about the three rows it refused to",
+    "put in its ledger: hand-written pairs would make the gate's rule 1 \"prove only that a hand had",
+    "been consistent with itself\". A hand wrote these seven bodies on 2026-11-11 beside the frozen",
+    "files. How much text each one borrowed is measured in its `why`, where a reader can weigh it.",
+    "",
+    "A ROW MOVES FROM `pending` ONCE, in the commit that lands its code, and the gate's",
+    "PENDING_CEILING comes down in the same diff."
+  ],
+  "src/commands/tenant_compliance_report.ts": {
+    "verdict": "pending"
+  },
+  "src/commands/tenant_feature_flag_delete.ts": {
+    "verdict": "pending"
+  },
+  "src/commands/tenant_feature_flag_get.ts": {
+    "verdict": "pending"
+  },
+  "src/commands/tenant_feature_flag_list.ts": {
+    "verdict": "pending"
+  },
+  "src/commands/tenant_feature_flag_set.ts": {
+    "verdict": "pending"
+  },
+  "src/commands/tenant_gdpr_anonymize.ts": {
+    "verdict": "pending"
+  },
+  "src/commands/tenant_impersonate.ts": {
+    "verdict": "pending"
+  },
+  "src/commands/tenant_metrics_flush.ts": {
+    "verdict": "pending"
+  },
+  "src/commands/tenant_metrics_rollup.ts": {
+    "verdict": "pending"
+  },
+  "src/commands/tenant_webhooks_encrypt_secrets.ts": {
+    "verdict": "pending"
+  },
+  "src/commands/tenant_webhooks_retry.ts": {
+    "verdict": "pending"
+  },
+  "src/events/metric_recorded.ts": {
+    "verdict": "pending"
+  },
+  "src/events/metrics_flushed.ts": {
+    "verdict": "pending"
+  },
+  "src/events/quota_tracked.ts": {
+    "verdict": "pending"
+  },
+  "src/events/tenant_anonymized.ts": {
+    "to": "packages/compliance/src/tenant_anonymized.ts",
+    "frozenBlob": "20d7dad8f985b368e005be34f34dca0e761e378f",
+    "verdict": "reimplemented",
+    "why": "A hand wrote this event beside the frozen one on 2026-11-11 rather than applying it, so the row cannot claim a reversal: nine of the frozen file's ten code lines survive verbatim, measured 2026-12-06, and the tenth is the payload's import of the kernel's own tenant type. What makes it reimplemented rather than rewritten is the author and not the distance, because a hand-typed pair sequence proves only that its author was consistent with itself.",
+    "names": {
+      "kept": [
+        "TenantAnonymized"
+      ],
+      "dropped": []
+    }
+  },
+  "src/events/tenant_quota_exceeded.ts": {
+    "verdict": "pending"
+  },
+  "src/exceptions/impersonation_invalid_exception.ts": {
+    "verdict": "pending"
+  },
+  "src/middleware/enforce_quota_middleware.ts": {
+    "verdict": "pending"
+  },
+  "src/middleware/enforce_rate_limit_middleware.ts": {
+    "verdict": "pending"
+  },
+  "src/middleware/impersonation_middleware.ts": {
+    "verdict": "pending"
+  },
+  "src/middleware/track_metrics_middleware.ts": {
+    "verdict": "pending"
+  },
+  "src/models/satellites/tenant_branding.ts": {
+    "verdict": "pending"
+  },
+  "src/models/satellites/tenant_custom_metric.ts": {
+    "verdict": "pending"
+  },
+  "src/models/satellites/tenant_feature_flag.ts": {
+    "verdict": "pending"
+  },
+  "src/models/satellites/tenant_metric.ts": {
+    "verdict": "pending"
+  },
+  "src/models/satellites/tenant_metric_monthly.ts": {
+    "verdict": "pending"
+  },
+  "src/models/satellites/tenant_plan.ts": {
+    "verdict": "pending"
+  },
+  "src/models/satellites/tenant_webhook.ts": {
+    "verdict": "pending"
+  },
+  "src/models/satellites/tenant_webhook_delivery.ts": {
+    "verdict": "pending"
+  },
+  "src/rollup.ts": {
+    "verdict": "pending"
+  },
+  "src/services/branding_service.ts": {
+    "verdict": "pending"
+  },
+  "src/services/compliance/compliance_report_service.ts": {
+    "to": "packages/compliance/src/compliance_report_service.ts",
+    "frozenBlob": "3af13b651aac6641ef2ef22d29043af8813e1b42",
+    "verdict": "reimplemented",
+    "why": "Fifty one of the frozen file's sixty nine code lines survive verbatim, measured 2026-12-06, and the satellite adds a `ComplianceContextResolver` seam and a `NO_CONTEXT_MESSAGE` refusal the frozen service had no need for, because the frozen one reached into the container for its config and database while this one is handed them. The class name and the report shape are the frozen ones; the way it obtains a context is not, which is why no pair sequence reaches the frozen bytes.",
+    "names": {
+      "kept": [
+        "ComplianceReportService"
+      ],
+      "dropped": []
+    }
+  },
+  "src/services/compliance/controls/access_authorization_control.ts": {
+    "verdict": "pending"
+  },
+  "src/services/compliance/controls/audit_immutability_control.ts": {
+    "verdict": "pending"
+  },
+  "src/services/compliance/controls/data_retention_control.ts": {
+    "verdict": "pending"
+  },
+  "src/services/compliance/controls/index.ts": {
+    "verdict": "pending"
+  },
+  "src/services/compliance/controls/secret_encryption_control.ts": {
+    "verdict": "pending"
+  },
+  "src/services/compliance/controls/tenant_isolation_control.ts": {
+    "verdict": "pending"
+  },
+  "src/services/compliance/index.ts": {
+    "verdict": "pending"
+  },
+  "src/services/compliance/types.ts": {
+    "to": "packages/compliance/src/types.ts",
+    "frozenBlob": "65dec88e12372e1028eb16af2a15e3c0f739bfee",
+    "verdict": "reimplemented",
+    "why": "This is the closest of the seven to a carry and still is not one: thirty one of the frozen file's thirty two code lines survive verbatim, measured 2026-12-06, the vocabulary is unchanged in all seven names, and the file's own docblock says it was carried from this row with `MultitenancyConfig` re-sourced from sol's published `/types`. What it does not say, and what this row exists to record, is that every docblock in it was rewritten in the house voice, so the bytes are a hand's and not an apply tool's.",
+    "names": {
+      "kept": [
+        "ComplianceContext",
+        "ComplianceControl",
+        "ComplianceReport",
+        "ComplianceRunOptions",
+        "ControlDetection",
+        "ControlResult",
+        "ControlStatus"
+      ],
+      "dropped": []
+    }
+  },
+  "src/services/cross_domain_redirect_service.ts": {
+    "verdict": "pending"
+  },
+  "src/services/doctor/checks/metrics_freshness_check.ts": {
+    "verdict": "pending"
+  },
+  "src/services/evaluation_strategy_registry.ts": {
+    "verdict": "pending"
+  },
+  "src/services/feature_flag_service.ts": {
+    "verdict": "pending"
+  },
+  "src/services/impersonation_service.ts": {
+    "verdict": "pending"
+  },
+  "src/services/metrics/flusher.ts": {
+    "verdict": "pending"
+  },
+  "src/services/metrics_service.ts": {
+    "to": "packages/metrics/src/metrics_service.ts",
+    "frozenBlob": "a55e35d20719acc09f5e215a84336d6332ffb14b",
+    "verdict": "reimplemented",
+    "why": "The clearest reimplementation of the seven: twenty four of the frozen file's hundred and twenty five code lines survive verbatim, measured 2026-12-06. The satellite imports neither Redis nor Lucid nor a model, takes a `MetricCounterStore` seam where the frozen service reached for the container, and its own docblock says what it keeps from the frozen kernel is a NUMBER, the forty eight hour counter TTL. The frozen flush, rollup and read paths are not here at all; they are five pending rows of this same wave, `src/services/metrics/flusher.ts`, `src/rollup.ts` and the three models under `src/models/satellites/`.",
+    "names": {
+      "kept": [
+        "MetricsService"
+      ],
+      "dropped": []
+    }
+  },
+  "src/services/metrics_validation.ts": {
+    "to": "packages/metrics/src/metrics_service.ts",
+    "frozenBlob": "75ba7959c769f5b4a9d21786ab9e450a8f3e1d23",
+    "verdict": "reimplemented",
+    "why": "The frozen module's subject landed INSIDE another module rather than as a file of its own, which is why its destination is the metrics service and not a path of its own name. Both assertions are there verbatim and are called directly at `metrics_service.ts:106` and `:107`, where the frozen service called the wrapper. Ten of the frozen file's eighteen code lines survive, measured 2026-12-06.",
+    "names": {
+      "kept": [
+        "assertMetricName",
+        "assertMetricValue"
+      ],
+      "dropped": [
+        {
+          "name": "assertEmitMetricArgs",
+          "because": "a two-line wrapper over the two assertions that both landed, and its one caller now calls them directly, so carrying the name would publish a composition with no behaviour of its own"
+        }
+      ]
+    }
+  },
+  "src/services/quota/keys.ts": {
+    "to": "packages/quotas/src/keys.ts",
+    "frozenBlob": "c8217b4e7a96e529f3091b2b4916abfb86bf8172",
+    "verdict": "reimplemented",
+    "why": "A hand wrote the keyspace beside the frozen one: a hundred and fifty of its hundred and sixty seven code lines survive verbatim, measured 2026-12-06, including all three reservation LUA scripts byte for byte. The two names it does not carry are the two whose only callers are frozen service methods that did not land, which is the row below this one, so this row and `src/services/quota_service.ts` drop in step rather than independently.",
+    "names": {
+      "kept": [
+        "DEFAULT_RESERVATION_TTL_MS",
+        "QUOTA_RELEASE_LUA",
+        "QUOTA_RESERVE_LUA",
+        "QUOTA_SETTLE_LUA",
+        "RESERVATION_CONTAINER_TTL_MS",
+        "ROLLING_TTL_SECONDS",
+        "amtKey",
+        "committedKey",
+        "holdsKey",
+        "opAmtKey",
+        "opCommittedKey",
+        "opHoldsKey",
+        "periodToday",
+        "rollingKey",
+        "snapshotKey"
+      ],
+      "dropped": [
+        {
+          "name": "QUOTA_CONSUME_LUA",
+          "because": "its only caller is the frozen service's `consume()` at `src/services/quota_service.ts:392`, a single-shot debit path the satellite did not land, and a script no code runs is the R4 shape rather than a spare part"
+        },
+        {
+          "name": "tenantKeyPattern",
+          "because": "its only caller is the frozen service's `reset()` at `src/services/quota_service.ts:732`, which the satellite did not land, and a glob over a tenant's keyspace with no sweep behind it is a scan waiting to be written by somebody who has not read the isolation rules"
+        }
+      ]
+    }
+  },
+  "src/services/quota/plan_storage.ts": {
+    "verdict": "pending"
+  },
+  "src/services/quota_service.ts": {
+    "to": "packages/quotas/src/quota_service.ts",
+    "frozenBlob": "b4b0843875ef15f749e402615e9f508e79d539b0",
+    "verdict": "reimplemented",
+    "why": "The frozen service carries fifteen public methods and the satellite landed three of them, `reserve`, `settle` and `release`, which is the reservation seam the AI satellite's streaming cost path needs and nothing else. A hundred and seventy seven of its four hundred and fifty five code lines survive verbatim, measured 2026-12-06, which is the LUA plumbing rather than the plan, usage and check paths. Those paths are the pending rows `src/services/quota/plan_storage.ts`, `src/models/satellites/tenant_plan.ts` and the two middleware.",
+    "names": {
+      "kept": [
+        "QuotaService"
+      ],
+      "dropped": [
+        {
+          "name": "QuotaMode",
+          "because": "a field of the frozen `check()` result, and `check()` at `src/services/quota_service.ts:350` did not land, so the type names a decision nothing in the satellite makes yet"
+        },
+        {
+          "name": "QuotaCheckResult",
+          "because": "the return of the frozen `check()` at `src/services/quota_service.ts:350`, which did not land; the middleware that consumed it, `src/middleware/enforce_quota_middleware.ts`, is a pending row of this same wave"
+        },
+        {
+          "name": "QuotaStateSnapshot",
+          "because": "the return of the frozen `snapshot()` at `src/services/quota_service.ts:719`, which did not land, and a snapshot type with no reader is published surface with no measured demand, which the decision of 2026-09-22 withdraws rather than carries"
+        },
+        {
+          "name": "QuotaReservation",
+          "because": "SOL publishes it now, from `/metering`, and this is the one dropped name that is not an absence. The quotas satellite declared it on 2026-11-11 against the design, under `packages/quotas/contract-debt.json`; wave 7 landed MTR-01 to MTR-07, the golden declared the name, `check-satellite-contract-debt.mjs` went red as designed and the local declaration went with its sixteen import sites re-pointed at sol"
+        }
+      ]
+    }
+  },
+  "src/services/webhook_service.ts": {
+    "verdict": "pending"
+  },
+  "src/services/webhook_transformer_registry.ts": {
+    "verdict": "pending"
+  },
+  "src/types/impersonation.ts": {
+    "verdict": "pending"
+  },
+  "stubs/migrations/create_tenant_brandings_table.stub": {
+    "verdict": "pending"
+  },
+  "stubs/migrations/create_tenant_custom_metrics_table.stub": {
+    "verdict": "pending"
+  },
+  "stubs/migrations/create_tenant_feature_flags_table.stub": {
+    "verdict": "pending"
+  },
+  "stubs/migrations/create_tenant_metrics_monthly_table.stub": {
+    "verdict": "pending"
+  },
+  "stubs/migrations/create_tenant_metrics_table.stub": {
+    "verdict": "pending"
+  },
+  "stubs/migrations/create_tenant_plans_table.stub": {
+    "verdict": "pending"
+  },
+  "stubs/migrations/create_tenant_webhook_deliveries_table.stub": {
+    "verdict": "pending"
+  },
+  "stubs/migrations/create_tenant_webhooks_table.stub": {
+    "verdict": "pending"
+  }
+}

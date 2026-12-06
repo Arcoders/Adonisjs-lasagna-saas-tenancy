@@ -112,8 +112,15 @@ export const DRY_RUN = '--dry-run'
  * place the suite is consulted, because both invariants govern DECLARATIONS and a declaration is
  * not a behaviour. It is also the campaign that found its own gate inert, which is the argument for
  * these files in one line.
+ *
+ * 36 with wave 10's first, over `check-satellite-carried-diff.mjs`, and it made the same argument a
+ * second time in a sharper form. Its mutant 3 adds a dropped name back in a file the ledger has
+ * never heard of, and it SURVIVED: the gate's rule 5 built its corpus from `git ls-files`, so an
+ * untracked declaration was invisible to it while the gate printed that seven name censuses had
+ * been held. The mutant was written to tell a tree walk from a hard-coded list, which is wave 9's
+ * finding, and it found a third reading underneath both of them.
  */
-export const CAMPAIGN_FLOOR = 35
+export const CAMPAIGN_FLOOR = 36
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -224,6 +231,13 @@ export const POSTURE = {
   // verdict too, so a death by something wider than its own rule is visible, which is wave 8's
   // read-the-label-before-the-oracle finding applied to a campaign with two.
   'round-2026-12-04/kill-bgd03-bgd04-mutants.mjs': 'tree',
+  // Wave 10's first, over `check-satellite-carried-diff.mjs`. `tree`, three files plus one
+  // CREATION, and the handlers are all four. The created file is why: mutant 3 writes a module into
+  // `packages/quotas/src`, so an interrupted run leaves a source file nobody wrote in a published
+  // package, which is worse than a mutated line because it is not in any diff a reviewer is
+  // reading. It is also the mutant that earned the campaign: it SURVIVED the gate's first version,
+  // whose rule 5 read `git ls-files` and therefore could not see an untracked declaration at all.
+  'round-2026-12-06/kill-satellite-carry-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */
