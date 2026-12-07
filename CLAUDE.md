@@ -168,8 +168,19 @@ whose replacement is nowhere in the landed body passed every rule: reversing an 
 a no-op, the body is then CLOSER to frozen so rule 1 reaches the blob, and the em dash that pair
 claims to have repaired is back in a tracked file with nothing in `scripts/` scanning `packages/` for
 one. The kernel's `check-carried-diff.mjs` never had the hole, because it consumes pairs in site order
-and reports the first it cannot find. The clause and mutant 17 landed together, the campaign is
-**seventeen** mutants with 0 alive, the gate's self-test is **86** cases and the ceiling is **53**.
+and reports the first it cannot find. The clause and mutant 17 landed together, and the campaign is
+**21** mutants with 0 alive as of 2026-12-07, the gate's self-test **86** cases and the ceiling
+**41**. Five commits of 2026-12-06 and 2026-12-07 landed TWELVE rows, `ce0a0e0` to `bbd1796`, and
+the three worth carrying are these. The fourth compliance control was applied, measured and
+REVERTED: `immutability_triggers.ts`, WRM-05's reader, names that exact file by path as what it
+replaces, so the row waits for the consumer the user routed to wave 10b rather than landing a body
+that reports `satisfied` from a trigger's presence. A `kernel-api` repair whose only change is a
+specifier is `carried` and NOT `rewritten`, because rule 4 refuses the cautious word for free, so
+`kernel-api` is the reason for a row whose SHAPE moves. And `65f7d94` published `./commands` with
+no `lasagnaSatellite.commands` key, so nothing told a host to register it: that gap is two rules in
+`check-satellite-migrations.mjs` now, with mutants 18 to 21, and the three `configure.ts` hooks the
+layout record predicted are NOT owed, because sol's own configure publishes a satellite's migrations
+and writes its provider and commands into `adonisrc.ts` from the manifest.
 **AND THE OWNER MAP IS NOT DUE WITH THIS COMMIT**, measured rather than assumed: a package with no
 `entry-directories.json` is not judged for ABI-08 or ABI-09, what makes one due is a cross-entry
 reference in a golden and the loader's golden has none. Given one, MFT-07's scan returns **three**
