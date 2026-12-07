@@ -333,6 +333,30 @@ a `create` after an `alter` on the first satellite that departs both.
   the first satellite model widens that subject, and it is named here because a residue in somebody's
   head is the gap the standing order of 2026-09-19 forbids.
 
+  **THAT COMMIT LANDED ON 2026-12-07 AND THE SUBJECT WAS THE SMALLER HALF OF THE REPAIR, which is
+  the correction worth keeping here.** Widening the package list alone would have left the rule
+  INERT on exactly the four models this bullet is about. The scan's shim table is DERIVED from the
+  judged package's `src/models/`, and a satellite declares no shim: it extends `TenantBackofficeModel`,
+  which sol publishes, so none of the four reached a heritage name the scan knew. A model was planted
+  in a scratch package before the rows landed and the run printed `0 model(s)` and "ISO-01's
+  declarations hold". The shim table is the kernel's now. It is not a UNION with the judged package's
+  either, and a self-test case written for rule 5 is what refused that first draft: `src/models/`
+  means the opposite thing in the two kinds of package, shims in sol and MODELS here by decision 1's
+  rule 2, so a union read a satellite model that declares a plane as a shim and `discoverModels`
+  skips every name the table carries. **Rule 5 is live with the same commit**, which is the one ISO-01
+  predicate this repository had never run: a package whose `package.json` carries `lasagnaSatellite`
+  never declares `plane = 'central'`, derived from the key sol's own `configure` discovers a
+  satellite by rather than from "the package is not sol".
+
+  **AND THE SIBLING GUARD HAD A SHIPPED HOLE OF THE SAME CLASS, found by a plant while widening this
+  one.** `scripts/check-emitted-statics.mjs` owns `tenantColumn`'s shadow, because
+  `check-model-declarations.mjs` excludes that one name by name, and its emit root was
+  `build/src/models`. The one model in this repository that declares the static compiles to
+  `build/src/audit/`, since a subsystem owns the relation it reads. So `static tenantColumn;` was
+  planted into the compiled audit model and BOTH gates exited 0: rule 4's whole subject was
+  unreachable on the only model that has it. The root is `build/src` now, the same subject the
+  sibling reads, and the emit half runs over every workspace package.
+
 ## H. What this does not decide
 
 It does not decide a single verdict. Those are the ledger's, one per row, taken as the row lands, and

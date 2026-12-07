@@ -47,6 +47,7 @@ import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 if (!import.meta.main) {
   // A guard that is imported rather than run must not silently do nothing: every script in this
@@ -57,7 +58,44 @@ if (!import.meta.main) {
 const require = createRequire(import.meta.url)
 const ts = require('typescript')
 
-const PACKAGE_DEFAULT = 'packages/sol'
+/**
+ * The one package whose `src/models/` publishes the base classes and the mixins every other
+ * package's models are BUILT from, so its shim table is read while judging any of them.
+ *
+ * IT IS NOT A DEFAULT SUBJECT ANY MORE AND THAT CHANGE HAS A MEASUREMENT BEHIND IT. Until
+ * 2026-12-07 this name was `PACKAGE_DEFAULT`, the only package the scan ever judged, because no
+ * package but sol declared a model. Wave 10's four backoffice models arrived in `metrics` and
+ * `quotas`, and widening the subject by itself would have left the rule INERT on exactly them:
+ * a model extending `TenantBackofficeModel` reaches no heritage name a satellite's own
+ * `src/models/` can answer for, so `discoverModels` found none of the four and the run printed
+ * `0 model(s)` and "ISO-01's declarations hold". That was planted against a scratch package and
+ * watched before the models landed. So the shim table is now the union of the kernel's and the
+ * judged package's own, which keeps it DERIVED rather than listed in both directions: the day sol
+ * adds a fifth base class every satellite's models are covered by it with no edit here.
+ */
+const KERNEL_PACKAGE = 'packages/sol'
+/**
+ * The same directory resolved from THIS MODULE'S LOCATION and not from the caller's CWD.
+ *
+ * IT IS SEPARATE FROM {@link KERNEL_PACKAGE} BECAUSE A SPEC CAUGHT THE DIFFERENCE, and the defect
+ * is worth the paragraph. `packages/sol` is a path relative to the repository root, which is where
+ * `npm run check` runs every guard from, so using it as the shim table's default was invisible on
+ * the one run anybody makes. `isolation_protected_set.spec.ts` calls `run('.')` with the CWD inside
+ * `packages/sol`, where `packages/sol/src/models` resolves to `packages/sol/packages/sol/src/models`
+ * and does not exist, so the shim table came back EMPTY, no model reached a heritage name the scan
+ * knew, and the source-derived set was `[]`. ISO-05's comparison of the boot-derived set against
+ * this one then reported drift, which is exactly what that spec exists to do and the reason it is a
+ * real control rather than a restatement. The kernel's location is a fact about the repository, so
+ * it is derived from the file that states it; `KERNEL_PACKAGE` stays for what a run PRINTS, since
+ * an absolute path in a report tells a reader nothing they did not know.
+ *
+ * `run` is the ONE place this is a default. {@link shimTable} takes the directory and supplies none,
+ * which was measured rather than tidied: a default on both read like two controls and was one, since
+ * `run` always passes the argument, so planting the CWD-relative path into `shimTable` left the
+ * self-test case for this defect GREEN. Two defaults that have to agree are one drift away from
+ * disagreeing, and the unreachable one is the half nothing would catch.
+ */
+const KERNEL_DIR = join(import.meta.dirname, '..', KERNEL_PACKAGE)
 /**
  * Where a model may be declared in this repository, relative to the package.
  *
@@ -167,10 +205,26 @@ function declarationsIn(classLike) {
  * The shim table: every exported name in `src/models/` that WRITES a plane or an axis, derived by
  * reading the declarations in its body. A mixin is a function whose body declares a class; a base
  * class declares them directly.
+ *
+ * IT READS THE KERNEL'S DIRECTORY AND NEVER THE JUDGED PACKAGE'S, which is {@link KERNEL_PACKAGE}'s
+ * measurement and then a correction to it. The first half is that a satellite declares no shim of
+ * its own and extends one sol publishes, so judging a satellite against its own `src/models/` finds
+ * an empty table and therefore no models at all.
+ *
+ * THE CORRECTION IS THAT A UNION OF THE TWO IS WORSE THAN EITHER, and a self-test case written for
+ * rule 5 is what found it rather than a review. `src/models/` means the OPPOSITE THING in the two
+ * kinds of package. In sol it holds the base classes and the mixins a model is built FROM, which is
+ * what {@link MODEL_ROOTS} argues at length; in a satellite, rule 2 of
+ * `DECISION-2026-12-06-satellite-layout.md` puts the MODELS there. So a satellite model that
+ * declares a plane or an axis of its own would land in the shim table, and `discoverModels` skips
+ * every name the table carries: rule 5's own fixture, a satellite model declaring
+ * `plane = 'central'`, came back with no violations and no models at all. A shim comes from the
+ * kernel, full stop, and a satellite that writes a mixin anyway loses the shim's plane rather than
+ * its discovery, which is red and not green.
  */
-export function shimTable(packageDir) {
+export function shimTable(kernelDir) {
   const table = new Map()
-  for (const file of tsFiles(join(packageDir, 'src/models'))) {
+  for (const file of tsFiles(join(kernelDir, 'src/models'))) {
     const source = parse(file)
     const visit = (node, owner) => {
       if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) {
@@ -181,7 +235,7 @@ export function shimTable(packageDir) {
           table.set(name, {
             plane: found.plane ?? prior.plane,
             scope: found.scope ?? prior.scope,
-            file: relative(packageDir, file).split(sep).join('/'),
+            file: relative(kernelDir, file).split(sep).join('/'),
           })
         }
       }
@@ -266,11 +320,28 @@ export function discoverModels(packageDir, shims) {
 }
 
 /** Rules 1 to 3 over the discovered set, with a planted violation required to stay one. */
-export function judgeModels(models) {
+export function judgeModels(models, { satellite = false } = {}) {
   const violations = []
   for (const model of models) {
     const where = `${model.file}:${model.line} ${model.name}`
     const faults = []
+    // RULE 5, ARMED ON 2026-12-07 BY WAVE 10'S FIRST SATELLITE MODELS. `06-isolation.md`'s ISO-01
+    // rule decides a platform-scoped relation's plane by who owns its MIGRATION: the central plane
+    // when sol owns it, which is sol's own session ledger on the central connection, and the shared
+    // plane declared `scope: 'platform'` with its reason when a satellite owns it. So a satellite
+    // declaring `central` puts its table on the connection and in the schema sol's own ledger owns,
+    // where no satellite migration runs and no policy of this bundle reaches it. The subject is
+    // derived from the manifest key sol's own `configure` discovers a satellite by rather than from
+    // "the package is not sol", so a fifth satellite is covered the day its package.json carries
+    // one and the kernel can never be its own false positive.
+    if (satellite && model.plane === 'central') {
+      faults.push(
+        "declares `plane = 'central'` in a package whose package.json carries `lasagnaSatellite`, " +
+          "and the central plane is the one sol's own migrations own: a satellite's " +
+          'platform-scoped relation goes on the SHARED plane, declared `scope: ' +
+          "'platform'` with its reason, because the plane follows who owns the migration"
+      )
+    }
     if (model.shadowed.length > 0) {
       faults.push(
         `declares ${model.shadowed.map((s) => `static ${s}`).join(' and ')} with no value, which ` +
@@ -402,31 +473,89 @@ export function deriveSourceRelations(models) {
   return byPlane
 }
 
-export function run(packageDir) {
-  const shims = shimTable(packageDir)
-  const models = discoverModels(packageDir, shims)
-  const source = judgeModels(models)
-  const emit = judgeEmit(packageDir)
-  return { shims, models, source, emit, relations: deriveSourceRelations(models) }
+/**
+ * Whether this package is a satellite, read off the manifest key rather than off its name.
+ *
+ * `lasagnaSatellite` is the key sol's own `configure` discovers an installed satellite by, and the
+ * key `scripts/check-satellite-migrations.mjs` already judges a package through, so rule 5's
+ * subject is the same set those two answer for. The alternative, "every package but
+ * {@link KERNEL_PACKAGE}", would have made a scratch directory or a future tooling package a
+ * satellite by default, which is a predicate about a path and not about a package.
+ */
+export function isSatellite(packageDir) {
+  const manifest = join(packageDir, 'package.json')
+  if (!existsSync(manifest)) return false
+  try {
+    return Boolean(JSON.parse(readFileSync(manifest, 'utf8')).lasagnaSatellite)
+  } catch {
+    return false
+  }
 }
 
-function main(argv) {
-  const at = argv.indexOf('--package')
-  const packageDir = at === -1 ? PACKAGE_DEFAULT : argv[at + 1]
-  if (!existsSync(join(packageDir, 'package.json'))) {
-    console.error(`check-model-declarations: ${packageDir} is not a package directory`)
-    return 2
+export function run(packageDir, kernelDir = KERNEL_DIR) {
+  const shims = shimTable(kernelDir)
+  const models = discoverModels(packageDir, shims)
+  const satellite = isSatellite(packageDir)
+  const source = judgeModels(models, { satellite })
+  const emit = judgeEmit(packageDir)
+  return { shims, models, source, emit, relations: deriveSourceRelations(models), satellite }
+}
+
+/**
+ * Every package of this workspace, expanded from the root `package.json` off the DISK.
+ *
+ * NOT FROM `git ls-files`, and that is wave 10's own finding rather than a preference: mutant 3 of
+ * `design/sol-build/_evidence/round-2026-12-06/kill-satellite-carry-mutants.mjs` survived against a
+ * gate whose corpus was the git index, because an untracked declaration is invisible to it. A
+ * package npm installs is a package this scan judges, and the workspaces key is what npm itself
+ * expands, so the two cannot disagree about what a package is.
+ *
+ * A pattern this function cannot expand is a REFUSAL and never a quieter run: silently judging
+ * fewer packages is the shape where a rule reports green over a subject it never had.
+ */
+export function workspacePackages(repoRoot = '.') {
+  const root = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'))
+  const patterns = root.workspaces ?? []
+  const out = []
+  const unexpandable = []
+  for (const pattern of patterns) {
+    const star = pattern.indexOf('*')
+    if (star === -1) {
+      if (existsSync(join(repoRoot, pattern, 'package.json'))) out.push(pattern)
+      continue
+    }
+    if (star !== pattern.length - 1 || !pattern.endsWith('/*')) {
+      unexpandable.push(pattern)
+      continue
+    }
+    const parent = pattern.slice(0, -2)
+    const abs = join(repoRoot, parent)
+    if (!existsSync(abs)) continue
+    for (const entry of readdirSync(abs, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const dir = `${parent}/${entry.name}`
+      if (existsSync(join(repoRoot, dir, 'package.json'))) out.push(dir)
+    }
   }
-  const { shims, models, source, emit, relations } = run(packageDir)
+  return { packages: out.sort(), unexpandable }
+}
+
+/** One package's reading, printed, with its violations returned prefixed by the package. */
+function report(packageDir) {
+  const { shims, models, source, emit, relations, satellite } = run(packageDir)
   const expected = models.filter((m) => m.expected).length
   console.log(
     `${packageDir}: ${models.length} model(s) over ${MODEL_ROOTS.length} root(s), ` +
-      `${shims.size} shim(s) derived from src/models/, ${expected} planted witness(es), ` +
+      `${shims.size} shim(s) derived from ${packageDir === KERNEL_PACKAGE ? 'src/models/' : `${KERNEL_PACKAGE}/src/models/`}, ` +
+      `${expected} planted witness(es), ` +
       `${emit.ran ? `${emit.files} compiled module(s) scanned for a valueless static` : 'emit rule NOT RUN'}`
   )
   console.log(
-    'rule 5  a satellite never declares the central plane: NOT RUN, no satellite package in this ' +
-      'repository; its subject arrives with the AI satellite in wave 11'
+    satellite
+      ? `rule 5  a satellite never declares the central plane: ran over ${models.length} model(s), ` +
+          'this package declaring lasagnaSatellite'
+      : 'rule 5  a satellite never declares the central plane: NOT RUN, this package declares no ' +
+          "lasagnaSatellite, so it is the kernel and the central plane is its own"
   )
   console.log(
     `rule 6a the tenant column agrees with the axis: ran over ` +
@@ -438,18 +567,55 @@ function main(argv) {
   )
   console.log(
     `ISO-05  source-derived per-tenant models: tenant [${relations.tenant.join(', ')}], ` +
-      `backoffice [${relations.backoffice.join(', ')}]. The boot-derived set is compared against ` +
-      `this one by isolation_protected_set.spec.ts; a plane's list here with no twin there is a ` +
-      `model the application never imported`
+      `backoffice [${relations.backoffice.join(', ')}]. ` +
+      (satellite
+        ? 'There is no boot-derived twin for a satellite: `isolation_protected_set.spec.ts` runs ' +
+          "in sol's process, where none of these modules is imported, so the comparison is " +
+          'per-package while the boot half is per-process. A satellite model unregistered here is ' +
+          'caught by rule 3 and not by that spec'
+        : 'The boot-derived set is compared against this one by isolation_protected_set.spec.ts; ' +
+          "a plane's list here with no twin there is a model the application never imported")
   )
   if (!emit.ran) console.log(`rule 4  emit: NOT RUN, ${emit.reason}`)
-  const failures = [...source, ...emit.violations]
+  return [...source, ...emit.violations].map((v) => `${packageDir}: ${v}`)
+}
+
+function main(argv) {
+  const at = argv.indexOf('--package')
+  let subjects
+  if (at === -1) {
+    // EVERY PACKAGE AND NOT SOL ALONE, since 2026-12-07. No row in `scripts/guards.register.mjs`
+    // passes an argument to any guard, so the single-package default was the whole reach of this
+    // scan under `npm run check`, and the day a satellite declared a model it was unjudged. See
+    // {@link KERNEL_PACKAGE} for the half of that gap a wider subject does not close on its own.
+    const { packages, unexpandable } = workspacePackages('.')
+    if (unexpandable.length > 0) {
+      console.error(
+        `check-model-declarations: cannot expand the workspace pattern(s) ` +
+          `${unexpandable.join(', ')}, so some packages would go unjudged. Refusing rather than ` +
+          `reporting on the ones it could reach`
+      )
+      return 2
+    }
+    subjects = packages
+  } else {
+    subjects = [argv[at + 1]]
+  }
+  for (const packageDir of subjects) {
+    if (existsSync(join(packageDir, 'package.json'))) continue
+    console.error(`check-model-declarations: ${packageDir} is not a package directory`)
+    return 2
+  }
+  const failures = []
+  for (const packageDir of subjects) failures.push(...report(packageDir))
   if (failures.length > 0) {
     console.error(`check-model-declarations: ${failures.length} violation(s)`)
     for (const failure of failures) console.error(`  - ${failure}`)
     return 1
   }
-  console.log("check-model-declarations: ISO-01's declarations hold")
+  console.log(
+    `check-model-declarations: ISO-01's declarations hold over ${subjects.length} package(s)`
+  )
   return 0
 }
 
@@ -510,10 +676,14 @@ export class TenantBaseModel extends BaseModel {
     return dir
   }
 
+  // THE FIXTURE TREE IS ITS OWN KERNEL, which is not cosmetic: with the real `packages/sol` as the
+  // shim source these fixtures read sol's eight shims beside their own four, so the first case
+  // below went red the moment the shim table learned a second root. A fixture judged against the
+  // repository it is a fixture FOR is a fixture whose answers move when that repository does.
   const judge = (models, extras) => {
     const dir = tree(models, extras)
     try {
-      return { ...run(dir), dir }
+      return { ...run(dir, dir), dir }
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -813,6 +983,189 @@ export class Helper {
     JSON.stringify(spacing.emit.violations)
   )
 
+  // --- the kernel's shims reaching another package's models -------------------------------------
+  // This block is the one the widening of 2026-12-07 rests on, and it is written in BOTH
+  // directions, because the half that matters is the one that was green before: a satellite judged
+  // against its own `src/models/` alone discovers nothing and the run says the declarations hold.
+  const SATELLITE_MODEL = `
+import { TenantBackofficeModel, registerModel } from '@adonisjs-lasagna/sol/models'
+export default class TenantMetric extends TenantBackofficeModel {
+  static tenantColumn = 'tenant_id'
+  static tenantNull = 'not-null' as const
+  static platformRead = { grant: 'shared-plane:read' } as const
+}
+registerModel(TenantMetric)
+`
+  const satelliteTrees = (model = SATELLITE_MODEL, manifest = '{"lasagnaSatellite":{"name":"m"}}') => {
+    const kernel = mkdtempSync(join(tmpdir(), 'model-decl-kernel-'))
+    mkdirSync(join(kernel, 'src/models'), { recursive: true })
+    writeFileSync(join(kernel, 'package.json'), '{"name":"sol"}')
+    writeFileSync(join(kernel, 'src/models/planes.ts'), SHIMS)
+    writeFileSync(
+      join(kernel, 'src/models/tenant_backoffice_model.ts'),
+      `import { BaseModel } from '@adonisjs/lucid/orm'
+export class TenantBackofficeModel extends BaseModel {
+  static plane = 'backoffice' as const
+  static scope = 'per-tenant' as const
+}
+`
+    )
+    const satellite = mkdtempSync(join(tmpdir(), 'model-decl-satellite-'))
+    mkdirSync(join(satellite, 'src/models'), { recursive: true })
+    writeFileSync(join(satellite, 'package.json'), manifest)
+    writeFileSync(join(satellite, 'src/models/tenant_metric.ts'), model)
+    return { kernel, satellite, drop: () => {
+      rmSync(kernel, { recursive: true, force: true })
+      rmSync(satellite, { recursive: true, force: true })
+    } }
+  }
+
+  {
+    const { kernel, satellite, drop } = satelliteTrees()
+    try {
+      const alone = run(satellite, satellite)
+      say(
+        'a satellite judged against its own src/models/ discovers NOTHING, which is the hole the ' +
+          'widening closes rather than a hypothetical',
+        alone.models.length === 0 && alone.source.length === 0,
+        JSON.stringify({ models: alone.models.length, source: alone.source })
+      )
+      const withKernel = run(satellite, kernel)
+      say(
+        "and with the kernel's shims it is discovered and clean",
+        withKernel.models.length === 1 && withKernel.source.length === 0,
+        JSON.stringify({ models: withKernel.models.map((m) => m.name), source: withKernel.source })
+      )
+      say(
+        'the axis reaches the model through the kernel shim rather than being written on it',
+        withKernel.models[0]?.scope === 'per-tenant' && withKernel.models[0]?.plane === 'backoffice',
+        JSON.stringify(withKernel.models[0])
+      )
+      say(
+        'and ISO-05 derives the relation, so a satellite model is in the per-tenant set',
+        withKernel.relations.backoffice.includes('TenantMetric'),
+        JSON.stringify(withKernel.relations)
+      )
+      say('the manifest key is what makes it a satellite', withKernel.satellite === true)
+    } finally {
+      drop()
+    }
+  }
+
+  {
+    // The same model with no `registerModel`, to prove the widening did not buy a discovery that
+    // judges nothing: a satellite model nobody registers has to be red for the same reason sol's is.
+    const { kernel, satellite, drop } = satelliteTrees(
+      SATELLITE_MODEL.replace('registerModel(TenantMetric)\n', '')
+    )
+    try {
+      const unregistered = run(satellite, kernel)
+      say(
+        "an unregistered satellite model is red, so the wider subject carries rule 3 with it",
+        unregistered.source.some((v) => v.includes('never reaches `registerModel`')),
+        JSON.stringify(unregistered.source)
+      )
+    } finally {
+      drop()
+    }
+  }
+
+  // --- rule 5: a satellite never declares the central plane -------------------------------------
+  const CENTRAL_MODEL = `
+import { BaseModel } from '@adonisjs/lucid/orm'
+export class SessionLedger extends BaseModel {
+  static plane = 'central' as const
+}
+registerModel(SessionLedger)
+`
+  {
+    const { kernel, satellite, drop } = satelliteTrees(CENTRAL_MODEL)
+    try {
+      const red = run(satellite, kernel)
+      say(
+        'rule 5: a satellite declaring the central plane is red',
+        red.source.some((v) => v.includes("declares `plane = 'central'`")),
+        JSON.stringify(red.source)
+      )
+    } finally {
+      drop()
+    }
+  }
+  {
+    // THE NULL ARM, and it is the half that keeps rule 5 from being a rule about a plane rather
+    // than about a package: the same declaration in the kernel is correct and has to stay green.
+    const { kernel, satellite, drop } = satelliteTrees(CENTRAL_MODEL, '{"name":"not-a-satellite"}')
+    try {
+      const green = run(satellite, kernel)
+      say(
+        'rule 5 null arm: the same declaration in a package with no lasagnaSatellite is clean',
+        green.source.length === 0 && green.models.length === 1,
+        JSON.stringify(green.source)
+      )
+      say('and isSatellite says so', green.satellite === false)
+    } finally {
+      drop()
+    }
+  }
+
+  // --- the workspace expansion ------------------------------------------------------------------
+  {
+    const repo = mkdtempSync(join(tmpdir(), 'model-decl-ws-'))
+    mkdirSync(join(repo, 'packages/a'), { recursive: true })
+    mkdirSync(join(repo, 'packages/b'), { recursive: true })
+    mkdirSync(join(repo, 'packages/not-a-package'), { recursive: true })
+    writeFileSync(join(repo, 'package.json'), '{"workspaces":["packages/*"]}')
+    writeFileSync(join(repo, 'packages/a/package.json'), '{"name":"a"}')
+    writeFileSync(join(repo, 'packages/b/package.json'), '{"name":"b"}')
+    const expanded = workspacePackages(repo)
+    say(
+      'the workspace expansion finds the packages off the disk and skips a directory with no manifest',
+      expanded.packages.join(',') === 'packages/a,packages/b' && expanded.unexpandable.length === 0,
+      JSON.stringify(expanded)
+    )
+    writeFileSync(join(repo, 'package.json'), '{"workspaces":["packages/*/src"]}')
+    const refused = workspacePackages(repo)
+    say(
+      'a pattern it cannot expand is reported rather than quietly judged smaller',
+      refused.packages.length === 0 && refused.unexpandable.join(',') === 'packages/*/src',
+      JSON.stringify(refused)
+    )
+    rmSync(repo, { recursive: true, force: true })
+  }
+
+  // --- the kernel's directory does not depend on the caller's CWD ------------------------------
+  // THIS CASE EXISTS BECAUSE A SPEC FOUND THE DEFECT AND THIS SUITE DID NOT. The shim table's
+  // default was `packages/sol`, a path relative to the repository root, which is where every run in
+  // `npm run check` starts, so it was right on the only run anybody makes and wrong for
+  // `isolation_protected_set.spec.ts`, which calls `run('.')` with the CWD inside the package: the
+  // table came back empty, nothing was discovered, and ISO-05's comparison reported drift. See
+  // {@link KERNEL_DIR}. A spawn from another directory is what holds it, because every other case
+  // in this file runs from wherever the suite was started.
+  {
+    const elsewhere = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const m = await import(${JSON.stringify(pathToFileURL(fileURLToPath(import.meta.url)).href)})\n` +
+          `const r = m.run('.')\n` +
+          `console.log(JSON.stringify({ models: r.models.length, shims: r.shims.size }))`,
+      ],
+      { cwd: join(import.meta.dirname, '..', KERNEL_PACKAGE), encoding: 'utf8' }
+    )
+    let read
+    try {
+      read = JSON.parse(`${elsewhere.stdout}`.trim())
+    } catch {
+      read = undefined
+    }
+    say(
+      "run('.') from inside the kernel package finds its shims, so the default is not CWD-relative",
+      read !== undefined && read.shims > 0 && read.models > 0,
+      `${elsewhere.stdout}${elsewhere.stderr}`
+    )
+  }
+
   // --- the ordinary path, spawned, because a self-test that only calls exports is not the gate ---
   const spawn = (args) => {
     const result = spawnSync(process.execPath, ['scripts/check-model-declarations.mjs', ...args], {
@@ -834,9 +1187,23 @@ export class Helper {
   )
   const missing = spawn(['--package', 'packages/does-not-exist'])
   say('spawn: a package that is not one refuses with exit 2', missing.code === 2, missing.out)
+  say(
+    'spawn: the bare run judges every workspace package and says how many',
+    /declarations hold over \d+ package\(s\)/.test(realRun.out) &&
+      ['packages/sol', 'packages/metrics', 'packages/quotas', 'packages/compliance'].every((p) =>
+        realRun.out.includes(`${p}: `)
+      ),
+    realRun.out.slice(-600)
+  )
+  say(
+    "spawn: rule 5 ran over the satellites and printed NOT RUN for the kernel's own package",
+    /rule 5 {2}a satellite never declares the central plane: ran over/.test(realRun.out) &&
+      /rule 5 {2}a satellite never declares the central plane: NOT RUN/.test(realRun.out),
+    realRun.out.slice(0, 900)
+  )
 
   // --- the real package -------------------------------------------------------------------------
-  const real = run(PACKAGE_DEFAULT)
+  const real = run(KERNEL_PACKAGE)
   say('the real package declares at least one model', real.models.length > 0, `${real.models.length}`)
   say('the real package has the four shims plus the four base classes', real.shims.size >= 8, [...real.shims.keys()].join(','))
   say('the real package is green at the source rules', real.source.length === 0, JSON.stringify(real.source))

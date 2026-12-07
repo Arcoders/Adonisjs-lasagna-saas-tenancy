@@ -61,11 +61,31 @@
  * Mutant 16 is the null arm that keeps the rule about the FROZEN declaration rather than about any
  * default anywhere, which a cruder version would have been.
  *
+ * ## MUTANTS 22 TO 25 BELONG TO TWO OTHER GATES, AND THAT IS THE USER'S STANDING INSTRUCTION
+ *
+ * Wave 10's four backoffice models widened the SUBJECT of ISO-01's scan and of ISO-02's emit rules
+ * rather than giving either a new predicate, which is the kind of change a self-test cannot speak
+ * to at all: `check-tick-fanout-derived.mjs` passed every case for the violation its real corpus
+ * could not reach. Mutant 23 is the one that would have lived the day before: rule 3 is the oldest
+ * rule in that scan, the control for "the model nobody registered", and it judged `packages/sol`
+ * alone while no register row passes an argument to any guard, so a satellite model with no
+ * registration was unjudged by the only thing that looks for one. Mutant 22 is rule 5, which had
+ * never run anywhere, because the predicate was written years before any package could be its
+ * subject. Mutants 24 and 25 are one defect read from both sides of the partition between the two
+ * gates, the shadow spelling of `tenantColumn` in a satellite's source and in the artefact a host
+ * installs, and 25 exists because that artefact was outside the emit root until the same commit.
+ *
  * ## WHAT HAS NO MUTANT HERE, NAMED RATHER THAN LEFT OUT
  *
- * Nothing, as of 2026-12-06, and this paragraph used to say rules 1 and 6 had no subject at all.
+ * Nothing, as of 2026-12-07, and this paragraph used to say rules 1 and 6 had no subject at all.
  * The first applied row closed rule 1's half with mutant 12, and mutant 13 proves rule 6's predicate
  * on the one carried row that exists.
+ *
+ * What is WEAKER than the rest is mutant 25, and the weakness is stated rather than hidden: its
+ * oracle reads a build artefact, so a tree that has not been built reports it SKIPPED. That is the
+ * same posture as mutants 4 and 15 without a corpus and rests on the same sentence, that an oracle
+ * which was not consulted is not an oracle that passed. Run the campaign after `build:all` and all
+ * 25 are live.
  *
  * ## AND THE PARAGRAPH THAT STOOD HERE WAS OUTLIVED BY THE SAME DAY, WHICH IS WHY MUTANT 17 EXISTS
  *
@@ -113,6 +133,19 @@ const OTHER = 'check-satellite-contract-debt.mjs'
 const MIGRATIONS = 'check-satellite-migrations.mjs'
 
 /**
+ * The two oracles wave 10's four model rows brought in, on 2026-12-07.
+ *
+ * ISO-01's scan judged `packages/sol` alone until that day, because no other package declared a
+ * model, and ISO-02's emit rules read `build/src/models` of that one package. Both were widened by
+ * the commit that landed `metrics`'s three backoffice models and `quotas`'s one, and both widenings
+ * are SUBJECT changes rather than new predicates, which is exactly the kind a self-test cannot
+ * prove: `check-tick-fanout-derived.mjs` passed every case for the violation its real corpus could
+ * not reach. So mutants 22 to 25 edit the landed models and the artefact they compile to.
+ */
+const MODELS = 'check-model-declarations.mjs'
+const EMITTED = 'check-emitted-statics.mjs'
+
+/**
  * AND `rules none` IS CORRECT FOR THAT ORACLE RATHER THAN A MISSING READING. `rulesFired` reads
  * `rule N:` out of the oracle's own output, which is how the carry gate reports, and
  * `check-satellite-migrations.mjs` numbers nothing: it prints one sentence per problem, keyed by the
@@ -134,12 +167,67 @@ const F = {
   rollup: 'packages/metrics/src/rollup.ts',
   compliance: 'packages/compliance/src/compliance_report_service.ts',
   command: 'packages/compliance/src/commands/tenant_compliance_report.ts',
+  metricsModel: 'packages/metrics/src/models/tenant_metric.ts',
+  plansModel: 'packages/quotas/src/models/tenant_plan.ts',
 }
+
+/**
+ * Mutant 25's target, which is a BUILD ARTEFACT and therefore not in {@link F}.
+ *
+ * It is kept out of that map on purpose. `F`'s entries are read once at startup so `restoreAll`
+ * can put every one of them back, and `build/` is generated: on a tree that has not been built the
+ * read would throw and the whole campaign would refuse over a file no mutant needs. So this one
+ * carries `needsBuild` and is skipped when the artefact is absent, in the same posture as the two
+ * mutants that need the frozen corpus, and for the same reason: an oracle that was not consulted is
+ * not an oracle that passed.
+ */
+const BUILT_MODEL = 'packages/metrics/build/src/models/tenant_metric.js'
 
 /** The mutant that ADDS a file, so it is removed rather than restored. */
 const NEW_FILE = 'packages/quotas/src/legacy_keys.ts'
 
 const MUTANTS = [
+  {
+    n: 22,
+    what: "a satellite model declaring the central plane, which is ISO-01's rule 5",
+    file: F.metricsModel,
+    oracle: MODELS,
+    from: 'export default class TenantMetric extends TenantBackofficeModel {',
+    to: "export default class TenantMetric extends TenantBackofficeModel {\n  static plane = 'central' as const // plant mutant 22",
+    expect: "declares `plane = 'central'`",
+    why: "RULE 5 HAD NEVER RUN ANYWHERE, which is the reason this mutant is first of the four. `06-isolation.md`'s ISO-01 states it and the scan printed NOT RUN with a wave number beside it for as long as sol was the only package with a model, so the predicate was written and the subject did not exist. The edit is a plausible one rather than a contrived one: a satellite author who wants a fleet-wide table reaches for the plane whose name says deployment, and what it buys is a relation in the schema and on the connection sol's own session ledger owns, where no satellite migration runs and no policy of this bundle reaches it. Nothing else in the tree notices: the class still compiles, `registerModel` accepts `{ plane: 'central' }` as one of the three arms of `PlaneDeclaredModel`, and the suite is green",
+  },
+  {
+    n: 23,
+    what: "a landed satellite model with its `registerModel` statement removed",
+    file: F.plansModel,
+    oracle: MODELS,
+    from: 'registerModel(TenantPlan)\n',
+    to: '',
+    expect: 'never reaches `registerModel`',
+    why: "THE REACHABILITY TEST FOR THE WIDENED SUBJECT, and it is the mutant that would have lived on 2026-12-06. Rule 3 is the oldest rule in that scan and the one `06-isolation.md` calls the control for \"the model nobody registered\", and until this commit it judged `packages/sol` alone while no row in `scripts/guards.register.mjs` passes an argument to any guard: so a satellite model with no registration was unjudged by the only thing that looks. Removing the statement is also the exact state the four frozen bodies arrived in, since none of them reached the choke in the old core either. The compiler says nothing, because the constraint is checked AT that call and there is no call",
+  },
+  {
+    n: 24,
+    what: "the shadow spelling of `tenantColumn` in a satellite model's source",
+    file: F.metricsModel,
+    oracle: MODELS,
+    from: "  static tenantColumn = 'tenant_id'",
+    to: '  static tenantColumn: string // plant mutant 24',
+    expect: 'and no `tenantColumn`',
+    why: "the mutant ISO-01 and ISO-02 PARTITION, taken from ISO-01's side. `tsc` exits 0 on this with the same diagnostics at the same places, which the step 0c probe of 2026-09-15 observed, and the class emits `static tenantColumn;`, so the value is `undefined` while the type still says `string` and ISO-05 derives a filter with no column, which is the whole shared relation handed to one tenant. In SOURCE it is rule 6a that sees it, because a valueless static is no literal and the axis then has no column beside it; in the ARTEFACT it is mutant 25 and the other gate. The model spec reads the value too and goes red on its own assertion, which is a third layer and not this oracle's",
+  },
+  {
+    n: 25,
+    what: "the same shadow in the artefact a host installs, outside the old emit root",
+    file: BUILT_MODEL,
+    oracle: EMITTED,
+    needsBuild: true,
+    from: "static tenantColumn = 'tenant_id';",
+    to: 'static tenantColumn;',
+    expect: '`static tenantColumn;` is emitted',
+    why: "ISO-02's half of the partition, and the measurement behind a repair in the same commit. That gate's emit root was `build/src/models` and the one model in this repository that declares this static compiles to `build/src/audit/`, so the shadow was planted into the compiled audit model and BOTH gates exited 0: rule 4's whole subject was unreachable on the only model that had it. The root is `build/src` now and the emit half reads every workspace package, which is what makes a satellite's artefact judged at all. It needs a build for the reason the corpus mutants need a corpus, and is reported SKIPPED rather than alive without one",
+  },
   {
     n: 18,
     what: 'the stubs directory a manifest points at, dropped from the published files array',
@@ -413,6 +501,9 @@ const only = process.argv.includes('--only')
   : undefined
 const selected = only === undefined ? MUTANTS : MUTANTS.filter((m) => m.n === only)
 
+/** Whether a `needsBuild` mutant's artefact is there to be planted in. */
+const built = (m) => !m.needsBuild || existsSync(join(ROOT, m.file))
+
 const missing = []
 for (const m of MUTANTS) {
   if (m.create !== undefined) {
@@ -420,6 +511,10 @@ for (const m of MUTANTS) {
       missing.push(`mutant ${m.n}: ${m.file} already exists, so its plant would overwrite a real file`)
     continue
   }
+  // A mutant whose artefact is not built cannot have its target counted, and refusing the whole
+  // campaign over a generated file would make a bare tree unable to run any of the other 24. It is
+  // reported as skipped below, where the reason is printed.
+  if (!built(m)) continue
   const text = read(m.file)
   const n = text.split(m.from).length - 1
   if (n !== 1) missing.push(`mutant ${m.n}: ${n} occurrence(s) of its target in ${m.file}`)
@@ -438,6 +533,9 @@ if (process.argv.includes('--dry-run')) {
 
 const originals = new Map()
 for (const rel of Object.values(F)) originals.set(rel, read(rel))
+// The build artefact joins the restore map only when it is there, so `restoreAll` covers it on a
+// built tree and never writes a generated file into a tree that has none.
+if (existsSync(join(ROOT, BUILT_MODEL))) originals.set(BUILT_MODEL, read(BUILT_MODEL))
 const restoreAll = () => {
   for (const [rel, text] of originals) write(rel, text)
   // The created module is removed rather than restored: a plant that ADDS a file leaves one behind,
@@ -468,6 +566,14 @@ for (const m of selected) {
   if (m.needsCorpus && !corpus) {
     skipped += 1
     console.log(`  skip  mutant ${m.n}  its rule needs the frozen corpus and none was given: ${m.what}`)
+    continue
+  }
+  if (!built(m)) {
+    skipped += 1
+    console.log(
+      `  skip  mutant ${m.n}  its oracle reads ${m.file}, which this tree has not built. ` +
+        `Run \`npm run build:all\` first: ${m.what}`
+    )
     continue
   }
   const applied = apply(m)

@@ -36,17 +36,37 @@
  * own `forTenant` reads and whose shadow spelling builds a filter with no column, which is the whole
  * shared relation handed to one tenant.
  *
- * WHAT IT DOES NOT DO. It reads sol's own output and sol's own sources. A host's model that drops
- * `declare` from a narrowed line is reached by nothing here, which is honest rather than repairable:
- * ISO-02's altitude is a type on a class a host extends, and a host that re-declares an inherited
- * static has written the one spelling no library can refuse. What a host gets instead is the runtime
- * failure, loudly, at its first query.
+ * WHAT IT DOES NOT DO. Rules 1 and 3 read sol's own sources, because the narrowed lines and the
+ * array they are held against are sol's. A HOST's model that drops `declare` from a narrowed line is
+ * reached by nothing here, which is honest rather than repairable: ISO-02's altitude is a type on a
+ * class a host extends, and a host that re-declares an inherited static has written the one spelling
+ * no library can refuse. What a host gets instead is the runtime failure, loudly, at its first query.
+ *
+ * RULES 2 AND 4 WERE IN THAT SENTENCE UNTIL 2026-12-07 AND THEY DID NOT BELONG THERE, which was
+ * measured by a plant rather than noticed by reading. Their emit root was `build/src/models`, and
+ * the one real model in this repository does not live under `src/models/`: sol's `TenantAuditLog`
+ * is declared in `src/audit/`, because a subsystem owns the relation it reads, which is what
+ * `check-model-declarations.mjs`'s own `MODEL_ROOTS` argues and what that gate was widened for on
+ * 2026-11-04. So `static tenantColumn;` was planted into the compiled audit model and BOTH gates
+ * exited 0: this one was not looking in that directory, and the sibling excludes `tenantColumn`
+ * from its shadow rule by name precisely because this file owns it. The whole subject of rule 4 was
+ * unreachable, on the only model that has the static. The root is now `build/src`, the same subject
+ * the sibling reads, and the emit rules run over EVERY package of the workspace, because wave 10's
+ * four backoffice models are the first outside sol to declare that static and a satellite's models
+ * do live in `src/models/`.
  *
  * Run:   node scripts/check-emitted-statics.mjs [--package <dir>]
  * Test:  node scripts/check-emitted-statics.mjs --self-test
  */
 import { readFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join, relative } from 'node:path'
+// THE WORKSPACE EXPANSION IS IMPORTED AND NOT WRITTEN AGAIN, which is the shape
+// `check-no-silent-catch.mjs` already has against `check-plugin-capability-mint.mjs`. The two gates
+// over ISO-01 and ISO-02 read one subject, so a second expansion here is the "second weaker reader
+// beside a tested one" the round of 2026-09-28 measured. That module does nothing on import: its
+// whole entry point sits behind `import.meta.main`, which is the thing to check before adding an
+// edge between two scanners here.
+import { workspacePackages } from './check-model-declarations.mjs'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
@@ -84,8 +104,16 @@ const FORMS = [
   { file: 'src/models/planes.ts', className: 'WithPerTenantBackofficePlane' },
 ]
 
-/** The compiled tree rule 2 reads, which is the one ISO-02's guard field names. */
-const EMIT_ROOT = 'build/src/models'
+/**
+ * The compiled tree rules 2 and 4 read.
+ *
+ * It is `build/src` and not `build/src/models`, for the reason the header records: the one model in
+ * this repository that declares `tenantColumn` is compiled to `build/src/audit/`, so the narrower
+ * root made rule 4's subject unreachable and a planted shadow went unseen by both gates. It is the
+ * same subject `check-model-declarations.mjs` reads, which is the point: a hole in one of two rules
+ * over one artefact is a hole in both.
+ */
+const EMIT_ROOT = 'build/src'
 
 /** The declaration static this scan owns; `plane` and `scope` are ISO-01's scan's. */
 const DECLARATION_STATIC = 'tenantColumn'
@@ -227,14 +255,35 @@ export function judge(pkg) {
     }
   }
 
-  // Rules 2 and 4 read the build, which may not be there. A missing build prints NOT RUN rather than
-  // passing silently: a rule whose subject is absent has verified nothing, and saying so is the
-  // difference between this gate and the eleven evidence scripts wave 1 had to repair.
+  const emit = judgeEmit(pkg, names)
+  problems.push(...emit.problems)
+  notRun.push(...emit.notRun)
+
+  return { problems, notRun }
+}
+
+/**
+ * Rules 2 and 4 alone, over one package's compiled output.
+ *
+ * SPLIT OUT ON 2026-12-07 so the emit half can run over a package that carries no narrowed lines of
+ * its own. Rules 1 and 3 are about sol's two authoring forms and the array beside them; rules 2 and
+ * 4 are about an ARTEFACT, and the artefact a satellite installs can carry the same mutant, since
+ * wave 10's four backoffice models declare `tenantColumn` outside this package for the first time.
+ * The names stay the kernel's and are passed in rather than re-read, so the two halves cannot end
+ * up holding different lists.
+ *
+ * A missing build prints NOT RUN rather than passing silently: a rule whose subject is absent has
+ * verified nothing, and saying so is the difference between this gate and the eleven evidence
+ * scripts wave 1 had to repair.
+ */
+export function judgeEmit(pkg, names) {
+  const problems = []
+  const notRun = []
   const emitRoot = join(pkg, EMIT_ROOT)
   const compiled = jsFiles(emitRoot)
   if (compiled.length === 0) {
     notRun.push(
-      `${EMIT_ROOT} has no compiled output, so the emit rules examined nothing. ` +
+      `${pkg}/${EMIT_ROOT} has no compiled output, so the emit rules examined nothing there. ` +
         `Run \`npm run build:all\` or \`npm run gate -- sol\` first.`
     )
   } else {
@@ -461,6 +510,61 @@ function selfTest() {
     missingForm.problems.join('; ')
   )
 
+  // --- the emit root, which is the hole of 2026-12-07 ------------------------------------------
+  // The subject here is a shadow emitted OUTSIDE `build/src/models/`, which is where the one model
+  // in this repository that declares `tenantColumn` is compiled to. With the old root this case was
+  // green, and so was its sibling gate, so rule 4's whole subject was unreachable.
+  const outsideModels = plant({ emitted: 'class X {\n}\n' })
+  mkdirSync(join(outsideModels, 'build/src/audit'), { recursive: true })
+  writeFileSync(
+    join(outsideModels, 'build/src/audit/tenant_audit_log.js'),
+    'class TenantAuditLog extends TenantBackofficeModel {\n    static tenantColumn;\n}\n',
+    'utf8'
+  )
+  const outside = judge(outsideModels)
+  expect(
+    'a shadowed tenantColumn emitted outside build/src/models is red, which it was not until 2026-12-07',
+    outside.problems.some((p) => /audit\/tenant_audit_log\.js:2: `static tenantColumn;`/.test(p)),
+    outside.problems.join('; ')
+  )
+
+  // --- the emit half on its own, over a package with no narrowed lines of its own ----------------
+  // A satellite carries no `narrowed_statics.ts` and no authoring form, so `judge` would be red on
+  // both counts; what has to work there is `judgeEmit` with the kernel's names passed in.
+  const satelliteEmit = mkdtempSync(join(scratch, 'satellite-'))
+  mkdirSync(join(satelliteEmit, 'build/src/models'), { recursive: true })
+  writeFileSync(
+    join(satelliteEmit, 'build/src/models/tenant_metric.js'),
+    'class TenantMetric extends TenantBackofficeModel {\n    static tenantColumn;\n}\n',
+    'utf8'
+  )
+  const satelliteJudged = judgeEmit(satelliteEmit, NAMES)
+  expect(
+    "a satellite's own compiled model is judged by the emit half with the kernel's names",
+    satelliteJudged.problems.length === 1 &&
+      /tenant_metric\.js:2/.test(satelliteJudged.problems[0]),
+    JSON.stringify(satelliteJudged)
+  )
+  const satelliteClean = mkdtempSync(join(scratch, 'satellite-clean-'))
+  mkdirSync(join(satelliteClean, 'build/src/models'), { recursive: true })
+  writeFileSync(
+    join(satelliteClean, 'build/src/models/tenant_metric.js'),
+    "class TenantMetric extends TenantBackofficeModel {\n    static tenantColumn = 'tenant_id';\n}\n",
+    'utf8'
+  )
+  const satelliteNull = judgeEmit(satelliteClean, NAMES)
+  expect(
+    'and the null arm, a value rather than a shadow, is clean',
+    satelliteNull.problems.length === 0,
+    JSON.stringify(satelliteNull)
+  )
+  const satelliteNoBuild = judgeEmit(mkdtempSync(join(scratch, 'satellite-nobuild-')), NAMES)
+  expect(
+    'a package with no build prints NOT RUN rather than passing over it',
+    satelliteNoBuild.problems.length === 0 && satelliteNoBuild.notRun.length === 1,
+    JSON.stringify(satelliteNoBuild)
+  )
+
   // THE LAST CASE IS THE REAL PACKAGE, in the shape `check-platform-sessions.mjs` ends with and for
   // the reason its own first run proved: a gate whose every case is a fixture has never met its
   // subject. The build may be absent here, so only the source rules are asserted.
@@ -496,6 +600,19 @@ function selfTest() {
     })
   )
   expect('a red package exits 1', spawnedRed.status === 1, `status ${spawnedRed.status}`)
+  // AND THE BARE RUN, which is the only shape `npm run check` ever invokes, since no register row
+  // passes an argument. It is the run whose emit half is widened, so it is the run that has to say
+  // how many packages it read: a count is what makes a package quietly dropping out visible.
+  const bare = spawnSync(
+    process.execPath,
+    [new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')],
+    { encoding: 'utf8', cwd: process.cwd() }
+  )
+  expect(
+    'the bare run says how many packages the emit rules read',
+    /The emit rules read build\/src of [2-9]\d* package\(s\)/.test(bare.stdout + bare.stderr),
+    bare.stdout + bare.stderr
+  )
   expect(
     'and the red run names the repair',
     /write `declare static/.test(spawnedRed.stdout + spawnedRed.stderr),
@@ -517,6 +634,29 @@ if (import.meta.main) {
   const at = argv.indexOf('--package')
   const pkg = at === -1 ? PACKAGE_DEFAULT : argv[at + 1]
   const { problems, notRun } = judge(pkg)
+  // THE EMIT RULES RUN OVER EVERY OTHER PACKAGE TOO, since 2026-12-07, and only when this run was
+  // not pointed at one package by hand: `--package` means "judge that one" and widening it would
+  // make the flag a lie. The names are the kernel's, read once by `judge` above, so a satellite is
+  // held against the same list and never against one of its own.
+  let widened = 0
+  if (at === -1) {
+    const { packages, unexpandable } = workspacePackages('.')
+    if (unexpandable.length > 0) {
+      console.error(
+        `check-emitted-statics: cannot expand the workspace pattern(s) ${unexpandable.join(', ')}, ` +
+          `so the emit rules would reach fewer packages than the workspace has. Refusing`
+      )
+      process.exit(2)
+    }
+    const names = readNarrowedNames(readFileSync(join(pkg, LIST_SOURCE), 'utf8')) ?? []
+    for (const other of packages) {
+      if (other === pkg) continue
+      widened++
+      const emit = judgeEmit(other, names)
+      problems.push(...emit.problems.map((line) => `${other}: ${line}`))
+      notRun.push(...emit.notRun)
+    }
+  }
   for (const line of notRun) console.log(`NOT RUN    ${line}`)
   for (const line of problems) console.error(`ISO-02     ${line}`)
   if (problems.length > 0) {
@@ -530,6 +670,9 @@ if (import.meta.main) {
   }
   console.log(
     `check-emitted-statics: ISO-02's narrowed statics are declared on both authoring forms` +
-      (notRun.length > 0 ? ', and the emit rules did not run' : ' and nothing is emitted for them')
+      (notRun.length > 0
+        ? `, and the emit rules did not run everywhere they were asked to`
+        : ' and nothing is emitted for them') +
+      `. The emit rules read ${EMIT_ROOT} of ${widened + 1} package(s)`
   )
 }

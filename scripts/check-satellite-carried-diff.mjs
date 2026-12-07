@@ -240,10 +240,11 @@ const FROZEN_PACKAGE = 'packages/core'
  * `src/rollup.ts`, this wave's first applied row, 53 with
  * `src/commands/tenant_compliance_report.ts` and the `./commands` entry, 50 with the three built-in
  * compliance controls that read only the resolved config, 48 with the two metrics events as the
- * first `rewritten` rows of this carry, 47 with the retention control a hand wrote, and it is 45
- * since the two quotas events landed on 2026-12-06.
+ * first `rewritten` rows of this carry, 47 with the retention control a hand wrote, 45 with the two
+ * quotas events, 41 with the four migration stubs, and it is 37 since the four backoffice models
+ * landed on 2026-12-07.
  */
-const PENDING_CEILING = 41
+const PENDING_CEILING = 37
 
 const VERDICTS = ['carried', 'rewritten', 'reimplemented', 'pending']
 const BODY_VERDICTS = ['carried', 'rewritten', 'reimplemented']
@@ -282,6 +283,21 @@ const REASONS = {
   // vocabulary stops meaning anything.
   'docblock-rewrite':
     'the prose is rewritten past what api-extractor forces, under the house voice or because it asserted something this tree does not do',
+  // THE TENTH WORD, and it is the first the vocabulary has gained since it was written. It arrived
+  // with `src/models/satellites/tenant_plan.ts` on 2026-12-07 and the user took it over the
+  // alternative of widening a gloss, for a reason the two earlier widenings do not have: the other
+  // nine words all describe what the CARRY did to a body, a reach re-pointed, a name forced, prose
+  // repaired. This one describes what THIS TREE refuses to accept, which is a different kind of
+  // fact and the one a reader of the row most needs, because the repair is not the carrier's
+  // judgement and can be looked up. `TenantPlanSource` arrived as
+  // `'stripe' | 'manual' | 'backfill' | string`, which collapses to `string`, and CTR-08's scan
+  // `check-closed-record-keys.mjs` refuses it off the parse tree, names the repair in its message
+  // and admits NO declared debt, so the row could not land either way without it. The word is a
+  // CLASS rather than this corpus: the remaining rows meet eleven other scans of this repository,
+  // and a frozen body that any of them refuses lands repaired with this word beside it. Measured on
+  // 2026-12-07, exactly one of the 62 frozen bodies carries the shape rule 1 of that scan refuses.
+  'guard-refused':
+    "the frozen body carries a shape a guard of this repository refuses, repaired to what that guard's own message names rather than declared as debt",
 }
 
 const WHY_FLOOR = 120
@@ -1004,6 +1020,23 @@ function selfTest() {
         'src/a.ts': { ...base.ledger['src/a.ts'], verdict: 'rewritten', why: ['because-i-said-so'] },
       },
     }).violations.some((v) => v.includes('which is not in the vocabulary'))
+  )
+  // THE NULL ARM OF THE CASE ABOVE, and it is here because the tenth word landed on 2026-12-07 and
+  // the case above would have stayed green whether or not the vocabulary had learned it. A rule that
+  // refuses an unknown word proves nothing about which words are known, so the word every later row
+  // of this class will carry is held by name in the direction that matters.
+  say(
+    'and `guard-refused`, the tenth word, is admitted',
+    run({
+      ledger: {
+        'src/a.ts': {
+          ...base.ledger['src/a.ts'],
+          verdict: 'rewritten',
+          why: ['guard-refused'],
+          rewrites: [['const a = 1', 'const a = 2']],
+        },
+      },
+    }).violations.every((v) => !v.includes('vocabulary'))
   )
   say(
     'a rewritten row that changes nothing but a specifier is red, which is the cautious word taken for free',

@@ -546,7 +546,18 @@ export const REGISTER = [
     // declared ON THE CLASS with `@sol-model-scan expected`, not in a ledger, because a marker can
     // be held in both directions: a witness that stopped being a violation is red, which is the one
     // thing an exception list cannot see.
-    why: "ISO-01's four rules over two roots, src/models/ and tests/fixtures/models/, read from the TypeScript AST: the plane declared as a value directly or through a derived shim, the scope axis on the shared plane, the model reaching registerModel or a satisfies list, and an emit scan over build/src/models/ for the valueless static that is the shadow mutant's only CI control. ISO-05 armed half of rule 6 and gave the scan its second derivation: rule 6a holds a shared-plane model's `tenantColumn` static against its axis in BOTH directions, since a platform-scoped relation naming a tenant column is left out of the protected set while carrying tenant data, and a per-tenant one with no column cannot be derived at all; and `deriveSourceRelations` walks the directory for the per-tenant models on each plane, which is the set `isolation_protected_set.spec.ts` compares the BOOT-derived one against, so a per-tenant model in a file the application never imports is a CI failure rather than a relation the probe is never asked about. 38 self-test cases. Rule 5 and rule 6b still print NOT RUN with the wave that brings their subject: no satellite package exists here, and no model in this repository names a relationship to another model until ISO-12's relation naming",
+    //
+    // ITS SUBJECT IS EVERY WORKSPACE PACKAGE SINCE 2026-12-07, and the measurement that forced the
+    // second half of that change is the one to carry: no row here passes an argument to any guard,
+    // so a single-package default was this scan's whole reach, and widening it ALONE would have left
+    // the rule inert on the four models wave 10 landed. A satellite model extends a base class sol
+    // publishes, so it reaches no heritage name a satellite's own `src/models/` can answer for; a
+    // scratch package was planted with one and the run printed `0 model(s)` and "declarations hold".
+    // The shim table is the kernel's now, and NOT a union with the judged package's, because
+    // `src/models/` means the opposite thing in the two kinds of package: shims in sol, MODELS in a
+    // satellite by rule 2 of the layout, so a union made a satellite model declaring a plane into a
+    // shim and skipped it. A self-test case for rule 5 is what found that, going red.
+    why: "ISO-01's rules over every workspace package, two roots each, src/ and tests/fixtures/models/, read from the TypeScript AST: the plane declared as a value directly or through the kernel's derived shim table, the scope axis on the shared plane, the model reaching registerModel or a satisfies list, and an emit scan over build/src/ for the valueless static that is the shadow mutant's only CI control. ISO-05 armed half of rule 6 and gave the scan its second derivation: rule 6a holds a shared-plane model's `tenantColumn` static against its axis in BOTH directions, since a platform-scoped relation naming a tenant column is left out of the protected set while carrying tenant data, and a per-tenant one with no column cannot be derived at all; and `deriveSourceRelations` walks the directory for the per-tenant models on each plane, which for sol is the set `isolation_protected_set.spec.ts` compares the BOOT-derived one against, so a per-tenant model in a file the application never imports is a CI failure rather than a relation the probe is never asked about. RULE 5 IS LIVE SINCE 2026-12-07, when wave 10's four backoffice models gave it a subject: a package whose package.json carries `lasagnaSatellite`, which is the key sol's own configure discovers a satellite by, never declares `plane = 'central'`, because the plane follows who owns the migration and the central plane is sol's own. The package list is expanded from the root package.json off the DISK and not from `git ls-files`, which is wave 10's mutant 3 finding, and an unexpandable workspace pattern is a refusal with exit 2 rather than a quieter run. 54 self-test cases, four of them the cross-package shim in both directions. Rule 6b still prints NOT RUN with the wave that brings its subject: no model in this repository names a relationship to another model until ISO-12's relation naming. The gap NAMED rather than left is that a satellite's per-tenant set has no boot-derived twin, since that spec runs in sol's process where none of those modules is imported",
   },
   {
     file: 'check-emitted-statics.mjs',
@@ -566,7 +577,17 @@ export const REGISTER = [
     // builds a filter with no column, which is the whole shared relation handed to one tenant. A
     // self-test case asserts `static plane;` is NOT its subject, so the boundary is testable rather
     // than asserted.
-    why: "ISO-02's four rules over two trees: the `declare` on every narrowed line in the source, the twenty-two names held against `src/models/narrowed_statics.ts` in BOTH directions and on BOTH authoring forms, the emitted own static over build/src/models/, and `tenantColumn`'s shadow. 24 self-test cases, the last of them the real package. The two emit rules print NOT RUN without a build, since `npm run check` runs before `build:all` in the cadence",
+    //
+    // AND THAT PARTITION IS WHY ITS EMIT ROOT WAS A SHIPPED HOLE, measured by a plant on 2026-12-07.
+    // The root was `build/src/models` and the one model in this repository that declares
+    // `tenantColumn` compiles to `build/src/audit/`, because a subsystem owns the relation it reads.
+    // So `static tenantColumn;` was planted into the compiled audit model and BOTH gates exited 0:
+    // this one was not looking there, and the sibling excludes that name BY NAME precisely because
+    // this file owns it. Rule 4's whole subject was unreachable on the only model that has it. The
+    // root is `build/src` now, the same subject the sibling reads, and the emit half runs over every
+    // workspace package, since wave 10's four backoffice models are the first outside sol to
+    // declare the static.
+    why: "ISO-02's four rules over two trees: the `declare` on every narrowed line in the source, the twenty-two names held against `src/models/narrowed_statics.ts` in BOTH directions and on BOTH authoring forms, the emitted own static over build/src/, and `tenantColumn`'s shadow. Rules 1 and 3 read sol's sources, because the lines and the array are sol's; rules 2 and 4 read the ARTEFACT and since 2026-12-07 they read every workspace package's, with the kernel's names passed in so the two halves cannot hold different lists, and the workspace expansion is IMPORTED from check-model-declarations.mjs rather than written twice. 29 self-test cases, among them the shadow emitted outside build/src/models that was green until that date, the emit half alone over a package with no narrowed lines of its own, and the real package last. The two emit rules print NOT RUN without a build, since `npm run check` runs before `build:all` in the cadence",
   },
   {
     file: 'check-rls-catalog-projection.mjs',
