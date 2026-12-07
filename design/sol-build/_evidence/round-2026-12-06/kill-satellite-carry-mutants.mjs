@@ -99,8 +99,36 @@ const ROOT = join(import.meta.dirname, '..', '..', '..', '..')
 const GATE = 'check-satellite-carried-diff.mjs'
 const OTHER = 'check-satellite-contract-debt.mjs'
 
+/**
+ * The oracle for the manifest mutants, and the reason a mutant may name its own.
+ *
+ * Wave 10's four stub rows gave `scripts/check-satellite-migrations.mjs` a second subject on
+ * 2026-12-06, the two `lasagnaSatellite` keys a host reaches a satellite's artefacts through, and
+ * the rules behind them were watched failing by a plant run from a scratchpad. A plant watched once
+ * is a plant nobody will run again, which is what a campaign is for, and the user's standing
+ * instruction for this wave sends every new rule's mutant HERE rather than to a campaign of its
+ * own. So a mutant carries an `oracle` when the rule it falsifies is not the carry gate's, and the
+ * reports name the oracle that judged rather than assuming one.
+ */
+const MIGRATIONS = 'check-satellite-migrations.mjs'
+
+/**
+ * AND `rules none` IS CORRECT FOR THAT ORACLE RATHER THAN A MISSING READING. `rulesFired` reads
+ * `rule N:` out of the oracle's own output, which is how the carry gate reports, and
+ * `check-satellite-migrations.mjs` numbers nothing: it prints one sentence per problem, keyed by the
+ * package. So for mutants 18 to 21 the line says `rules none` and the death is proved by the
+ * `expect` string being present in that output, which is the stronger half of the test in every
+ * case and the only half here.
+ */
+
 const F = {
   ledger: 'design/sol-build/satellite-carry-ledger.json',
+  // The three manifests, which mutants 18 to 21 edit. They are in this map and not beside it so
+  // `restoreAll` covers them: a campaign that mutates a package.json and dies without restoring it
+  // leaves a published package pointing at the wrong artefacts, which is worse than any mutant.
+  metricsPkg: 'packages/metrics/package.json',
+  quotasPkg: 'packages/quotas/package.json',
+  compliancePkg: 'packages/compliance/package.json',
   metrics: 'packages/metrics/src/metrics_service.ts',
   keys: 'packages/quotas/src/keys.ts',
   rollup: 'packages/metrics/src/rollup.ts',
@@ -112,6 +140,53 @@ const F = {
 const NEW_FILE = 'packages/quotas/src/legacy_keys.ts'
 
 const MUTANTS = [
+  {
+    n: 18,
+    what: 'the stubs directory a manifest points at, dropped from the published files array',
+    file: F.metricsPkg,
+    oracle: MIGRATIONS,
+    from: `  "files": [
+    "build",
+    "stubs"
+  ],`,
+    to: `  "files": [
+    "build"
+  ],`,
+    expect: 'does not ship "stubs"',
+    why: "THE ONE A REPOSITORY CANNOT FEEL, which is why it is first of the four. Every path stays exactly where it is in the worktree, every other gate is green, the stubs still render and still compile, and the package a host installs has no stubs/ in it at all, so publishSatellite finds an empty directory and the configure run reports success. The edit is also the likeliest of the four in practice: a files array is edited when somebody adds an entry point, not when somebody adds a stub",
+  },
+  {
+    n: 19,
+    what: 'the migrations key removed while the stubs stay in the package',
+    file: F.quotasPkg,
+    oracle: MIGRATIONS,
+    from: `    "migrations": "stubs/migrations",
+`,
+    to: '',
+    expect: 'declares no migrations key',
+    why: "the silent direction, and the only one of the four that no rule ABOUT a declared key could reach: with the key gone there is nothing to judge, so the artefact is in the package and the manifest says nothing about it. That is the state the compliance satellite's ./commands entry was in from 65f7d94 until 2026-12-06. The rule therefore reads the DISK for the conventional directory rather than the manifest, which is the only way the absence is visible at all",
+  },
+  {
+    n: 20,
+    what: 'the commands key removed from a package that publishes a ./commands entry',
+    file: F.compliancePkg,
+    oracle: MIGRATIONS,
+    from: `    "provider": "@adonisjs-lasagna/compliance/provider",
+    "commands": "@adonisjs-lasagna/compliance/commands"`,
+    to: '    "provider": "@adonisjs-lasagna/compliance/provider"',
+    expect: 'declares no commands subpath',
+    why: "the defect this rule was written from, reproduced exactly. The entry, its api-extractor config, its golden, its loader and its commands.json all stay: what goes is the one line that tells sol's configure to write the loader into a host's adonisrc.ts, so every gate about the ENTRY is green and no command a host can run reaches the package. It sat in the tree for six commits",
+  },
+  {
+    n: 21,
+    what: 'the commands key pointed at a subpath the package does not publish',
+    file: F.compliancePkg,
+    oracle: MIGRATIONS,
+    from: '    "commands": "@adonisjs-lasagna/compliance/commands"',
+    to: '    "commands": "@adonisjs-lasagna/compliance/ace"',
+    expect: 'publishes no "./ace" entry',
+    why: "the other direction of the same rule, and it is not symmetry for its own sake: a key naming a subpath the exports map does not carry writes a specifier into the host's adonisrc.ts that fails to resolve at its first ace run, which is a boot failure in the host rather than a missing feature. A rule that only asked whether the key EXISTS would read this as wired",
+  },
   {
     n: 1,
     what: 'a name the census KEEPS, renamed in the satellite',
@@ -232,8 +307,24 @@ const MUTANTS = [
     n: 13,
     what: 'an INVENTED pair on the carried row, equal on both sides',
     file: F.ledger,
-    from: '    "rewrites": []',
-    to: '    "rewrites": [["\'./plant-mutant-13.js\'", "\'./plant-mutant-13.js\'"]]',
+    // THE ANCHOR CARRIES ITS ROW'S KEY, and it did not until 2026-12-06, when this campaign's own
+    // occurrence check refused the plant: `    "rewrites": []` was unique while `src/rollup.ts` was
+    // the only `carried` row with no pairs, and the three compliance controls landed hours later
+    // with one of them recording none either. The campaign reported "2 occurrence(s) of its target"
+    // and planted nothing, which is the one direction this file had to get right, because a plant
+    // anchored on an ambiguous string edits whichever occurrence comes first and then reports a
+    // kill for the wrong row. The row key makes it unique for as long as there is one
+    // `src/rollup.ts`, which is for ever.
+    from: `  "src/rollup.ts": {
+    "to": "packages/metrics/src/rollup.ts",
+    "frozenBlob": "db260abbef4c2e2e1a75c5e50a5faf942e1e9ba1",
+    "verdict": "carried",
+    "rewrites": []`,
+    to: `  "src/rollup.ts": {
+    "to": "packages/metrics/src/rollup.ts",
+    "frozenBlob": "db260abbef4c2e2e1a75c5e50a5faf942e1e9ba1",
+    "verdict": "carried",
+    "rewrites": [["'./plant-mutant-13.js'", "'./plant-mutant-13.js'"]]`,
     expect: 'pair 0 has equal sides, so it records an edit that never happened',
     why: "rule 6 with a landed row underneath it at last, and the reason it needs its own rule is that EVERY OTHER RULE IS GREEN OVER THIS EDIT. Reversing a pair whose sides are equal is a no-op, so rule 1 still reaches the frozen blob; blanking the strings leaves both sides identical, so rule 4 still reads the row as carried; and the replacement is 24 characters against a 4518-character body, so the restatement clause does not fire either. What the pair does is tell a reader that an edit was made and reversed, which is a claim nothing but this rule can contradict. It is deliberately NOT a rule-6 kill with a specifier that moved, because this tree has no such row yet: the first row whose specifier moves is what gives rule 6 a subject in the wider sense, and this mutant proves the predicate is reachable on the row that exists",
   },
@@ -371,7 +462,7 @@ const findings = []
 let alive = 0
 let skipped = 0
 console.log(
-  `kill-satellite-carry-mutants: ${selected.length} mutant(s), oracle = ${GATE}${corpus ? ` with --corpus ${corpus}` : ' with NO corpus, so rule 7 is NOT RUN'}, second opinion = ${OTHER}`
+  `kill-satellite-carry-mutants: ${selected.length} mutant(s), default oracle = ${GATE}${corpus ? ` with --corpus ${corpus}` : ' with NO corpus, so rule 7 is NOT RUN'}, second opinion = ${OTHER}, and ${selected.filter((m) => m.oracle).length} mutant(s) naming their own oracle`
 )
 for (const m of selected) {
   if (m.needsCorpus && !corpus) {
@@ -386,7 +477,8 @@ for (const m of selected) {
     continue
   }
 
-  const gate = runGate(GATE)
+  const oracle = m.oracle ?? GATE
+  const gate = runGate(oracle)
   const other = runGate(OTHER)
   restoreAll()
   const fired = rulesFired(gate.text)
@@ -394,11 +486,11 @@ for (const m of selected) {
   if (m.nullArm) {
     const ok = !gate.red && !other.red
     console.log(
-      `  null  mutant ${m.n}  ${ok ? 'GREEN' : 'RED'}  (${GATE} ${gate.red ? `RED, rules ${fired.join(', ')}` : 'green'}; ${OTHER} ${other.red ? 'RED' : 'green'}) ${m.what}`
+      `  null  mutant ${m.n}  ${ok ? 'GREEN' : 'RED'}  (${oracle} ${gate.red ? `RED, rules ${fired.join(', ')}` : 'green'}; ${OTHER} ${other.red ? 'RED' : 'green'}) ${m.what}`
     )
     if (!ok)
       findings.push(
-        `the null mutant went red (${GATE} ${gate.red ? `red on rules ${fired.join(', ')}` : 'green'}; ${OTHER} ${other.red ? 'red' : 'green'})`
+        `the null mutant went red (${oracle} ${gate.red ? `red on rules ${fired.join(', ')}` : 'green'}; ${OTHER} ${other.red ? 'red' : 'green'})`
       )
     continue
   }
@@ -406,15 +498,15 @@ for (const m of selected) {
   const named = gate.text.includes(m.expect)
   const ok = gate.red && named
   console.log(
-    `  ${ok ? 'dead ' : 'ALIVE'} mutant ${m.n}  (${GATE} ${gate.red ? 'red' : 'GREEN'}, rules ${fired.join(', ') || 'none'}; ${OTHER} ${other.red ? 'red too' : 'green'}) ${m.what}`
+    `  ${ok ? 'dead ' : 'ALIVE'} mutant ${m.n}  (${oracle} ${gate.red ? 'red' : 'GREEN'}, rules ${fired.join(', ') || 'none'}; ${OTHER} ${other.red ? 'red too' : 'green'}) ${m.what}`
   )
   if (!gate.red) {
     alive += 1
-    findings.push(`mutant ${m.n} SURVIVED ${GATE}: ${m.what}. Expected "${m.expect}"`)
+    findings.push(`mutant ${m.n} SURVIVED ${oracle}: ${m.what}. Expected "${m.expect}"`)
   } else if (!named) {
     alive += 1
     findings.push(
-      `mutant ${m.n} reddened ${GATE} but NOT by its own rule: expected "${m.expect}", rules that fired were ${fired.join(', ') || 'none'}. A death by a wider rule is not this mutant's evidence`
+      `mutant ${m.n} reddened ${oracle} but NOT by its own rule: expected "${m.expect}", rules that fired were ${fired.join(', ') || 'none'}. A death by a wider rule is not this mutant's evidence`
     )
   }
   if (other.red)
