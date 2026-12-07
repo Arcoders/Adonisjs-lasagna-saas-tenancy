@@ -242,6 +242,25 @@ here so the decision is visible before somebody meets it, and not so that it is 
 divergence that does not exist and sends a reader looking for one, which is rule 6 of the same gate
 applied to a different artefact: the invented pair and the invented exception are the same mistake.
 
+**THE SECOND DIVERGENCE CLASS ARRIVED WITH THE FOUR STUB ROWS ON 2026-12-06, AND IT IS RULE 1's OWN
+STATED REASON BEING FALSE OF A SATELLITE.** Rule 1 above keeps a stub's whole path "because what
+reads a stub is `configure.ts`, by that path". That is true of sol, whose own
+`packages/sol/src/configure.ts` names each stub it publishes, and it is false of a satellite: sol's
+configure hands an installed satellite to `publishSatellite`, which publishes
+`(await readdir(dir)).sort()`, so for these rows the file NAME is the run order. Rule 5 of
+`scripts/check-stubs-render.mjs` refuses a satellite stub with no ordinal prefix for exactly that
+reason, and it reported all four the moment the two `lasagnaSatellite.migrations` keys landed, which
+is what made the rule's subject real. So the four landed as `0001_` to `0003_` in `metrics` and
+`0001_` in `quotas`, each row declaring its `layoutWhy` with the order it claims and why. The
+ordering WITHIN a package is the part no rule over a path can derive, which is the same shape as the
+absorbed row above: the derivation answers where a file goes and not what position it takes among
+its siblings.
+
+What this costs is honest and small: rule 1 now has one row of the eight stub rows landing where it
+says and four landing one segment longer. Amending rule 1 to derive the prefix was measured and
+refused, because the ordinal is a decision per package and a derivation that invented one would put
+a `create` after an `alter` on the first satellite that departs both.
+
 ## G. What it costs, measured
 
 - **Two published entries and two goldens**, `metrics/./commands` and `compliance/./commands`, taking
@@ -254,6 +273,27 @@ applied to a different artefact: the invented pair and the invented exception ar
   its current 14 sol stubs and 12 AI ones. Its rule 4 COMPILES every rendered migration and found
   three shipped defects the first time it ran, so the four satellite stubs are judged rather than
   merely copied.
+
+  **THE THREE HOOKS ARE NOT OWED, measured on 2026-12-06 when the four stubs landed, and what is
+  owed instead is three MANIFEST KEYS.** sol's own `configure` discovers every installed satellite
+  by reading its `package.json#lasagnaSatellite`, and `packages/sol/src/configure.ts:343` calls
+  `publishSatellite` with that manifest's `migrations` directory and `:352` calls
+  `registerSatelliteInRcFile`, which writes the manifest's `provider` and `commands` into the host's
+  `adonisrc.ts`. So a satellite needs a `configure.ts` of its own only to publish something the
+  manifest cannot describe, which is why the AI satellite has one: it publishes a regulatory-profile
+  config and a model catalog the host then owns. The three satellites here publish migrations and
+  nothing else, so the manifest is the whole route. The widening of `check-stubs-render.mjs` was
+  owed and is one row per package in `PACKAGE_FLOORS`, which its own rule 0 demanded the hour the
+  two directories appeared.
+
+  **AND THE KEYS BEING ABSENT IS SILENT IN BOTH DIRECTIONS**, which is why
+  `scripts/check-satellite-migrations.mjs` gained the rules rather than this record gaining a
+  sentence. `publishSatellite` returns an empty result for a satellite with no `migrations` key and
+  the configure run reports success; `registerSatelliteInRcFile` writes a provider and says nothing
+  about commands it was not told about; and a `files` array that does not ship `stubs` publishes a
+  tarball where the manifest points at a directory the host does not have, which no gate in a
+  repository can feel because the directory is right here. The compliance satellite was in the
+  second of those three states from `65f7d94` until this commit.
 - **One file moved**, with its barrel, its spec and its ledger row, and no golden byte changed.
 - **An owner map per package that gains a second source-owning entry**, which this record did not
   name in its first draft and `20-execution.md`'s wave 10 has required since 2026-10-01 by

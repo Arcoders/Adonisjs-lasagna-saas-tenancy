@@ -73,6 +73,12 @@ export const PACKAGE_FLOORS = {
   sol: SUBJECT_FLOOR,
   // Nine migrations, the regulatory-profile config and the model-catalog model.
   ai: 11,
+  // Wave 10's three metrics stubs and one quotas stub, which joined on 2026-12-06. Rule 0 is what
+  // put these rows here rather than a memory: creating the two directories turned it RED in the
+  // same run that rendered all four, which is a floor map holding its subject in both directions
+  // and is the half this gate did not have before 2026-11-19.
+  metrics: 3,
+  quotas: 1,
 }
 
 /** Rule 0's subject: the workspace packages that have a `stubs/` directory at all. */
@@ -663,18 +669,29 @@ async function selfTest() {
   // is the same shape as the two self-tests finding 16 of the round of 2026-11-05 caught, in the
   // file whose own subject is stubs nobody executes.
   // ---- Rule 0 and rule 5, both pure over an injected list --------------------------------------
-  say('0 the floor map and a matching disk agree', checkFloorMapCovers(['ai', 'sol']).length === 0)
+  // THESE THREE PASS THEIR OWN MAP AND THAT IS NOT TIDINESS, it is the defect wave 8 measured in
+  // `check-record-closing-round.mjs`, where fixtures defaulting to a real list had been failing 29
+  // of 37 cases for three days while the real run stayed green. All three of these defaulted to
+  // `PACKAGE_FLOORS` and went red the moment wave 10 added `metrics` and `quotas` to it on
+  // 2026-12-06, which is the same thing happening again in the same way: a self-test whose fixture
+  // reads production data tests the data and not the predicate. The real map against the real disk
+  // is held by the `real:` case further down, which is where that question belongs.
+  const FIXTURE_FLOORS = { ai: 1, sol: 1 }
+  say(
+    '0 the floor map and a matching disk agree',
+    checkFloorMapCovers(['ai', 'sol'], FIXTURE_FLOORS).length === 0
+  )
   say(
     '0 a package with stubs and no row is a finding naming it',
     (() => {
-      const problems = checkFloorMapCovers(['ai', 'quotas', 'sol'])
+      const problems = checkFloorMapCovers(['ai', 'quotas', 'sol'], FIXTURE_FLOORS)
       return problems.length === 1 && problems[0].includes('packages/quotas')
     })()
   )
   say(
     '0 a row whose package lost its stubs is a finding too, so the map only shrinks deliberately',
     (() => {
-      const problems = checkFloorMapCovers(['sol'])
+      const problems = checkFloorMapCovers(['sol'], FIXTURE_FLOORS)
       return problems.length === 1 && problems[0].includes('judges nothing')
     })()
   )

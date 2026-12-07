@@ -27,7 +27,8 @@
     "node": ">=24.2.0"
   },
   "files": [
-    "build"
+    "build",
+    "stubs"
   ],
   "exports": {
     ".": {
@@ -48,6 +49,7 @@
     "name": "metrics",
     "satelliteApi": 1,
     "pluginApiVersion": 1,
+    "migrations": "stubs/migrations",
     "provider": "@adonisjs-lasagna/metrics/provider"
   },
   "scripts": {

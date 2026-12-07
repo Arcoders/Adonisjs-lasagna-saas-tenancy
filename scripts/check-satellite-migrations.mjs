@@ -14,6 +14,26 @@
 // agree, pre-build: (a) the source dir exists and holds >=1 .ts migration, (b)
 // the tsconfig `include` covers it, (c) the declared output path is that dir's
 // tsc output (outDir/rootDir mapping). Linear I/O over a handful of manifests.
+//
+// WAVE 10 GAVE IT A SECOND SUBJECT, ON 2026-12-06, AND THE SAME CLASS: an artefact a
+// satellite ships that a host never reaches. Two keys of the `lasagnaSatellite`
+// manifest are the whole route by which a host installs one, because sol's own
+// `configure` discovers an installed satellite, publishes `manifest.migrations`
+// and writes `manifest.provider` and `manifest.commands` into `adonisrc.ts`. So a
+// key that is missing is not a missing convenience, it is a published artefact with
+// no route: the stub never reaches the host's migrations directory, or the ace
+// commands never reach its rc file. Both failures are SILENT. `publishSatellite`
+// returns `{published: [], skipped: []}` for a satellite with no `migrations` key
+// and the configure run reports success; `registerSatelliteInRcFile` writes the
+// provider and says nothing about commands it was not told about.
+//
+// It was measured rather than imagined. `65f7d94` published the compliance
+// satellite's `./commands` entry with its api-extractor config, its golden, its
+// loader and its `commands.json`, and declared no `commands` key, so no host could
+// have run one of those commands. And the four stub rows of this wave arrive in two
+// packages whose `files` arrays said `["build"]`, which publishes a tarball with no
+// `stubs/` in it at all: the manifest would point at a directory that exists in the
+// repository and not in the package a host installs.
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
@@ -69,6 +89,86 @@ export function auditManifestMigrations(name, out, tsconfig, listTsFiles) {
   return problems
 }
 
+/**
+ * Audit one satellite's PUBLISHED artefacts against the two manifest keys a host reaches them
+ * through. Pure over its inputs for the reason the function above is: `listStubs(dir)` returns the
+ * file names under a package-relative directory, or `null` when it is missing, and `pkg` is the
+ * parsed package.json. Returns problem strings, empty when the wiring is whole.
+ *
+ * THE `files` HALF IS THE ONE A REPOSITORY CANNOT FEEL. Every path here exists in the worktree
+ * whatever `files` says, so the repository's own gates, this one included, pass over a package
+ * whose published tarball would ship none of it. That is why the check is on the key and not on
+ * the disk.
+ */
+export function auditPublishedArtefacts(name, pkg, listStubs) {
+  const problems = []
+  const manifest = pkg.lasagnaSatellite ?? {}
+  const files = Array.isArray(pkg.files) ? pkg.files : []
+  const exports = pkg.exports && typeof pkg.exports === 'object' ? pkg.exports : {}
+
+  if (manifest.migrations) {
+    const stubs = listStubs(manifest.migrations)
+    if (stubs === null) {
+      problems.push(
+        `${name}: lasagnaSatellite.migrations is "${manifest.migrations}" and that directory is missing, so publishSatellite finds nothing and reports success`
+      )
+    } else if (!stubs.some((f) => f.endsWith('.stub'))) {
+      problems.push(
+        `${name}: lasagnaSatellite.migrations is "${manifest.migrations}" and it holds no .stub file, so a configure run publishes zero migrations and says so as if that were the answer`
+      )
+    }
+    const root = manifest.migrations.split('/')[0]
+    const shipped = files.some((entry) => entry === root || entry.startsWith(`${root}/`))
+    if (!shipped) {
+      problems.push(
+        `${name}: lasagnaSatellite.migrations is "${manifest.migrations}" and package.json "files" does not ship "${root}", so the installed package has no stub for the manifest to point at. Add "${root}" to files`
+      )
+    }
+  }
+
+  // AND THE DIRECTION A DECLARED KEY CANNOT COVER, which is the one the compliance satellite was
+  // in for six commits: the artefact is in the package and the key is absent, so every rule above
+  // is silent. A satellite shipping stub migrations under the conventional directory and declaring
+  // no `migrations` key publishes nothing and reports success, which is the same silence from the
+  // other side.
+  const CONVENTIONAL_STUBS = 'stubs/migrations'
+  if (!manifest.migrations) {
+    const stubs = listStubs(CONVENTIONAL_STUBS)
+    if (stubs !== null && stubs.some((f) => f.endsWith('.stub'))) {
+      problems.push(
+        `${name}: ${CONVENTIONAL_STUBS}/ holds a .stub and lasagnaSatellite declares no migrations key, so a configure run publishes none of them and reports success`
+      )
+    }
+  }
+
+  // Both directions, because each one alone is a different lie. A published entry with no key is an
+  // artefact no host registers; a key with no entry hands addCommand a specifier that fails to
+  // resolve at the host's first ace run.
+  const hasEntry = Object.hasOwn(exports, './commands')
+  if (hasEntry && !manifest.commands) {
+    problems.push(
+      `${name}: exports publishes "./commands" and lasagnaSatellite declares no commands subpath, so sol's configure writes the provider into adonisrc.ts and never the commands loader. Nothing a host runs reaches those commands`
+    )
+  }
+  if (manifest.commands) {
+    const prefix = `${pkg.name}/`
+    if (!manifest.commands.startsWith(prefix)) {
+      problems.push(
+        `${name}: lasagnaSatellite.commands is "${manifest.commands}", which is not a subpath of ${pkg.name}`
+      )
+    } else {
+      const subpath = `./${manifest.commands.slice(prefix.length)}`
+      if (!Object.hasOwn(exports, subpath)) {
+        problems.push(
+          `${name}: lasagnaSatellite.commands is "${manifest.commands}" and this package publishes no "${subpath}" entry, so adonisrc.ts would carry a specifier that does not resolve`
+        )
+      }
+    }
+  }
+
+  return problems
+}
+
 function run() {
   // `:(glob)` AND NOT A BARE PATHSPEC, because git's default wildcard CROSSES a slash. Written
   // without the magic, `packages/*/package.json` matched
@@ -89,8 +189,19 @@ function run() {
 
   const problems = []
   let checked = 0
+  let audited = 0
   for (const rel of pkgFiles) {
     const pkg = JSON.parse(readFileSync(join(repoRoot, rel), 'utf8'))
+    const pkgRoot = join(repoRoot, dirname(rel))
+    if (pkg.lasagnaSatellite) {
+      audited++
+      problems.push(
+        ...auditPublishedArtefacts(pkg.lasagnaSatellite.name ?? pkg.name, pkg, (dir) => {
+          const abs = join(pkgRoot, dir)
+          return existsSync(abs) ? readdirSync(abs) : null
+        })
+      )
+    }
     const out = pkg.lasagnaSatellite?.perTenantMigrations
     if (!out) continue
     checked++
@@ -117,13 +228,14 @@ function run() {
 
   if (problems.length > 0) {
     console.error(
-      `check-satellite-migrations: ${problems.length} per-tenant-migration wiring problem(s):\n  ` +
+      `check-satellite-migrations: ${problems.length} satellite wiring problem(s):\n  ` +
         problems.join('\n  ')
     )
     process.exit(1)
   }
   console.log(
-    `check-satellite-migrations: OK (${checked} satellite(s) with per-tenant migrations wired correctly).`
+    `check-satellite-migrations: OK (${audited} satellite manifest(s) audited for published artefacts, ` +
+      `${checked} of them with per-tenant migrations wired correctly).`
   )
 }
 

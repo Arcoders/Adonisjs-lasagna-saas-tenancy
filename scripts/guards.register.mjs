@@ -1560,6 +1560,15 @@ export const REGISTER = [
     // satellite declares `perTenantMigrations` and ships two runnable per-tenant migrations, where
     // the other three satellites declare none.
     //
+    // WAVE 10 GAVE IT A SECOND SUBJECT on 2026-12-06, over every package carrying a
+    // `lasagnaSatellite` manifest rather than only the one declaring `perTenantMigrations`: the two
+    // manifest keys a host reaches a satellite's artefacts through, `migrations` and `commands`,
+    // held in both directions along with the `files` array that decides whether the stubs are in
+    // the published tarball at all. It landed with a measured subject rather than an empty one:
+    // `65f7d94` published the compliance satellite's `./commands` entry and declared no `commands`
+    // key, so nothing told a host to register it, and four plants reddened the gate with their own
+    // message before the keys were written.
+    //
     // ITS FIRST RUN HERE DIED, and the defect was its own corpus. It asked git for
     // `packages/*/package.json` with no pathspec magic, and git's wildcard CROSSES a slash, so it
     // matched `packages/sol/tests/fixtures/satellite_exports/exports_default/package.json`, a

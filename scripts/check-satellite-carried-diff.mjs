@@ -243,7 +243,7 @@ const FROZEN_PACKAGE = 'packages/core'
  * first `rewritten` rows of this carry, 47 with the retention control a hand wrote, and it is 45
  * since the two quotas events landed on 2026-12-06.
  */
-const PENDING_CEILING = 45
+const PENDING_CEILING = 41
 
 const VERDICTS = ['carried', 'rewritten', 'reimplemented', 'pending']
 const BODY_VERDICTS = ['carried', 'rewritten', 'reimplemented']
@@ -262,7 +262,17 @@ const REASONS = {
   split: 'the module keeps one destination and the rest moves, as the row states',
   'string-paths': 'a frozen path written as a string moves with its file or leaves with it',
   're-exports': 'a re-export the satellite entry does not publish, dropped, because the barrel publishes',
-  'kernel-api': "a frozen reach into the kernel's internals becomes a call on sol's published surface, which changes the shape and not only the specifier",
+  // THE SECOND CLAUSE ARRIVED WITH THE FOUR STUB ROWS, on 2026-12-06, and it is the gloss widening
+  // rather than the vocabulary. The test is the SECOND half of this sentence and it fitted those
+  // four exactly: each hard-coded `withSchema('backoffice')` where sol publishes
+  // `backofficeSchemaName` as the host's decision, and the repair is `getConfig()` from sol's root
+  // entry, which changes the shape. What did not fit is the first half, because those bodies reached
+  // nothing at all. The alternative was a tenth word for the eight stub rows of the 62 and it was
+  // refused: all eight end in the same place, a call on sol's published surface, and splitting one
+  // reason by what the frozen body happened to do instead is a vocabulary that grows with its
+  // corpus. The user's direction on 2026-12-06 for MFT-07 was the same, a clause and not a word.
+  'kernel-api':
+    "a frozen reach into the kernel's internals, or a value the frozen body hard-coded that sol publishes as the host's decision, becomes a call on sol's published surface, which changes the shape and not only the specifier",
   // THE SECOND CLAUSE ARRIVED WITH THE FIRST TWO ROWS TO USE THIS WORD, on 2026-12-06, and it is a
   // widening of the gloss rather than of the vocabulary. The word was written for the house voice,
   // which is where ten of the 62 rows were expected to need it. What the two metrics event rows

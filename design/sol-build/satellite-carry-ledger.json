@@ -414,19 +414,104 @@
     "verdict": "pending"
   },
   "stubs/migrations/create_tenant_custom_metrics_table.stub": {
-    "verdict": "pending"
+    "to": "packages/metrics/stubs/migrations/0002_create_tenant_custom_metrics_table.stub",
+    "frozenBlob": "962f4724cbe3b0b0035bf35bb73c0aed9ce090b0",
+    "verdict": "rewritten",
+    "why": [
+      "kernel-api"
+    ],
+    "rewrites": [
+      [
+        "import { BaseSchema } from '@adonisjs/lucid/schema'",
+        "import { BaseSchema } from '@adonisjs/lucid/schema'\nimport { getConfig } from '@adonisjs-lasagna/sol'"
+      ],
+      [
+        "    this.schema.withSchema('backoffice').createTable(this.tableName, (table) => {",
+        "    const schema = getConfig().backofficeSchemaName\n    this.schema.withSchema(schema).createTable(this.tableName, (table) => {"
+      ],
+      [
+        "    this.schema.withSchema('backoffice').dropTable(this.tableName)",
+        "    const schema = getConfig().backofficeSchemaName\n    this.schema.withSchema(schema).dropTable(this.tableName)"
+      ]
+    ],
+    "layoutWhy": "The ordinal prefix is this wave's one divergence class over a stub, and it is forced by a gate rather than chosen: a satellite's stubs are published by `publishSatellite` as `(await readdir(dir)).sort()`, so the file name IS the run order, and rule 5 of `scripts/check-stubs-render.mjs` refuses a satellite stub with no ordinal. The layout's rule 1 keeps a stub's whole path on the stated reason that `configure.ts` reads it by that path, which is true of sol, whose own configure names each stub, and false here. The order within a package is a decision no rule over a path can derive, which is why it is declared: the host-defined counters come after the built-in ones, which is the order the two flush paths landed in."
   },
   "stubs/migrations/create_tenant_feature_flags_table.stub": {
     "verdict": "pending"
   },
   "stubs/migrations/create_tenant_metrics_monthly_table.stub": {
-    "verdict": "pending"
+    "to": "packages/metrics/stubs/migrations/0003_create_tenant_metrics_monthly_table.stub",
+    "frozenBlob": "bd5912a3bb050e8fa5d7ff2f9f896bf352929621",
+    "verdict": "rewritten",
+    "why": [
+      "kernel-api"
+    ],
+    "rewrites": [
+      [
+        "import { BaseSchema } from '@adonisjs/lucid/schema'",
+        "import { BaseSchema } from '@adonisjs/lucid/schema'\nimport { getConfig } from '@adonisjs-lasagna/sol'"
+      ],
+      [
+        "    this.schema.withSchema('backoffice').createTable(this.tableName, (table) => {",
+        "    const schema = getConfig().backofficeSchemaName\n    this.schema.withSchema(schema).createTable(this.tableName, (table) => {"
+      ],
+      [
+        "    this.schema.withSchema('backoffice').dropTable(this.tableName)",
+        "    const schema = getConfig().backofficeSchemaName\n    this.schema.withSchema(schema).dropTable(this.tableName)"
+      ]
+    ],
+    "layoutWhy": "The ordinal prefix is this wave's one divergence class over a stub, and it is forced by a gate rather than chosen: a satellite's stubs are published by `publishSatellite` as `(await readdir(dir)).sort()`, so the file name IS the run order, and rule 5 of `scripts/check-stubs-render.mjs` refuses a satellite stub with no ordinal. The layout's rule 1 keeps a stub's whole path on the stated reason that `configure.ts` reads it by that path, which is true of sol, whose own configure names each stub, and false here. The order within a package is a decision no rule over a path can derive, which is why it is declared: the monthly rollup is derived from the daily table and is therefore last of the three."
   },
   "stubs/migrations/create_tenant_metrics_table.stub": {
-    "verdict": "pending"
+    "to": "packages/metrics/stubs/migrations/0001_create_tenant_metrics_table.stub",
+    "frozenBlob": "5da7445b247b3bf68327940a6ea263190f6f832e",
+    "verdict": "rewritten",
+    "why": [
+      "kernel-api"
+    ],
+    "rewrites": [
+      [
+        "import { BaseSchema } from '@adonisjs/lucid/schema'",
+        "import { BaseSchema } from '@adonisjs/lucid/schema'\nimport { getConfig } from '@adonisjs-lasagna/sol'"
+      ],
+      [
+        "    this.schema.withSchema('backoffice').createTable(this.tableName, (table) => {",
+        "    const schema = getConfig().backofficeSchemaName\n    this.schema.withSchema(schema).createTable(this.tableName, (table) => {"
+      ],
+      [
+        "    this.schema.withSchema('backoffice').dropTable(this.tableName)",
+        "    const schema = getConfig().backofficeSchemaName\n    this.schema.withSchema(schema).dropTable(this.tableName)"
+      ]
+    ],
+    "layoutWhy": "The ordinal prefix is this wave's one divergence class over a stub, and it is forced by a gate rather than chosen: a satellite's stubs are published by `publishSatellite` as `(await readdir(dir)).sort()`, so the file name IS the run order, and rule 5 of `scripts/check-stubs-render.mjs` refuses a satellite stub with no ordinal. The layout's rule 1 keeps a stub's whole path on the stated reason that `configure.ts` reads it by that path, which is true of sol, whose own configure names each stub, and false here. The order within a package is a decision no rule over a path can derive, which is why it is declared: the built-in daily counters are the base table the other two are read beside."
   },
   "stubs/migrations/create_tenant_plans_table.stub": {
-    "verdict": "pending"
+    "to": "packages/quotas/stubs/migrations/0001_create_tenant_plans_table.stub",
+    "frozenBlob": "37bc8d165e33d376fcc9372f4b1bf34d4ca043c1",
+    "verdict": "rewritten",
+    "why": [
+      "kernel-api",
+      "docblock-rewrite"
+    ],
+    "rewrites": [
+      [
+        "import { BaseSchema } from '@adonisjs/lucid/schema'",
+        "import { BaseSchema } from '@adonisjs/lucid/schema'\nimport { getConfig } from '@adonisjs-lasagna/sol'"
+      ],
+      [
+        "/**\n * Source-of-truth for \\`tenant → plan\\` assignments. Read by\n * \\`QuotaService.getAssignedPlan\\` (with BentoCache 60s) when\n * \\`config.plans.getPlan\\` is undefined.\n *\n * \\`expires_at\\` enables grace periods on downgrade (e.g. \"pro until X,\n * then defaultPlan\") — the resolver treats expired rows as missing.\n *\n * Note: this table is *populated* by the package (\\`assignPlan\\`) but the\n * source of plan **definitions** (limits) lives in \\`config.plans.definitions\\`.\n */",
+        "/**\n * The table a host creates to assign a plan per tenant, which is the storage-backed half of plan\n * resolution: the plan DEFINITIONS, meaning the limits, live in the host's own \\`plans.definitions\\`\n * config and only the assignment lives here.\n *\n * \\`expires_at\\` is what makes a grace period expressible, as in \"pro until X, then the default\n * plan\", and the resolver reads an expired row as no row at all rather than as an assignment to\n * nothing.\n *\n * NOTHING IN THIS TREE READS THIS TABLE YET, AND THE FROZEN DOCBLOCK NAMED THREE THINGS THAT ARE\n * NOT HERE. It said the table was read by \\`QuotaService.getAssignedPlan\\` behind a sixty-second\n * cache and populated by \\`assignPlan\\`: the landed \\`QuotaService\\` declares neither, and its\n * reader is \\`src/plan_storage.ts\\`, a pending row of wave 10 whose own frozen body probes for this\n * relation. It also named \\`config.plans\\`, which sol DELETED in \\`044cf63\\` precisely because its\n * \\`storage: 'auto'\\` mode probed for this table from a package the table was leaving;\n * \\`packages/quotas/src/types.ts\\` re-declares what landed and says there what it left out. So the\n * stub arrives before its reader on purpose, which is the order the layout decision of 2026-12-06\n * asks for: a model or a probe must never land with no table a host can create.\n */"
+      ],
+      [
+        "    this.schema.withSchema('backoffice').createTable(this.tableName, (table) => {",
+        "    const schema = getConfig().backofficeSchemaName\n    this.schema.withSchema(schema).createTable(this.tableName, (table) => {"
+      ],
+      [
+        "    this.schema.withSchema('backoffice').dropTable(this.tableName)",
+        "    const schema = getConfig().backofficeSchemaName\n    this.schema.withSchema(schema).dropTable(this.tableName)"
+      ]
+    ],
+    "layoutWhy": "The ordinal prefix is this wave's one divergence class over a stub, and it is forced by a gate rather than chosen: a satellite's stubs are published by `publishSatellite` as `(await readdir(dir)).sort()`, so the file name IS the run order, and rule 5 of `scripts/check-stubs-render.mjs` refuses a satellite stub with no ordinal. The layout's rule 1 keeps a stub's whole path on the stated reason that `configure.ts` reads it by that path, which is true of sol, whose own configure names each stub, and false here. The order within a package is a decision no rule over a path can derive, which is why it is declared: it is the only stub this package departs, so the ordinal reserves first place rather than ordering anything."
   },
   "stubs/migrations/create_tenant_webhook_deliveries_table.stub": {
     "verdict": "pending"

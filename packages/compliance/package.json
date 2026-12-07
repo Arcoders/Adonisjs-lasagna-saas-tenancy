@@ -53,7 +53,8 @@
     "name": "compliance",
     "satelliteApi": 1,
     "pluginApiVersion": 1,
-    "provider": "@adonisjs-lasagna/compliance/provider"
+    "provider": "@adonisjs-lasagna/compliance/provider",
+    "commands": "@adonisjs-lasagna/compliance/commands"
   },
   "scripts": {
     "build": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"require('fs').cpSync('src/commands/commands.json','build/src/commands/commands.json')\"",
