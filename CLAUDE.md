@@ -1594,6 +1594,14 @@ have no room to form, which is cheap on a first commit and expensive on a thousa
   2026-11-07 **backticks inside a `python -c` string were substituted as commands twice**, landing a
   guard-register entry and a code comment with words silently missing. That is the third pass in a row
   bitten by it. Write a `.py` or `.mjs` file, or use the editor.
+  **AND IT WAS PAID A FOURTH TIME ON 2026-12-09, in a `node -e` rather than a `python -c` and with the
+  damage landing where NO GATE READS.** The string was a commit message's cadence paragraph, the shell
+  substituted all fourteen backtick spans as commands, and the message reached `git commit` with every
+  command name silently missing while the tree it describes was correct. So the rule is about the
+  SHELL and not about a language, and the reason to follow it even for throwaway text is that a commit
+  message, a memory file and anything else outside the worktree has no `check-worktree-eol` and no
+  reviewer's diff behind it. The repair is `git commit --amend -F <file>` with the message written by
+  the editor, which is the same answer the rule already gives.
 - **A SCRIPT THAT EDITS A TRACKED FILE OPENS `'rb'` AND WRITES `'wb'`.** On 2026-12-02 two ledger
   edits went through `open(p, 'w', encoding='utf-8')`, which on Windows translates on the way out
   after the read translated on the way in: a file that was LF came back CRLF ENTIRE. `git diff`
