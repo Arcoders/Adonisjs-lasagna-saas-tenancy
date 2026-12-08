@@ -4,21 +4,54 @@
 
 ```ts
 
+import type { HttpContext } from '@adonisjs/core/http';
 import type { LimitOutcome } from '@adonisjs-lasagna/sol/metering';
 import type { MeteringRail } from '@adonisjs-lasagna/sol/metering';
+import type { NextFn } from '@adonisjs/core/types/http';
 import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering';
+import { RateLimitMiddleware } from '@adonisjs-lasagna/sol/middleware';
 import type { SettleOutcome } from '@adonisjs-lasagna/sol/metering';
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
 import type { UsageOutcome } from '@adonisjs-lasagna/sol/metering';
 
 // @public
+export function __setRateLimiterForTests(factory: (() => Limiter) | undefined): void;
+
+// @public
+export function __setRateLimitServiceResolverForTests(resolver: PlanResolverFactory | undefined): void;
+
+// @public
 export const DEFAULT_PLANS: PlansConfig;
+
+// @public
+export function enforceRateLimit(options?: EnforceRateLimitOptions): (ctx: HttpContext, next: NextFn) => Promise<any>;
+
+// @public
+export interface EnforceRateLimitOptions {
+    bypassInTestEnv?: boolean;
+    failOpen?: boolean;
+    prefix?: string;
+    windowSeconds?: number;
+}
+
+// @public (undocumented)
+export type Limiter = Pick<RateLimitMiddleware, 'handle'>;
 
 // @public
 export interface PlanDefinition {
     // (undocumented)
     limits: Record<string, number>;
+    rateLimit?: {
+        limit: number;
+        windowSeconds: number;
+    };
 }
+
+// @public (undocumented)
+export type PlanResolver = Pick<QuotaService, 'getPlanFor'>;
+
+// @public (undocumented)
+export type PlanResolverFactory = () => Promise<PlanResolver>;
 
 // @public
 export interface PlansConfig {
@@ -69,6 +102,10 @@ export interface QuotaResilience {
 export class QuotaService implements MeteringRail {
     constructor(seams: QuotaServiceSeams);
     getLimit(tenant: TenantModelContract, quota: string): Promise<LimitOutcome>;
+    getPlanFor(tenant: TenantModelContract): Promise<{
+        name: string;
+        plan: PlanDefinition;
+    }>;
     getUsage(tenant: TenantModelContract, quota: string): Promise<UsageOutcome>;
     release(reservation: QuotaReservation): Promise<number>;
     reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>;
@@ -77,6 +114,7 @@ export class QuotaService implements MeteringRail {
 
 // @public
 export interface QuotaServiceSeams {
+    readonly assignments?: (tenant: TenantModelContract) => Promise<string | undefined>;
     readonly now?: () => number;
     readonly onRefused?: (refusal: QuotaRefusal) => void | Promise<void>;
     readonly plans: () => PlansConfig | undefined;

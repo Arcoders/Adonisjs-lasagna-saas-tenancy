@@ -21,12 +21,34 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 /**
  * One plan's numeric allowances, keyed by quota name.
  *
- * `rateLimit` does NOT land here. The frozen definition carries it for the `enforceRateLimit`
- * middleware, which is a `departs` row of `CARRY-MANIFEST.md` naming this package and is wave
- * 10's, so a field here would be one no code reads.
+ * `rateLimit` LANDS WITH ITS READER AND NOT BEFORE IT, which is what the sentence this paragraph
+ * replaces was holding open: it read that the field did not land because the middleware that
+ * consumes it was a `departs` row of wave 10, so a field here would be one no code reads. That row
+ * is `src/middleware/enforce_rate_limit_middleware.ts` and it landed on 2026-12-08, which is what
+ * makes the field read rather than declared.
+ *
+ * `packages/sol/src/types/config.ts` carries the other half of the measurement in a comment of its
+ * own, and it is the reason this field is worth a paragraph rather than a line: the frozen
+ * `PlanDefinition.rateLimit` said the `enforceRateLimit()` middleware consumed it while sol's
+ * `middleware/rate_limit_middleware.ts` read `config.resilience.redis.rateLimit` and never a plan,
+ * so the field had no reader in the kernel at all and sol deleted the type with the block around
+ * it. Here it has exactly one reader, and that reader REFUSES the request naming this field when a
+ * routed plan omits it, which is the opposite of the shape sol deleted.
  */
 export interface PlanDefinition {
   limits: Record<string, number>
+  /**
+   * The plan's request ceiling, read by `enforceRateLimit()` and by nothing else. A plan that
+   * omits it is not routable through that middleware, which throws rather than serving the route
+   * unlimited, so an unlimited tier carries no `enforceRateLimit()` on its routes instead of
+   * declaring an infinite one.
+   */
+  rateLimit?: {
+    /** Requests admitted per window. */
+    limit: number
+    /** The rolling window, in seconds. */
+    windowSeconds: number
+  }
 }
 
 /**
@@ -38,8 +60,15 @@ export interface PlanDefinition {
  * probe depart to this package, and sol DELETED the whole block in `044cf63` precisely because a
  * host could set `'auto'`, typecheck clean, boot clean and get nothing. Re-declaring it here
  * before the table exists would rebuild that trap inside the package that caused it. So this
- * satellite has exactly one resolution mode, `getPlan` then `defaultPlan`, and it is not a mode
- * the host selects.
+ * satellite has exactly one resolution mode and it is not a mode the host selects.
+ *
+ * **THE MODE IS STILL NOT A FIELD AND THE RESOLUTION GAINED A SECOND SOURCE ON 2026-12-08**, which
+ * is the user's decision about `src/services/quota/plan_storage.ts` and is worth reading as a
+ * correction to the sentence above rather than a reversal of it. The order is the host's resolver,
+ * then the assignment table, then the declared default, and a host chooses between the first two by
+ * writing a `getPlan` or not writing one, which is a choice it cannot make incoherently. What does
+ * not exist is a field that says where assignments live while nothing reads it. See
+ * {@link QuotaServiceSeams.assignments}.
  *
  * `emitTracked` STAYS OUT NOW THAT THE EVENT HAS LANDED, which is a measurement rather than the
  * same omission. On 2026-11-11 this line read that the field was left out "with the `QuotaTracked`
@@ -140,6 +169,29 @@ export interface QuotaServiceSeams {
    * refusal is reported only by the exception the caller receives.
    */
   readonly onRefused?: (refusal: QuotaRefusal) => void | Promise<void>
+  /**
+   * How a tenant's ASSIGNED plan name is read, when the host declares no resolver of its own.
+   *
+   * THIS IS WHAT `src/services/quota/plan_storage.ts` BECAME, and the frozen module's whole subject
+   * is gone rather than carried: it answered a `storage` MODE, out of `'config-only'`,
+   * `'tenant_plans'` and an `'auto'` that probed `to_regclass` for the table and memoised the
+   * answer. Sol deleted that field in `044cf63` because a host could select a mode that silently did
+   * nothing, and this package refused to re-declare it. What is left once the mode goes is the READ
+   * the mode gated, and this is where it plugs in: the provider wires it over `TenantPlan` inside
+   * `withBackofficeRls`, which is the only route ISO-02 leaves open, and a spec gives it a function.
+   *
+   * THE PROBE IS NOT REPLACED BY ANYTHING AND THAT IS THE DECISION. The frozen probe existed because
+   * the kernel did not own the table; this package SHIPS it, in
+   * `stubs/migrations/0001_create_tenant_plans_table.stub`, so asking the catalog whether it is there
+   * is asking a question the package already answers. A host that ran `configure` and not
+   * `migration:run` gets the engine's own error naming the relation, which is louder than a silent
+   * fall back to the declared default and is the posture `getPlanFor` takes about a misspelt plan
+   * name one line below.
+   *
+   * ABSENT means config-only resolution, which is what every spec of this package gets and what a
+   * host whose `getPlan` answers for every tenant never notices.
+   */
+  readonly assignments?: (tenant: TenantModelContract) => Promise<string | undefined>
   /** The clock, injected so a spec can assert a hold's expiry score. */
   readonly now?: () => number
 }

@@ -69,6 +69,21 @@ case where an entry is forced, because a host hands `adonisrc.ts` a module to im
 `MFT-07`'s measured finding is that `export *` does not re-export a default binding, which all four
 command modules have.
 
+**AND THE FIRST MEASUREMENT IS WRONG TOO, FOUND THE DAY A MIDDLEWARE ROW LANDED, AND THE DECISION
+IS STILL RIGHT.** The clause above reads that `PluginSpec.middleware` wires a satellite's route
+middleware by DECLARATION so the host never imports it, which makes a `./middleware` entry surface
+nobody would reach. That seam takes a middleware and a plane scope out of
+`'tenant' | 'central' | 'universal'`, so what it wires is one middleware over a whole plane's
+routes. `enforce_rate_limit_middleware`, which landed on 2026-12-08, is a per-route FACTORY whose
+options shorten ONE route's window: `router.post('/api/upload', handler).use(enforceRateLimit({
+windowSeconds: 300 }))` is the shape its own docblock ships, and no declaration can carry a
+per-route argument. So the host DOES import it, through the package barrel, which the frozen
+monorepo also did for its sibling `enforceQuota` while leaving `enforceRateLimit` out of its root
+barrel by what looks like an oversight. The decision stands and its reason is now the other one: a
+second published entry buys nothing a barrel line does not, and `./commands` is forced because ace
+imports a module rather than a name. What the barrel line costs is one more row on the owner map's
+list in section G, and it is counted there.
+
 **THAT LAST CLAUSE IS THE WRONG REASON AND THE DECISION IS RIGHT ANYWAY, measured on 2026-12-06
 while the entry was being landed.** What a host hands `adonisrc.ts` is ace's LOADER, which sol
 publishes as `src/commands/main.ts` and the AI satellite as `src/boot/main.ts`, two byte-identical
@@ -326,6 +341,22 @@ a `create` after an `alter` on the first satellite that departs both.
   decision of 2026-09-22 withdraws and moving the module to the `src/unpublished/` that
   `24-layout.md` section 5 established and that these five placement rules do not derive, so each
   move owes a `layoutWhy` on its row or a sixth rule.
+
+  **AND THE COUNT IS SIX SINCE 2026-12-08, re-measured the same way rather than reasoned about.**
+  Four rows landed that day, `enforce_rate_limit_middleware`, `flusher`, `metrics_freshness_check`
+  and `plan_storage`, and three of them add a row to this list: `packages/metrics/src/flusher.ts`
+  and `packages/quotas/src/plan_storage.ts` sit directly in a directory `.` owns with no `export *`
+  line naming them, which is `rollup.ts`'s and `keys.ts`'s class exactly, and
+  `packages/quotas/src/index.ts` re-exports `./middleware/enforce_rate_limit_middleware.js`, which
+  is `compliance/src/index.ts:3`'s class one directory over. The fourth, `metrics_freshness_check`,
+  adds NOTHING, because rule 5 flattens it to `src/` and the barrel publishes it: a module the
+  layout puts where the entry already owns it is a module MFT-07 has no opinion about, which is the
+  cheapest evidence there is that these five rules and that scan are pulling the same way. The
+  measurement is `node` over copies of the three packages in a scratch tree with an
+  `entry-directories.json` written from each package's OWN `exports` keys; writing the map into the
+  real tree and deleting it afterwards is how a measurement becomes a commit nobody meant to make,
+  and giving a package a hypothetical `./commands` it does not publish turns rule 6 red over a
+  directory nobody claimed, which reads as a finding and is the measurer's own mistake.
 - **A gap in a guard's subject, named rather than left**: `scripts/check-model-declarations.mjs` is
   ISO-01's scan and its `PACKAGE_DEFAULT` is `packages/sol`, while no row in
   `scripts/guards.register.mjs` passes an argument to any guard. So the four models this layout places

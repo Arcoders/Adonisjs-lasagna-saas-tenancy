@@ -2,6 +2,7 @@ import { defineCapability, definePlugin } from '@adonisjs-lasagna/sol/plugin'
 import { METERING_CONTRACT_VERSION } from '@adonisjs-lasagna/sol/metering'
 import { QuotaService } from '../src/quota_service.js'
 import type { QuotaRedis } from '../src/types.js'
+import { readAssignedPlan } from '../src/plan_storage.js'
 // Imported for its side effect on the type graph and for nothing else: `src/types.ts` augments
 // sol's `SatelliteConfigRegistry` with the `plans` block, and that augmentation is what makes
 // `getConfig().plans` below typecheck. Without this import the augmentation would be a `declare
@@ -20,7 +21,9 @@ import type {} from '../src/types.js'
  *
  * Nothing in this module's body imports a service that touches `app.booted`. Both halves of the
  * wiring, the Redis client and sol's `ResilienceService`, are reached with a lazy `import()`
- * inside the factory.
+ * inside the factory. `src/plan_storage.ts` is the one static import past the kernel's own
+ * entries, and it is bare-safe for the same reason: its three imports, sol's root, its
+ * `/isolation` entry and the plan model, are all inside the function that performs the read.
  */
 export default definePlugin({
   name: 'quotas',
@@ -55,6 +58,7 @@ export default definePlugin({
         // Read on every call rather than captured once, so a config the host reloads is not cached
         // behind a binding that outlives it.
         plans: () => getConfig().plans,
+        assignments: readAssignedPlan,
       })
     })
   },

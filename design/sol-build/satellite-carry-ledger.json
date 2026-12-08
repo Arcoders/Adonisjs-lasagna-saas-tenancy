@@ -163,7 +163,41 @@
     "verdict": "pending"
   },
   "src/middleware/enforce_rate_limit_middleware.ts": {
-    "verdict": "pending"
+    "to": "packages/quotas/src/middleware/enforce_rate_limit_middleware.ts",
+    "frozenBlob": "c7d512601c30eedc8ebcaae7b26085804d3416fa",
+    "verdict": "rewritten",
+    "why": [
+      "doc-comment",
+      "docblock-rewrite",
+      "forced-export",
+      "kernel-api"
+    ],
+    "rewrites": [
+      [
+        "import RateLimitMiddleware from './rate_limit_middleware.js'",
+        "import { RateLimitMiddleware } from '@adonisjs-lasagna/sol/middleware'"
+      ],
+      [
+        "'../services/quota_service.js'",
+        "'../quota_service.js'"
+      ],
+      [
+        "type PlanResolver = Pick<QuotaService, 'getPlanFor'>\ntype PlanResolverFactory = () => Promise<PlanResolver>\ntype Limiter = Pick<RateLimitMiddleware, 'handle'>",
+        "export type PlanResolver = Pick<QuotaService, 'getPlanFor'>\nexport type PlanResolverFactory = () => Promise<PlanResolver>\nexport type Limiter = Pick<RateLimitMiddleware, 'handle'>"
+      ],
+      [
+        "'middleware from the route — unlimited tiers cannot use enforceRateLimit.'",
+        "'middleware from the route, since unlimited tiers cannot use enforceRateLimit.'"
+      ],
+      [
+        " * @example\n *   router.get('/api/expensive', handler).use(enforceRateLimit())\n *   router.post('/api/upload', handler).use(enforceRateLimit({ windowSeconds: 300 }))\n */",
+        " * @example\n * ```ts\n *   router.get('/api/expensive', handler).use(enforceRateLimit())\n *   router.post('/api/upload', handler).use(enforceRateLimit({ windowSeconds: 300 }))\n * ```\n */"
+      ],
+      [
+        "Not re-exported from the public barrel.",
+        "The package barrel star-exports this module, so this name IS published: MFT-07 admits only `export *` lines and a star carries every export."
+      ]
+    ]
   },
   "src/middleware/impersonation_middleware.ts": {
     "verdict": "pending"
@@ -505,7 +539,27 @@
     }
   },
   "src/services/quota/plan_storage.ts": {
-    "verdict": "pending"
+    "to": "packages/quotas/src/plan_storage.ts",
+    "frozenBlob": "e646300cc8e432f9b88b77f6e5c27d0579ebf37d",
+    "verdict": "reimplemented",
+    "why": "The frozen module's whole subject is a `storage` MODE, out of `'config-only'`, `'tenant_plans'` and an `'auto'` that probed `to_regclass` for the table and memoised the answer, and the mode is what sol DELETED in `044cf63`: a host could set `'auto'`, typecheck clean, boot clean and get nothing, which is this repository's R4 sitting on a published surface. The quotas satellite refused to re-declare the field when it landed on 2026-11-11 and said so in `src/types.ts`, and the user's decision of 2026-12-08 is that what lands is the READ the mode gated rather than the mode. So the probe is not replaced by anything: this package SHIPS `tenant_plans` in `stubs/migrations/0001_create_tenant_plans_table.stub`, so asking the catalog whether the table is there asks a question the package already answers, and a host that ran `configure` without `migration:run` gets the engine's own error naming the relation instead of a silent fall back to its default plan. What this module carries now is `readAssignedPlan`, the one route ISO-02 leaves open (`forTenant(scope, bound)` inside `withBackofficeRls`, because `TenantPlan.find` and `TenantPlan.query` are two of the twenty-two statics narrowed to `never`), plus `claimForAssignment`, the total decision over the two ways the claim can be wrong. The engine reaches it through the new `QuotaServiceSeams.assignments` seam, so plan resolution is the host's resolver, then the assignment table, then the declared default, and a host chooses between the first two by writing a `getPlan` or not writing one. Nothing of the frozen body survives a reversal, which is why this is `reimplemented` and not `rewritten`.",
+    "names": {
+      "kept": [],
+      "dropped": [
+        {
+          "name": "PlanStorageMode",
+          "because": "The mode vocabulary itself. Two of its three members name a storage this package does not choose between, and the third, the probe, is a question the package answers by shipping the migration. A type naming three modes where there is one order would be the published trap sol deleted, re-declared one package over."
+        },
+        {
+          "name": "resolveStorageMode",
+          "because": "The probe and its process-wide memo. Its whole body reads `getConfig().plans.storage`, which sol deleted in `044cf63`, and probes `to_regclass` for a relation this package's own stub creates. What replaced it is `readAssignedPlan`, which performs the read the mode gated and nothing else."
+        },
+        {
+          "name": "__resetPlanStorageProbe",
+          "because": "The test seam for the memo. With no latched probe state there is nothing to reset, and a seam that resets nothing is surface a spec would carry for a mechanism that no longer exists."
+        }
+      ]
+    }
   },
   "src/services/quota_service.ts": {
     "to": "packages/quotas/src/quota_service.ts",

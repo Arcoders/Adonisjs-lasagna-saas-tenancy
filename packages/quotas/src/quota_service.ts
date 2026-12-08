@@ -57,15 +57,18 @@ type QuotaNameAuthority =
  * Per-tenant usage quotas, with a reservation rail for work whose cost is not known until it is
  * done.
  *
- * ## The surface is the five methods and nothing else
+ * ## The surface is the five methods plus the one wave 10 brought a caller for
  *
- * `reserve`, `settle`, `release`, `getLimit` and `getUsage`, which is the measured demand: the
- * AI satellite declares three structural seams over exactly these, `CostQuotaRail`,
- * `CostBudgetQuota` and `StreamQuota`, and calls nothing else. `getPlanFor`, `assignPlan`,
- * `track`, `consume`, `check`, `setUsage`, `snapshot` and `reset` are the admin console's and
- * billing's, and they are wave 10's with the rest of the frozen engine's twelve rows. Plan
- * resolution is here because `getLimit` cannot answer without it, and it is PRIVATE, so this
- * package publishes nothing that no consumer in this tree calls.
+ * `reserve`, `settle`, `release`, `getLimit` and `getUsage` were the measured demand on
+ * 2026-11-11: the AI satellite declares three structural seams over exactly these,
+ * `CostQuotaRail`, `CostBudgetQuota` and `StreamQuota`, and calls nothing else. `getPlanFor` was
+ * PRIVATE on that measurement, as `#planFor`, on the stated reason that plan resolution is here
+ * only because `getLimit` cannot answer without it. **That reason expired on 2026-12-08 rather
+ * than being overruled**: `src/middleware/enforce_rate_limit_middleware.ts`, a `departs` row of
+ * this package, reads the resolved plan's `rateLimit` through `quota.getPlanFor(tenant)`, so the
+ * method now has a caller in this tree and the narrowing would have cost that row a protocol
+ * change for nothing. `assignPlan`, `track`, `consume`, `check`, `setUsage`, `snapshot` and
+ * `reset` stay out, and they are the admin console's and billing's.
  *
  * ## Why a reservation rail at all
  *
@@ -126,7 +129,7 @@ export class QuotaService implements MeteringRail {
    * decided not to enforce one, and the two answers are now different values.
    */
   async getLimit(tenant: TenantModelContract, quota: string): Promise<LimitOutcome> {
-    const { plan } = await this.#planFor(tenant)
+    const { plan } = await this.getPlanFor(tenant)
     const value = plan.limits[quota]
     if (typeof value === 'number' && Number.isFinite(value)) return { kind: 'limited', value }
 
@@ -490,18 +493,34 @@ export class QuotaService implements MeteringRail {
   }
 
   /**
-   * Resolve the tenant's plan: the host's resolver first, then the declared default.
+   * Resolve the tenant's plan: the host's resolver, then the assignment table, then the declared
+   * default.
    *
-   * THERE IS ONE RESOLUTION MODE AND THE HOST DOES NOT SELECT IT. The frozen engine had a
-   * `storage` field whose `'auto'` value probed for a `tenant_plans` table; that table departs
-   * to this package and has not landed, and sol deleted the whole block because a host could
-   * select a mode that silently did nothing. A named plan missing from `definitions` THROWS,
-   * because that is a host that configured quotas and got the name wrong, which is the one case
-   * where carrying on would enforce a limit nobody wrote.
+   * THERE IS STILL NO MODE AND THERE ARE NOW THREE SOURCES IN ONE ORDER, which is the user's
+   * decision of 2026-12-08 about `src/services/quota/plan_storage.ts` and is the paragraph that
+   * replaces this method's original one. The frozen engine had a `storage` field whose `'auto'`
+   * value probed `to_regclass` for a `tenant_plans` table and memoised the answer, and sol deleted
+   * the whole block in `044cf63` because a host could select a mode that silently did nothing. The
+   * MODE is what this package refuses to re-declare; the READ the mode gated is the part that was
+   * worth having, and it arrives as {@link QuotaServiceSeams.assignments} with no field for a host
+   * to get wrong. A host picks between the first two sources by writing a `getPlan` or not writing
+   * one.
+   *
+   * A named plan missing from `definitions` THROWS wherever the name came from, which now covers a
+   * name read out of the table as well as one a resolver returned: that is a host whose assignment
+   * rows and whose config have drifted apart, and carrying on would enforce a limit nobody wrote.
+   *
+   * IT IS PUBLIC SINCE 2026-12-08 AND IT WAS `#planFor` BEFORE THAT, which the class docblock
+   * argues above: the narrowing's stated reason was that nothing in this tree called it, and
+   * `enforceRateLimit()` does. The name is the FROZEN one, so the landed middleware's call site is
+   * byte-identical to the one the frozen monorepo wrote and the row records no pair for it.
    */
-  async #planFor(tenant: TenantModelContract): Promise<{ name: string; plan: PlanDefinition }> {
+  async getPlanFor(tenant: TenantModelContract): Promise<{ name: string; plan: PlanDefinition }> {
     const plans = this.#plans()
-    const resolved = (await plans.getPlan?.(tenant)) ?? plans.defaultPlan
+    const resolved =
+      (await plans.getPlan?.(tenant)) ??
+      (await this.#seams.assignments?.(tenant)) ??
+      plans.defaultPlan
     const plan = plans.definitions[resolved]
     if (!plan) {
       throw new Error(
@@ -516,12 +535,16 @@ export class QuotaService implements MeteringRail {
  * The default binding the frozen service declared, restored on 2026-12-06 with the other two, for
  * the reason recorded in `packages/compliance/src/compliance_report_service.ts`.
  *
- * The two pending rows that import it by default are `src/middleware/enforce_quota_middleware.ts`
- * and `src/middleware/enforce_rate_limit_middleware.ts`, and here the binding is the smaller half of
- * what they need by some distance. The frozen middleware speaks `consume` and `track`, while this
- * service speaks `reserve`, `settle` and `release`, and `consume` is a DECLARED DROP on the row's
- * own census. So those two rows are a change of protocol wearing a carry's clothes, and neither is
- * a `carried` row waiting on this line.
+ * The two rows that import it by default are `src/middleware/enforce_quota_middleware.ts` and
+ * `src/middleware/enforce_rate_limit_middleware.ts`, and until 2026-12-08 this paragraph said of
+ * BOTH that the binding is the smaller half of what they need and that each is a change of protocol
+ * wearing a carry's clothes. **That is true of one of the two and was never true of the other**,
+ * which is worth the correction because the two rows were costed together and are not alike.
+ * `enforce_quota_middleware.ts` speaks `consume` and `track`, while this service speaks `reserve`,
+ * `settle` and `release`, and `consume` is a DECLARED DROP on this row's own census, so it really is
+ * a protocol change and is still pending. `enforce_rate_limit_middleware.ts` speaks `getPlanFor` and
+ * nothing else, which this service had under a private name, so it landed on 2026-12-08 against this
+ * binding with the method made public and no protocol moved.
  *
  * The barrel reaches this module with `export *`, which does not re-export a default, so no
  * published surface moves.
