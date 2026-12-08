@@ -74,12 +74,15 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**THE STATE OF THE BUILD, 2026-12-08. WAVE 10 IS OPEN AT `3e558b1` WITH SIXTEEN COMMITS, OF WHICH
-NINE LAND ROWS, AND `PENDING_CEILING` IS 33.** The three packages that exist have EIGHT rows left,
-compliance 4, metrics 3 and quotas 1, and none of the eight is mechanical. The paragraphs below are
-the wave commit by commit and their numbers are each that commit's; the instrument is
+**THE STATE OF THE BUILD, 2026-12-09. WAVE 10 IS OPEN WITH EIGHTEEN COMMITS, OF WHICH TEN LAND ROWS,
+AND `PENDING_CEILING` IS 31.** The three packages that exist have SIX rows left, compliance 4, metrics
+1 (`track_metrics_middleware`, a demand the frozen consumers measure badly) and quotas 1
+(`enforce_quota_middleware`, a change of PROTOCOL), and none of the six is mechanical. The reason
+vocabulary has ELEVEN words since 2026-12-09. The paragraphs below are the wave commit by commit and
+their numbers are each that commit's; the instrument is
 `node scripts/check-satellite-carried-diff.mjs`, which prints the split on every run, and the last
-four rows are in `project_sol_wave10_four_rows`. Nothing is pushed and this repository has no remote.
+four rows before these two are in `project_sol_wave10_four_rows`. Nothing is pushed and this
+repository has no remote.
 
 **THE FIRST COMMIT IS AN INSTRUMENT RATHER
 THAN A ROW, BECAUSE SEVEN OF ITS 62 ROWS HAD ALREADY MOVED AND NOTHING RECORDED IT.** Read
@@ -227,6 +230,37 @@ existed elsewhere in the file, `String.replace` with a string needle takes the f
 the inverse edit rewrote the wrong site. A plant's RESTORE needle has to be unique too, checked
 against the planted body before the suite runs, which is `9f535c1`'s ambiguous anchor arriving from
 the other side.
+
+**AND ITS SEVENTEENTH AND EIGHTEENTH COMMITS ARE `9e0d84c` AND THE METRICS `./commands` ENTRY, TWO
+ROWS AND THE ELEVENTH REASON WORD, AND THE CEILING IS 31.** The three packages have SIX rows left,
+compliance 4, metrics 1 and quotas 1. The first of the two lands no row at all and is the piece the
+two command rows waited on: `MetricsService.recomputeMonthlyRollup` and `src/rollup_runner.ts`, the
+executor `src/rollup.ts` has described since it landed byte-identical with no caller. It is a
+COMPOSITION of the two decisions of 2026-12-08 rather than a third one, and the split is forced
+rather than chosen: the discovery read is cross-tenant, because a claim is opened FOR a tenant and
+ISO-13's policy shows a claim one tenant's rows, so it goes through `runAsPlatform({ system })` with
+`shared-plane:read` like the freshness check; the write is a claim per tenant, because a platform
+session may read across tenants and never write to a tenant's row. One session per run, so a monthly
+command costs one audit row a month, where `repo.each` would have opened a claim for every tenant in
+the fleet whether or not it has a metric.
+
+**THREE THINGS THOSE TWO MEASURED.** The frozen rollup statement is CORRECT PER TENANT with no byte
+moved, which is why this row was cheap where the flush was not: `INSERT INTO monthly SELECT ... GROUP
+BY tenant_id` under one claim has its SELECT filtered to one tenant, so the aggregate yields one group
+and the `WITH CHECK` admits it, where the flush's frozen statement carried many tenants' rows in one
+INSERT. **A guard's subject was one directory too narrow and rule 5 is what made it loud**:
+`check-platform-sessions.mjs` read a package's `src/` alone, and sol is the only package here whose
+provider lives inside it, so the first session a satellite provider opened was invisible to rules 3
+and 5 at once and the run reported the new ledger row as a declaration nobody holds, which is a
+message that sends a reader to DELETE the row. Its subject is `src/` plus `providers/` now, at 65
+self-test cases. And **the eleventh reason word is `satellite-api`**, `kernel-api`'s mirror rather
+than a third widening of that gloss, which is deliberate because the gloss is the one open question
+the user reserved about this vocabulary: both frozen command bodies say `new MetricsService()`, the
+landed service takes a seam record its provider wires, and three of the rows still owed call a service
+a `reimplemented` row reshaped the same way. The hypothetical-owner-map measurement is **SEVEN** now
+and the interesting half is what added nothing: the two command modules add no MFT-07 violation,
+because a module entry is exempt from rules 1 to 4, while `rollup_runner.ts` adds one as another flat
+module `.` owns and no `export *` names.
 
 **AND THE MEASUREMENT THAT CHANGED THE WAVE'S FIRST COMMIT IS SECTION A OF WAVE 9 ARRIVING WHERE ITS
 SECTION G SAID IT WOULD.** The three minimal satellites of 2026-11-11 already answer **seven** of the

@@ -284,6 +284,15 @@ a `create` after an `alter` on the first satellite that departs both.
   `flush`, `flushCustomMetrics` and `recomputeMonthlyRollup` on a service that answers none of the
   three yet, since those methods live in rows this wave has not landed, so an entry there today
   would publish a loader over an empty manifest.
+
+  **BOTH ENTRIES ARE IN AND THE TREE IS AT 34 SINCE 2026-12-09**, and the ordering this bullet
+  predicted is exactly the ordering that was paid. The three methods arrived first, `flush` and
+  `flushCustomMetrics` with the drain of 2026-12-08 and `recomputeMonthlyRollup` with its executor
+  the day after, and the entry landed with the two rows in one commit after them. What the bullet did
+  not predict is the third obstacle: both frozen bodies say `new MetricsService()`, and the landed
+  service takes a seam record its provider wires, so each command asks the container for it. That is
+  the carry's ELEVENTH reason word, `satellite-api`, which is `kernel-api`'s mirror: a frozen reach
+  whose repair lands on this package's own reimplemented surface rather than on sol's.
 - **Three `configure.ts` hooks and four stubs**, with `scripts/check-stubs-render.mjs` widened past
   its current 14 sol stubs and 12 AI ones. Its rule 4 COMPILES every rendered migration and found
   three shipped defects the first time it ran, so the four satellite stubs are judged rather than
@@ -357,6 +366,20 @@ a `create` after an `alter` on the first satellite that departs both.
   real tree and deleting it afterwards is how a measurement becomes a commit nobody meant to make,
   and giving a package a hypothetical `./commands` it does not publish turns rule 6 red over a
   directory nobody claimed, which reads as a finding and is the measurer's own mistake.
+
+  **AND IT IS SEVEN SINCE 2026-12-09, where the interesting half is what added nothing.** The metrics
+  satellite published `./commands` and landed its two command rows that day, and neither command
+  module is a violation: a module entry is exempt from rules 1 to 4 of
+  `check-barrel-covers-modules.mjs`, so the same measurement over the same packages now reports one
+  barrel entry and TWO module entries for metrics with no row for either command. That is the
+  `./commands` reading of `65f7d94` confirmed from the other side rather than restated. What did add
+  one is `packages/metrics/src/rollup_runner.ts`, the monthly rollup's executor, which is
+  `flusher.ts`'s class exactly: a flat module in a directory `.` owns, reached by the service through
+  a lazy import and named by no `export *` line. So the list is three in metrics (`flusher`,
+  `rollup`, `rollup_runner`), one in compliance and three in quotas (`keys`, `plan_storage` and the
+  barrel line reaching `src/middleware/`). The shape of the eventual decision has not moved: each
+  flat module is either published surface the decision of 2026-09-22 withdraws or a move into the
+  `src/unpublished/` these five rules do not derive.
 - **A gap in a guard's subject, named rather than left**: `scripts/check-model-declarations.mjs` is
   ISO-01's scan and its `PACKAGE_DEFAULT` is `packages/sol`, while no row in
   `scripts/guards.register.mjs` passes an argument to any guard. So the four models this layout places

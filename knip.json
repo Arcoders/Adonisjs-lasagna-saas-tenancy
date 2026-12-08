@@ -27,6 +27,7 @@
     "packages/metrics": {
       "entry": [
         "src/index.ts",
+        "src/commands/main.ts",
         "providers/metrics_provider.ts",
         "tests/**/*.spec.ts"
       ],

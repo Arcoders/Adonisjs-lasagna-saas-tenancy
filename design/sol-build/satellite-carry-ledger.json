@@ -64,10 +64,50 @@
     "verdict": "pending"
   },
   "src/commands/tenant_metrics_flush.ts": {
-    "verdict": "pending"
+    "to": "packages/metrics/src/commands/tenant_metrics_flush.ts",
+    "frozenBlob": "ccf6eedd7731e6563acb4be118e165b24edf1c6e",
+    "verdict": "rewritten",
+    "why": [
+      "satellite-api",
+      "docblock-rewrite"
+    ],
+    "rewrites": [
+      [
+        "import { args } from '@adonisjs/core/ace'\nimport MetricsService from '../services/metrics_service.js'",
+        "import { args } from '@adonisjs/core/ace'\nimport app from '@adonisjs/core/services/app'\nimport MetricsService from '../metrics_service.js'"
+      ],
+      [
+        "    const service = new MetricsService()\n",
+        "    const service = await app.container.make(MetricsService)\n"
+      ],
+      [
+        "  /**\n   * Announce the flush so read-side caches (e.g. the reporting dashboard) can\n   * refresh. Best-effort: dispatched only after both flushes succeed, and a\n   * throwing listener or an unbooted emitter must never fail the command. Fired\n   * from the command (not `MetricsService.flush`) so it doesn't double-fire or\n   * fire on standalone library use of `flush()`.\n   */",
+        "  /**\n   * Announce the flush so a read-side cache can refresh. Best-effort: dispatched only after both\n   * flushes succeed, and a throwing listener or an unbooted emitter must never fail the command.\n   * Fired from the command rather than from `MetricsService.flush`, so it does not double-fire and\n   * does not fire on standalone library use of `flush()`.\n   *\n   * THE FROZEN SENTENCE NAMED A SUBSCRIBER THAT DOES NOT EXIST, which is the correction\n   * `src/events/metrics_flushed.ts` already carries at length: it offered \"the reporting dashboard\"\n   * as the example, and there is no `reporting` package in this repository nor among the seven\n   * `CARRY-MANIFEST.md` names. What this dispatch promises is an event a HOST may listen to, and\n   * nothing in this tree listens to it today.\n   */"
+      ]
+    ]
   },
   "src/commands/tenant_metrics_rollup.ts": {
-    "verdict": "pending"
+    "to": "packages/metrics/src/commands/tenant_metrics_rollup.ts",
+    "frozenBlob": "82f390b4f6a7faf87e112d22592c7e1f327c7a55",
+    "verdict": "rewritten",
+    "why": [
+      "satellite-api",
+      "docblock-rewrite"
+    ],
+    "rewrites": [
+      [
+        "import MetricsService from '../services/metrics_service.js'",
+        "import app from '@adonisjs/core/services/app'\nimport MetricsService from '../metrics_service.js'"
+      ],
+      [
+        "/**\n * Recompute the per-tenant monthly rollup from `tenant_metrics`. Idempotent and\n * safe to re-run; pair it with `tenant:metrics:flush` on a schedule (flush daily,\n * roll up after the month closes). The `reporting` satellite reads the rollup for\n * whole-month windows when `config.reporting.rollups.enabled` is set.\n */",
+        "/**\n * Recompute the per-tenant monthly rollup from `tenant_metrics`. Idempotent and safe to re-run,\n * because the statement overwrites rather than accumulating; pair it with `tenant:metrics:flush` on\n * a schedule, flushing daily and rolling up once the month closes.\n *\n * THE FROZEN DOCBLOCK NAMED ITS READER AND THERE IS NONE, which is the same correction\n * `src/models/tenant_metric_monthly.ts` carries: it said the `reporting` satellite reads the rollup\n * for whole-month windows under `config.reporting.rollups.enabled`, and there is no such package in\n * this repository, none among the seven `CARRY-MANIFEST.md` names, and no such config block in sol.\n * What the rollup is FOR survives that deletion: one row per tenant and month in a table some\n * thirty times smaller than the daily base, which is what makes a whole-month read cheap for\n * whoever comes to read it.\n *\n * AND IT RUNS ONE TENANT AT A TIME, which a reader of the frozen body would not expect. The\n * discovery read is a platform session, because a claim is opened FOR a tenant and the ids have to\n * exist first; each tenant's months are then recomputed inside that tenant's own claim, because\n * ISO-13's policy admits a row into the rollup only under the claim it belongs to.\n */"
+      ],
+      [
+        "    const service = new MetricsService()\n    await service.recomputeMonthlyRollup({ since: this.since, until: this.until })\n    this.logger.success(\n      `Monthly rollup recomputed${this.since || this.until ? ` for ${this.since ?? '…'}…${this.until ?? '…'}` : ''}`\n    )",
+        "    const service = await app.container.make(MetricsService)\n    const outcome = await service.recomputeMonthlyRollup({ since: this.since, until: this.until })\n    const windowLabel =\n      this.since || this.until ? ` for ${this.since ?? '…'}…${this.until ?? '…'}` : ''\n    this.logger.success(\n      `Monthly rollup recomputed${windowLabel}: ${outcome.tenants} tenant(s), ` +\n        `${outcome.statements} statement(s)`\n    )\n\n    // THE THREE WAYS OF HAVING WRITTEN NOTHING ARE REPORTED SEPARATELY, and that is what the\n    // outcome exists for. An operator who runs this and sees no rows needs to know which one it\n    // was: an id the registry has lost, a tenant whose metrics are all in the month still being\n    // flushed, or a flush that has never run. One \"skipped\" number would be the absence conflated\n    // with an answer that this whole design is named after.\n    if (outcome.unknownTenants > 0) {\n      this.logger.warning(\n        `${outcome.unknownTenants} tenant id(s) in tenant_metrics are unknown to the registry, so ` +\n          `their daily rows were not rolled up: a claim is opened for a tenant and not for a string.`\n      )\n    }\n    if (outcome.noClosedMonth > 0) {\n      this.logger.info(\n        `${outcome.noClosedMonth} tenant(s) have daily rows only in the month still being flushed, ` +\n          `which the rollup leaves alone until it closes.`\n      )\n    }\n    if (outcome.tenants === 0 && outcome.unknownTenants === 0 && outcome.noClosedMonth === 0) {\n      this.logger.info(\n        'tenant_metrics holds no daily row at all, so there was nothing to roll up. Has ' +\n          'tenant:metrics:flush ever run?'\n      )\n    }"
+      ]
+    ]
   },
   "src/commands/tenant_webhooks_encrypt_secrets.ts": {
     "verdict": "pending"

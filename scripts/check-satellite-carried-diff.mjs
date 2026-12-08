@@ -245,12 +245,15 @@ const FROZEN_PACKAGE = 'packages/core'
  * 2026-12-07, 35 with the metrics drain of 2026-12-08: `src/services/metrics/flusher.ts`,
  * which writes one tenant at a time because the policy its own models brought refuses the frozen
  * statement, and `src/services/doctor/checks/metrics_freshness_check.ts`, whose frozen read answers
- * `metrics_absent` on every host for the same reason. **It is 33 with the two quotas rows of the
- * same day**, `src/middleware/enforce_rate_limit_middleware.ts`, the first middleware row of the
+ * `metrics_absent` on every host for the same reason. It was 33 with the two quotas rows of the
+ * same day, `src/middleware/enforce_rate_limit_middleware.ts`, the first middleware row of the
  * carry, and `src/services/quota/plan_storage.ts`, `reimplemented` with its `storage` probe dropped
- * and the read that probe gated kept.
+ * and the read that probe gated kept. **It is 31 with the two metrics commands of 2026-12-09**,
+ * which arrive with that package's `./commands` entry and are the first two rows to carry the
+ * eleventh reason word, `satellite-api`: both frozen bodies construct a service the frozen kernel
+ * let reach for its own singletons, and the landed one is wired from seams by its provider.
  */
-const PENDING_CEILING = 33
+const PENDING_CEILING = 31
 
 const VERDICTS = ['carried', 'rewritten', 'reimplemented', 'pending']
 const BODY_VERDICTS = ['carried', 'rewritten', 'reimplemented']
@@ -304,6 +307,30 @@ const REASONS = {
   // 2026-12-07, exactly one of the 62 frozen bodies carries the shape rule 1 of that scan refuses.
   'guard-refused':
     "the frozen body carries a shape a guard of this repository refuses, repaired to what that guard's own message names rather than declared as debt",
+  // THE ELEVENTH WORD, and it is `kernel-api`'s MIRROR rather than a third widening of that gloss.
+  // It arrived with the two metrics command rows on 2026-12-09 and the direction was chosen
+  // deliberately: `kernel-api` has been widened twice, which is the one open question the user
+  // reserved about this vocabulary, so a new class takes a word here instead of making that question
+  // harder to answer. The pair reads as one distinction. `kernel-api` names a frozen reach whose
+  // repair lands on SOL's published surface; this one names a frozen reach whose repair lands on
+  // THIS PACKAGE's own, because a `reimplemented` row gave that collaborator a different shape.
+  //
+  // WHAT THE TWO COMMAND ROWS NEEDED IT FOR, concretely. Both frozen bodies say
+  // `new MetricsService()`: the frozen service was a zero-argument class that reached for the redis
+  // and Lucid singletons in its own module body, and the landed one takes a seam record its provider
+  // wires, so a command asks the container for it, exactly as the frozen compliance command already
+  // asked for its own service. And `recomputeMonthlyRollup` answered `void` where it now answers
+  // what it did, so the body that called it for effect reports the three ways of having written
+  // nothing.
+  //
+  // IT IS A CLASS AND NOT THIS CORPUS, which is the test the tenth word was taken under. Three of
+  // the eight rows the three existing packages still owe call a service one of the seven
+  // `reimplemented` rows reshaped: `track_metrics_middleware`, `enforce_quota_middleware` and
+  // `tenant_gdpr_anonymize`. A vocabulary that could not say that would have had `kernel-api`
+  // written on those rows for something it does not mean, silently, which is how a closed vocabulary
+  // stops meaning anything.
+  'satellite-api':
+    "a frozen reach into a collaborator the kernel carried becomes a call on the satellite's own surface, which a `reimplemented` row of this same carry gave a different shape, so what moves is the call and not the specifier",
 }
 
 const WHY_FLOOR = 120
@@ -1039,6 +1066,22 @@ function selfTest() {
           ...base.ledger['src/a.ts'],
           verdict: 'rewritten',
           why: ['guard-refused'],
+          rewrites: [['const a = 1', 'const a = 2']],
+        },
+      },
+    }).violations.every((v) => !v.includes('vocabulary'))
+  )
+  // AND THE SAME FOR THE ELEVENTH, which landed on 2026-12-09 with the two metrics command rows. The
+  // case above is a copy and that is the point: the pair of them is the whole of what holds this
+  // vocabulary's two newest members, since rule 4 reads a table and a table is data a hand can lose.
+  say(
+    'and `satellite-api`, the eleventh word, is admitted',
+    run({
+      ledger: {
+        'src/a.ts': {
+          ...base.ledger['src/a.ts'],
+          verdict: 'rewritten',
+          why: ['satellite-api'],
           rewrites: [['const a = 1', 'const a = 2']],
         },
       },
