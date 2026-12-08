@@ -56,6 +56,14 @@ export interface MetricCounterStore {
 }
 
 // @public
+export interface MetricsFleetRead {
+    earliestPeriodByTenant(): Promise<ReadonlyArray<{
+        tenantId: string;
+        minPeriod: string;
+    }>>;
+}
+
+// @public
 export const metricsFreshnessCheck: DoctorCheck;
 
 // @public
@@ -64,11 +72,16 @@ export class MetricsService {
     emitMetric(tenantId: string, name: string, value?: number): Promise<void>;
     flush(period?: string): Promise<void>;
     flushCustomMetrics(period?: string): Promise<void>;
+    recomputeMonthlyRollup(options?: {
+        since?: string | undefined;
+        until?: string | undefined;
+    }): Promise<RollupOutcome>;
 }
 
 // @public
 export interface MetricsServiceSeams {
     readonly drain?: MetricCounterDrain;
+    readonly fleetRead?: MetricsFleetRead;
     readonly now?: () => Date;
     readonly onWarn?: (message: string, error?: unknown) => void;
     readonly store: MetricCounterStore;
@@ -77,6 +90,14 @@ export interface MetricsServiceSeams {
 
 // @public
 export function periodOf(at: Date): string;
+
+// @public
+export interface RollupOutcome {
+    readonly noClosedMonth: number;
+    readonly statements: number;
+    readonly tenants: number;
+    readonly unknownTenants: number;
+}
 
 // (No @packageDocumentation comment for this package)
 

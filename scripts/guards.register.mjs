@@ -415,7 +415,15 @@ export const REGISTER = [
     // `rls_boot_probe.ts`, whose relation-naming code is ISO-13's and ISO-15's in wave 4. So the
     // question is whether the row does any WORK, which is the same correction `anchor-debt.json`'s
     // header records being made once already: a debt row says "not built yet" and not "no file yet".
-    why: "SCP-05's scan: the two ledger functions held to the mint by shape, the three relations held to a declared row, a system source required to be an object literal with a ledger line, and HttpContextFactory refused in production code. 62 self-test cases, with the real package judged as the last one. Five of its six relation rows are owed to wave 4, because ISO-13's policy renderer, the doctor's line and ISO-15's owner read all land there",
+    // AND ITS SUBJECT WAS A DIRECTORY TOO NARROW UNTIL 2026-12-09, which is the same class the
+    // wave-10 commit of 2026-12-07 found in `check-model-declarations.mjs` and is worth the second
+    // instance. `readPackage` read a package's `src/` alone, and sol is the only package in this tree
+    // whose provider lives inside it; every satellite keeps `providers/` as a sibling. So the five
+    // rules stopped at a boundary only sol is on the right side of, and the first session a satellite
+    // provider opened, the metrics rollup's fleet read, was invisible to rules 3 and 5 at once: rule 5
+    // reported the ledger row as a declaration nobody holds, which is the message that sends a reader
+    // to delete the row rather than to widen the scan.
+    why: "SCP-05's scan: the two ledger functions held to the mint by shape, the three relations held to a declared row, a system source required to be an object literal with a ledger line, and HttpContextFactory refused in production code. Its subject is a package's `src/` and its `providers/`, the second added 2026-12-09 when a satellite provider first opened a session. 65 self-test cases, with the real package judged as the last one, and three of them are the subject rather than a predicate: an unledgered session in a provider, its null mutant, and rule 5 binding the other way over the same directory. Five of its six relation rows are owed to wave 4, because ISO-13's policy renderer, the doctor's line and ISO-15's owner read all land there",
   },
   {
     file: 'check-no-bare-sqlstate.mjs',

@@ -3,7 +3,9 @@ import type {
   FlushTenancy,
   MetricCounterDrain,
   MetricCounterStore,
+  MetricsFleetRead,
   MetricsServiceSeams,
+  RollupOutcome,
 } from './types.js'
 
 /**
@@ -77,15 +79,19 @@ export function assertMetricValue(value: number): void {
  * ARRIVED ON 2026-12-08 AND THIS PARAGRAPH SAID IT WAS NOT HERE**, which is the correction worth
  * leaving in place: `flush` and `flushCustomMetrics` below delegate to `src/flusher.ts`, the
  * `departs` row the user decided the write route for that day, so a counter written here is read
- * back by a first-party reader for the first time. What is still not here is the monthly rollup's
- * executor, the two ace commands, the middleware that writes the built-in counters and the
- * doctor's freshness check.
+ * back by a first-party reader for the first time. **THE MONTHLY ROLLUP'S EXECUTOR ARRIVED THE SAME
+ * WEEK AND THIS PARAGRAPH NAMED IT AS MISSING TWICE**, which is the correction to leave in place
+ * rather than tidy away: `recomputeMonthlyRollup` below is the glue `src/rollup.ts` has described
+ * since it landed, and it is the first path in this package whose two halves are different kinds of
+ * access, a platform read to find the tenants and a claim per tenant to write their months. What is
+ * still not here is the middleware that writes the built-in counters, which is a pending row of
+ * this wave, so the keyspace the built-in flush walks has no first-party writer yet.
  *
- * So the surface is `emitMetric` plus the two flushes. The measured demand has not changed and is
- * worth repeating: eight of the nine calls across the frozen consumers are `emitMetric`, the ninth
- * is `metrics.list` in the admin console, and the only consumer in this tree is the AI satellite,
- * which emits and never reads. The two flushes are the HOST's and the commands' caller, not a
- * consumer this tree already has.
+ * So the surface is `emitMetric`, the two flushes and the rollup. The measured demand has not
+ * changed and is worth repeating: eight of the nine calls across the frozen consumers are
+ * `emitMetric`, the ninth is `metrics.list` in the admin console, and the only consumer in this
+ * tree is the AI satellite, which emits and never reads. The flushes and the rollup are the HOST's
+ * and the two commands' caller, not a consumer this tree already has.
  */
 export class MetricsService {
   readonly #store: MetricCounterStore
@@ -93,6 +99,7 @@ export class MetricsService {
   readonly #onWarn: (message: string, error?: unknown) => void
   readonly #drain: MetricCounterDrain | undefined
   readonly #tenancy: FlushTenancy | undefined
+  readonly #fleetRead: MetricsFleetRead | undefined
 
   constructor(seams: MetricsServiceSeams) {
     this.#store = seams.store
@@ -100,6 +107,7 @@ export class MetricsService {
     this.#onWarn = seams.onWarn ?? ((message, error) => console.warn(`[metrics] ${message}`, error))
     this.#drain = seams.drain
     this.#tenancy = seams.tenancy
+    this.#fleetRead = seams.fleetRead
   }
 
   /**
@@ -158,6 +166,31 @@ export class MetricsService {
   }
 
   /**
+   * Recompute the per-tenant monthly rollup of `tenant_metrics` into `tenant_metrics_monthly`, one
+   * month bucket per statement so each statement's working set stays bounded, and one claim per
+   * tenant because ISO-13's policy admits a row only under its own tenant's claim.
+   *
+   * Idempotent, so it is safe on a cron that fires twice: the statement overwrites rather than
+   * accumulating. Omitted bounds run from each tenant's first metric through the last COMPLETED
+   * month, which keeps a partial open month out of the rollup.
+   *
+   * IT RETURNS WHAT IT DID WHERE THE FROZEN METHOD RETURNED `void`, and that is the one deliberate
+   * widening. Three of {@link RollupOutcome}'s four numbers are ways of having written nothing, and
+   * a command that cannot tell them apart can only print "done" over a fleet whose flush has never
+   * run.
+   */
+  async recomputeMonthlyRollup(
+    options: { since?: string | undefined; until?: string | undefined } = {}
+  ): Promise<RollupOutcome> {
+    const { fleetRead, tenancy } = this.#rollupSeams()
+    const { recomputeMonthlyRollupForFleet } = await import('./rollup_runner.js')
+    return recomputeMonthlyRollupForFleet(fleetRead, tenancy, {
+      ...options,
+      asOf: periodOf(this.#now()),
+    })
+  }
+
+  /**
    * The two seams a flush cannot do without, read together so the refusal names both and a caller
    * cannot get half of them.
    *
@@ -178,6 +211,31 @@ export class MetricsService {
     }
     return { drain: this.#drain, tenancy: this.#tenancy }
   }
+
+  /**
+   * The two seams the rollup cannot do without, refused on the same footing as the flush's and
+   * SEPARATELY from them, which is the half worth stating.
+   *
+   * The rollup needs no counter store and no drain: it reads one database relation and writes
+   * another, so a host that never installed `@adonisjs/redis` can roll up everything earlier
+   * flushes wrote. Folding the two refusals into one would have made that host's rollup refuse for
+   * want of a keyspace it does not read, which is a mechanism answering a question it was not
+   * asked.
+   */
+  #rollupSeams(): { fleetRead: MetricsFleetRead; tenancy: FlushTenancy } {
+    if (!this.#fleetRead || !this.#tenancy) {
+      throw new Error(
+        `MetricsService.recomputeMonthlyRollup() needs both the fleet read and the tenancy seam, ` +
+          `and this service was built with ` +
+          `${this.#fleetRead ? 'no tenancy' : this.#tenancy ? 'no fleet read' : 'neither'}. The ` +
+          `provider wires both unconditionally, so a process reaching this built the service ` +
+          `itself. The rollup asks which tenants have daily rows, which is one question about ` +
+          `every tenant at once and therefore a platform session, and then writes each tenant's ` +
+          `months inside that tenant's own claim.`
+      )
+    }
+    return { fleetRead: this.#fleetRead, tenancy: this.#tenancy }
+  }
 }
 
 /**
@@ -187,10 +245,12 @@ export class MetricsService {
  * `scripts/check-satellite-carried-diff.mjs` filtered the name out of the frozen declarations.
  *
  * Two pending rows of wave 10 import this module by default, `src/commands/tenant_metrics_flush.ts`
- * and `src/commands/tenant_metrics_rollup.ts`. Neither can be carried on this line alone, and that
- * is worth knowing here rather than discovering twice: both call methods this service does not
- * have, `flush`, `flushCustomMetrics` and `recomputeMonthlyRollup`, whose paths are themselves
- * pending rows. The binding removes one obstacle of two.
+ * and `src/commands/tenant_metrics_rollup.ts`. **THE SECOND OBSTACLE THIS PARAGRAPH NAMED IS GONE
+ * AND A THIRD ONE IS NOT**: all three methods those bodies call now exist, `flush`,
+ * `flushCustomMetrics` and `recomputeMonthlyRollup`, so what is left is that both frozen bodies say
+ * `new MetricsService()` and this class takes seams, which the provider wires. A command asks the
+ * container for it instead, the way the frozen compliance command already asked for its own
+ * service.
  *
  * The barrel reaches this module with `export *`, which does not re-export a default, so no
  * published surface moves.

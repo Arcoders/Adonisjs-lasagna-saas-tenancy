@@ -2,7 +2,7 @@ import { definePlugin } from '@adonisjs-lasagna/sol/plugin'
 import type { ScopeAdmissionSet } from '@adonisjs-lasagna/sol/types'
 import { MetricsService } from '../src/metrics_service.js'
 import { InMemoryCounterStore } from '../src/in_memory_counter_store.js'
-import type { FlushTenancy } from '../src/types.js'
+import type { FlushTenancy, MetricsFleetRead } from '../src/types.js'
 
 /**
  * Which tenant states a flush may enter, written out here because sol does not publish the set.
@@ -69,6 +69,53 @@ const FLUSH_TENANCY: FlushTenancy = {
 }
 
 /**
+ * The rollup's DISCOVERY read, which is the other half of the same user decision and the only
+ * cross-tenant read this package performs outside the doctor's freshness check.
+ *
+ * WHY THIS HALF IS A PLATFORM SESSION WHERE THE WRITE ABOVE IS A CLAIM. A claim is opened FOR a
+ * tenant, so the ids have to exist before it; the rollup's source is `tenant_metrics` itself, which
+ * ISO-13's policy filters to one tenant under a claim; so "which tenants have a daily row" is a
+ * question about every tenant at once and cannot be asked from inside any one of them. That is the
+ * same shape the freshness check landed with on 2026-12-08, it asks for the one grant
+ * `TenantMetric.platformRead` declares, and its row in
+ * `packages/metrics/platform-sessions.ledger.json` carries the reason. The WRITE stays a claim per
+ * tenant, because a platform session is admitted to read across tenants and never to write to a
+ * tenant's row.
+ *
+ * ONE SESSION PER RUN AND NOT ONE PER TENANT, which is what makes the audit cost negligible: the
+ * rollup is a monthly command, so this is one ledger row a month against the alternative the flush
+ * decision already refused, a `tenant-entered` row in every tenant's own chain on every run.
+ *
+ * The table is named as a LITERAL for the reason the freshness check names it that way: importing
+ * the model would pull Lucid into a provider module a host's `adonisrc.ts` imports before anything
+ * has booted. `MIN(period)` is never null per group, because this package's own stub declares
+ * `period` as `notNullable()`, so there is no null arm here to go unread.
+ */
+const FLEET_READ: MetricsFleetRead = {
+  earliestPeriodByTenant: async () => {
+    const { getConfig, runAsPlatform } = await import('@adonisjs-lasagna/sol')
+    const schema = getConfig().backofficeSchemaName
+    return runAsPlatform(
+      { system: { entry: 'command', name: 'metrics-rollup' } },
+      {
+        grants: ['shared-plane:read'],
+        reason:
+          'The monthly rollup reads which tenants have a daily metric row and how far back, across every tenant, so each tenant can then be rolled up inside its own claim.',
+      },
+      (session) =>
+        session.readTransaction(async (trx) => {
+          const result = await trx.rawQuery(
+            `SELECT tenant_id, MIN(period)::text AS min_period FROM ??.?? GROUP BY tenant_id`,
+            [schema, 'tenant_metrics']
+          )
+          const rows = result.rows as Array<{ tenant_id: string; min_period: string }>
+          return rows.map((row) => ({ tenantId: row.tenant_id, minPeriod: row.min_period }))
+        })
+    )
+  },
+}
+
+/**
  * The metrics satellite's provider.
  *
  * THE ABI ASSERTION IS NOT WRITTEN HERE AND THAT IS THE POINT. `definePlugin` runs both
@@ -94,7 +141,7 @@ export default definePlugin({
       const seams = await createRedisCounterSeams()
 
       if (seams !== undefined) {
-        return new MetricsService({ ...seams, tenancy: FLUSH_TENANCY })
+        return new MetricsService({ ...seams, tenancy: FLUSH_TENANCY, fleetRead: FLEET_READ })
       }
 
       // ANNOUNCED ONCE, HERE, rather than per metric. The sink keeps working because every
@@ -108,7 +155,17 @@ export default definePlugin({
           'only: they are lost on restart and never aggregated across instances. Install the ' +
           'peer to get a shared store.'
       )
-      return new MetricsService({ store: new InMemoryCounterStore() })
+      // THE ROLLUP SEAMS ARE WIRED ON THIS BRANCH TOO, which is not symmetry for its own sake. The
+      // rollup reads `tenant_metrics` and writes `tenant_metrics_monthly`, both database relations,
+      // so a host that never installed the optional peer can still roll up whatever earlier flushes
+      // wrote. What it cannot do is flush, and that is the branch's own refusal to make, not this
+      // one's: `recomputeMonthlyRollup` would otherwise refuse for want of a keyspace it never
+      // reads.
+      return new MetricsService({
+        store: new InMemoryCounterStore(),
+        tenancy: FLUSH_TENANCY,
+        fleetRead: FLEET_READ,
+      })
     })
   },
 })

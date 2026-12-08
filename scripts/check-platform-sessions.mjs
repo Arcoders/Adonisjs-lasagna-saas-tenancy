@@ -62,6 +62,12 @@
  *     what makes the difference visible. Holding the two against each other would need the scan to
  *     resolve the `grants` argument, which is a variable at most real call sites.
  *   - It knows nothing about whether a module that names a relation uses it the way its row says.
+ *   - Its subject is a package's `src/` and, since 2026-12-09, its `providers/`. Anything else a
+ *     package ships is invisible: `bin/`, a `configure.ts` at the package root and a stub are all
+ *     outside, and a session opened from one of those is unjudged. The two directories are the ones
+ *     every package in this tree keeps TypeScript in, and widening it to "every tracked `.ts`" would
+ *     put the tests in the subject, where a fixture opening a fake session is the correct thing to
+ *     write.
  *
  * Run:   node scripts/check-platform-sessions.mjs [--package <dir>]
  * Test:  node scripts/check-platform-sessions.mjs --self-test
@@ -354,6 +360,21 @@ export function readPackage(dir) {
   const modules = {}
   for (const rel of modulesUnder(srcDir)) {
     modules[rel] = readFileSync(join(dir, rel), 'utf8')
+  }
+  // AND `providers/`, WHICH THIS SCAN WAS BLIND TO UNTIL 2026-12-09 AND WHICH IS WHERE A SATELLITE
+  // KEEPS THE ONE MODULE A HOST LOADS FIRST. sol's provider lives at `src/providers/sol_provider.ts`
+  // and was judged all along; every satellite in this tree keeps its provider in a SIBLING of `src/`,
+  // so the five rules stopped at a directory boundary that only sol happens to be on the right side
+  // of. Nothing was hiding there before this widening, measured by grep over the four satellites'
+  // providers, which is the honest version of "no defect was found": the subject became reachable in
+  // the commit that first put a session in one, the metrics rollup's fleet read, and the alternative
+  // was moving that call into `src/` to satisfy a scan rather than a reader. That is the shape wave 9
+  // and wave 10 have each paid for once, a rule inert over exactly the files it was written about.
+  const providersDir = join(dir, 'providers')
+  if (existsSync(providersDir)) {
+    for (const rel of modulesUnder(providersDir, 'providers')) {
+      modules[rel] = readFileSync(join(dir, rel), 'utf8')
+    }
   }
 
   return { label, modules, sources: ledger.sources, exclusions: ledger.exclusions }
@@ -868,6 +889,58 @@ function selfTest() {
       say(
         'rule 3 null mutant: a ledgered system session is green',
         judge(readPackage(dir)).violations.length === 0
+      )
+    }
+    // THE SUBJECT, WHICH IS A DIFFERENT CLAIM FROM THE PREDICATE AND THE ONE THIS GATE WAS WRONG
+    // ABOUT. Until 2026-12-09 `readPackage` read `src/` alone, and every satellite in this tree
+    // keeps its provider in a sibling directory, so these two cases are the whole of what the
+    // widening bought: a session opened from a provider is judged, and one with a row is not.
+    {
+      const dir = fixture(scratch, 'providers-unledgered', {
+        modules: withMint({
+          'providers/thing_provider.ts':
+            "runAsPlatform({ system: { entry: 'command', name: 'drain' } }, o, fn)\n",
+        }),
+      })
+      const { violations } = judge(readPackage(dir))
+      say(
+        'rule 3: an unledgered session in a satellite provider is red, which is the subject widening',
+        violations.some((x) => x.startsWith('rule 3') && x.includes('providers/thing_provider.ts'))
+      )
+    }
+    {
+      const dir = fixture(scratch, 'providers-ledgered', {
+        modules: withMint({
+          'providers/thing_provider.ts':
+            "runAsPlatform({ system: { entry: 'command', name: 'drain' } }, o, fn)\n",
+        }),
+        ledger: {
+          systemSources: {
+            drain: { grants: ['shared-plane:read'], reason: 'the drain', review: 'a record' },
+          },
+        },
+      })
+      say(
+        'providers null mutant: a ledgered session in a provider is green',
+        judge(readPackage(dir)).violations.length === 0
+      )
+    }
+    {
+      // AND RULE 5 BINDS THE OTHER WAY OVER THE SAME DIRECTORY, which is the half that went red on
+      // the real tree the hour the widening was written: the row existed and the call site was in a
+      // directory nothing read, so the gate reported a declaration nobody was holding.
+      const dir = fixture(scratch, 'providers-rule5', {
+        modules: withMint({ 'src/quiet.ts': 'export const a = 1\n' }),
+        ledger: {
+          systemSources: {
+            drain: { grants: ['shared-plane:read'], reason: 'the drain', review: 'a record' },
+          },
+        },
+      })
+      const { violations } = judge(readPackage(dir))
+      say(
+        'rule 5: a row whose only call site would be in providers/ is red when that file is absent',
+        violations.some((x) => x.startsWith('rule 5') && x.includes('drain'))
       )
     }
     {

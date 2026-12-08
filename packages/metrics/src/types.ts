@@ -74,6 +74,63 @@ export interface FlushTenancy {
 }
 
 /**
+ * The one cross-tenant READ the monthly rollup cannot do without, and it is a seam for the same
+ * reason {@link FlushTenancy} is: what stands behind it is a platform session, so a spec that
+ * could not fake it could not test the rollup at all.
+ *
+ * WHY THE ROLLUP NEEDS A FLEET READ WHEN THE FLUSH DOES NOT. The flush learns which tenants to
+ * write from the counter KEYS, which it is already reading, so it never asks a question about the
+ * fleet. The rollup's source is `tenant_metrics` itself, and under ISO-13's policy a claim sees one
+ * tenant's rows: a tenant cannot be discovered from inside its own claim, because the claim is
+ * opened FOR a tenant whose id you must already have. So the discovery is cross-tenant by
+ * construction and the two halves of the run are different kinds of access, which is why the
+ * provider wires this one through `runAsPlatform` with `shared-plane:read`, the grant
+ * `TenantMetric.platformRead` declares, and the WRITE half through a claim per tenant.
+ */
+export interface MetricsFleetRead {
+  /**
+   * One row per tenant that has any daily metric, carrying the earliest period it has, which is
+   * what the default recompute window starts from.
+   *
+   * The earliest period is read PER TENANT rather than for the fleet, and that is cheaper and not
+   * merely different: a fleet-wide minimum would make every tenant's recompute start at the oldest
+   * tenant's first metric, so a tenant onboarded last month would run a statement per month since
+   * the fleet began, each one writing nothing. The rows those statements would produce are the same
+   * rows, because the aggregate groups by tenant and a month with no daily row yields none.
+   */
+  earliestPeriodByTenant(): Promise<ReadonlyArray<{ tenantId: string; minPeriod: string }>>
+}
+
+/**
+ * What a rollup run did, in four numbers that do not collapse into each other.
+ *
+ * THE FOUR ARE SEPARATE BECAUSE THREE OF THEM ARE WAYS OF WRITING NOTHING, and folding them into
+ * one "tenants skipped" is the absence-as-a-value shape `01-diagnosis.md` counts 39 instances of in
+ * the old core. An operator who runs the rollup and sees nothing written needs to know which of the
+ * three it was: an id the registry no longer answers for is a data problem, a tenant whose only
+ * metrics are in the still-open month is the design working as intended, and zero of everything is
+ * a flush that has never run.
+ */
+export interface RollupOutcome {
+  /** Tenants whose rollup ran, which is one claim each. */
+  readonly tenants: number
+  /** Upsert statements run, which is one per month bucket per tenant. */
+  readonly statements: number
+  /**
+   * Ids `tenant_metrics` carries that the registry does not answer for, so no claim can be opened
+   * and their daily rows stay unrolled. The frozen statement wrote these rows anyway, under no
+   * claim, where nothing could read them back.
+   */
+  readonly unknownTenants: number
+  /**
+   * Tenants with daily rows but no CLOSED month inside the window, which is every tenant whose
+   * metrics are all in the month still being flushed. The open month is excluded on purpose, so
+   * this number is the rule working rather than a failure.
+   */
+  readonly noClosedMonth: number
+}
+
+/**
  * What a `MetricsService` is constructed from. Every one of these is injected rather than
  * reached for, so a spec sees the whole surface the service touches.
  */
@@ -104,4 +161,15 @@ export interface MetricsServiceSeams {
    * accept.
    */
   readonly tenancy?: FlushTenancy
+  /**
+   * How the monthly rollup asks which tenants have daily rows at all. Absent on a process that only
+   * emits, and `recomputeMonthlyRollup` refuses rather than reporting a rollup of nothing.
+   *
+   * IT IS WIRED ON A HOST WITH NO REDIS AND `drain` IS NOT, which is the one place these two seams
+   * come apart. The rollup reads `tenant_metrics` and writes `tenant_metrics_monthly`: both are
+   * database relations, so a host that never installed the optional peer can still roll up
+   * everything earlier flushes wrote. Wiring the rollup only beside the counter store would have
+   * made that host's rollup refuse for want of a seam it does not use.
+   */
+  readonly fleetRead?: MetricsFleetRead
 }

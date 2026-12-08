@@ -14,6 +14,14 @@
     "reason and a review, and it is chosen by the code that opens the session because a system source",
     "asks the host nothing.",
     "",
+    "AND IT CARRIES TWO SINCE THE ROLLUP'S EXECUTOR LANDED, for the same reason read off the other",
+    "half of the drain. The rollup's source is `tenant_metrics` and its question is which tenants have",
+    "a daily row at all, which cannot be asked from inside a claim: a claim is opened FOR a tenant, so",
+    "the ids must exist first. The WRITE half asks for no session and gets none. So this file's shape",
+    "is now the honest one for this package, a row per cross-tenant READ and nothing for the writes,",
+    "and the number to expect is one more only if a reader of the fleet arrives that neither of these",
+    "two covers.",
+    "",
     "`relationExclusions` is still empty, and it is empty for the FIRST of its two reasons rather than",
     "the second. This package names no relation of the SESSION ledger, which is the only thing this key",
     "is about. It does name relations of its own now: the drain writes `tenant_metrics` and",
@@ -32,6 +40,13 @@
       ],
       "reason": "The doctor's freshness check reads MAX(period) over tenant_metrics across every tenant, which is a read that carries no single tenant's claim by construction: it asks whether the flush ran at all, for the fleet. Registering this package's four models on 2026-12-07 put the relation behind ISO-13's tenant policy, so the frozen claimless read matches no row and would announce an empty table on every host for ever.",
       "review": "The user's decision of 2026-12-08, taken with the three exits measured. What it rests on is checkable rather than cited: TenantMetric.platformRead declares { grant: 'shared-plane:read' } and sol_platform_read_allowed requires that grant plus the relation's own, so this session asks for exactly what the model admits and nothing wider."
+    },
+    "metrics-rollup": {
+      "grants": [
+        "shared-plane:read"
+      ],
+      "reason": "The monthly rollup asks which tenants have a daily row in tenant_metrics and how far back, which is one question about every tenant at once: a claim is opened FOR a tenant, so the ids have to exist before any claim can, and ISO-13's policy filters that relation to one tenant under a claim. The WRITE half is not here and is not asked for: each tenant's months are recomputed inside that tenant's own claim through tenancy.run plus withBackofficeRls, which is the same split the flush took on 2026-12-08, so this session reads and never writes.",
+      "review": "Taken on 2026-12-08 as the composition of two decisions the user had already taken that day rather than as a third one: a fleet READ goes through a system-source platform session, which is the freshness check's row above, and a per-tenant WRITE goes through a claim, which is the flusher's. It asks for exactly the grant TenantMetric and TenantMetricMonthly both declare in platformRead, and it opens ONE session per run rather than one per tenant, so a monthly command costs one ledger row a month. The alternative with no session at all was measured and refused: walking the registry with repo.each would open a claim for every tenant in the fleet whether or not it has a metric, at four round trips each, and would still answer the discovery question by brute force."
     }
   },
   "relationExclusions": {}
