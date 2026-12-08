@@ -350,7 +350,31 @@
     "verdict": "pending"
   },
   "src/services/doctor/checks/metrics_freshness_check.ts": {
-    "verdict": "pending"
+    "to": "packages/metrics/src/metrics_freshness_check.ts",
+    "frozenBlob": "860ac1eaf65cdf61e3e0a1129153fefed80e0813",
+    "verdict": "rewritten",
+    "why": [
+      "docblock-rewrite",
+      "kernel-api"
+    ],
+    "rewrites": [
+      [
+        "import { getConfig } from '../../../config.js'\nimport { mapDataAsOf, isStale, staleDays } from '../../../freshness.js'\nimport { DateTime } from 'luxon'\nimport type { DoctorCheck, DiagnosisIssue } from '../types.js'\n\nconst DEFAULT_THRESHOLD_DAYS = 2\nconst lazyDb = () => import('@adonisjs/lucid/services/db').then((m) => m.default).catch(() => null)",
+        "import { getConfig, runAsPlatform } from '@adonisjs-lasagna/sol'\nimport { mapDataAsOf, isStale, staleDays } from '@adonisjs-lasagna/sol/sdk'\nimport { DateTime } from 'luxon'\nimport type { DoctorCheck, DiagnosisIssue, DoctorInconclusive } from '@adonisjs-lasagna/sol/health'\n\nconst DEFAULT_THRESHOLD_DAYS = 2"
+      ],
+      [
+        " * Opt-in check: warns when the backoffice `tenant_metrics` table has not been\n * flushed recently, i.e. the cross-tenant reports are running on stale data\n * (usually a `tenant:metrics:flush` cron that stopped). Deliberately NOT in\n * `builtInChecks`: a fresh install / test DB legitimately has no metrics yet and\n * would warn forever. Register it explicitly in your provider when you run the\n * metrics pipeline.\n */",
+        " * Opt-in check: warns when the backoffice `tenant_metrics` table has not been\n * flushed recently, i.e. the cross-tenant reports are running on stale data\n * (usually a `tenant:metrics:flush` cron that stopped). Deliberately NOT in\n * `builtInChecks`: a fresh install / test DB legitimately has no metrics yet and\n * would warn forever. Register it explicitly in your provider when you run the\n * metrics pipeline.\n *\n * IT READS INSIDE A PLATFORM SESSION SINCE 2026-12-08 AND THE FROZEN READ WOULD NOW ANSWER\n * `metrics_absent` ON EVERY HOST FOR EVER, which is the whole of this row and is worth the\n * paragraph because the defect is invisible. The frozen body asked the backoffice connection\n * for `MAX(period)` with no claim at all. Registering this package's four models on 2026-12-07\n * put `tenant_metrics` into ISO-05's protected set, so the relation now carries ISO-13's tenant\n * policy: a SELECT carrying no claim matches no row, `MAX` over no rows is null, `mapDataAsOf`\n * reports null, and the check announces that the table is empty on a host whose flush is\n * running perfectly. That is precisely the state the docblock above says this check exists to\n * find, reported for the wrong reason, on every host.\n *\n * So the read is a CROSS-TENANT read and says so: `runAsPlatform` with a `system` source and\n * the `shared-plane:read` grant, which is what `TenantMetric`'s `platformRead` declaration\n * admits, with a row in `packages/metrics/platform-sessions.ledger.json` carrying its reason.\n * A system source asks the host no question, so this works on a default host once the\n * migrations have run, and the designated-roles table ISO-13 reads is seeded by the migration\n * that creates it.\n *\n * AND AN UNREADABLE TABLE IS NOW `could-not-check` RATHER THAN AN `info` ISSUE. The frozen arm\n * returned a `DiagnosisIssue` whose severity made a failed read read as a note on a healthy\n * run, which is the absence conflated with an answer this design is named after. Wave 9 gave\n * the doctor the vocabulary for it, so the catch returns sol's `DoctorInconclusive` and the\n * reporter's own `Record` over `DOCTOR_OUTCOMES` is what says so to an operator.\n */"
+      ],
+      [
+        "  async run(_ctx): Promise<DiagnosisIssue[]> {\n    const db = await lazyDb()\n    if (!db) {\n      return [\n        {\n          code: 'lucid_unavailable',\n          severity: 'error',\n          message: '@adonisjs/lucid is not available',\n        },\n      ]\n    }\n    const cfg = getConfig()\n    const threshold = DEFAULT_THRESHOLD_DAYS\n\n    let conn\n    try {\n      conn = db.connection(cfg.backofficeConnectionName)\n    } catch {\n      return []\n    }\n\n    try {\n      // `tenant_metrics` is a fixed core backoffice table; the schema is config-driven.\n      const result = await conn.rawQuery(`SELECT MAX(period)::text AS as_of FROM ??.??`, [\n        cfg.backofficeSchemaName,\n        'tenant_metrics',\n      ])\n      const asOf = mapDataAsOf((result.rows as Array<{ as_of: unknown }>)?.[0])\n      const now = DateTime.utc().toFormat('yyyy-MM-dd')\n      if (!isStale(asOf, now, threshold)) return []\n\n      const aged = staleDays(asOf, now)\n      return [\n        {\n          code: asOf ? 'metrics_stale' : 'metrics_absent',\n          severity: 'warn',\n          message: asOf\n            ? `tenant_metrics last flushed ${asOf} (${aged}d ago; threshold ${threshold}d) — is tenant:metrics:flush running?`\n            : 'tenant_metrics is empty — has tenant:metrics:flush ever run?',\n          meta: { asOf, thresholdDays: threshold, staleDays: aged },\n        },\n      ]\n    } catch (error: any) {\n      return [\n        {\n          code: 'metrics_freshness_unreadable',\n          severity: 'info',\n          message: `Could not read tenant_metrics: ${error?.message ?? 'unknown'}`,\n        },\n      ]\n    }\n  },",
+        "  async run(_ctx): Promise<DiagnosisIssue[] | DoctorInconclusive> {\n    const cfg = getConfig()\n    const threshold = DEFAULT_THRESHOLD_DAYS\n\n    let asOf: string | null\n    try {\n      asOf = await runAsPlatform(\n        { system: { entry: 'command', name: 'metrics-freshness' } },\n        {\n          grants: ['shared-plane:read'],\n          reason:\n            'The doctor reads the newest period in tenant_metrics across every tenant to say whether the flush is still running.',\n        },\n        (session) =>\n          session.readTransaction(async (trx) => {\n            // `tenant_metrics` is a fixed table of this package; the schema is the host's.\n            const result = await trx.rawQuery(`SELECT MAX(period)::text AS as_of FROM ??.??`, [\n              cfg.backofficeSchemaName,\n              'tenant_metrics',\n            ])\n            return mapDataAsOf((result.rows as Array<{ as_of: unknown }>)?.[0])\n          })\n      )\n    } catch (error: any) {\n      return {\n        outcome: 'could-not-check',\n        why: `the platform read of tenant_metrics did not complete: ${error?.message ?? 'unknown'}`,\n      }\n    }\n\n    const now = DateTime.utc().toFormat('yyyy-MM-dd')\n    if (!isStale(asOf, now, threshold)) return []\n\n    const aged = staleDays(asOf, now)\n    return [\n      {\n        code: asOf ? 'metrics_stale' : 'metrics_absent',\n        severity: 'warn',\n        message: asOf\n          ? `tenant_metrics last flushed ${asOf} (${aged}d ago; threshold ${threshold}d). Is tenant:metrics:flush running?`\n          : 'tenant_metrics is empty. Has tenant:metrics:flush ever run?',\n        meta: { asOf, thresholdDays: threshold, staleDays: aged },\n      },\n    ]\n  },"
+      ],
+      [
+        "export default metricsFreshnessCheck",
+        "/**\n * The named export MFT-07 forces beside the default, because the package barrel reaches this\n * module with `export *` and a star does not carry a default binding. The frozen tree published\n * this check the same way, as `export { default as metricsFreshnessCheck }` from\n * `src/services/doctor/checks/index.ts`, so the name a host registers has not moved.\n */\nexport { metricsFreshnessCheck }\n\nexport default metricsFreshnessCheck"
+      ]
+    ]
   },
   "src/services/evaluation_strategy_registry.ts": {
     "verdict": "pending"
@@ -362,7 +386,56 @@
     "verdict": "pending"
   },
   "src/services/metrics/flusher.ts": {
-    "verdict": "pending"
+    "to": "packages/metrics/src/flusher.ts",
+    "frozenBlob": "e5c8f447c0a20fee96c0fbe379405c4e0a2d5224",
+    "verdict": "rewritten",
+    "why": [
+      "docblock-rewrite",
+      "kernel-api",
+      "seam-types"
+    ],
+    "rewrites": [
+      [
+        "import db from '@adonisjs/lucid/services/db'\nimport TenantMetric from '../../models/satellites/tenant_metric.js'\nimport TenantCustomMetric from '../../models/satellites/tenant_custom_metric.js'\nimport { getConfig } from '../../config.js'",
+        "import { getConfig } from '@adonisjs-lasagna/sol'\nimport type { TenantModelContract } from '@adonisjs-lasagna/sol/types'\nimport TenantMetric from './models/tenant_metric.js'\nimport TenantCustomMetric from './models/tenant_custom_metric.js'\nimport type { FlushTenancy, MetricCounterDrain } from './types.js'"
+      ],
+      [
+        "/**\n * The Redis surface the flush path needs. Structural on purpose: this module\n * never imports `@adonisjs/redis/services/main` (whose top-level `await\n * app.booted()` would drag the eager binding into module init). The live\n * handle is passed in from `MetricsService.getRedis()`, and a test can inject a\n * fake that only implements `scan` + `mget`.\n */\nexport interface FlushRedis {\n  scan(cursor: string, ...args: Array<string | number>): Promise<[string, string[]]>\n  mget(...keys: string[]): Promise<Array<string | null>>\n}",
+        "// `FlushRedis` WAS DECLARED HERE AND IT IS `MetricCounterDrain` IN `./types.js` NOW, which is\n// the one module of this package that declares its vocabulary. The frozen docblock's argument\n// survives the move and is repeated where the interface went: the seam is structural so this\n// module never imports `@adonisjs/redis/services/main`, whose top level awaits `app.booted()`\n// and would make the module unimportable in a process with no app. What the move buys is that\n// the published `MetricsServiceSeams` can name the drain without `types.ts`, which imports\n// nothing at run time, reaching into a module that imports two models and the kernel."
+      ],
+      [
+        "async function scanKeys(redis: FlushRedis, pattern: string): Promise<string[]> {",
+        "async function scanKeys(redis: MetricCounterDrain, pattern: string): Promise<string[]> {"
+      ],
+      [
+        "export async function flushBuiltInCounters(redis: FlushRedis, target: string): Promise<void> {",
+        "export async function flushBuiltInCounters(\n  redis: MetricCounterDrain,\n  tenancy: FlushTenancy,\n  target: string\n): Promise<void> {"
+      ],
+      [
+        "export async function flushCustomCounters(redis: FlushRedis, target: string): Promise<void> {",
+        "export async function flushCustomCounters(\n  redis: MetricCounterDrain,\n  tenancy: FlushTenancy,\n  target: string\n): Promise<void> {"
+      ],
+      [
+        "  await bulkUpsert(rows)",
+        "  await upsertPerTenant(tenancy, rows)"
+      ],
+      [
+        "  await bulkUpsertCustom(rows)",
+        "  await upsertCustomPerTenant(tenancy, rows)"
+      ],
+      [
+        "/**\n * Bulk `INSERT ... ON CONFLICT (tenant_id, period) DO UPDATE`, chunked, instead\n * of one `updateOrCreate` round-trip per tenant.\n */\nasync function bulkUpsert(\n  rows: Array<{\n    tenant_id: string\n    period: string\n    request_count: number\n    error_count: number\n    bandwidth_bytes: number\n  }>\n): Promise<void> {\n  if (rows.length === 0) return\n  const cfg = getConfig()\n  const conn = db.connection(cfg.backofficeConnectionName)\n  for (let i = 0; i < rows.length; i += WRITE_CHUNK) {\n    const batch = rows.slice(i, i + WRITE_CHUNK)\n    await conn\n      .insertQuery()\n      .withSchema(cfg.backofficeSchemaName)\n      .table(TenantMetric.table)\n      .insert(batch)\n      .onConflict(['tenant_id', 'period'])\n      .merge(['request_count', 'error_count', 'bandwidth_bytes'])\n  }\n}",
+        "/**\n * Group the rows by tenant and resolve each tenant, which is the half of this row's repair\n * that has nothing to do with SQL.\n *\n * A tenant id read out of a counter key is a STRING, and a claim is opened for a tenant the\n * registry knows, so an id the registry no longer has is dropped here with its counters. The\n * frozen body wrote that row: it addressed the connection by name and the statement carried no\n * claim, so a counter for a tenant deleted since it was written landed in the table anyway and\n * nothing could read it back out under any claim. Which tenants the registry answers for is the\n * SEAM's decision rather than this function's, and the provider's wiring is where it is argued.\n */\nasync function claimed<T extends { tenant_id: string }>(\n  tenancy: FlushTenancy,\n  rows: readonly T[]\n): Promise<Array<[TenantModelContract, T[]]>> {\n  const byTenant = new Map<string, T[]>()\n  for (const row of rows) {\n    const batch = byTenant.get(row.tenant_id)\n    if (batch) batch.push(row)\n    else byTenant.set(row.tenant_id, [row])\n  }\n\n  const out: Array<[TenantModelContract, T[]]> = []\n  for (const tenant of await tenancy.tenants([...byTenant.keys()])) {\n    const batch = byTenant.get(tenant.id)\n    if (batch) out.push([tenant, batch])\n  }\n  return out\n}\n\n/**\n * One upsert per tenant, inside that tenant's own claim, chunked.\n *\n * THE FROZEN STATEMENT WAS ONE UPSERT FOR EVERY TENANT AT ONCE AND THE ENGINE REFUSES IT NOW,\n * which is a measurement rather than a preference and is why this row waited for the four\n * models. `enable_rls_backoffice_isolation` renders its policies from the models REGISTERED in\n * the migrating process, so registering `TenantMetric` on 2026-12-07 put this relation in ISO-05's\n * protected set and gave it the tenant policy ISO-13 renders for a `not-null` column,\n * `FOR ALL USING ((tenant_id)::text = current_setting(guc, true)) WITH CHECK (same)`. A statement\n * carrying rows for many tenants cannot satisfy that `WITH CHECK` under any single claim, and\n * `withBackofficeRls` sets the setting to ONE scope's tenant, so the bulk shape is incompatible\n * by construction. Before that commit the relation had no policy and the frozen statement worked\n * and was unprotected, which is the direction worth remembering: what changed is not this\n * module's correctness but the engine's willingness to accept it.\n *\n * WHAT IT COSTS, in the numbers the decision was taken on: four round trips per tenant per run\n * (the transaction, the setting, the upsert, the commit) where the frozen body paid one\n * statement per five hundred rows. The user took that cost on 2026-12-08 over the two\n * alternatives, a platform session per tenant, which writes a `tenant-entered` row into every\n * tenant's own audit chain on every flush, and a definer function in sol, which would be a\n * cross-tenant WRITE route any code in the process could call.\n */\nasync function upsertPerTenant(\n  tenancy: FlushTenancy,\n  rows: Array<{\n    tenant_id: string\n    period: string\n    request_count: number\n    error_count: number\n    bandwidth_bytes: number\n  }>\n): Promise<void> {\n  if (rows.length === 0) return\n  const cfg = getConfig()\n  for (const [tenant, batch] of await claimed(tenancy, rows)) {\n    await tenancy.write(tenant, async (bound) => {\n      for (let i = 0; i < batch.length; i += WRITE_CHUNK) {\n        await bound.transaction\n          .insertQuery()\n          .withSchema(cfg.backofficeSchemaName)\n          .table(TenantMetric.table)\n          .insert(batch.slice(i, i + WRITE_CHUNK))\n          .onConflict(['tenant_id', 'period'])\n          .merge(['request_count', 'error_count', 'bandwidth_bytes'])\n      }\n    })\n  }\n}"
+      ],
+      [
+        "/**\n * Bulk `INSERT ... ON CONFLICT (tenant_id, period, name) DO UPDATE`, chunked,\n * for the tall custom-metrics table.\n */\nasync function bulkUpsertCustom(\n  rows: Array<{ tenant_id: string; period: string; name: string; value: number }>\n): Promise<void> {\n  if (rows.length === 0) return\n  const cfg = getConfig()\n  const conn = db.connection(cfg.backofficeConnectionName)\n  for (let i = 0; i < rows.length; i += WRITE_CHUNK) {\n    const batch = rows.slice(i, i + WRITE_CHUNK)\n    await conn\n      .insertQuery()\n      .withSchema(cfg.backofficeSchemaName)\n      .table(TenantCustomMetric.table)\n      .insert(batch)\n      .onConflict(['tenant_id', 'period', 'name'])\n      .merge(['value'])\n  }\n}",
+        "/**\n * The same per-tenant upsert for the tall custom-metrics table, where the chunking still earns\n * its keep: a tenant has one built-in row per period and as many custom rows as it has names.\n */\nasync function upsertCustomPerTenant(\n  tenancy: FlushTenancy,\n  rows: Array<{ tenant_id: string; period: string; name: string; value: number }>\n): Promise<void> {\n  if (rows.length === 0) return\n  const cfg = getConfig()\n  for (const [tenant, batch] of await claimed(tenancy, rows)) {\n    await tenancy.write(tenant, async (bound) => {\n      for (let i = 0; i < batch.length; i += WRITE_CHUNK) {\n        await bound.transaction\n          .insertQuery()\n          .withSchema(cfg.backofficeSchemaName)\n          .table(TenantCustomMetric.table)\n          .insert(batch.slice(i, i + WRITE_CHUNK))\n          .onConflict(['tenant_id', 'period', 'name'])\n          .merge(['value'])\n      }\n    })\n  }\n}"
+      ],
+      [
+        "into\n * `backoffice.tenant_metrics`, one row per (tenant, period). SCAN, then chunked\n * MGET, then chunked upsert; a no-op when no counters exist.",
+        "into\n * `backoffice.tenant_metrics`, one row per (tenant, period). SCAN, then chunked\n * MGET, then one upsert per tenant inside that tenant's own claim; a no-op when no counters\n * exist. The built-in counters are written by `track_metrics_middleware`, which is a pending row\n * of this wave, so on this tree the pattern this function scans for has no writer yet."
+      ]
+    ]
   },
   "src/services/metrics_service.ts": {
     "to": "packages/metrics/src/metrics_service.ts",

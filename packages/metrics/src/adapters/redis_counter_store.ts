@@ -1,4 +1,4 @@
-import type { MetricCounterStore } from '../types.js'
+import type { MetricCounterDrain, MetricCounterStore } from '../types.js'
 
 /**
  * The counter store backed by `@adonisjs/redis`.
@@ -33,34 +33,57 @@ interface PipelineLike {
 
 interface RedisLike {
   pipeline(): PipelineLike
+  scan(cursor: string, ...args: Array<string | number>): Promise<[string, string[]]>
+  mget(...keys: string[]): Promise<Array<string | null>>
 }
 
+/**
+ * THE PREDICATE ASKS FOR ALL THREE METHODS AND NOT ONLY `pipeline`, which is the half the drain
+ * added on 2026-12-08. A client that could increment and not scan would pass a one-method check and
+ * then hand the flush a store it cannot read back, which is an absence arriving as a success one
+ * layer later. Asking for the three here means the one `undefined` this module returns covers both
+ * seams and the caller has one question to answer rather than two.
+ */
 function isRedisLike(value: unknown): value is RedisLike {
+  if (typeof value !== 'object' || value === null) return false
+  const client = value as Partial<RedisLike>
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as RedisLike).pipeline === 'function'
+    typeof client.pipeline === 'function' &&
+    typeof client.scan === 'function' &&
+    typeof client.mget === 'function'
   )
 }
 
 /**
- * Build the redis-backed store, or report that the peer is not here.
+ * Build the redis-backed sink and drain, or report that the peer is not here.
  *
  * `undefined` means the optional peer is absent, which is a state the caller decides what to
  * do about. It is deliberately NOT a store that discards, because a store that accepts every
  * write and keeps none is an absence wearing the shape of a success, and the caller could
  * not tell the two apart.
+ *
+ * IT RETURNS BOTH HALVES FROM ONE CALL since 2026-12-08, over one client and one predicate, which
+ * is the shape the drain forced and the better one anyway: two builders would be two chances for a
+ * caller to hold a sink whose keyspace it cannot read.
  */
-export async function createRedisCounterStore(): Promise<MetricCounterStore | undefined> {
+export async function createRedisCounterSeams(): Promise<
+  { store: MetricCounterStore; drain: MetricCounterDrain } | undefined
+> {
   const redis = await loadRedis()
   if (!isRedisLike(redis)) return undefined
 
   return {
-    async increment(key: string, amount: number, ttlSeconds: number): Promise<void> {
-      // One round trip rather than two. A crash between the increment and the expiry would
-      // otherwise leave a counter with no TTL, which is a key that never leaves the
-      // keyspace, and the hot path pays a single hop either way.
-      await redis.pipeline().incrby(key, amount).expire(key, ttlSeconds).exec()
+    store: {
+      async increment(key: string, amount: number, ttlSeconds: number): Promise<void> {
+        // One round trip rather than two. A crash between the increment and the expiry would
+        // otherwise leave a counter with no TTL, which is a key that never leaves the
+        // keyspace, and the hot path pays a single hop either way.
+        await redis.pipeline().incrby(key, amount).expire(key, ttlSeconds).exec()
+      },
+    },
+    drain: {
+      scan: (cursor, ...args) => redis.scan(cursor, ...args),
+      mget: (...keys) => redis.mget(...keys),
     },
   }
 }

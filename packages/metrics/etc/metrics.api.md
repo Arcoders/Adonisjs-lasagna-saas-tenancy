@@ -4,6 +4,10 @@
 
 ```ts
 
+import type { DoctorCheck } from '@adonisjs-lasagna/sol/health';
+import type { RowScopeBound } from '@adonisjs-lasagna/sol/types';
+import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
+
 // @public
 export function assertMetricName(name: string): void;
 
@@ -20,6 +24,12 @@ export function counterKey(tenantId: string, name: string, period: string): stri
 export const CUSTOM_METRIC_PREFIX = "custom_metrics";
 
 // @public
+export interface FlushTenancy {
+    tenants(ids: readonly string[]): Promise<readonly TenantModelContract[]>;
+    write(tenant: TenantModelContract, fn: (bound: RowScopeBound<'backoffice'>) => Promise<void>): Promise<void>;
+}
+
+// @public
 export class InMemoryCounterStore implements MetricCounterStore {
     constructor(options?: {
         capacity?: number;
@@ -32,22 +42,37 @@ export class InMemoryCounterStore implements MetricCounterStore {
 }
 
 // @public
+export interface MetricCounterDrain {
+    // (undocumented)
+    mget(...keys: string[]): Promise<Array<string | null>>;
+    // (undocumented)
+    scan(cursor: string, ...args: Array<string | number>): Promise<[string, string[]]>;
+}
+
+// @public
 export interface MetricCounterStore {
     // (undocumented)
     increment(key: string, amount: number, ttlSeconds: number): Promise<void>;
 }
 
 // @public
+export const metricsFreshnessCheck: DoctorCheck;
+
+// @public
 export class MetricsService {
     constructor(seams: MetricsServiceSeams);
     emitMetric(tenantId: string, name: string, value?: number): Promise<void>;
+    flush(period?: string): Promise<void>;
+    flushCustomMetrics(period?: string): Promise<void>;
 }
 
 // @public
 export interface MetricsServiceSeams {
+    readonly drain?: MetricCounterDrain;
     readonly now?: () => Date;
     readonly onWarn?: (message: string, error?: unknown) => void;
     readonly store: MetricCounterStore;
+    readonly tenancy?: FlushTenancy;
 }
 
 // @public

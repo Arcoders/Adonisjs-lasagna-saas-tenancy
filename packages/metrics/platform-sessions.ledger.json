@@ -5,22 +5,34 @@
     "BOTH HALVES ARE EMPTY AND BOTH EMPTINESS CLAIMS ARE WORTH STATING SEPARATELY, because the two",
     "keys answer different questions.",
     "",
-    "`systemSources` is empty because this package opens no platform session. It never reads across",
-    "tenants: `emitMetric` is given a tenant id by its caller and writes one counter under it, so the",
-    "satellite has no path that needs a claim covering more than one tenant. A system session's grants",
-    "and reason are chosen by the code that opens it rather than authorized by the host at runtime, so",
-    "the day a module here opens one, a row with a reason somebody reviewed is the price, and this run",
-    "is red until it is written.",
+    "`systemSources` CARRIES ONE ROW SINCE 2026-12-08 AND THIS PARAGRAPH SAID IT NEVER WOULD, which is",
+    "the correction worth leaving in place. It read that this package opens no platform session because",
+    "`emitMetric` is given a tenant id by its caller and writes one counter under it, so no path needs a",
+    "claim covering more than one tenant. That was true of the SINK, and the drain is the other half:",
+    "the doctor's freshness check asks whether the flush ran for the FLEET, which is one question about",
+    "every tenant at once. The price that paragraph named is the one that was paid, a row with grants, a",
+    "reason and a review, and it is chosen by the code that opens the session because a system source",
+    "asks the host nothing.",
     "",
-    "`relationExclusions` is empty because this package names no relation of the session ledger. It",
-    "names no relation at all: the drain that writes `tenant_custom_metrics` is wave 10's, and until it",
-    "lands nothing here touches a table.",
+    "`relationExclusions` is still empty, and it is empty for the FIRST of its two reasons rather than",
+    "the second. This package names no relation of the SESSION ledger, which is the only thing this key",
+    "is about. It does name relations of its own now: the drain writes `tenant_metrics` and",
+    "`tenant_custom_metrics` and the freshness check reads the first, and none of those is",
+    "`sol_platform_sessions` or a sibling, so rule 2 has nothing here to hold against a row.",
     "",
     "WHY THE FILE EXISTS WITH NOTHING IN IT. The gate refused this package on its first run for want of",
     "the ledger, and that refusal is correct: a satellite reads tenant data on the same engine the",
     "kernel does, so exempting one from SCP-05 would be exempting it from the invariant rather than",
     "from the paperwork."
   ],
-  "systemSources": {},
+  "systemSources": {
+    "metrics-freshness": {
+      "grants": [
+        "shared-plane:read"
+      ],
+      "reason": "The doctor's freshness check reads MAX(period) over tenant_metrics across every tenant, which is a read that carries no single tenant's claim by construction: it asks whether the flush ran at all, for the fleet. Registering this package's four models on 2026-12-07 put the relation behind ISO-13's tenant policy, so the frozen claimless read matches no row and would announce an empty table on every host for ever.",
+      "review": "The user's decision of 2026-12-08, taken with the three exits measured. What it rests on is checkable rather than cited: TenantMetric.platformRead declares { grant: 'shared-plane:read' } and sol_platform_read_allowed requires that grant plus the relation's own, so this session asks for exactly what the model admits and nothing wider."
+    }
+  },
   "relationExclusions": {}
 }

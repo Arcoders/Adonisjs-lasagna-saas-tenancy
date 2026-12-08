@@ -1,5 +1,10 @@
 import { isSafeIdentifier } from '@adonisjs-lasagna/sol/sdk'
-import type { MetricCounterStore, MetricsServiceSeams } from './types.js'
+import type {
+  FlushTenancy,
+  MetricCounterDrain,
+  MetricCounterStore,
+  MetricsServiceSeams,
+} from './types.js'
 
 /**
  * How long a counter lives once written, in seconds. Forty eight hours, which is two
@@ -68,29 +73,33 @@ export function assertMetricValue(value: number): void {
  * The per-tenant metric sink.
  *
  * WHAT THIS IS, AND WHAT IT IS NOT, because the second half is the honest part. This is the
- * SINK: `emitMetric` writes a per-tenant counter that expires in forty eight hours. The
- * DRAIN is not here. The flush into `tenant_custom_metrics`, the monthly rollup, the three
- * models, the two ace commands, the middleware and the doctor's freshness check are the
- * fifteen remaining `departs` rows of `CARRY-MANIFEST.md` that name this package, and they
- * are wave 10's. Until they land, a counter written here expires unread by any first-party
- * reader, and the only way to see one is to look in the store. That is a weak mechanism and
- * it is said in those words rather than dressed up: what the sink buys today is that the
- * emitting call sites exist, are typed, and write a key the drain will be written against.
+ * SINK: `emitMetric` writes a per-tenant counter that expires in forty eight hours. **THE DRAIN
+ * ARRIVED ON 2026-12-08 AND THIS PARAGRAPH SAID IT WAS NOT HERE**, which is the correction worth
+ * leaving in place: `flush` and `flushCustomMetrics` below delegate to `src/flusher.ts`, the
+ * `departs` row the user decided the write route for that day, so a counter written here is read
+ * back by a first-party reader for the first time. What is still not here is the monthly rollup's
+ * executor, the two ace commands, the middleware that writes the built-in counters and the
+ * doctor's freshness check.
  *
- * The whole surface is `emitMetric`, which is what the measured demand is: eight of the nine
- * calls across the frozen consumers are `emitMetric`, the ninth is `metrics.list` in the
- * admin console, and the only consumer in this tree is the AI satellite, which emits and
- * never reads.
+ * So the surface is `emitMetric` plus the two flushes. The measured demand has not changed and is
+ * worth repeating: eight of the nine calls across the frozen consumers are `emitMetric`, the ninth
+ * is `metrics.list` in the admin console, and the only consumer in this tree is the AI satellite,
+ * which emits and never reads. The two flushes are the HOST's and the commands' caller, not a
+ * consumer this tree already has.
  */
 export class MetricsService {
   readonly #store: MetricCounterStore
   readonly #now: () => Date
   readonly #onWarn: (message: string, error?: unknown) => void
+  readonly #drain: MetricCounterDrain | undefined
+  readonly #tenancy: FlushTenancy | undefined
 
   constructor(seams: MetricsServiceSeams) {
     this.#store = seams.store
     this.#now = seams.now ?? (() => new Date())
     this.#onWarn = seams.onWarn ?? ((message, error) => console.warn(`[metrics] ${message}`, error))
+    this.#drain = seams.drain
+    this.#tenancy = seams.tenancy
   }
 
   /**
@@ -120,6 +129,54 @@ export class MetricsService {
     } catch (error) {
       this.#onWarn(`dropped metric "${name}" for tenant ${tenantId}: the store refused it.`, error)
     }
+  }
+
+  /**
+   * Flush the built-in `metrics:*` counters for a period into `tenant_metrics`.
+   *
+   * IT REFUSES RATHER THAN RETURNING, which is the opposite posture to `emitMetric` above and is
+   * the one each failure deserves. A missing counter is worse than a broken request on the emit
+   * path, so that one is fail-open; a flush is a command's work, nothing is serving a user behind
+   * it, and a flush that reports success over a process with no drain is exactly the absence
+   * conflated with an answer that this whole design is named after. The message names which seam
+   * is absent.
+   */
+  async flush(period?: string): Promise<void> {
+    const { drain, tenancy } = this.#flushSeams('flush')
+    const { flushBuiltInCounters } = await import('./flusher.js')
+    await flushBuiltInCounters(drain, tenancy, period ?? periodOf(this.#now()))
+  }
+
+  /**
+   * The same for the host-defined `custom_metrics:*` counters, into `tenant_custom_metrics`. Run
+   * beside `flush()` by the `tenant:metrics:flush` command, which is a pending row of this wave.
+   */
+  async flushCustomMetrics(period?: string): Promise<void> {
+    const { drain, tenancy } = this.#flushSeams('flushCustomMetrics')
+    const { flushCustomCounters } = await import('./flusher.js')
+    await flushCustomCounters(drain, tenancy, period ?? periodOf(this.#now()))
+  }
+
+  /**
+   * The two seams a flush cannot do without, read together so the refusal names both and a caller
+   * cannot get half of them.
+   *
+   * THE IMPORT OF THE FLUSHER IS LAZY AND THAT IS NOT LAZINESS. `src/flusher.ts` imports the two
+   * models, which import sol's model base and therefore Lucid, so a static import here would put
+   * that graph in the module body of the service every emitting caller loads on the request path.
+   * The AI satellite imports this service to emit and nothing else.
+   */
+  #flushSeams(method: string): { drain: MetricCounterDrain; tenancy: FlushTenancy } {
+    if (!this.#drain || !this.#tenancy) {
+      throw new Error(
+        `MetricsService.${method}() needs both the drain and the tenancy seam, and this service ` +
+          `was built with ${this.#drain ? 'no tenancy' : this.#tenancy ? 'no drain' : 'neither'}. ` +
+          `The provider wires both when @adonisjs/redis is installed, so a process reaching this ` +
+          `either built the service itself or is running on the in-process fallback store, which ` +
+          `keeps counters in one process and has no keyspace to walk.`
+      )
+    }
+    return { drain: this.#drain, tenancy: this.#tenancy }
   }
 }
 

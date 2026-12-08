@@ -241,10 +241,13 @@ const FROZEN_PACKAGE = 'packages/core'
  * `src/commands/tenant_compliance_report.ts` and the `./commands` entry, 50 with the three built-in
  * compliance controls that read only the resolved config, 48 with the two metrics events as the
  * first `rewritten` rows of this carry, 47 with the retention control a hand wrote, 45 with the two
- * quotas events, 41 with the four migration stubs, and it is 37 since the four backoffice models
- * landed on 2026-12-07.
+ * quotas events, 41 with the four migration stubs, 37 with the four backoffice models on
+ * 2026-12-07, and it is 35 with the metrics drain of 2026-12-08: `src/services/metrics/flusher.ts`,
+ * which writes one tenant at a time because the policy its own models brought refuses the frozen
+ * statement, and `src/services/doctor/checks/metrics_freshness_check.ts`, whose frozen read answers
+ * `metrics_absent` on every host for the same reason.
  */
-const PENDING_CEILING = 37
+const PENDING_CEILING = 35
 
 const VERDICTS = ['carried', 'rewritten', 'reimplemented', 'pending']
 const BODY_VERDICTS = ['carried', 'rewritten', 'reimplemented']
