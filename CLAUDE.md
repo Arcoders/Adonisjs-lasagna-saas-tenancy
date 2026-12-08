@@ -74,7 +74,14 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**THE STATE OF THE BUILD, 2026-12-06. WAVE 10 IS OPEN AND ITS FIRST COMMIT IS AN INSTRUMENT RATHER
+**THE STATE OF THE BUILD, 2026-12-08. WAVE 10 IS OPEN AT `3e558b1` WITH SIXTEEN COMMITS, OF WHICH
+NINE LAND ROWS, AND `PENDING_CEILING` IS 33.** The three packages that exist have EIGHT rows left,
+compliance 4, metrics 3 and quotas 1, and none of the eight is mechanical. The paragraphs below are
+the wave commit by commit and their numbers are each that commit's; the instrument is
+`node scripts/check-satellite-carried-diff.mjs`, which prints the split on every run, and the last
+four rows are in `project_sol_wave10_four_rows`. Nothing is pushed and this repository has no remote.
+
+**THE FIRST COMMIT IS AN INSTRUMENT RATHER
 THAN A ROW, BECAUSE SEVEN OF ITS 62 ROWS HAD ALREADY MOVED AND NOTHING RECORDED IT.** Read
 `design/sol-build/satellite-carry-ledger.json` and `scripts/check-satellite-carried-diff.mjs`. Wave
 10 is the satellite boundary arriving: **62** `departs` rows of `CARRY-MANIFEST.md` over seven
@@ -185,7 +192,41 @@ and writes its provider and commands into `adonisrc.ts` from the manifest.
 `entry-directories.json` is not judged for ABI-08 or ABI-09, what makes one due is a cross-entry
 reference in a golden and the loader's golden has none. Given one, MFT-07's scan returns **three**
 violations over the three packages and none is about a default binding, which
-`DECISION-2026-12-06-satellite-layout.md` section G now names row by row.
+`DECISION-2026-12-06-satellite-layout.md` section G now names row by row. **That reading is
+2026-12-06's and the number is SIX since 2026-12-08**, re-measured the same way with the four rows
+of that day: two flat modules a barrel does not name, `metrics/src/flusher.ts` and
+`quotas/src/plan_storage.ts`, and one barrel line reaching a directory `.` does not own. The fourth
+row added nothing, because the layout flattened it to a directory the entry already owns, which is
+the cheapest evidence there is that these two controls pull the same way.
+
+**AND ITS FIFTEENTH AND SIXTEENTH COMMITS ARE `f19b744` AND `3e558b1`, FOUR ROWS AND THREE DECISIONS
+OF THE USER, AND THE CEILING IS 33.** Read `project_sol_wave10_four_rows` first. The three decisions
+of 2026-12-08 were all taken with their costs measured and all three cost no root in sol: the
+metrics `flusher` writes ONE TENANT AT A TIME through `tenancy.run` plus `withBackofficeRls`, at four
+round trips per tenant per run where the frozen body paid one statement per five hundred rows;
+`plan_storage` is `reimplemented` by ABSORPTION, its three frozen names dropped, because its whole
+subject was a `storage` mode and the mode is what sol deleted, so what lands is the read the mode
+gated behind a `QuotaServiceSeams.assignments` seam and no config field; and
+`metrics_freshness_check` reads inside `runAsPlatform({ system })` with `shared-plane:read`, which a
+default host admits because a system source asks no host hook anything. The first middleware row of
+the carry, `enforce_rate_limit_middleware`, needed no decision at all: `packages/quotas/src/types.ts`
+and `packages/sol/src/types/config.ts` had both written down what it would need.
+
+**WHAT THOSE FOUR MEASURED THAT A LATER ROW SHOULD NOT RE-DISCOVER.** The reason clause of decision 2
+of the layout record is FALSE and landing a row under it is what found that: `PluginSpec.middleware`
+takes a middleware and a plane scope out of `'tenant' | 'central' | 'universal'`, so it stacks one
+over a whole plane's routes and cannot carry a per-route argument, while `enforceRateLimit({
+windowSeconds: 300 })` is a factory the HOST imports. The decision stands on the other reason and
+section G carries the correction. **A docblock of sol is false and it was measured**:
+`@adonisjs/core/services/app` imports CLEANLY in a process with no app, where
+`src/audit/unpublished/scope_bypass_audit.ts:151` says in writing that it throws; what throws is a
+service whose own top level awaits `app.booted`, which is what wave 9's gate saw in `/health` and
+`/jobs`. It is not repaired here because editing a carried kernel body owes a `wave-edits.json` row.
+And **a plant damaged the tree and the HARNESS was what was wrong**: its replacement text already
+existed elsewhere in the file, `String.replace` with a string needle takes the first occurrence, and
+the inverse edit rewrote the wrong site. A plant's RESTORE needle has to be unique too, checked
+against the planted body before the suite runs, which is `9f535c1`'s ambiguous anchor arriving from
+the other side.
 
 **AND THE MEASUREMENT THAT CHANGED THE WAVE'S FIRST COMMIT IS SECTION A OF WAVE 9 ARRIVING WHERE ITS
 SECTION G SAID IT WOULD.** The three minimal satellites of 2026-11-11 already answer **seven** of the
