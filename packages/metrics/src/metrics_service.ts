@@ -1,5 +1,6 @@
 import { isSafeIdentifier } from '@adonisjs-lasagna/sol/sdk'
 import type {
+  BuiltInMetric,
   FlushTenancy,
   MetricCounterDrain,
   MetricCounterStore,
@@ -18,6 +19,9 @@ export const COUNTER_TTL_SECONDS = 172_800
 
 /** The keyspace prefix host-defined metrics live under. */
 export const CUSTOM_METRIC_PREFIX = 'custom_metrics'
+
+/** The keyspace prefix the three built-in counters live under, which is the drain's `metrics:*`. */
+export const BUILT_IN_METRIC_PREFIX = 'metrics'
 
 /**
  * The UTC calendar day a counter is filed under. `toISOString` is UTC by definition, so the
@@ -39,6 +43,23 @@ export function periodOf(at: Date): string {
  */
 export function counterKey(tenantId: string, name: string, period: string): string {
   return `${CUSTOM_METRIC_PREFIX}:${tenantId}:${period}:${name}`
+}
+
+/**
+ * The built-in counter's key, in the same four positional slots as {@link counterKey} and under
+ * the other prefix.
+ *
+ * THE TWO BUILDERS ARE SEPARATE FUNCTIONS OVER THE SAME SHAPE ON PURPOSE. The slots are what both
+ * drains parse by position, so the shape is shared and the argument above applies to this key
+ * whole. What the PREFIX decides is which relation the counter ends up in:
+ * `flushBuiltInCounters` scans `metrics:*` into `tenant_metrics`, whose columns are three counts,
+ * and `flushCustomCounters` scans `custom_metrics:*` into `tenant_custom_metrics`, whose rows are
+ * a name and a value. One builder taking the prefix as a parameter would put that decision at the
+ * call site, where a wrong argument is a counter written into a keyspace whose drain writes a
+ * different table.
+ */
+export function builtInKey(tenantId: string, name: BuiltInMetric, period: string): string {
+  return `${BUILT_IN_METRIC_PREFIX}:${tenantId}:${period}:${name}`
 }
 
 /**
@@ -83,15 +104,19 @@ export function assertMetricValue(value: number): void {
  * WEEK AND THIS PARAGRAPH NAMED IT AS MISSING TWICE**, which is the correction to leave in place
  * rather than tidy away: `recomputeMonthlyRollup` below is the glue `src/rollup.ts` has described
  * since it landed, and it is the first path in this package whose two halves are different kinds of
- * access, a platform read to find the tenants and a claim per tenant to write their months. What is
- * still not here is the middleware that writes the built-in counters, which is a pending row of
- * this wave, so the keyspace the built-in flush walks has no first-party writer yet.
+ * access, a platform read to find the tenants and a claim per tenant to write their months. **AND
+ * THE BUILT-IN COUNTERS' WRITER ARRIVED ON 2026-12-10, WHICH IS THE THIRD THING THIS PARAGRAPH HAS
+ * NAMED AS MISSING AND THEN HAD TO TAKE BACK**: `emitBuiltIn` below writes the `metrics:*`
+ * keyspace `flush` walks, so this package's sink and its drain now meet at both ends instead of
+ * one.
  *
- * So the surface is `emitMetric`, the two flushes and the rollup. The measured demand has not
- * changed and is worth repeating: eight of the nine calls across the frozen consumers are
- * `emitMetric`, the ninth is `metrics.list` in the admin console, and the only consumer in this
- * tree is the AI satellite, which emits and never reads. The flushes and the rollup are the HOST's
- * and the two commands' caller, not a consumer this tree already has.
+ * So the surface is `emitMetric`, `emitBuiltIn`, the two flushes and the rollup. The measured
+ * demand is worth repeating because the two sinks do not have the same one: eight of the nine
+ * calls across the frozen consumers are `emitMetric`, the ninth is `metrics.list` in the admin
+ * console, and its only consumer in this tree is the AI satellite, which emits and never reads,
+ * while the built-in sink has exactly one caller in the frozen tree and the same one here,
+ * `src/middleware/track_metrics_middleware.ts`. The flushes and the rollup are the HOST's and the
+ * two commands' caller, not a consumer this tree already has.
  */
 export class MetricsService {
   readonly #store: MetricCounterStore
@@ -136,6 +161,49 @@ export class MetricsService {
       await this.#store.increment(key, value, COUNTER_TTL_SECONDS)
     } catch (error) {
       this.#onWarn(`dropped metric "${name}" for tenant ${tenantId}: the store refused it.`, error)
+    }
+  }
+
+  /**
+   * Record one of the three built-in counters, as in `emitBuiltIn(tenantId, 'requests')`.
+   *
+   * IT IS THE FIRST-PARTY WRITER OF THE KEYSPACE `flush` WALKS, and until it landed that keyspace
+   * had a reader and nothing that wrote to it. Its one caller is
+   * `src/middleware/track_metrics_middleware.ts`, which is also the only production caller the
+   * frozen kernel's two built-in methods ever had, measured over the frozen tree: three call
+   * sites in that middleware and the rest of the matches in its specs.
+   *
+   * THE NAME NEEDS NO VALIDATION WHERE `emitMetric`'s DOES, which is the whole reason this is a
+   * second method rather than a third argument. {@link BuiltInMetric} is a closed vocabulary, so
+   * a name the drain cannot map to a column has no representation here, and `assertMetricName`
+   * would be a run-time check of something the compiler has already refused.
+   *
+   * The two postures are `emitMetric`'s and they are its for the same reasons. The value is
+   * validated FAIL-LOUD, because a non-integer byte count is a defect at the call site that
+   * throwing names. The tenant id is dropped FAIL-OPEN with a warning, because an id that is not
+   * a safe identifier would go into a positional slot the drain attributes by position, and the
+   * store write is fail-open because a counter that can break the request it measures is worse
+   * than a counter that is missing.
+   */
+  async emitBuiltIn(tenantId: string, name: BuiltInMetric, amount: number = 1): Promise<void> {
+    assertMetricValue(amount)
+
+    if (!isSafeIdentifier(tenantId)) {
+      this.#onWarn(
+        `dropped the built-in counter "${name}": the tenant id is not a safe identifier, so it ` +
+          `cannot be written into a positional key slot a drain attributes by position.`
+      )
+      return
+    }
+
+    const key = builtInKey(tenantId, name, periodOf(this.#now()))
+    try {
+      await this.#store.increment(key, amount, COUNTER_TTL_SECONDS)
+    } catch (error) {
+      this.#onWarn(
+        `dropped the built-in counter "${name}" for tenant ${tenantId}: the store refused it.`,
+        error
+      )
     }
   }
 

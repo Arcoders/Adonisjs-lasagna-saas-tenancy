@@ -5,6 +5,8 @@
 ```ts
 
 import type { DoctorCheck } from '@adonisjs-lasagna/sol/health';
+import type { HttpContext } from '@adonisjs/core/http';
+import type { NextFn } from '@adonisjs/core/types/http';
 import type { RowScopeBound } from '@adonisjs-lasagna/sol/types';
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
 
@@ -13,6 +15,18 @@ export function assertMetricName(name: string): void;
 
 // @public
 export function assertMetricValue(value: number): void;
+
+// @public
+export const BUILT_IN_METRIC_PREFIX = "metrics";
+
+// @public
+export const BUILT_IN_METRICS: readonly ["requests", "errors", "bandwidth"];
+
+// @public
+export function builtInKey(tenantId: string, name: BuiltInMetric, period: string): string;
+
+// @public
+export type BuiltInMetric = (typeof BUILT_IN_METRICS)[number];
 
 // @public
 export const COUNTER_TTL_SECONDS = 172800;
@@ -69,6 +83,7 @@ export const metricsFreshnessCheck: DoctorCheck;
 // @public
 export class MetricsService {
     constructor(seams: MetricsServiceSeams);
+    emitBuiltIn(tenantId: string, name: BuiltInMetric, amount?: number): Promise<void>;
     emitMetric(tenantId: string, name: string, value?: number): Promise<void>;
     flush(period?: string): Promise<void>;
     flushCustomMetrics(period?: string): Promise<void>;
@@ -97,6 +112,23 @@ export interface RollupOutcome {
     readonly statements: number;
     readonly tenants: number;
     readonly unknownTenants: number;
+}
+
+// @public
+export class TrackMetricsMiddleware {
+    protected currentTenantId(): string | undefined;
+    protected getMetrics(): Promise<MetricsService>;
+    // (undocumented)
+    handle(ctx: HttpContext, next: NextFn, options?: TrackMetricsOptions): Promise<any>;
+    protected isTestEnv(): boolean;
+    // (undocumented)
+    protected record(ctx: HttpContext, options: TrackMetricsOptions): Promise<void>;
+}
+
+// @public
+export interface TrackMetricsOptions {
+    bypassInTestEnv?: boolean;
+    errorThreshold?: number;
 }
 
 // (No @packageDocumentation comment for this package)

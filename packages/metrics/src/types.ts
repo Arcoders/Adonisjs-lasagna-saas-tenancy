@@ -14,6 +14,30 @@ import type { RowScopeBound, TenantModelContract } from '@adonisjs-lasagna/sol/t
  */
 
 /**
+ * The three counters the request path writes and the drain reads back, as a closed vocabulary.
+ *
+ * IT IS A TUPLE RATHER THAN THREE STRINGS AT THREE CALL SITES, and the reason is the one thing a
+ * type can do for this keyspace. `flushBuiltInCounters` maps a counter name to a COLUMN of
+ * `tenant_metrics` in a total three-arm branch, so a fourth name would be written by the sink,
+ * read by the drain and then dropped on the floor between the `mget` and the row: a counter
+ * nobody can see, which is the absence conflated with an answer that `01-diagnosis.md` counts 39
+ * instances of, with the absence on the reading side. With the vocabulary closed, a fourth
+ * built-in counter cannot be emitted until the drain can read it.
+ *
+ * WHAT HOLDS THE AGREEMENT IS A WITNESS AND NOT A TYPE, which is worth saying where the names
+ * live. The drain's branch compares a key segment it parses by position against three string
+ * literals of its own, so nothing compiles the two halves against each other, and deriving them
+ * from this tuple would mean editing `src/flusher.ts`, a landed row whose body rule 1 of
+ * `scripts/check-satellite-carried-diff.mjs` reverses to its frozen blob. So
+ * `tests/@guarantees/behavior/unit/track_metrics_middleware.spec.ts` writes through the sink and
+ * flushes through the drain, and the row it asserts is what ties the two.
+ */
+export const BUILT_IN_METRICS = ['requests', 'errors', 'bandwidth'] as const
+
+/** One of the three names {@link BUILT_IN_METRICS} admits, and the sink takes no other. */
+export type BuiltInMetric = (typeof BUILT_IN_METRICS)[number]
+
+/**
  * The one write the sink performs: add `amount` to a counter and arm its expiry.
  *
  * Both halves are one operation on purpose. A crash between the increment and the expiry

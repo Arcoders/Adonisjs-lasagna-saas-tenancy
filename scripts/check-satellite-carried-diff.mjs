@@ -252,8 +252,19 @@ const FROZEN_PACKAGE = 'packages/core'
  * which arrive with that package's `./commands` entry and are the first two rows to carry the
  * eleventh reason word, `satellite-api`: both frozen bodies construct a service the frozen kernel
  * let reach for its own singletons, and the landed one is wired from seams by its provider.
+ * **It is 30 with the metrics middleware of 2026-12-10, which is the LAST row that package owes**,
+ * so the satellite this carry opened on is the first one closed. What that row carries is the
+ * writer of the `metrics:*` keyspace: the drain landed on 2026-12-08 reading a keyspace nothing in
+ * this tree wrote, and the three counters this middleware records are a closed vocabulary where
+ * the frozen service offered two methods and nothing bounding the name.
+ * **And it is 29 with the quota middleware of the same day, the last row THAT package owes**, so
+ * two of the three satellites this wave opened on are closed and the 29 are compliance's four and
+ * the 25 of the four packages that do not exist. That row is a change of PROTOCOL rather than of
+ * spelling: the frozen `consume` was one atomic round trip and the landed rail commits usage only
+ * through a settle on a reservation, so what lands is a hold and a settle, both before the
+ * handler, which is the frozen semantics in two calls.
  */
-const PENDING_CEILING = 31
+const PENDING_CEILING = 29
 
 const VERDICTS = ['carried', 'rewritten', 'reimplemented', 'pending']
 const BODY_VERDICTS = ['carried', 'rewritten', 'reimplemented']

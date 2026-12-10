@@ -200,7 +200,41 @@
     "verdict": "pending"
   },
   "src/middleware/enforce_quota_middleware.ts": {
-    "verdict": "pending"
+    "to": "packages/quotas/src/middleware/enforce_quota_middleware.ts",
+    "frozenBlob": "454b352859ff1c56083494cd2e500c9db598cfea",
+    "verdict": "rewritten",
+    "why": [
+      "doc-comment",
+      "docblock-rewrite",
+      "forced-export",
+      "satellite-api"
+    ],
+    "rewrites": [
+      [
+        "import QuotaService from '../services/quota_service.js'",
+        "import { QuotaExceededException } from '@adonisjs-lasagna/sol/metering'\nimport QuotaService from '../quota_service.js'"
+      ],
+      [
+        " * `amount` field sets how many units of the named quota each request consumes,\n * defaulting to 1, and the optional `enforce` field controls whether an overrun throws\n * a QuotaExceededException via `consume` or merely records usage via `track`, defaulting\n * to true for hard enforcement.\n */\nexport interface EnforceQuotaOptions {\n  amount?: number\n  /**\n   * When true (default), throws QuotaExceededException on overrun. When false,\n   * just lets the request proceed regardless, useful for soft-warn flows.\n   */\n  enforce?: boolean\n}",
+        " * `amount` field sets how many units of the named quota each request consumes,\n * defaulting to 1, and the optional `enforce` field controls whether an overrun refuses the\n * request or lets it through, defaulting to true for hard enforcement.\n */\nexport interface EnforceQuotaOptions {\n  amount?: number\n  /**\n   * When true (default), the `QuotaExceededException` the rail raises on an overrun propagates\n   * and the request is refused. When false it is caught and the request proceeds, which is the\n   * soft-warn flow, and the refusal is still RECORDED, because `QuotaService.reserve` announces\n   * it through its `onRefused` seam before it throws.\n   *\n   * WHAT SOFT-WARN NO LONGER DOES, because the frozen option promised it and the promise is the\n   * part a host would not re-derive. It called `track`, which committed the usage anyway, so an\n   * overrunning tenant's counter kept climbing past the ceiling. The landed rail commits usage\n   * only through a settle on a reservation, and a refused reserve places no reservation, so usage\n   * stops being counted at the ceiling and what records the overrun is the event rather than the\n   * counter.\n   *\n   * AND IT CATCHES A QUOTA REFUSAL AND NOT AN OUTAGE. Only `QuotaExceededException` is caught, so\n   * a dependency failure under the `fail-closed` policy `reserve` holds against still refuses the\n   * request: which way an outage falls is `resilience.redis.quota`'s decision, and a soft-warn\n   * route that wants to survive one says so there rather than here.\n   */\n  enforce?: boolean\n}"
+      ],
+      [
+        "type QuotaConsumer = Pick<QuotaService, 'consume' | 'track'>\ntype QuotaServiceResolver = () => Promise<QuotaConsumer>",
+        "export type QuotaConsumer = Pick<QuotaService, 'reserve' | 'settle'>\nexport type QuotaServiceResolver = () => Promise<QuotaConsumer>"
+      ],
+      [
+        " * to restore the default. Not re-exported from the public barrel.",
+        " * to restore the default. The package barrel star-exports this module, so this name IS\n * published, for the reason the rate-limit row argues one file over: rule 2 of\n * `check-barrel-covers-modules.mjs` admits no line in a barrel but `export *`, and a star carries\n * every name a module exports. The frozen sentence said the opposite and this tree makes it false."
+      ],
+      [
+        "/**\n * Middleware factory: enforces a quota on every request that reaches it.\n * Resolves the tenant via `request.tenant()` (TenantGuardMiddleware must run\n * earlier) and consumes the requested amount of the named quota.\n *\n * @example\n *   router\n *     .get('/api/expensive', controllerHandler)\n *     .use(enforceQuota('apiCallsPerDay'))\n *\n *   router\n *     .post('/api/upload', uploadHandler)\n *     .use(enforceQuota('uploadsPerDay', { amount: 1 }))\n */",
+        "/**\n * Middleware factory: enforces a quota on every request that reaches it. Resolves the tenant via\n * `request.tenant()` (TenantGuardMiddleware must run earlier) and charges the requested amount of\n * the named quota before the handler runs.\n *\n * IT IS A HOLD AND A SETTLE WHERE THE FROZEN BODY HAD ONE `consume`, which is a change of\n * PROTOCOL and not of spelling. The landed engine commits usage only through a `settle` on a\n * reservation `reserve` placed, so the charge is two calls, and the user's decision of 2026-12-10\n * is that both happen before `next()`. That is the frozen semantics exactly: the request is\n * refused before the handler runs and charged whether or not the handler then succeeds, which is\n * what a per-request counter means and what a plan's limits were sized against. Holding the\n * reservation ACROSS the handler and releasing it on failure was measured and declined, because\n * what counts as a failure is an invariant nobody here has measured, and a refund policy invented\n * in passing is worse than no refund.\n *\n * THREE THINGS THE RAIL DECIDES AND THIS MIDDLEWARE PASSES THROUGH, named because a host meets\n * them here and would otherwise meet them in production. A quota name no plan and no operator\n * ceiling defines REFUSES, which is MTR-06 fail-closed, so a typo costs a refused request rather\n * than buying unlimited spend, and it is not a `QuotaExceededException`, so `enforce: false` does\n * not swallow it. A quota with no tenant limit and no operator ceiling is `inert`: it touches no\n * store, so nothing is counted at all, where the frozen `track` counted usage on an unlimited\n * plan, and a host that wants that accounting declares a limit or an operator ceiling. And a\n * `settle` the store could not reach answers `unavailable` and leaves the HOLD in place, so the\n * budget stays held until the hold's own TTL reclaims it: the charge degrades to a temporary hold\n * rather than a permanent commit, which is `settle`'s declared fail-open posture and not this\n * middleware's choice.\n *\n * @example\n * ```ts\n *   router\n *     .get('/api/expensive', controllerHandler)\n *     .use(enforceQuota('apiCallsPerDay'))\n *\n *   router\n *     .post('/api/upload', uploadHandler)\n *     .use(enforceQuota('uploadsPerDay', { amount: 1 }))\n * ```\n */"
+      ],
+      [
+        "    const tenant = await request.tenant()\n    const quotaSvc = await resolveQuotaService()\n    if (enforce) {\n      await quotaSvc.consume(tenant, quota, amount)\n    } else {\n      await quotaSvc.track(tenant, quota, amount)\n    }\n    return next()",
+        "    const tenant = await request.tenant()\n    const quotaSvc = await resolveQuotaService()\n\n    try {\n      // The hold and the commit, both before the handler. `settle` takes the TOTAL used against\n      // the reservation and clamps it to what was held, so settling the amount that was held\n      // commits exactly it, and an `inert` reservation settles to nothing without a round trip.\n      const reservation = await quotaSvc.reserve(tenant, quota, amount)\n      await quotaSvc.settle(reservation, amount)\n    } catch (error) {\n      // Soft-warn catches the quota refusal and nothing else, which is the `enforce` field's own\n      // docblock in one line: the refusal is already recorded by the rail, and an outage is the\n      // resilience policy's decision rather than this option's.\n      if (enforce || !(error instanceof QuotaExceededException)) throw error\n    }\n\n    return next()"
+      ]
+    ]
   },
   "src/middleware/enforce_rate_limit_middleware.ts": {
     "to": "packages/quotas/src/middleware/enforce_rate_limit_middleware.ts",
@@ -243,7 +277,53 @@
     "verdict": "pending"
   },
   "src/middleware/track_metrics_middleware.ts": {
-    "verdict": "pending"
+    "to": "packages/metrics/src/middleware/track_metrics_middleware.ts",
+    "frozenBlob": "18da3f6f0314c435f4596de84e91dac607871c4b",
+    "verdict": "rewritten",
+    "why": [
+      "doc-comment",
+      "docblock-rewrite",
+      "kernel-api",
+      "satellite-api"
+    ],
+    "rewrites": [
+      [
+        "import { resolveTenantId } from '../extensions/request.js'\nimport { guardedSafeIdentifier } from '../isthmus/guarded_identifier.js'\nimport { tenancy } from '../tenancy.js'",
+        "import { resolveTenantId, tenancy } from '@adonisjs-lasagna/sol'\nimport { guardedSafeIdentifier } from '@adonisjs-lasagna/sol/sdk'"
+      ],
+      [
+        "import type MetricsService from '../services/metrics_service.js'",
+        "import { MetricsService } from '../metrics_service.js'"
+      ],
+      [
+        " * downstream handler runs it records one request, an error on a >= `errorThreshold`",
+        " * downstream handler runs it records one request, an error at or above `errorThreshold`"
+      ],
+      [
+        " * tenant. Counters land in Redis (via {@link MetricsService}) and are flushed to\n * `backoffice.tenant_metrics` by the `tenant:metrics:flush` command, the data the\n * `reporting` satellite reads.\n *\n * Recording is **fail-open**: a metrics backend error never breaks the request,\n * and the downstream handler's own error always propagates untouched (only the\n * recording is swallowed). Register it like `RateLimitMiddleware`: the host adds\n * it to its kernel or a route group; there is no config block.",
+        " * tenant. Those three counters are the whole of the sink's closed vocabulary, and they go\n * through `MetricsService.emitBuiltIn` into the counter store the provider wired, which is Redis\n * where the optional peer is installed and an in-process map where it is not.\n * `tenant:metrics:flush` drains them into `backoffice.tenant_metrics`.\n *\n * THE FROZEN PROSE NAMED A READER THAT DOES NOT EXIST HERE, and the correction belongs where the\n * claim was written rather than in a record: it called those rows \"the data the `reporting`\n * satellite reads\", and no such package exists in this repository or in the carry's seven. What\n * reads `tenant_metrics` today is this package's own monthly rollup and its doctor check.\n *\n * Recording is **fail-open**: a metrics backend error never breaks the request,\n * and the downstream handler's own error always propagates untouched (only the\n * recording is swallowed). Register it like `RateLimitMiddleware`, whose shape of a named export\n * beside a default binding this module copies, because the package barrel reaches it with\n * `export *` and a star carries no default: the host adds it to its kernel or a route group;\n * there is no config block."
+      ],
+      [
+        "  /**\n   * Override hook for tests: lets a spec swap in a capturing fake. Production\n   * code lazy-imports `MetricsService` so this module stays importable without a\n   * booted app (the service eagerly imports `@adonisjs/lucid/services/db`).\n   */\n  protected async getMetrics(): Promise<MetricsService> {\n    const { default: MetricsServiceClass } = await import('../services/metrics_service.js')\n    return new MetricsServiceClass()\n  }",
+        "  /**\n   * Override hook for tests: lets a spec swap in a capturing fake. Production asks the CONTAINER,\n   * where the provider bound the service as a singleton, because the landed `MetricsService`\n   * takes a seam record it cannot build for itself: a `new` here would reach a store that is\n   * Redis on one host and an in-process map on another, which is the provider's decision and not\n   * this middleware's.\n   *\n   * AND THE FROZEN REASON FOR THE LAZY IMPORT IS GONE, SO THE LAZY IMPORT WENT WITH IT. It said\n   * production lazy-imports the service \"so this module stays importable without a booted app\n   * (the service eagerly imports `@adonisjs/lucid/services/db`)\", which was true of the frozen\n   * service and is false of this one: it imports sol's `/sdk` and its own `types.js` at the top\n   * and the flusher's model graph only inside `flush`. So the static import costs this module\n   * nothing, and what it buys is that the compiler now reads the container key.\n   */\n  protected async getMetrics(): Promise<MetricsService> {\n    return app.container.make(MetricsService)\n  }"
+      ],
+      [
+        "    await metrics.increment(tenantId, 'requests')",
+        "    await metrics.emitBuiltIn(tenantId, 'requests')"
+      ],
+      [
+        "      await metrics.increment(tenantId, 'errors')",
+        "      await metrics.emitBuiltIn(tenantId, 'errors')"
+      ],
+      [
+        "      await metrics.trackBandwidth(tenantId, bytes)",
+        "      await metrics.emitBuiltIn(tenantId, 'bandwidth', bytes)"
+      ],
+      [
+        "  if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) return undefined\n  return n\n}",
+        "  if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) return undefined\n  return n\n}\n\nexport { TrackMetricsMiddleware }"
+      ]
+    ]
   },
   "src/models/satellites/tenant_branding.ts": {
     "verdict": "pending"

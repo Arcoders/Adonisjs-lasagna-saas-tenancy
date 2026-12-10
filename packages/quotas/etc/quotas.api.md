@@ -15,6 +15,9 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types';
 import type { UsageOutcome } from '@adonisjs-lasagna/sol/metering';
 
 // @public
+export function __setQuotaServiceResolverForTests(resolver: QuotaServiceResolver | undefined): void;
+
+// @public
 export function __setRateLimiterForTests(factory: (() => Limiter) | undefined): void;
 
 // @public
@@ -22,6 +25,16 @@ export function __setRateLimitServiceResolverForTests(resolver: PlanResolverFact
 
 // @public
 export const DEFAULT_PLANS: PlansConfig;
+
+// @public
+export function enforceQuota(quota: string, options?: EnforceQuotaOptions): (input: HttpContext, next: NextFn) => Promise<any>;
+
+// @public
+export interface EnforceQuotaOptions {
+    // (undocumented)
+    amount?: number;
+    enforce?: boolean;
+}
 
 // @public
 export function enforceRateLimit(options?: EnforceRateLimitOptions): (ctx: HttpContext, next: NextFn) => Promise<any>;
@@ -61,6 +74,9 @@ export interface PlansConfig {
     operatorCeiling?: Record<string, number>;
     reservationTtlMs?: number;
 }
+
+// @public (undocumented)
+export type QuotaConsumer = Pick<QuotaService, 'reserve' | 'settle'>;
 
 // @public
 export interface QuotaRedis {
@@ -111,6 +127,9 @@ export class QuotaService implements MeteringRail {
     reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>;
     settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<SettleOutcome>;
 }
+
+// @public (undocumented)
+export type QuotaServiceResolver = () => Promise<QuotaConsumer>;
 
 // @public
 export interface QuotaServiceSeams {

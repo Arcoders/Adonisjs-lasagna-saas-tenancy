@@ -24,3 +24,11 @@ export * from './quota_service.js'
 // repairs the sentence where it is written instead of leaving a published name denying its own
 // publication.
 export * from './middleware/enforce_rate_limit_middleware.js'
+// The second middleware module, published for the reason the first one argues above and with one
+// correction to it: BOTH are per-route factories, so neither could have been declared through
+// `PluginSpec.middleware`, and `enforceQuota('apiCallsPerDay')` carries the quota NAME as its first
+// argument, which a plane-wide declaration has nowhere to put. It brings `__setQuotaServiceResolverForTests`
+// with it on the same footing as the rate-limit row's two, and the frozen docblock that said the
+// name is "not re-exported from the public barrel" is repaired where it was written rather than
+// left to deny its own publication.
+export * from './middleware/enforce_quota_middleware.js'
