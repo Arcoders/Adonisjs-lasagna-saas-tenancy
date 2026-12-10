@@ -56,7 +56,7 @@ export interface MultitenancyRoutesOptions {
  * Mount the package's operational endpoints. Call from `start/routes.ts`:
  *
  * ```ts
- * import { multitenancyRoutes } from '@adonisjs-lasagna/saas-tenancy/health'
+ * import { multitenancyRoutes } from '@adonisjs-lasagna/sol/health'
  * multitenancyRoutes()
  * ```
  *

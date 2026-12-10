@@ -251,7 +251,7 @@ export function memoizedScope(request: HttpRequest): ActiveTenantScope | undefin
 
 /**
  * Internal helper to seed the tenant memo on a request without going through
- * the resolver. Consumed by `@adonisjs-lasagna/saas-tenancy/testing`.
+ * the resolver. Consumed by `@adonisjs-lasagna/sol/testing`.
  */
 export function __setMemoizedTenant(request: HttpRequest, tenant: TenantModelContract): void {
   ;(request as any)[TENANT_MEMO_KEY] = tenant

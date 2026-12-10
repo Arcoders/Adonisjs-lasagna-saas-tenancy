@@ -6,7 +6,7 @@ import type { MeteringRail } from '../metering/metering_rail.js'
  * `SatelliteConfigRegistry`. Core declares it empty; each plugin augments it via
  *
  * ```ts
- * declare module '@adonisjs-lasagna/saas-tenancy/plugin' {
+ * declare module '@adonisjs-lasagna/sol/plugin' {
  *   interface LasagnaCapabilities {
  *     email: EmailApi
  *   }

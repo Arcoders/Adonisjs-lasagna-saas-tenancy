@@ -111,7 +111,7 @@ export function checkSatelliteApiCompat(
  *
  * `configure` already gates ABI at install time ({@link checkSatelliteApiCompat}
  * via `partitionSatellitesByApiCompat`), but that only runs once, at scaffold
- * time. A later `npm i @adonisjs-lasagna/saas-tenancy@older` downgrades the core
+ * time. A later `npm i @adonisjs-lasagna/sol@older` downgrades the core
  * underneath an already-configured satellite with no re-check, so each satellite
  * provider calls this at boot as the runtime backstop. Pure (no fs/app import) so
  * a provider can call it synchronously; pass a logger-backed `onWarn` if desired.

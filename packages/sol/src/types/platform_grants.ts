@@ -33,7 +33,7 @@
  *
  * @example
  * ```ts
- *   declare module '@adonisjs-lasagna/saas-tenancy/types' {
+ *   declare module '@adonisjs-lasagna/sol/types' {
  *     interface PlatformGrantRegistry {
  *       'reporting:read': true
  *     }

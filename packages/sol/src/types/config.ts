@@ -24,7 +24,7 @@ export type {
 /**
  * Open registry of satellite-contributed config blocks. Core declares it empty:
  * the leaf satellites (`@adonisjs-lasagna/billing`, `@adonisjs-lasagna/backup`)
- * each augment it via `declare module '@adonisjs-lasagna/saas-tenancy/types'` so
+ * each augment it via `declare module '@adonisjs-lasagna/sol/types'` so
  * their config block (`billing` / `backup`) appears on `MultitenancyConfig` ONLY
  * in the compilation that imports the satellite. This keeps core's frozen public
  * type free of satellite-specific shapes (a host that never installs billing
