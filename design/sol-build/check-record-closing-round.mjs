@@ -134,6 +134,26 @@ export const PROVENANCE_WINDOW = 400
  */
 export const NO_CLOSING_ROUND = [
   {
+    record: 'WAVE-10-2026-12-10-the-satellite-boundary.md',
+    reason:
+      'THE FIFTH ROW HERE FOR A REASON OTHER THAN PREDATING THE RULE, under the same standing ' +
+      'decision of 2026-11-07 the four rows below it record, and its own section D says so rather ' +
+      'than leaving it to this field. **WHAT A READER SHOULD WEIGH IS THAT THIS SUBSTITUTE IS ' +
+      "WEAKER THAN WAVE 9'S IN THE ONE WAY THAT WAVE MADE ITS OWN.** Wave 9 committed thirteen " +
+      'mutant campaigns and took CAMPAIGN_FLOOR from 22 to 35, so every plant in its record is one ' +
+      'a reader can re-run with --only N. This wave commits NONE, because no guard here gained a ' +
+      'rule: what its rows gained are witnesses, and the eleven plants over its two middleware ' +
+      'rows were driven from a harness in a scratch directory that is not committed, which is wave ' +
+      "8's position and not wave 9's. What the plants did buy is the one thing in the record a lens " +
+      'could not have replaced: the fifth of them SURVIVED, and it is the only reason that record ' +
+      'can say which layer the metrics witness was holding, because the sink and the middleware ' +
+      'both drop an unsafe tenant id and the assertion was true either way. What is missing is what ' +
+      'a lens would have argued: nobody has read the quota middleware against a host that meters a ' +
+      'route and now finds an unlimited plan recording nothing, which is the behaviour the rail ' +
+      "changed under that host's feet and which section A names rather than defends. A later wave " +
+      'that sits that round deletes this row',
+  },
+  {
     record: 'DECISION-2026-12-06-satellite-layout.md',
     reason:
       'THE FOURTH ROW HERE FOR A REASON OTHER THAN PREDATING THE RULE, under the same standing ' +

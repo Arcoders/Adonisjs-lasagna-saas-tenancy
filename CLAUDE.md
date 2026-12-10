@@ -74,15 +74,24 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**THE STATE OF THE BUILD, 2026-12-09. WAVE 10 IS OPEN WITH EIGHTEEN COMMITS, OF WHICH TEN LAND ROWS,
-AND `PENDING_CEILING` IS 31.** The three packages that exist have SIX rows left, compliance 4, metrics
-1 (`track_metrics_middleware`, a demand the frozen consumers measure badly) and quotas 1
-(`enforce_quota_middleware`, a change of PROTOCOL), and none of the six is mechanical. The reason
-vocabulary has ELEVEN words since 2026-12-09. The paragraphs below are the wave commit by commit and
-their numbers are each that commit's; the instrument is
-`node scripts/check-satellite-carried-diff.mjs`, which prints the split on every run, and the last
-four rows before these two are in `project_sol_wave10_four_rows`. Nothing is pushed and this
-repository has no remote.
+**THE STATE OF THE BUILD, 2026-12-10. WAVE 10 IS CLOSED BY THE THREE PACKAGES THAT EXIST, TWO OF
+THEM FINISHED, AND `PENDING_CEILING` IS 29.** Read
+`design/sol-build/WAVE-10-2026-12-10-the-satellite-boundary.md` first; it is the state of the build.
+Twenty-three commits from `755f6ba` to `1e4b964`, of which twelve land rows, plus the record. Of the
+62 `departs` rows, **33 landed and 29 pending**: `metrics` 16 of 16, `quotas` 9 of 9, `compliance` 8
+of 12. The user's decision of 2026-12-10 declares compliance's remaining FOUR rows **wave 10b**
+beside the 25 of the four packages that do not exist, so wave 10b is 29 rows. The reason vocabulary
+has ELEVEN words. The paragraphs below are the wave commit by commit and their numbers are each that
+commit's; the instrument is `node scripts/check-satellite-carried-diff.mjs`, which prints the split
+on every run. Nothing is pushed and this repository has no remote.
+
+**WHAT THE WAVE MEASURED THAT THE PLAN DID NOT PREDICT, AND IT IS THE ONE THING TO CARRY INTO 10b**:
+a satellite row is not a carry row. The kernel's carry moved 279 files whose consumers moved with
+them; these 62 move into packages that were REIMPLEMENTED first, against a kernel that had deleted
+what the frozen bodies reach for, so a frozen body is evidence of what the behaviour was and not a
+body that can simply land. Twelve of the 33 needed a decision of the user's. The apply tool refuses
+the ones it cannot derive and, measured on the last row of all, PLANS one as `carried` that would not
+compile: it reads specifiers and cannot read whether a method still exists.
 
 **THE FIRST COMMIT IS AN INSTRUMENT RATHER
 THAN A ROW, BECAUSE SEVEN OF ITS 62 ROWS HAD ALREADY MOVED AND NOTHING RECORDED IT.** Read
@@ -261,6 +270,19 @@ a `reimplemented` row reshaped the same way. The hypothetical-owner-map measurem
 and the interesting half is what added nothing: the two command modules add no MFT-07 violation,
 because a module entry is exempt from rules 1 to 4, while `rollup_runner.ts` adds one as another flat
 module `.` owns and no `export *` names.
+
+**AND ITS LAST ROW COMMIT IS `1e4b964`, THE TWO MIDDLEWARE ROWS, WHICH CLOSES METRICS AND QUOTAS AND
+TAKES THE CEILING FROM 31 TO 29.** The sentence above it that read "SIX rows left" is spent: the four
+that remain are all compliance's and all four are wave 10b. Both rows carry `satellite-api`, so that
+word's corpus is four rows rather than two, and the two things worth not re-discovering are these.
+**A PLANT SURVIVED and found the witness holding another layer's control**: the metrics middleware's
+`guardedSafeIdentifier` was replaced with an absence check and every assertion stayed green, because
+`emitBuiltIn` drops an unsafe id too, so "no counter was written" is true whichever layer dropped it.
+The two controls differ in what they BUY, a warning against an audited `guard.tenant_identifier`
+trip, and sol publishes that counter from no entry, so what the spec can assert is that the sink is
+never even resolved. **And a reason word is MEASURED**: `doc-comment` on the quotas row was proved by
+unfencing the frozen `@example` and watching api-extractor refuse it twice over the `{ amount: 1 }`
+inside it, because a false reason in that ledger is a shape its own gate cannot catch.
 
 **AND THE MEASUREMENT THAT CHANGED THE WAVE'S FIRST COMMIT IS SECTION A OF WAVE 9 ARRIVING WHERE ITS
 SECTION G SAID IT WOULD.** The three minimal satellites of 2026-11-11 already answer **seven** of the
