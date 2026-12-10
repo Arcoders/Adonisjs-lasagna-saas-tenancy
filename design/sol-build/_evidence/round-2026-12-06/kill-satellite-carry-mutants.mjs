@@ -235,13 +235,15 @@ const MUTANTS = [
     oracle: MIGRATIONS,
     from: `  "files": [
     "build",
-    "stubs"
+    "stubs",
+    "!build/**/*.map"
   ],`,
     to: `  "files": [
-    "build"
+    "build",
+    "!build/**/*.map"
   ],`,
     expect: 'does not ship "stubs"',
-    why: "THE ONE A REPOSITORY CANNOT FEEL, which is why it is first of the four. Every path stays exactly where it is in the worktree, every other gate is green, the stubs still render and still compile, and the package a host installs has no stubs/ in it at all, so publishSatellite finds an empty directory and the configure run reports success. The edit is also the likeliest of the four in practice: a files array is edited when somebody adds an entry point, not when somebody adds a stub",
+    why: "THE ONE A REPOSITORY CANNOT FEEL, which is why it is first of the four. Every path stays exactly where it is in the worktree, every other gate is green, the stubs still render and still compile, and the package a host installs has no stubs/ in it at all, so publishSatellite finds an empty directory and the configure run reports success. The edit is also the likeliest of the four in practice: a files array is edited when somebody adds an entry point, not when somebody adds a stub. AND ITS ANCHOR MOVED ON 2026-12-10, which is the prediction in that last sentence arriving: the publish-readiness pass added `!build/**/*.map` to this very array to keep the sourcemaps out of the tarball, so the anchored text stopped existing and the campaign reported this mutant MISSING rather than alive. The subject did not change, the anchor did, and what caught it is the full cadence after the last edit rather than any narrow gate",
   },
   {
     n: 19,

@@ -132,7 +132,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/concurrency.ts` | internal, 2 entries import it | `packages/sol/src/sdk/unpublished/bounded_batch.ts` | unpublished | carried |  |  |
 | `src/config.ts` | `.`, `./config` | `packages/sol/src/config.ts` | `.` | rewritten | old-name | wave 4 |
 | `src/config_defaults.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_defaults.ts` | unpublished | carried |  | wave 3 |
-| `src/config_store.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_store.ts` | unpublished | rewritten | old-name |  |
+| `src/config_store.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_store.ts` | unpublished | rewritten | old-name | wave 10 |
 | `src/events/dependency_degraded.ts` | `.`, `./events` | `packages/sol/src/events/unpublished/dependency_degraded.ts` | unpublished | carried |  | wave 6 |
 | `src/events/index.ts` | `.`, `./events` |  | unpublished | dropped |  |  |
 | `src/events/isthmus_guard_tripped.ts` | `.`, `./events` | `packages/sol/src/events/isthmus_guard_tripped.ts` | `/events` | rewritten | doc-comment |  |
@@ -266,7 +266,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/providers/shutdown_caches.ts` | internal, 1 entry import it | `packages/sol/src/boot/shutdown_caches.ts` | unpublished | rewritten | seam |  |
 | `src/providers/shutdown_handles.ts` | internal, 1 entry import it | `packages/sol/src/boot/shutdown_handles.ts` | unpublished | carried |  | wave 6 |
 | `src/rollup.ts` | internal, 4 entries import it | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
-| `src/sdk/api_version.ts` | `./sdk` | `packages/sol/src/sdk/api_version.ts` | `/sdk` | rewritten | old-name |  |
+| `src/sdk/api_version.ts` | `./sdk` | `packages/sol/src/sdk/api_version.ts` | `/sdk` | rewritten | old-name | wave 10 |
 | `src/sdk/assert_never.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/assert_never.ts` | `/sdk` | carried |  |  |
 | `src/sdk/brands.ts` | `./plugin` | `packages/sol/src/sdk/brands.ts` | `/sdk` | rewritten | forced-export, published-up |  |
 | `src/sdk/builders.ts` | `./plugin` | `packages/sol/src/plugin/builders.ts` | `/plugin` | rewritten | seam-types | wave 5 |
