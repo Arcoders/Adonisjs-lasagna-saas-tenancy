@@ -1,6 +1,6 @@
 {
   "name": "@adonisjs-lasagna/quotas",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Per-tenant usage quotas for Lasagna: the reservation engine a cost gate holds budget against",
   "type": "module",
   "license": "MIT",
@@ -29,7 +29,8 @@
   },
   "files": [
     "build",
-    "stubs"
+    "stubs",
+    "!build/**/*.map"
   ],
   "exports": {
     ".": {

@@ -1,6 +1,6 @@
 {
   "name": "@adonisjs-lasagna/metrics",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Per-tenant usage metrics for Lasagna: the counter sink satellites and host code emit through",
   "type": "module",
   "license": "MIT",
@@ -28,7 +28,8 @@
   },
   "files": [
     "build",
-    "stubs"
+    "stubs",
+    "!build/**/*.map"
   ],
   "exports": {
     ".": {

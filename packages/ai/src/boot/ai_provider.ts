@@ -513,7 +513,7 @@ export default definePlugin({
         const cipher = await resolveAiFieldCipher(app)
         if (!cipher) {
           failAiConfig(
-            '[ai] config.ai.embedding.encryptContent/encryptMetadata require the crypto satellite, which is not installed'
+            '[ai] config.ai.embedding.encryptContent/encryptMetadata need the crypto satellite, and this release does not carry it, so no version of it can be installed. Drop the setting and the embeddings bind in plaintext, which is the default; the store must never fall back to plaintext behind a host that asked for a cipher.'
           )
         }
         const metrics = await app.container.make(MetricsService)
@@ -1569,6 +1569,16 @@ interface CryptoModule {
  */
 const CRYPTO_PEER = '@adonisjs-lasagna/crypto'
 
+/*
+ * AND THE PEER IS NO LONGER DECLARED IN `package.json`, by the user's decision of 2026-12-10, which
+ * is a change to a published contract and not a tidy-up. A `peerDependencies` entry names a version
+ * range a host can install, and there is no published crypto satellite at any version: the entry
+ * sent anybody who met the refusal below to `npm i @adonisjs-lasagna/crypto`, which answers 404, so
+ * the contract pointed at a package nobody could obtain and the refusal told them to go and get it.
+ * The specifier above and the loader beneath are unchanged, because both already work by catching:
+ * the day the satellite is carried and published, the entry comes back and nothing else here moves.
+ */
+
 /** The narrow seal/open the at-rest paths need, over crypto's fail-closed field-encryption facade. */
 interface AiFieldCipher {
   seal: (tenantId: string, subject: string, category: string, plaintext: string) => Promise<string>
@@ -1611,6 +1621,12 @@ async function resolveAiFieldCipher(app: ApplicationService): Promise<AiFieldCip
  * `guard.ai_config_invalid` choke the config validator uses. Selecting an at-rest DEK is a
  * STRENGTHENING of the default, so there is no acknowledge escape hatch; a host that asked
  * for tenant-DEK memory without crypto must never silently fall back to the fleet key.
+ *
+ * ON THIS RELEASE THE GATE IS UNCONDITIONAL FOR THOSE TWO SETTINGS, which is what the message
+ * says now and did not before. The satellite is not carried into this tree and is published
+ * nowhere, so `loadCryptoModule` cannot answer anything but null here and the two settings are
+ * unreachable rather than merely unconfigured. The old message named a package and told the
+ * operator to install it, which is an instruction that answers 404.
  */
 async function assertCryptoPeerForAtRest(app: ApplicationService, ai: AiConfig): Promise<void> {
   const wantsMemoryDek = ai.memory?.encryption === 'tenant-dek'
@@ -1622,8 +1638,11 @@ async function assertCryptoPeerForAtRest(app: ApplicationService, ai: AiConfig):
       ? 'config.ai.memory.encryption = "tenant-dek"'
       : 'config.ai.embedding.encryptContent/encryptMetadata'
     failAiConfig(
-      `[ai] ${which} requires the optional crypto satellite (@adonisjs-lasagna/crypto), which is not installed. ` +
-        'Install and configure it, or drop the at-rest setting; the AI package must not silently fall back to the fleet APP_KEY.'
+      `[ai] ${which} needs the crypto satellite, and THIS RELEASE DOES NOT CARRY IT: the package is ` +
+        'not published at any version, so the setting cannot be satisfied on this deployment and ' +
+        'there is nothing to install. Drop the at-rest setting, which leaves memory under the fleet ' +
+        'APP_KEY and embeddings in plaintext. The refusal is deliberate and has no acknowledge ' +
+        'hatch: a host that asked for a per-tenant DEK must never silently get the fleet key.'
     )
   }
 }

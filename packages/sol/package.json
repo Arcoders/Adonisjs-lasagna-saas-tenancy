@@ -1,6 +1,6 @@
 {
   "name": "@adonisjs-lasagna/sol",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Sol: the multitenancy kernel for AdonisJS. Schema-based PostgreSQL tenancy, the isolation driver seam, the platform session and the satellite ABI",
   "type": "module",
   "license": "MIT",
@@ -31,7 +31,8 @@
   },
   "files": [
     "build",
-    "stubs"
+    "stubs",
+    "!build/**/*.map"
   ],
   "exports": {
     ".": {

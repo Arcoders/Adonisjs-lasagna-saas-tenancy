@@ -6,6 +6,24 @@
   "sideEffects": false,
   "license": "MIT",
   "author": "Ismael Haytam Tanane",
+  "homepage": "https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy.git",
+    "directory": "packages/ai"
+  },
+  "bugs": {
+    "url": "https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/issues"
+  },
+  "keywords": [
+    "adonisjs",
+    "lasagna",
+    "multitenancy",
+    "ai",
+    "llm",
+    "streaming",
+    "sse"
+  ],
   "publishConfig": {
     "access": "public"
   },
@@ -14,7 +32,8 @@
   },
   "files": [
     "build",
-    "stubs"
+    "stubs",
+    "!build/**/*.map"
   ],
   "exports": {
     ".": "./build/src/boot/index.js",
@@ -90,7 +109,6 @@
     "test:integration:coverage": "c8 --check-coverage=false --temp-directory=../../coverage/.v8/ai-integration tsx --tsconfig ../../tsconfig.json bin/test.integration.ts"
   },
   "peerDependencies": {
-    "@adonisjs-lasagna/crypto": ">=0.1.0 <1.0.0",
     "@adonisjs-lasagna/sol": ">=0.0.0 <1.0.0",
     "@adonisjs/core": "^7.0.0",
     "@adonisjs/lucid": "^22.0.0",
@@ -107,10 +125,5 @@
     "@adonisjs/core": "^7.0.0",
     "@adonisjs/lucid": "^22.0.0",
     "@adonisjs/redis": "^10.0.0"
-  },
-  "peerDependenciesMeta": {
-    "@adonisjs-lasagna/crypto": {
-      "optional": true
-    }
   }
 }

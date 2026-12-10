@@ -1,6 +1,6 @@
 {
   "name": "@adonisjs-lasagna/compliance",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Compliance posture controls for Lasagna: the registry satellites register their own controls into, and the anonymization event",
   "type": "module",
   "license": "MIT",
@@ -28,7 +28,8 @@
     "node": ">=24.2.0"
   },
   "files": [
-    "build"
+    "build",
+    "!build/**/*.map"
   ],
   "exports": {
     ".": {
