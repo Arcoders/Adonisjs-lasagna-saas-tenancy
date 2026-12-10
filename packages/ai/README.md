@@ -12,7 +12,9 @@ billable rather than as a leaky LLM wrapper.
 > **Stability: experimental.** This package ships `0.1.0` and carries no semver
 > promise: the provider contract and the streaming service may change in any
 > minor. Both are covered by tests and green in CI, but they have no production
-> mileage. Pin the exact version and read the changelog before upgrading. See the
+> mileage. Pin the exact version. The repository carries a `CHANGELOG.md` for this
+> package and the tarball does not, so an upgrade is read in the repository rather
+> than in `node_modules`. See the
 > [stability matrix](https://arcoders.github.io/Adonisjs-lasagna-saas-tenancy/reference/stability).
 
 This release ships the streaming spine and the provider abstraction: the
@@ -26,12 +28,18 @@ later workstreams.
 ## Install
 
 ```bash
-npm i @adonisjs-lasagna/ai @adonisjs-lasagna/sol
+npm i @adonisjs-lasagna/ai @adonisjs-lasagna/sol @adonisjs-lasagna/metrics @adonisjs-lasagna/compliance @adonisjs-lasagna/quotas
 node ace configure @adonisjs-lasagna/ai
 ```
 
-`@adonisjs-lasagna/sol` (the kernel) is a required peer, along with
-`@adonisjs/core` (already present in a typical Adonis app). `node ace configure`
+**FOUR LASAGNA PEERS ARE REQUIRED AND THIS LINE NAMED ONE UNTIL 2026-12-10.** The kernel is the
+obvious one; the other three are required because this package's provider imports them as VALUES
+and `configure` registers that provider in `adonisrc.ts`, so all three load at every boot. Metrics
+is the sink every route emits to, compliance carries the report service and the anonymisation
+event the erasure path dispatches, and quotas is what provides the kernel's metering capability,
+whose requirement is declared fail-closed: without it the chat, budget and embed routes refuse
+rather than running unmetered. `@adonisjs/core`, `@adonisjs/lucid` and `@adonisjs/redis` are the
+framework peers, and the first is already present in a typical Adonis app. `node ace configure`
 registers the provider in `adonisrc.ts` and publishes the satellite's migrations,
 which land in two places and so take two runs:
 

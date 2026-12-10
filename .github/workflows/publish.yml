@@ -1,8 +1,14 @@
 name: Publish Packages (manual fallback)
 
-# Break-glass / manual publisher, carried from the monorepo sol replaces and reduced to this
-# repository's one package. It is idempotent: each package publishes only if its exact version is
-# not already on npm, so re-running it is safe.
+# Break-glass / manual publisher, carried from the monorepo sol replaces. It is idempotent: each
+# package publishes only if its exact version is not already on npm, so re-running it is safe.
+#
+# IT SHIPS FIVE PACKAGES AND SAID "this repository's one package" UNTIL 2026-12-10, which was true
+# of wave 1 and of nothing since. The five are the whole set, and that is forced rather than
+# chosen: `@adonisjs-lasagna/ai` imports metrics, compliance and quotas as VALUES in the provider
+# that `configure` registers, so a release missing any of them is a failed install for every
+# consumer. The kernel publishes first, below, so a satellite always resolves a peer that is
+# already on the registry.
 #
 # `scripts/check.mjs` runs check-publish-coverage.mjs, which asserts in BOTH directions that the
 # list at the bottom is exactly the set of non-private workspaces: a missing one never ships, and a

@@ -1010,7 +1010,7 @@ export const REGISTER = [
     file: 'check-docs-code.mjs',
     state: AWAITING_SUBJECT,
     wave: 2,
-    why: 'compiles every documentation fence against the built types and REFUSES when no fence imports @adonisjs-lasagna/*, in its own words "a broken extractor, not a clean docs tree". At 0.0.0 sol publishes one provider subpath and nothing a fence can import, so it exits 1 and `20-execution.md` section 5\'s "green over one row" is corrected in the wave-1 record. Wave 2 gives it a surface and this row becomes active',
+    why: 'compiles every documentation fence against the built types and REFUSES when no fence imports @adonisjs-lasagna/*, in its own words "a broken extractor, not a clean docs tree". At 0.0.0 sol published one provider subpath and nothing a fence could import, so it exits 1 and `20-execution.md` section 5\'s "green over one row" is corrected in the wave-1 record. THAT REASON EXPIRED AND THE ROW DID NOT, measured 2026-12-10: sol publishes nineteen entries at 0.1.0, so the surface this row waited for has existed since the carry and what is still missing is a FENCE, in `docs/`, that imports one. The row stays red for the right reason now, and what closes it is documentation somebody writes, not a wave',
   },
   // Promoted from `awaiting-subject` by the commit that lands the carry, which is what that state is
   // for: it was RED by design over 522 census files and nothing landed, because the kernel's own gate

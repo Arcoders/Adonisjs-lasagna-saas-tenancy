@@ -10,6 +10,15 @@
 //     deleted `packages/crypto` (ENOENT reading its package.json) and the
 //     `private: true` admin + websockets packages (npm refuses with EPRIVATE).
 //
+// THE FOUR PACKAGE NAMES IN THOSE TWO PARAGRAPHS ARE THE FROZEN MONOREPO'S AND
+// NONE OF THEM IS IN THIS TREE, which is worth saying rather than editing away:
+// reporting, websockets, admin and crypto are what the rule was MEASURED on, and
+// the measurement is the reason to keep the rule. This tree's five are sol, ai,
+// metrics, quotas and compliance, all five publishable, and the rule's live value
+// here is the second direction: marking a satellite `private` to narrow a release
+// is exactly the edit this guard exists to notice, because `ai` imports three of
+// them as values and a narrowed release is a failed install.
+//
 // WS-8 / publish-fallback-missing-satellites. Ships `--self-test`.
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
