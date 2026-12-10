@@ -1004,6 +1004,16 @@ export const REGISTER = [
     why: 'regenerates every golden through api-extractor and judges ABI-08 and ABI-09 with its canary first, so it needs a build and takes tens of seconds; its self-test takes ten minutes. `20-execution.md` section 5 also runs it per wave, and the api-extractor golden per item when the public surface moved',
   },
 
+  // The second CADENCE row, and it is here for the same reason as the first: it runs the sol suite,
+  // so it costs tens of seconds and `20-execution.md` section 5 runs it per wave anyway.
+  {
+    file: 'check-sol-test-floor.mjs',
+    state: CADENCE,
+    selfTest: true,
+    wave: 10,
+    why: "reads the kernel suite's declared floor BY NAME against `packages/sol/test-floor.json`, in both directions, because the suite exits 1 on every healthy run over five deliberate failures and this repository has twice paid for reading that code as a verdict: a probe of 2026-11-06 took it as a kill signal, and `ci.yml` took it as a verdict, so its `code` job died at the suite step and `npm run check`, the guard self-tests and `knip:deps` below it never ran at all, which left the whole guard register unreachable in CI on a healthy tree. A sixth failure is red, a declared failure that stopped failing is red, a hook failure is red, c8's own coverage refusal is red, and an exit code it cannot explain is reported rather than folded into the floor. The documented flake is declared separately, because a flake MAY fail and a floor MUST. Twelve self-test cases, and three plants against the real tree, since a self-test proves the predicate and only a plant proves the subject",
+  },
+
   // Here, and RED today, for a reason this row names and the run re-checks on every pass. When it
   // starts passing the run goes red and demands promotion, so this state only shrinks.
   {

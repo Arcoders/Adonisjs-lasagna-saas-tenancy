@@ -33,9 +33,11 @@
   "files": [
     "build",
     "stubs",
-    "!build/**/*.map"
+    "!build/**/*.map",
+    "CHANGELOG.md"
   ],
   "exports": {
+    "./package.json": "./package.json",
     ".": "./build/src/boot/index.js",
     "./provider": "./build/src/boot/ai_provider.js",
     "./routes": "./build/src/boot/routes.js",

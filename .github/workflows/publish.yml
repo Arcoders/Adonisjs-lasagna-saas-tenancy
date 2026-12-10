@@ -65,7 +65,11 @@ jobs:
             fi
 
             echo "→ publishing $name@$version (dist-tag: $tag)"
-            npm publish --workspace "$name" --access public --tag "$tag"
+            # `--provenance` is passed because `permissions: id-token: write` above is granted and
+            # was producing NOTHING without it, measured on 2026-12-10: the permission was dead
+            # weight and no attestation was published. npm requires a `repository` field for it, and
+            # all five manifests carry one since that date; `ai` was the last without.
+            npm publish --workspace "$name" --access public --tag "$tag" --provenance
           }
 
           # The kernel first, so a satellite resolves a published peer. Only the publishable

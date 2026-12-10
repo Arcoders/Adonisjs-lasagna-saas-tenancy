@@ -104,11 +104,16 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      # `test:coverage` and not `test`: the floor in `packages/sol/.c8rc.json` is enforced in
-      # process by c8 on this run and by nothing else, so running the suite without coverage is
-      # running it with the floor switched off.
-      - name: Suite and coverage floor
-        run: npm run test:coverage
+      # THE SUITE RUNS THROUGH THE FLOOR READER, which is the repair of 2026-12-10 and the reason
+      # that reader exists. The kernel suite exits 1 on EVERY healthy run, because five of its
+      # failures are deliberate, so this step used to fail on a clean tree and the three steps below
+      # it, the guard register, the guard self-tests and the dependency check, NEVER RAN. The whole
+      # register was unreachable in CI, which is worse than a missing gate: it is a gate nobody
+      # could see was absent. The reader holds the printed names against
+      # `packages/sol/test-floor.json` in BOTH directions, so a sixth failure is still red and a
+      # declared failure that stops failing is red too.
+      - name: Suite floor, read by name
+        run: node scripts/check-sol-test-floor.mjs
 
       - name: Guard register
         run: npm run check
@@ -118,3 +123,21 @@ jobs:
 
       - name: Unused dependencies
         run: npm run knip:deps
+
+      # THE COVERAGE FLOOR IS LAST AND IT IS EXPECTED TO FAIL TODAY, which is measured rather than
+      # assumed and is not silenced: this step still takes the job red.
+      #
+      # `packages/sol/.c8rc.json` declares lines 100, functions 100, statements 100 and branches 94
+      # with `all: true` over `src/**/*.ts`, and on 2026-12-10 the tree measured 69.53 statements,
+      # 66.97 functions and 81.96 branches. The thresholds are a wave-1 artefact, set when `src` held
+      # almost no code, and the carry brought 406 files under them; CI was this script's only caller
+      # and CI has never run, because the repository has no remote, so nothing had measured it until
+      # the floor reader was pointed at it.
+      #
+      # It runs through the same reader so the two failures can never be confused again: the reader
+      # reports c8's own refusal as a coverage refusal and says in those words that it is not a
+      # suite failure. Whether the floor drops to a measured ratchet or the coverage is raised to
+      # meet it is the maintainer's decision, and lowering it quietly to make this green is the
+      # habit this repository exists to remove.
+      - name: Coverage floor (declared at 100, measured at 69; see the comment)
+        run: node scripts/check-sol-test-floor.mjs --script test:coverage

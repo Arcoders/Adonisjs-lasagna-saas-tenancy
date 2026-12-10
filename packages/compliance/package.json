@@ -29,9 +29,11 @@
   },
   "files": [
     "build",
-    "!build/**/*.map"
+    "!build/**/*.map",
+    "CHANGELOG.md"
   ],
   "exports": {
+    "./package.json": "./package.json",
     ".": {
       "types": "./build/src/index.d.ts",
       "import": "./build/src/index.js"

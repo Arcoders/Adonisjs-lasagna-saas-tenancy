@@ -1,0 +1,59 @@
+{
+  "_": [
+    "The kernel suite's declared floor: the failures that are DELIBERATE, so that the suite's exit",
+    "code of 1 on a healthy tree is accounted for by name rather than by a number.",
+    "",
+    "Read by `scripts/check-sol-test-floor.mjs`, which holds these titles against the",
+    "`sol failing test: <title>` lines the harness prints, in BOTH directions: a failure that is not",
+    "here is a finding, and a title here that stopped failing has to leave this file in the commit",
+    "that made it pass. The second direction is the one a count cannot see, and a floor that",
+    "over-declares hides the guarantee it claims to watch.",
+    "",
+    "WHY THESE FIVE ARE ONE DECISION AND NOT FIVE. All five live in",
+    "`tests/@guarantees/isolation/unit/isolation_provider_wiring.spec.ts` and all five are wave-1",
+    "specs written against a provider that did ONE thing: refuse to register in an application that",
+    "can reach the kernel sol replaces. The carried provider does much more, and the specs' two",
+    "harnesses no longer reach it. The user's decision at the wave 2 close on 2026-10-31 was to keep",
+    "them RED rather than delete them or rewrite the harness, and the reasoning is in",
+    "`design/sol-build/WAVE-2-2026-10-31-the-carry.md`: deleting them removes the only spec that",
+    "drives a published entry point at all, and the three child-process cases are the only end-to-end",
+    "witness of the single-kernel refusal, which is the one rule that could not wait for the carry.",
+    "",
+    "The two shapes of the failure are measured rather than remembered, re-read on 2026-12-10:",
+    "the two in-process cases throw `TypeError: Cannot read properties of undefined`, because their",
+    "stub application carries only `appRoot` and the carried `register()` reads more off it; the three",
+    "child-process cases die in the MODULE LOADER inside the scratch copy, so the child's output is a",
+    "`node:internal/modules/run_main` trace and never carries the refusal text they assert.",
+    "",
+    "A documented FLAKE is not a floor and is declared separately below."
+  ],
+  "floor": [
+    {
+      "title": "it registers when the application cannot",
+      "because": "In-process. Its stub application is `{ appRoot }` and nothing else, which was the whole of what `register()` read in wave 1. The carried provider reads more, so the call throws `TypeError: Cannot read properties of undefined` where the spec asserts it does not throw. The assertion is still the right one; what is stale is the stub."
+    },
+    {
+      "title": "the two answers come from the application root and from nothing else",
+      "because": "In-process, and it is the NULL MUTANT of the row above: two scratch roots in one process, one with the legacy kernel planted and one without, which is what separates a provider that reads its argument from one that resolves from its own module URL. It fails for the same reason, on the half that asserts the bare root registers cleanly."
+    },
+    {
+      "title": "a hoisted application that can resolve the legacy kernel is refused at register()",
+      "because": "Child process, hoisted layout. The harness copies sol into a scratch tree and drives `register()` there through a file URL, and the carried provider's imports do not resolve inside that copy, so the child dies in the module loader. The spec's first assertion, a non-zero exit, therefore passes for the WRONG REASON, and the one that fails is the one that reads the refusal text out of the output. That ordering is why this row is kept: a harness that reports a refusal it did not produce is the shape this package exists to make impossible."
+    },
+    {
+      "title": "an ISOLATED application that can resolve it is refused too",
+      "because": "Child process, isolated layout, and the case the closing round of 2026-09-20 reproduced against the first version of the provider, where sol booted clean with both kernels live in one process. Under pnpm and yarn the isolated layout is the ordinary one rather than an exotic one. It fails in the same loader as the hoisted case."
+    },
+    {
+      "title": "an application without it registers cleanly, under either layout",
+      "because": "Child process, both layouts, and it is the ANTI-INERT half of the three: a provider that always throws satisfies the two refusal cases and is useless. It fails in the same loader, which is why the three cannot be separated: one harness, one repair."
+    }
+  ],
+  "flaky": [
+    {
+      "title": "the entered scope's horizon is no later than the session's expiry",
+      "rate": "about one run in twelve",
+      "because": "The repository's one documented flake, measured over twelve runs at two different commits: three in twelve before `f19aa7f` and about one in twelve after it, so that commit reduced the rate and did not remove it. On Windows `Date.now()` can fail to advance across a short `setTimeout`, which makes a horizon and an expiry compare equal when the test needs one to be later. It MAY fail, so a run where it does is reported loudly and is not red, and a run where it passes is not red either. This row only shrinks: the day the clock dependency is removed, it leaves."
+    }
+  ]
+}
