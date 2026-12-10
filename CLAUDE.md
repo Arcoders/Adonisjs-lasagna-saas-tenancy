@@ -85,6 +85,48 @@ has ELEVEN words. The paragraphs below are the wave commit by commit and their n
 commit's; the instrument is `node scripts/check-satellite-carried-diff.mjs`, which prints the split
 on every run. Nothing is pushed and this repository has no remote.
 
+**AND THE SET IS NOW READY FOR THE USER TO REVIEW BEFORE PUBLISHING, WHICH IS A DIFFERENT THING FROM
+PUBLISHED AND NOTHING HAS BEEN PUBLISHED OR PUSHED.** Three commits of 2026-12-10, `02ad84e`,
+`25e8ed3` and `2f711c7`, after three read-only measurements of what the five tarballs actually
+contain. **THE SET IS THE FIVE PACKAGES AND THAT IS FORCED**: `ai` value-imports `metrics`,
+`compliance` and `quotas` in the provider `configure` registers, so all three load at every boot and
+a sol-only or sol-plus-ai release is a FAILED INSTALL, since npm 7+ auto-installs non-optional peers
+and the whole `@adonisjs-lasagna` scope answers E404 today. `publish.yml` already ships all five and
+`check-publish-coverage.mjs` holds that list against the non-private workspace set in both
+directions, so narrowing the release means marking satellites `private`, which is the edit that
+guard exists to notice. What the three commits did: the LICENSE carried from the frozen tree to the
+root and all five packages, byte-identical to blob `eae09b80` and held against it after writing,
+because six manifests declared MIT with no licence text anywhere; the four `0.0.0` versions to
+**0.1.0**, by hand and never a changeset, since `publish.yml` tags anything without a `-` as `latest`
+and `^0.0.0` is an exact pin for ever; the sourcemaps out of every tarball through `!build/**/*.map`
+in `files`, measured by `npm pack --dry-run` rather than read in the docs, which takes sol from 1777
+files and 8.70 MB to 898 and 4.04 and ai from 891 and 9.83 to 454 and 4.42, and which stops shipping
+the readable TypeScript of 540 files under `build/src/**/unpublished/**`; the `crypto` peer deleted,
+because it named a satellite that is 117 files of the frozen monorepo, is carried nowhere and is
+published at no version, while two settings aborted the boot telling the operator to install it; ai's
+missing `repository`, `homepage`, `bugs` and `keywords`; three READMEs that described another
+repository, sol's having an install recipe that boots into a hard refusal because it never mentioned
+`node ace configure`; and seven shipped docblocks naming the package sol REPLACES, four of them
+inside `declare module` instructions a consumer copies, which merge with nothing and fail silently.
+**THIS PASS HAS NO RECORD, BY THE SAME STANDING DECISION OF 2026-11-07 that ended the loop**, and it
+changes no invariant: what it changes is manifests, prose and four docblocks.
+
+**WHAT IS MEASURED AND STILL OPEN ON THE PUBLISH PATH, none of it a blocker and all of it named:**
+CI's `code` job runs `test:coverage`, which wraps the sol suite whose exit is **1 by design** over
+its floor of five, so the job fails there and `npm run check`, the guard self-tests and `knip:deps`
+BELOW IT NEVER RUN, which makes the whole guard register unreachable in CI on a healthy tree; CI also
+never runs the ai suite's 3201 tests, nor the satellites, nor prettier, and has no PostgreSQL service
+for the integration tier. `publish.yml` grants `id-token: write` and passes no `--provenance`, so the
+permission is inert. sol publishes no `./package.json` subpath, whose cost its own
+`src/sdk/configure_kit.ts` documents, Yarn Plug'n'Play included. sol's `adonisjs` block is dead
+metadata under core 7, measured against the installed 7.5.0, which reads the main entry's named
+`configure` export instead. `@types/luxon` is a required non-optional peer, so a plain-JS consumer
+installs types. No package ships a CHANGELOG and ai's README used to tell the reader to read one.
+And five guards stay AWAITED for want of `.github/SECURITY.md`, a `CONTRIBUTING.md` and four
+`docs/reference` pages, while `check-docs-code.mjs` stays red at `awaiting-subject` because no
+documentation fence imports `@adonisjs-lasagna/*`: its reason had expired, the surface has existed
+since the carry, and what is missing is the fence.
+
 **WHAT THE WAVE MEASURED THAT THE PLAN DID NOT PREDICT, AND IT IS THE ONE THING TO CARRY INTO 10b**:
 a satellite row is not a carry row. The kernel's carry moved 279 files whose consumers moved with
 them; these 62 move into packages that were REIMPLEMENTED first, against a kernel that had deleted
