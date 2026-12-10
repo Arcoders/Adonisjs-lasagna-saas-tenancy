@@ -111,21 +111,46 @@ inside `declare module` instructions a consumer copies, which merge with nothing
 **THIS PASS HAS NO RECORD, BY THE SAME STANDING DECISION OF 2026-11-07 that ended the loop**, and it
 changes no invariant: what it changes is manifests, prose and four docblocks.
 
+**AND THE SIXTH COMMIT OF THAT PASS IS `feae758`, THE SUITE FLOOR READ BY NAME, WHICH IS WHY CI
+COULD NOT SEE ITS OWN GUARDS.** `scripts/check-sol-test-floor.mjs` is the 144th guard and the second
+`CADENCE` row: it holds the `sol failing test:` titles the harness prints against
+`packages/sol/test-floor.json` in BOTH directions, and `ci.yml` runs it where it used to run the
+suite. The defect: the suite exits 1 on every healthy run over its floor of five, so CI's `code` job
+died at that step and the guard register, each guard's own self-test and `knip:deps` BELOW IT never
+ran at all, which is worse than a missing gate because it is a gate nobody could see was absent. A
+failure the floor does not declare is red, a declared failure that stopped failing is red, which is
+the direction a count cannot see, a hook failure is red, c8's own refusal is red, and an exit code it
+cannot explain is reported rather than folded into the floor. Twelve self-test cases and THREE
+PLANTS against the real tree, because a self-test proves the predicate and only a plant proves the
+subject. `feae758` also lands `--provenance`, which the granted `id-token: write` was producing
+nothing without; `"./package.json"` in all five `exports`, whose absence sol's own
+`src/sdk/configure_kit.ts` documents at length, Yarn Plug'n'Play included; a CHANGELOG per package,
+shipped, compliance's saying in its own first paragraph that it is the one package of the five that
+is NOT complete; and `.github/SECURITY.md` plus `CONTRIBUTING.md`, which do NOT promote the five
+AWAITED rows, because `check-stability-versions.mjs` also wants four `docs/reference` pages and a
+badge, and its own row says writing empty ones to make a gate green is the habit this repository
+exists to remove.
+
+**AND POINTING THAT READER AT `test:coverage` FOUND A FLOOR NOBODY HAD RUN. `.c8rc.json` DECLARES
+100 AND THE TREE MEASURES 69.** `packages/sol/.c8rc.json` sets lines 100, functions 100, statements
+100 and branches 94 with `all: true` over `src/**/*.ts`, and c8 reports 69.53 statements, 66.97
+functions and 81.96 branches. The thresholds are a wave-1 artefact, set when `src` held almost no
+code, and the carry brought 406 files under them; CI was the only caller of that script and CI has
+never run, because this repository has no remote, so the gap existed in writing and nowhere else.
+**It is not silenced**: the coverage step moved below the register and the self-tests and still takes
+the job red, so every instrument runs and the unmet floor is still a failure. Whether the floor drops
+to a measured ratchet or the coverage rises is the USER'S decision, and lowering it quietly is the
+habit this file is about.
+
 **WHAT IS MEASURED AND STILL OPEN ON THE PUBLISH PATH, none of it a blocker and all of it named:**
-CI's `code` job runs `test:coverage`, which wraps the sol suite whose exit is **1 by design** over
-its floor of five, so the job fails there and `npm run check`, the guard self-tests and `knip:deps`
-BELOW IT NEVER RUN, which makes the whole guard register unreachable in CI on a healthy tree; CI also
-never runs the ai suite's 3201 tests, nor the satellites, nor prettier, and has no PostgreSQL service
-for the integration tier. `publish.yml` grants `id-token: write` and passes no `--provenance`, so the
-permission is inert. sol publishes no `./package.json` subpath, whose cost its own
-`src/sdk/configure_kit.ts` documents, Yarn Plug'n'Play included. sol's `adonisjs` block is dead
-metadata under core 7, measured against the installed 7.5.0, which reads the main entry's named
-`configure` export instead. `@types/luxon` is a required non-optional peer, so a plain-JS consumer
-installs types. No package ships a CHANGELOG and ai's README used to tell the reader to read one.
-And five guards stay AWAITED for want of `.github/SECURITY.md`, a `CONTRIBUTING.md` and four
-`docs/reference` pages, while `check-docs-code.mjs` stays red at `awaiting-subject` because no
-documentation fence imports `@adonisjs-lasagna/*`: its reason had expired, the surface has existed
-since the carry, and what is missing is the fence.
+the coverage floor above; CI never runs the ai suite's 3201 tests, nor the satellites, nor prettier,
+and has no PostgreSQL service for the integration tier; sol's `adonisjs` block is dead metadata under
+core 7, measured against the installed 7.5.0, which reads the main entry's named `configure` export
+instead; `@types/luxon` is a required non-optional peer, so a plain-JS consumer installs types; and
+five guards stay AWAITED for want of four `docs/reference` pages and a README stability badge, while
+`check-docs-code.mjs` stays red at `awaiting-subject` because no documentation fence imports
+`@adonisjs-lasagna/*`: its reason had expired, the surface has existed since the carry, and what is
+missing is the fence.
 
 **WHAT THE WAVE MEASURED THAT THE PLAN DID NOT PREDICT, AND IT IS THE ONE THING TO CARRY INTO 10b**:
 a satellite row is not a carry row. The kernel's carry moved 279 files whose consumers moved with
@@ -1307,8 +1332,8 @@ them, so a module a scanner imports from outside `_evidence/` is tested or the f
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
 2026-09-27 no register ran it.
 
-**THE ENUMERATION BELOW NAMES 28 OF THE 143 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
-Measured on 2026-12-06: `npm run check` runs 143, where this line said 142 on 2026-12-05, 130 on
+**THE ENUMERATION BELOW NAMES 28 OF THE 144 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
+Measured on 2026-12-10: `npm run check` runs 144, where this line said 143 on 2026-12-06, 142 on 2026-12-05, 130 on
 2026-12-04, 124 on 2026-12-01 and 86 on 2026-11-21, which is the gap widening by exactly the amount
 the file's opening section predicts. The number is `RUN_STATES` of `check.mjs`, which is `active`
 plus `cadence` plus `awaiting-subject`, so it is three more than the active rows alone and reading
