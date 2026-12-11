@@ -2293,28 +2293,68 @@ function selfTest() {
 
   // ABI_RIGOR_SURFACE is a declared list and this is what holds it against the file it paraphrases,
   // where that file is present. Both directions: every directory here appears in a glob of the ABI
-  // rigor block, and every glob of that block names a directory here. Without this the list could
-  // outlive a change to eslint.config.js and the `abi-rigor` reason would be admitted on a surface
-  // no lint rule covers, which is the drift _evidence/lint-scope-drift.mjs measured in the frozen
-  // tree's hand-written version of the same block.
+  // rigor block, and every glob of that block either appears here or names a directory sol does not
+  // have. Without this the list could outlive a change to eslint.config.js and the `abi-rigor`
+  // reason would be admitted on a surface no lint rule covers, which is the drift
+  // _evidence/lint-scope-drift.mjs measured in the frozen tree's hand-written version of the block.
+  //
+  // THE SECOND DIRECTION IS A CONTAINMENT AND NOT AN EQUALITY SINCE 2026-12-11, and what forced the
+  // change is a SUBJECT mismatch rather than a drifted expectation. The globs are
+  // `packages/*/src/...`, so their subject is all five packages, while this list judges the landing
+  // destinations of SOL's carry at the `abi-rigor` reason. Wave 1 of the AI bundle added
+  // `src/runtime/` to that block in 89a5144, and eslint.config.js says in writing that sol has no
+  // `src/runtime/` today, which this run re-measures rather than trusting. A glob naming a directory
+  // sol does not have cannot be a landing destination of sol's carry, so its absence from this list
+  // costs nothing. The set-aside is DERIVED from the tree and never read off a name, so the day sol
+  // grows one of those directories the glob covers it, this case goes red again, and the list owes
+  // the row. It is the same shape as rule 9 of the satellite carry gate, which derives a destination
+  // instead of reading it off the row it is judging.
   const eslintConfig = existsSync('eslint.config.js') ? readFileSync('eslint.config.js', 'utf8') : null
   const rigorGlobs = eslintConfig
     ? [...eslintConfig.matchAll(/'packages\/\*\/(src\/[\w-]+\/)\*\*\/\*\.ts'/g)].map((m) => m[1])
     : null
+  const solPresent = existsSync('packages/sol/src')
+  const solHasDir = (dir) => existsSync(`packages/sol/${dir}`)
+  const setAside =
+    rigorGlobs === null ? [] : rigorGlobs.filter((d) => !ABI_RIGOR_SURFACE.includes(d) && !solHasDir(d))
   say(
     `ABI_RIGOR_SURFACE son los globos del bloque de rigor de eslint.config.js, ambas direcciones`,
     rigorGlobs === null ||
-      (rigorGlobs.length === ABI_RIGOR_SURFACE.length &&
-        ABI_RIGOR_SURFACE.every((d) => rigorGlobs.includes(d)) &&
-        rigorGlobs.every((d) => ABI_RIGOR_SURFACE.includes(d))),
-    JSON.stringify({ declared: ABI_RIGOR_SURFACE, inConfig: rigorGlobs })
+      (ABI_RIGOR_SURFACE.every((d) => rigorGlobs.includes(d)) &&
+        (!solPresent || rigorGlobs.every((d) => ABI_RIGOR_SURFACE.includes(d) || !solHasDir(d)))),
+    JSON.stringify({ declared: ABI_RIGOR_SURFACE, inConfig: rigorGlobs, setAsideSolHasNoSuchDir: setAside })
   )
   say('el censo registra las aristas, y la importacion dinamica de plugin_data_change.ts entre ellas', Array.isArray(pdc?.localImports) && pdc.localImports.includes('src/services/metrics_service.ts'))
 
   // The anchor reader, over the committed ledger rather than over a paraphrase of it.
+  //
+  // THIS CASE PINNED A FLOOR OF 28 UNTIL 2026-12-11 AND THE FLOOR POINTED THE WRONG WAY.
+  // `anchor-debt.json` is a ledger that only SHRINKS, so a lower bound on its size goes red
+  // precisely because the anchor work progressed, which is what it did: the ledger holds 16 rows
+  // and 14 of them name a wave, so the 28 had been unreachable since the waves that closed the
+  // rest. It is the shape the wave 8 close measured in check-record-closing-round.mjs, a fixture
+  // reading the REAL ledger and asserting a count a later wave moved, and it stayed red where
+  // nothing looked because no cadence runs a gate's own self-test.
+  //
+  // What the reader is FOR is held instead, and it survives the ledger emptying: it finds every row
+  // that names a wave, and it answers an integer for each. The expected set is scraped from the raw
+  // text rather than recomputed with the reader's own logic, so the two sides are independent. The
+  // earliest-wave rule keeps its own subject in the fixture case above, which is where it belongs,
+  // because no path in the ledger carries two anchors today and a real-data case cannot see that
+  // rule at all.
   const debt = existsSync(ANCHORS) ? JSON.parse(readFileSync(ANCHORS, 'utf8')) : { unbuilt: {} }
   const waves = anchorWaves(debt)
-  say(`anchor-debt.json da ${waves.size} rutas con ola`, waves.size >= 28 && [...waves.values()].every((w) => Number.isInteger(w)))
+  const rawWavePaths = new Set(
+    [...(existsSync(ANCHORS) ? readFileSync(ANCHORS, 'utf8') : '').matchAll(/"([^"]*\|[^"]*)":\s*"wave\s+\d+/g)].map(
+      (m) => m[1].split('|').pop()
+    )
+  )
+  say(
+    `anchor-debt.json da ${waves.size} ruta(s) con ola y el texto crudo da ${rawWavePaths.size}`,
+    waves.size === rawWavePaths.size &&
+      [...rawWavePaths].every((p) => waves.has(p)) &&
+      [...waves.values()].every((w) => Number.isInteger(w))
+  )
 
   // THE FIVE REACH WORDS, EACH WATCHED. `chained` was folded into `orphan` until 2026-09-22 and
   // five real files sat in the word a carry reads as dead code, so the class gets a case and the

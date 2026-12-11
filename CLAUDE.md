@@ -140,7 +140,32 @@ never run, because this repository has no remote, so the gap existed in writing 
 **It is not silenced**: the coverage step moved below the register and the self-tests and still takes
 the job red, so every instrument runs and the unmet floor is still a failure. Whether the floor drops
 to a measured ratchet or the coverage rises is the USER'S decision, and lowering it quietly is the
-habit this file is about.
+habit this file is about. **THE USER DECIDED ON 2026-12-11: the coverage RISES and the floor does not
+move**, and the split that decision was taken against is measured rather than argued. The global
+69.53 hides where the hole is: `commands/` is 34 files and 3919 lines at **1.5%**,
+`health/unpublished` 37.3%, `types/` 24.1%, `testing/` 4.8% and `jobs/` 0.0%, while **112 of 440
+files are at zero lines covered and carry 11318 of the 18778 uncovered lines**. `unpublished/` is only
+25.5% of the gap, so excluding it changes 69.5 to 67.8 and nothing else. And the biggest hole has a
+cause this file already names: `commands/` is at 1.5% because **no spec here has ever run an ace
+command**, and EGR-06 removed the module-level `booted` throw, so what stands in the way is the
+HARNESS and no longer the modules.
+
+**AND THE CADENCE NOW RUNS EVERY SELF-TEST, WHICH IS WHERE 2026-12-11'S FINDINGS CAME FROM.** The
+sentence "nothing in the cadence runs a guard's own `--self-test`" is closed in both of its halves,
+and the second half is a guard rather than a habit: `scripts/check-design-self-tests.mjs` is the
+145th guard and the third `CADENCE` row, because `check.mjs --guard-self-tests` walks the guard
+register and therefore cannot reach a `design/` bundle's suite at all. Running them found five red
+rows in `scripts/`, four of which `67b60af` deliberately left open with their causes named;
+`build-carry-manifest.mjs` red at 2 of 139; and EIGHT design modules carrying a `--self-test` that
+nothing had ever spawned. **The two repaired cases are both the wave 8 shape and worth reading as a
+pair**: one pinned `anchor-debt.json` at a floor of 28 paths while that ledger only SHRINKS, so it
+went red BECAUSE the anchor work progressed, and the other held sol's `ABI_RIGOR_SURFACE` equal to
+lint globs whose subject is every package, so the AI satellite's `src/runtime/` read as drift. **And
+the gate does not spawn a campaign under `_evidence/`, derived from the path rather than named**,
+because `mutate-provenance.mjs` plants into the REAL tracked `check-evidence-corpus.mjs`, runs past
+420 seconds, and when it was stopped it had left rule 12's own comparison replaced by `if (false)`
+with every gate that reads the tree green. That is the rule about a planting gate and an edit not
+overlapping, met from the one side nobody had met it from, a campaign spawned BY a gate.
 
 **WHAT IS MEASURED AND STILL OPEN ON THE PUBLISH PATH, none of it a blocker and all of it named:**
 the coverage floor above; CI never runs the ai suite's 3201 tests, nor the satellites, nor prettier,
@@ -1312,16 +1337,32 @@ through the cadence of `20-execution.md` section 5 rather than one by one: `npm 
 register), `npm run gate -- sol`, `npm test`, `npm run build:all && npm run typecheck`,
 `npm run lint`, `npm run knip:deps`.
 
-Every sol gate also takes `--self-test`, and that is the half worth running: **nothing in the cadence
-runs one**, which is how `check-record-closing-round` came to be red for three days over wave 5's own
-exemption row while its real run stayed green, measured at the wave 8 close. It plants each violation
-against a patched input and asserts the run goes red. `check-crossrefs` has 29 cases,
+Every sol gate also takes `--self-test`, and that is the half worth running. **THIS PARAGRAPH SAID
+"NOTHING IN THE CADENCE RUNS ONE" AND BOTH HALVES OF THAT ARE NOW CLOSED, measured 2026-12-11, which
+makes it the fifth place in this file where a sentence outlived its subject.** `scripts/check.mjs
+--guard-self-tests` runs every row of the guard register that declares one, and
+`scripts/check-design-self-tests.mjs` is the 145th guard and the THIRD `CADENCE` row, which runs the
+twenty four suites the `design/` bundles ship. The second was needed because the first cannot reach
+them: `--guard-self-tests` walks `guards.register.mjs`, whose rows are files in `scripts/`, so until
+that guard landed no command here spawned a design bundle's suite at all. **What running them found
+is the argument for both**: five rows of the register were red, four of them deliberately left so
+with their causes named in `67b60af`; `build-carry-manifest.mjs` was red at 2 of 139 on two cases
+that read real committed data and asserted a number a later wave had moved; and EIGHT of the twenty
+five design modules that read the flag had never been spawned by anything, seven of which passed,
+which is the good outcome and not the point. It is still how `check-record-closing-round` came to be
+red for three days over wave 5's own exemption row while its real run stayed green, measured at the
+wave 8 close. A suite plants each violation against a patched input and asserts the run goes red.
+**THE COUNTS BELOW ARE HAND-WRITTEN AND `check-design-self-tests.mjs` NOW HOLDS THE MEASURED ONES
+AS FLOORS, so read that register for a number and this line for the argument**: three of the numbers
+here were wrong when it landed. `check-crossrefs` has 29 cases,
 `check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 46, `build-demand-coverage` 20,
 `check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 40, which this line
 carried as 32 while the suite was 37,
 `check-inputs-adjudicated` 24, `check-evidence-corpus` 59, `build-abi-partition` 11,
-`build-carry-manifest` 138, a number this line carried as 43 from the day that generator landed while
-the rows, the panel and three rounds grew its suite, and `take-census` 61. `carry-readers.mjs` has 33 and `demand-readers.mjs`
+`build-carry-manifest` **139**, a number this line carried as 43 from the day that generator landed
+while the rows, the panel and three rounds grew its suite, and then as 138,
+and `take-census` **66**, which this line carried as 61. `carry-readers.mjs` has **40** and
+`demand-readers.mjs`
 34, and neither is a gate: they are the readers the two censuses are built on, kept outside
 `_evidence/` because a module that calls `declareCorpus` at the top cannot be imported, so a matcher
 living inside a scanner is one no test can reach. `carry-readers.mjs` was moved out on 2026-09-24
@@ -1332,11 +1373,13 @@ them, so a module a scanner imports from outside `_evidence/` is tested or the f
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
 2026-09-27 no register ran it.
 
-**THE ENUMERATION BELOW NAMES 28 OF THE 144 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
-Measured on 2026-12-10: `npm run check` runs 144, where this line said 143 on 2026-12-06, 142 on 2026-12-05, 130 on
+**THE ENUMERATION BELOW NAMES 28 OF THE 145 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
+Measured on 2026-12-11: `npm run check` runs 145, where this line said 144 on 2026-12-10, 143 on 2026-12-06, 142 on 2026-12-05, 130 on
 2026-12-04, 124 on 2026-12-01 and 86 on 2026-11-21, which is the gap widening by exactly the amount
 the file's opening section predicts. The number is `RUN_STATES` of `check.mjs`, which is `active`
-plus `cadence` plus `awaiting-subject`, so it is three more than the active rows alone and reading
+plus `cadence` plus `awaiting-subject`, so it is FOUR more than the active rows alone, three
+`cadence` and one `awaiting-subject`, where that clause read three while there were two of the
+first, and reading
 the register's active count instead is how this line has been off by one. The 143rd is wave 10's
 `check-satellite-carried-diff.mjs`, whose own lesson is that **its rule 9 had a real subject the hour
 it was written and went RED on two of the seven landed rows**, which is the opposite of its rules 1

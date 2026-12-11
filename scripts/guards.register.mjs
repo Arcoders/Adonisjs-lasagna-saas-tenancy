@@ -1014,6 +1014,17 @@ export const REGISTER = [
     why: "reads the kernel suite's declared floor BY NAME against `packages/sol/test-floor.json`, in both directions, because the suite exits 1 on every healthy run over five deliberate failures and this repository has twice paid for reading that code as a verdict: a probe of 2026-11-06 took it as a kill signal, and `ci.yml` took it as a verdict, so its `code` job died at the suite step and `npm run check`, the guard self-tests and `knip:deps` below it never ran at all, which left the whole guard register unreachable in CI on a healthy tree. A sixth failure is red, a declared failure that stopped failing is red, a hook failure is red, c8's own coverage refusal is red, and an exit code it cannot explain is reported rather than folded into the floor. The documented flake is declared separately, because a flake MAY fail and a floor MUST. Twelve self-test cases, and three plants against the real tree, since a self-test proves the predicate and only a plant proves the subject",
   },
 
+  // The THIRD CADENCE row, and the reason it is cadence rather than active is the same one twice
+  // over: it spawns twenty four suites, so it costs minutes, and what it judges is the cadence's own
+  // completeness rather than a property of the packages.
+  {
+    file: 'check-design-self-tests.mjs',
+    state: CADENCE,
+    selfTest: true,
+    wave: 10,
+    why: "runs every `--self-test` the `design/` bundles ship and requires each one's suite to have RUN, which closes the half of the wave 8 finding that `check.mjs --guard-self-tests` cannot reach: that flag walks `guards.register.mjs`, whose rows are files in `scripts/`, so until 2026-12-11 no command in this repository spawned a design bundle's suite at all. Measuring it found `build-carry-manifest.mjs --self-test` red at 2 of 139, both failures the wave 8 shape of a case reading real committed data and asserting a number a later wave moved, and it found that EIGHT of the twenty five modules reading the flag had never been spawned by anything, seven of which passed, which is the good outcome and not the point: nothing could have said so. The subject is DERIVED by scanning for a module that BRANCHES on the flag, never listed from the documents, because twenty three files mention it in prose and spawning one of those exits 0 having run nothing. Rule 1 holds the census in both directions, rule 2 takes a non-zero exit, and rule 3 reads each run's OUTPUT against a measured floor, because rules 11 and 13 of check-evidence-corpus.mjs once read a child exit as proof a suite had run and a closing round deleted a whole `if (import.meta.main)` block with every gate green. A module under `_evidence/` is reported and NOT spawned, derived from its path: those are planting campaigns, and spawning `mutate-provenance.mjs` cost a damaged tree the hour this landed, leaving rule 12's own comparison replaced by `if (false)` in a tracked file. Twenty four self-test cases, two of them over the real tree",
+  },
+
   // Here, and RED today, for a reason this row names and the run re-checks on every pass. When it
   // starts passing the run goes red and demands promotion, so this state only shrinks.
   {
