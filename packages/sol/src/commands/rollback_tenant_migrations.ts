@@ -6,6 +6,7 @@ import type { TenantModelContract } from '../types/contracts.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
 import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
+import { discoverSatellites, satelliteMigrationDirs } from '../sdk/configure_kit.js'
 import TenantMigrated from '../events/tenant_migrated.js'
 import { migrationTaskError } from './migration_task_error.js'
 
@@ -48,13 +49,50 @@ export default class RollbackTenantMigrations extends BaseCommand {
           )
         : await repo.all({ includeDeleted: true })
 
+    const extraMigrationPaths = await this.#satellitePerTenantMigrationDirs()
+    let succeeded = 0
+    let failed = 0
+
     for (const tenant of tenants) {
-      await this.migrateTenant(tenant)
+      const ok = await this.migrateTenant(tenant, extraMigrationPaths)
+      if (ok) succeeded++
+      else failed++
     }
+
+    // THE TALLY IS NEW TOO, and it was the only one of the five with none: this command looped and
+    // returned, so an operator reading a thousand-tenant rollback counted red task blocks by eye and
+    // a script had nothing to parse. The exit code below is the same absence one surface down.
+    this.logger.info(`Done: ${succeeded} succeeded, ${failed} failed`)
+    // R6, repaired 2026-12-11: the tally said a tenant failed and the PROCESS said success, so a
+    // deploy step reading this command's status was told the opposite of what it printed.
+    if (failed > 0) this.exitCode = 1
   }
 
-  private async migrateTenant(tenant: TenantModelContract) {
+  /**
+   * Per-tenant migration directories contributed by installed satellites, folded in since
+   * 2026-12-11 for the reason `tenant_healer.ts` states about its own call, where the field is
+   * called MANDATORY "or a healed tenant would silently lose" these tables: without them a rollback cannot find a satellite migration's `down()`, which is what
+   * `tenant_migrate_rollback.ts` says directly above its own fold while this command had none
+   *
+   * Manifests are read as JSON and no satellite code is imported. The dirs are identical for every
+   * tenant, so this resolves once before the loop.
+   */
+  async #satellitePerTenantMigrationDirs(): Promise<string[]> {
+    const hostRoot = this.app.makePath()
+    const satellites = await discoverSatellites(hostRoot, (m) => this.logger.warning(m))
+    const dirs = satelliteMigrationDirs(hostRoot, satellites)
+    if (dirs.length > 0) {
+      this.logger.info(`Folding ${dirs.length} satellite per-tenant migration dir(s) into the run.`)
+    }
+    return dirs
+  }
+
+  private async migrateTenant(
+    tenant: TenantModelContract,
+    extraMigrationPaths: string[]
+  ): Promise<boolean> {
     const tasks = this.ui.tasks({ verbose: this.verbose })
+    let ok = true
     const hooks = await app.container.make(HookRegistry)
 
     const driver = await getActiveDriver()
@@ -80,6 +118,7 @@ export default class RollbackTenantMigrations extends BaseCommand {
             direction: 'down',
             disableLocks: this.disableLocks,
             dryRun: this.dryRun,
+            extraMigrationPaths,
           })
 
           if (!this.dryRun) {
@@ -89,9 +128,12 @@ export default class RollbackTenantMigrations extends BaseCommand {
 
           return 'completed'
         } catch (error) {
+          ok = false
           return migrationTaskError(task, error)
         }
       })
       .run()
+
+    return ok
   }
 }

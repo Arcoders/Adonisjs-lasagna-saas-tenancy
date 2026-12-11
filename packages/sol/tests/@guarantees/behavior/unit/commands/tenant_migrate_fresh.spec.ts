@@ -37,10 +37,11 @@ import type { TenantMetadata, TenantModelContract } from '../../../../../src/typ
  * loosely, because it is the sentence an operator reads at the moment they decide and it names the
  * tenant count.
  *
- * AND IT PASSES NO SATELLITE MIGRATION DIRECTORIES, which is the worst of the three commands that
- * omit them. `tenant:migrate` only fails to ADD a satellite's tables; this command RESETS the storage
- * first, so a refreshed tenant comes back without them and nothing says so. `tenant_healer.ts` calls
- * that field MANDATORY for exactly this reason, in the body that heals what this one breaks.
+ * AND IT USED TO PASS NO SATELLITE MIGRATION DIRECTORIES, which was the worst of the three commands
+ * that omitted them. `tenant:migrate` only failed to ADD a satellite's tables; this one RESETS the
+ * storage first, so a refreshed tenant came back without them and nothing said so.
+ * `tenant_healer.ts` calls that field MANDATORY for exactly this reason, in the body that heals what
+ * this one used to break, and it is folded here since 2026-12-11.
  *
  * WHAT IT GETS RIGHT, and it is worth naming because four of its five siblings do not: it counts
  * failures and sets `exitCode` 1, so a deploy step reading this command's status is told the truth.
@@ -196,7 +197,7 @@ test.group('tenant:migrate:fresh', (group) => {
     assert.deepEqual(callsTo(calls, 'connect'), [])
   })
 
-  test('it passes NO extraMigrationPaths, so a refreshed tenant loses its satellite tables', async ({
+  test('it FOLDS extraMigrationPaths, so a refreshed tenant gets its satellite tables back', async ({
     assert,
   }) => {
     const calls = installMigrationDriver()
@@ -206,7 +207,10 @@ test.group('tenant:migrate:fresh', (group) => {
     await runCommand(TenantMigrateFresh, ['--force'], wiredTenants(twoTenants()))
 
     for (const call of callsTo(calls, 'migrate')) {
-      assert.isUndefined(call.extraMigrationPaths)
+      // The field reaches the driver since 2026-12-11. This was the worst of the three omissions,
+      // because `reset` drops the storage first, so a refreshed tenant came back without its
+      // satellite tables at all and nothing said so.
+      assert.isArray(call.extraMigrationPaths)
     }
   })
 

@@ -6,6 +6,7 @@ import type { TenantModelContract } from '../types/contracts.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
 import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
+import { discoverSatellites, satelliteMigrationDirs } from '../sdk/configure_kit.js'
 import { resolveMigrationConcurrency } from '../isolation/unpublished/operational_budget.js'
 import { mapWithConcurrency } from '../sdk/concurrency.js'
 import TenantMigrated from '../events/tenant_migrated.js'
@@ -63,15 +64,46 @@ export default class RunTenantMigrations extends BaseCommand {
     // the operational connection budget (S2), so a parallel run can never open more
     // connections than the budget allows or breach the absolute ceiling. Default 1
     // keeps the interactive, sequential UX unchanged; `--concurrency N` opts in.
+    const extraMigrationPaths = await this.#satellitePerTenantMigrationDirs()
     const concurrency = resolveMigrationConcurrency(this.concurrency)
     if (concurrency <= 1) {
+      let failed = 0
       for (const tenant of tenants) {
-        await this.migrateTenant(tenant)
+        const ok = await this.migrateTenant(tenant, extraMigrationPaths)
+        if (!ok) failed++
+      }
+      // R6, repaired 2026-12-11, and this one was the same command disagreeing with ITSELF: only
+      // `migrateBatch` set the exit code, under a docblock saying it did so "so a CI/deploy step
+      // still fails loudly", while the DEFAULT concurrency of 1 reaches this branch instead. So the
+      // path a deploy actually takes was the one that exited 0 over a failed migration. The message
+      // is the batch path's, word for word, because the two branches now answer the same way.
+      if (failed > 0) {
+        this.exitCode = 1
+        this.logger.error(`${failed} tenant(s) failed to migrate`)
       }
       return
     }
 
-    await this.migrateBatch(tenants, concurrency)
+    await this.migrateBatch(tenants, concurrency, extraMigrationPaths)
+  }
+
+  /**
+   * Per-tenant migration directories contributed by installed satellites, folded in since
+   * 2026-12-11 for the reason `tenant_healer.ts` states about its own call, where the field is
+   * called MANDATORY "or a healed tenant would silently lose" these tables: this command passed no such field at all while `tenant:migrate`, which its own
+   * description calls an alias for it, has always passed one, so the two left different databases
+   *
+   * Manifests are read as JSON and no satellite code is imported. The dirs are identical for every
+   * tenant, so this resolves once before the loop.
+   */
+  async #satellitePerTenantMigrationDirs(): Promise<string[]> {
+    const hostRoot = this.app.makePath()
+    const satellites = await discoverSatellites(hostRoot, (m) => this.logger.warning(m))
+    const dirs = satelliteMigrationDirs(hostRoot, satellites)
+    if (dirs.length > 0) {
+      this.logger.info(`Folding ${dirs.length} satellite per-tenant migration dir(s) into the run.`)
+    }
+    return dirs
   }
 
   /**
@@ -81,7 +113,8 @@ export default class RunTenantMigrations extends BaseCommand {
    */
   private async migrateCore(
     tenant: TenantModelContract,
-    update: (message: string) => void
+    update: (message: string) => void,
+    extraMigrationPaths: string[]
   ): Promise<void> {
     const hooks = await app.container.make(HookRegistry)
     const driver = await getActiveDriver()
@@ -102,6 +135,7 @@ export default class RunTenantMigrations extends BaseCommand {
       direction: 'up',
       disableLocks: this.disableLocks,
       dryRun: this.dryRun,
+      extraMigrationPaths,
     })
 
     if (!this.dryRun) {
@@ -110,19 +144,26 @@ export default class RunTenantMigrations extends BaseCommand {
     }
   }
 
-  private async migrateTenant(tenant: TenantModelContract) {
+  private async migrateTenant(
+    tenant: TenantModelContract,
+    extraMigrationPaths: string[]
+  ): Promise<boolean> {
     const tasks = this.ui.tasks({ verbose: this.verbose })
+    let ok = true
 
     await tasks
       .add(`Migrating tenant "${tenant.name}": schema (${tenant.schemaName})`, async (task) => {
         try {
-          await this.migrateCore(tenant, (message) => task.update(message))
+          await this.migrateCore(tenant, (message) => task.update(message), extraMigrationPaths)
           return 'completed'
         } catch (error) {
+          ok = false
           return migrationTaskError(task, error)
         }
       })
       .run()
+
+    return ok
   }
 
   /**
@@ -131,13 +172,19 @@ export default class RunTenantMigrations extends BaseCommand {
    * reflects any failure so a CI/deploy step still fails loudly. Results preserve
    * input order for a deterministic summary.
    */
-  private async migrateBatch(tenants: TenantModelContract[], concurrency: number) {
+  private async migrateBatch(
+    tenants: TenantModelContract[],
+    concurrency: number,
+    extraMigrationPaths: string[]
+  ) {
     this.logger.info(`Migrating ${tenants.length} tenant(s) with concurrency ${concurrency}`)
 
     const outcomes = await mapWithConcurrency(tenants, concurrency, async (tenant) => {
       try {
-        await this.migrateCore(tenant, (message) =>
-          this.verbose ? this.logger.info(`[${tenant.name}] ${message}`) : undefined
+        await this.migrateCore(
+          tenant,
+          (message) => (this.verbose ? this.logger.info(`[${tenant.name}] ${message}`) : undefined),
+          extraMigrationPaths
         )
         this.logger.success(`migrated "${tenant.name}" (${tenant.schemaName})`)
         return { tenant, ok: true as const }

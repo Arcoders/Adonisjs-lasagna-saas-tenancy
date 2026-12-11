@@ -107,6 +107,9 @@ export default class TenantMigrate extends BaseCommand {
     }
 
     this.logger.info(`Done: ${succeeded} succeeded, ${failed} failed`)
+    // R6, repaired 2026-12-11: the tally said a tenant failed and the PROCESS said success, so a
+    // deploy step reading this command's status was told the opposite of what it printed.
+    if (failed > 0) this.exitCode = 1
   }
 
   /**

@@ -7,6 +7,7 @@ import type { TenantModelContract } from '../types/contracts.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
 import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
+import { discoverSatellites, satelliteMigrationDirs } from '../sdk/configure_kit.js'
 import TenantMigrated from '../events/tenant_migrated.js'
 import { migrationTaskError } from './migration_task_error.js'
 
@@ -89,11 +90,12 @@ export default class TenantMigrateFresh extends BaseCommand {
 
     const hooks = await app.container.make(HookRegistry)
     const driver = await getActiveDriver()
+    const extraMigrationPaths = await this.#satellitePerTenantMigrationDirs()
     let succeeded = 0
     let failed = 0
 
     for (const tenant of tenants) {
-      const ok = await this.#refreshOne(tenant, driver, hooks)
+      const ok = await this.#refreshOne(tenant, driver, hooks, extraMigrationPaths)
       if (ok) succeeded++
       else failed++
     }
@@ -105,7 +107,8 @@ export default class TenantMigrateFresh extends BaseCommand {
   async #refreshOne(
     tenant: TenantModelContract,
     driver: Awaited<ReturnType<typeof getActiveDriver>>,
-    hooks: HookRegistry
+    hooks: HookRegistry,
+    extraMigrationPaths: string[]
   ): Promise<boolean> {
     const tasks = this.ui.tasks({ verbose: this.verbose })
 
@@ -128,6 +131,7 @@ export default class TenantMigrateFresh extends BaseCommand {
           await driver.migrate(scope, {
             direction: 'up',
             disableLocks: this.disableLocks,
+            extraMigrationPaths,
           })
           await hooks.run('after', 'migrate', { tenant, direction: 'up' })
           await TenantMigrated.dispatch(tenant, 'up')
@@ -149,6 +153,25 @@ export default class TenantMigrateFresh extends BaseCommand {
       .run()
 
     return ok
+  }
+
+  /**
+   * Per-tenant migration directories contributed by installed satellites, folded in since
+   * 2026-12-11 for the reason `tenant_healer.ts` states about its own call, where the field is
+   * called MANDATORY "or a healed tenant would silently lose" these tables: this command RESETS the storage before it migrates, so a refreshed tenant came back
+   * without its satellite tables at all, which is the worst of the three omissions
+   *
+   * Manifests are read as JSON and no satellite code is imported. The dirs are identical for every
+   * tenant, so this resolves once before the loop.
+   */
+  async #satellitePerTenantMigrationDirs(): Promise<string[]> {
+    const hostRoot = this.app.makePath()
+    const satellites = await discoverSatellites(hostRoot, (m) => this.logger.warning(m))
+    const dirs = satelliteMigrationDirs(hostRoot, satellites)
+    if (dirs.length > 0) {
+      this.logger.info(`Folding ${dirs.length} satellite per-tenant migration dir(s) into the run.`)
+    }
+    return dirs
   }
 
   async #runSeeder(tenant: TenantModelContract): Promise<number> {

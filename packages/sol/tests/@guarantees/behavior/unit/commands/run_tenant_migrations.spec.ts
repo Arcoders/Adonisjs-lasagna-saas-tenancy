@@ -99,7 +99,7 @@ test.group('migration:tenant:run', (group) => {
     ])
   })
 
-  test('it passes NO extraMigrationPaths, so a satellite migration never runs here', async ({
+  test('it FOLDS the satellite migration directories, repaired to match its documented alias', async ({
     assert,
   }) => {
     // The second half of this file's reason to exist, and the field is absent rather than empty,
@@ -112,7 +112,10 @@ test.group('migration:tenant:run', (group) => {
     await runCommand(RunTenantMigrations, [], wiredTenants(twoTenants()))
 
     for (const call of callsTo(calls, 'migrate')) {
-      assert.isUndefined(call.extraMigrationPaths)
+      // The field reaches the driver since 2026-12-11. It used to pass nothing at all, so the driver
+      // could not tell "no satellites installed" from "nobody asked", and `tenant:migrate`, which
+      // this command's own description calls an alias for it, had always passed an array.
+      assert.isArray(call.extraMigrationPaths)
     }
   })
 
@@ -130,7 +133,7 @@ test.group('migration:tenant:run', (group) => {
     assert.deepEqual(event.dispatched, [])
   })
 
-  test('A FAILED TENANT ON THE DEFAULT PATH EXITS 0, which is the defect this file pins', async ({
+  test('A FAILED TENANT ON THE DEFAULT PATH EXITS 1, as the batch path always did', async ({
     assert,
   }) => {
     // Read this beside the next case. Same command, same failure, same fleet, and the exit code
@@ -148,7 +151,8 @@ test.group('migration:tenant:run', (group) => {
     assert.deepEqual(tenantsOf(calls, 'migrate'), [TENANT_A, TENANT_B], 'the sweep continued')
     assert.deepEqual(event.dispatched, [{ tenantId: TENANT_B, direction: 'up' }])
     assert.isTrue(logged(run.logs, 'relation already exists'), 'the operator is told')
-    assert.notEqual(run.exitCode, 1, 'and the process is not')
+    assert.equal(run.exitCode, 1, 'and so is the process')
+    assert.isTrue(logged(run.logs, '1 tenant(s) failed to migrate'), 'in the batch path wording')
   })
 
   test('the SAME failure with --concurrency 2 exits 1, which is the same command disagreeing with itself', async ({

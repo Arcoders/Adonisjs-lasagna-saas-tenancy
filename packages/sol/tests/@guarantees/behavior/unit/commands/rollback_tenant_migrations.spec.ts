@@ -68,7 +68,7 @@ test.group('migration:tenant:rollback', (group) => {
     ])
   })
 
-  test("it passes NO extraMigrationPaths, so a satellite's down() is never a candidate", async ({
+  test("it FOLDS extraMigrationPaths, so a satellite's down() is a candidate again", async ({
     assert,
   }) => {
     // The defect `tenant_migrate_rollback.ts` names in a comment about its own folding, present here
@@ -80,7 +80,10 @@ test.group('migration:tenant:rollback', (group) => {
     await runCommand(RollbackTenantMigrations, [], wiredTenants(twoTenants()))
 
     for (const call of callsTo(calls, 'migrate')) {
-      assert.isUndefined(call.extraMigrationPaths)
+      // The field reaches the driver since 2026-12-11. Until then this command was exactly the state
+      // `tenant_migrate_rollback.ts` describes in a comment about its own fold: the rollback ran,
+      // reported success, and the satellite's `down()` was never a candidate.
+      assert.isArray(call.extraMigrationPaths)
     }
   })
 
@@ -120,7 +123,9 @@ test.group('migration:tenant:rollback', (group) => {
     )
   })
 
-  test('A FAILED ROLLBACK EXITS 0, which is the defect this file pins', async ({ assert }) => {
+  test('A FAILED ROLLBACK EXITS 1, repaired after this case measured the opposite', async ({
+    assert,
+  }) => {
     const calls = installMigrationDriver({
       failMigrateFor: [TENANT_A],
       message: 'no migrations to rollback',
@@ -133,23 +138,22 @@ test.group('migration:tenant:rollback', (group) => {
     assert.deepEqual(tenantsOf(calls, 'migrate'), [TENANT_A, TENANT_B], 'the sweep continued')
     assert.deepEqual(event.dispatched, [{ tenantId: TENANT_B, direction: 'down' }])
     assert.isTrue(logged(run.logs, 'no migrations to rollback'))
-    assert.notEqual(run.exitCode, 1)
+    assert.equal(run.exitCode, 1)
   })
 
-  test('and it prints NO summary line at all, so the only count is the task blocks', async ({
+  test('and it prints a tally, which it is the only one of the five to have gained', async ({
     assert,
   }) => {
-    // The difference from `tenant:migrate`, which at least says "Done: N succeeded, M failed". This
-    // command's `run` loops and returns, so there is no tally anywhere: an operator reading a
-    // thousand-tenant rollback has to count red task blocks by eye, and a script has nothing to
-    // parse. It is the same absence the exit code is, one surface up.
+    // It used to print none. Its `run` looped and returned, so there was no count anywhere: an
+    // operator reading a thousand-tenant rollback counted red task blocks by eye and a script had
+    // nothing to parse, which is the same absence the exit code was, one surface up. Both were
+    // repaired together on 2026-12-11 in the wording its twin already used.
     installMigrationDriver()
     const event = stubMigratedEvent()
     restoreEvent = event.restore
 
     const run = await runCommand(RollbackTenantMigrations, [], wiredTenants(twoTenants()))
 
-    assert.isFalse(logged(run.logs, 'Done:'))
-    assert.isFalse(logged(run.logs, 'succeeded'))
+    assert.isTrue(logged(run.logs, 'Done: 2 succeeded, 0 failed'))
   })
 })

@@ -23,9 +23,9 @@ import {
  * the matching case in `rollback_tenant_migrations.spec.ts` asserts that the other does not, which
  * is the only place the difference is written down.
  *
- * IT ALSO EXITS 0 OVER A FAILED ROLLBACK, like three of the other four, and unlike its twin it does
- * at least print a tally, so the information is on one surface and absent from the other. Pinned
- * here and repaired with the rest in its own commit.
+ * IT USED TO EXIT 0 OVER A FAILED ROLLBACK, like three of the other four, while printing a tally
+ * that said otherwise, so the information was on one surface and contradicted on the other. Pinned
+ * here first and repaired on 2026-12-11 with the other three.
  */
 const TENANT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const TENANT_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
@@ -94,7 +94,9 @@ test.group('tenant:migrate:rollback', (group) => {
     assert.deepEqual(event.dispatched, [])
   })
 
-  test('A FAILED ROLLBACK EXITS 0 while the tally says it failed', async ({ assert }) => {
+  test('A FAILED ROLLBACK EXITS 1, and the tally and the exit code now agree', async ({
+    assert,
+  }) => {
     const calls = installMigrationDriver({
       failMigrateFor: [TENANT_A],
       message: 'no migrations to rollback',
@@ -106,6 +108,6 @@ test.group('tenant:migrate:rollback', (group) => {
 
     assert.deepEqual(tenantsOf(calls, 'migrate'), [TENANT_A, TENANT_B])
     assert.isTrue(logged(run.logs, 'Done: 1 succeeded, 1 failed'), 'the tally is right')
-    assert.notEqual(run.exitCode, 1, 'and the exit code disagrees with it')
+    assert.equal(run.exitCode, 1, 'and the exit code says the same thing')
   })
 })

@@ -21,10 +21,11 @@ import {
  * THE TWO FACTS THIS FILE EXISTS TO WRITE DOWN, both measured by running the command rather than
  * read off its body. It FOLDS the satellite per-tenant migration directories into every tenant's
  * run and `migration:tenant:run` does not, so the two commands an operator is told are the same
- * leave different databases. And it reports a failed tenant inside the task UI and EXITS 0, which is
- * the R6 shape this package is written against: a deploy step that runs this command sees success
- * while a tenant was left unmigrated. Both are pinned below and named as defects, and the second is
- * pinned rather than repaired in this commit so that the repair's diff shows the assertion flipping.
+ * leave different databases, and it USED TO report a failed tenant inside the task UI while exiting
+ * 0, which is the R6 shape this package is written against: a deploy step that ran this command saw
+ * success while a tenant was left unmigrated. Both were pinned here first and both are repaired, by
+ * the user's decision of 2026-12-11, so the cases below assert the repaired behaviour and the commit
+ * that repaired it is the one where these assertions flipped.
  *
  * WHAT IT SELECTS IS ALSO A DECISION NOBODY HAD WRITTEN DOWN. The lookup is
  * `repo.all({ includeDeleted: true })` with no status filter, so a SOFT-DELETED tenant is migrated
@@ -203,7 +204,9 @@ test.group('tenant:migrate', (group) => {
     assert.isTrue(logged(run.logs, 'Done: 1 succeeded, 1 failed'))
   })
 
-  test('A FAILED MIGRATION EXITS 0, which is the defect this file pins', async ({ assert }) => {
+  test('A FAILED MIGRATION EXITS 1, repaired after this case measured the opposite', async ({
+    assert,
+  }) => {
     // THE SECOND HALF OF THIS FILE'S REASON TO EXIST, and it is R6 in the place it costs most. The
     // failure is reported, inside the task UI and in the summary line, and the PROCESS says success,
     // so `node ace tenant:migrate` in a deploy step is green while a tenant was left unmigrated.
@@ -227,7 +230,7 @@ test.group('tenant:migrate', (group) => {
 
     assert.isTrue(logged(run.logs, 'Done: 0 succeeded, 2 failed'), 'it says every tenant failed')
     assert.isTrue(logged(run.logs, 'relation already exists'), 'and the driver message is surfaced')
-    assert.notEqual(run.exitCode, 1, 'and the process still reports success')
+    assert.equal(run.exitCode, 1, 'and the process agrees with what it printed')
     assert.lengthOf(callsTo(calls, 'migrate'), 2)
   })
 })
