@@ -94,6 +94,17 @@ export default class TenantDoctor extends BaseCommand {
   declare interval?: number
 
   async run() {
+    // `@flags.array` does not split on commas while this flag's help text promises it does, and this
+    // command reads the field in four places under four different checks, so the list is normalised
+    // ONCE at the only entry point rather than at each use. The guard is not defensive tidiness:
+    // `exactOptionalPropertyTypes` refuses `string[] | undefined` for a `tenant?: string[]`
+    // property, which is the compiler keeping "no flag given" and "an empty list" apart, and an
+    // absent flag has to stay absent because every reader below branches on its presence.
+    if (this.tenant !== undefined) {
+      this.tenant = this.tenant
+        .flatMap((id) => id.split(',').map((part) => part.trim()))
+        .filter((id) => id.length > 0)
+    }
     const doctor = await app.container.make(DoctorService)
 
     if (this.check?.includes('list')) {

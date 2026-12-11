@@ -37,9 +37,11 @@ export default class TenantSeed extends BaseCommand {
     const repo = await resolveTenantRepository()
 
     const allActive = await repo.all({ statuses: ['active'] })
-    const tenants = this.tenant?.length
-      ? allActive.filter((t) => this.tenant!.includes(t.id))
-      : allActive
+    // `@flags.array` does not split on commas while this flag's help text promises it does.
+    const asked = this.tenant
+      ?.flatMap((id) => id.split(',').map((part) => part.trim()))
+      .filter((id) => id.length > 0)
+    const tenants = asked?.length ? allActive.filter((t) => asked.includes(t.id)) : allActive
 
     if (tenants.length === 0) {
       this.logger.info('No matching active tenants found.')

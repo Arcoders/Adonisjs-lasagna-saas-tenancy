@@ -82,6 +82,29 @@ test.group('tenant:queue:stats, which tenants it asks about', (group) => {
     assert.isTrue(logged(run.logs, 'No tenants found.'))
   })
 
+  test('a COMMA list in --tenant is split, which it was not until 2026-12-11', async ({
+    assert,
+  }) => {
+    // The same defect and the same miss as `tenant_doctor`: the census that repaired eight commands
+    // keyed on the field name `tenantsIds` and this one calls its field `tenant`. Here the filter is
+    // an in-memory `Set`, so `--tenant=q1,q2` matched no tenant at all and the command answered "No
+    // tenants found.", which is this file's own subject one layer up: a selection that was never
+    // parsed and a fleet with nothing selected gave the same line.
+    const run = await runCommand(
+      TenantQueueStats,
+      ['--tenant=q1,q2'],
+      seeded(
+        buildTestTenant({ id: 'q1', status: 'active' }),
+        buildTestTenant({ id: 'q2', status: 'active' })
+      )
+    )
+
+    assert.isFalse(
+      logged(run.logs, 'No tenants found.'),
+      'both named tenants were understood from one comma-separated value'
+    )
+  })
+
   test('the declared name and options are what the manifest and the kernel rely on', async ({
     assert,
   }) => {

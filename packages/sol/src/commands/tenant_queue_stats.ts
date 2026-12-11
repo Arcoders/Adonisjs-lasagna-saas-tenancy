@@ -17,7 +17,11 @@ export default class TenantQueueStats extends BaseCommand {
 
     // Cursor-paginated (keyset) iteration instead of one unbounded `SELECT *`, so
     // `queue:stats` stays memory-safe on a large tenant base.
-    const wanted = this.tenant?.length ? new Set(this.tenant) : null
+    // `@flags.array` does not split on commas while this flag's help text promises it does.
+    const asked = this.tenant
+      ?.flatMap((id) => id.split(',').map((part) => part.trim()))
+      .filter((id) => id.length > 0)
+    const wanted = asked?.length ? new Set(asked) : null
     const tenants: Array<{ id: string }> = []
     await repo.each(
       (t) => {

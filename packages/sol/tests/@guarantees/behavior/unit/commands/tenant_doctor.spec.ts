@@ -150,6 +150,31 @@ test.group('tenant:doctor, what it asks the service for', (group) => {
     assert.deepEqual(doctor.asked[0]?.checks, ['schema'])
   })
 
+  test('a COMMA list in --tenant is split, which it was not until 2026-12-11', async ({
+    assert,
+  }) => {
+    // The repaired half of a defect whose first pass MISSED this command. The census behind that
+    // pass keyed on the field name `tenantsIds`, and this command calls its field `tenant`, so eight
+    // commands were measured where ELEVEN carry the flag. `@flags.array` does not split on commas,
+    // so `--tenant=t1,t2` arrived as the single string `t1,t2` and the doctor was asked about an id
+    // that cannot exist, which reads as a fleet with no match rather than as an unparsed filter.
+    // This command reads the field in four places under four different checks, so the list is
+    // normalised once at the entry of `run` instead of at each use.
+    const doctor = fakeDoctor('ok')
+    await runCommand(TenantDoctor, ['--json', '--tenant=t1,t2'], doctor.binding)
+
+    assert.deepEqual(doctor.asked[0]?.tenants, ['t1', 't2'])
+  })
+
+  test('and a trailing separator drops the empty id rather than asking about one', async ({
+    assert,
+  }) => {
+    const doctor = fakeDoctor('ok')
+    await runCommand(TenantDoctor, ['--json', '--tenant=t1,'], doctor.binding)
+
+    assert.deepEqual(doctor.asked[0]?.tenants, ['t1'])
+  })
+
   test('--fix and --reconcile-ledger are forwarded, and default to false', async ({ assert }) => {
     const off = fakeDoctor('ok')
     await runCommand(TenantDoctor, ['--json'], off.binding)
