@@ -64,7 +64,13 @@ export default class HealTenant extends BaseCommand {
     const repo = await resolveTenantRepository()
     const targeted = !!(this.tenantsIds && this.tenantsIds.length > 0)
     const fetched = targeted
-      ? await repo.whereIn(this.tenantsIds!, true)
+      ? // `@flags.array` does not split on commas while this flag's help text promises it does.
+        await repo.whereIn(
+          this.tenantsIds!.flatMap((id) => id.split(',').map((part) => part.trim())).filter(
+            (id) => id.length > 0
+          ),
+          true
+        )
       : await repo.all({ includeDeleted: false })
 
     // A soft-deleted tenant's storage is correctly gone; healTenant refuses it too,

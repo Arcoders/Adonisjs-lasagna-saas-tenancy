@@ -188,7 +188,13 @@ export default class TenantExec extends BaseCommand {
     }
 
     if (this.tenantsIds && this.tenantsIds.length > 0) {
-      const tenants = await repo.whereIn(this.tenantsIds, this.includeDeleted)
+      // `@flags.array` does not split on commas while this flag's help text promises it does.
+      const tenants = await repo.whereIn(
+        this.tenantsIds
+          .flatMap((id) => id.split(',').map((part) => part.trim()))
+          .filter((id) => id.length > 0),
+        this.includeDeleted
+      )
       const filtered = allowedStatuses
         ? tenants.filter((t) => allowedStatuses.has(t.status))
         : tenants

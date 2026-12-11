@@ -350,28 +350,26 @@ test.group('tenant:exec selection', (group) => {
     assert.isTrue(logged(run.logs, '1 succeeded, 0 failed, 1 visited'))
   })
 
-  test('a COMMA list in --tenant targets nothing and says the fleet was empty', async ({
-    assert,
-  }) => {
-    // A SHIPPED DEFECT, and the spelling the command's own help text recommends. Its docblock reads
-    // "--tenant=<id>  repeat or pass a comma list to target specific tenants", and `@flags.array`
-    // does not split on commas, so `tenantsIds` is the single string "a,b" and `repo.whereIn` of
-    // that matches no tenant. Nothing in `packages/sol` splits a tenant id list, which was measured
-    // over every command rather than read: this file's own `#parseStatuses` splits commas by hand
-    // for `--status`, which is the asymmetry, since both flags are `@flags.array` on this class.
+  test('a COMMA list in --tenant targets both of the tenants it names', async ({ assert }) => {
+    // THE WITNESS FOR A SHIPPED DEFECT REPAIRED ON 2026-12-11, and it is the spelling the command's
+    // own help text recommends: "--tenant=<id>  repeat or pass a comma list to target specific
+    // tenants". `@flags.array` does not split on commas, so `tenantsIds` used to be the single
+    // string "a,b" and `repo.whereIn` of that matched no tenant.
     //
-    // WHAT MAKES IT R6 RATHER THAN A WRONG FLAG. The run is a SUCCESS: it exits 0, reports "0
-    // visited", and reads exactly like a correct sweep of a fleet in which no tenant matched. So an
-    // operator who typed the documented form is told the thing they asked for did not apply, when
-    // what happened is that their selection was never parsed. A sweep that targeted nothing and a
-    // sweep that had nothing to target are the same answer here.
+    // WHAT MADE IT R6 RATHER THAN A WRONG FLAG, which is why the repair was worth eight files. The
+    // run was a SUCCESS: it exited 0 and reported "0 succeeded, 0 failed, 0 visited", which reads
+    // exactly like a correct sweep of a fleet in which no tenant matched. A selection that was
+    // never parsed and a fleet with nothing to select gave the same answer, so an operator who
+    // typed the documented form was told their filter did not apply rather than that it was not
+    // understood.
     //
-    // This case PINS the defect rather than asserting the repair, because the repair has two
-    // defensible directions, splitting the list or deleting the promise, and the blast radius was
-    // measured rather than guessed: TWELVE commands declare this array flag and EIGHT hand the
-    // array straight to a repository lookup with no split, this one among them. `tenant:exec` is
-    // the only one of the twelve whose help text promises the comma form, so deleting the promise
-    // repairs one file and splitting the list is a change to eight.
+    // The blast radius was measured and not guessed: TWELVE commands declare this array flag and
+    // EIGHT handed the array straight to a repository lookup with no split. `tenant:exec` was the
+    // only one of the twelve whose help text promised the comma form, so the two defensible
+    // repairs were one file of prose or eight of behaviour, and the user took the eight on
+    // 2026-12-11 on the measurement that the old behaviour targets NOTHING and therefore no working
+    // flow can depend on it. Reverting the split in this file kills this case and leaves the
+    // repeated-flag case below green, which is what gives it a subject.
     const stub = ledgerStub()
     __setPlatformSessionLedgerForTests(stub.ledger)
     const rows = auditSink()
@@ -382,18 +380,44 @@ test.group('tenant:exec selection', (group) => {
       wired(twoTenants())
     )
 
-    assert.deepEqual(enteredRows(rows), [], 'neither of the two named tenants was entered')
-    assert.deepEqual(inner.ran, [], 'and the inner command never ran')
-    assert.isTrue(
-      logged(run.logs, '0 succeeded, 0 failed, 0 visited'),
-      'which reads as an empty fleet and not as an unparsed selection'
+    assert.deepEqual(
+      enteredRows(rows).map((row) => row.tenantId),
+      [TENANT_A, TENANT_B],
+      'both named tenants were entered from one comma-separated value'
     )
-    assert.notEqual(run.exitCode, 1, 'reported as a success')
+    assert.deepEqual(inner.ran, ['spec:ok', 'spec:ok'])
+    assert.isTrue(logged(run.logs, '2 succeeded, 0 failed, 2 visited'))
   })
 
-  test('--status DOES split a comma list, which is the asymmetry inside this one file', async ({
+  test('a comma list with a trailing separator drops the empty id rather than looking one up', async ({
     assert,
   }) => {
+    // The half of the repair a split alone does not give. `"a,".split(",")` yields an empty string,
+    // and an empty tenant id is a lookup for a tenant that cannot exist, so it is filtered out. A
+    // trailing comma is what a shell leaves behind often enough to be worth the assertion.
+    const stub = ledgerStub()
+    __setPlatformSessionLedgerForTests(stub.ledger)
+    const rows = auditSink()
+
+    const run = await runCommand(
+      TenantExec,
+      ['spec:ok', `--tenant=${TENANT_A},`],
+      wired(twoTenants())
+    )
+
+    assert.deepEqual(
+      enteredRows(rows).map((row) => row.tenantId),
+      [TENANT_A]
+    )
+    assert.isTrue(logged(run.logs, '1 succeeded, 0 failed, 1 visited'))
+  })
+
+  test('--status splits a comma list too, which it did before the --tenant repair', async ({
+    assert,
+  }) => {
+    // Kept because it is what the repair was argued FROM: `#parseStatuses` has always split commas
+    // by hand, so the two array flags on this one class disagreed about their own format, and that
+    // asymmetry inside a single file was the strongest evidence that the promise was meant.
     const stub = ledgerStub()
     __setPlatformSessionLedgerForTests(stub.ledger)
     const rows = auditSink()

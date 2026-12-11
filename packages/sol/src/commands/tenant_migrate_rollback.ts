@@ -39,7 +39,12 @@ export default class TenantMigrateRollback extends BaseCommand {
     const repo = await resolveTenantRepository()
     const tenants =
       this.tenantsIds && this.tenantsIds.length > 0
-        ? await repo.whereIn(this.tenantsIds)
+        ? // `@flags.array` does not split on commas while this flag's help text promises it does.
+          await repo.whereIn(
+            this.tenantsIds
+              .flatMap((id) => id.split(',').map((part) => part.trim()))
+              .filter((id) => id.length > 0)
+          )
         : await repo.all()
 
     if (tenants.length === 0) {

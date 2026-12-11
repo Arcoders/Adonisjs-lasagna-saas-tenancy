@@ -37,7 +37,10 @@ export default class TenantVectorProvision extends BaseCommand {
   async run() {
     const summary = await provisionVectorExtension({
       dryRun: this.dryRun,
-      tenantIds: this.tenantIds,
+      // `@flags.array` does not split on commas while this flag's help text promises it does.
+      tenantIds: this.tenantIds
+        ?.flatMap((id) => id.split(',').map((part) => part.trim()))
+        .filter((id) => id.length > 0),
       logger: {
         info: (m) => this.logger.info(m),
         warning: (m) => this.logger.warning(m),

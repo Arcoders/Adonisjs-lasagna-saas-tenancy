@@ -111,7 +111,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/tenant_feature_flag_list.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |  |
 | `src/commands/tenant_feature_flag_set.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |  |
 | `src/commands/tenant_gdpr_anonymize.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |  |
-| `src/commands/tenant_heal.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_heal.ts` | unpublished | carried |  |  |
+| `src/commands/tenant_heal.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_heal.ts` | unpublished | carried |  | wave 10 |
 | `src/commands/tenant_impersonate.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |  |
 | `src/commands/tenant_maintenance.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_maintenance.ts` | unpublished | carried |  |  |
 | `src/commands/tenant_metrics_flush.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
@@ -126,7 +126,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/tenant_satellite_remove.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_satellite_remove.ts` | unpublished | carried |  |  |
 | `src/commands/tenant_secrets_reencrypt.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_secrets_reencrypt.ts` | unpublished | carried |  | wave 4 |
 | `src/commands/tenant_seed.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_seed.ts` | unpublished | carried |  | wave 3 |
-| `src/commands/tenant_vector_provision.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_vector_provision.ts` | unpublished | carried |  |  |
+| `src/commands/tenant_vector_provision.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_vector_provision.ts` | unpublished | carried |  | wave 10 |
 | `src/commands/tenant_webhooks_encrypt_secrets.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/commands/tenant_webhooks_retry.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/concurrency.ts` | internal, 2 entries import it | `packages/sol/src/sdk/unpublished/bounded_batch.ts` | unpublished | carried |  |  |
