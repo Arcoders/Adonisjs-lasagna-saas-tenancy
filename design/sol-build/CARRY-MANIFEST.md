@@ -92,7 +92,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/commands.json` | orphan, nothing reaches it | `packages/sol/src/commands/commands.json` | unpublished | rewritten | names-departing | wave 3 |
 | `src/commands/create_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/create_tenant.ts` | unpublished | carried |  | wave 10 |
 | `src/commands/destroy_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/destroy_tenant.ts` | unpublished | carried |  | wave 4 |
-| `src/commands/health_check.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/health_check.ts` | unpublished | carried |  |  |
+| `src/commands/health_check.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/health_check.ts` | unpublished | carried |  | wave 10 |
 | `src/commands/index.ts` | orphan, nothing reaches it |  | unpublished | dropped |  |  |
 | `src/commands/list_tenants.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/list_tenants.ts` | unpublished | carried |  |  |
 | `src/commands/main.ts` | `./commands` | `packages/sol/src/commands/main.ts` | `/commands` | carried |  |  |
@@ -388,7 +388,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/resolvers/registry.ts` | `.`, `./services` | `packages/sol/src/identity/registry.ts` | unpublished | rewritten | seam-types |  |
 | `src/services/resolvers/resolver.ts` | `.`, `./services` | `packages/sol/src/identity/resolver_contract.ts` | unpublished | rewritten | wave-2-anchor |  |
 | `src/services/resolvers/resolver_trust.ts` | internal, 3 entries import it | `packages/sol/src/identity/resolver_trust.ts` | unpublished | carried |  |  |
-| `src/services/supply_chain_audit.ts` | chained, only through 1 named file, one of them `src/commands/health_check.ts` | `packages/sol/src/health/unpublished/supply_chain_audit.ts` | unpublished | carried |  |  |
+| `src/services/supply_chain_audit.ts` | chained, only through 1 named file, one of them `src/commands/health_check.ts` | `packages/sol/src/health/unpublished/supply_chain_audit.ts` | unpublished | carried |  | wave 10 |
 | `src/services/telemetry_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/telemetry_service.ts` | unpublished | carried |  | wave 6, deleted |
 | `src/services/tenant_context_resolver.ts` | internal, 2 entries import it | `packages/sol/src/identity/tenant_context_resolver.ts` | unpublished | carried |  | wave 3 |
 | `src/services/tenant_healer.ts` | `.`, `./services` | `packages/sol/src/lifecycle/tenant_healer.ts` | unpublished | carried |  | wave 3 |

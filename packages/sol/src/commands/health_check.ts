@@ -45,8 +45,14 @@ export default class HealthCheck extends BaseCommand {
         }
       }
     } else {
+      // THE MESSAGE NAMES THREE CAUSES SINCE 2026-12-11 AND IT USED TO NAME ONE. It blamed the PATH
+      // alone, and the cause this arm actually meets most often is a project with no lockfile, which
+      // npm refuses to audit with `ENOLOCK`. That case never reached here at all until
+      // `parseNpmAudit` was widened to answer null for a body that is not a report, so the one
+      // suggestion the operator got was to check an installation that was fine.
       this.logger.warning(
-        'npm audit could not be run (is npm on PATH?); skipping the advisory scan'
+        'npm audit produced no report (no lockfile, npm not on PATH, or an output shape this ' +
+          'version does not recognise); skipping the advisory scan'
       )
     }
 

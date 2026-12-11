@@ -85,7 +85,7 @@ async function runPlanted(
 test.group('lasagna:health-check', (group) => {
   group.teardown(() => disposeAceKernels())
 
-  test('A ROOT WITH NO LOCKFILE IS TOLD IT IS CLEAN, which is a shipped defect', async ({
+  test('A ROOT WITH NO LOCKFILE IS TOLD THE AUDIT DID NOT RUN, repaired on 2026-12-11', async ({
     assert,
   }) => {
     // THE FINDING, AND IT IS R6 IN A SUPPLY-CHAIN CHECK THAT DOUBLES AS A CI GATE. npm REFUSES to
@@ -104,24 +104,25 @@ test.group('lasagna:health-check', (group) => {
     // package's R6 named precisely: the fold is in the return TYPE, and no amount of care at the
     // call site can undo it.
     //
-    // PINNED AND NOT REPAIRED, because the repair has two directions, teaching `parseNpmAudit` to
-    // answer null or teaching `#runAudit` to recognise an `error` body, and the module is a
-    // `carried` row with an empty `Changed by` column, so either owes a ledger row and the choice is
-    // the user's. The assertion below is deliberately the WRONG behaviour, named, so the repair
-    // cannot land without this line changing.
+    // REPAIRED BY THE USER'S DECISION OF 2026-12-11, which took BOTH halves: `parseNpmAudit`
+    // answers `AuditReport | null` and refuses an `error` body explicitly, so the fold is gone from
+    // the type rather than worked around at the call site. The warning also names three causes now
+    // instead of blaming the PATH alone, since the cause this arm actually meets is the lockfile.
+    // What holds the parser directly is `health_supply_chain_audit.spec.ts`, which is the first spec
+    // that module has ever had.
     const run = await runPlanted((root) => {
       writeFileSync(join(root, 'package.json'), JSON.stringify({ type: 'module' }))
     })
 
     assert.isTrue(
-      logged(run.logs, 'npm audit: 0 advisory(ies)'),
-      'it reports a clean audit over an audit that never ran'
+      logged(run.logs, 'npm audit produced no report'),
+      'the arm written for exactly this case is reached now'
     )
     assert.isFalse(
-      logged(run.logs, 'npm audit could not be run'),
-      'and the arm written for exactly this case is never reached'
+      logged(run.logs, 'npm audit: 0 advisory(ies)'),
+      'and a clean bill of health is no longer printed over an audit that never ran'
     )
-    assert.notEqual(run.exitCode, 1, 'so the CI gate this command doubles as passes green')
+    assert.notEqual(run.exitCode, 1, 'an unrunnable audit is still not a failing audit')
   })
 
   test('a satellite declaring native addons is flagged, from its MANIFEST', async ({ assert }) => {
