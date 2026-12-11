@@ -203,20 +203,38 @@ export function reachedWithout(excluded, roots, files, tracked) {
   )
 }
 
-/** The roots: the published entries, and every module an ace command row points at. */
+/**
+ * The roots: the published entries, and every module an ace command row points at.
+ *
+ * AN ENTRY WHOSE TARGET IS NOT A MODULE IS NOT A ROOT, and it is COUNTED rather than skipped, which
+ * is the widening of 2026-12-10. The release pass published `"./package.json": "./package.json"` in
+ * all five manifests, because `require.resolve('<dep>/package.json')` throws
+ * ERR_PACKAGE_PATH_NOT_EXPORTED without it. This walk's subject is the MODULE graph, so it rewrote
+ * that target to a `.ts` path that does not exist and rule 1 reported a published entry pointing at
+ * nothing, on an entry that is correct. A JSON entry reaches no module, so it cannot be a root; what
+ * it must not become is a silent skip, because then a published entry whose target really is missing
+ * could hide in the same branch. The predicate is the target's own extension and never a list of
+ * names, and the closing line prints how many entries were set aside.
+ */
 export function rootsOf(exportsMap, manifest) {
   const problems = []
   const roots = []
+  const notModules = []
 
-  const entries = Object.values(exportsMap ?? {})
+  const entries = Object.entries(exportsMap ?? {})
   if (entries.length === 0) {
     problems.push(
       'rule 1, the package exports map is empty, so the walk has no roots and every module in ' +
         'the package would read as an orphan. The subject moved.'
     )
   }
-  for (const target of entries) {
-    roots.push(String(target).replace('./build/', `${PKG}/`).replace(/\.js$/, '.ts'))
+  for (const [key, target] of entries) {
+    const text = String(target)
+    if (!text.endsWith('.js')) {
+      notModules.push(`${key} -> ${text}`)
+      continue
+    }
+    roots.push(text.replace('./build/', `${PKG}/`).replace(/\.js$/, '.ts'))
   }
 
   const commands = manifest?.commands ?? []
@@ -240,7 +258,7 @@ export function rootsOf(exportsMap, manifest) {
     const base = posix.normalize(posix.join(`${SRC}/boot`, declared))
     roots.push(base.replace(/\.js$/, '.ts'))
   }
-  return { roots, problems }
+  return { roots, problems, notModules }
 }
 
 /** The four rules over one corpus. */
@@ -424,7 +442,7 @@ function run() {
     )
     process.exit(1)
   }
-  const { roots } = rootsOf(readJson(`${PKG}/package.json`).exports, readJson(MANIFEST))
+  const { roots, notModules } = rootsOf(readJson(`${PKG}/package.json`).exports, readJson(MANIFEST))
   const reached = reachableFrom(
     roots.filter((root) => files.some((file) => file.path === root)),
     files
@@ -432,7 +450,11 @@ function run() {
   console.log(
     `check-ai-config-rail-reachable: OK (${roots.length} root(s) over ${files.length} module(s), ` +
       `${reached.size} reached, ${CONFIG_RAILS.length} config rail(s) accounted for, ` +
-      `${Object.keys(READ_BY_TOOLING).length} module(s) declared tooling-only).`
+      `${Object.keys(READ_BY_TOOLING).length} module(s) declared tooling-only` +
+      // COUNTED rather than silently set aside: a published entry that is not a module cannot be a
+      // root of a module walk, and naming them here is what keeps that branch from hiding an entry
+      // whose target really is missing.
+      `${notModules.length > 0 ? `, ${notModules.length} published entry(ies) not a module and not a root [${notModules.join(', ')}]` : ''}).`
   )
 }
 
@@ -487,6 +509,21 @@ function selfTest() {
   check(
     'a manifest with no commands fails',
     audit(corpus(), { manifest: { commands: [] } }).some((p) => p.includes('declares no command'))
+  )
+  // The widening of 2026-12-10, in BOTH directions, because the cheap repair here was a skip and a
+  // skip would have hidden the case below it.
+  check(
+    'a published entry that is not a module is set aside rather than reported as pointing at nothing',
+    rootsOf({ './package.json': './package.json' }, { commands: [{ commandName: 'x', filePath: './a.js' }] })
+      .problems.every((p) => !p.includes('is not a tracked file')) &&
+      rootsOf({ './package.json': './package.json' }, { commands: [{ commandName: 'x', filePath: './a.js' }] })
+        .notModules.length === 1
+  )
+  check(
+    'and a MODULE target that is missing is still reported, which is what the skip would have hidden',
+    audit(corpus(), { exportsMap: { '.': './build/src/nowhere.js' } }).some((p) =>
+      p.includes('is not a tracked file')
+    )
   )
   check(
     "D4's DEFECT: a command row with no filePath fails",

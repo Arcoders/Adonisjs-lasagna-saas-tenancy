@@ -97,14 +97,40 @@ export function specifierFor(packageName, key) {
   return key === '.' ? packageName : `${packageName}/${key.replace(/^\.\//, '')}`
 }
 
-/** The entries to judge, read off the package's own `exports` map. */
+/**
+ * The target a key resolves to, out of the two shapes this repository's manifests use: a bare
+ * string, or the conditional record whose `import` is the runtime half.
+ */
+export function targetOf(value) {
+  if (typeof value === 'string') return value
+  if (value && typeof value === 'object' && typeof value.import === 'string') return value.import
+  return undefined
+}
+
+/**
+ * The entries to judge, read off the package's own `exports` map.
+ *
+ * AN ENTRY WHOSE TARGET IS JSON IS IMPORTED WITH THE ATTRIBUTE, which is a widening of 2026-12-10
+ * rather than an exemption, and the distinction is the point. The release pass published
+ * `"./package.json": "./package.json"` in all five manifests, because
+ * `require.resolve('<dep>/package.json')` throws ERR_PACKAGE_PATH_NOT_EXPORTED without it and
+ * sol's own `src/sdk/configure_kit.ts` documents what that costs. A bare `await import()` of a JSON
+ * module throws ERR_IMPORT_ATTRIBUTE_MISSING, so this gate went red on a correct entry. Skipping
+ * such a key would have been the cheap repair and the wrong one: the question this gate asks, can a
+ * consumer reach this entry in a bare process, is a REAL question about a JSON entry too, and the
+ * honest answer is to ask it the way a consumer has to, with `with { type: 'json' }`.
+ */
 export function entriesOf(manifest) {
   const map = manifest?.exports
   if (map === null || typeof map !== 'object') return []
-  return Object.keys(map).map((key) => ({
-    key,
-    specifier: specifierFor(manifest.name, key),
-  }))
+  return Object.keys(map).map((key) => {
+    const target = targetOf(map[key])
+    return {
+      key,
+      specifier: specifierFor(manifest.name, key),
+      json: typeof target === 'string' && target.endsWith('.json'),
+    }
+  })
 }
 
 /**
@@ -113,12 +139,22 @@ export function entriesOf(manifest) {
  * `--input-type=module` with a bare `await import(...)` rather than a written file, so nothing on
  * disk has to be created and the child's module resolution is the repository's own.
  */
-export function probeImport(specifier, { cwd = ROOT, deadlineMs = DEFAULT_BARE_IMPORT_DEADLINE_MS } = {}) {
-  const result = spawnSync(
-    process.execPath,
-    ['--input-type=module', '-e', `await import(${JSON.stringify(specifier)})`],
-    { cwd, encoding: 'utf8', timeout: deadlineMs, windowsHide: true }
-  )
+export function probeImport(
+  specifier,
+  { cwd = ROOT, deadlineMs = DEFAULT_BARE_IMPORT_DEADLINE_MS, json = false } = {}
+) {
+  // The attribute is what a consumer has to write for a JSON entry, so the probe writes it too.
+  // Without it node throws ERR_IMPORT_ATTRIBUTE_MISSING and the gate would be measuring its own
+  // omission rather than the entry.
+  const expression = json
+    ? `await import(${JSON.stringify(specifier)}, { with: { type: 'json' } })`
+    : `await import(${JSON.stringify(specifier)})`
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', expression], {
+    cwd,
+    encoding: 'utf8',
+    timeout: deadlineMs,
+    windowsHide: true,
+  })
   // THE DEADLINE IS READ FROM THE KILL AND NOT FROM THE CLOCK. `spawnSync` with `timeout` kills the
   // child and reports the signal, so a module that never returns is distinguishable from one that
   // exited non-zero, which is the whole reason this gate has three outcomes instead of two.
@@ -235,6 +271,34 @@ function selfTest() {
       .join(',') === '.,./a,./b'
   )
 
+  // The JSON widening of 2026-12-10, in both directions and through both target shapes, because a
+  // predicate that answered true for everything would make every entry need the attribute and a
+  // predicate that answered false for everything is the red this repaired.
+  say('a bare string target is read as the target', targetOf('./build/src/index.js') === './build/src/index.js')
+  say(
+    'a conditional record is read through its import condition',
+    targetOf({ types: './x.d.ts', import: './x.js' }) === './x.js'
+  )
+  say('a record with no import condition has no target', targetOf({ types: './x.d.ts' }) === undefined)
+  say(
+    'an entry whose target is JSON is marked, and its siblings are not',
+    (() => {
+      const entries = entriesOf({
+        name: 'p',
+        exports: {
+          './package.json': './package.json',
+          '.': { types: './build/src/index.d.ts', import: './build/src/index.js' },
+          './data': './build/src/data.json',
+        },
+      })
+      return (
+        entries.find((e) => e.key === './package.json')?.json === true &&
+        entries.find((e) => e.key === '.')?.json === false &&
+        entries.find((e) => e.key === './data')?.json === true
+      )
+    })()
+  )
+
   // THE SPAWNING HALF IS TESTED BY SPAWNING, because a gate whose runner is asserted only through
   // fixtures has never been watched doing the one thing it does. Three real modules in a scratch
   // directory, one per outcome, which is also the only way the deadline branch is exercised at all.
@@ -252,9 +316,20 @@ function selfTest() {
       'const keep = setInterval(() => {}, 1000)\nawait new Promise(() => {})\nexport const never = keep\n'
     )
     writeFileSync(join(scratch, 'unsettled.mjs'), 'await new Promise(() => {})\nexport const never = 1\n')
+    // The JSON pair, spawned rather than asserted: without the attribute node refuses the import
+    // and the gate would be measuring its own omission, which is the red of 2026-12-10.
+    writeFileSync(join(scratch, 'data.json'), '{ "ok": 1 }\n')
 
     const clean = probeImport('./clean.mjs', { cwd: scratch })
     say(`a clean module is green (${clean.outcome})`, clean.outcome === 'green')
+
+    const jsonWith = probeImport('./data.json', { cwd: scratch, json: true })
+    say(`a JSON target with the attribute is green (${jsonWith.outcome})`, jsonWith.outcome === 'green')
+    const jsonWithout = probeImport('./data.json', { cwd: scratch })
+    say(
+      `the same JSON target without the attribute THREW, which is the red this widening repaired (${jsonWithout.outcome})`,
+      jsonWithout.outcome === 'threw' && /attribute/i.test(jsonWithout.detail)
+    )
 
     const threw = probeImport('./throws.mjs', { cwd: scratch })
     say(`a module that throws at its top level is threw (${threw.outcome})`, threw.outcome === 'threw')
@@ -334,7 +409,10 @@ if (import.meta.main) {
     process.exit(2)
   }
 
-  const results = entries.map((entry) => ({ ...entry, ...probeImport(entry.specifier) }))
+  const results = entries.map((entry) => ({
+    ...entry,
+    ...probeImport(entry.specifier, { json: entry.json }),
+  }))
   const violations = judge(results, { entryCount: entries.length })
 
   console.log(
