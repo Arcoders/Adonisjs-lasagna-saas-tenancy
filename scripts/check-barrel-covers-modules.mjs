@@ -255,6 +255,20 @@ export function readPackage(dir) {
       entries.push({ key, kind: 'none', dirs: owned.get(key) ?? [] })
       continue
     }
+    // A TARGET THAT IS NOT JAVASCRIPT IS NEITHER A BARREL NOR A MODULE, which is the widening of
+    // 2026-12-10 and is a third verdict rather than a skip. The release pass published
+    // `"./package.json": "./package.json"` in all five manifests, because
+    // `require.resolve('<dep>/package.json')` throws ERR_PACKAGE_PATH_NOT_EXPORTED without it. This
+    // gate's whole subject is MFT-07, whether a barrel covers the modules of a directory it owns, and
+    // a JSON file has no modules, no barrel and no directory to own: it was being counted as a third
+    // "module entry" of sol, which made rule 5 ask whether its directory carries an `index.ts` and
+    // made the self-test's real-tree case read 3 where it says 2. `none` is the wrong home for it
+    // too, because that verdict means the key names NO runtime target and this one names a real file
+    // a consumer really reads.
+    if (!/\.(?:js|mjs|cjs)$/.test(runtime)) {
+      entries.push({ key, kind: 'not-a-module', dirs: owned.get(key) ?? [] })
+      continue
+    }
     const module = modulePathOf(runtime, prefix)
     entries.push({
       key,
@@ -277,7 +291,7 @@ export function readPackage(dir) {
 export function judge(state) {
   const v = []
   const { label, dir } = state
-  const counts = { barrels: 0, moduleEntries: 0, lines: 0, modules: 0, pending: 0 }
+  const counts = { barrels: 0, moduleEntries: 0, notModules: 0, lines: 0, modules: 0, pending: 0 }
   const abs = (rel) => join(dir, rel)
 
   // Rule 6 runs first, because rules 1 and 3 are written over the directories it decides exist.
@@ -309,6 +323,12 @@ export function judge(state) {
   for (const entry of state.entries) {
     if (entry.kind === 'none') {
       v.push(`${label}: rule 1: exports key ${entry.key} names no runtime target, so neither its barrel nor its modules can be found`)
+      continue
+    }
+
+    // Counted, so a key set aside here is visible in the closing line rather than disappearing.
+    if (entry.kind === 'not-a-module') {
+      counts.notModules++
       continue
     }
 
@@ -446,6 +466,9 @@ export function main(argv) {
     console.log(
       `${state.label}: ${counts.barrels} barrel entr${counts.barrels === 1 ? 'y' : 'ies'}, ${counts.moduleEntries} module ` +
         `entr${counts.moduleEntries === 1 ? 'y' : 'ies'}, ${counts.lines} export * line(s) over ${counts.modules} module(s)` +
+        (counts.notModules > 0
+          ? `, ${counts.notModules} entr${counts.notModules === 1 ? 'y' : 'ies'} whose target is not a module`
+          : '') +
         `${counts.pending ? `, ${counts.pending} owned director${counts.pending === 1 ? 'y' : 'ies'} declared pending in ${DEBT}` : ''}`
     )
   }
@@ -593,6 +616,38 @@ function selfTest() {
     const real = spawnSelf(['--package', 'packages/sol'])
     say('spawn: the real package is green today', real.code === 0 && real.out.includes('MFT-07 holds'), `${real.code} ${real.out.slice(-300)}`)
     say('spawn: and it reports the seventeen barrels and both module entries', real.out.includes('17 barrel entries, 2 module entries'), real.out.slice(0, 200))
+    // The widening of 2026-12-10, measured on the real tree because that is where the entry is: sol
+    // publishes `./package.json`, and this case is the one that would have read 3 module entries.
+    say(
+      'spawn: and the entry whose target is not a module is set aside and COUNTED, not read as a third module entry',
+      real.out.includes('1 entry whose target is not a module'),
+      real.out.slice(0, 200)
+    )
+    // Both directions over `judge`, so the branch cannot quietly swallow a real module entry.
+    const notAModule = judge({
+      label: 'fixture',
+      dir: 'packages/fixture',
+      entries: [{ key: './package.json', kind: 'not-a-module', dirs: [] }],
+      owned: new Map(),
+      debt: [],
+    })
+    say(
+      'a not-a-module entry raises no violation of its own, and is counted',
+      notAModule.violations.length === 0 && notAModule.counts.notModules === 1,
+      JSON.stringify(notAModule)
+    )
+    const namesNothing = judge({
+      label: 'fixture',
+      dir: 'packages/fixture',
+      entries: [{ key: './x', kind: 'none', dirs: [] }],
+      owned: new Map(),
+      debt: [],
+    })
+    say(
+      'and a key that names NO runtime target is still rule 1, which is what the new verdict must not absorb',
+      namesNothing.violations.some((p) => p.includes('names no runtime target')),
+      JSON.stringify(namesNothing.violations)
+    )
 
     const clean = fixture(scratch, 'clean')
     const nullRun = spawnSelf(['--package', clean])
