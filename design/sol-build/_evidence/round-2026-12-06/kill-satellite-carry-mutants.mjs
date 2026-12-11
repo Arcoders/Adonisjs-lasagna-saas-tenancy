@@ -233,17 +233,11 @@ const MUTANTS = [
     what: 'the stubs directory a manifest points at, dropped from the published files array',
     file: F.metricsPkg,
     oracle: MIGRATIONS,
-    from: `  "files": [
-    "build",
-    "stubs",
-    "!build/**/*.map"
-  ],`,
-    to: `  "files": [
-    "build",
-    "!build/**/*.map"
-  ],`,
+    from: `    "stubs",
+    "!build/**/*.map",`,
+    to: `    "!build/**/*.map",`,
     expect: 'does not ship "stubs"',
-    why: "THE ONE A REPOSITORY CANNOT FEEL, which is why it is first of the four. Every path stays exactly where it is in the worktree, every other gate is green, the stubs still render and still compile, and the package a host installs has no stubs/ in it at all, so publishSatellite finds an empty directory and the configure run reports success. The edit is also the likeliest of the four in practice: a files array is edited when somebody adds an entry point, not when somebody adds a stub. AND ITS ANCHOR MOVED ON 2026-12-10, which is the prediction in that last sentence arriving: the publish-readiness pass added `!build/**/*.map` to this very array to keep the sourcemaps out of the tarball, so the anchored text stopped existing and the campaign reported this mutant MISSING rather than alive. The subject did not change, the anchor did, and what caught it is the full cadence after the last edit rather than any narrow gate",
+    why: "THE ONE A REPOSITORY CANNOT FEEL, which is why it is first of the four. Every path stays exactly where it is in the worktree, every other gate is green, the stubs still render and still compile, and the package a host installs has no stubs/ in it at all, so publishSatellite finds an empty directory and the configure run reports success. The edit is also the likeliest of the four in practice: a files array is edited when somebody adds an entry point, not when somebody adds a stub. AND ITS ANCHOR MOVED TWICE ON 2026-12-10, WHICH IS WHY THE ANCHOR IS NARROW NOW RATHER THAN RE-PINNED. The prediction in that last sentence arrived the same day it was written: the publish-readiness pass added `!build/**/*.map` to this array to keep the sourcemaps out of the tarball, the anchored text stopped existing, and the campaign reported this mutant MISSING rather than alive. It was re-pinned to the whole array, and then the SAME pass added `CHANGELOG.md` to the same array a few commits later and broke it again. A whole-array anchor breaks on every edit to the array, and this target is JSON, so the rule about putting the mutant's number in a comment cannot be followed here at all. So the anchor is now the two lines that have to change and nothing else, `\"stubs\",` plus the line below it, which is unique in both directions and survives any entry added elsewhere in the array. Both times it was the full cadence after the last edit that caught it and no narrow gate",
   },
   {
     n: 19,
