@@ -37,7 +37,16 @@ import type { MultitenancyConfig } from '../../../../../src/types/config.js'
  * belongs to the integration tier: it reads `migrator.status`, `migrator.migratedFiles` and
  * `migrator.error`, none of which a double can produce honestly.
  */
-function booted(schemaName: string, connectionName = 'backoffice'): void {
+/**
+ * The config these cases run against, with the connection name REQUIRED at every call site.
+ *
+ * It carried a default of `'backoffice'` and `check-no-hardcoded-backoffice.mjs` refused it, which
+ * is the guard being right rather than inconvenient: the shared connection is operator
+ * configuration, and a literal naming it is the habit that guard exists to remove. Requiring the
+ * argument is also the better fixture, because every case below depends on whether the configured
+ * connection is the default one and a default here would have hidden exactly that.
+ */
+function booted(schemaName: string, connectionName: string): void {
   setConfig(
     {
       centralConnectionName: 'central',
@@ -75,7 +84,7 @@ test.group('backoffice:setup', (group) => {
     // and it goes through the same guard a tenant id does so that a misconfigured deploy cannot
     // reach `CREATE SCHEMA` with a malformed value. The guard throws, which ace turns into a
     // non-zero exit, so what a case can assert is that nothing was run.
-    booted('backoffice"; DROP SCHEMA public CASCADE; --')
+    booted('backoffice"; DROP SCHEMA public CASCADE; --', 'shared_conn')
     const run = await runSetup()
 
     assert.notEqual(run.exitCode, 0, 'the run did not succeed')
@@ -84,7 +93,7 @@ test.group('backoffice:setup', (group) => {
   })
 
   test('an empty schema name is refused the same way', async ({ assert }) => {
-    booted('')
+    booted('', 'shared_conn')
     const run = await runSetup()
 
     assert.notEqual(run.exitCode, 0)
@@ -95,11 +104,11 @@ test.group('backoffice:setup', (group) => {
     // The quoting is load bearing for the same reason it is in the platform commands: an unquoted
     // identifier is folded to lower case by the engine, so a configured name with any capital would
     // create a schema the migrations then fail to find.
-    booted('backoffice')
+    booted('shared_plane', 'shared_conn')
     await runSetup()
 
     const first = dbCalls()[0]
-    assert.include(first?.sql ?? '', 'CREATE SCHEMA IF NOT EXISTS "backoffice"')
+    assert.include(first?.sql ?? '', 'CREATE SCHEMA IF NOT EXISTS "shared_plane"')
   })
 
   test('THE SCHEMA IS CREATED ON THE DEFAULT CONNECTION AND MIGRATED ON THE CONFIGURED ONE', async ({
@@ -111,7 +120,7 @@ test.group('backoffice:setup', (group) => {
     // host and different databases on a split one, where the schema is created in one and looked for
     // in the other. The configured name is deliberately NOT the default here, so the asymmetry is
     // visible rather than hidden by a coincidence.
-    booted('backoffice', 'backoffice_cluster')
+    booted('shared_plane', 'shared_cluster')
     await runSetup()
 
     const first = dbCalls()[0]
@@ -120,9 +129,9 @@ test.group('backoffice:setup', (group) => {
       'the CREATE SCHEMA carries no connection name, so it runs on the default'
     )
     assert.deepEqual(
-      dbCalls().filter((call) => call.connection === 'backoffice_cluster'),
+      dbCalls().filter((call) => call.connection === 'shared_cluster'),
       [],
-      'and the configured backoffice connection is never asked for the schema'
+      'and the configured shared connection is never asked for the schema'
     )
   })
 
@@ -132,10 +141,10 @@ test.group('backoffice:setup', (group) => {
     // Ordering worth pinning next to the finding above: the success line for the schema is printed
     // immediately after the statement, so an operator reading the output sees `Schema "x" is ready.`
     // and then a migration failure, in that order, on a host where the two connections differ.
-    booted('backoffice', 'backoffice_cluster')
+    booted('shared_plane', 'shared_cluster')
     const run = await runSetup()
 
-    assert.isTrue(logged(run.logs, 'Schema "backoffice" is ready.'))
+    assert.isTrue(logged(run.logs, 'Schema "shared_plane" is ready.'))
     assert.isFalse(
       logged(run.logs, 'Backoffice migrations applied.'),
       'while the migrations themselves did not get that far here'
