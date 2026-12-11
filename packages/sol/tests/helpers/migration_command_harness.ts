@@ -30,7 +30,7 @@ import type { TenantMetadata, TenantModelContract } from '../../src/types/contra
 
 /** One call the driver received, with the fields a case actually reads off it. */
 export interface DriverCall {
-  readonly method: 'connect' | 'migrate' | 'reset'
+  readonly method: 'connect' | 'migrate' | 'reset' | 'provision' | 'destroy'
   readonly tenantId: string
   readonly direction?: string
   readonly dryRun?: boolean
@@ -45,6 +45,25 @@ export interface MigrationDriverOptions {
   readonly failConnectFor?: readonly string[]
   /** Tenant ids whose `reset` throws, which only `tenant:migrate:fresh` reaches. */
   readonly failResetFor?: readonly string[]
+  /** Tenant ids whose `provision` throws, which `tenant:reprovision` and the healer reach. */
+  readonly failProvisionFor?: readonly string[]
+  /** Tenant ids whose `destroy` throws, which only `tenant:purge-expired` reaches. */
+  readonly failDestroyFor?: readonly string[]
+  /**
+   * Leave `provision` OFF the double entirely, so `isProvisionableDriver` answers false.
+   *
+   * That predicate is a `typeof driver.provision === 'function'` check and nothing else, so the
+   * absence of the method IS the non-provisionable driver, which is `rowscope-pg` in production. A
+   * case that wants that arm cannot get it by making `provision` throw.
+   */
+  readonly notProvisionable?: boolean
+  /**
+   * The driver's `name`, which some consumers branch on rather than asking the driver anything.
+   *
+   * `isolation/vector_provisioning.ts` compares it against the literal `'sqlite-memory'` to decide
+   * that an extension is not applicable at all, so that arm is reachable only by naming the double.
+   */
+  readonly name?: string
   /** The message a thrown call carries, so a case can assert the operator sees it. */
   readonly message?: string
 }
@@ -67,6 +86,7 @@ export function installMigrationDriver(options: MigrationDriverOptions = {}): Dr
 
   __setActiveDriverRegistryForTests({
     active: () => ({
+      name: options.name ?? 'schema-pg',
       connect: async (scope: ActiveTenantScope) => {
         calls.push({ method: 'connect', tenantId: scope.tenantId })
         boom(scope.tenantId, options.failConnectFor)
@@ -86,6 +106,20 @@ export function installMigrationDriver(options: MigrationDriverOptions = {}): Dr
         calls.push({ method: 'reset', tenantId: scope.tenantId })
         boom(scope.tenantId, options.failResetFor)
       },
+      // `destroy` takes the TENANT and not a scope, which is the one asymmetry in this interface
+      // and the reason this double cannot read `scope.tenantId` uniformly.
+      destroy: async (tenant: { id: string }) => {
+        calls.push({ method: 'destroy', tenantId: tenant.id })
+        boom(tenant.id, options.failDestroyFor)
+      },
+      ...(options.notProvisionable === true
+        ? {}
+        : {
+            provision: async (scope: ActiveTenantScope) => {
+              calls.push({ method: 'provision', tenantId: scope.tenantId })
+              boom(scope.tenantId, options.failProvisionFor)
+            },
+          }),
     }),
   } as unknown as IsolationDriverRegistry)
 

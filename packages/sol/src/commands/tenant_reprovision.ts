@@ -38,7 +38,14 @@ export default class ReprovisionTenant extends BaseCommand {
     const repo = await resolveTenantRepository()
 
     try {
-      const tenant = await repo.findByIdOrFail(this.tenantId)
+      // THE `true` IS WHAT MAKES THE NEXT CHECK REACHABLE, added 2026-12-11. `findByIdOrFail`
+      // defaults `includeDeleted` to false, so a soft-deleted tenant threw out of here and the
+      // refusal below, which names `tenant:purge-expired` and explains the difference, was dead
+      // code: the operator got the outer catch's "Failed to reprovision tenant" instead. The
+      // healer does this correctly one import away, at `lifecycle/tenant_healer.ts`, under a
+      // comment saying it re-reads fresh "mirroring tenant:reprovision", so the module that
+      // claimed to copy this command was the one that had it right.
+      const tenant = await repo.findByIdOrFail(this.tenantId, true)
 
       if (tenant.isDeleted) {
         this.logger.error(
