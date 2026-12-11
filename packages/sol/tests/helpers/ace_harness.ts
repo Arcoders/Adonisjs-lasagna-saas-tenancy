@@ -104,10 +104,22 @@ export interface CommandRun<TCommand> {
  * Construct `CommandClass` with `argv` against a booted kernel, run it, and return what it did.
  *
  * It does NOT assert anything, because a harness that asserts decides what every spec may notice.
- * `exitCode` is returned as written by the command rather than normalised to a number: a command
- * that never touches it leaves `undefined`, and folding that into 0 would erase the difference
- * between "succeeded" and "said nothing", which is the absence-as-value shape this package exists
- * to remove.
+ *
+ * `exitCode` IS RETURNED AS WRITTEN AND THAT BUYS LESS THAN THIS DOCBLOCK ONCE CLAIMED. It said that
+ * "a command that never touches it leaves `undefined`", so folding that into 0 "would erase the
+ * difference between succeeded and said nothing". The first half is false and
+ * `commands/tenant_exec.spec.ts` is what refuted it, by asserting `undefined` and failing:
+ * `BaseCommand.exec` runs `this.exitCode = this.exitCode ?? 0` on its success path and `?? 1` when
+ * the body throws, so every command has a NUMBER before this function reads the field. The
+ * distinction was collapsed one layer below the one that promised to keep it, which is the
+ * absence-as-value shape read from the wrong end.
+ *
+ * So `undefined` is unreachable through `runCommand` today, and the union below stays for one honest
+ * reason rather than a hopeful one: `BaseCommand.exitCode` is declared optional, so the compiler
+ * cannot see ace's two assignments and a spec that reads the field must still narrow it. What a spec
+ * may NOT do is read `undefined` as "the command said nothing", because it never means that here. A
+ * command's own posture is therefore read from 0 against 1 and never from the absence, and the case
+ * named above is what holds that if ace's normalisation ever moves.
  */
 export async function runCommand<TCommand extends { exec(): Promise<unknown>; exitCode?: number }>(
   CommandClass: new (...args: never[]) => TCommand,
