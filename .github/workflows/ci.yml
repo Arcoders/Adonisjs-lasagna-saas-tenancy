@@ -128,16 +128,23 @@ jobs:
       # assumed and is not silenced: this step still takes the job red.
       #
       # `packages/sol/.c8rc.json` declares lines 100, functions 100, statements 100 and branches 94
-      # with `all: true` over `src/**/*.ts`, and on 2026-12-10 the tree measured 69.53 statements,
-      # 66.97 functions and 81.96 branches. The thresholds are a wave-1 artefact, set when `src` held
-      # almost no code, and the carry brought 406 files under them; CI was this script's only caller
-      # and CI has never run, because the repository has no remote, so nothing had measured it until
-      # the floor reader was pointed at it.
+      # with `all: true` over `src/**/*.ts`. The thresholds are a wave-1 artefact, set when `src`
+      # held almost no code, and the carry brought 406 files under them; CI was this script's only
+      # caller and CI has never run, because the repository has no remote, so nothing had measured
+      # it until the floor reader was pointed at it. The maintainer's decision of 2026-12-11 is that
+      # the floor does NOT move and the coverage rises to meet it, so this step stays here and stays
+      # red until it does.
+      #
+      # On 2026-12-12 the tree measured 79.60 statements, 73.30 functions and 82.83 branches, which
+      # is a reading over a denominator the compiler agrees with: 18 modules compile to no runtime
+      # statement at all, so no spec could ever cover them, and they are excluded by exact path with
+      # `scripts/check-coverage-denominator.mjs` holding that list in both directions. Before that
+      # the same tree read 76.28 statements over a ceiling of 95.81, which is a floor nobody could
+      # ever satisfy. Re-measure rather than trusting this number: it is a comment and the command
+      # below is the instrument.
       #
       # It runs through the same reader so the two failures can never be confused again: the reader
       # reports c8's own refusal as a coverage refusal and says in those words that it is not a
-      # suite failure. Whether the floor drops to a measured ratchet or the coverage is raised to
-      # meet it is the maintainer's decision, and lowering it quietly to make this green is the
-      # habit this repository exists to remove.
-      - name: Coverage floor (declared at 100, measured at 69; see the comment)
+      # suite failure.
+      - name: Coverage floor (declared at 100, measured at 79.6; see the comment)
         run: node scripts/check-sol-test-floor.mjs --script test:coverage

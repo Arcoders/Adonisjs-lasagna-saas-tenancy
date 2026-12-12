@@ -4,11 +4,12 @@
   "include": ["src/**/*.ts"],
   "exclude": [
     "src/**/*.d.ts",
-    "src/config/define_config.ts",
-    "src/types/**",
     "build/**",
     "bin/**",
-    "tests/**"
+    "tests/**",
+    "src/compliance/types.ts",
+    "src/config/ai_embedding_contract.ts",
+    "src/config/ai_provider_contract.ts"
   ],
   "reporter": ["text-summary", "lcov"],
   "report-dir": "./coverage",

@@ -988,6 +988,43 @@ export const REGISTER = [
     why: "PLT-01's scan, SEVEN rules over `packages/sol/src` with comments and string literals blanked, because every docblock in wave 5 names `pluginScope` in order to explain why it is gone and a text scan would report its own explanation. Rule 1 derives the seam set AND each seam's invoking module from `define_plugin.ts`'s `switch (entry.kind)`, by reading the stripped copy for structure and the raw copy for the string literals, which works because the blanker preserves offsets one for one; an unreadable dispatcher or an empty seam set is a violation rather than a quiet pass, which is `check-isthmus-pillar.mjs`'s failure mode and one this repository has paid for. Rule 2 holds every seam against `plugin-capability-mint.debt.json` in BOTH directions: routed-and-declared is red, unrouted-and-undeclared is red, and a row for a seam the dispatcher does not have is red. Rule 3 holds `enterPluginInvocation` to MINT_CALLERS both ways, because the mint and the entry are one act so a second caller is a second way to install a capability and a stale entry widens the allowed set for free. Rule 4 is `10-platform.md` section 5's acceptance by absence: `pluginScope` names nothing in code. Rule 5 is its other bullet, held literally: every `new AsyncLocalStorage<T>` has its `T` resolved to the interface it names and a `trusted` member on that interface is a violation. Rule 6 is the one failure the arrangement can still have: a routed module whose SECOND invoker call passes no `plugin` runs unattributed and installs no pin, which rule 2's once-per-module question cannot see. WHAT IT CANNOT DO: rule 5 cannot judge whether a differently spelled member is a trust flag in disguise, and PLT-01's block says in those words that the tenant-plane posture is one bit however it is spelled; what the rule holds is that the bit is derived from a declaration rather than decided once at scope entry. 53 self-test cases, and the rules were watched going red against the REAL package eight ways, each restored by the inverse edit. RULE 5 SURVIVED THE FIRST OF THOSE SIX and the repair is in the gate: its member reader read ONE interface body and stopped, so a `trusted` member planted on `PluginGrants` was invisible, `PluginCapabilities` being `extends PluginGrants` plus the brand. The split PLT-01 introduced to make the mint's annotation load bearing is exactly what hid the flag one `extends` away from the only place the rule looked, which is a gate reporting green over its whole subject. The reader walks the base list now, cycle-safe, and five cases pin it. RULE 7 EXISTS BECAUSE A PLANT SURVIVED THE WHOLE SUITE: dropping `name` from `registerTenantRequestMacro(entry, name)` in `define_plugin.ts` left every spec and every other rule green, because the macro attribution witness calls the installer directly and never the facade, and rules 2 and 6 read the seam's module and never the dispatcher that feeds it. So the identity could be lost at the one place every plugin's registration passes through. Rule 7 holds that a ROUTED seam's case body passes the name, one-directionally, because `capability` is declared unrouted and still threads its name for the boot-time trust gate. ITS FIRST VERSION DID NOT FIRE EITHER, and that is the fourth time in this wave a text matcher read this repository's own explanations as its subject: it read the RAW case body, and every arm of the real dispatcher carries a comment saying that it threads the plugin's name, so the word was there while the argument was not. The body is stripped now",
   },
 
+  {
+    file: 'check-coverage-denominator.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 10,
+    why:
+      "the coverage DENOMINATOR is the compiler's own answer and never a glob. The user's decision " +
+      'of 2026-12-11 is that the floor in `packages/sol/.c8rc.json` does not move and the coverage ' +
+      'rises to meet it, and pointing the lcov at that decision on 2026-12-12 found that part of it ' +
+      'was unreachable by construction: 2596 of the 14687 uncovered lines, 17.7 per cent of the ' +
+      'whole gap, sat in 18 modules TypeScript compiles to no runtime statement, `src/types/config.ts` ' +
+      'being 978 source lines and 45 bytes of output. A floor of 100 over a ceiling of 95.81 is a ' +
+      'gate nobody can satisfy. So those modules leave the denominator and this holds the list in ' +
+      'BOTH directions, over every package carrying a `.c8rc.json`, which is DERIVED rather than ' +
+      'named because the first satellite to acquire one has to be judged the same day. THE SUBJECT ' +
+      'IS DERIVED FOR A MEASURED REASON: `src/types/**` was the obvious glob and it is wrong in both ' +
+      'directions, since seven files in that directory DO emit code and six of the modules that emit ' +
+      'nothing live outside it. Rule 3 is what makes the other two worth anything, because a later ' +
+      '`src/health/**` would take 2484 lines out of the denominator and no derivation can judge a ' +
+      'pattern, so a glob is one of four structural rows or it is red. THE DERIVATION READS A ' +
+      'PROGRAM, not `build/` and not a per-file transpile: the transpile answered ZERO, because one ' +
+      'file at a time has no type information and cannot elide an import used only as a type, so ' +
+      'every type-only module kept an import line and read as live. The two readings that did work ' +
+      'disagreed on two rows, which is how the set came out right, and both disagreements were the ' +
+      'reader counting a comment as code. 16 self-test cases, the last of them the real tree, and ' +
+      'three plants against the real config, the one that matters being a type-only module that ' +
+      'GAINS a `const` while staying excluded, which would leave real code outside the measurement ' +
+      'for ever with every gate green. ITS FIRST RUN FOUND TWO DEFECTS IN THE AI SATELLITE, which is ' +
+      'the argument for deriving the package set: `packages/ai/.c8rc.json` excluded ' +
+      '`src/config/define_config.ts`, which emits code, so a live module was outside that package\'s ' +
+      'own 80 floor, and it excluded the pattern `src/types/**` over a directory the AI rebuild\'s ' +
+      'wave 1 DELETED, a row that reads as a control and does nothing. WHAT IT CANNOT DO: it says ' +
+      'nothing about whether the coverage that remains asserts anything, it does not read the lcov, ' +
+      'so it cannot tell what the exclusions buy, and it cannot see a c8 pragma inside a source ' +
+      'file, which is a second door into the denominator that nothing here holds',
+  },
+
   // Runs here and in the per-wave line. It is NOT a lighter obligation: it passes or the run fails,
   // which is what closes the demotion route a closing round found, where moving a row out of
   // `active` with a sentence made the guard stop mattering.
