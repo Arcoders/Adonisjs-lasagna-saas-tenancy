@@ -47,7 +47,7 @@
  * Run:  node scripts/check-sol-test-floor.mjs [--script <npm script, default `test`>]
  * Test: node scripts/check-sol-test-floor.mjs --self-test
  */
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -130,20 +130,34 @@ export function judge(run, declared) {
   return violations
 }
 
-function runSuite(script) {
-  try {
-    return {
-      code: 0,
-      output: execFileSync('npm', ['run', script, '--workspace', WORKSPACE], {
-        cwd: ROOT,
-        encoding: 'utf8',
-        maxBuffer: 256 * 1024 * 1024,
-        shell: true,
-      }),
-    }
-  } catch (error) {
-    return { code: error.status ?? 1, output: `${error.stdout ?? ''}${error.stderr ?? ''}` }
-  }
+/**
+ * Both streams, on EVERY exit code, which is the repair of 2026-12-12.
+ *
+ * The first version returned `execFileSync`'s value on the success path and merged `stdout` with
+ * `stderr` only in the catch. `runner_entries.ts` prints the whole summary with `console.error`, so
+ * the tally and every failing title are on STDERR, and the success path captured none of it. The
+ * reader therefore only worked because the sol suite exits 1 on every run: the day the floor emptied
+ * and the suite exited 0, this gate would have reported "the run printed no `sol test harness:`
+ * line, so it did not reach a clean end", which is a refusal naming the wrong cause and sends its
+ * reader to look for a crash that never happened. Nothing could catch it, because the self-test
+ * judges text fixtures and never spawns, which is the inert half every gate here has to declare.
+ *
+ * `spawn` is injected so the merge has a predicate a case can read, and the real proof is a plant: a
+ * script that prints a tally on stderr and exits 0.
+ */
+export function runSuite(script, spawn = spawnSync) {
+  const run = spawn('npm', ['run', script, '--workspace', WORKSPACE], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    shell: true,
+  })
+  const output = `${run.stdout ?? ''}${run.stderr ?? ''}`
+  if (run.error !== undefined && run.error !== null)
+    return { code: 1, output: `${output}\nthe child could not be run: ${run.error.message}` }
+  if (run.signal !== undefined && run.signal !== null)
+    return { code: 1, output: `${output}\nthe child was killed by ${run.signal}` }
+  return { code: run.status ?? 1, output }
 }
 
 function main(argv) {
@@ -265,6 +279,35 @@ function selfTest() {
     declared,
     2
   )
+
+  // THE READER TAKES BOTH STREAMS ON EVERY EXIT CODE, which is the repair of 2026-12-12 and the one
+  // thing the fixtures above cannot see, since they are text and this is a child process. The sol
+  // harness prints its whole summary with `console.error`, so a reader that keeps only `stdout`
+  // finds no tally at all and reports a clean run as one that never reached its end.
+  const fakeSpawn = (result) => () => result
+  const streamCases = [
+    ['exit 0 with the tally on stderr is still read', { status: 0, stdout: '', stderr: bothDeliberate }],
+    ['exit 1 with the tally on stderr is read too', { status: 1, stdout: '', stderr: bothDeliberate }],
+    ['and a tally on stdout is not lost by the merge', { status: 1, stdout: bothDeliberate, stderr: '' }],
+  ]
+  for (const [label, result] of streamCases) {
+    cases += 1
+    const run = runSuite('test', fakeSpawn(result))
+    const read = readRun(run.output)
+    if (read.tally === undefined || read.titles.length !== 2) {
+      failures += 1
+      console.error(`  FAIL  ${label}: tally ${String(read.tally)}, ${read.titles.length} title(s)`)
+    } else console.log(`  ok    ${label}`)
+  }
+
+  cases += 1
+  const killed = runSuite('test', fakeSpawn({ status: null, signal: 'SIGTERM', stdout: '', stderr: '' }))
+  if (killed.code === 1 && killed.output.includes('SIGTERM'))
+    console.log('  ok    a child killed by a signal reports the signal rather than a status of null')
+  else {
+    failures += 1
+    console.error(`  FAIL  a killed child: code ${killed.code}, output ${JSON.stringify(killed.output)}`)
+  }
 
   // The real file, which is the case that matters: the rows exist and each carries a reason.
   cases += 1
