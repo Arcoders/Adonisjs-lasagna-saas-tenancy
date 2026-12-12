@@ -82,6 +82,20 @@ async function runPlanted(
   return { exitCode: command.exitCode, logs: readLogs(kernel) }
 }
 
+/**
+ * EVERY CASE BELOW CARRIES AN EXPLICIT TIMEOUT AND THAT IS A MEASUREMENT, NOT CAUTION.
+ *
+ * `#runAudit` spawns a real `npm` on every run with no seam in the way, measured at 1453 ms in a
+ * fresh temp root, and japa's default is 2000. Under `npm run test:coverage` the child inherits c8's
+ * instrumentation and crosses it: the first case TIMED OUT there while passing under `npm test`, so
+ * the suite reported SIX failures where its declared floor is five. A floor that moves between two
+ * entry points is the shape `check-sol-test-floor.mjs` exists to refuse, and the cause was this
+ * file's cases sitting just under a default.
+ *
+ * The number is deliberately far above the measurement rather than just above it, because what is
+ * being bounded is a child process whose cost depends on the npm cache and on whether coverage is
+ * instrumenting it, and a bound set close to the observed value is the same flake again.
+ */
 test.group('lasagna:health-check', (group) => {
   group.teardown(() => disposeAceKernels())
 
@@ -123,7 +137,7 @@ test.group('lasagna:health-check', (group) => {
       'and a clean bill of health is no longer printed over an audit that never ran'
     )
     assert.notEqual(run.exitCode, 1, 'an unrunnable audit is still not a failing audit')
-  })
+  }).timeout(60_000)
 
   test('a satellite declaring native addons is flagged, from its MANIFEST', async ({ assert }) => {
     const run = await runPlanted((root) => {
@@ -132,7 +146,7 @@ test.group('lasagna:health-check', (group) => {
 
     assert.isTrue(logged(run.logs, '@acme/vectors: ships native addons'))
     assert.isFalse(logged(run.logs, 'no install-script or native-addon risk flagged'))
-  })
+  }).timeout(60_000)
 
   test('a satellite with an install script is flagged from its SCRIPTS, which it cannot deny', async ({
     assert,
@@ -146,7 +160,7 @@ test.group('lasagna:health-check', (group) => {
     })
 
     assert.isTrue(logged(run.logs, '@acme/webhooks: has an install lifecycle script'))
-  })
+  }).timeout(60_000)
 
   test('satellites with neither risk are counted, so silence is not the answer', async ({
     assert,
@@ -160,5 +174,5 @@ test.group('lasagna:health-check', (group) => {
     assert.isTrue(logged(run.logs, '1 satellite(s)'))
     assert.isTrue(logged(run.logs, 'no install-script or native-addon risk flagged'))
     assert.notEqual(run.exitCode, 1)
-  })
+  }).timeout(60_000)
 })
