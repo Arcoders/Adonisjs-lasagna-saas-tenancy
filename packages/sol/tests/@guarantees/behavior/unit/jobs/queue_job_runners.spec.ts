@@ -12,6 +12,7 @@ import { TENANT_REPOSITORY } from '../../../../../src/types/contracts.js'
 import { MockTenantRepository } from '../../../../../src/testing/mock_repository.js'
 import { buildTestTenant } from '../../../../../src/testing/builders.js'
 import { scheduleName } from '../../../../../src/sdk/brands.js'
+import { SCHEDULER_TICK_JOB_NAME } from '../../../../../src/jobs/unpublished/plugin_keys.js'
 import { __setIsthmusDispatcherForTests } from '../../../../../src/isthmus/audit.js'
 import { disposeAceKernels, makeAceKernel } from '../../../../helpers/ace_harness.js'
 import type { TenantSchedule } from '../../../../../src/plugin/schedule.js'
@@ -507,7 +508,7 @@ test.group(
       await hydrate(
         new TenantSchedulerTickJob(),
         { scheduleName: 'digest' },
-        'lasagna.TenantSchedulerTick'
+        SCHEDULER_TICK_JOB_NAME
       ).execute()
 
       assert.deepEqual(scheduler.ticked, ['digest'])
@@ -530,7 +531,7 @@ test.group(
       await hydrate(
         new TenantSchedulerTickJob(),
         { scheduleName: 'never-registered' },
-        'lasagna.TenantSchedulerTick'
+        SCHEDULER_TICK_JOB_NAME
       ).execute()
 
       assert.deepEqual(scheduler.ticked, ['never-registered'])
@@ -542,7 +543,7 @@ test.group(
       const job = hydrate(
         new TenantSchedulerTickJob(),
         { scheduleName: 'digest' },
-        'lasagna.TenantSchedulerTick'
+        SCHEDULER_TICK_JOB_NAME
       )
 
       await job.failed(new Error('the enumeration refused'))
