@@ -150,6 +150,55 @@ cause this file already names: `commands/` is at 1.5% because **no spec here has
 command**, and EGR-06 removed the module-level `booted` throw, so what stands in the way is the
 HARNESS and no longer the modules.
 
+**BOTH HALVES OF THAT LAST SENTENCE DIED WITHIN A DAY, which is the SIXTH place in this file where a
+sentence outlived its subject.** The pass of 2026-12-11 wrote the ace harness and the 21 missing
+command specs, and `tenant:doctor`'s two remaining arms landed on 2026-12-12, so a spec in this tree
+has now run an ace command thirty times over and `commands/` reads **88.2% of its lines and 98.1% of
+its functions** where this paragraph says 1.5. `tenant_doctor.ts` alone went from 38.6 and 54.5 to
+**89.9 and 100**. Three harnesses exist and they are the expensive thing to rediscover:
+`tests/helpers/ace_harness.ts` for `runCommand`, `migration_command_harness.ts` for the migration
+cluster and `db_command_harness.ts` for the six commands that static-import the db service. Read
+`packages/sol/coverage/lcov.info` for a split by directory rather than any number in this section.
+
+**AND 17.7 PER CENT OF THAT FLOOR WAS UNREACHABLE BY CONSTRUCTION, measured and repaired on
+2026-12-12.** 2596 of the 14687 uncovered lines sat in **18 modules TypeScript compiles to no
+runtime statement at all**: `src/types/config.ts` is 978 source lines and 45 bytes of output, which
+is `export {}` and a sourcemap comment. With them in the denominator the ceiling was **95.81
+statements and 99.06 functions**, so the floor of 100 the user decided not to move was a gate nobody
+could ever satisfy. They are excluded by exact path now and `scripts/check-coverage-denominator.mjs`
+is the **146th** guard, holding the list in both directions over every package carrying a
+`.c8rc.json`. The reading after that repair and the `tenant:doctor` cases is **80.04 statements,
+73.56 functions and 82.72 branches**, every remaining uncovered line reachable. **A PATH RULE WOULD
+HAVE BEEN WRONG IN BOTH DIRECTIONS and that is why the subject is derived**: seven files in
+`src/types/` DO emit code and six of the modules that emit nothing live outside that directory. The
+derivation reads a real PROGRAM, because `ts.transpileModule` per file answered zero, having no type
+information with which to elide an import used only as a type. **And deriving the package set found
+two defects in the AI satellite**, which is the argument for deriving it: `packages/ai/.c8rc.json`
+excluded `src/config/define_config.ts`, a module that emits code, and excluded the pattern
+`src/types/**` over a directory the AI rebuild's wave 1 deleted.
+
+**THREE THINGS THAT PASS MEASURED ABOUT THE INSTRUMENTS, and the first is the cadence itself.** An
+entry point CI uses that the cadence does not run is a hole, and this is what it cost: the sixth
+suite failure of 2026-12-11 was visible only through `test:coverage`, and `ci.yml` had carried
+`check-sol-test-floor.mjs --script test:coverage` since `feae758`, so the instrument existed and
+nothing ran it, because CI has never run at all. The cadence carries both entries now. Second,
+**that reader only ever worked because the suite always fails**: `runner_entries.ts` prints its
+summary through `console.error`, and the reader kept stdout alone on its success path, so a zero
+exit would have been reported as a run that never reached its end, which is a refusal naming the
+wrong cause on a clean tree. Both streams on every exit code now, 16 self-test cases. Third,
+**`MIN_WATCH_INTERVAL_MS` is what keeps `tenant:doctor --watch` interruptible**, which no document
+says and a plant measured by HANGING: below a second the remaining wait is negative, `#sleep` is
+skipped, and a loop of nothing but awaited promises never yields to the macrotask queue, so the timer
+carrying the cancellation can never fire.
+
+**AND ONE DEFECT IS MEASURED, OPEN AND NOT REPAIRED, because it is in a carried body.** The AI
+satellite's suite has ONE failure through its coverage entry and none through `npm test`, which is
+why nothing has ever seen it: `iban-mod97 keeps a running remainder rather than re-folding per
+candidate` asserts a ratio between two timings, and V8's per-block counting penalises a tight
+character loop far more than the reference shape it is compared against. Nothing reads that suite's
+failures by name, since the floor reader wraps sol alone. The repair owes a row in
+`design/ai-rebuild/ai-wave-edits.json` and a run of the AI carry gate.
+
 **AND THE CADENCE NOW RUNS EVERY SELF-TEST, WHICH IS WHERE 2026-12-11'S FINDINGS CAME FROM.** The
 sentence "nothing in the cadence runs a guard's own `--self-test`" is closed in both of its halves,
 and the second half is a guard rather than a habit: `scripts/check-design-self-tests.mjs` is the
@@ -1373,14 +1422,16 @@ them, so a module a scanner imports from outside `_evidence/` is tested or the f
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
 2026-09-27 no register ran it.
 
-**THE ENUMERATION BELOW NAMES 28 OF THE 145 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
-Measured on 2026-12-11: `npm run check` runs 145, where this line said 144 on 2026-12-10, 143 on 2026-12-06, 142 on 2026-12-05, 130 on
+**THE ENUMERATION BELOW NAMES 28 OF THE 146 GUARDS IN `scripts/`, AND IT IS NOT GOING TO CATCH UP.**
+Measured on 2026-12-12: `npm run check` runs 146, where this line said 145 on 2026-12-11, 144 on 2026-12-10, 143 on 2026-12-06, 142 on 2026-12-05, 130 on
 2026-12-04, 124 on 2026-12-01 and 86 on 2026-11-21, which is the gap widening by exactly the amount
 the file's opening section predicts. The number is `RUN_STATES` of `check.mjs`, which is `active`
 plus `cadence` plus `awaiting-subject`, so it is FOUR more than the active rows alone, three
 `cadence` and one `awaiting-subject`, where that clause read three while there were two of the
 first, and reading
-the register's active count instead is how this line has been off by one. The 143rd is wave 10's
+the register's active count instead is how this line has been off by one. The **146th** is
+`check-coverage-denominator.mjs`, whose lesson is in the coverage section above and is that a glob
+would have been wrong in both directions where the compiler's own emit is not. The 143rd is wave 10's
 `check-satellite-carried-diff.mjs`, whose own lesson is that **its rule 9 had a real subject the hour
 it was written and went RED on two of the seven landed rows**, which is the opposite of its rules 1
 and 6 and the reason the layout is a rule there rather than a paragraph in a record. The twelve
