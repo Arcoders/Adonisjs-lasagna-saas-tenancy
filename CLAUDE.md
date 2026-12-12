@@ -191,6 +191,20 @@ says and a plant measured by HANGING: below a second the remaining wait is negat
 skipped, and a loop of nothing but awaited promises never yields to the macrotask queue, so the timer
 carrying the cancellation can never fire.
 
+**AND THE CLOSING CADENCE REFUSED THAT PASS TWICE, which is the fourth thing it measured and the
+best argument in this file for running it as one script after the last edit.** Both reds were mine
+and neither was reachable by any narrower gate. `packages/ai/.c8rc.json` is a `carried` row whose
+single recorded rewrite anchors on the very line the repair deleted, so rule 1 reversed to the wrong
+blob and rule 6 reported a replacement the body no longer carries: I had checked whether the SPEC I
+was reading was a carried body and never checked the CONFIG I was editing, which is the same mistake
+`ai-wave-edits.json`'s own first row records about a README two passes earlier. It is declared there
+now and the ledger holds 334 rows. And `check-ai-module-collisions.mjs` went red on
+`coverage/lcov-report/src/egress/providers`, because its walk skipped a hand-written `node_modules`,
+`build` and `temp` while `coverage` was not on the list: nobody had ever run the AI package's own
+`test:coverage`, so the first run of it wrote an html report MIRRORING the source tree and the guard
+read generated output as source. Its skip set is derived from git's own ignore answer now, and the
+generated tree was still on disk when the repair was watched going green over it.
+
 **AND ONE DEFECT IS MEASURED, OPEN AND NOT REPAIRED, because it is in a carried body.** The AI
 satellite's suite has ONE failure through its coverage entry and none through `npm test`, which is
 why nothing has ever seen it: `iban-mod97 keeps a running remainder rather than re-folding per
@@ -1488,7 +1502,7 @@ carries rather than on its file, because a path allowlist was its first version 
 invariant names walked straight through it, `check-ai-invariant-16.mjs` **15**, D4-I9's, which holds
 that the live-confirmation budget is a numeric LITERAL and that nothing in another domain derives from
 it, and which reads `constants.ts` through `readFileSync` because that file carries NULs and a shell
-grep calls it binary, `check-ai-module-collisions.mjs` **10**, whose second rule is the ONE thing no module graph can
+grep calls it binary, `check-ai-module-collisions.mjs` **22**, whose second rule is the ONE thing no module graph can
 answer, that `boot/` imports every doctor check, because that is the ABSENCE of an edge, `check-ai-location-anchors.mjs` **29**, which holds
 the AI rebuild's 183-location work list against the tree by CODE TEXT with comments stripped and makes
 the closed count a ratchet in its own source, and `check-api-report.mjs` 198, whose count the register

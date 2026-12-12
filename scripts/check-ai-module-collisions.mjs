@@ -32,6 +32,7 @@
  * Run:  node scripts/check-ai-module-collisions.mjs
  *       node scripts/check-ai-module-collisions.mjs --self-test
  */
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -44,8 +45,50 @@ export const PROVIDERS_HOME = 'egress'
 /** The module whose files must be imported by `boot/` and by nothing else. */
 export const WIRED_BY_BOOT = 'diagnostics'
 
-/** Every directory under a tree, as paths relative to it, with forward slashes. */
-export function directoriesOf(tree, read = readdirSync, isDir = (p) => statSync(p).isDirectory()) {
+/**
+ * The directories git IGNORES under a tree, derived rather than listed.
+ *
+ * WHY IT IS DERIVED, measured on 2026-12-12. The walk below skipped a hand-written
+ * `node_modules`, `build` and `temp`, and `coverage` was not on it. Nobody had ever run this
+ * package's own `test:coverage`, so `packages/ai/coverage/` did not exist; the first run of it wrote
+ * an html report that MIRRORS the source tree, `coverage/lcov-report/src/egress/providers` included,
+ * and rule 1 reported a `providers` directory outside the egress module. The guard was reading
+ * generated output as source, and any developer running coverage locally turned it red.
+ *
+ * It asks git instead, which is the same question `.gitignore` already answers, and it asks for
+ * IGNORED paths rather than tracked ones ON PURPOSE: an untracked directory that git does not ignore
+ * is a module somebody has not added yet and belongs in the subject, which is the half the satellite
+ * carry gate's mutant 3 measured from the other side when a tree walk and a `git ls-files` list
+ * disagreed.
+ */
+export function ignoredDirectories(tree, run = defaultGit) {
+  const out = run(tree, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory'])
+  return new Set(
+    out
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.endsWith('/'))
+      .map((line) => line.slice(0, -1))
+  )
+}
+
+function defaultGit(cwd, args) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+}
+
+/**
+ * Every directory under a tree, as paths relative to it, with forward slashes.
+ *
+ * The three names below stay as a FLOOR rather than as the rule: they are skipped whatever git
+ * says, so a caller that passes no ignored set never walks `node_modules`, and the derived set is
+ * what makes the answer correct.
+ */
+export function directoriesOf(
+  tree,
+  read = readdirSync,
+  isDir = (p) => statSync(p).isDirectory(),
+  ignored = new Set()
+) {
   const out = []
   const walk = (at, prefix) => {
     for (const name of read(at)) {
@@ -53,6 +96,7 @@ export function directoriesOf(tree, read = readdirSync, isDir = (p) => statSync(
       const full = join(at, name)
       if (!isDir(full)) continue
       const rel = prefix === '' ? name : `${prefix}/${name}`
+      if (ignored.has(rel)) continue
       out.push(rel)
       walk(full, rel)
     }
@@ -170,7 +214,12 @@ function importsOf(relative) {
 function main(argv) {
   if (argv.includes('--self-test')) return selfTest()
 
-  const directories = directoriesOf(PKG)
+  const directories = directoriesOf(
+    PKG,
+    readdirSync,
+    (p) => statSync(p).isDirectory(),
+    ignoredDirectories(PKG)
+  )
   const r1 = checkProvidersHome(directories)
 
   // THE SUBJECT IS A DOCTOR CHECK AND THE DIRECTORY IS A PROXY FOR IT, which was exact until a
@@ -321,6 +370,42 @@ function selfTest() {
     'the directory reader walks depth first and returns package-relative paths',
     JSON.stringify(directoriesOf('C:/pkg', read, isDir)) ===
       JSON.stringify(['etc', 'src', 'src/boot', 'src/egress', 'src/egress/providers'])
+  )
+
+  // The generated-output half, which is the repair of 2026-12-12. A `coverage/lcov-report/` tree
+  // mirrors `src/`, so without the skip rule 1 reads an html report as a second `providers` home.
+  const generated = {
+    'C:/gen': ['src', 'coverage'],
+    'C:/gen/src': ['egress'],
+    'C:/gen/src/egress': ['providers'],
+    'C:/gen/src/egress/providers': [],
+    'C:/gen/coverage': ['lcov-report'],
+    'C:/gen/coverage/lcov-report': ['src'],
+    'C:/gen/coverage/lcov-report/src': ['egress'],
+    'C:/gen/coverage/lcov-report/src/egress': ['providers'],
+    'C:/gen/coverage/lcov-report/src/egress/providers': [],
+  }
+  const readGen = (at) => generated[at.replace(/\\/g, '/')] ?? []
+  const isDirGen = (at) => generated[at.replace(/\\/g, '/')] !== undefined
+  const withoutSkip = directoriesOf('C:/gen', readGen, isDirGen)
+  ok(
+    'without the skip, a coverage report reads as a second providers home',
+    checkProvidersHome(withoutSkip).length === 1
+  )
+  const withSkip = directoriesOf('C:/gen', readGen, isDirGen, new Set(['coverage']))
+  ok(
+    'an ignored directory is skipped WHOLE, so nothing under it is judged',
+    checkProvidersHome(withSkip).length === 0 && !withSkip.some((d) => d.startsWith('coverage'))
+  )
+  ok(
+    'and an untracked directory git does NOT ignore stays in the subject',
+    directoriesOf('C:/gen', readGen, isDirGen, new Set(['node_modules'])).includes('src/egress')
+  )
+  ok(
+    'the ignored set is read from git as paths with their trailing slash dropped',
+    JSON.stringify([
+      ...ignoredDirectories('C:/gen', () => 'coverage/\nbuild/\nsome/file.txt\n\n'),
+    ]) === JSON.stringify(['coverage', 'build'])
   )
 
   console.log(`check-ai-module-collisions --self-test: ${ran} case(s), ${failed} failure(s)`)
