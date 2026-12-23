@@ -148,6 +148,7 @@ function exportedNames(sources) {
 export function judge({ packages, goldens }) {
   const violations = []
   let rows = 0
+  let ledgers = 0
   let satellites = 0
   let namesScanned = 0
 
@@ -165,6 +166,7 @@ export function judge({ packages, goldens }) {
       violations.push(`${pkg.dir}/${LEDGER}: has no "borrowed" object, so it declares nothing`)
       continue
     }
+    if (borrowed !== undefined) ledgers += 1
 
     const declared = new Set()
 
@@ -247,7 +249,7 @@ export function judge({ packages, goldens }) {
     }
   }
 
-  return { violations, rows, satellites, namesScanned, goldens: goldens.size }
+  return { violations, rows, ledgers, satellites, namesScanned, goldens: goldens.size }
 }
 
 async function main() {
@@ -255,7 +257,8 @@ async function main() {
   const result = judge(tree)
 
   console.log(
-    `packages: ${result.satellites} satellite(s), ${result.rows} borrowed contract row(s), ` +
+    `packages: ${result.satellites} satellite(s), ${result.rows} borrowed contract row(s) in ` +
+      `${result.ledgers} ledger(s) read, ` +
       `${result.namesScanned} exported name(s) scanned against ${result.goldens} golden(s)`
   )
   for (const v of result.violations) console.log(`VIOLACION  ${v}`)
@@ -453,7 +456,12 @@ async function selfTest() {
   // ---- the real tree, judged last and for real --------------------------------------------------
   const real = judge(readTree())
   say('real: the repository is judged clean', real.violations.length === 0, JSON.stringify(real.violations))
-  say('real: at least one borrowed row exists, so this gate has a subject', real.rows >= 1, `${real.rows}`)
+  // NO ROW IS WHAT THIS LIST IS FOR, so the case asks whether a ledger was READ and not whether it is
+  // in debt. It used to demand one row, and wave 7 then landed the real `QuotaReservation`, the row
+  // and the local declaration left together exactly as the header above predicts, and this suite went
+  // red over the gate having worked. Zero rows and no ledger are two answers that print the same
+  // number, so what is held is the one that is a defect.
+  say('real: at least one ledger was read, so no rows is an answer and not a silence', real.ledgers >= 1, `${real.ledgers}`)
   say('real: rule 4 scanned a non-trivial number of names', real.namesScanned > 30, `${real.namesScanned}`)
   say('real: it read the goldens it judges against', real.goldens >= 19, `${real.goldens}`)
 

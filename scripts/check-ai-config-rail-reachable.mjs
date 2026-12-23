@@ -459,12 +459,16 @@ function run() {
 }
 
 const file = (path, source = '') => ({ path, source })
-const EXPORTS = { '.': './build/src/boot/index.js' }
+const EXPORTS = { '.': './build/src/boot/index.js', './testing': './build/src/testing/index.js' }
 const MANIFEST_OK = { commands: [{ commandName: 'x', filePath: '../cmd/x.js' }] }
 
 /**
- * A corpus where the entry reaches the wired rail and the refused one is an orphan, which is this
- * package's real shape in miniature.
+ * A corpus where the entry reaches the wired rails and only the conformance harness reaches the
+ * refused one, which is this package's real shape in miniature.
+ *
+ * It had no `./testing` entry until CI first ran this suite, because the row for `documents` became
+ * `conformance-only` and the corpus went on modelling the orphan it had been. Five cases were red
+ * from that commit, and the status it introduced had no case at all in either direction.
  */
 function corpus(extra = []) {
   return [
@@ -476,6 +480,7 @@ function corpus(extra = []) {
     file(`${SRC}/images/image_prepare.ts`, 'export const prep = 1\n'),
     file(`${SRC}/extraction/document_paginate.ts`, 'export const page = 1\n'),
     file(`${SRC}/cmd/x.ts`, "import '../images/image_prepare.js'\n"),
+    file(`${SRC}/testing/index.ts`, "import '../extraction/document_paginate.js'\n"),
     file(
       VALIDATOR,
       "fail('[ai] config.ai.documents is declared and this satellite consumes it NOWHERE. x')\n"
@@ -485,6 +490,15 @@ function corpus(extra = []) {
 }
 
 const RAILS = CONFIG_RAILS
+/** The table as it stood before K1, so the `refused-at-boot` arm keeps a subject no real row gives it. */
+const REFUSED_RAILS = RAILS.map((rail) =>
+  rail.status === 'conformance-only' ? { ...rail, status: 'refused-at-boot' } : rail
+)
+/** The corpus with the harness taken off the rail, which is what `refused-at-boot` describes. */
+const harnessLess = () =>
+  corpus().map((f) =>
+    f.path === `${SRC}/testing/index.ts` ? file(f.path, 'export const t = 1\n') : f
+  )
 const audit = (files, over = {}) =>
   auditConfigRails({ files, exportsMap: EXPORTS, manifest: MANIFEST_OK, tooling: {}, ...over })
 
@@ -574,18 +588,39 @@ function selfTest() {
     ).some((p) => p.includes('does not refuse it by name'))
   )
   check(
+    'a rail REFUSED AT BOOT that nothing reaches passes, and needs no tooling row to',
+    audit(harnessLess(), { rails: REFUSED_RAILS }).length === 0
+  )
+  check(
     'A REFUSED RAIL THAT BECOMES REACHED FAILS, which is good news and red on purpose',
+    audit(corpus(), { rails: REFUSED_RAILS }).some((p) =>
+      p.includes('REFUSED AT BOOT and a root now reaches')
+    )
+  )
+  // The third status, in both directions and with its own anti-inert arm.
+  check(
+    'A CONFORMANCE-ONLY RAIL THE HARNESS STOPPED CALLING FAILS, which is K1 coming back',
+    audit(harnessLess()).some(
+      (p) => p.includes('CONFORMANCE-ONLY and no root reaches') && p.includes('config.ai.documents')
+    )
+  )
+  check(
+    'A CONFORMANCE-ONLY RAIL A REQUEST PATH REACHES FAILS, which is what makes it not a carve-out',
     audit(
       corpus().map((f) =>
         f.path === `${SRC}/boot/index.ts`
-          ? file(
-              `${SRC}/boot/index.ts`,
-              "import '../extraction/reference_gate.js'\nimport '../config/validate_config.js'\n" +
-                "import '../extraction/document_paginate.js'\n"
-            )
+          ? file(f.path, f.source + "import '../extraction/document_paginate.js'\n")
           : f
       )
-    ).some((p) => p.includes('REFUSED AT BOOT and a root now reaches'))
+    ).some((p) => p.includes('CONFORMANCE-ONLY and a root other than'))
+  )
+  check(
+    'a conformance-only row naming an entry that is not there fails, since it could never fire',
+    audit(corpus(), {
+      rails: RAILS.map((rail) =>
+        rail.status === 'conformance-only' ? { ...rail, reachedOnlyFrom: `${SRC}/gone.ts` } : rail
+      ),
+    }).some((p) => p.includes('names no tracked file'))
   )
   check(
     'a rail row naming a module that is not tracked fails',
@@ -708,7 +743,7 @@ function selfTest() {
         [`${SRC}/extraction/reference_gate.ts`]: 'r',
         [`${SRC}/images/image_prepare.ts`]: 'r',
       },
-      rails: RAILS.filter((rail) => rail.status === 'refused-at-boot'),
+      rails: RAILS.filter((rail) => rail.status !== 'wired'),
     }).some((p) => p.includes('no rail in the table is declared WIRED'))
   )
 

@@ -717,6 +717,34 @@ export function analyse(ts, program, dir, outPrefix, entries) {
   const relPath = (f) => relative(pkgRoot, resolve(f)).split(sep).join('/')
   const edgeIssues = []
   const edgeSeen = new Set()
+  const miscased = (where, spec, onDisk) =>
+    `${where} imports ${spec.text}, whose case differs from the file on disk, ${onDisk}, so a host on a case-sensitive filesystem cannot resolve it`
+  /**
+   * The file a relative specifier would reach if case did not count, or null when there is none.
+   *
+   * A case-insensitive filesystem resolves such a specifier and the comparison with the disk below
+   * names it. A case-sensitive one resolves nothing, so the same defect used to arrive as a specifier
+   * that reaches no file, which is true and sends a reader looking for a file that is there. The first
+   * CI run found it: this gate had never been run on such a filesystem.
+   */
+  const caseTwinOf = (spec, sf) => {
+    if (!/^\.{1,2}\//.test(spec.text)) return null
+    const wanted = relPath(resolve(dirname(sf.fileName), spec.text)).replace(/\.([mc]?)js$/, '.d.$1ts')
+    const found = []
+    for (const segment of wanted.split('/')) {
+      let names
+      try {
+        names = readdirSync(join(pkgRoot, ...found))
+      } catch {
+        return null
+      }
+      const hit = names.includes(segment) ? segment : names.find((name) => name.toLowerCase() === segment.toLowerCase())
+      if (!hit) return null
+      found.push(hit)
+    }
+    const onDisk = found.join('/')
+    return onDisk === wanted ? null : onDisk
+  }
   const holdToHost = (spec, sf, programFile) => {
     const seenKey = `${sf.fileName}\u0000${spec.text}`
     if (edgeSeen.has(seenKey)) return
@@ -724,6 +752,11 @@ export function analyse(ts, program, dir, outPrefix, entries) {
     const where = relOf(sf)
     const host = ts.resolveModuleName(spec.text, sf.fileName, HOST, ts.sys, undefined, undefined, modeOf(sf)).resolvedModule?.resolvedFileName
     if (!host || !/\.d\.[mc]?ts$/.test(host)) {
+      const twin = caseTwinOf(spec, sf)
+      if (twin) {
+        edgeIssues.push(miscased(where, spec, twin))
+        return
+      }
       edgeIssues.push(`${where} imports ${spec.text}, which a host resolving it from the shipped declaration does not resolve, so it reads every type behind it as any`)
       return
     }
@@ -746,7 +779,7 @@ export function analyse(ts, program, dir, outPrefix, entries) {
         onDisk = relative(diskRoot, realpathSync.native(programFile)).split(sep).join('/')
       } catch {}
       if (onDisk && onDisk !== relPath(programFile) && onDisk.toLowerCase() === relPath(programFile).toLowerCase()) {
-        edgeIssues.push(`${where} imports ${spec.text}, whose case differs from the file on disk, ${onDisk}, so a host on a case-sensitive filesystem cannot resolve it`)
+        edgeIssues.push(miscased(where, spec, onDisk))
       }
     }
   }

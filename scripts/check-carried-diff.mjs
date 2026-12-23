@@ -1723,10 +1723,20 @@ function selfTest() {
     //
     // THE VICTIM IS DERIVED, for the reason the next block records about rule 6's: a case that names
     // a file is a case a later wave silently invalidates.
+    //
+    // AND IT HAS TO BE A HOME THE TREE STILL HAS, which the first derivation did not ask. CTR-08
+    // deleted `src/observability/failure_policy.ts`, the first home in the table, so this block
+    // emptied a file that was never copied and then threw ENOENT restoring it, and every case below
+    // went unrun from that wave until CI first executed this suite. A home a later wave deleted is
+    // not left unwitnessed by the condition: it is absent from the scratch tree the case above judges,
+    // so that case is the one asserting an absent home is still read at the landed commit.
     const nonRowHome = Object.values(DECLARATION_HOMES)
       .flatMap((names) => Object.entries(names))
       .map(([name, home]) => ({ name, path: DESTINATION_ROOT + home }))
-      .find(({ path }) => !landingRows(PLACEMENT).some(([, row]) => row[0] === path))
+      .find(
+        ({ path }) =>
+          existsSync(join(ROOT, path)) && !landingRows(PLACEMENT).some(([, row]) => row[0] === path)
+      )
     if (nonRowHome === undefined) {
       say('spawn: a declaration home that is not a landing row exists to test', false, 'none found')
     } else {

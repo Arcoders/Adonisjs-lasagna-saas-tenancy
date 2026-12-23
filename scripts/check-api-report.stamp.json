@@ -12,7 +12,7 @@
     },
     {
       "rel": "scripts/abi-judgement.mjs",
-      "sha256": "c829b1e85604028cf235890336c9f1a247a59d1ec15131666ad4710860cad3e0"
+      "sha256": "647de5048805b6439604f698614ea8f36746bfe2ed5f2bfa8fa1dde6153071cf"
     },
     {
       "rel": "scripts/check-api-entry-coverage.mjs",
@@ -23,5 +23,5 @@
       "sha256": "3713666a2ecbd882e2183d4765b1caa6a0cc3905b60e5715297ca6aee3fb9b27"
     }
   ],
-  "digest": "304fec21b0ab4f138fecb2b816d6c37df7e45f7f88a02ae599e0c85d38d4987f"
+  "digest": "bfdd7001493f4c5234d59086d833f5df8ecc52e33e993ec89b021a68de42f8a5"
 }

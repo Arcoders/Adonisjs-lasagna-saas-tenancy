@@ -30,10 +30,10 @@
  * 14 three commits earlier. **Re-measured on 2026-11-06 at 22 over 15**, and the cause is recorded
  * rather than the number quietly replaced: `044cf63` deleted the `ModelObject` row because the type
  * stopped being reachable once `PlanDefinition` and `PlansConfig` left `/types`. The subject shrank
- * by one legitimately, which is the ratchet working; what was wrong was that the number lived in a
- * self-test case rather than in `FOREIGN_SUBJECT` below. Landing this gate with an empty array would have made it red over
- * twenty-three pairs on its first run with no path to green, which is the state a gate gets silenced
- * in. So the array holds what the surface holds, the 15 pairs with no invariant are declared debt
+ * by one legitimately, which is the ratchet working; what was wrong was that the number was written in
+ * this file at all, and `subjectOf` below derives it from the ledger. Landing this gate with an empty
+ * array would have made it red over twenty-three pairs on its first run with no path to green, which is
+ * the state a gate gets silenced in. So the array holds what the surface holds, the 15 pairs with no invariant are declared debt
  * with a wave, and what the gate buys from today is that a NEW pair is red and a row that stopped
  * being true is red too.
  *
@@ -85,25 +85,24 @@ export const INVARIANTS = 'design/sol-build/INVARIANTS.md'
 export const PARTITIONS = ['classOne', 'classTwo', 'owes', 'platform']
 
 /**
- * What the derivation over the 19 goldens must yield, held as EQUALITY in both directions.
+ * What the derivation over the 19 goldens must yield, read from the ledger rather than typed here.
  *
- * WHY THIS IS A DECLARED CONSTANT AND NOT A LITERAL IN A CASE. It was `real.pairs === 23 &&
- * real.modules === 15`, written inline 490 lines below, and `044cf63` then took the `ModelObject`
- * row out of the ledger because the type stopped being reachable when the two dead plan types left
- * `/types`. The subject became 22 and this gate's own self-test went red while its plain run stayed
- * green, so `npm run check` exited 0 over it and the red was only visible under
- * `--guard-self-tests`, which nothing in the cadence runs. The cheapest repair available was typing
- * `22` over `23` inside the case, which is the move this bundle keeps naming as the mistake: it
- * fixes a value and leaves the cause, and the cause is that the number had no home where a reader
- * of the contract would meet it.
+ * WHY IT IS DERIVED, AND THE HISTORY IS THE ARGUMENT. It was `real.pairs === 23` inline in a case,
+ * then a declared constant of 22 over 15 once `044cf63` took a row out, and then CTR-02 and CTR-09
+ * took the two `bentocache` rows out and the constant was stale again at 20 over 14, with this gate's
+ * plain run green throughout. Giving the number a better home did not stop it rotting, because it was
+ * a second copy of a fact the ledger already holds: rules 1 and 2 hold the goldens and the rows equal
+ * in both directions, so the ledger IS the count and a change of surface already moves it in a diff.
  *
  * Equality rather than a minimum, for the reason `DEPARTED_FLOOR` carries: a derivation that can
- * quietly become empty is the shape `check-evidence-corpus.mjs` rule 9 exists for, and a reader
- * regex that stopped matching would otherwise make this gate green over nothing. Moving either
- * number is part of the diff that changes the published surface, which should be hard to do by
- * accident and easy to see once done.
+ * quietly become empty is the shape `check-evidence-corpus.mjs` rule 9 exists for. A golden reader
+ * whose expression stopped matching yields zero pairs against a ledger that still has its rows, so
+ * the equality is red, and the case beside it refuses a ledger with nothing in it.
  */
-export const FOREIGN_SUBJECT = { pairs: 22, modules: 15 }
+export function subjectOf(ledger) {
+  const keys = PARTITIONS.flatMap((partition) => Object.keys(ledger[partition] ?? {}))
+  return { pairs: keys.length, modules: new Set(keys.map((key) => key.split('::')[0])).size }
+}
 
 /** One pair key, so a golden and a row compare as strings. */
 export const keyOf = (module, type) => `${module}::${type}`
@@ -594,12 +593,20 @@ function selfTest() {
     // ---- The real package, which is the case that finds things ---------------------------------
     const real = judge()
     say(`real: every foreign pair in the 19 goldens has a row`, real.violations.length === 0, JSON.stringify(real.violations))
+    const subject = subjectOf(realLedger)
     say(
-      `real: and the subject is ${FOREIGN_SUBJECT.pairs} pairs over ${FOREIGN_SUBJECT.modules} modules`,
-      real.pairs === FOREIGN_SUBJECT.pairs && real.modules === FOREIGN_SUBJECT.modules,
-      `${real.pairs} / ${real.modules}`
+      'real: and the subject is the pairs and the modules the ledger declares, read from the goldens',
+      real.pairs === subject.pairs && real.modules === subject.modules,
+      `${real.pairs} / ${real.modules} against ${subject.pairs} / ${subject.modules}`
     )
-    say('real: classOne is at its ceiling of 3', real.counts.classOne === 3, JSON.stringify(real.counts))
+    say('real: and it is not empty, so the equality above is about something', subject.pairs > 0, `${subject.pairs}`)
+    // AT the ceiling and not merely under it, which is stricter than rule 6 on purpose: a `classOne`
+    // row that leaves has to lower the ceiling in the same diff, or the room it left can be refilled.
+    say(
+      'real: classOne is at the ceiling its ledger declares, so a row that leaves lowers it',
+      real.counts.classOne === realLedger.classOneCeiling,
+      `${JSON.stringify(real.counts)} against ${realLedger.classOneCeiling}`
+    )
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
