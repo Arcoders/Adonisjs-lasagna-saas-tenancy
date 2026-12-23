@@ -61,15 +61,14 @@ import type { TenantModelContract, TenantStatus } from '../../../../src/types/co
  * both arms. What this file does NOT claim is anything about the registry's own chain, its deadline
  * or its fail-closed conversion of a throw into a deny; those are `AuthorizerRegistry`'s to witness.
  *
- * The BREAKER's verdict is the other one, and it is why the last case spawns. Its default probe does
- * `await lazyDb()` and returns early when `@adonisjs/lucid/services/db` cannot be imported, which is
- * the case in a process with no application. Once some earlier spec has booted one, that service
- * imports fine, the probe goes on to `getActiveDriver()`, no isolation driver is registered in this
- * tier, and the probe THROWS. So the guard answers `E_DEPENDENCY_UNAVAILABLE` for
- * `tenant.circuit_probe` in a full-suite run and reaches the end of the handler when this file runs
- * alone. Measured both ways, by printing the error and the three inputs on each run. Nothing after
- * the breaker is therefore assertable in-process, and the one guarantee that lives there, LIF-02's
- * kernel-defect refusal, gets a child process of its own instead.
+ * The BREAKER's verdict was the other one until 2026-12-23. Its default probe RETURNED when
+ * `@adonisjs/lucid/services/db` could not be imported, so alone this file reached the end of the
+ * handler, over a database nobody had contacted, and inside the full suite, where an earlier spec had
+ * booted an application, the probe went on and threw. It throws on both now, so the guard answers
+ * `E_DEPENDENCY_UNAVAILABLE` for `tenant.circuit_probe` whatever ran before, and one case below holds
+ * that. Nothing after the breaker is assertable in this process, so the one guarantee that lives
+ * there, LIF-02's kernel-defect refusal, gets a child process whose breaker is told the tenant's
+ * database answered.
  */
 
 /**
@@ -470,20 +469,33 @@ test.group('TenantGuardMiddleware: the ordered refusal', (group) => {
     assert.notInclude(d.headerReads(), 'x-tenant-bypass-maintenance')
   })
 
+  test('a tenant whose database nobody could ask is refused as unavailable, and is not served', async ({
+    assert,
+  }) => {
+    // The last gate in the handler, and the one that used to say yes for the wrong reason. Every
+    // other gate here is satisfied, so this is the probe's answer and nothing else's, and the
+    // message is what names it: `tenant.circuit_probe` and not the lookup or the connect.
+    configure({})
+    const row = tenantRow()
+    const d = drive({ path: '/orders', tenant: row })
+    const refusal = await refusalOf(() => new TenantGuardMiddleware().handle(d.ctx, d.next))
+    assert.equal(codeOf(refusal), 'E_DEPENDENCY_UNAVAILABLE')
+    assert.match(String((refusal as Error).message), /tenant\.circuit_probe/)
+    assert.isTrue(breakerDriven(row.id))
+    assert.equal(d.nextCalls(), 0, 'a tenant was served over a database nobody had contacted')
+  })
+
   test('in a process with no application, a request that clears every gate with NO minted scope fails closed', ({
     assert,
   }) => {
-    // LIF-02'S INVARIANT REFUSAL AT `tenant_guard_middleware.ts:140`, AND IT SPAWNS FOR A MEASURED
-    // REASON RATHER THAN A STYLISTIC ONE. The scope is minted by `request.tenant()` into a
-    // module-private `WeakMap` and read back here, so a hand-made `request.tenant()` leaves exactly
-    // the state a kernel defect would produce. The refusal sits BEHIND the breaker, and the
-    // breaker's verdict in this tier depends on whether `@adonisjs/lucid/services/db` is importable,
-    // which depends on whether some earlier spec in the process booted an application. Measured both
-    // ways: alone this file reaches the refusal, inside the full suite the probe throws first and
-    // the guard answers `E_DEPENDENCY_UNAVAILABLE`. A case that accepted either answer would be
-    // satisfied by the breaker refusing, which is a different gate, and a plant deleting the scope
-    // check would SURVIVE it. A pristine child is the only place where the claim is about the gate
-    // it names.
+    // LIF-02'S INVARIANT REFUSAL, AND IT SPAWNS FOR A MEASURED REASON RATHER THAN A STYLISTIC ONE.
+    // The scope is minted by `request.tenant()` into a module-private `WeakMap` and read back here,
+    // so a hand-made `request.tenant()` leaves exactly the state a kernel defect would produce. The
+    // refusal sits BEHIND the breaker, and this tier has no tenant database for the breaker to ask.
+    // So the child says that the database answered, by replacing the one method the guard awaits,
+    // which is module state no sibling spec should inherit. A case that accepted the breaker's own
+    // refusal instead would be satisfied by a different gate, and a plant deleting the scope check
+    // would SURVIVE it.
     //
     // The child's exit codes are distinct clauses, so a red says which one failed, and it prints the
     // error it actually saw on the clause that is easiest to get wrong.
@@ -492,6 +504,8 @@ test.group('TenantGuardMiddleware: the ordered refusal', (group) => {
     const script = [
       `const { setConfig } = await import(${sourceUrl('../../../../src/config.ts')})`,
       `const Guard = (await import(${sourceUrl('../../../../src/middleware/tenant_guard_middleware.ts')})).default`,
+      `const { breaker } = await import(${sourceUrl('../../../../src/observability/breaker.ts')})`,
+      `breaker.run = async () => {}`,
       `setConfig({ centralConnectionName: 'c', centralSchemaName: 's', tenantHeaderKey: 'x-tenant-id', ignorePaths: [], isolation: { driver: 'schema-pg' } })`,
       `let nextCalls = 0`,
       `const tenant = { id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', status: 'active', isDeleted: false, isMaintenance: false, maintenanceMessage: null }`,

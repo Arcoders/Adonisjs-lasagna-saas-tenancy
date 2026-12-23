@@ -5,6 +5,11 @@ import { breaker as publishedBreaker } from '../../../../src/observability/break
 import { setConfig } from '../../../../src/config.js'
 import { __resetConfigForTests } from '../../../../src/testing/config_reset.js'
 import type { MultitenancyConfig } from '../../../../src/types/config.js'
+import {
+  __resetActiveDriverCache,
+  __setActiveDriverRegistryForTests,
+} from '../../../../src/isolation/unpublished/active_driver_seam.js'
+import type IsolationDriverRegistry from '../../../../src/isolation/registry.js'
 
 /**
  * CTR-02'S BREAKER, WHICH HAD NO SPEC AT ALL BEFORE THIS FILE, AND THE SAFETY NET SECTION 5 ASKS FOR.
@@ -408,5 +413,65 @@ test.group('CTR-02: what the contract publishes', () => {
     // class, and nothing outside the service ever called it. This is the runtime witness that the
     // contract does not hand it back; the compile-time half is the golden.
     assert.notProperty(publishedBreaker, 'getCircuit')
+  })
+})
+
+test.group('the probe sol builds itself, which every case above replaces', (group) => {
+  group.each.setup(() => {
+    __resetConfigForTests()
+    setConfig(configWith({ threshold: 50, volumeThreshold: 2, resetTimeout: 30_000 }))
+    __setActiveDriverRegistryForTests({
+      active: () => ({ connectionName: (id: string) => `conn_${id}` }),
+    } as unknown as IsolationDriverRegistry)
+    return () => {
+      __resetActiveDriverCache()
+      __resetConfigForTests()
+    }
+  })
+
+  type Db = Awaited<ReturnType<NonNullable<BreakerSeams['getDb']>>>
+  const quiet = { getRedis: async () => null, getLogger: async () => null }
+
+  test('A PROBE THAT COULD NOT LOOK IS A FAILURE, and enough of them open the circuit', async ({
+    assert,
+  }) => {
+    // The probe used to RETURN when Lucid could not be imported, and a probe that returns is how a
+    // circuit learns the database answered. So the counters below read successes over a database
+    // nobody had contacted and the breaker could not trip. Both halves are asserted, because a probe
+    // that merely rejected without being counted would still leave a circuit closed for ever.
+    const breaker = createBreaker({ ...quiet, getDb: async () => null as unknown as Db })
+
+    const first = await runCatching(breaker, 'acme')
+    assert.match(String(first), /tenant "acme" could not be probed/)
+    assert.isFalse(
+      breaker.isOpenRejection(first),
+      'the first failure is the probe, not a fast-fail'
+    )
+    assert.equal(breaker.getMetrics('acme')?.successes, 0)
+    assert.equal(breaker.getMetrics('acme')?.failures, 1)
+
+    await runCatching(breaker, 'acme')
+    assert.isTrue(breaker.isOpen('acme'), 'two failures at a volume of two left the circuit closed')
+    assert.isTrue(breaker.isOpenRejection(await runCatching(breaker, 'acme')))
+  })
+
+  test('and a probe that did look asks the active driver which connection is the tenant', async ({
+    assert,
+  }) => {
+    // The complement, without which a probe that always threw would pass the case above.
+    const asked: string[] = []
+    const breaker = createBreaker({
+      ...quiet,
+      getDb: async () =>
+        ({
+          connection: (name: string) => ({
+            rawQuery: async (sql: string) => void asked.push(`${name}: ${sql}`),
+          }),
+        }) as unknown as Db,
+    })
+    assert.isNull(await runCatching(breaker, 'acme'))
+    assert.deepEqual(asked, ['conn_acme: SELECT 1'])
+    assert.equal(breaker.getMetrics('acme')?.successes, 1)
+    assert.isFalse(breaker.isOpen('acme'))
   })
 })

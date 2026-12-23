@@ -235,8 +235,8 @@ test.group('bounded batch | collecting errors, and refusing to', () => {
   test('IT REJECTS ONLY AFTER THE IN-FLIGHT SLICE HAS SETTLED, and no later slice begins', async ({
     assert,
   }) => {
-    // The documented bound, and the reason `Promise.allSettled` is in that line rather than
-    // `Promise.all`. The naive fail-fast rejects the moment the first worker throws, which leaves
+    // The documented bound, and the reason the mapper catches rather than letting a worker's error
+    // out. The naive fail-fast rejects the moment the first worker throws, which leaves
     // the siblings of that slice running against a database the caller has already given up on, and
     // on this path the caller is a command that is about to exit. The slow sibling below is the
     // witness: it has to have FINISHED by the time the rejection arrives.
@@ -244,13 +244,11 @@ test.group('bounded batch | collecting errors, and refusing to', () => {
     // The second half is the complement. A slice that is settled is not a licence to start the next
     // one, so `d` and the two after it must never have been touched.
     //
-    // WHAT THIS CASE CANNOT SEE, measured by a plant that SURVIVED and recorded where a reader meets
-    // it. Adding the naive `if (!opts.continueOnError) throw error` to the mapper, with
-    // `Promise.allSettled` left alone, leaves all sixteen cases in this file green: `allSettled`
-    // waits for every member of the slice whether the mapper resolves or rejects, so it carries the
-    // property on its own and the throw site is invisible from out here. Removing `allSettled` does
-    // kill this case, but it also changes the shape of what the loop reads, so the kill is not
-    // attributable to the timing alone. The property is witnessed; its mechanism is not localised.
+    // AND THE MECHANISM IS LOCALISED SINCE 2026-12-23. The slice used to go through
+    // `Promise.allSettled`, which waited whatever the mapper did, so a plant that threw from inside
+    // the mapper SURVIVED this file. The mapper has nothing outside its `try` any more and the slice
+    // goes through `Promise.all`, so the `catch` is the only thing holding the property and that
+    // same plant kills this case.
     const { state, worker } = tracked(async (item) => {
       if (item === 'a') throw new Error('first fails')
       await new Promise((resolve) => setTimeout(resolve, 30))
@@ -299,54 +297,51 @@ test.group('bounded batch | collecting errors, and refusing to', () => {
 })
 
 test.group('bounded batch | an item whose key cannot be computed', () => {
-  test('A THROWING keyOf IS REPORTED RATHER THAN CRASHING THE SWEEP, under the collecting posture', async ({
+  test('IT REFUSES THE WHOLE BATCH BEFORE ANY WORKER RUNS, under both postures', async ({
     assert,
   }) => {
-    // THE COMMENT ON THAT BRANCH IS FALSE AND THIS IS THE MEASUREMENT. The source says "the mapper
-    // always resolves (it catches), so this is always 'fulfilled'; the defensive `rejected` branch
-    // keeps us safe if that ever changes", and the mapper reads `opts.keyOf(item)` OUTSIDE its own
-    // try block. So a `keyOf` that throws rejects the mapper, the branch described as defensive is
-    // the branch that runs, and it is reachable from the published `mapTenants` by any caller whose
-    // key function reads a field off a row that is not there.
+    // Until 2026-12-23 the mapper read `keyOf` outside its own `try`, so a throwing key landed in a
+    // branch whose comment said it could never run, and under the collecting posture the failure was
+    // filed under the literal key `unknown`. A real `keyOf` may return that too, so "I could not
+    // tell which tenant this was" and "the tenant called unknown" were one row in the output.
     //
-    // What must hold is that the sweep survives it: the other tenants are processed and the failure
-    // is reported. What is lost is the attribution, and that is the R6 edge worth naming: the error
-    // is filed under the literal string `unknown`, which is a value a real `keyOf` may also return,
-    // so "I could not work out which tenant this was" and "the tenant called unknown" are the same
-    // row in the operator's output.
-    const result = await boundedBatchKeyThrow()
-    assert.deepEqual(result.results, [{ key: 'a', value: 'A' }])
-    assert.lengthOf(result.errors, 1)
-    assert.equal(result.errors[0]!.error.message, 'no key for b')
-    assert.equal(result.errors[0]!.key, 'unknown')
-  })
-
-  test('under the refusing posture a key that cannot be computed rejects the call', async ({
-    assert,
-  }) => {
-    await assert.rejects(
-      () =>
-        boundedBatch(
+    // The key is what an outcome is reported BY, so an item without one is a malformed argument and
+    // not a failed tenant. The witness is that no worker started: `a` is fine on its own and comes
+    // first in a batch of one, so an implementation that read keys as it went would have run it.
+    for (const continueOnError of [true, false]) {
+      const { state, worker } = tracked()
+      let caught: unknown
+      try {
+        await boundedBatch(
           ['a', 'b'],
-          async (item: string) => item.toUpperCase(),
-          opts(1, false, (item) => {
+          worker,
+          opts(1, continueOnError, (item) => {
             if (item === 'b') throw new Error('no key for b')
             return item
           })
-        ),
-      'no key for b'
+        )
+      } catch (error) {
+        caught = error
+      }
+      const posture = continueOnError ? 'collecting' : 'refusing'
+      assert.match(String(caught), /item at index 1 has no key.*no key for b/, posture)
+      assert.equal((caught as Error).cause instanceof Error, true, 'the original is the cause')
+      assert.isEmpty(state.started, `${posture}: a worker ran in a batch that was refused`)
+    }
+  })
+
+  test('a tenant genuinely called `unknown` is reported as itself', async ({ assert }) => {
+    // The value the old branch borrowed. It is an ordinary key now and nothing else can produce it.
+    const result = await boundedBatch(
+      ['unknown'],
+      async () => {
+        throw new Error('its own failure')
+      },
+      opts(1, true)
+    )
+    assert.deepEqual(
+      result.errors.map((e) => [e.key, e.error.message]),
+      [['unknown', 'its own failure']]
     )
   })
 })
-
-/** The collecting-posture run with a key function that throws on its second item. */
-async function boundedBatchKeyThrow() {
-  return boundedBatch(
-    ['a', 'b'],
-    async (item: string) => item.toUpperCase(),
-    opts(1, true, (item) => {
-      if (item === 'b') throw new Error('no key for b')
-      return item
-    })
-  )
-}

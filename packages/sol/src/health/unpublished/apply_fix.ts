@@ -5,6 +5,8 @@ import type { TenantModelContract } from '../../types/contracts.js'
 import type { ResolvedMigrationAlias } from '../../sdk/configure_kit.js'
 import { auditCliAction } from '../../commands/audit_cli_action.js'
 import { healTenant } from '../../lifecycle/tenant_healer.js'
+import { envelopeRefusal } from './safe_fix_registry.js'
+import type { FixEnvelope } from './safe_fix_registry.js'
 import { reconcileTenantLedger } from './tenant_ledger_reconcile.js'
 import type { ExpectedStructure, CentralLike } from './tenant_ledger_reconcile.js'
 
@@ -19,6 +21,19 @@ export interface ApplyFixOptions {
   allowDeleted?: boolean
   /** Extra structured metadata recorded on the audit row. */
   metadata?: Record<string, unknown>
+}
+
+/**
+ * Record on the issue that the registry does not let this envelope act on it, and say so.
+ *
+ * It is the first thing every envelope here does, before the tenant is even read, so a check that
+ * starts calling one with a code nobody registered changes nothing and reports why.
+ */
+function refusedByRegistry(issue: DiagnosisIssue, envelope: FixEnvelope): boolean {
+  const refusal = envelopeRefusal(issue.code, envelope)
+  if (refusal === null) return false
+  issue.meta = { ...issue.meta, fixed: false, fixError: refusal }
+  return true
 }
 
 /**
@@ -45,6 +60,7 @@ export async function applyFix(
   mutate: (fresh: TenantModelContract) => Promise<void>,
   opts: ApplyFixOptions
 ): Promise<void> {
+  if (refusedByRegistry(issue, 'status')) return
   const tenantId = issue.tenantId
   if (!tenantId) {
     issue.meta = { ...issue.meta, fixed: false, fixError: 'issue carries no tenantId' }
@@ -85,6 +101,7 @@ export async function applyHeal(
   issue: DiagnosisIssue,
   opts: { admin?: string } = {}
 ): Promise<void> {
+  if (refusedByRegistry(issue, 'heal')) return
   const tenantId = issue.tenantId
   if (!tenantId) {
     issue.meta = { ...issue.meta, fixed: false, fixError: 'issue carries no tenantId' }
@@ -148,6 +165,7 @@ export async function applyReconcile(
   issue: DiagnosisIssue,
   params: ApplyReconcileParams
 ): Promise<void> {
+  if (refusedByRegistry(issue, 'reconcile')) return
   const tenantId = issue.tenantId
   if (!tenantId) {
     issue.meta = { ...issue.meta, fixed: false, fixError: 'issue carries no tenantId' }

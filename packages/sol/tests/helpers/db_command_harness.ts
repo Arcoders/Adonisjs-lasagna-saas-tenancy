@@ -39,10 +39,16 @@ type Answer = (call: RawQueryCall) => unknown
 // configured" apart from "a property that may be absent": under `exactOptionalPropertyTypes` an
 // `Error | undefined` cannot be assigned to a `raises?: Error`, and a reset that clears it has to
 // assign undefined.
-const state: { calls: RawQueryCall[]; answer: Answer; raises: Error | undefined } = {
+const state: {
+  calls: RawQueryCall[]
+  answer: Answer
+  raises: Error | undefined
+  refuses: Error | undefined
+} = {
   calls: [],
   answer: () => [],
   raises: undefined,
+  refuses: undefined,
 }
 
 /**
@@ -52,11 +58,17 @@ const state: { calls: RawQueryCall[]; answer: Answer; raises: Error | undefined 
  * the second query of a command that runs several. Returning an array is the shape Lucid's
  * `rawQuery` gives for a `RETURNING` clause on most drivers, and the commands here normalise both
  * that and a `{ rows }` object, which is why some cases answer each way on purpose.
+ *
+ * `raises` is a statement the server refused. `refuses` is `connection(name)` itself throwing, which
+ * is what Lucid does for a name nobody registered, before any statement exists to fail.
  */
-export function resetDbDouble(options: { answer?: Answer; raises?: Error } = {}): RawQueryCall[] {
+export function resetDbDouble(
+  options: { answer?: Answer; raises?: Error; refuses?: Error } = {}
+): RawQueryCall[] {
   state.calls = []
   state.answer = options.answer ?? (() => [])
   state.raises = options.raises
+  state.refuses = options.refuses
   return state.calls
 }
 
@@ -96,11 +108,14 @@ const queryable = (connection: string | undefined, inTransaction: boolean) => ({
 export const dbFacade = {
   rawQuery: async (sql: string, bindings?: readonly unknown[]) =>
     queryable(undefined, false).rawQuery(sql, bindings),
-  connection: (name: string) => ({
-    ...queryable(name, false),
-    transaction: async (fn: (trx: { rawQuery: unknown }) => Promise<unknown>) =>
-      fn(queryable(name, true)),
-  }),
+  connection: (name: string) => {
+    if (state.refuses !== undefined) throw state.refuses
+    return {
+      ...queryable(name, false),
+      transaction: async (fn: (trx: { rawQuery: unknown }) => Promise<unknown>) =>
+        fn(queryable(name, true)),
+    }
+  },
   // `withProvisionConnection` and the migration runner read the manager; answering `undefined` for
   // every lookup is what makes those paths refuse rather than half-run against a fake.
   manager: { get: () => undefined, add: () => {}, close: async () => {} },

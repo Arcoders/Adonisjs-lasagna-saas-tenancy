@@ -11,6 +11,15 @@ import type {
   HealthAxis,
 } from '../../../../src/health/unpublished/safe_fix_registry.js'
 import type { HealthVector } from '../../../../src/health/unpublished/health_lattice.js'
+import { envelopeRefusal } from '../../../../src/health/unpublished/safe_fix_registry.js'
+import {
+  applyFix,
+  applyHeal,
+  applyReconcile,
+} from '../../../../src/health/unpublished/apply_fix.js'
+import circuitBreakerCheck from '../../../../src/health/unpublished/circuit_breaker_check.js'
+import { breaker } from '../../../../src/observability/breaker.js'
+import type { CircuitMetrics, TenantBreaker } from '../../../../src/contracts/breaker.js'
 import { builtInChecks } from '../../../../src/health/built_in_checks.js'
 import { MockTenantRepository } from '../../../../src/testing/mock_repository.js'
 import { buildTestTenant } from '../../../../src/testing/builders.js'
@@ -20,48 +29,25 @@ import type { MultitenancyConfig } from '../../../../src/types/config.js'
 import type { DoctorContext, DiagnosisIssue } from '../../../../src/health/types.js'
 
 /**
- * "The doctor never harms the patient", made into data, and the three machine checks that do not
- * exist.
+ * "The doctor never harms the patient", made into data, and the read that makes it a control.
  *
- * ## READ THIS BEFORE TRUSTING THE COVERAGE THIS FILE PRODUCES
+ * ## WHAT THIS FILE SAID UNTIL 2026-12-23, AND WHY IT IS WORTH KEEPING
  *
- * `safe_fix_registry.ts` is 179 lines at zero coverage and it is an ORPHAN. Measured 2026-12-12 and
- * confirmed by two instruments: nothing under `packages/sol/src` imports the module, and
- * `npx knip --include files` lists it, together with `health_lattice.ts`, as reachable from no
- * entry point. `apply_fix.ts`, the module that actually mutates a tenant, never consults
- * {@link SAFE_FIX_BY_CODE} or {@link SURFACE_ONLY}: the effect class arrives as a parameter from the
- * caller, so the registry constrains nothing at runtime.
+ * It measured `safe_fix_registry.ts` as an ORPHAN: nothing under `src` imported it, `apply_fix.ts`
+ * never consulted it, and the three machine checks its docblock claimed did not exist. So it wrote
+ * the cross-checks it could and closed with "CORRECT and not LOAD-BEARING", on the argument that a
+ * bare import would have banked coverage for a table no shipped code read.
  *
- * A bare `import` of this module would therefore have executed all 179 lines and banked a FALSE
- * GUARANTEE, certifying as covered a table no shipped code reads. That is the worst available
- * outcome, because the number goes up and the signal goes down. What this file does instead is
- * write the cross-checks the module's own docblock says already stand on it, and name the one that
- * cannot be written green today.
+ * ## WHAT STANDS ON IT NOW
  *
- * The module claims three. **C1, descriptor completeness**, "enforced per-code by the
- * `fix_coverage_completeness` spec": no such spec exists anywhere in the tree, and the group below
- * is it, driven by RUNNING the checks rather than by scanning their source, because a scan proves
- * what the text says and a run proves what the code does. **C2, coverage completeness**, "a new
- * code that is neither fails CI": nothing fails, and the measurement is in the next paragraph.
- * **The do-no-harm property harness**, which the lattice module is the vocabulary for: it does not
- * exist either, and the lattice is the second orphan.
+ * Every envelope asks `envelopeRefusal` before it touches a tenant, and the last group here drives
+ * each one with a code it must not act on. C2, that every code a check emits is in one table or the
+ * other, is `fix_coverage_completeness.spec.ts`, which reads the source because most of these codes
+ * need a server in a bad state. What remains here is the shape of the tables, their tie to the
+ * lattice, and the fixable codes that can be produced by running the checks with no database.
  *
- * ## C2 IS VIOLATED BY THE TREE TODAY, WHICH IS WHY IT IS NOT ASSERTED HERE
- *
- * Measured 2026-12-12 by walking `src/health` for emitted codes: FIFTEEN codes are in neither map,
- * and all fifteen come from the four posture checks added in waves 4 and 8,
- * `runtime_role_posture_check.ts`, `designated_roles_check.ts`, `worm_scope_seam_check.ts` and
- * `immutability_triggers_check.ts`. Four of them reach a bare doctor run. The census guard the
- * docblock says re-triages a new code is the thing that was supposed to catch exactly that, so the
- * gap is evidence for the claim rather than a surprise. It is REPORTED and not asserted, because a
- * spec that fails is not a witness, and repairing the registry is a decision about 15 codes that
- * belongs to whoever owns the audit surface.
- *
- * ## SO THE VERDICT IN ONE SENTENCE
- *
- * After this file, the registry is internally consistent, tied to the lattice it cites, and proved
- * to cover every fixable code the live registry can actually produce. It is still read by no
- * shipped code, so it is CORRECT and not LOAD-BEARING, and the distinction is the whole point.
+ * THE DO-NO-HARM HARNESS STILL DOES NOT EXIST. An effect class says what an envelope was written to
+ * honour, and no run in this repository has shown it against a real server.
  */
 
 const EFFECT_CLASSES: readonly FixEffectClass[] = [
@@ -179,7 +165,7 @@ test.group('the registry is tied to the lattice it cites', () => {
     // The one cross-module tie available without a database. `HealthAxis` is kebab-case and
     // `HealthVector`'s keys are camelCase, two spellings of the same five axes with nothing holding
     // them level, so an axis renamed on one side and not the other is a descriptor pointing at an
-    // axis no lattice function reads. Both modules are orphans today, which is why this is the
+    // axis no lattice function reads. The lattice is still an orphan, which is why this is the
     // strongest tie there is rather than a strong one.
     const vector: HealthVector = {
       lifecycle: 0,
@@ -233,8 +219,7 @@ test.group('C1: every fixable code the LIVE registry produces has a descriptor',
   }
 
   test('a fixable code is registered, and never ALSO declared surface-only', async ({ assert }) => {
-    // C1, which the docblock says the `fix_coverage_completeness` spec enforces per code. It does
-    // not exist, and this is the nearest honest thing: the codes are collected by running every
+    // C1 as a RUN rather than as a reading of the source: the codes are collected by running every
     // registered check over tenants in the states that make them fixable, so a code renamed in a
     // check without the registry following lands here and not in a reviewer's reading.
     const fixable = new Set<string>()
@@ -291,6 +276,149 @@ test.group('C1: every fixable code the LIVE registry produces has a descriptor',
       assert.isDefined(fix, code)
       assert.oneOf(fix?.envelope, [...ENVELOPES], `${code} names no applier`)
       assert.oneOf(fix?.effectClass, [...EFFECT_CLASSES], `${code} declares no effect class`)
+    }
+  })
+})
+
+test.group('an envelope acts only on a code registered for it', () => {
+  /** A repository that fails the case if anything asks it for a tenant. */
+  function untouched(reads: string[]): DoctorContext {
+    const repo = new MockTenantRepository([buildTestTenant({ id: 't1', status: 'provisioning' })])
+    const find = repo.findByIdOrFail.bind(repo)
+    repo.findByIdOrFail = (async (id: string, withDeleted?: boolean) => {
+      reads.push(id)
+      return find(id, withDeleted)
+    }) as typeof repo.findByIdOrFail
+    return { tenants: [], repo, attemptFix: true }
+  }
+  const issueOf = (code: string): DiagnosisIssue => ({
+    code,
+    severity: 'warn',
+    message: code,
+    tenantId: 't1',
+    fixable: true,
+  })
+
+  test('the registry answers for each pair of code and envelope, and only its own is admitted', ({
+    assert,
+  }) => {
+    for (const fix of SAFE_FIXES) {
+      for (const envelope of ENVELOPES) {
+        const refusal = envelopeRefusal(fix.code, envelope)
+        if (envelope === fix.envelope) assert.isNull(refusal, fix.code)
+        else assert.include(refusal ?? '', `the ${fix.envelope} envelope`, fix.code)
+      }
+    }
+    assert.match(envelopeRefusal('nobody_registered_this', 'heal') ?? '', /no safe fix/)
+    // A code the other table lists is refused for the same reason, which is what that table means.
+    assert.match(envelopeRefusal('schema_orphan', 'heal') ?? '', /no safe fix/)
+  })
+
+  test('NO TENANT IS READ, LET ALONE WRITTEN, for a code the envelope is not registered for', async ({
+    assert,
+  }) => {
+    // Three envelopes and two ways to be wrong: a code nobody registered, and a code registered for
+    // a different envelope, which is the one that would run the wrong repair on the right tenant.
+    const reads: string[] = []
+    const ctx = untouched(reads)
+    let mutated = 0
+    const status = async (issue: DiagnosisIssue) =>
+      applyFix(ctx, issue, async () => void mutated++, { action: 'spec' })
+    const heal = async (issue: DiagnosisIssue) => applyHeal(issue)
+    const reconcile = async (issue: DiagnosisIssue) =>
+      applyReconcile(ctx, issue, {
+        from: 'a',
+        to: 'b',
+        schema: 's',
+        source: new Set(),
+        aliasMap: new Map(),
+        expected: null,
+      })
+    for (const [run, wrong] of [
+      [status, 'schema_missing'],
+      [heal, 'provisioning_stalled'],
+      [reconcile, 'migration_behind'],
+    ] as const) {
+      for (const [code, reason] of [
+        ['nobody_registered_this', /no safe fix is registered/],
+        [wrong, /is registered for the/],
+      ] as const) {
+        const issue = issueOf(code)
+        await run(issue)
+        assert.equal(issue.meta?.fixed, false, code)
+        assert.match(String(issue.meta?.fixError), reason, code)
+      }
+    }
+    assert.equal(mutated, 0)
+    assert.isEmpty(reads)
+  })
+
+  test('and a registered code is still applied, so the refusal is not a blanket one', async ({
+    assert,
+  }) => {
+    const reads: string[] = []
+    let mutated = 0
+    const issue = issueOf('provisioning_stalled')
+    await applyFix(untouched(reads), issue, async () => void mutated++, { action: 'spec' })
+    assert.equal(mutated, 1)
+    assert.deepEqual(reads, ['t1'])
+    assert.equal(issue.meta?.fixed, true)
+  })
+})
+
+test.group('the circuit envelope, which lives in its own check', (group) => {
+  // The fourth envelope is not a function in `apply_fix.ts`: the check resets the breaker itself, so
+  // the read of the registry is a line of its own and it had no case of any kind.
+  const reset: string[] = []
+  group.each.setup(() => {
+    reset.length = 0
+    const own = breaker as TenantBreaker & Record<string, unknown>
+    const open: CircuitMetrics = {
+      tenantId: 't1',
+      state: 'OPEN',
+      failures: 3,
+      successes: 0,
+      fallbackCalls: 0,
+    }
+    // Own properties over the instance, so deleting them gives the class its methods back.
+    own.getAllMetrics = () => ({ t1: open, t2: { ...open, tenantId: 't2', state: 'CLOSED' } })
+    own.reset = (tenantId: string) => void reset.push(tenantId)
+    return () => {
+      delete (own as Record<string, unknown>).getAllMetrics
+      delete (own as Record<string, unknown>).reset
+    }
+  })
+  const run = async (attemptFix: boolean) => {
+    const ctx: DoctorContext = { tenants: [], repo: new MockTenantRepository(), attemptFix }
+    return (await circuitBreakerCheck.run(ctx)) as DiagnosisIssue[]
+  }
+
+  test('an open circuit is reported without being touched, and reset under --fix', async ({
+    assert,
+  }) => {
+    const [reported, ...rest] = await run(false)
+    assert.equal(reported?.code, 'circuit_open')
+    assert.isEmpty(rest, 'a closed circuit was reported')
+    assert.isEmpty(reset, 'the circuit was reset with no --fix')
+
+    const [fixed] = await run(true)
+    assert.deepEqual(reset, ['t1'])
+    assert.equal(fixed?.meta?.fixed, true)
+  })
+
+  test('and with its descriptor gone it resets nothing and says why', async ({ assert }) => {
+    // The registry is what is varied, because the check's code is a constant and the refusal is
+    // about the table. The descriptor is put back in `finally`, since the map is module state.
+    const index = SAFE_FIX_BY_CODE as Map<string, (typeof SAFE_FIXES)[number]>
+    const descriptor = index.get('circuit_open')!
+    index.delete('circuit_open')
+    try {
+      const [issue] = await run(true)
+      assert.isEmpty(reset)
+      assert.equal(issue?.meta?.fixed, false)
+      assert.match(String(issue?.meta?.fixError), /no safe fix is registered for "circuit_open"/)
+    } finally {
+      index.set('circuit_open', descriptor)
     }
   })
 })

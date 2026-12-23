@@ -47,40 +47,23 @@ import type { TenantSchedule } from '../../../../../src/plugin/schedule.js'
  * spec can hydrate an instance and call the real `execute()`. With a booted ace kernel for the three
  * container reads there is no queue, no Redis and no PostgreSQL in this file.
  *
- * ## THE LOGGER SERVICE IS THE REAL OBSTACLE, AND IT IS NOT THE ONE ANY DOCUMENT NAMES
+ * ## THE LOGGER IS A BINDING LIKE THE OTHER THREE, and it was the obstacle until 2026-12-23
  *
- * All three `execute()` bodies open with `await jobLogger()`, whose whole content is
- * `await import('@adonisjs/core/services/logger')`. That module's top level is `await app.booted(h)`,
- * so in a process with no application it throws WHILE EVALUATING, and an ES module that throws while
- * evaluating is cached in that state for the life of the process: every later import re-throws the
- * same error, with a booted application or without one. Measured here on 2026-12-12 with a probe run
- * after `behavior_lifecycle_door.spec.ts`, whose unrecognised-status case fires `lazyLogger.warn`
- * with no app and poisons the module before any spec under `jobs/` runs. So these three jobs are
- * reachable alone and unreachable in a full suite, which is the trap this block removes. It is a
- * property of the RUNNER and not of the modules, so EGR-06 closing did not touch it.
+ * All three `execute()` bodies open with `await jobLogger()`, whose whole content used to be
+ * `await import('@adonisjs/core/services/logger')`. An ES module that throws while evaluating keeps
+ * throwing for the life of the process, so a spec that touched it with no application made these
+ * three jobs unreachable in a full suite and reachable alone. `jobLogger` asks the container now, so
+ * each case binds the capture beside the repository and the hooks, and `job_logger.spec.ts` holds
+ * the states that import had.
  *
- * ## AND THE MODULE'S `logger` HAS TO BE NULLISH EVERYWHERE EXCEPT INSIDE THESE GROUPS
+ * ## ONE LINE OF THE OLD ARRANGEMENT STAYS, AND IT IS FOR OTHER FILES
  *
- * The state cannot simply be repaired, because two consumers of that one binding want opposite
- * things and both are right. `HookRegistry.#logAfterFailure` calls `logger.error(...)` inside a try
- * and falls back to `console.error`, and `lifecycle_hook_bound.spec.ts`'s three F26 cases read that
- * fallback, so they need the call to THROW. Every `(await lazyLogger())?.error(...)` site, five of
- * them in `tenant_scheduler_service.ts` alone, needs it NOT to throw, and what makes those safe
- * today is that the optional chain short-circuits on a nullish logger. An object satisfies neither,
- * so `undefined` is the only state the rest of this suite can run in, and a spec that left a working
- * logger behind it would take three cases in another file down with it. Measured, not reasoned: the
- * first version of this file did exactly that and the suite went from five failures to eight.
- *
- * So the warm-up below CAPTURES the module's boot handler instead of satisfying it. `app.booted(h)`
- * resolves immediately whether or not the app is booted, and the handler it was given is
- * `async () => { logger = await app.container.make('logger') }`, reading the live global `app`. With
- * a stand-in whose `booted` only stores the handler, the module evaluates cleanly and its `logger`
- * stays `undefined`, which is observationally identical to the poisoned state for every consumer
- * above: both leave `lazyLogger()` nullish and both make `logger.error(...)` throw. Holding the
- * handler then makes the binding REVERSIBLE: each case here calls it against a container that hands
- * out the capture, and its teardown calls it against one that hands out `undefined`. Japa imports
- * every spec file before it runs any test, which was measured rather than assumed, so the warm-up
- * runs before the first poisoner.
+ * Other modules still import that service, and what it answers is fixed for the process by whoever
+ * imports it first. `HookRegistry.#logAfterFailure` falls back to `console.error` when the logger is
+ * nullish, and `lifecycle_hook_bound.spec.ts`'s three F26 cases read that fallback, so a booted kernel
+ * here must not be the first importer: it would leave a working logger behind and take those three
+ * down. The warm-up below imports it against an application that never boots, which leaves it
+ * `undefined`. Japa imports every spec file before it runs any test, so this lands first.
  */
 
 /** One line a job asked the logger to write, in the order pino takes its arguments. */
@@ -128,29 +111,10 @@ const capture = {
   child: () => capture,
 }
 
-/** The one cast the swap needs: a container that answers one key with one value. */
-const containerYielding = (value: unknown): ApplicationService =>
-  ({ container: { make: async () => value } }) as unknown as ApplicationService
-
-/** The handler `services/logger.js` hands to `app.booted` as it evaluates, held so it can be re-run. */
-let assignLogger: (() => Promise<void>) | undefined
-
 const appBeforeWarmUp = app as ApplicationService | undefined
-setApp({
-  booted: async (handler: () => Promise<void>) => {
-    assignLogger = handler
-  },
-} as unknown as ApplicationService)
+setApp({ booted: async () => {} } as unknown as ApplicationService)
 const loggerService = await import('@adonisjs/core/services/logger')
 setApp(appBeforeWarmUp as ApplicationService)
-
-/** Point the module's `logger` at `value` by re-running the handler it registered. */
-async function swapLogger(value: unknown): Promise<void> {
-  const before = app as ApplicationService | undefined
-  setApp(containerYielding(value))
-  await assignLogger?.()
-  setApp(before as ApplicationService)
-}
 
 /** What a spec binds for one case: the repository the job resolves and the hooks it runs. */
 interface JobWorld {
@@ -162,6 +126,7 @@ interface JobWorld {
 async function bootFor(world: JobWorld): Promise<Kernel> {
   return makeAceKernel({
     bind: (kernel) => {
+      kernel.app.container.bindValue('logger', capture as never)
       kernel.app.container.bindValue(TENANT_REPOSITORY, world.repo)
       kernel.app.container.bindValue(HookRegistry, world.hooks)
       if (world.scheduler !== undefined) {
@@ -231,12 +196,9 @@ const errorOf = async (run: Promise<unknown>): Promise<unknown> =>
     (error: unknown) => error
   )
 
-/** Arm the capture for one case and put the binding back however the case ends. */
-function loggerPerCase(): () => Promise<void> {
+/** Forget the previous case's lines, or a case could find one it did not write. */
+function forgetLines(): void {
   lines.length = 0
-  return async () => {
-    await swapLogger(undefined)
-  }
 }
 
 /**
@@ -264,10 +226,7 @@ test.group('the two provisioning jobs route through DIFFERENT lifecycle doors', 
       setApp(appBeforeGroup as ApplicationService)
     }
   })
-  group.each.setup(async () => {
-    await swapLogger(capture)
-    return loggerPerCase()
-  })
+  group.each.setup(() => forgetLines())
   group.teardown(() => disposeAceKernels())
 
   test('the SAME tenant is refused by the install runner and admitted by the uninstall runner', async ({
@@ -407,10 +366,7 @@ test.group('the failure arm of each job reports the tenant it was carrying', (gr
     appBeforeGroup = app as ApplicationService | undefined
     return () => setApp(appBeforeGroup as ApplicationService)
   })
-  group.each.setup(async () => {
-    await swapLogger(capture)
-    return loggerPerCase()
-  })
+  group.each.setup(() => forgetLines())
   group.teardown(() => disposeAceKernels())
 
   test('install reports the payload tenant and the error message, and does not throw', async ({
@@ -494,10 +450,7 @@ test.group(
       appBeforeGroup = app as ApplicationService | undefined
       return () => setApp(appBeforeGroup as ApplicationService)
     })
-    group.each.setup(async () => {
-      await swapLogger(capture)
-      return loggerPerCase()
-    })
+    group.each.setup(() => forgetLines())
     group.teardown(() => disposeAceKernels())
 
     test('a registered schedule is ticked and the counts are reported', async ({ assert }) => {
@@ -555,26 +508,24 @@ test.group(
   }
 )
 
-test.group('the logger swap this file rests on is itself held', (group) => {
-  group.each.setup(async () => {
-    await swapLogger(capture)
-    return loggerPerCase()
-  })
+test.group('and nothing here leaves a working logger behind for another file', (group) => {
+  group.teardown(() => disposeAceKernels())
 
-  test('the module resolves, hands out the capture while armed, and nothing once put back', async ({
+  test('the framework service is still undefined after a job ran under a booted kernel', async ({
     assert,
   }) => {
-    // Without this case the whole file is one import away from being green over a logger nobody
-    // reads, and the FIRST half is the one that cost three failures in another spec: a swap that
-    // left a working logger behind would take `lifecycle_hook_bound.spec.ts`'s F26 cases down,
-    // because those read a fallback that only runs when `logger.error` throws. So the restored state
-    // is asserted here rather than trusted.
-    assert.strictEqual(loggerService.default as unknown, capture)
-
-    await swapLogger(undefined)
-    assert.isUndefined(loggerService.default as unknown)
-
-    await swapLogger(capture)
-    assert.strictEqual(loggerService.default as unknown, capture)
+    // The one line of module state this file is responsible for. It is asserted after a job has run,
+    // with a kernel booted and a logger bound, which is when a first import would have latched it.
+    const before = app as ApplicationService | undefined
+    try {
+      await bootFor({ repo: new MockTenantRepository(), hooks: new HookRegistry() })
+      await hydrate(new InstallTenant(), { tenantId: 't' }, 'lasagna.InstallTenant').failed(
+        new Error('any')
+      )
+      assert.isTrue(logged('Failed to install tenant'), 'the job never reached its logger')
+      assert.isUndefined(loggerService.default as unknown)
+    } finally {
+      setApp(before as ApplicationService)
+    }
   })
 })

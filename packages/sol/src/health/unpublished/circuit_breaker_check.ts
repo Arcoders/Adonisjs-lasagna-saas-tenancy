@@ -1,6 +1,7 @@
 import { breaker } from '../../observability/breaker.js'
 import { auditCliAction } from '../../commands/audit_cli_action.js'
 import { lazyLogger } from '../../observability/unpublished/lazy_logger.js'
+import { envelopeRefusal } from './safe_fix_registry.js'
 import type { DoctorCheck, DiagnosisIssue } from '../types.js'
 
 /**
@@ -36,6 +37,11 @@ const circuitBreakerCheck: DoctorCheck = {
     if (ctx.attemptFix && issues.length > 0) {
       for (const issue of issues) {
         if (!issue.tenantId) continue
+        const refusal = envelopeRefusal(issue.code, 'circuit')
+        if (refusal !== null) {
+          issue.meta = { ...(issue.meta ?? {}), fixed: false, fixError: refusal }
+          continue
+        }
         try {
           breaker.reset(issue.tenantId)
           issue.meta = { ...(issue.meta ?? {}), fixed: true }

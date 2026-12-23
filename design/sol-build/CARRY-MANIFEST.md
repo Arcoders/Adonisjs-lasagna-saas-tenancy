@@ -129,7 +129,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/tenant_vector_provision.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_vector_provision.ts` | unpublished | carried |  | wave 10 |
 | `src/commands/tenant_webhooks_encrypt_secrets.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/commands/tenant_webhooks_retry.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
-| `src/concurrency.ts` | internal, 2 entries import it | `packages/sol/src/sdk/unpublished/bounded_batch.ts` | unpublished | carried |  |  |
+| `src/concurrency.ts` | internal, 2 entries import it | `packages/sol/src/sdk/unpublished/bounded_batch.ts` | unpublished | carried |  | wave 10 |
 | `src/config.ts` | `.`, `./config` | `packages/sol/src/config.ts` | `.` | rewritten | old-name | wave 4 |
 | `src/config_defaults.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_defaults.ts` | unpublished | carried |  | wave 3 |
 | `src/config_store.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_store.ts` | unpublished | rewritten | old-name | wave 10 |
@@ -308,12 +308,12 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/compliance/index.ts` | `.`, `./services` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |  |
 | `src/services/compliance/types.ts` | `.`, `./services` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |  |
 | `src/services/cross_domain_redirect_service.ts` | `.`, `./services` | `@adonisjs-lasagna/branding` | unpublished | departs |  |  |
-| `src/services/doctor/apply_fix.ts` | internal, 3 entries import it | `packages/sol/src/health/unpublished/apply_fix.ts` | unpublished | carried |  |  |
+| `src/services/doctor/apply_fix.ts` | internal, 3 entries import it | `packages/sol/src/health/unpublished/apply_fix.ts` | unpublished | carried |  | wave 10 |
 | `src/services/doctor/checks/circuit_breaker_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/circuit_breaker_check.ts` | unpublished | carried |  | wave 6 |
 | `src/services/doctor/checks/connection_pool_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/connection_pool_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/failed_tenants_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/failed_tenants_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/index.ts` | `.`, `./services` | `packages/sol/src/health/built_in_checks.ts` | `/health` | rewritten | imports-departing, re-exports | wave 4 |
-| `src/services/doctor/checks/long_running_queries_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/long_running_queries_check.ts` | unpublished | carried |  |  |
+| `src/services/doctor/checks/long_running_queries_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/long_running_queries_check.ts` | unpublished | carried |  | wave 10 |
 | `src/services/doctor/checks/membership_gate_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/membership_gate_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/metrics_freshness_check.ts` | `.`, `./services` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
 | `src/services/doctor/checks/migration_drift_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/migration_drift_check.ts` | unpublished | carried |  | wave 8 |
@@ -328,7 +328,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/doctor/doctor_service.ts` | `.`, `./services` | `packages/sol/src/health/doctor_service.ts` | `/health` | carried |  | wave 9 |
 | `src/services/doctor/health_lattice.ts` | orphan, nothing reaches it | `packages/sol/src/health/unpublished/health_lattice.ts` | unpublished | carried |  |  |
 | `src/services/doctor/index.ts` | `.`, `./services` |  | unpublished | dropped |  |  |
-| `src/services/doctor/safe_fix_registry.ts` | orphan, nothing reaches it | `packages/sol/src/health/unpublished/safe_fix_registry.ts` | unpublished | carried |  |  |
+| `src/services/doctor/safe_fix_registry.ts` | orphan, nothing reaches it | `packages/sol/src/health/unpublished/safe_fix_registry.ts` | unpublished | carried |  | wave 10 |
 | `src/services/doctor/tenant_ledger_reconcile.ts` | internal, 3 entries import it | `packages/sol/src/health/unpublished/tenant_ledger_reconcile.ts` | unpublished | carried |  | wave 9 |
 | `src/services/doctor/tenant_state_matrix.ts` | orphan, nothing reaches it | `packages/sol/src/health/unpublished/tenant_state_matrix.ts` | unpublished | carried |  | wave 3 |
 | `src/services/doctor/types.ts` | `.`, `./services` | `packages/sol/src/health/types.ts` | `/health` | carried |  | wave 9 |

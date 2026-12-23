@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { test } from '@japa/runner'
 import type Configure from '@adonisjs/core/commands/configure'
 import { isSafeRelativePath, readSatelliteManifest } from '../../../../src/sdk/manifest.js'
@@ -86,26 +90,76 @@ test.group('manifest paths | the segment check, in both directions', () => {
     assert.isFalse(isSafeRelativePath('a/b/..'))
   })
 
-  test('A URL SCHEME IS ADMITTED AND THAT IS A LIMIT, recorded with its consequence', ({
+  test('WHAT import() WOULD FOLLOW OUT OF THE PACKAGE IS REFUSED, and node is asked which that is', async ({
     assert,
   }) => {
-    // THIS CASE PINS A DEFECT RATHER THAN A GUARANTEE, and it is here so that the repair is a
-    // deliberate deletion of a line with a comment attached rather than a surprise.
+    // This case pinned the hole until 2026-12-23: three schemes were admitted, and the reader's own
+    // comment said the validation stopped "a crafted manifest" from pointing the host's import
+    // outside the package. The three were not all of it. `import()` reads a specifier with the URL
+    // parser, which drops tabs and newlines, trims the ends and decodes an escaped dot, so seven more
+    // spellings got out than anybody had written down.
     //
-    // `manifest.ts` says above the `provider` / `commands` loop that the validation stops "a crafted
-    // manifest can't point the host's provider import outside the package". A `file:` URL is
-    // outside the package, is not absolute by this check's reading (it does not begin with a slash
-    // or a drive letter), carries no parent segment, and is a specifier Node's dynamic `import()`
-    // resolves. A `data:` URL is worse in kind, since it carries the code itself. So the claim is
-    // false as written, and what actually bounds it is that an attacker who can publish the package
-    // can already run code at install and at boot: the escape buys them the ability to have the
-    // HOST import a path they choose, which is a smaller step than it reads.
-    //
-    // It is left alone rather than repaired because this body is carried and an edit here owes a
-    // ledger row that only the main session may write.
-    assert.isTrue(isSafeRelativePath('file:///C:/outside/evil.js'))
-    assert.isTrue(isSafeRelativePath('data:text/javascript,console.log(1)'))
-    assert.isTrue(isSafeRelativePath('http://example.test/evil.js'))
+    // So the corpus is not trusted to be an attack because it looks like one. Each entry is IMPORTED
+    // first, from a package on disk, and has to reach the file outside it. An entry node refuses is
+    // reported here rather than counted, or this would be a list of strings that were never a threat.
+    const host = mkdtempSync(join(tmpdir(), 'sol-manifest-'))
+    try {
+      mkdirSync(join(host, 'node_modules/pkg/sub'), { recursive: true })
+      writeFileSync(join(host, 'node_modules/pkg/package.json'), '{"name":"pkg","type":"module"}')
+      writeFileSync(join(host, 'outside.mjs'), 'export default "ESCAPED"')
+      writeFileSync(join(host, 'host.mjs'), 'export const load = (s) => import(s)')
+      const { load } = (await import(pathToFileURL(join(host, 'host.mjs')).href)) as {
+        load: (specifier: string) => Promise<{ default: unknown }>
+      }
+      const outside = pathToFileURL(join(host, 'outside.mjs')).href
+      const escapes = [
+        outside,
+        outside.replace('file', 'FILE'),
+        outside.replace('file', 'fi\tle'),
+        outside.replace('file', 'fi\nle'),
+        ` ${outside}`,
+        'data:text/javascript,export default "ESCAPED"',
+        'pkg/../../outside.mjs',
+        'pkg/%2e%2e/%2e%2e/outside.mjs',
+        'pkg/%2E%2E/%2E%2E/outside.mjs',
+        'pkg/.%2E/%2e./outside.mjs',
+        'pkg/.\t./..\n/outside.mjs',
+      ]
+      for (const specifier of escapes) {
+        const reached = await load(specifier).then(
+          (m) => m.default,
+          (error: unknown) => String(error)
+        )
+        const shown = JSON.stringify(specifier)
+        assert.equal(reached, 'ESCAPED', `${shown} is not an escape, so refusing it proves nothing`)
+        assert.isFalse(
+          isSafeRelativePath(specifier),
+          `${shown} leaves the package and was admitted`
+        )
+      }
+    } finally {
+      rmSync(host, { recursive: true, force: true })
+    }
+  })
+
+  test('a scheme node would not follow is refused too, and an escaped name that is not a dot is not', ({
+    assert,
+  }) => {
+    // `import()` refuses `http:` today behind a flag it has had before, and `node:` reaches a builtin
+    // rather than a file, so neither can stand in the list above and both are still not a path.
+    for (const p of ['http://example.test/evil.js', 'https:', 'node:fs', 'C:relative.js']) {
+      assert.isFalse(isSafeRelativePath(p), `${p} was admitted`)
+    }
+    // The three specifiers this repository's own satellites declare, and an escape that is not a dot.
+    for (const p of [
+      '@adonisjs-lasagna/metrics/provider',
+      '@adonisjs-lasagna/compliance/commands',
+      'stubs/migrations',
+      'build/with%20space/provider.js',
+      'build/a:b/provider.js',
+    ]) {
+      assert.isTrue(isSafeRelativePath(p), `${p} was refused`)
+    }
   })
 })
 

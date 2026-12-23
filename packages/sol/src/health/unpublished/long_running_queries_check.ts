@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { getConfig } from '../../config.js'
-import type { DoctorCheck, DiagnosisIssue } from '../types.js'
+import type { DoctorCheck, DiagnosisIssue, DoctorInconclusive } from '../types.js'
 
 const DEFAULT_WARN_SECONDS = 30
 const DEFAULT_ERROR_SECONDS = 120
@@ -57,6 +57,12 @@ export function buildLongQueryIssue(
   }
 }
 
+/** The error's own code when it is code-shaped, and `unknown` otherwise. Never its message. */
+function errorCode(error: unknown): string {
+  const code = (error as { code?: unknown } | null | undefined)?.code
+  return typeof code === 'string' && /^[A-Z0-9_]{1,64}$/.test(code) ? code : 'unknown'
+}
+
 const lazyDb = () => import('@adonisjs/lucid/services/db').then((m) => m.default).catch(() => null)
 
 /**
@@ -65,15 +71,25 @@ const lazyDb = () => import('@adonisjs/lucid/services/db').then((m) => m.default
  * threshold, returning one diagnosis issue per offending backend. Raw SQL text is replaced
  * with a non-reversible fingerprint by default and only emitted into the issue meta when
  * the `doctor.includeQueryText` opt-in is set, keeping cross-tenant secrets out of the
- * HTTP-exposed health report. Reports its own issues when Lucid is unavailable or the
- * activity view cannot be read.
+ * HTTP-exposed health report. Reports its own issue when Lucid is unavailable, and answers
+ * `could-not-check` when the central connection or the activity view cannot be read.
+ *
+ * F72, AND BOTH ARMS BELOW WERE IT. `db.connection(name)` throws when no connection is registered
+ * under that name, and the arm that caught it returned `[]`, which is how this check says it looked
+ * at every backend and none was slow. So a misspelled `centralConnectionName` printed a clean line.
+ * The second arm was the same fold one severity up: a refused read of `pg_stat_activity` came back
+ * as an `info` issue, and an `info` leaves the run at `ok` with an exit code of 0. HLT-02 gave the
+ * doctor a word for "I could not look", and it keeps the run off `ok`.
+ *
+ * The reason names the error's CODE and never its message, which is `replica_lag_check.ts`'s rule: a
+ * driver's connect error can carry a DSN, and this text reaches `--json` and `/health/report`.
  */
 const longRunningQueriesCheck: DoctorCheck = {
   name: 'long_running_queries',
   description:
     'Surfaces PostgreSQL backends with `state=active` whose query duration exceeds the configured threshold.',
 
-  async run(_ctx): Promise<DiagnosisIssue[]> {
+  async run(_ctx): Promise<DiagnosisIssue[] | DoctorInconclusive> {
     const db = await lazyDb()
     if (!db) {
       return [
@@ -95,8 +111,13 @@ const longRunningQueriesCheck: DoctorCheck = {
     let conn
     try {
       conn = db.connection(cfg.centralConnectionName)
-    } catch {
-      return []
+    } catch (error) {
+      return {
+        outcome: 'could-not-check',
+        why:
+          `the central connection "${cfg.centralConnectionName}" could not be opened ` +
+          `(code: ${errorCode(error)}), so no backend was inspected`,
+      }
     }
 
     const issues: DiagnosisIssue[] = []
@@ -129,12 +150,13 @@ const longRunningQueriesCheck: DoctorCheck = {
       for (const row of rows) {
         issues.push(buildLongQueryIssue(row, errorSec, includeQueryText))
       }
-    } catch (error: any) {
-      issues.push({
-        code: 'pg_stat_activity_unreadable',
-        severity: 'info',
-        message: `Could not read pg_stat_activity: ${error?.message ?? 'unknown'}`,
-      })
+    } catch (error) {
+      return {
+        outcome: 'could-not-check',
+        why:
+          `pg_stat_activity could not be read on "${cfg.centralConnectionName}" ` +
+          `(code: ${errorCode(error)}), so no backend was inspected`,
+      }
     }
 
     return issues

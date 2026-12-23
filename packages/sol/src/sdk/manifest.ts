@@ -307,15 +307,29 @@ function cleanStringArray(value: unknown): string[] | undefined {
 
 /**
  * A relative path is "safe" when it does not escape the package root: not
- * absolute, no `..` segment, no leading drive letter / UNC. Rejecting these
- * stops a crafted manifest from making `configure` read or copy files from
+ * absolute, no `..` segment, no leading drive letter / UNC, no URL scheme. Rejecting
+ * these stops a crafted manifest from making `configure` read or copy files from
  * outside the satellite package.
+ *
+ * IT IS JUDGED AS A URL AS WELL AS A PATH, because `provider` and `commands` are handed to
+ * `import()` and that reads them with the WHATWG URL parser. **Observed** on Node 24.15.0, each of
+ * these was admitted here and imported a file outside the package: `file:///...`, `data:...`, a scheme
+ * with a tab inside it or a space in front, and a parent segment spelled `%2e%2e`, `.%2E` or with a tab
+ * between its dots, since the parser trims the ends, drops tabs and newlines and decodes an escaped
+ * dot. So a control character is refused outright, a dot is read decoded, and what counts as a scheme
+ * is the parser's own answer. An encoded slash needs no rule, because node refuses that one.
+ *
+ * WHAT IT DOES NOT SAY is whose package a bare specifier names. `other-package/provider` is relative
+ * to nothing and passes, and it reaches only a package the host has already installed.
  */
 export function isSafeRelativePath(p: string): boolean {
   if (typeof p !== 'string' || p.length === 0) return false
+  if (/\p{Cc}/u.test(p)) return false
   if (p.startsWith('/') || p.startsWith('\\')) return false
-  if (/^[a-zA-Z]:/.test(p)) return false // Windows drive
-  const segments = p.split(/[\\/]/)
+  // A drive letter and a URL scheme are the same prefix to the parser, and `http:` with no host is
+  // one it refuses to parse, so the spelling is tested beside its answer.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(p) || URL.canParse(p)) return false
+  const segments = p.replace(/%2e/gi, '.').split(/[\\/]/)
   return !segments.includes('..')
 }
 

@@ -14,13 +14,32 @@ export interface BoundedBatchOptions<I> {
    * but only after the in-flight slice has fully settled (no dangling rejections).
    */
   continueOnError: boolean
-  /** Stable key for an item, carried on both results and errors for correlation. */
+  /**
+   * Stable key for an item, carried on both results and errors for correlation.
+   *
+   * Read once per item and BEFORE any worker runs. An item it throws for cannot be named, so neither
+   * its result nor its error could be told apart from another item's, and the whole call is refused
+   * with nothing done.
+   */
   keyOf: (item: I) => string
 }
 
 export interface BoundedBatchResult<O> {
   results: Array<{ key: string; value: O }>
   errors: Array<{ key: string; error: Error }>
+}
+
+/** One item's key, or a refusal that says which item had none. */
+function keyFor<I>(item: I, index: number, keyOf: (item: I) => string): string {
+  try {
+    return keyOf(item)
+  } catch (error) {
+    throw new Error(
+      `The item at index ${index} has no key, so nothing in this batch was run: ` +
+        `${error instanceof Error ? error.message : String(error)}`,
+      { cause: error }
+    )
+  }
 }
 
 export async function boundedBatch<I, O>(
@@ -32,13 +51,18 @@ export async function boundedBatch<I, O>(
   const results: Array<{ key: string; value: O }> = []
   const errors: Array<{ key: string; error: Error }> = []
 
-  for (let i = 0; i < items.length; i += width) {
-    const slice = items.slice(i, i + width)
-    // allSettled so the whole slice resolves before we inspect. That guarantees no
-    // unhandled rejection escapes even when we're about to throw.
-    const settled = await Promise.allSettled(
-      slice.map(async (item) => {
-        const key = opts.keyOf(item)
+  // EVERY KEY FIRST. The mapper used to read `keyOf` outside its own `try`, so a throwing key
+  // rejected it and landed in a branch whose comment called itself unreachable, which filed the
+  // failure under the literal key `unknown`: a value a real `keyOf` may also return. Reading them all
+  // here leaves the mapper with nothing outside its `try`, so it cannot reject and the branch is gone.
+  const keyed = items.map((item, index) => ({ item, key: keyFor(item, index, opts.keyOf) }))
+
+  for (let i = 0; i < keyed.length; i += width) {
+    const slice = keyed.slice(i, i + width)
+    // The mapper catches, so `all` waits for the whole slice exactly as `allSettled` would. That is
+    // what guarantees no worker is still in flight, and no rejection dangles, when we throw below.
+    const settled = await Promise.all(
+      slice.map(async ({ item, key }) => {
         try {
           // `await` normalizes a synchronous throw in `worker` into a rejection too.
           const value = await worker(item)
@@ -49,16 +73,7 @@ export async function boundedBatch<I, O>(
       })
     )
 
-    for (const outcome of settled) {
-      // The mapper always resolves (it catches), so this is always 'fulfilled';
-      // the defensive `rejected` branch keeps us safe if that ever changes.
-      const r = outcome.status === 'fulfilled' ? outcome.value : null
-      if (!r) {
-        const error = (outcome as PromiseRejectedResult).reason as Error
-        if (!opts.continueOnError) throw error
-        errors.push({ key: 'unknown', error })
-        continue
-      }
+    for (const r of settled) {
       if (r.ok) {
         results.push({ key: r.key, value: r.value })
       } else {

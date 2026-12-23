@@ -115,6 +115,8 @@ export interface BreakerSeams {
   getRedis?: () => Promise<any>
   /** The connectivity probe for one tenant. */
   buildProbe?: (tenantId: string) => () => Promise<void>
+  /** Lucid's database service, or null when it cannot be imported in this process. */
+  getDb?: () => Promise<Awaited<ReturnType<typeof lazyDb>>>
   /** Resolves opossum's constructor, or null when the peer is not installed. */
   loadLibrary?: () => Promise<typeof OpossumCircuitBreaker | null>
   /**
@@ -344,6 +346,7 @@ class OpossumBreaker implements TenantBreaker {
   readonly #markers = new Map<string, number>()
   readonly #now: () => number
   readonly #getRedis: () => Promise<any>
+  readonly #getDb: () => Promise<Awaited<ReturnType<typeof lazyDb>>>
   readonly #buildProbe: (tenantId: string) => () => Promise<void>
   readonly #loadLibrary: () => Promise<typeof OpossumCircuitBreaker | null>
   readonly #probeTimeoutMs: number
@@ -355,6 +358,7 @@ class OpossumBreaker implements TenantBreaker {
   constructor(seams: BreakerSeams = {}) {
     this.#now = seams.now ?? (() => Date.now())
     this.#getRedis = seams.getRedis ?? lazyRedis
+    this.#getDb = seams.getDb ?? lazyDb
     this.#buildProbe = seams.buildProbe ?? ((tenantId) => this.#defaultProbe(tenantId))
     this.#loadLibrary = seams.loadLibrary ?? loadOpossum
     this.#probeTimeoutMs = seams.probeTimeoutMs ?? PROBE_TIMEOUT_MS
@@ -367,11 +371,23 @@ class OpossumBreaker implements TenantBreaker {
    * It resolves the connection name from the active isolation driver rather than hardcoding
    * `${prefix}${tenantId}`: `database-pg` matches that shape, but `rowscope-pg` shares one central
    * connection, so the hardcoded name would not exist and every probe would fail.
+   *
+   * A PROBE THAT COULD NOT LOOK IS A FAILED PROBE. With no `@adonisjs/lucid` to ask, this returned,
+   * and a returned probe is how a circuit learns that a tenant's database answered. So the breaker
+   * counted successes against a database nobody had contacted and could never trip, which is F72's
+   * fold on the request path. It throws, the guard answers a 503 naming the dependency, and repeated
+   * failures open the circuit. `@adonisjs/lucid` is a required peer, so no supported host loses a
+   * request over it that the first query would not have lost anyway.
    */
   #defaultProbe(tenantId: string): () => Promise<void> {
     return async () => {
-      const db = await lazyDb()
-      if (!db) return
+      const db = await this.#getDb()
+      if (!db) {
+        throw new Error(
+          `TenantBreaker: tenant "${tenantId}" could not be probed because ` +
+            `@adonisjs/lucid is not available in this process`
+        )
+      }
       const { getActiveDriver } = await import('../isolation/active_driver.js')
       const driver = await getActiveDriver()
       await db.connection(driver.connectionName(tenantId)).rawQuery('SELECT 1')

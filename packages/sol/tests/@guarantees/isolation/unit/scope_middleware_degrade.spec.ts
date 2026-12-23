@@ -307,7 +307,9 @@ test.group(
  *
  * The child fakes the app service through `setApp`, which `@adonisjs/core/services/app` exports and
  * documents for exactly this, binds `TENANT_REPOSITORY` to a repository the arm controls, injects an
- * isolation driver through the published test seam and seeds the tenancy singletons. It reports a
+ * isolation driver through the published test seam and seeds the tenancy singletons. It also answers
+ * for the breaker, because this tier has no tenant database to probe and a probe that cannot look is a
+ * refusal: without that line the healthy arm is a 503, which is the right answer here. It reports a
  * JSON object, so each arm below is its own named case and a red says which arm moved.
  */
 interface ChildArm {
@@ -338,6 +340,8 @@ function childScript(): string {
     `const TenantLogContext = (await import(${url('../../../../src/observability/tenant_log_context.ts')})).default`,
     `const BootstrapperRegistry = (await import(${url('../../../../src/scope/bootstrapper_registry.ts')})).default`,
     `const { tenancy } = await import(${url('../../../../src/tenancy.ts')})`,
+    `const { breaker } = await import(${url('../../../../src/observability/breaker.ts')})`,
+    `breaker.run = async () => {}`,
     `const Universal = (await import(${url('../../../../src/middleware/unpublished/universal_middleware.ts')})).default`,
     `const { TENANT_REPOSITORY } = await import(${url('../../../../src/types/contracts.ts')})`,
     `const TID = ${JSON.stringify(TENANT_ID)}`,
