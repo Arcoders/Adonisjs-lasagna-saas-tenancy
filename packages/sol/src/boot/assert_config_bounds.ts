@@ -18,7 +18,7 @@ import { NUMERIC_CONFIG_FIELDS } from './numeric_config_fields.js'
  * can be unit-tested without booting an Ignitor, matching `validate_driver_choice`.
  */
 /** Read a dotted config path (e.g. `impersonation.secret`), null-safe at each hop. */
-function readConfigPath(config: MultitenancyConfig, path: string): unknown {
+export function readConfigPath(config: MultitenancyConfig, path: string): unknown {
   return path
     .split('.')
     .reduce<unknown>(

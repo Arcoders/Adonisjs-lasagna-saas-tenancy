@@ -41,9 +41,29 @@ export const CONFIG_DEFAULTS = {
     volumeThreshold: 5,
     maxTrackedCircuits: 5_000,
   },
+  // The required values sol can choose for a host that wrote none. Which required values are on
+  // this side, and which ones the boot refuses instead, is decided in one table:
+  // `unpublished/required_config_leaves.ts`.
+  //
+  // `ignorePaths` is empty because that is the closed answer: no path skips the tenant guard. The
+  // header name and the queue prefix are the ones `multitenancy.stub` writes, so a host that deletes
+  // either line keeps matching the same requests and reading the same queues.
+  tenantHeaderKey: 'x-tenant-id',
+  ignorePaths: [],
+  schemaCacheTtl: 300,
+  maintenanceSchedule: {
+    backupHour: 2,
+    migrateAllHour: 3,
+  },
+  cache: {
+    ttl: 300,
+  },
   // The dispatch-handle LRU: its own cap, and an idle-grace window that mirrors
   // the connection LRU's (hence the shared constant).
   queue: {
+    tenantQueuePrefix: 'tenant_queue_',
+    defaultConcurrency: 1,
+    attempts: 3,
     maxOpenQueues: 100,
     queueIdleGraceMs: DEFAULT_EVICTION_GRACE_MS,
   },
@@ -89,6 +109,11 @@ export const CONFIG_DEFAULTS = {
  * untouched EXCEPT `resolver.cache`, whose numeric tunables are filled when — and
  * only when — the host set the cache block, so an unconfigured cache stays absent
  * (feature off).
+ *
+ * THE `cache` BLOCK IS FILLED BUT NEVER INVENTED, for a different reason. Its `redis` endpoint is a
+ * value the boot refuses to go without, and a `{ ttl }` made up here would hand the cache adapter a
+ * block with no endpoint in it, which the Redis client reads as localhost. An absent block stays
+ * absent, so a caller that skipped the boot gate fails instead of reaching the wrong server.
  */
 export function resolveConfig(config: MultitenancyConfig): ResolvedMultitenancyConfig {
   // Per-field `??` (not spread-defaults-first) so the merge matches the old read
@@ -102,9 +127,20 @@ export function resolveConfig(config: MultitenancyConfig): ResolvedMultitenancyC
   const q = config.queue
   const iso = config.isolation
   const scope = config.scope
+  const schedule = config.maintenanceSchedule
 
   const resolved: MultitenancyConfig = {
     ...config,
+    tenantHeaderKey: config.tenantHeaderKey ?? CONFIG_DEFAULTS.tenantHeaderKey,
+    // A copy, because the store freezes what it is handed and the default is shared.
+    ignorePaths: config.ignorePaths ?? [...CONFIG_DEFAULTS.ignorePaths],
+    schemaCacheTtl: config.schemaCacheTtl ?? CONFIG_DEFAULTS.schemaCacheTtl,
+    maintenanceSchedule: {
+      ...schedule,
+      backupHour: schedule?.backupHour ?? CONFIG_DEFAULTS.maintenanceSchedule.backupHour,
+      migrateAllHour:
+        schedule?.migrateAllHour ?? CONFIG_DEFAULTS.maintenanceSchedule.migrateAllHour,
+    },
     circuitBreaker: {
       ...cb,
       threshold: cb?.threshold ?? CONFIG_DEFAULTS.circuitBreaker.threshold,
@@ -117,6 +153,9 @@ export function resolveConfig(config: MultitenancyConfig): ResolvedMultitenancyC
     },
     queue: {
       ...q,
+      tenantQueuePrefix: q?.tenantQueuePrefix ?? CONFIG_DEFAULTS.queue.tenantQueuePrefix,
+      defaultConcurrency: q?.defaultConcurrency ?? CONFIG_DEFAULTS.queue.defaultConcurrency,
+      attempts: q?.attempts ?? CONFIG_DEFAULTS.queue.attempts,
       maxOpenQueues: q?.maxOpenQueues ?? CONFIG_DEFAULTS.queue.maxOpenQueues,
       queueIdleGraceMs: q?.queueIdleGraceMs ?? CONFIG_DEFAULTS.queue.queueIdleGraceMs,
     },
@@ -135,6 +174,10 @@ export function resolveConfig(config: MultitenancyConfig): ResolvedMultitenancyC
       ...scope,
       horizonMs: scope?.horizonMs ?? CONFIG_DEFAULTS.scope.horizonMs,
     },
+  }
+
+  if (config.cache) {
+    resolved.cache = { ...config.cache, ttl: config.cache.ttl ?? CONFIG_DEFAULTS.cache.ttl }
   }
 
   const cache = config.resolver?.cache

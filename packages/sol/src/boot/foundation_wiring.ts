@@ -4,6 +4,7 @@ import { assertConfigVocabularies } from './assert_config_vocabularies.js'
 import type { MultitenancyConfig } from '../types/config.js'
 import type { InstallerContext, ProviderInstaller } from './installer.js'
 import { assertAdvisoryOwnersDisjoint } from '../sdk/advisory_lock_key.js'
+import { absentRequiredValues } from './unpublished/required_config_leaves.js'
 
 /**
  * Asserts the shape that the rest of the package treats as load-bearing.
@@ -12,6 +13,10 @@ import { assertAdvisoryOwnersDisjoint } from '../sdk/advisory_lock_key.js'
  * leaving them to surface as opaque "undefined" reads at request time.
  * `assertConfigBounds` relies on this having run: it proves the required
  * fields exist and the strategy is known, then bounds catches the next tier.
+ *
+ * It checked five of the twelve values it has to and threw at the first, so a host missing three
+ * learned about them one deploy at a time. The list is derived from the published type now, by
+ * `required_config_leaves.ts`, and the refusal names every absent value at once.
  */
 function assertConfigShape(
   config: MultitenancyConfig | undefined
@@ -23,17 +28,15 @@ function assertConfigShape(
     )
   }
 
-  const required = [
-    'backofficeConnectionName',
-    'centralConnectionName',
-    'tenantConnectionNamePrefix',
-    'tenantSchemaPrefix',
-    'resolverStrategy',
-  ] as const
-  for (const key of required) {
-    if (!config[key]) {
-      throw new Error(`multitenancy.${key} is required but missing or empty.`)
-    }
+  const absent = absentRequiredValues(config)
+  if (absent.length > 0) {
+    throw new Error(
+      `multitenancy config is missing ${absent.length} required value(s): ` +
+        `${absent.map((path) => `multitenancy.${path}`).join(', ')}. Each one names where tenant ` +
+        'data lives, how a request is matched to a tenant, or which server to reach, so there is no ' +
+        'safe default. Set them in `config/multitenancy.ts`, and check that any environment ' +
+        'variable they read is defined.'
+    )
   }
 
   const knownStrategies = ['subdomain', 'header', 'path', 'domain-or-subdomain', 'request-data']
