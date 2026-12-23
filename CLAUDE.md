@@ -167,15 +167,17 @@ is `export {}` and a sourcemap comment. With them in the denominator the ceiling
 statements and 99.06 functions**, so the floor of 100 the user decided not to move was a gate nobody
 could ever satisfy. They are excluded by exact path now and `scripts/check-coverage-denominator.mjs`
 is the **146th** guard, holding the list in both directions over every package carrying a
-`.c8rc.json`. The reading after that repair and the `tenant:doctor` cases is **80.04 statements,
-73.56 functions and 82.72 branches**, every remaining uncovered line reachable. **A PATH RULE WOULD
-HAVE BEEN WRONG IN BOTH DIRECTIONS and that is why the subject is derived**: seven files in
-`src/types/` DO emit code and six of the modules that emit nothing live outside that directory. The
-derivation reads a real PROGRAM, because `ts.transpileModule` per file answered zero, having no type
-information with which to elide an import used only as a type. **And deriving the package set found
-two defects in the AI satellite**, which is the argument for deriving it: `packages/ai/.c8rc.json`
-excluded `src/config/define_config.ts`, a module that emits code, and excluded the pattern
-`src/types/**` over a directory the AI rebuild's wave 1 deleted.
+`.c8rc.json`. **Since 2026-12-23 a published entry whose every statement is a re-export leaves
+too**, by the user's decision of 2026-12-13 and derived from each package's own `exports` map:
+seventeen in sol and two in `ai`. The reading after that repair and the `tenant:doctor` cases is
+**80.04 statements, 73.56 functions and 82.72 branches**, every remaining uncovered line reachable.
+**A PATH RULE WOULD HAVE BEEN WRONG IN BOTH DIRECTIONS and that is why the subject is derived**:
+seven files in `src/types/` DO emit code and six of the modules that emit nothing live outside that
+directory. The derivation reads a real PROGRAM, because `ts.transpileModule` per file answered zero,
+having no type information with which to elide an import used only as a type. **And deriving the
+package set found two defects in the AI satellite**, which is the argument for deriving it:
+`packages/ai/.c8rc.json` excluded `src/config/define_config.ts`, a module that emits code, and
+excluded the pattern `src/types/**` over a directory the AI rebuild's wave 1 deleted.
 
 **THREE THINGS THAT PASS MEASURED ABOUT THE INSTRUMENTS, and the first is the cadence itself.** An
 entry point CI uses that the cadence does not run is a hole, and this is what it cost: the sixth
@@ -205,13 +207,13 @@ now and the ledger holds 334 rows. And `check-ai-module-collisions.mjs` went red
 read generated output as source. Its skip set is derived from git's own ignore answer now, and the
 generated tree was still on disk when the repair was watched going green over it.
 
-**AND ONE DEFECT IS MEASURED, OPEN AND NOT REPAIRED, because it is in a carried body.** The AI
-satellite's suite has ONE failure through its coverage entry and none through `npm test`, which is
-why nothing has ever seen it: `iban-mod97 keeps a running remainder rather than re-folding per
-candidate` asserts a ratio between two timings, and V8's per-block counting penalises a tight
-character loop far more than the reference shape it is compared against. Nothing reads that suite's
-failures by name, since the floor reader wraps sol alone. The repair owes a row in
-`design/ai-rebuild/ai-wave-edits.json` and a run of the AI carry gate.
+**AND THE DEFECT THIS PARAGRAPH CARRIED AS OPEN IS CLOSED, 2026-12-23, under a cause it had wrong.**
+The AI satellite's `iban-mod97 keeps a running remainder rather than re-folding per candidate`
+asserted a ratio between two timings, and this file said it failed through the coverage entry and
+never through `npm test`. It failed through both as soon as the machine was loaded: a ratio of two
+clocks is still two clocks. It counts folds now, one per character, and the discarded shape has to
+break the same bound. Nothing reads that suite's failures by name, since the floor reader wraps sol
+alone, and that half is still open.
 
 **AND THE CADENCE NOW RUNS EVERY SELF-TEST, WHICH IS WHERE 2026-12-11'S FINDINGS CAME FROM.** The
 sentence "nothing in the cadence runs a guard's own `--self-test`" is closed in both of its halves,

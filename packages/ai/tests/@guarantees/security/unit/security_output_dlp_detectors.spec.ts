@@ -213,15 +213,21 @@ test.group('security: a hostile stream cannot turn a detector into blocking CPU'
    * stream, with the window re-scanning the overlap on top, that measured as most
    * of a second of blocking event-loop time for an answer that found nothing.
    *
-   * The guard below compares the shipped scan against a reference implementation
-   * of the DISCARDED shape, in the same process on the same input. That is
-   * deliberately not a wall-clock budget: an absolute millisecond number is a
-   * flake on a loaded CI box and tells a reader nothing about what went wrong.
-   * The reference is here to be slower on purpose, and the assertion is simply
-   * that going back to it would be a regression.
+   * The guard below counts FOLDS, which is the work itself, and holds the scan to
+   * one per character it looks at. It compared two timings until 2026-12-23, on the
+   * argument that a ratio in one process is not a wall-clock budget. A ratio of two
+   * clocks is still two clocks: it failed under load and under per-block coverage
+   * counting, on a detector that had not changed. A count has no load to depend on.
+   *
+   * A fold reads its character through `charCodeAt`, so that is what is counted. A
+   * detector that folded some other way would count zero, which is why zero fails
+   * too, and the DISCARDED shape is counted beside it to show the bound separates
+   * the two.
    */
-  const HOSTILE_IBAN = 'AB12 '.repeat(3_200)
-  const ROUNDS = 20
+  const CANDIDATES = 3_200
+  const HOSTILE_IBAN = 'AB12 '.repeat(CANDIDATES)
+  /** The longest IBAN, and therefore the most characters one candidate can hold. */
+  const MAX_IBAN_CHARS = 34
 
   /** The discarded shape: re-fold the whole candidate from scratch at each test point. */
   function referenceScan(text: string): number {
@@ -263,11 +269,20 @@ test.group('security: a hostile stream cannot turn a detector into blocking CPU'
     return found
   }
 
-  function time(work: () => void): number {
-    work()
-    const started = performance.now()
-    for (let i = 0; i < ROUNDS; i += 1) work()
-    return performance.now() - started
+  /** How many characters `work` folds. Synchronous, so nothing else can run inside the count. */
+  function foldsDuring(work: () => void): number {
+    const original = String.prototype.charCodeAt
+    let folds = 0
+    String.prototype.charCodeAt = function counted(this: string, index: number): number {
+      folds += 1
+      return original.call(this, index)
+    }
+    try {
+      work()
+    } finally {
+      String.prototype.charCodeAt = original
+    }
+    return folds
   }
 
   test('iban-mod97 keeps a running remainder rather than re-folding per candidate', ({
@@ -279,13 +294,24 @@ test.group('security: a hostile stream cannot turn a detector into blocking CPU'
       'tenant-1',
       createDlpStats()
     )
-    const shipped = time(() => void inspect({ overlap: '', fragment: HOSTILE_IBAN }))
-    const reference = time(() => void referenceScan(HOSTILE_IBAN))
-    assert.isBelow(
-      shipped * 2,
-      reference,
-      `the shipped scan (${shipped.toFixed(0)}ms) must stay materially cheaper than the ` +
-        `rebuild-per-length shape it replaced (${reference.toFixed(0)}ms)`
+    const shipped = foldsDuring(() => void inspect({ overlap: '', fragment: HOSTILE_IBAN }))
+    const discarded = foldsDuring(() => void referenceScan(HOSTILE_IBAN))
+    const oncePerCharacter = CANDIDATES * MAX_IBAN_CHARS
+
+    assert.isAbove(
+      shipped,
+      CANDIDATES,
+      'the count saw no folding, so the bound below holds nothing'
+    )
+    assert.isAtMost(
+      shipped,
+      oncePerCharacter,
+      `${shipped} folds over ${CANDIDATES} candidates: a character was folded more than once`
+    )
+    assert.isAbove(
+      discarded,
+      oncePerCharacter * 2,
+      'the rebuild-per-length shape passes the bound, so the bound tells nothing apart'
     )
   })
 

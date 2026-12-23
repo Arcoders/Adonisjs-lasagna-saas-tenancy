@@ -1012,7 +1012,10 @@ export const REGISTER = [
       'file at a time has no type information and cannot elide an import used only as a type, so ' +
       'every type-only module kept an import line and read as live. The two readings that did work ' +
       'disagreed on two rows, which is how the set came out right, and both disagreements were the ' +
-      'reader counting a comment as code. 16 self-test cases, the last of them the real tree, and ' +
+      'reader counting a comment as code. Since 2026-12-23 a published entry whose every statement ' +
+      "is a re-export leaves too, derived from the package's own `exports` map, by the user's " +
+      'decision that a spec importing seventeen barrels would buy the number and assert nothing. 28 ' +
+      'self-test cases, the last of them the real tree, and ' +
       'three plants against the real config, the one that matters being a type-only module that ' +
       'GAINS a `const` while staying excluded, which would leave real code outside the measurement ' +
       'for ever with every gate green. ITS FIRST RUN FOUND TWO DEFECTS IN THE AI SATELLITE, which is ' +

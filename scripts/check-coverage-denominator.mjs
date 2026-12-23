@@ -27,14 +27,31 @@
  * `models/scoped_model_query`, `plugin/capabilities`, `sdk/contract`), so the glob would have left
  * them in. The only honest subject is the compiler's answer, which is what this computes.
  *
+ * ## AND THE PUBLISHED ENTRIES THAT ONLY RE-EXPORT LEAVE TOO, by the user's decision of 2026-12-13
+ *
+ * Seventeen of sol's nineteen `exports` entries are barrels: every statement in them is an
+ * `export ... from`. They do emit runtime code, so they are not in the set above, and what they emit
+ * decides nothing. No spec here imports one, because a spec names the module it is about, so they
+ * read as uncovered, and the cheap repair is the wrong one: a case whose whole body is importing the
+ * seventeen takes them to a hundred per cent and asserts nothing. What a barrel can get wrong is
+ * held elsewhere and by name, the surface by the api-extractor goldens, a module no line reaches by
+ * `check-barrel-covers-modules.mjs` and an entry that throws on import by
+ * `check-entry-bare-import.mjs`.
+ *
+ * The set is DERIVED from each package's own `exports` map and from the emit, never listed. An entry
+ * that carries a statement of its own stays in: sol's `/commands` loader and its provider do, and a
+ * barrel that gains a `const` tomorrow is red here until its row goes. A barrel no entry publishes
+ * stays in as well, because the three gates above only hold the published ones.
+ *
  * ## WHAT IT HOLDS, IN BOTH DIRECTIONS, OVER EVERY PACKAGE THAT HAS A COVERAGE CONFIG
  *
- *   1. Every module the compiler emits with no runtime statement is excluded by its exact path.
+ *   1. Every module the compiler emits with no runtime statement is excluded by its exact path, and
+ *      so is every published entry that only re-exports.
  *      The direction that matters is this one's mirror: a type-only module that STARTS carrying
  *      runtime code while staying excluded would leave that code outside the measurement for ever,
  *      with every gate green, so rule 2 is the one to read.
- *   2. Every exact-path exclusion names a module that emits nothing. A module that gained a `const`
- *      is red here until somebody takes it out of the list.
+ *   2. Every exact-path exclusion names a module of one of those two kinds. A module that gained a
+ *      `const` is red here until somebody takes it out of the list.
  *   3. Any exclusion carrying a glob is one of four STRUCTURAL rows, held as an exact set. This is
  *      the rule that makes the other two worth something: without it a later `src/health/**` would
  *      take 2484 lines out of the denominator and rules 1 and 2 would never look at it, because
@@ -117,9 +134,37 @@ export function emitIsEmpty(text) {
 }
 
 /**
+ * Whether every statement of a module is an `export ... from`, and there is at least one.
+ *
+ * The empty module is NOT one, because it belongs to the other set and a module in both would hide
+ * which reason excluded it. A bare `import './x.js'` is not one either: it is there for what loading
+ * the module does, which is a behaviour somebody chose.
+ */
+export function onlyReExports(text) {
+  const file = ts.createSourceFile('emit.js', text, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
+  return (
+    file.statements.length > 0 &&
+    file.statements.every(
+      (statement) => ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined
+    )
+  )
+}
+
+/** The `src` modules an `exports` map publishes, by the path the build compiled each one from. */
+export function publishedModules(exportsMap) {
+  const modules = new Set()
+  for (const target of Object.values(exportsMap ?? {})) {
+    const file = typeof target === 'string' ? target : (target?.default ?? target?.import)
+    const match = /^\.\/build\/(src\/.+)\.js$/.exec(file ?? '')
+    if (match) modules.add(`${match[1]}.ts`)
+  }
+  return modules
+}
+
+/**
  * The compiler's own answer: a real program over the package's build config, emitted to memory with
- * comments removed. Returns the posix-relative paths, sorted, of every `src` module that emits no
- * runtime statement.
+ * comments removed. Returns, as sorted posix-relative paths, every `src` module that emits no runtime
+ * statement and every published entry whose emit is re-exports alone.
  */
 export function deriveNoEmit(pkgDir) {
   const configPath = join(pkgDir, 'tsconfig.build.json')
@@ -146,6 +191,9 @@ export function deriveNoEmit(pkgDir) {
   const base = toPosix(pkgDir)
   const outBase = toPosix(outDir)
   const dead = []
+  const entries = []
+  const manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'))
+  const published = publishedModules(manifest.exports)
   let modules = 0
   for (const sf of program.getSourceFiles()) {
     const rel = toPosix(sf.fileName).replace(`${base}/`, '')
@@ -158,12 +206,13 @@ export function deriveNoEmit(pkgDir) {
       )
     }
     if (emitIsEmpty(js)) dead.push(rel)
+    else if (published.has(rel) && onlyReExports(js)) entries.push(rel)
   }
-  return { modules, dead: dead.sort() }
+  return { modules, dead: dead.sort(), entries: entries.sort() }
 }
 
 /** The three rules, over data, so the self-test can plant each one without a tree. */
-export function judge(pkg, derived, exclude) {
+export function judge(pkg, derived, exclude, entries = []) {
   const violations = []
   const exact = exclude.filter((p) => !hasGlob(p))
   const globs = exclude.filter(hasGlob)
@@ -174,10 +223,16 @@ export function judge(pkg, derived, exclude) {
         `${pkg}: ${mod} compiles to no runtime statement, so no spec can ever cover it, and it is still in the denominator. Add it to the \`exclude\` list of ${pkg}/.c8rc.json`
       )
 
-  for (const row of exact)
-    if (!derived.includes(row))
+  for (const mod of entries)
+    if (!exact.includes(mod))
       violations.push(
-        `${pkg}/.c8rc.json excludes ${row} from coverage and that module DOES emit runtime code, so its statements are outside the measurement. Either it gained code and the row goes, or the row never belonged`
+        `${pkg}: ${mod} is a published entry whose every statement is a re-export, and it is still in the denominator. Add it to the \`exclude\` list of ${pkg}/.c8rc.json rather than covering it with a spec that imports it and asserts nothing`
+      )
+
+  for (const row of exact)
+    if (!derived.includes(row) && !entries.includes(row))
+      violations.push(
+        `${pkg}/.c8rc.json excludes ${row} from coverage and that module DOES emit runtime code of its own, so its statements are outside the measurement. Either it gained code and the row goes, or the row never belonged`
       )
 
   for (const row of globs)
@@ -217,16 +272,16 @@ function main() {
     const pkgDir = join(ROOT, pkg)
     const config = JSON.parse(readFileSync(join(pkgDir, '.c8rc.json'), 'utf8'))
     const exclude = config.exclude ?? []
-    const { modules, dead } = deriveNoEmit(pkgDir)
+    const { modules, dead, entries } = deriveNoEmit(pkgDir)
     if (modules === 0) {
       console.error(
         `check-coverage-denominator: REFUSING, the program for ${pkg} holds no src module, so the derivation answered over nothing`
       )
       process.exit(2)
     }
-    violations.push(...judge(pkg, dead, exclude))
+    violations.push(...judge(pkg, dead, exclude, entries))
     console.log(
-      `${pkg}: ${modules} src module(s), ${dead.length} emitting no runtime statement and excluded by name, ${exclude.filter(hasGlob).length} structural pattern(s)`
+      `${pkg}: ${modules} src module(s), ${dead.length} emitting no runtime statement and ${entries.length} published entr(ies) that only re-export, which leave by name, ${exclude.filter(hasGlob).length} structural pattern(s)`
     )
   }
 
@@ -289,6 +344,52 @@ function selfTest() {
   )
   check('an empty exclude list reports every derived module', judge('p', derived, []).length, 6)
 
+  const withEntry = [...clean, 'src/index.ts']
+  check('an excluded re-export entry passes', judge('p', derived, withEntry, ['src/index.ts']).length, 0)
+  check('a re-export entry still in the denominator is red', judge('p', derived, clean, ['src/index.ts']).length, 1)
+  check(
+    'an excluded entry that gained a statement of its own is red',
+    judge('p', derived, withEntry, []).length,
+    1
+  )
+
+  check('one re-export is a re-export entry', onlyReExports("export * from './x.js';\n"), true)
+  check(
+    'named and star re-exports together are one',
+    onlyReExports("export * from './x.js';\nexport { a, b as c } from './y.js';\n"),
+    true
+  )
+  check('an empty module is not one, since the other set owns it', onlyReExports('export {};\n'), false)
+  check('nothing at all is not one', onlyReExports(''), false)
+  check(
+    'a const beside the re-exports is code',
+    onlyReExports("export * from './x.js';\nexport const a = 1;\n"),
+    false
+  )
+  check(
+    'an import that is then exported by name is not a re-export',
+    onlyReExports("import { a } from './x.js';\nexport { a };\n"),
+    false
+  )
+  check(
+    'a side-effect import is a behaviour somebody chose',
+    onlyReExports("import './patch.js';\nexport * from './x.js';\n"),
+    false
+  )
+
+  const map = publishedModules({
+    '.': { types: './build/src/index.d.ts', default: './build/src/index.js' },
+    './jobs': './build/src/jobs/index.js',
+    './provider': { default: './build/providers/p.js' },
+    './package.json': './package.json',
+  })
+  check(
+    'the exports map answers src modules and neither a manifest nor a file outside src',
+    [...map].join(' '),
+    'src/index.ts src/jobs/index.ts'
+  )
+  check('a package with no exports map publishes nothing', publishedModules(undefined).size, 0)
+
   check('`export {};` alone is an empty emit', emitIsEmpty('export {};\n'), true)
   check(
     'a sourcemap comment does not make an emit non-empty',
@@ -310,14 +411,20 @@ function selfTest() {
   // a type-only module does not make this red.
   cases += 1
   const real = deriveNoEmit(join(ROOT, 'packages/sol'))
-  if (real.modules > 400 && real.dead.length > 0 && real.dead.every((p) => p.startsWith('src/'))) {
+  if (
+    real.modules > 400 &&
+    real.dead.length > 0 &&
+    real.dead.every((p) => p.startsWith('src/')) &&
+    real.entries.includes('src/index.ts') &&
+    !real.entries.includes('src/commands/main.ts')
+  ) {
     console.log(
-      `  ok    the real derivation over packages/sol answers ${real.modules} module(s) with ${real.dead.length} emitting nothing`
+      `  ok    the real derivation over packages/sol answers ${real.modules} module(s) with ${real.dead.length} emitting nothing and ${real.entries.length} entr(ies) that only re-export`
     )
   } else {
     failures += 1
     console.error(
-      `  FAIL  the real derivation over packages/sol: ${real.modules} module(s), ${real.dead.length} dead`
+      `  FAIL  the real derivation over packages/sol: ${real.modules} module(s), ${real.dead.length} dead, ${real.entries.length} re-export entr(ies)`
     )
   }
 

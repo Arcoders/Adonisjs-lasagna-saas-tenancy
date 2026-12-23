@@ -9,7 +9,9 @@
     "tests/**",
     "src/compliance/types.ts",
     "src/config/ai_embedding_contract.ts",
-    "src/config/ai_provider_contract.ts"
+    "src/config/ai_provider_contract.ts",
+    "src/boot/index.ts",
+    "src/testing/index.ts"
   ],
   "reporter": ["text-summary", "lcov"],
   "report-dir": "./coverage",
