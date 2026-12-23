@@ -43,19 +43,24 @@ jobs:
       # Each gate is named rather than globbed. A glob over `design/**/check-*.mjs` would silently
       # stop covering a gate the day somebody renames one, and it would run a generator's helper as
       # if it were a gate; the list is what a reviewer reads, in the same shape `CLAUDE.md` carries.
-      - name: Generators honour --check
+      #
+      # `check-generators-honour-check.mjs` is a design gate and is NOT here: it imports every module
+      # under `scripts/` to prove that none runs on import, and those import `typescript`. It runs in
+      # the job below, which has an install. Its self-test needs none and stays with the others.
+      - name: Generators, compared without writing
         run: |
           fail=0
           gate() { echo "--- $*"; node "$@" || fail=1; }
           gate design/ai-rebuild/build-coverage.mjs --check
           gate design/ai-rebuild/build-fixorder.mjs --check
           gate design/ai-rebuild/build-crosswalk.mjs --check
+          gate design/ai-rebuild/build-wave0-census.mjs --check
           gate design/sol-build/build-invariants.mjs --check
           gate design/sol-build/build-demand-coverage.mjs --check
           gate design/sol-build/build-crosswalk.mjs --check
           gate design/sol-build/build-bundle-impact.mjs --check
           gate design/sol-build/build-abi-partition.mjs --check
-          gate design/sol-build/check-generators-honour-check.mjs
+          gate design/sol-build/build-carry-manifest.mjs --check
           exit $fail
 
       # One `run:` block is one shell, so `set -e` makes the first red gate skip every gate below
@@ -64,6 +69,7 @@ jobs:
       # to build never ran at all. A reviewer reading one failure would have believed it was one
       # failure. Each gate now reports, and the step fails at the end with all of them visible.
       - name: Bundle gates
+        if: ${{ !cancelled() }}
         run: |
           fail=0
           gate() { echo "--- $*"; node "$@" || fail=1; }
@@ -81,19 +87,23 @@ jobs:
       # asserts the run goes red. A gate whose self-test stops passing is a gate that has stopped
       # being able to fail, which is worse than a red gate.
       - name: Gate self-tests
+        if: ${{ !cancelled() }}
         run: |
-          node design/sol-build/build-invariants.mjs --self-test
-          node design/sol-build/build-demand-coverage.mjs --self-test
-          node design/sol-build/build-abi-partition.mjs --self-test
-          node design/sol-build/check-crossrefs.mjs --self-test
-          node design/sol-build/check-invariant-ids.mjs --self-test
-          node design/sol-build/check-anchors.mjs --self-test
-          node design/sol-build/check-readme-counts.mjs --self-test
-          node design/sol-build/check-isthmus-pillar.mjs --self-test
-          node design/sol-build/check-record-closing-round.mjs --self-test
-          node design/sol-build/check-evidence-corpus.mjs --self-test
-          node design/sol-build/check-generators-honour-check.mjs --self-test
-          node design/check-inputs-adjudicated.mjs --self-test
+          fail=0
+          gate() { echo "--- $*"; node "$@" || fail=1; }
+          gate design/sol-build/build-invariants.mjs --self-test
+          gate design/sol-build/build-demand-coverage.mjs --self-test
+          gate design/sol-build/build-abi-partition.mjs --self-test
+          gate design/sol-build/check-crossrefs.mjs --self-test
+          gate design/sol-build/check-invariant-ids.mjs --self-test
+          gate design/sol-build/check-anchors.mjs --self-test
+          gate design/sol-build/check-readme-counts.mjs --self-test
+          gate design/sol-build/check-isthmus-pillar.mjs --self-test
+          gate design/sol-build/check-record-closing-round.mjs --self-test
+          gate design/sol-build/check-evidence-corpus.mjs --self-test
+          gate design/sol-build/check-generators-honour-check.mjs --self-test
+          gate design/check-inputs-adjudicated.mjs --self-test
+          exit $fail
 
   code:
     name: Build, suite, guards
@@ -149,20 +159,42 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/check.mjs --guard-self-tests
 
+      - name: Generators honour --check
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node design/sol-build/check-generators-honour-check.mjs
+
       - name: Unused dependencies
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run knip:deps
 
-      # THE COVERAGE FLOOR IS LAST AND IT IS EXPECTED TO FAIL TODAY, which is measured rather than
-      # assumed and is not silenced: this step still takes the job red.
-      #
+  # THE COVERAGE FLOOR HAS A JOB OF ITS OWN BECAUSE IT IS EXPECTED TO FAIL TODAY, which is measured
+  # rather than assumed and is not silenced: this job is red and so is the run. It was the last step of
+  # the job above until the first run of this workflow, where it made that job red on every push, so a
+  # guard that broke tomorrow would have changed nothing a reader could see. Two answers in one colour
+  # is what the separation removes, and the price is a second install and build.
+  coverage:
+    name: Coverage floor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build:all
+
       # `packages/sol/.c8rc.json` declares lines 100, functions 100, statements 100 and branches 94
       # with `all: true` over `src/**/*.ts`. The thresholds are a wave-1 artefact, set when `src`
       # held almost no code, and the carry brought 406 files under them; CI was this script's only
       # caller and CI had never run, because the repository had no remote, so nothing had measured
       # it until the floor reader was pointed at it. The maintainer's decision of 2026-12-11 is that
       # the floor does NOT move and the coverage rises to meet it, so this step stays here and stays
-      # red until it does.
+      # red until it does. The first run of this workflow, on 2026-12-23, read 86.88 statements.
       #
       # On 2026-12-12 the tree measured 79.60 statements, 73.30 functions and 82.83 branches, which
       # is a reading over a denominator the compiler agrees with: 18 modules compile to no runtime
@@ -175,6 +207,5 @@ jobs:
       # It runs through the same reader so the two failures can never be confused again: the reader
       # reports c8's own refusal as a coverage refusal and says in those words that it is not a
       # suite failure.
-      - name: Coverage floor (declared at 100, measured at 79.6; see the comment)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      - name: Coverage floor (declared at 100; see the comment)
         run: node scripts/check-sol-test-floor.mjs --script test:coverage
