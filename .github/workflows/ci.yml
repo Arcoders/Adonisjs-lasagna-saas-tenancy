@@ -12,10 +12,23 @@ name: CI
 # an instrument before there was a package; giving them their own job keeps that true and makes a
 # red gate legible without waiting for an install.
 
+# `sol` IS THE BRANCH THIS TREE LIVES ON IN THE PUBLIC REPOSITORY, and it is named here because
+# nothing else could dispatch this file there. The remote's `master` is the monorepo this one
+# replaces and the two share no commit, so GitHub refuses a pull request between them and the
+# `pull_request` trigger can never fire for it. The row leaves when `sol` becomes the default branch.
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, sol]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A second push to the same branch makes the run before it a reading of a tree nobody has any more.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   design:
@@ -86,7 +99,12 @@ jobs:
     name: Build, suite, guards
     runs-on: ubuntu-latest
     steps:
+      # THE WHOLE HISTORY, because three guards read it. `check-rename-only.mjs` diffs a closed range
+      # of two commits, and the two AI ledgers resolve the commit each `closedBy` names. The default
+      # checkout is one commit deep, where every one of those lookups fails over a correct tree.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
@@ -96,12 +114,19 @@ jobs:
         run: npm ci
 
       - name: Build
+        id: build
         run: npm run build:all
 
+      # EVERY STEP BELOW THE BUILD REPORTS ON ITS OWN, for the reason the design job's `gate()` gives
+      # one level down: a red step skips every step under it, and a reader of one failure believes it
+      # was one failure. The condition asks for the build and not for success, because without a build
+      # they would all be red over the same cause. The job is still red if any one of them is.
       - name: Typecheck
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run typecheck
 
       - name: Lint
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run lint
 
       # THE SUITE RUNS THROUGH THE FLOOR READER, which is the repair of 2026-12-10 and the reason
@@ -113,15 +138,19 @@ jobs:
       # `packages/sol/test-floor.json` in BOTH directions, so a sixth failure is still red and a
       # declared failure that stops failing is red too.
       - name: Suite floor, read by name
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/check-sol-test-floor.mjs
 
       - name: Guard register
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run check
 
       - name: Each guard's own self-test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/check.mjs --guard-self-tests
 
       - name: Unused dependencies
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run knip:deps
 
       # THE COVERAGE FLOOR IS LAST AND IT IS EXPECTED TO FAIL TODAY, which is measured rather than
@@ -130,7 +159,7 @@ jobs:
       # `packages/sol/.c8rc.json` declares lines 100, functions 100, statements 100 and branches 94
       # with `all: true` over `src/**/*.ts`. The thresholds are a wave-1 artefact, set when `src`
       # held almost no code, and the carry brought 406 files under them; CI was this script's only
-      # caller and CI has never run, because the repository has no remote, so nothing had measured
+      # caller and CI had never run, because the repository had no remote, so nothing had measured
       # it until the floor reader was pointed at it. The maintainer's decision of 2026-12-11 is that
       # the floor does NOT move and the coverage rises to meet it, so this step stays here and stays
       # red until it does.
@@ -147,4 +176,5 @@ jobs:
       # reports c8's own refusal as a coverage refusal and says in those words that it is not a
       # suite failure.
       - name: Coverage floor (declared at 100, measured at 79.6; see the comment)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/check-sol-test-floor.mjs --script test:coverage
