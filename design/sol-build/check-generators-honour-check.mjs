@@ -37,8 +37,21 @@
  * Run:    node design/sol-build/check-generators-honour-check.mjs
  * Test:   node design/sol-build/check-generators-honour-check.mjs --self-test
  */
-import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync, cpSync, statSync } from 'node:fs'
+import {
+  readFileSync,
+  writeFileSync,
+  existsSync,
+  readdirSync,
+  mkdirSync,
+  rmSync,
+  cpSync,
+  statSync,
+  lstatSync,
+  symlinkSync,
+  unlinkSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -212,7 +225,7 @@ export function modules(roots = [ROOT, 'scripts']) {
  * DOES anything.
  */
 export function importIsSilent(file, cwd) {
-  const url = 'file:///' + resolve(cwd, file).split('\\').join('/')
+  const url = pathToFileURL(resolve(cwd, file)).href
   const before = snapshot(cwd)
   let out = ''
   let code = 0
@@ -245,12 +258,40 @@ export function importIsSilent(file, cwd) {
  */
 function scratch(name) {
   const dir = join(tmpdir(), name)
-  rmSync(dir, { recursive: true, force: true })
+  discard(dir)
   mkdirSync(dir, { recursive: true })
   for (const r of [ROOT, 'scripts']) {
     if (existsSync(r)) cpSync(r, join(dir, r), { recursive: true })
   }
+  linkPackages(PACKAGES, dir)
   return dir
+}
+
+/** The packages this repository installed, which the modules under `scripts/` import. */
+const PACKAGES = 'node_modules'
+
+/**
+ * Give a scratch tree the packages the original has, as a link rather than a copy.
+ *
+ * WITHOUT IT THIS GATE WAS GREEN BY ACCIDENT, for as long as it has had a `scripts/` half. The copy
+ * lives under the system's temporary directory and carries no `node_modules`, so a module importing
+ * `typescript` resolved it by walking UP, and on the one machine that ran this the walk reached a
+ * package somebody had installed in the home directory. The first CI run had no such package, and
+ * reported most of `scripts/` as printing on import, which was their own resolution failure.
+ */
+function linkPackages(from, dir) {
+  if (existsSync(from)) symlinkSync(resolve(from), join(dir, 'node_modules'), 'junction')
+}
+
+/**
+ * Remove a scratch tree, and the link in it FIRST and by itself. A recursive delete that followed the
+ * link would empty the repository's own `node_modules`, and a failure to unlink throws before the
+ * recursive half is reached.
+ */
+function discard(dir) {
+  const link = join(dir, 'node_modules')
+  if (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(link)
+  rmSync(dir, { recursive: true, force: true })
 }
 
 /**
@@ -259,7 +300,7 @@ function scratch(name) {
  */
 function selfTest() {
   const dir = join(tmpdir(), 'sol-gen-check-selftest')
-  rmSync(dir, { recursive: true, force: true })
+  discard(dir)
   mkdirSync(join(dir, 'design', 'fixture'), { recursive: true })
   const bodies = {
     good: `if (process.argv.includes('--check')) { if (!existsSync(OUT) || readFileSync(OUT,'utf8') !== rendered) process.exit(1) } else { writeFileSync(OUT, rendered) }`,
@@ -334,9 +375,37 @@ function selfTest() {
     console.log(`  ${ok ? 'ok  ' : 'FAIL'}  import:${name.padEnd(15)} ${expectImport[name] ? 'violacion' : 'limpio'}: ${v[0] ? v[0].split(': ')[1] : 'limpio'}`)
   }
 
-  rmSync(dir, { recursive: true, force: true })
+  // The packages a scratch tree is given, over a package that exists nowhere else, so no directory
+  // above the temporary one can answer for the link the way one did until 2026-12-23.
+  const packages = join(tmpdir(), 'sol-gen-check-selftest-packages')
+  discard(packages)
+  const installed = join(packages, 'installed')
+  mkdirSync(join(installed, 'sol-gen-check-fixture'), { recursive: true })
+  writeFileSync(join(installed, 'sol-gen-check-fixture', 'package.json'), '{ "main": "index.js" }\n')
+  writeFileSync(join(installed, 'sol-gen-check-fixture', 'index.js'), 'module.exports = 1\n')
+  const importer = 'design/fixture/mod-imports-a-package.mjs'
+  writeFileSync(join(dir, importer), "import 'sol-gen-check-fixture'\n")
+  const unlinked = importIsSilent(importer, dir)
+  linkPackages(installed, dir)
+  const linked = importIsSilent(importer, dir)
+  discard(dir)
+  const packageCases = [
+    ['packages:unlinked', 'a module whose package the tree lacks is not silent', unlinked.length > 0],
+    ['packages:linked', 'and is silent once the tree is given the packages', linked.length === 0],
+    [
+      'packages:discard',
+      'and removing the tree leaves the packages it was linked to',
+      !existsSync(dir) && existsSync(join(installed, 'sol-gen-check-fixture', 'index.js')),
+    ],
+  ]
+  for (const [name, says, ok] of packageCases) {
+    if (!ok) failed++
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${name.padEnd(22)} ${says}`)
+  }
+  discard(packages)
+
   console.log(
-    `\ncasos: ${Object.keys(bodies).length + Object.keys(corpusBodies).length + 1 + Object.keys(imports).length}` +
+    `\ncasos: ${Object.keys(bodies).length + Object.keys(corpusBodies).length + 1 + Object.keys(imports).length + packageCases.length}` +
       `   fallos: ${failed}`
   )
   process.exit(failed ? 1 : 0)
@@ -355,6 +424,13 @@ if (import.meta.main === undefined) {
 }
 if (import.meta.main) {
   if (process.argv.includes('--self-test')) selfTest()
+
+  // Refused rather than judged, because without them every module importing one fails on import and
+  // the run would accuse a hundred modules of a defect that is this machine's missing install.
+  if (!existsSync(PACKAGES)) {
+    console.error('check-generators-honour-check: there is no node_modules here, and the modules under scripts/ import from it. Run npm ci first.')
+    process.exit(2)
+  }
 
   const dir = scratch('sol-gen-check-run')
   const scripts = generators()
@@ -378,7 +454,7 @@ if (import.meta.main) {
   const mods = modules()
   for (const m of mods) violations.push(...importIsSilent(m, dir))
 
-  rmSync(dir, { recursive: true, force: true })
+  discard(dir)
 
   console.log(
     `generadores: ${scripts.length}   con salida: ${outputs}   ` +
