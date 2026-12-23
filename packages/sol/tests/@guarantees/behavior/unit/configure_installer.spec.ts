@@ -88,6 +88,24 @@ interface InstallerOptions {
   confirm?: boolean
   /** Migration filenames the host already carries, which is what a re-install starts from. */
   existingMigrations?: string[]
+  /**
+   * What the stub renderer reads for its `${Date.now()}` prefix. The default is the real clock.
+   *
+   * IT EXISTS BECAUSE A PLANT SURVIVED, and the reasoning it refuted is worth more than the option.
+   * The publish-order cases first asserted that the sealed batch carries CONSECUTIVE stamps, on the
+   * argument that a real clock cannot deliver exactly one millisecond between every adjacent pair of
+   * a four-step plan. Measured on Windows, that is false and in the common direction: writing a file
+   * costs about a millisecond, so the UNSEALED loop produces consecutive stamps in publish order
+   * most of the time, and the whole witness went green over the defect it was written for. The
+   * guarantee is not that the stamps look a certain way. It is that **the order on disk does not
+   * depend on the clock**, and the only way to assert that is to control the clock.
+   *
+   * A frozen clock is the physical case rather than an invented one: it is what the real stubs
+   * produce whenever a batch renders inside one millisecond, which is what the 32 of 40 measured
+   * installs did. Under it, an unsealed batch ties on every file and Lucid breaks the tie
+   * alphabetically.
+   */
+  clock?: () => number
 }
 
 /** A throwaway host app, plus the recording command the installer is handed. */
@@ -142,7 +160,8 @@ function makeInstaller(options: InstallerOptions = {}) {
       rec.stubs.push({ stubsRoot, stubPath, data })
       if (!stubPath.endsWith('.stub') || !/migrations/.test(stubPath)) return undefined
       const name = stubMigrationName(basename(stubPath))
-      const stamp = name === 'create_tenants_table' ? '0000000000000' : String(Date.now())
+      const now = options.clock ?? Date.now
+      const stamp = name === 'create_tenants_table' ? '0000000000000' : String(now())
       const target = join(migrationsDir, `${stamp}_${name}.ts`)
       // The real codemod runs with `overwriteExisting = false`, so a destination that is already
       // there comes back `status: 'skipped'` and nothing is written. Modelled, because the
@@ -519,20 +538,76 @@ test.group('configure | the core install, which is what a host gets with no flag
     // order and `default_migration_plan.ts:74` says so in those words: the policies name functions
     // an earlier step creates, and the append route's grants name a table the first step creates.
     //
-    // WHAT THIS ASSERTS AND WHAT IT CANNOT. The assertion is on the CALL SEQUENCE, which is the
-    // installer's own decision and the thing a reordering of the loop would break. It is NOT on the
-    // filenames, and that is deliberate: the installer publishes this plan with no
-    // `snapshotMigrationDir` / `finalizeNewMigrations` pair around it, unlike the feature batch at
-    // `configure.ts:305-309`, so each file carries whatever `${Date.now()}` the stub rendered with
-    // and two steps in the same millisecond tie. Measured over forty bare installs, 32 left a
-    // directory whose sorted order is NOT the plan's. That is reported as a defect rather than
-    // asserted here, because an assertion on the filenames would be red on a healthy tree.
-    await install({ flags: { with: '' } }, ({ stubPaths, migrations }) => {
+    // THIS CASE USED TO SORT BOTH SIDES AND SAY WHY IT HAD TO, and that comment is the defect's own
+    // description: the installer published this plan with no `snapshotMigrationDir` /
+    // `finalizeNewMigrations` pair around it, unlike the feature batch at `configure.ts:305-309`, so
+    // every file carried whatever `${Date.now()}` its stub rendered with, the steps tied inside one
+    // millisecond, and Lucid broke the tie alphabetically. Measured over forty bare installs, 32
+    // left a directory whose sorted order is NOT the plan's. It was reported as a defect rather than
+    // asserted, because the assertion below would have been red on the shipped tree.
+    //
+    // The installer seals the plan now, so the two sides compare IN ORDER. What that is worth is
+    // readable off the alphabet: sorted by name the plan becomes `create_platform_plane_functions`,
+    // `create_platform_session_ledger`, `create_tenant_audit_logs_table`, `create_worm_ledger_table`,
+    // which runs ISO-13's functions FIRST, ahead of the two chain relations whose policies name them
+    // and ahead of the session ledger. `default_migration_plan.ts:85-90` says what that costs in the
+    // engine's own error codes: `42883` for a policy whose `USING` names a function that does not
+    // exist yet, and `42P01` on the first `ALTER TABLE` of a relation nobody has created. So the
+    // repair makes a claim in that module's docblock TRUE rather than adding a new one: it already
+    // said this array IS the execution order because `finalizeNewMigrations` seals it, and nothing
+    // sealed it.
+    // THE CLOCK IS FROZEN AND THAT IS THE WHOLE WITNESS. With it frozen the unsealed loop gives
+    // every plan file the same prefix, so the directory sorts by NAME, which is the state the 32
+    // installs were in. With the seal the order is the plan's whatever the clock says, and that
+    // independence is the guarantee. A first version of this case read the real clock and watched
+    // the stamps instead, and it passed with the seal deleted; see `InstallerOptions.clock`.
+    const FROZEN = 1_700_000_000_000
+    await install({ flags: { with: '' }, clock: () => FROZEN }, ({ stubPaths, migrations }) => {
       assert.isNotEmpty(DEFAULT_PLAN, 'the derived plan is empty, so this case tests nothing')
+      assert.isAbove(DEFAULT_PLAN.length, 1, 'a one-step plan has no order to get wrong')
       assert.deepEqual(migrationStubsAsked(stubPaths()), ['create_tenants_table', ...DEFAULT_PLAN])
       assert.deepEqual(
-        migrations().map(nameOf).sort(),
-        ['create_tenants_table', ...DEFAULT_PLAN].sort()
+        migrations().map(nameOf),
+        ['create_tenants_table', ...DEFAULT_PLAN],
+        'the order on disk, which is the only order `migration:run` reads, is not the plan order'
+      )
+      // And the alphabet is what it would have been, stated so the case carries its own control: if
+      // the plan ever becomes alphabetical this assertion fails and the one above stops meaning
+      // anything, which is a stale witness telling the truth about itself.
+      assert.notDeepEqual(
+        [...DEFAULT_PLAN],
+        [...DEFAULT_PLAN].sort(),
+        'the plan is in alphabetical order, so a tie would produce the right order by accident'
+      )
+    })
+  })
+
+  test('THE TENANTS PREFIX SURVIVES THE SEAL, WHICH IS WHY THE SNAPSHOT IS TAKEN WHERE IT IS', async ({
+    assert,
+  }) => {
+    // The other half of the same edit, and the one a snapshot taken one line too early breaks.
+    // `create_tenants_table` renders its own `0000000000000_` prefix and `--with=maintenance`
+    // publishes an ALTER against that table, so it must sort first for ever. `finalizeNewMigrations`
+    // re-stamps everything the batch emitted that is NOT in `before`, so the snapshot has to be
+    // taken AFTER the tenants publish. Taken before it, the tenants file joins the batch, gets
+    // `base + 0` like any other member, and the fixed prefix is gone.
+    const FROZEN = 1_700_000_000_000
+    await install({ flags: { with: '' }, clock: () => FROZEN }, ({ migrations }) => {
+      const files = migrations()
+      assert.strictEqual(
+        files[0],
+        '0000000000000_create_tenants_table.ts',
+        'the tenants migration lost its fixed zero prefix, so the seal re-stamped the snapshot'
+      )
+      const stamps = files.slice(1).map((f) => Number(f.replace(/_.*$/, '')))
+      assert.strictEqual(
+        new Set(stamps).size,
+        stamps.length,
+        'two plan migrations carry the same timestamp, which is the tie Lucid breaks alphabetically'
+      )
+      assert.isTrue(
+        stamps.every((s) => s > FROZEN - 1),
+        'the batch was stamped below the clock, so `base` did not clear the directory'
       )
     })
   })
@@ -568,6 +643,78 @@ test.group('configure | the core install, which is what a host gets with no flag
         )
       }
     })
+  })
+
+  test('TWO SATELLITES WHOSE SLUGS COLLIDE ARE BOTH REFUSED, BY NAME, AND NEITHER IS PUBLISHED', async ({
+    assert,
+  }) => {
+    // `migrationSlug` folds every run of non-alphanumerics to one underscore, so `@acme/data-sync`
+    // and `@acme/data_sync` are both `acme_data_sync`. That slug is what namespaces an emitted
+    // migration as `<ts>_<slug>__<stub>.ts` AND what `isStubPublished` matches, so the second of the
+    // two publishes into a namespace the first already occupies: its stub is read as already
+    // published, reported as skipped on the info channel, and its table is never created. From the
+    // inside the install looks exactly like a re-run, which is why nothing could notice.
+    //
+    // BOTH are refused rather than the second, because picking a winner by iteration order is a
+    // decision no operator asked for, and the message names both packages and the namespace. The
+    // refusal lives in the loop rather than in the slug for a measured reason carried where the code
+    // is: an injective slug would change the filename every existing install already carries, so the
+    // next `configure` would recognize none of them and republish every satellite migration on every
+    // host. The collision only matters when both packages are selected into one host, which is a
+    // question this loop can answer for free.
+    await install(
+      {
+        flags: { with: '@acme/data-sync,@acme/data_sync' },
+        satellites: [
+          satelliteFixture('@acme/data-sync', {}, ['create_sync_state_table.stub']),
+          satelliteFixture('@acme/data_sync', {}, ['create_sync_state_table.stub']),
+        ],
+      },
+      ({ messages, exitCodeOf, migrations, rec }) => {
+        const error = messages('error').find((m) => m.includes('acme_data_sync'))
+        assert.isString(error, 'the collision was not reported at all')
+        assert.include(error!, '@acme/data-sync')
+        assert.include(error!, '@acme/data_sync')
+        assert.strictEqual(exitCodeOf(), 1, 'a refused pair reported a successful install')
+        // The strongest half: NEITHER satellite reached the host. Asserting only that one migration
+        // is absent would be true of the shipped behaviour too, where the second was skipped.
+        assert.isEmpty(
+          migrations().filter((f) => f.includes('acme_data_sync')),
+          'a colliding satellite published a migration anyway'
+        )
+        assert.isEmpty(
+          rec.rc.filter((entry) => entry.providers.some((p) => p.includes('data'))),
+          'a refused satellite was still registered in adonisrc.ts'
+        )
+      }
+    )
+  })
+
+  test('TWO SATELLITES WHOSE SLUGS DIFFER ARE BOTH PUBLISHED, which is what makes the refusal narrow', async ({
+    assert,
+  }) => {
+    // The control beside the case above. Without it the refusal could be "refuse whenever two
+    // satellites are selected" and the assertions up there would all still hold.
+    await install(
+      {
+        flags: { with: '@acme/data-sync,@acme/other-thing' },
+        satellites: [
+          satelliteFixture('@acme/data-sync', {}, ['create_sync_state_table.stub']),
+          satelliteFixture('@acme/other-thing', {}, ['create_other_table.stub']),
+        ],
+      },
+      ({ exitCodeOf, migrations }) => {
+        assert.isUndefined(exitCodeOf(), 'two distinct satellites were refused')
+        assert.lengthOf(
+          migrations().filter((f) => f.includes('acme_data_sync')),
+          1
+        )
+        assert.lengthOf(
+          migrations().filter((f) => f.includes('acme_other_thing')),
+          1
+        )
+      }
+    )
   })
 
   test('TWO BUNDLE STUBS ARE IN THE DEFAULT PLAN, so asking for them publishes nothing new', async ({
@@ -687,19 +834,25 @@ test.group('configure --with | what the operator asked for, and what they are to
     // known list is asserted to be IN it, because a message that says a name is unknown without
     // saying what is known leaves the reader to guess.
     //
-    // THE EXIT CODE IS MEASURED AND RECORDED HERE RATHER THAN ASSERTED. A run whose every requested
-    // feature was unknown exits ZERO, because nothing between `configure.ts:176` and the return at
-    // `:290` writes `exitCode`, while the four external-satellite refusals do. So
-    // `configure --with=audt` is a successful install that published nothing the operator asked for,
-    // and a CI pipeline reading the exit code cannot tell it from `--with=audit`. Reported, not
-    // repaired. What is asserted is the part a repair cannot remove: the token reaches the operator.
-    await install({ flags: { with: 'audt,alsonope' } }, ({ messages, stubPaths }) => {
+    // AND THE EXIT CODE IS ASSERTED NOW, which it was not: this case carried a paragraph measuring
+    // that a run whose every requested feature was unknown exited ZERO, because nothing between
+    // `configure.ts:176` and the return at `:290` wrote `exitCode` while the four external-satellite
+    // refusals did. `configure --with=audt` was a successful install that published nothing the
+    // operator asked for, and a CI pipeline reading the exit code could not tell it from
+    // `--with=audit`. The warning is still a warning and the recognized features are still
+    // published, which is what a non-zero code beside published output means: a partial run.
+    await install({ flags: { with: 'audt,alsonope' } }, ({ messages, stubPaths, exitCodeOf }) => {
       const warning = messages('warning').find((m) => m.includes('unknown feature'))
       assert.isString(warning, 'an unknown feature was skipped in silence')
       assert.include(warning!, 'audt')
       assert.include(warning!, 'alsonope')
       for (const known of KNOWN_FEATURES) assert.include(warning!, known)
       assert.deepEqual(migrationStubsAsked(stubPaths()), ['create_tenants_table', ...DEFAULT_PLAN])
+      assert.strictEqual(
+        exitCodeOf(),
+        1,
+        'a run that published none of the features it was asked for reported success'
+      )
     })
   })
 
@@ -725,7 +878,7 @@ test.group('configure --with | what the operator asked for, and what they are to
     // `--with=billing` was a core feature before billing left for its own package, so the token is a
     // thing hosts have in their scripts. Reported as unknown it reads as a removed feature; reported
     // this way it reads as a package to install, which is what it is.
-    await install({ flags: { with: 'billing' } }, ({ messages }) => {
+    await install({ flags: { with: 'billing' } }, ({ messages, exitCodeOf }) => {
       const warning = messages('warning').find((m) => m.includes('billing'))
       assert.isString(warning, 'a legacy alias was reported as nothing at all')
       assert.include(warning!, '@adonisjs-lasagna/billing')
@@ -734,6 +887,14 @@ test.group('configure --with | what the operator asked for, and what they are to
         messages('warning').join('\n'),
         'unknown feature',
         'a known legacy alias was also reported as unknown'
+      )
+      // The recipe is friendlier than "unknown feature" and the RUN is still one that published
+      // nothing the operator asked for, so it reports the same failure. The two arms were split in
+      // the message and shared an exit code of zero, which made the friendlier one the quieter one.
+      assert.strictEqual(
+        exitCodeOf(),
+        1,
+        'a feature that now ships as a package nobody installed reported a successful install'
       )
     })
   })

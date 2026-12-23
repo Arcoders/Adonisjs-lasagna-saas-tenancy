@@ -271,14 +271,14 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/sdk/brands.ts` | `./plugin` | `packages/sol/src/sdk/brands.ts` | `/sdk` | rewritten | forced-export, published-up |  |
 | `src/sdk/builders.ts` | `./plugin` | `packages/sol/src/plugin/builders.ts` | `/plugin` | rewritten | seam-types | wave 5 |
 | `src/sdk/capabilities.ts` | `./plugin` | `packages/sol/src/plugin/capabilities.ts` | `/plugin` | carried |  | wave 7 |
-| `src/sdk/configure_kit.ts` | `./sdk` | `packages/sol/src/sdk/configure_kit.ts` | `/sdk` | rewritten | old-name, abi-rigor, exports-shape |  |
+| `src/sdk/configure_kit.ts` | `./sdk` | `packages/sol/src/sdk/configure_kit.ts` | `/sdk` | rewritten | old-name, abi-rigor, exports-shape | wave 10 |
 | `src/sdk/contract.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/contract.ts` | `/sdk` | rewritten | doc-comment, published-up |  |
 | `src/sdk/contract_version.ts` | `./sdk` | `packages/sol/src/sdk/contract_version.ts` | `/sdk` | rewritten | doc-comment, abi-rigor |  |
 | `src/sdk/define_plugin.ts` | `./plugin` | `packages/sol/src/plugin/define_plugin.ts` | `/plugin` | rewritten | facade-type | wave 5 |
 | `src/sdk/dependencies.ts` | `./sdk` | `packages/sol/src/sdk/unpublished/dependencies.ts` | unpublished | rewritten | abi-rigor |  |
 | `src/sdk/guard_audit.ts` | `./sdk` | `packages/sol/src/sdk/guard_audit.ts` | `/sdk` | carried |  |  |
 | `src/sdk/index.ts` | `./sdk` |  | unpublished | dropped |  |  |
-| `src/sdk/manifest.ts` | `./sdk` | `packages/sol/src/sdk/manifest.ts` | `/sdk` | rewritten | abi-rigor |  |
+| `src/sdk/manifest.ts` | `./sdk` | `packages/sol/src/sdk/manifest.ts` | `/sdk` | rewritten | abi-rigor | wave 10 |
 | `src/sdk/plugin.ts` | `./plugin` |  | unpublished | dropped |  |  |
 | `src/sdk/plugin_api_version.ts` | `./plugin` | `packages/sol/src/plugin/plugin_api_version.ts` | `/plugin` | rewritten | doc-comment |  |
 | `src/sdk/plugin_env.ts` | internal, 4 entries import it | `packages/sol/src/plugin/unpublished/plugin_env.ts` | unpublished | carried |  |  |

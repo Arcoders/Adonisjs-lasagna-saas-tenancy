@@ -19,12 +19,11 @@ import {
  * sandboxed. Every one of those is attacker-controlled data if the attacker can get a package into
  * the host's dependency tree, so the reader's job is to refuse rather than to repair.
  *
- * The posture everywhere here is drop-the-field-and-warn rather than fail-the-manifest, which is a
- * decision with a cost and the cost is visible in the last group: a field dropped for being the
- * wrong TYPE leaves the manifest looking exactly like one that never declared it, and for
- * `nativeAddons` that is the difference between an install that demands an acknowledgement and one
- * that does not ask. The warning is the entire control there, so these specs assert the warning and
- * not only the dropped value.
+ * The posture for a path or a convenience is drop-the-field-and-warn, because the install can go on
+ * without it. FOR THE TWO CONSENT FIELDS IT IS REFUSE-THE-MANIFEST, and until 2026-12-23 it was not:
+ * a field dropped for being unreadable leaves the manifest looking exactly like one that never
+ * declared it, so `configure` had nothing to ask about and installed the package without asking. Six
+ * cases in this package asserted that drop, and their own comments described the hole.
  */
 
 const manifestOf = (lasagnaSatellite: unknown, warns: string[] = []) => ({
@@ -238,7 +237,7 @@ test.group('manifest paths | a relocation alias cannot leave its own directory',
   })
 })
 
-test.group('manifest consent | only canonical, recognised permissions reach the operator', () => {
+test.group('manifest consent | permissions are read whole or the package is not installed', () => {
   test('the wire form the manifest keeps is the CANONICAL one, not the one declared', ({
     assert,
   }) => {
@@ -254,50 +253,54 @@ test.group('manifest consent | only canonical, recognised permissions reach the 
     assert.isEmpty(warns)
   })
 
-  test('A HOSTILE MODEL IDENTIFIER DROPS THE WHOLE PERMISSION rather than being trimmed', ({
+  test('A HOSTILE MODEL IDENTIFIER REFUSES THE MANIFEST rather than being trimmed', ({
     assert,
   }) => {
     // The sharp edge: `data_change:` carries a list, and a reader that filtered the list would
     // accept `data_change:users,users; drop table x` as a grant over `users` and show the operator
-    // a shortened, reassuring line. The parser invalidates the entry instead, so what is shown is
-    // nothing and what is recorded is a warning naming the string as declared.
+    // a shortened, reassuring line. The parser invalidates the entry, and an entry nobody can be
+    // asked about refuses the package, with a warning naming the string as declared.
     const { manifest, warns } = manifestOf({
       name: 'sat',
       permissions: ['data_change:users,drop table x'],
     })
-    assert.notProperty(manifest, 'permissions')
+    assert.isNull(manifest)
     assert.lengthOf(warns, 1)
     assert.include(warns[0]!, 'drop table x')
   })
 
-  test('an unrecognised capability string never reaches the manifest', ({ assert }) => {
+  test('ONE UNRECOGNISED CAPABILITY REFUSES THE MANIFEST, even beside one that is fine', ({
+    assert,
+  }) => {
     // `describePluginPermissions` passes a string it does not recognise through verbatim to the
     // consent prompt, by design, for forward compatibility with a newer core. That is only safe
-    // because the manifest reader has already dropped everything the vocabulary does not contain:
-    // otherwise a satellite would write its own line into the operator's consent screen.
+    // because no such string gets past the manifest reader: otherwise a satellite would write its own
+    // line into the operator's consent screen. Keeping `scheduler` and dropping the other two, which
+    // is what this reader did, asks the operator to consent to less than the package declares.
     const { manifest, warns } = manifestOf({
       name: 'sat',
       permissions: ['filesystem:write', 'root', 'scheduler'],
     })
-    assert.deepEqual(manifest?.permissions, ['scheduler'])
+    assert.isNull(manifest)
     assert.lengthOf(warns, 2)
     for (const w of warns) assert.include(w, 'is not a recognized permission')
   })
 
-  test('a `data_change` with no models is meaningless and is dropped', ({ assert }) => {
+  test('a `data_change` with no models is meaningless and refuses the manifest', ({ assert }) => {
     const { manifest, warns } = manifestOf({
       name: 'sat',
       permissions: ['data_change:', 'data_change: , '],
     })
-    assert.notProperty(manifest, 'permissions')
+    assert.isNull(manifest)
     assert.lengthOf(warns, 2)
   })
 
-  test('permissions that are not an array are dropped with a warning, not iterated', ({
+  test('PERMISSIONS WRITTEN WITHOUT THE BRACKETS REFUSE THE MANIFEST, and the warning says so', ({
     assert,
   }) => {
+    // The most natural mistake in this field, and the string is a perfectly good permission.
     const { manifest, warns } = manifestOf({ name: 'sat', permissions: 'scheduler' })
-    assert.notProperty(manifest, 'permissions')
+    assert.isNull(manifest)
     assert.lengthOf(warns, 1)
     assert.include(warns[0]!, 'must be an array')
   })
@@ -318,18 +321,17 @@ test.group('manifest trust | the native-addon flag is a boolean and nothing else
     })
   })
 
-  test('THE STRING "true" IS DROPPED, AND THE WARNING IS THE ONLY THING THAT SAYS SO', ({
+  test('ANYTHING BUT A BOOLEAN REFUSES THE MANIFEST, so the acknowledgement cannot be skipped', ({
     assert,
   }) => {
     // The fail-closed gate downstream, `nativeAddonsAcknowledged`, is only reached for a satellite
-    // whose manifest says `nativeAddons === true`. So a typo that spells the flag as a string is
-    // not a refusal, it is an install that never asks: the package ships a `.node` addon, evades
-    // the worker Permission Model, and runs fully trusted with no acknowledgement recorded. The
-    // drop is the declared posture for every field here and this is the one field where the drop is
-    // less safe than the declaration, which is why the warning is asserted rather than the value.
+    // whose manifest says `nativeAddons === true`. So a dropped `"true"` was an install that never
+    // asked: the package ships a `.node` addon, evades the worker Permission Model, and runs fully
+    // trusted with no acknowledgement recorded. `"false"` is refused with the rest, because reading
+    // it as `false` would mean guessing which strings an author meant.
     for (const value of ['true', 1, {}, 'false']) {
       const { manifest, warns } = manifestOf({ name: 'sat', nativeAddons: value })
-      assert.notProperty(manifest, 'nativeAddons')
+      assert.isNull(manifest, `${JSON.stringify(value)} was installed without asking`)
       assert.lengthOf(warns, 1)
       assert.include(warns[0]!, '"lasagnaSatellite.nativeAddons" must be a boolean')
     }

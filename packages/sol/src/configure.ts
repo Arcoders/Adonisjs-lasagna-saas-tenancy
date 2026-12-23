@@ -6,6 +6,7 @@ import {
   filterAlreadyPublished,
   finalizeNewMigrations,
   listExistingMigrations,
+  migrationSlug,
   snapshotMigrationDir,
   discoverSatellites,
   indexSatellites,
@@ -121,6 +122,23 @@ export default async function configure(command: Configure) {
     [...defaultPlan],
     await listExistingMigrations(migrationsDir)
   )
+  // AND THE PLAN'S ORDER IS SEALED, WHICH IS THE ONE THING `migration:run` READS. The loop below
+  // used to publish without the snapshot and the finalize that the `--with` batch two hundred lines
+  // down has carried all along, so the default install, the one every host gets with no flag asked
+  // for, emitted `${Date.now()}_<name>.ts` per stub and let Lucid break the ties alphabetically.
+  // `deriveDefaultMigrationPlan` exists to put the shared plane's functions ahead of the policies
+  // that name them and the two chain tables ahead of the policies applied to them, and none of that
+  // survived into the filenames: 32 of 40 measured installations ran the plan in an order the plan
+  // does not describe, and the window in which an append reaches a chain table whose policies have
+  // not been created yet was hit in five of six samples. The order was derived, logged, and then
+  // thrown away one line later, which is this repository's R4 with the audit floor on the other end
+  // of it.
+  //
+  // The snapshot is taken HERE and not above the `tenants` migration on purpose, for the same
+  // reason the `--with` batch states: `create_tenants_table` has a fixed zero prefix that
+  // `--with=maintenance` ALTERs, so it must not be re-stamped, and a file already in `before` never
+  // is. `base` clears every timestamp present, so this batch always lands after it.
+  const beforePlan = await snapshotMigrationDir(migrationsDir)
   for (const name of defaultPlan) {
     if (planToPublish.includes(name)) {
       await codemods.makeUsingStub(stubsRoot, `migrations/${name}.stub`, {})
@@ -129,6 +147,10 @@ export default async function configure(command: Configure) {
       command.logger.info(`skipped already-published migration: ${name}`)
     }
   }
+  // The whole plan is the order, and not only the part this run published: a re-run that publishes
+  // the tail of the plan leaves the head alone, whose stamps are already lower because `before`
+  // bounded them. A name `order` carries that this batch did not emit is skipped.
+  await finalizeNewMigrations(migrationsDir, beforePlan, [...defaultPlan])
 
   // Discover installed external satellites once (reads package.json only, never
   // imports a satellite).
@@ -169,6 +191,10 @@ export default async function configure(command: Configure) {
           `"${token}" now ships as ${pkg}. Install it (npm install ${pkg}) and re-run ` +
             `configure --with=${token}.`
         )
+        // A FEATURE THE OPERATOR ASKED FOR THAT WAS NOT PUBLISHED IS A FAILED RUN. See the clause
+        // below for the measurement; this arm is the same thing one step earlier, a name that used
+        // to be a core feature and is now a package nobody installed.
+        ;(command as any).exitCode = 1
       } else {
         stillUnknown.push(token)
       }
@@ -179,6 +205,15 @@ export default async function configure(command: Configure) {
         `unknown feature(s): ${stillUnknown.join(', ')}. Known core: ${KNOWN_FEATURES.join(', ')}.` +
           (installed.length ? ` Installed satellites: ${installed.join(', ')}.` : '')
       )
+      // AND THE EXIT CODE SAYS SO, WHICH IT DID NOT. `node ace configure --with=audt` warned about
+      // one unknown feature and exited 0, so a CI pipeline that runs the install and checks the exit
+      // code was told the audit tables had been published when the typo meant nothing was. The two
+      // refusals in the external loop below, the ungranted permission and the unsandboxable native
+      // addon, both set this, and so does the dependency-graph refusal: a typo is the one way to ask
+      // for something and be told nothing happened. The warning stays a warning rather than an
+      // error, because the features that WERE recognized are still published and the run is a
+      // partial success, which is exactly what a non-zero code beside published output means.
+      ;(command as any).exitCode = 1
     }
   } else if (process.stdout.isTTY && (command as any).prompt?.multiple) {
     const externalChoices = satellites.map((s) => s.packageName)
@@ -314,6 +349,39 @@ export default async function configure(command: Configure) {
       )
     }
     command.logger.info(`published core migrations: ${selectedCore.join(', ')}`)
+  }
+
+  // TWO SATELLITES WHOSE SLUGS COLLIDE ARE REFUSED HERE, BOTH OF THEM, BY NAME. `migrationSlug`
+  // folds every run of non-alphanumerics to one `_`, so `@acme/data-sync` and `@acme/data_sync` and
+  // `@acme/data.sync` all become `acme_data_sync`. The slug is what namespaces an emitted migration
+  // as `<ts>_<slug>__<stub>.ts` and what `isStubPublished` matches on, so two colliding packages
+  // that ship a stub with the same basename collide exactly the way namespacing was introduced to
+  // stop: the second is read as already published, is reported as skipped, and its table is never
+  // created. The install says nothing, because from the inside it looks like a re-run.
+  //
+  // IT IS A REFUSAL AND NOT A SLUG CHANGE, and that is the measured half. Making the slug injective,
+  // by appending a digest of the package name, changes the filename every existing install already
+  // carries, so the next `configure` would recognize none of them and republish every satellite
+  // migration on every host in the world. The collision only matters when BOTH packages are selected
+  // into one host, which is a question this loop can answer, so the cost of closing it here is zero
+  // and the cost of closing it in the slug is every install that exists.
+  const bySlug = new Map<string, string[]>()
+  for (const sat of selectedExternal) {
+    const slug = migrationSlug(sat.packageName)
+    bySlug.set(slug, [...(bySlug.get(slug) ?? []), sat.packageName])
+  }
+  const collided = [...bySlug.entries()].filter(([, pkgs]) => pkgs.length > 1)
+  if (collided.length > 0) {
+    for (const [slug, pkgs] of collided) {
+      command.logger.error(
+        `${pkgs.join(' and ')} share the migration namespace "${slug}", so one of them would have ` +
+          `its migrations silently skipped as already published. Refusing both: rename one package ` +
+          `or ask for them in separate runs.`
+      )
+    }
+    ;(command as any).exitCode = 1
+    externalBatchFailed = true
+    selectedExternal.length = 0
   }
 
   // Publish each external satellite's own migrations + register it in adonisrc.

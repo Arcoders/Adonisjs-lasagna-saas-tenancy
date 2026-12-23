@@ -526,27 +526,47 @@ test.group('configure kit | publishing a satellite`s own migrations', () => {
     })
   })
 
-  test('A DECLARED MIGRATIONS DIRECTORY THAT IS NOT ON DISK REPORTS THE SAME AS DECLARING NONE', async ({
+  test('A DECLARED MIGRATIONS DIRECTORY THAT IS NOT ON DISK REFUSES, AND DECLARING NONE DOES NOT', async ({
     assert,
   }) => {
-    // Measured, recorded and NOT repaired, because it is the one answer in this module that conflates
-    // an absence with a value. A satellite whose `package.json` `files` field forgot its stubs
-    // directory declares `migrations` and ships nothing, and the `readdir` catch returns the very
-    // same `{ published: [], skipped: [] }` as the satellite that declares no migrations at all. The
-    // installer then prints `published satellite: <pkg> (0 migration(s))` on the INFO channel,
-    // patches `adonisrc.ts` with the satellite's provider, prints its install reminder and exits
-    // zero, having created none of its tables. The host boots and fails on its first query.
-    //
-    // What is asserted is the part a repair cannot take away: the count the caller reports is the
-    // number of migrations actually published, so the message never overstates. A repair that warns,
-    // or that returns a third answer, keeps this green.
+    // THIS CASE USED TO ASSERT THE DEFECT AND ITS OLD COMMENT SAID SO: the `readdir` catch returned
+    // the very same `{ published: [], skipped: [] }` as the satellite that declares no migrations at
+    // all, so a package whose `files` field forgot its stubs directory was reported as published,
+    // got its provider patched into `adonisrc.ts`, got its install reminder printed, and exited zero
+    // having created none of its tables. The host then boots it on every request and fails on the
+    // first query. The two situations are now told apart, which is the whole repair, and the case
+    // asserts BOTH arms because one arm alone cannot show that a distinction was drawn.
     await withTempDir(async (root) => {
       const hostDir = seed(root, [])
       const sat = installSatellite(root, '@me/shipped-wrong', { migrations: 'stubs/migrations' })
       rmSync(join(sat.root, 'stubs'), { recursive: true, force: true })
       const { codemods, asked } = recordingCodemods(hostDir)
-      const result = await publishSatellite(codemods, sat, hostDir)
-      assert.deepEqual(result, { published: [], skipped: [] })
+      await assert.rejects(
+        () => publishSatellite(codemods, sat, hostDir),
+        /@me\/shipped-wrong.*stubs\/migrations.*cannot read/s
+      )
+      // The refusal happens before anything is asked for, so the host tree is untouched: a refusal
+      // that had already published half a batch would be worse than the silence it replaces.
+      assert.isEmpty(asked, 'the refusal came after a stub had already been asked for')
+      assert.isEmpty(readdirSync(hostDir))
+    })
+  })
+
+  test('A SATELLITE THAT DECLARES NO MIGRATIONS IS NOT THE SAME SITUATION AND IS NOT REFUSED', async ({
+    assert,
+  }) => {
+    // The other arm of the distinction above, and the reason the repair is a throw in one branch and
+    // not in both: shipping no migrations is an ordinary and correct thing for a satellite to be,
+    // and it is what the `!manifest.migrations` arm answers. Without this case the repair could have
+    // been "throw on an empty result" and nothing here would have noticed.
+    await withTempDir(async (root) => {
+      const hostDir = seed(root, [])
+      const sat = installSatellite(root, '@me/no-migrations', {})
+      const { codemods, asked } = recordingCodemods(hostDir)
+      assert.deepEqual(await publishSatellite(codemods, sat, hostDir), {
+        published: [],
+        skipped: [],
+      })
       assert.isEmpty(asked)
       assert.isEmpty(readdirSync(hostDir))
     })
@@ -626,15 +646,18 @@ test.group('configure kit | discovery is total over a host`s broken dependencies
     })
   })
 
-  test('A FIELD THE MANIFEST READER REFUSES IS DROPPED, and the satellite is still discovered', async ({
+  test('A CONVENIENCE FIELD THE READER REFUSES IS DROPPED, and the satellite is still discovered', async ({
     assert,
   }) => {
-    // Two things at once, and the second is why the call passes no warn channel. A manifest field
-    // of the wrong type is dropped rather than taken, so a satellite that declares
-    // `nativeAddons: 'true'` as a STRING does not arrive carrying a truthy acknowledgement
-    // requirement it never meant; and the drop is reported through `onWarn`, whose DEFAULT swallows,
-    // so a caller that wants no channel still gets the satellite. The default is only invoked when
-    // something actually warns, which is what this case supplies.
+    // Two things at once, and the second is why the call passes no warn channel. A manifest field of
+    // the wrong type is dropped rather than taken, so a satellite that declares `migrations: 42`
+    // does not arrive carrying a path it never meant; and the drop is reported through `onWarn`,
+    // whose DEFAULT swallows, so a caller that wants no channel still gets the satellite. The
+    // default is only invoked when something actually warns, which is what this case supplies.
+    //
+    // THE FIELD IN THIS CASE USED TO BE `nativeAddons` AND THAT IS THE WHOLE POINT OF THE SPLIT: the
+    // drop policy is right for a convenience and wrong for a consent gate, and the case below is the
+    // other half.
     await withTempDir(async (root) => {
       const packageDir = join(root, 'node_modules', 'sloppy')
       mkdirSync(packageDir, { recursive: true })
@@ -643,7 +666,7 @@ test.group('configure kit | discovery is total over a host`s broken dependencies
         JSON.stringify({
           name: 'sloppy',
           version: '2.0.0',
-          lasagnaSatellite: { name: 'sloppy', nativeAddons: 'true', migrations: 42 },
+          lasagnaSatellite: { name: 'sloppy', migrations: 42 },
         }),
         'utf8'
       )
@@ -653,10 +676,79 @@ test.group('configure kit | discovery is total over a host`s broken dependencies
         'utf8'
       )
       const found = await discoverSatellites(root)
-      assert.lengthOf(found, 1, 'a satellite with one bad field was dropped entirely')
-      assert.notProperty(found[0]!.manifest, 'nativeAddons')
+      assert.lengthOf(found, 1, 'a satellite with one bad convenience field was dropped entirely')
       assert.notProperty(found[0]!.manifest, 'migrations')
       assert.strictEqual(found[0]!.manifest.name, 'sloppy')
+    })
+  })
+
+  test('A MALFORMED CONSENT FIELD REFUSES THE WHOLE MANIFEST, so the gate cannot be skipped', async ({
+    assert,
+  }) => {
+    // THE FAIL-OPEN THIS REPLACES WAS REACHED BY THE MOST NATURAL MISTAKE IN THAT FILE. `configure`
+    // gates on `if (permissions && permissions.length > 0)` and `if (sat.manifest.nativeAddons &&
+    // ...)`, so a declaration the reader dropped leaves the gate reading `undefined` and the gate
+    // never fires. A package writing `"permissions": "data_change:tenants"` without the brackets, or
+    // `"nativeAddons": "true"` with quotes, was installed with nobody asked about either, on exit 0.
+    //
+    // Each field is asserted on its own and with the OTHER one absent, because a case that sets both
+    // cannot tell which refusal fired, and "the satellite is gone" is true of each.
+    for (const bad of [
+      { nativeAddons: 'true' },
+      { permissions: 'data_change:tenants' },
+      { permissions: ['data_change:tenants', 'not_a_real_permission'] },
+      { permissions: [42] },
+    ]) {
+      await withTempDir(async (root) => {
+        const packageDir = join(root, 'node_modules', 'sloppy')
+        mkdirSync(packageDir, { recursive: true })
+        writeFileSync(
+          join(packageDir, 'package.json'),
+          JSON.stringify({
+            name: 'sloppy',
+            version: '2.0.0',
+            lasagnaSatellite: { name: 'sloppy', ...bad },
+          }),
+          'utf8'
+        )
+        writeFileSync(
+          join(root, 'package.json'),
+          JSON.stringify({ name: 'host', type: 'module', dependencies: { sloppy: '2.0.0' } }),
+          'utf8'
+        )
+        assert.isEmpty(
+          await discoverSatellites(root),
+          `${JSON.stringify(bad)} left the satellite discoverable, so its consent gate is skippable`
+        )
+      })
+    }
+  })
+
+  test('AN EXPLICITLY EMPTY PERMISSIONS LIST DECLARES NONE AND IS HONOURED', async ({ assert }) => {
+    // The boundary the refusal above must not swallow. `permissions: []` parses to nothing, drops
+    // nothing, and means the package asks for no permission at all, which is a declaration and not a
+    // failure to read one. Without this case the repair could have been "refuse unless something
+    // parsed", which would have refused every well-behaved package that declares an empty list.
+    await withTempDir(async (root) => {
+      const packageDir = join(root, 'node_modules', 'modest')
+      mkdirSync(packageDir, { recursive: true })
+      writeFileSync(
+        join(packageDir, 'package.json'),
+        JSON.stringify({
+          name: 'modest',
+          version: '1.0.0',
+          lasagnaSatellite: { name: 'modest', permissions: [] },
+        }),
+        'utf8'
+      )
+      writeFileSync(
+        join(root, 'package.json'),
+        JSON.stringify({ name: 'host', type: 'module', dependencies: { modest: '1.0.0' } }),
+        'utf8'
+      )
+      const found = await discoverSatellites(root)
+      assert.lengthOf(found, 1, 'an empty permission list was read as an unreadable one')
+      assert.notProperty(found[0]!.manifest, 'permissions')
     })
   })
 

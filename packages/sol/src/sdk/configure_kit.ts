@@ -544,8 +544,30 @@ export async function publishSatellite(
   let files: string[]
   try {
     files = (await readdir(stubsDir)).sort()
-  } catch {
-    return { published: [], skipped: [] }
+  } catch (error) {
+    // THIS CATCH USED TO RETURN THE VALUE THE "DECLARES NO MIGRATIONS" ARM RETURNS, and the two are
+    // different situations: one is a package that ships no migrations, which is an ordinary and
+    // correct thing to be, and the other is a package that declared a directory this install cannot
+    // read. Both came back as `{ published: [], skipped: [] }`, so `configure.ts` logged
+    // `published satellite: <pkg> (0 migration(s))` and went on to register the provider and the
+    // commands in the host's `adonisrc.ts`: the operator was told the satellite was installed, the
+    // host boots it on every request, and the tables it needs were never created. The route twelve
+    // lines above this one, a migrations directory that escapes the package root, THROWS, which is
+    // what makes the silence here an asymmetry rather than a policy.
+    //
+    // It throws for that reason, and the install aborts naming the package. The alternative weighed
+    // was a third return state with a per-satellite refusal in the loop, the posture the permissions
+    // and native-addon gates have; it was declined because this function is published on `/sdk` and
+    // a third member in its return type is an ABI change for every caller, while the reason to
+    // refuse is the same reason the sibling throws: a manifest that cannot be honoured. The errno is
+    // carried because ENOENT (the package shipped nothing) and EACCES (this user cannot read it) are
+    // different repairs for the operator.
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(
+      `[lasagna] ${satellite.packageName}: "lasagnaSatellite.migrations" names ${manifest.migrations}, ` +
+        `which this install cannot read — refusing rather than reporting a satellite as published ` +
+        `with none of its migrations: ${reason}`
+    )
   }
 
   const slug = migrationSlug(satellite.packageName)

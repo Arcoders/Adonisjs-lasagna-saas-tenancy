@@ -326,6 +326,30 @@ export function isSafeRelativePath(p: string): boolean {
  * the whole manifest. Pure: no fs, no logger import (so it is safe to call from
  * unit tests and from the configure hook alike: pass `command.logger.warning`
  * as `onWarn` there).
+ *
+ * ## THE DROP POLICY HAS TWO EXCEPTIONS AND THEY ARE THE TWO INSTALL CONSENT GATES
+ *
+ * Dropping an unreadable field is right for `docs`, for `aliases`, for `minMergedCoverage`: the
+ * install proceeds without a convenience and the warning says so. It is the wrong posture, in the
+ * dangerous direction, for the two fields `configure.ts` reads to decide whether to ASK THE OPERATOR
+ * for consent. `permissions` and `nativeAddons` are gated in `configure.ts`'s external loop as
+ * `if (permissions && permissions.length > 0)` and `if (sat.manifest.nativeAddons && ...)`, so a
+ * field that arrives malformed and is dropped leaves the gate reading `undefined`, the gate does not
+ * fire, and the satellite is installed with nobody having consented to anything. Measured on the
+ * shipped body: `"permissions": "data_change:tenants"`, a single permission written without the
+ * array around it, which is the most natural mistake available in that file, installed a satellite
+ * with NO permission prompt and exit 0; and `"nativeAddons": "true"` installed one as fully trusted
+ * that cannot be sandboxed.
+ *
+ * So for those two the manifest is REFUSED rather than trimmed, which makes the satellite
+ * undiscoverable and the install fail closed, and the warning names the field. A declaration a
+ * consent gate reads is either understood or the package is not installed, and that includes a
+ * permission ENTRY that was dropped while its siblings parsed: consenting to three of a package's
+ * four permissions is the same fail-open one level down. An explicitly empty `permissions: []`
+ * declares no permissions, parses to nothing, drops nothing and is honoured.
+ *
+ * THE LIMIT: nothing here can see a consent gate somebody adds in `configure.ts` over a THIRD field.
+ * A new gate has to bring its own refusal to this function, by hand.
  */
 export function readSatelliteManifest(
   pkgJson: unknown,
@@ -448,20 +472,43 @@ export function readSatelliteManifest(
   if (typeof obj.configSnippet === 'string') manifest.configSnippet = obj.configSnippet
   if (typeof obj.docs === 'string') manifest.docs = obj.docs
 
+  // THE TWO CONSENT GATES, AND A REFUSAL IS THE ONLY SAFE READING OF A MALFORMED ONE. See this
+  // function's docblock: a dropped field leaves `configure.ts`'s gate reading `undefined`, and that
+  // gate not firing is an install nobody consented to.
   if (obj.permissions !== undefined) {
     if (Array.isArray(obj.permissions)) {
-      const wire = obj.permissions.filter((v): v is string => typeof v === 'string')
-      const parsed = parsePluginPermissions(wire, (dropped) =>
+      // A non-string entry is a dropped entry as surely as an unrecognized one, so it is counted
+      // here rather than filtered away above it. `filter` used to discard those silently.
+      let dropped = 0
+      const wire = obj.permissions.filter((v): v is string => {
+        if (typeof v === 'string') return true
+        dropped++
         onWarn(
-          `[lasagna] ${pkgName}: "lasagnaSatellite.permissions" entry ${JSON.stringify(dropped)} ` +
-            `is not a recognized permission — dropping it`
+          `[lasagna] ${pkgName}: "lasagnaSatellite.permissions" entry ${JSON.stringify(v)} is not ` +
+            `a string, and a permission the install cannot read is one the operator cannot be ` +
+            `asked about: refusing the manifest`
         )
-      )
+        return false
+      })
+      const parsed = parsePluginPermissions(wire, (entry) => {
+        dropped++
+        onWarn(
+          `[lasagna] ${pkgName}: "lasagnaSatellite.permissions" entry ${JSON.stringify(entry)} ` +
+            `is not a recognized permission, and consenting to the rest would be consenting to ` +
+            `less than the package declares: refusing the manifest`
+        )
+      })
+      if (dropped > 0) return null
       // Store the CANONICAL wire form so a satellite that declares an equivalent
       // but non-canonical string still matches the guard's spec-side comparison.
       if (parsed.length > 0) manifest.permissions = serializePluginPermissions(parsed)
     } else {
-      onWarn(`[lasagna] ${pkgName}: "lasagnaSatellite.permissions" must be an array — dropping it`)
+      onWarn(
+        `[lasagna] ${pkgName}: "lasagnaSatellite.permissions" must be an array, and a permission ` +
+          `list the install cannot read would leave the consent prompt unasked: refusing the ` +
+          `manifest. A single permission still needs the brackets around it`
+      )
+      return null
     }
   }
 
@@ -470,8 +517,11 @@ export function readSatelliteManifest(
       manifest.nativeAddons = obj.nativeAddons
     } else {
       onWarn(
-        `[lasagna] ${pkgName}: "lasagnaSatellite.nativeAddons" must be a boolean — dropping it`
+        `[lasagna] ${pkgName}: "lasagnaSatellite.nativeAddons" must be a boolean, and a package ` +
+          `whose native-addon declaration the install cannot read would be installed as fully ` +
+          `trusted without anyone acknowledging it: refusing the manifest`
       )
+      return null
     }
   }
 

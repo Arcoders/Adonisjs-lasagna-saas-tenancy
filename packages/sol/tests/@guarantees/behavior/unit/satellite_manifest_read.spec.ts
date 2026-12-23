@@ -13,7 +13,8 @@ import { readSatelliteManifest } from '../../../../src/sdk/manifest.js'
  * difference between a configure run that prints one actionable line and one that prints forty lines
  * about `lodash`.
  *
- * The rest of the file is the optional fields, where the contract is drop-the-field-and-keep-going.
+ * The rest of the file is the optional fields, where the contract is drop-the-field-and-keep-going
+ * for every one except the two an install asks consent about, which refuse the manifest.
  * The assertion that carries most of the weight is the one about ABSENCE: a dropped field leaves no
  * key at all, which `exactOptionalPropertyTypes` makes a different state from a key holding
  * `undefined`, and it is the state every reader downstream tests with a truthiness check or a
@@ -95,7 +96,8 @@ test.group('manifest read | not a satellite is not a complaint', () => {
     // just wants the parsed manifest, can read one without supplying a logger. A default of
     // `undefined` with an unguarded call would turn every dropped field into a TypeError thrown out
     // of a `package.json` read, so the path that drops the most fields at once is the one driven
-    // here, and the assertion is that it both survives and still drops.
+    // here, and the assertion is that it both survives and still drops. The two consent fields have
+    // their own route out, a refusal, and it warns too, so each is driven on its own below.
     const manifest = readSatelliteManifest({
       name: '@me/sat',
       lasagnaSatellite: {
@@ -103,13 +105,19 @@ test.group('manifest read | not a satellite is not a complaint', () => {
         migrations: '../../escape',
         satelliteApi: 'one',
         dependsOn: 'nope',
-        nativeAddons: 'true',
-        permissions: ['not-a-permission'],
         minMergedCoverage: { lines: 'high' },
       },
     })
     assert.deepEqual(manifest, { name: 'sat' })
-    assert.isNull(readSatelliteManifest({ name: '@me/sat', lasagnaSatellite: { name: '' } }))
+    for (const refused of [
+      { name: '' },
+      { name: 'sat', nativeAddons: 'true' },
+      { name: 'sat', permissions: ['not-a-permission'] },
+      { name: 'sat', permissions: 'scheduler' },
+      { name: 'sat', permissions: [42] },
+    ]) {
+      assert.isNull(readSatelliteManifest({ name: '@me/sat', lasagnaSatellite: refused }))
+    }
   })
 
   test('the warning names the PACKAGE, and says so even when the package has no name', ({
