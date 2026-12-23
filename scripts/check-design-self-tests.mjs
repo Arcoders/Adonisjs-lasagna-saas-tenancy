@@ -112,7 +112,7 @@ export const DESIGN_SUITES = [
   { file: 'design/sol-build/check-anchors.mjs', floor: 46 },
   { file: 'design/sol-build/check-crossrefs.mjs', floor: 29 },
   { file: 'design/sol-build/check-evidence-corpus.mjs', floor: 59 },
-  { file: 'design/sol-build/check-generators-honour-check.mjs', floor: 14 },
+  { file: 'design/sol-build/check-generators-honour-check.mjs', floor: 17 },
   { file: 'design/sol-build/check-invariant-ids.mjs', floor: 13 },
   { file: 'design/sol-build/check-isthmus-pillar.mjs', floor: 18 },
   { file: 'design/sol-build/check-readme-counts.mjs', floor: 15 },

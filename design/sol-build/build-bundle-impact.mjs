@@ -57,9 +57,16 @@ const BUNDLES = [
   'design/conto-rebuild-handoff',
 ]
 
+/**
+ * Every markdown file below a directory, in an order this function decides.
+ *
+ * The filesystem's own order is not one: NTFS hands names back sorted without regard to case and ext4
+ * by hash, both tables below rank by a count, and a tie keeps the order it arrived in. So the same
+ * sources rendered two different tables, and `--check` was red on Linux over a tree nobody had moved.
+ */
 function mdFiles(dir) {
   const out = []
-  for (const e of readdirSync(dir)) {
+  for (const e of readdirSync(dir).sort()) {
     const p = join(dir, e)
     if (statSync(p).isDirectory()) out.push(...mdFiles(p))
     else if (/\.md$/.test(e)) out.push(posix(p))
