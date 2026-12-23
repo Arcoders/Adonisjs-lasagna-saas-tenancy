@@ -41,11 +41,11 @@ to be re-pointed, ranked by how much of it is affected.
 | `design/conto-universal-monetization/01-context-and-defects.md` | 3 | 4 | `QuotaTracked` (2), `ResilienceService` (1), `qualifyBackofficeTable` (1) |
 | `design/conto-universal-monetization/03-ledger-and-data.md` | 3 | 4 | `BackofficeBaseModel` (2), `definePlugin` (1), `qualifyBackofficeTable` (1) |
 | `design/conto-universal-monetization/21-outbound-containment.md` | 3 | 4 | `CircuitBreakerService` (2), `publishSatellite` (1), `WormLedgerWriter` (1) |
+| `design/ai-rebuild/COVERAGE.md` | 2 | 3 | `QuotaReservation` (2), `isInternalAddressLiteral` (1) |
+| `design/ai-rebuild/FIXORDER.md` | 2 | 3 | `TenantDeleted` (2), `isInternalAddressLiteral` (1) |
 | `design/ai-rebuild/analysis/D2-stream-spine-refutation.md` | 2 | 3 | `assertNever` (2), `composeSignals` (1) |
 | `design/ai-rebuild/analysis/D3-extraction-refutation.md` | 1 | 3 | `DoctorCheck` (3) |
 | `design/ai-rebuild/analysis/D7-compliance-erasure-final.md` | 2 | 3 | `TenantRepositoryContract` (2), `TenantDeleted` (1) |
-| `design/ai-rebuild/COVERAGE.md` | 2 | 3 | `QuotaReservation` (2), `isInternalAddressLiteral` (1) |
-| `design/ai-rebuild/FIXORDER.md` | 2 | 3 | `TenantDeleted` (2), `isInternalAddressLiteral` (1) |
 | `design/conto-universal-monetization/08-invariants.md` | 3 | 3 | `executeExtension` (1), `qualifyBackofficeTable` (1), `ReadReplicaService` (1) |
 | `design/conto-universal-monetization/CLOSURE-RECORD.md` | 2 | 3 | `qualifyBackofficeTable` (2), `assertNever` (1) |
 | `design/conto-rebuild-handoff/reviews-round1/21-outbound.md` | 1 | 3 | `WormLedgerWriter` (3) |
@@ -66,11 +66,11 @@ to be re-pointed, ranked by how much of it is affected.
 | `design/ai-rebuild/13-config-boot.md` | 1 | 1 | `GuardEmitOptions` (1) |
 | `design/ai-rebuild/18-verification.md` | 1 | 1 | `assertNever` (1) |
 | `design/ai-rebuild/19-execution.md` | 1 | 1 | `QuotaReservation` (1) |
+| `design/ai-rebuild/HANDOFF-2.md` | 1 | 1 | `isInternalAddressLiteral` (1) |
+| `design/ai-rebuild/HANDOFF.md` | 1 | 1 | `executeExtension` (1) |
 | `design/ai-rebuild/analysis/D10-config-and-boot-final.md` | 1 | 1 | `GuardEmitOptions` (1) |
 | `design/ai-rebuild/analysis/D13-chat-retrieval-refutation.md` | 1 | 1 | `QuotaService` (1) |
 | `design/ai-rebuild/analysis/D7-compliance-erasure-refutation.md` | 1 | 1 | `TenantRepositoryContract` (1) |
-| `design/ai-rebuild/HANDOFF-2.md` | 1 | 1 | `isInternalAddressLiteral` (1) |
-| `design/ai-rebuild/HANDOFF.md` | 1 | 1 | `executeExtension` (1) |
 | `design/ai-rebuild/rounds/t10-2026-11-15/REPORT.md` | 1 | 1 | `qualifyBackofficeTable` (1) |
 | `design/conto-universal-monetization/00-foundation.md` | 1 | 1 | `definePlugin` (1) |
 | `design/conto-universal-monetization/02-money-and-parties.md` | 1 | 1 | `assertNever` (1) |
@@ -116,18 +116,18 @@ to be re-pointed, ranked by how much of it is affected.
 | `publishSatellite` | sol | 4 | 3 |
 | `SatelliteMetricFamily` | sol | 3 | 1 |
 | `GuardEmitOptions` | sol | 3 | 3 |
-| `ResilienceService` | sol | 3 | 2 |
+| `CircuitBreakerService` | sol | 3 | 2 |
 | `TelemetryService` | sol | 3 | 2 |
 | `QuotaExceededException` | sol | 3 | 2 |
+| `ResilienceService` | sol | 3 | 2 |
 | `TenantRepositoryContract` | sol | 3 | 2 |
-| `CircuitBreakerService` | sol | 3 | 2 |
 | `MultitenancyConfig` | sol | 3 | 2 |
 | `TenantStatus` | sol | 3 | 2 |
 | `TenantWebhook` | `webhooks` satellite | 3 | 1 |
 | `AuditLogDestinationRegistry` | sol | 3 | 3 |
+| `SafeFetchOptions` | sol | 2 | 1 |
 | `TenantQuotaExceeded` | `quotas` satellite | 2 | 1 |
 | `getCache` | sol | 2 | 2 |
-| `SafeFetchOptions` | sol | 2 | 1 |
 | `QuotaTracked` | `quotas` satellite | 2 | 1 |
 
 ## Excluded as ambiguous
